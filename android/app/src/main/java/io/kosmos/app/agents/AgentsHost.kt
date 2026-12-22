@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,11 +40,13 @@ import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.chat.ChatHost
+import io.kosmos.app.chat.ChatMute
 import io.kosmos.app.chat.rememberChatPoller
 import io.kosmos.app.push.NotifyAskStore
 import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -80,6 +83,8 @@ fun AgentsHost(
     modifier: Modifier = Modifier,
 ) {
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
+    // kosmos#11485: a mute save runs here, not in the chat, so closing the chat does not cancel it.
+    val muteScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner) {
@@ -95,7 +100,7 @@ fun AgentsHost(
     }
     val polls = Agents.polls(agentsTab, state, foreground)
 
-    // kosmos#8046: the open chat outlives a recreation (a rotation, dark mode, the process ended in the background).
+    // kosmos#8046: the open chat outlives a recreation (dark mode, the process ended in the background).
     // The poller is made afresh then (rememberAgentsPoller, a plain remember), so the chat is saved here and put back
     // into the new poller once, during composition, before the effect below can write the saved value over. The effect
     // saves the poller's own state, not this composition's [state] (collected before the chat came back), so its
@@ -112,7 +117,7 @@ fun AgentsHost(
     // drawn, or closed by the person. Its opening id, saved with the screen, may be left unused in the saved state, and
     // must never pass for a recreation when that chat is opened again. A recreation keeps the chat open, so it reopens
     // nothing. Only a poller already kept is opened anew (a chat with none starts as an opening anyway). A chat left open
-    // under another tab (a board page clears the chat, so not under one) is not drawn, so a rotation there saves no
+    // under another tab (a board page clears the chat, so not under one) is not drawn, so a recreation there saves no
     // opening and it opens at the newest message when drawn again: as before kosmos#10334, about the chat on screen.
     // Seeded with the saved chat even when it is not put back (a sign-in), so its kept poller is opened anew too.
     val chatWas = remember(poller) { arrayOf(savedChat) }
@@ -169,6 +174,17 @@ fun AgentsHost(
             // buttons says where to answer (Chat.askingNow). A session gone from the list waits on nothing.
             waiting = agent?.let(Chat::waitsOnAnswer) == true,
             approval = agent?.awaitingApproval == true,
+            // kosmos#11485: the bell saves through the list's poller, in the host's scope, so a save goes on if the chat
+            // closes; a session gone from the list has nothing to save against.
+            mute = agent?.let {
+                ChatMute(
+                    muted = Agents.isMuted(state, it.session),
+                    saving = it.session in state.muting,
+                    note = state.muteNote?.takeIf { n -> n.session == it.session }?.words,
+                    onToggle = { muteScope.launch { poller.toggleMute(it.session) } },
+                    onDismissNote = { poller.dismissMuteNote() },
+                )
+            },
             modifier = modifier,
         )
     } else if (Agents.listShown(agentsTab, state)) {
@@ -182,6 +198,11 @@ fun AgentsHost(
             modifier = modifier,
             notifyAsk = notifyAsk,
             listState = listState,
+            muted = state.feed.agents.filter { Agents.isMuted(state, it.session) }.map { it.session }.toSet(),
+            muteNote = state.muteNote?.let { n ->
+                (state.feed.agents.firstOrNull { it.session == n.session }?.name ?: n.session) + ": " + n.words
+            },
+            onDismissMuteNote = { poller.dismissMuteNote() },
         )
     }
 }
@@ -203,7 +224,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     var dismissed by remember { mutableStateOf(store.dismissed) }
     var granted by remember { mutableStateOf(notificationsGranted(context)) }
     // Read just before the request; with the read after it, PushLogic.afterAsk tells a refusal in the box from no box.
-    // Saveable: the box can outlive a recreation (rotation, dark mode), and a reset false would misread a second refusal.
+    // Saveable: the box can outlive a recreation (dark mode), and a reset false would misread a second refusal.
     var rationaleBefore by rememberSaveable { mutableStateOf(false) }
     // The settings path does not mark the ask asked, so a quick second tap would open a second settings page;
     // PushLogic.repeatTap drops a tap that follows the last one too closely.

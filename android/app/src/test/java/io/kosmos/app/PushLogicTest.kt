@@ -287,7 +287,7 @@ class PushLogicTest {
         assertEquals(1, sent)
     }
 
-    /** Iteration 6 review: a refused token or a dead session is not sent again on every rotation. */
+    /** Iteration 6 review: a refused token or a dead session is not sent again on every recreation. */
     @Test fun onlyARetryOrNoAnswerIsSentAgainInTheSameProcess() {
         assertTrue(PushLogic.sendAgainThisProcess(null))
         assertTrue(PushLogic.sendAgainThisProcess(PushLogic.Outcome.RETRY))

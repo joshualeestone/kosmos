@@ -37,8 +37,8 @@ object PushLogic {
     }
 
     /** Whether a start in this process may send the same session's token again (iteration 6 review): only after a
-     *  RETRY or no answer. A refused token, or a dead session, is not sent again on every rotation; the next launch
-     *  asks again, as REFUSED's doc says. */
+     *  RETRY or no answer. A refused token, or a dead session, is not sent again on every recreation (a light/dark
+     *  switch); the next launch asks again, as REFUSED's doc says. */
     fun sendAgainThisProcess(outcome: Outcome?): Boolean = outcome == null || outcome == Outcome.RETRY
 
     fun outcome(status: Int?): Outcome = when (status) {

@@ -13,9 +13,11 @@
 #
 # WHAT GREEN CERTIFIES: the app (the native shell since #8046; the TWA before it) still
 # configures, assembles a debug APK and passes its JVM unit tests under a clean JDK-21
-# toolchain. It does NOT certify a signed release (that is the
-# conditional release STEP below -- one step in this single build job, inert until
-# signing secrets exist), the Play listing, or behavior on a device.
+# toolchain, and that a release build reads a google-services.json into its
+# Firebase settings (a made-up file, not a real project). It does NOT certify a
+# signed release (that is the conditional release STEP below, one step in this
+# single build job, inert until signing secrets exist), the Play listing, or
+# behavior on a device.
 #
 # JDK-21 PROVISIONING (the piece the README flagged). The module's daemon-JVM
 # criteria (toolchainVersion=21 in gradle/gradle-daemon-jvm.properties) need a JDK 21
@@ -30,7 +32,8 @@
 
 name: android
 
-# Only run when the Android module, this workflow, or web/sw.js (an Android test reads it) changes. The rest of the repo
+# Only run when the Android module, this workflow, web/sw.js or server.js (Android tests read them) changes. A server.js
+# change therefore pays for an Android build too, since BoardDownloadLogicTest checks its download routes. The rest of the repo
 # is a macOS node app whose android/ dir is an isolated Gradle project, so a node-only
 # PR should not pay for an Android build. Path-filtering is safe here precisely because
 # this is advisory, not a required check: a required check that is path-filtered can
@@ -47,11 +50,13 @@ on:
     paths:
       - "android/**"
       - "web/sw.js"   # AgentSessionRuleTest reads it
+      - "server.js"   # BoardDownloadLogicTest reads its download routes (kosmos#10666)
       - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "android/**"
       - "web/sw.js"   # AgentSessionRuleTest reads it
+      - "server.js"   # BoardDownloadLogicTest reads its download routes (kosmos#10666)
       - ".github/workflows/android.yml"
 
 # Least privilege: this job only reads the repo and builds. It needs no write scope.
@@ -222,3 +227,77 @@ jobs:
           # release signed here has no native push. Said on the run, so it is never uploaded to Play by mistake.
           echo "::warning::This signed release has no native push (KOSMOS_FIREBASE_CONFIG is not set in CI). Do not upload it to Play."
           ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+
+      # #8046: the one part of a push-enabled release that the unsigned release step cannot reach. Every release build here passes
+      # -PkosmosNoPush, so the branch of app/build.gradle that reads google-services.json (KOSMOS_FIREBASE_CONFIG) into the
+      # FIREBASE_* BuildConfig fields and the four Firebase resources would otherwise first run on the day the real file
+      # arrives. This step writes an obviously made-up file into $RUNNER_TEMP (never under android/; it is not a Firebase
+      # project and nothing is uploaded), builds the release WITHOUT -PkosmosNoPush, and fails unless the generated
+      # BuildConfig and resources carry exactly the made-up io.kosmos.app values and none of the decoy app listed before it.
+      # Control: a file holding only the decoy app must make the build refuse with build.gradle's own "has no Android app
+      # io.kosmos.app" message, which shows the package filter refuses a file with no matching app. It is the job's LAST
+      # step, so a red here never skips or hides another step's result. It costs a second release build (the settings change, so nothing is
+      # up to date); that build is kept because only it shows the release guard lets a release through once settings exist.
+      # The made-up files live in $RUNNER_TEMP and are removed on a green run; a red one leaves them on the throwaway runner.
+      - name: Firebase settings are read from a made-up google-services.json
+        working-directory: android
+        run: |
+          set -euo pipefail
+          fake="$RUNNER_TEMP/made-up-google-services.json"
+          decoy="$RUNNER_TEMP/decoy-only-google-services.json"
+          cat > "$fake" <<'JSON'
+          {
+            "project_info": { "project_number": "100000008046", "project_id": "ci-made-up-not-a-firebase-project" },
+            "client": [
+              { "client_info": { "mobilesdk_app_id": "1:100000008046:android:ci0decoy0not0real",
+                                 "android_client_info": { "package_name": "io.example.decoy" } },
+                "api_key": [ { "current_key": "CI-DECOY-KEY-NOT-REAL" } ] },
+              { "client_info": { "mobilesdk_app_id": "1:100000008046:android:ci0made0up0not0real",
+                                 "android_client_info": { "package_name": "io.kosmos.app" } },
+                "api_key": [ { "current_key": "CI-MADE-UP-KEY-NOT-REAL-8046" } ] }
+            ]
+          }
+          JSON
+          cat > "$decoy" <<'JSON'
+          {
+            "project_info": { "project_number": "100000008046", "project_id": "ci-made-up-not-a-firebase-project" },
+            "client": [
+              { "client_info": { "mobilesdk_app_id": "1:100000008046:android:ci0decoy0not0real",
+                                 "android_client_info": { "package_name": "io.example.decoy" } },
+                "api_key": [ { "current_key": "CI-DECOY-KEY-NOT-REAL" } ] }
+            ]
+          }
+          JSON
+          KOSMOS_FIREBASE_CONFIG="$fake" ./gradlew :app:assembleRelease --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+          bc=$(find app/build/generated -path '*release*' -name BuildConfig.java || true)
+          test "$(printf '%s\n' "$bc" | grep -c .)" = 1 || { echo "expected one release BuildConfig.java, found: $bc"; exit 1; }
+          for want in 'FIREBASE_APP_ID = "1:100000008046:android:ci0made0up0not0real";' \
+                      'FIREBASE_API_KEY = "CI-MADE-UP-KEY-NOT-REAL-8046";' \
+                      'FIREBASE_PROJECT_ID = "ci-made-up-not-a-firebase-project";' \
+                      'FIREBASE_SENDER_ID = "100000008046";'; do
+            grep -qF "$want" "$bc" || { echo "BuildConfig lacks: $want"; grep FIREBASE_ "$bc"; exit 1; }
+          done
+          res=$(grep -rlF 'name="google_app_id"' app/build/generated --include='*.xml' || true)
+          res=$(printf '%s\n' "$res" | grep release || true)
+          test "$(printf '%s\n' "$res" | grep -c .)" = 1 || { echo "expected one generated release resource defining google_app_id, found: $res"; exit 1; }
+          for pair in 'google_app_id=1:100000008046:android:ci0made0up0not0real' 'google_api_key=CI-MADE-UP-KEY-NOT-REAL-8046' \
+                      'project_id=ci-made-up-not-a-firebase-project' 'gcm_defaultSenderId=100000008046'; do
+            grep -F "name=\"${pair%%=*}\"" "$res" | grep -F ">${pair#*=}<" > /dev/null \
+              || { echo "resource ${pair%%=*} in $res is not the made-up value"; grep -F '<string' "$res"; exit 1; }
+          done
+          if grep -rqF -e 'CI-DECOY-KEY-NOT-REAL' -e 'ci0decoy0not0real' "$bc" "$res"; then
+            echo "the decoy app's values were used"; exit 1
+          fi
+          echo "made-up file read: four BuildConfig fields and four resources carry its io.kosmos.app values"
+          if KOSMOS_FIREBASE_CONFIG="$decoy" ./gradlew :app:generateReleaseBuildConfig --no-daemon \
+               -Dorg.gradle.java.installations.paths="$JAVA_HOME" > "$RUNNER_TEMP/decoy-build.log" 2>&1; then
+            echo "CONTROL: a file with no io.kosmos.app app built anyway"; exit 1
+          fi
+          grep -qF 'google-services.json has no Android app io.kosmos.app' "$RUNNER_TEMP/decoy-build.log" \
+            || { echo "CONTROL: the decoy build failed for another reason"; tail -40 "$RUNNER_TEMP/decoy-build.log"; exit 1; }
+          echo "control: a file with no io.kosmos.app app is refused"
+          rm -f "$fake" "$decoy"
+          # Backstop against a later edit that writes the made-up file under android/ (it is gitignored, so it would not
+          # show in a diff).
+          left=$(find . -name '*google-services*.json')
+          test -z "$left" || { echo "a google-services file is under android/: $left"; exit 1; }

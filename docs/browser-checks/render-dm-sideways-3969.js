@@ -1,4 +1,4 @@
-// Browser-check-surface: d-sec-talk d-talk-box d-dmthread d-say d-send d-nav dhead dav-wrap d-talk-caprow panel-detail d-linklost-msg
+// Browser-check-surface: d-sec-talk d-talk-box d-dmthread d-say d-send d-nav dhead dav-wrap d-talk-caprow panel-detail d-linklost-msg d-mute
 'use strict';
 
 /**
@@ -82,7 +82,7 @@ function measure() {
     shownThread: Math.round(shownThread),
     composer: !!(say && send && say.shown && say.bottom <= vis + 0.5 && send.bottom <= vis + 0.5 && say.top >= 0),
     profile: prof ? { onScreen: prof.shown && prof.top >= 0 && prof.bottom <= vis + 0.5, h: Math.round(prof.h) } : null,
-    back: !!(R('#panel-detail > .back') || {}).shown, search: !!(R('#d-talk-search-wrap') || {}).shown, avatar: !!(R('.dhead .dav-wrap') || {}).shown,
+    back: !!(R('#panel-detail > .back') || {}).shown, search: !!(R('#d-talk-search-wrap') || {}).shown, mute: !!(R('#d-mute') || {}).shown, avatar: !!(R('.dhead .dav-wrap') || {}).shown,
     // The conversation's heading stays in the tree for screen readers (visually hidden on a phone), whatever the search box does.
     heading: (() => { const e = document.getElementById('d-talk-label'); return !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e.parentElement).display !== 'none'; })(),
     /* kosmos#5388: the empty lost-link follow-up line is in the accessibility tree (not display:none) and OUT of the
@@ -107,6 +107,7 @@ function measure() {
         chk(m.composer, `${t} the message box and Post are on screen`, JSON.stringify(m));
         chk(m.profile && m.profile.onScreen && m.profile.h >= MIN_TAP_PX, `${t} the Profile tab is on screen and a ${MIN_TAP_PX}px target`, JSON.stringify(m.profile));
         chk(!m.search && m.heading, `${t} an empty search box steps aside, and the conversation keeps its heading for screen readers`, JSON.stringify({ search: m.search, heading: m.heading }));
+        chk(!m.mute, `${t} the mute bell steps aside with the empty search (kosmos#11485)`, JSON.stringify({ mute: m.mute }));
         // The two other rules this block exists for, asserted directly (review round 2): the room is not left to the thread count alone.
         chk(!m.back && !m.avatar, `${t} the All agents link and the header avatar step aside`, JSON.stringify({ back: m.back, avatar: m.avatar }));
         if (w === 640 && theme === 'light') {
@@ -125,6 +126,7 @@ function measure() {
           await page.evaluate(() => { const s = document.getElementById('d-talk-search'); s.value = 'reply'; s.dispatchEvent(new Event('input', { bubbles: true })); s.blur(); });
           await page.waitForTimeout(150);
           const f = await page.evaluate(measure);
+          chk(f.mute, `${t} the mute bell comes back while a search is filtering the chat (kosmos#11485)`, JSON.stringify({ mute: f.mute }));
           chk(f.search && f.composer, `${t} a search that is filtering the chat stays on screen, and so does the message box`, JSON.stringify({ search: f.search, composer: f.composer, shownThread: f.shownThread }));
         }
         chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
@@ -162,7 +164,7 @@ function measure() {
       await browser.close();
     }
   }
-  const EXPECTED_PER_ENGINE = 83;   // 8 sideways runs x 8, 2 of them (640x360) +1 active search, 1 (640x360 light) +1 signed-out swarm, 2 wide-sideways runs x 5, 2 portrait x 2, 2 mouse (#5388: +1 per sideways and wide run)
+  const EXPECTED_PER_ENGINE = 93;   // 8 sideways runs x 9 (#11485: +1 the bell steps aside), 2 of them (640x360) +2 active search (+1 the bell comes back), 1 (640x360 light) +1 signed-out swarm, 2 wide-sideways runs x 5, 2 portrait x 2, 1 mouse run x 2 (#5388: +1 per sideways and wide run)
   const want = EXPECTED_PER_ENGINE * (process.env.ENGINES || 'chromium').split(',').length;
   if (RAN !== want) { console.log(`FAIL  ran ${RAN} checks, expected ${want}`); fail.push('check count'); }
   console.log(fail.length ? `\n${fail.length} FAILED` : `\nALL PASS (${RAN} checks)`);

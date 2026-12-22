@@ -246,6 +246,8 @@ fun ChatScreen(
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
     approval: Boolean = false,
+    /** kosmos#11485: the bell in the top bar and its note; null draws no bell (no list to save against). */
+    mute: ChatMute? = null,
     /** kosmos#8046 slice B: the top of the chat is on screen once the open has settled at the newest message: load the
      *  page before what is shown, if one is owed (ChatPoller.loadEarlier decides). */
     onEarlier: () -> Unit = {},
@@ -261,7 +263,7 @@ fun ChatScreen(
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     /** kosmos#8046 slice I: one read now, for a pull past the newest message; null offers no pull. The screen waits on
      *  it for the dots, in its own scope; the host runs the read itself in the poller's, so the chat closing or
-     *  rotating (or a typed search word, which makes a new list) ends the wait, never a read that may already have shown
+     *  a recreation (or a typed search word, which makes a new list) ends the wait, never a read that may already have shown
      *  a message and not yet marked it seen. An open search row with nothing typed turns the pull off through `loaded`. */
     onPull: (suspend () -> Unit)? = null,
     /** kosmos#11478: this chat's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
@@ -274,10 +276,11 @@ fun ChatScreen(
     val p = chatPalette()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // Taken again on a locale change. The 12/24-hour setting and the time zone are not configuration changes: they apply
-    // when the chat is next opened.
-    val configuration = LocalConfiguration.current
-    val timeFormat = remember(context, configuration) { android.text.format.DateFormat.getTimeFormat(context) }
+    // Taken again on a language change, which makes the activity again. The 12/24-hour setting and the time zone are not
+    // configuration changes: they apply when the chat is next opened. Keyed on the languages, not the whole
+    // configuration, so a rotation (handled in place since kosmos#11678) does not take it again.
+    val locales = LocalConfiguration.current.locales
+    val timeFormat = remember(context, locales) { android.text.format.DateFormat.getTimeFormat(context) }
     // One function per format, so the rows taking it can skip recomposing while the person types.
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
@@ -350,7 +353,11 @@ fun ChatScreen(
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
         // Nothing to search before a conversation is read.
-        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null)
+        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null, mute = mute)
+        // The live region is the box, composed while there is a bell, so a note arrives as a change inside it.
+        if (mute != null) Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+            mute.note?.let { MuteNoteLine(it, p, mute.onDismissNote) }
+        }
         // The search field taking the keyboard closes the emoji panel, as the box does (agreed with Kano: wired by whichever
         // of the two rebased second).
         if (searchMode) Box(Modifier.onFocusChanged { if (it.hasFocus && emojiOpen) emojiOpen = false }) {
@@ -452,7 +459,7 @@ fun ChatScreen(
 }
 
 @Composable
-private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?) {
+private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?, mute: ChatMute? = null) {
     // At least 52 dp, and taller when large text needs it for the name and the status under it (measured: at 1.5x the
     // word reached the divider in a fixed 52 dp).
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -469,6 +476,8 @@ private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onB
                 fontWeight = if (header.strong) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
+        // kosmos#11485: before the magnifier, so search stays at the edge where it was.
+        if (mute != null) MuteButton(p, mute)
         if (onSearch != null) SearchButton(p, onSearch)
     }
 }
@@ -699,17 +708,17 @@ private fun Conversation(
     // the anchor step asks nothing, so it cannot cancel it (a request cancels a scroll in progress).
     var opened by rememberSaveable(state.chatOpening, key = "chat-opened-" + state.chatOpening) { mutableStateOf(false) }
     val seen = remember { Seen() }
-    // kosmos#10334: the list saves its place by index, and an earlier page can land during a rotation (it runs in the
+    // kosmos#10334: the list saves its place by index, and an earlier page can land during a recreation (it runs in the
     // poller's scope, which outlives the activity), which would move that index under the reader. So the first message
     // on screen is saved by its key as well, read from the layout at the moment of saving, and put back on the first
     // composition after a restore (below). Keyed on the opening, as opened is.
     // Saved with it: whether the reader was at the newest message (then they are put back there, however the new shape
-    // cuts the lines) and the newest message shown (one that came during the rotation is then offered with the capsule).
+    // cuts the lines) and the newest message shown (one that came during the recreation is then offered with the capsule).
     val looseSkip = remember(state.chatOpening) { LooseSkip() }
     val place = rememberSaveable(state.chatOpening, key = "chat-place-" + state.chatOpening, saver = androidx.compose.runtime.saveable.Saver<Place, ArrayList<Any?>>(
         save = { held ->
             val info = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.layoutInfo }
-            // Saved again before a layout (a second rotation at once): nothing on screen to read, so what was held stands.
+            // Saved again before a layout (a second recreation at once): nothing on screen to read, so what was held stands.
             if (info.totalItemsCount == 0) return@Saver held.saved()
             val at = anchorItem(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) }, info.viewportStartOffset)
             // The follow-down's own (loose) test: a reader it would follow down is followed back after the restore.
@@ -725,7 +734,7 @@ private fun Conversation(
             val had = seen.lines
             seen.lines = lines
             val info = list.layoutInfo
-            // Back after a rotation: the reader's message, by key, wherever lines that came meanwhile have put it. Asked
+            // Back after a recreation: the reader's message, by key, wherever lines that came meanwhile have put it. Asked
             // again at each new lines until lines change after a layout exists (a page landing before it moves the key's
             // index).
             if (had == null && opened && !place.atEnd) seen.restoreKey = place.key
@@ -791,7 +800,7 @@ private fun Conversation(
         val info = list.layoutInfo
         info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset - info.afterContentPadding + 1 } ?: true
     } }
-    // Saved per opening of the chat (kosmos#10334): a rotation keeps them, with the list's own saved place; a new
+    // Saved per opening of the chat (kosmos#10334): a recreation keeps them, with the list's own saved place; a new
     // opening, or the process started again, has another id, so nothing saved from before applies.
     var unseen by rememberSaveable(state.chatOpening, key = "chat-unseen-" + state.chatOpening) { mutableStateOf(false) }
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
@@ -812,7 +821,7 @@ private fun Conversation(
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
-        // Back after a rotation (opened is saved, the bookkeeping is not): the restored place is the reader's, so this
+        // Back after a recreation (opened is saved, the bookkeeping is not): the restored place is the reader's, so this
         // run counts what is shown and follows nothing down, unless they were at the newest message (followed there).
         // A message newer than the one shown before it came meanwhile: offered with the capsule.
         if (opened && seen.endKey == null) {
@@ -881,25 +890,37 @@ private fun Conversation(
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
     // "At the end" is the loose test the follow-down uses, so a reader one line short of the end is brought down too.
+    // A change of width (a rotation or a split-screen resize, handled in place since kosmos#11678) wraps every message
+    // again, so a reader at the end is followed there too: the list's width, and the screen's, which sets a bubble's
+    // widest. ChatRotateFollowTest.
+    val screenWide by rememberUpdatedState(LocalConfiguration.current.screenWidthDp)
     LaunchedEffect(list, state.chatOpening) {
         var viewportWas = 0
+        var widthWas = 0
+        var screenWas = 0
         var atEndWas = true
-        snapshotFlow { list.layoutInfo.viewportEndOffset to atEnd }.collect { (viewport, end) ->
-            val shrank = viewport < viewportWas
-            val endBefore = atEndWas
-            viewportWas = viewport; atEndWas = end
-            // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
-            // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
-            // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
-            // the next reading decides).
-            // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
-            // list clamps an index past its measured items).
-            val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
-            if (shrank && endBefore && opened && list.toTheEnd(last)) atEndWas = true
-        }
+        snapshotFlow { Triple(list.layoutInfo.viewportEndOffset, list.layoutInfo.viewportSize.width, screenWide) to atEnd }
+            .collect { (sizes, end) ->
+                val (viewport, width, screen) = sizes
+                val resized = viewport < viewportWas || (widthWas != 0 && width != widthWas) ||
+                    (screenWas != 0 && screen != screenWas)
+                val endBefore = atEndWas
+                viewportWas = viewport; widthWas = width; screenWas = screen
+                // A resize keeps the reading from before it: a rotation's sizes can come a frame apart, and the first frame
+                // (a taller list, the bubbles not yet rewrapped) can show a reader a few messages up as at the end.
+                atEndWas = if (resized) endBefore else end
+                // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next resize.
+                // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
+                // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
+                // the next resize frame tries again, and the next reading that is not a resize decides).
+                // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
+                // list clamps an index past its measured items).
+                val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
+                if (resized && endBefore && opened && list.toTheEnd(last)) atEndWas = true
+            }
     }
     // The capsule clears when either test turns true, each on its own (the strict one after a follow that a scroll took
-    // over, while the loose one already reads true), and only from a layout: before the first one (as after a rotation)
+    // over, while the loose one already reads true), and only from a layout: before the first one (as after a recreation)
     // both read "at the end" for want of any line. The loose one also skips the first layout after a restore, so a
     // reader near (not at) the end keeps a saved capsule.
     // Keyed on the opening, so each reads the state of the opening it serves.
@@ -1528,7 +1549,8 @@ private fun CopyMenu(
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     // More's sheet (the iPhone's sheet at full height): opened from the menu's quick row, or by TalkBack's action, and
-    // held by the chat (LocalOpenMore). Not kept through a rotation, as the long-press menu is not either.
+    // held by the chat (LocalOpenMore). Not kept through a recreation (a light/dark switch), as the long-press menu
+    // is not either.
     val moreSheet = LocalOpenMore.current
     // Offered when any item is: a message of only files has nothing to copy but takes Reply and the reactions (E1's
     // follow-up). A row that loses all of them closes its menu, so it does not come back by itself.
@@ -2040,7 +2062,8 @@ private fun Composer(
     var typeAsk by remember { mutableIntStateOf(0) }
     // The selection as it was when the panel opened: the box losing focus collapses it to a cursor (foundation 1.7.3's
     // deselect), but a pick replaces it, as on the iPhone and the board. After a pick it is the cursor after the glyph.
-    // Not kept through a rotation, nor is the box's cursor (both go to the end of the words), as before this change.
+    // Not kept through a recreation (a light/dark switch), nor is the box's cursor (both go to the end of the
+    // words), as before this change.
     var kept by remember { mutableStateOf<TextRange?>(null) }
     // However the panel closes (the keyboard symbol, a tap in the box, Back, a new opening), the kept place goes with it.
     LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }
@@ -2178,7 +2201,7 @@ private fun KeyboardLeftToTheChat() {
             window.decorView.removeCallbacks(set)
             // Posted for the same reason, and only once no chat holds it; the window's own handling then
             // comes back at the next view visibility change (below). When the activity is going away (a
-            // rotation, a finish) it may never run: that window is gone with its mode.
+            // recreation, a finish) it may never run: that window is gone with its mode.
             window.decorView.post {
                 val original = held.restoreDue()
                 if (original != null) {

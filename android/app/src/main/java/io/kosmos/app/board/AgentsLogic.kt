@@ -69,6 +69,9 @@ object Agents {
         /** kosmos#7080: the project its work is attributed to (the card's stateProject), null when unattributed. Read
          *  by a room's working line (kosmos#10064), as the iPhone's. */
         val stateProject: String? = null,
+        /** kosmos#11485: its notifications are muted (the row's notify is "muted"; anything else, or none, is not).
+         *  Shown through [isMuted], which holds the pressed level while its save is in the air and for [muteHoldMs] after. */
+        val muted: Boolean = false,
     )
 
     private fun text(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
@@ -126,6 +129,7 @@ object Agents {
                 // As BoardLogic.swift's parseAgents (its deliveryStall line).
                 deliveryStall = row["deliveryStall"] is Map<*, *> || row["deliveryStall"] == true,
                 stateProject = text(row["stateProject"]),
+                muted = row["notify"] == "muted",
             )
         }.distinctBy { it.session }   // one row per session, the first (review 7: the list is keyed by session)
     }
@@ -362,12 +366,14 @@ object Agents {
      * What a screen reader says for a row (AgentRow's accessibilityLabel), less the parts not ported (starred, memory).
      * A list shown as not current says so too, not only by colour.
      */
-    fun rowLabel(a: Agent, stale: Boolean): String {
+    fun rowLabel(a: Agent, stale: Boolean, muted: Boolean = false): String {
         val word = if (stale) statusWord(a) else pillWord(a)
         val parts = listOf(
             a.name, a.role, if (quietBlocked(a)) null else word,
             if (stale) null else presenceWords(presence(a), word),
             if (stale) null else noticeWords(noticeCount(a)),
+            // kosmos#11485: the bell-slash after the name, said in words (the picture is hidden from TalkBack).
+            if (muted) "notifications muted" else null,
         ) + (if (stale) listOf("not updating") else emptyList())
         return parts.filterNotNull().joinToString(", ")
     }
@@ -664,6 +670,16 @@ object Agents {
         val handBack: Boolean = false,
         val load: BoardLoad = BoardLoad(),
         val chat: OpenChat? = null,
+        /** kosmos#11485: the level each agent's bell shows while a save of it is in the air or just answered, so a read
+         *  already in the air does not flip it back; dropped after [muteHoldMs] ([pruneMuteHolds]). */
+        val muteHeld: Map<String, MuteHold> = emptyMap(),
+        /** The agents with a mute save in the air, each with its save's number: one at a time per agent, and an answer
+         *  counts only for the save that sent it ([muteAnswered]). */
+        val muting: Map<String, Long> = emptyMap(),
+        /** The last save's number. */
+        val muteSeq: Long = 0,
+        /** The last save that did not do what the person asked, for that agent. */
+        val muteNote: MuteNote? = null,
     )
 
     /** kosmos#8046: the native chat open over the list ([TabState.chat]), for this Mac's agent. */
@@ -701,8 +717,9 @@ object Agents {
         if (mac == null || mac == state.seenMac) return state
         // A chat for the Mac it settles on is kept: one put back after a recreation ([chatRestored]) arrives before the
         // board's first page settles. A chat for another Mac goes, as the rest of the state does.
+        // muteSeq carries on, so a save from before the move can never share a number with one after it.
         return TabState(seenMac = mac, boardOver = state.boardOver, handBack = state.handBack, load = state.load,
-            chat = state.chat?.takeIf { it.mac == mac })
+            chat = state.chat?.takeIf { it.mac == mac }, muteSeq = state.muteSeq)
     }
 
     /** The Mac the read loop asks: the list's own, else the one the board is on. */
@@ -757,7 +774,7 @@ object Agents {
     fun chatClosed(state: TabState): TabState = if (state.chat == null) state else state.copy(chat = null)
 
     /**
-     * kosmos#8046: a chat that was open when the activity was recreated (a rotation, dark mode, the process ended in
+     * kosmos#8046: a chat that was open when the activity was recreated (dark mode, the process ended in
      * the background), put back into the new poller's state. Unlike [chatOpened] it needs no list yet: [chatShown]
      * draws it once that Mac's list is up, and until then the loop reads as usual ([afterRead] treats a chat not yet
      * drawn as no chat). Nothing is put back over a board page, over a chat already open, for a session that is not an
@@ -867,6 +884,96 @@ object Agents {
      */
     fun tabPressReachesBoard(state: TabState): Boolean = !(state.boardOver && state.handBack)
 
+    // MARK: muting one agent (kosmos#11485), as the iPhone's BoardClient.toggleMute and the desktop's bell
+
+    /** The desktop's AGENT_MUTE_HOLD_MS and the iPhone's muteHoldSeconds. */
+    const val muteHoldMs = 8_000L
+
+    data class MuteHold(val muted: Boolean, val at: Long)
+
+    /** [wanted]: the level the person asked for; the note clears itself once a read shows it (a save that failed on the
+     *  phone, say a timeout, but landed on the computer). */
+    data class MuteNote(val session: String, val words: String, val wanted: Boolean)
+
+    /** Whether [session]'s bell shows muted: the held level while a save is in the air or just answered, else its row. */
+    fun isMuted(state: TabState, session: String): Boolean =
+        state.muteHeld[session]?.muted ?: (state.feed.agents.firstOrNull { it.session == session }?.muted == true)
+
+    /** PUT /api/agent-notify { name, notify } (server.js, kosmos#11485); the answer is the list now muted. */
+    fun muteRequest(mac: String, cookie: String?, session: String, muted: Boolean): BoardRequest? =
+        if (!isAgentSession(session)) null else Board.macRequest(mac, "PUT", "api/agent-notify", cookie, mapOf("name" to session, "notify" to if (muted) "muted" else "all"))
+
+    /** The answer's list ({ ok: true, muted: [names] }), or null for one not in that shape. */
+    fun parseMuted(body: Map<String, Any?>?): Set<String>? {
+        if (body?.get("ok") != true) return null
+        val names = body["muted"] as? List<*> ?: return null
+        if (names.any { it !is String }) return null
+        return names.map { it as String }.toSet()
+    }
+
+    /** The words when a mute does not save, by the board's answer: the iPhone's BoardLogic.muteFailure, word for word,
+     *  plus a 401 (signed out, or no session to send), which retrying cannot mend. */
+    fun muteFailure(muted: Boolean, status: Int, body: Map<String, Any?>?): String {
+        val error = body?.get("error") as? String
+        if (status == 401) return "This computer has signed you out. Sign in again, then try."
+        if (status == 400 && error == "too many muted agents") return "That could not be saved: 500 agents are muted already. Unmute one first."
+        if (status == 500) return "Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents."
+        if (status == 404 || status == 405) return "This computer's Kosmos cannot mute an agent yet. Update Kosmos on it, then try again."
+        return if (muted) "That agent could not be muted. Try again in a moment." else "That agent could not be unmuted. Try again in a moment."
+    }
+
+    /** The press: shows [want] at once and marks the save in the air. null when one for this agent is already in the
+     *  air, or no list is shown (nothing to save against). */
+    fun muteStarted(state: TabState, session: String, want: Boolean, now: Long): TabState? {
+        if (state.listMac == null || !isAgentSession(session) || session in state.muting) return null
+        val id = state.muteSeq + 1
+        return state.copy(muting = state.muting + (session to id), muteSeq = id,
+            muteHeld = state.muteHeld + (session to MuteHold(want, now)), muteNote = state.muteNote?.takeIf { it.session != session })
+    }
+
+    /**
+     * The save's answer, for [mac] as it was when pressed. A 200 whose list can be read decides the level, and the row
+     * takes it; anything else is not saved, and the bell goes back. Either way the level is held for [muteHoldMs], so a
+     * read already in the air cannot flip it. Only save [id] for [mac] is answered: any other state is returned unchanged.
+     */
+    fun muteAnswered(state: TabState, mac: String, session: String, id: Long, want: Boolean, reply: BoardReply?, now: Long): TabState {
+        if (state.listMac != mac || state.muting[session] != id) return state
+        val done = state.copy(muting = state.muting - session)
+        val saved = if (reply?.status == 200) parseMuted(reply.body) else null
+        if (saved != null) {
+            val nowMuted = session in saved
+            val agents = state.feed.agents.map { if (it.session == session) it.copy(muted = nowMuted) else it }
+            return done.copy(
+                feed = state.feed.copy(agents = agents),
+                muteHeld = done.muteHeld + (session to MuteHold(nowMuted, now)),
+                muteNote = if (nowMuted == want) state.muteNote?.takeIf { it.session != session } else MuteNote(session, muteFailure(want, 200, reply?.body), want),
+            )
+        }
+        return done.copy(
+            muteHeld = done.muteHeld + (session to MuteHold(!want, now)),
+            // A 2xx page is the gate's sign-in page (sessionEnded): worded as the signed-out 401 it is.
+            muteNote = MuteNote(session, muteFailure(want, if (reply != null && sessionEnded(reply.status, reply.contentType)) 401 else reply?.status ?: 0, reply?.body), want),
+        )
+    }
+
+    /** Drops the holds [muteHoldMs] old (or from a clock that went back), never one whose save is still in the air, then a
+     *  note whose agent now shows the level the person asked for. */
+    fun pruneMuteHolds(state: TabState, now: Long): TabState {
+        val held = state.muteHeld.filter { (session, h) -> session in state.muting || now - h.at in 0 until muteHoldMs }
+        val pruned = if (held.size == state.muteHeld.size) state else state.copy(muteHeld = held)
+        return clearMuteNoteIfLanded(pruned)
+    }
+
+    private fun clearMuteNoteIfLanded(state: TabState): TabState {
+        val note = state.muteNote ?: return state
+        if (note.session in state.muting || note.session in state.muteHeld) return state
+        val row = state.feed.agents.firstOrNull { it.session == note.session } ?: return state
+        return if (row.muted == note.wanted) state.copy(muteNote = null) else state
+    }
+
+    /** Tapping the note puts it away. */
+    fun muteNoteDismissed(state: TabState): TabState = state.copy(muteNote = null)
+
     /**
      * One /api/status answer for [mac] ([reply] null: no session for it in the jar, read as a 401, so it gets the same
      * grace). A list makes [mac] the list's Mac.
@@ -889,7 +996,8 @@ object Agents {
         else read(state.feed, reply.status, reply.body, reply.contentType, now)
         if (!read.ended) {
             val listed = read.listed
-            return Step(state.copy(
+            // kosmos#11485: holds age out, and a failure note clears once the new list shows what was asked.
+            return Step(pruneMuteHolds(state.copy(
                 feed = read.feed,
                 listMac = if (listed) mac else state.listMac,
                 pictures = if (listed) prunePictures(state.pictures, read.feed.agents) else state.pictures,
@@ -897,7 +1005,7 @@ object Agents {
                 load = if (listed && state.listMac == null) BoardLoad(loading = false) else state.load,
                 boardOver = if (listed && state.handBack) false else state.boardOver,
                 handBack = if (listed) false else state.handBack,
-            ))
+            ), now))
         }
         // The session ended under the native chat: nothing on screen changes. The chat's reads find the same ended
         // session and hand back to the agent's web chat, the one hand-back the person sees (a second one here, to the
@@ -910,7 +1018,8 @@ object Agents {
         if (state.listMac == null) return Step(state.copy(feed = read.feed, chat = null))
         // With a list up, a chat kept but not drawn would need a chat for another Mac than the list's, which no step
         // builds ([chatRestored] refuses one).
-        return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true, chat = null)), Effect.LoadBoard(mac))
+        return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true, chat = null,
+            muting = emptyMap(), muteHeld = emptyMap(), muteNote = null)), Effect.LoadBoard(mac))
     }
 
     /** One picture's answer, for [agent] as it was listed when asked: taken only while [mac] is still the list's Mac and

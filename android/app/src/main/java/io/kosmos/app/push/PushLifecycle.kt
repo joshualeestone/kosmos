@@ -20,7 +20,8 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
         fun unregister(session: String?, token: String)
     }
 
-    /** The session this process already registered for, so a rotation (which starts again) sends nothing. */
+    /** The session this process already registered for, so a recreation (a light/dark switch, which starts again)
+     * sends nothing. */
     private val startedFor = AtomicReference<String?>(null)
     /** The token this process last offered the coordinator (at a start, or a refresh), whether or not the coordinator
      *  answered; touched only on [run]. A stop names it, and asks Firebase for none: getToken() makes a token when there

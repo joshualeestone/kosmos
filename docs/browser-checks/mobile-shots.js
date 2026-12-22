@@ -242,6 +242,28 @@ async function marketStub10403(page) {
   });
 }
 
+/* kosmos#11116: the plain Team-step shots need the marketplace OFF on the board itself, not only in the page: since
+   kosmos#11111 a board with no saved setting reads ON, and its team list (/api/teams/seeded) then carries the
+   catalogue's workflow teams. go saves it off through the person's own route (the page is the person; an agent token
+   is refused there) and checks the board reads it; after puts back the position it read first, so the marketplace
+   shots keep reading on. A board that had no saved setting gets {on:true} back, which reads the same. */
+async function marketOffOnBoard11116(page, data) {
+  const call = (method, body) => page.evaluate(([m, b]) => fetch('/api/marketplace-setting', { method: m,
+    headers: b ? { 'Content-Type': 'application/json' } : {}, body: b || undefined }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })), [method, body]);
+  const was = await call('GET');
+  if (was.status !== 200 || !was.body || typeof was.body.on !== 'boolean') throw new Error('could not read the marketplace setting: ' + JSON.stringify(was));
+  data.marketWas11116 = was.body.on;
+  const off = await call('PUT', '{"on":false}');
+  if (off.status !== 200 || !off.body || off.body.on !== false) throw new Error('the board did not take the marketplace off: ' + JSON.stringify(off));
+}
+async function marketBackOnBoard11116(page, data) {
+  if (typeof data.marketWas11116 !== 'boolean') return;
+  const st = await page.evaluate((on) => fetch('/api/marketplace-setting', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }) }).then((r) => r.status), data.marketWas11116);
+  if (st !== 200) throw new Error('could not put the marketplace setting back after the shot (' + st + ')');
+  data.marketWas11116 = null;
+}
+
 /* kosmos#11093: the store's screens with the real catalogue's teams (as GET /api/teams/seeded?modules=1 lists them on a board
    that holds it), Month-End Close's page, and its five published portraits, from fixtures/market-11093. */
 async function marketStub11093(page) {
@@ -752,6 +774,12 @@ async function myAgentsRow10115(page, data, look) {
 async function myAgentsRow10115After(page, data) {
     { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: false }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to unstar ' + data.chatAgent + ' (' + st + ')'); }
 }
+/* kosmos#11485: set the chat agent's notification level on the board, and fail the screen if the board refuses. */
+async function mute11485(page, data, notify) {
+  const st = await page.evaluate(async ([name, level]) => (await fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notify: level }) })).status, [data.chatAgent, notify]);
+  if (st !== 200) throw new Error('#11485: the board refused to set ' + data.chatAgent + ' to ' + notify + ' (' + st + ')');
+}
+async function mute11485After(page, data) { await mute11485(page, data, 'all'); }
 /* kosmos#8628: the My Agents rings screens (see their entries in SCREENS). */
 async function myAgentsRings(page, data, folded) {
   // My Agents is drawn only from 1160px (web/index.html MY_AGENTS_MIN_WIDTH); a narrower size says so here.
@@ -1308,6 +1336,22 @@ async function importsAskGo(page, data) {
   await at(page, '?agent=' + data.chatAgent);
   await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
   await page.waitForSelector('#d-qask-imports-no', { state: 'visible', timeout: 8000 });
+  await page.evaluate(() => document.getElementById('d-qask').scrollIntoView({ block: 'center' }));
+}
+
+/* kosmos#11627 slice 2: a command Kosmos held for the person's yes (it publishes, sends or pays), shown in the needs-you
+   box with Allow once. The thread is stubbed in the route's shape (asking, heldCommand); nothing is pressed. */
+async function heldAllowGo(page, data) {
+  const text = 'I would like to publish the release notes to the website. Kosmos is holding that for your yes.';
+  const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
+    asking: true, question: { text, reported: true }, questionBecause: null, codexHooks: null, answerNote: null, importsAsk: false,
+    heldCommand: { command: 'git push origin main', at: Date.now() },
+    messages: [{ id: 'needs-you-question:' + data.chatAgent, at: null, text, from: data.chatAgent, delivery: null, kind: 'question', reported: true }] };
+  await page.route('**/api/agent/*/thread*', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify(r.request().method() === 'GET' ? body : { delivery: { state: 'placed' }, recorded: true }) }));
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForSelector('#d-qask-held-allow', { state: 'visible', timeout: 8000 });
   await page.evaluate(() => document.getElementById('d-qask').scrollIntoView({ block: 'center' }));
 }
 
@@ -2335,6 +2379,25 @@ const SCREENS = [
     await at(page, '?agent=' + data.chatAgent);
     await page.waitForSelector('#panel-detail', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#11485 (Angel): the chat header's mute button, with the chat agent muted and not, and the agent list with it
+     muted. Each screen sets the level on the board itself first (mute11485), so none depends on which ran before it,
+     and puts it back to All after the shot, as the file's contract asks of a screen that writes to the board. */
+  { name: 'agent-muted-11485', owner: 'Angel', after: mute11485After, go: async (page, data) => {
+    await mute11485(page, data, 'muted');
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForFunction(() => { const b = document.getElementById('d-mute'); return b && b.getAttribute('aria-pressed') === 'true'; }, null, { timeout: 8000 });
+  } },
+  { name: 'agent-unmuted-11485', owner: 'Angel', after: mute11485After, go: async (page, data) => {
+    await mute11485(page, data, 'all');
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForFunction(() => { const b = document.getElementById('d-mute'); return b && b.getAttribute('aria-pressed') === 'false'; }, null, { timeout: 8000 });
+  } },
+  { name: 'agents-muted-11485', owner: 'Angel', after: mute11485After, go: async (page, data) => {
+    await mute11485(page, data, 'muted');
+    await at(page, '');
+    await page.click('button.vt[data-layout="list"][aria-label="Show agents as a list"]');
+    await page.waitForFunction(() => [...document.querySelectorAll('.amuted')].some((m) => m.offsetParent !== null), null, { timeout: 8000 });
+  } },
   /* kosmos#11395 (Ice Cream Kitty): the chat agent shown as an agent whose model the agent page cannot change, so its
      AI Settings has no model block (oneModelAgent), and a Claude agent beside them that keeps it. */
   { name: 'agent-page-claude-11395', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page, data) => {
@@ -2518,6 +2581,7 @@ const SCREENS = [
   { name: 'agent-perm-card', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, null) },
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
+  { name: 'agent-held-allow-11627', owner: 'Angel', noServiceWorker: true, go: (page, data) => heldAllowGo(page, data) },
   { name: 'agent-perm-card-denied', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Deny') },
   { name: 'agent-first-line-9398', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => firstLineGo(page, data) },
   // #5481: the Mac app's refused mic, which becomes [X   Turn on in Settings] in the mic's place. A stand-in bridge
@@ -4075,8 +4139,8 @@ const SCREENS = [
     await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-role', { state: 'visible', timeout: 5000 });
   } },
-  { name: 'create-team', owner: 'Angel', noServiceWorker: true, go: async (page) => {
-    await marketOff11111(page);
+  { name: 'create-team', owner: 'Angel', after: marketBackOnBoard11116, go: async (page, data) => {
+    await marketOffOnBoard11116(page, data);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
@@ -4153,8 +4217,8 @@ const SCREENS = [
     await marketOpen11093(page, 'team'); await marketScroll11093(page, '#mk-team-members');
   } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
-  { name: 'nl-create-team', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
-    await marketOff11111(page);
+  { name: 'nl-create-team', owner: 'Mona Lisa', after: marketBackOnBoard11116, go: async (page, data) => {
+    await marketOffOnBoard11116(page, data);
     await newLook(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });

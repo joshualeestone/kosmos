@@ -128,7 +128,7 @@ fun NativeSignInScreen(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    // The step and the address survive the activity being recreated (a rotation, a theme or font change, the process
+    // The step and the address survive the activity being recreated (a theme or font change, the process
     // ended behind a Custom Tab); the typed code and password do not.
     var screen by rememberSaveable(stateSaver = screenSaver) { mutableStateOf<NativeSignIn.Screen>(startAt) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -207,7 +207,7 @@ fun NativeSignInScreen(
         }
     }
 
-    // A request to Kosmos+ runs in SignInFlight's scope, which outlives this screen: a rotation while it is out does not
+    // A request to Kosmos+ runs in SignInFlight's scope, which outlives this screen: a recreation while it is out does not
     // drop its answer (a code the server spent, a session it issued). Whichever screen is showing when it lands takes
     // it, once (iteration 2 review).
     fun request(work: suspend () -> NativeSignIn.Outcome) = SignInFlight.app.run(work)
@@ -233,7 +233,7 @@ fun NativeSignInScreen(
         busy = true
         error = null
         notice = null   // so a second Sent again. is a new line TalkBack announces
-        val company = (screen as? NativeSignIn.Screen.Code)?.company   // read now, not from a screen a rotation replaced
+        val company = (screen as? NativeSignIn.Screen.Code)?.company   // read now, not from a screen a recreation replaced
         request {
             val reply = withContext(Dispatchers.IO) { http.start(address) }
             val outcome = NativeSignIn.afterResend(reply.status, reply.body, NativeSignIn.Screen.Code(address, company), origin)

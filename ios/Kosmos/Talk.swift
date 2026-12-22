@@ -1,0 +1,331 @@
+import AVFoundation
+import Speech
+import SwiftUI
+import UIKit
+
+// kosmos#11644 (slice 1 of kosmos#11642): Talk mode in a direct conversation. It drives the composer's own Dictation (the
+// words land in the message box, where the person sees them) and the phone's own voice; every decision is in
+// TalkLogic.swift, tested on a Mac. The chat (ChatView) feeds it the box, the rows and the dictation's state, and sends
+// through its own send, so every guard a typed message meets still applies.
+@MainActor final class TalkMode: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    @Published private(set) var phase: Talk.Phase = .off
+    // A refusal or an ending said in the bar until the next start (nil when there is none).
+    @Published private(set) var note: String?
+    @Published private(set) var speaking = false   // the voice is reading: the bar offers Stop (review 3)
+    var on: Bool { phase != .off }
+
+    private let voice = AVSpeechSynthesizer()
+    private weak var dictation: Dictation?
+    private var box: () -> String = { "" }
+    private var setBox: (String) -> Void = { _ in }
+    private var send: () -> Bool = { false }
+    private var agent = ""
+    private var startBox = ""                  // the box when the microphone last opened: only words added after it count
+    private var heardAt: Date?
+    private var read: Set<String> = []         // rows on screen at the start, and every row read since
+    private var asked: Set<String> = []        // permission rows asked aloud
+    private var waitingOn: String?             // the permission row waiting for a tap
+    private var beforeAsk: Talk.Phase = .listening   // review 2: where Talk was when a permission interrupted it
+    private var lastSent = ""                  // review 2: the words that went, to tell a failed send from new typing
+    private var rows: [Talk.Row] = []
+    private var ticker: Timer?
+    private var quietEnds = 0                  // the microphone ended by itself with nothing heard, in a row
+    private var savedSession: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+    private var speakingActivated = false
+    private var leaving: NSObjectProtocol?
+    // Review 3: the utterance Talk is reading now. Only its own end moves Talk on or releases the audio; an earlier one,
+    // stopped to make way, ends silently.
+    private var current: AVSpeechUtterance?
+
+    override init() {
+        super.init()
+        voice.delegate = self
+        // The app going away ends Talk (the dictation stops itself then; it must not be reopened in the background).
+        leaving = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.end(saying: "Talk ended when Kosmos left the screen") }
+        }
+    }
+    deinit { if let leaving { NotificationCenter.default.removeObserver(leaving) } }
+
+    // Talk is on-device only (kosmos#11642): asked at the start and again before every opening of the microphone, since
+    // the Dictation it drives uses server recognition where the phone has no on-device model.
+    private static func refusalNow() -> String? {
+        let recognizer = SFSpeechRecognizer()
+        let auth = SFSpeechRecognizer.authorizationStatus()
+        let allowed = auth != .denied && auth != .restricted && AVAudioSession.sharedInstance().recordPermission != .denied
+        return Talk.refusal(recognizer: recognizer != nil, onDevice: recognizer?.supportsOnDeviceRecognition ?? false, allowed: allowed)
+    }
+
+    // Starts Talk, or says why it cannot. Rows on screen now are not read; a permission still asking is (it needs a tap).
+    func start(dictation: Dictation, agent: String, rows: [Talk.Row], box: @escaping () -> String,
+               setBox: @escaping (String) -> Void, send: @escaping () -> Bool) {
+        guard phase == .off else { return }
+        note = nil
+        if let why = Self.refusalNow() {
+            note = why
+            UIAccessibility.post(notification: .announcement, argument: why)
+            return
+        }
+        self.dictation = dictation
+        self.agent = agent
+        self.box = box
+        self.setBox = setBox
+        self.send = send
+        self.rows = rows
+        read = Set(rows.map(\.id))
+        asked = []
+        waitingOn = nil
+        quietEnds = 0
+        UIApplication.shared.isIdleTimerDisabled = true   // the screen stays awake while Talk is on (kosmos#11642)
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
+        RunLoop.main.add(t, forMode: .common)   // review 1: the countdown keeps running while the chat is scrolled
+        ticker = t
+        phase = .listening
+        startBox = box()
+        rowsChanged(rows)   // a permission already asking is read now, before any microphone (review 3)
+        if phase == .listening { listen() }
+    }
+
+    // Ends Talk: leaving the conversation, pressing End, or the app going away. What is in the box stays there.
+    func end(saying: String? = nil) {
+        guard phase != .off else { return }
+        ticker?.invalidate(); ticker = nil
+        phase = .off
+        stopVoice()
+        dictation?.stop()
+        dictation = nil
+        heardAt = nil
+        waitingOn = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        note = saying
+        UIAccessibility.post(notification: .announcement, argument: saying ?? "Talk ended")
+    }
+
+    // The box changed (dictated words, or typing): the quiet is counted from now, if anything was added.
+    func boxChanged(to text: String) {
+        switch phase {
+        case .listening, .counting:
+            heardAt = Talk.added(box: text, start: startBox) ? Date() : nil
+            if isCounting {
+                phase = .listening   // talking again cancels the countdown
+                // Review 2: the recognizer may have ended during the countdown; then listening means opening it again.
+                if dictation?.busy == false { listen(rebase: false) }
+            }
+        case .waiting:
+            // Review 1 and 2: a send that failed after it left puts its words back in the box: say so, no countdown. New
+            // typing while waiting is left alone.
+            let now = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !now.isEmpty && now == lastSent { phase = .notSent }
+        default: break
+        }
+    }
+
+    // The dictation stopped by itself while Talk listens: with new words, the countdown carries on (the ticker sends
+    // them); with none, the microphone opens again, up to Talk.quietRestarts times in a row. Refused: said, Talk ends.
+    func dictationChanged(busy: Bool, refusal: String?) {
+        guard !busy, phase == .listening else { return }
+        if let refusal { end(saying: refusal); return }
+        if Talk.added(box: box(), start: startBox) {
+            if heardAt == nil { heardAt = Date() }
+        } else {
+            quietEnds += 1
+            if quietEnds >= Talk.quietRestarts { end(saying: "Talk ended after a quiet while"); return }
+            listen()
+        }
+    }
+
+    // New rows from the chat's read (and again after a reading or a refused send, review 1, so none is skipped).
+    func rowsChanged(_ fresh: [Talk.Row]) {
+        rows = fresh
+        guard phase != .off else { return }
+        if phase == .tapToAnswer, let id = waitingOn {
+            guard Talk.answered(id, rows: fresh) else { return }
+            waitingOn = nil
+            stopVoice()   // review 3: answered while its question was still being read: the voice goes before the microphone
+            // Review 2: back to where the permission found Talk. Words the person had said still count and still go.
+            if beforeAsk == .waiting || beforeAsk == .reading {
+                phase = .waiting   // the agent goes on: wait for its reply
+            } else if beforeAsk == .notSent {
+                phase = .notSent
+            } else {
+                phase = .listening
+                listen(rebase: false)
+                if Talk.added(box: box(), start: startBox) { heardAt = Date() }
+            }
+        }
+        let next = Talk.next(rows: fresh, read: read, asked: asked, agent: agent)
+        // A permission is asked whatever Talk is doing but reading (a spoken "yes" must never answer one, review 1); a
+        // reply is read while waiting, or while listening with nothing said yet: never over the person's words.
+        switch next {
+        case .none: return
+        case .askTap(let id, let text):
+            guard phase != .reading else { return }
+            asked.insert(id); read.insert(id); waitingOn = id
+            beforeAsk = isCounting ? .listening : phase
+            speak(text, then: .tapToAnswer)
+        case .read(let id, let text):
+            let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
+            guard idle else { return }
+            read.insert(id)
+            speak(text, then: .reading)
+        }
+    }
+
+    // The bar's buttons.
+    func cancelSend() {
+        guard isCounting || phase == .notSent else { return }
+        dictation?.stop()
+        setBox(startBox)   // review 2: the spoken words go; a draft typed before the microphone opened stays
+        heardAt = nil
+        phase = .listening
+        listen()
+    }
+    func sendNow() { if isCounting || phase == .notSent { go() } }
+    // Stop the reading: a reply goes on to the person's turn (its own end does that); a permission line just stops and
+    // waits for its tap.
+    func stopReading() {
+        guard speaking else { return }
+        if phase == .reading {
+            // Review 4: a voice that never started (or stuck after an interruption) sends no cancel: move on here.
+            if voice.isSpeaking { voice.stopSpeaking(at: .immediate) } else { finishedSpeaking() }
+        } else { stopVoice() }
+    }
+    // While waiting for the agent: talk again now (another message goes; the agent sees both).
+    func talkNow() { if phase == .waiting { phase = .listening; listen() } }
+
+    private var isCounting: Bool { if case .counting = phase { return true }; return false }
+
+    private func tick() {
+        guard phase == .listening || isCounting else { return }
+        let words = Talk.added(box: box(), start: startBox) ? box() : ""
+        guard let left = Talk.countdownLeft(words: words, heardAt: heardAt, now: Date()) else {
+            if isCounting { phase = .listening }
+            return
+        }
+        if left == 0 { go(); return }
+        // Review 1: the countdown is shown, never announced: VoiceOver through the speaker would be heard by the open
+        // microphone and typed into the box (Dictation's own warning).
+        if phase != .counting(left) { phase = .counting(left) }
+    }
+
+    private func go() {
+        heardAt = nil
+        let words = box().trimmingCharacters(in: .whitespacesAndNewlines)
+        if send() {
+            lastSent = words
+            quietEnds = 0
+            phase = .waiting
+            rowsChanged(rows)   // a reply that came while the person talked is read now
+        } else {
+            // Review 1: refused (the chat says why under the box): no countdown again until Send or Cancel is pressed.
+            phase = .notSent
+        }
+    }
+
+    // `rebase`: words now in the box count as said before (a fresh turn). Not after a permission or a countdown that
+    // lost its recognizer, where the person's words must still go (review 2).
+    private func listen(rebase: Bool = true) {
+        guard let dictation, ticker != nil else { return }
+        if let why = Self.refusalNow() { end(saying: why); return }   // review 1: on-device, checked every time
+        if phase != .listening { phase = .listening }
+        if rebase { startBox = box(); heardAt = nil }
+        if !dictation.busy {
+            dictation.toggle(base: box(), current: { [weak self] in self?.box() ?? "" }) { [weak self] in self?.setBox($0) }
+        }
+    }
+
+    // Reads aloud with the phone's own voice (on-device; nothing leaves the phone). The microphone is closed first, so
+    // the voice is never typed into the box.
+    private func speak(_ text: String, then next: Talk.Phase) {
+        dictation?.stop()
+        if voice.isSpeaking { current = nil; voice.stopSpeaking(at: .immediate) }   // review 3: never two in the queue
+        phase = next
+        let session = AVAudioSession.sharedInstance()
+        if savedSession == nil { savedSession = (session.category, session.mode, session.categoryOptions) }
+        do {
+            try session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+            try session.setActive(true)
+            speakingActivated = true
+        } catch {
+            finishedSpeaking()   // nothing can be heard: the words are on screen; a reply goes on, a permission waits
+            return
+        }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        current = u
+        speaking = true
+        voice.speak(u)
+    }
+
+    // Stops the voice now and lets go of the audio, with no move to another phase (its end is ignored).
+    private func stopVoice() {
+        current = nil
+        speaking = false
+        if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
+        releaseSpeaking()
+    }
+
+    private func releaseSpeaking() {
+        let session = AVAudioSession.sharedInstance()
+        if speakingActivated { try? session.setActive(false, options: .notifyOthersOnDeactivation); speakingActivated = false }
+        if let (c, m, o) = savedSession { try? session.setCategory(c, mode: m, options: o) }
+        savedSession = nil
+    }
+
+    private func finishedSpeaking() {
+        current = nil
+        speaking = false
+        releaseSpeaking()
+        if phase == .reading {
+            // Review 1 and 2: anything that arrived during the reading first; only with nothing to say, the person's turn
+            // (so the microphone is not opened and closed again at once).
+            phase = .waiting
+            rowsChanged(rows)
+            if phase == .waiting { listen() }
+        } else {
+            rowsChanged(rows)
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
+        let id = ObjectIdentifier(u)
+        Task { @MainActor in if self.phase != .off, self.current.map(ObjectIdentifier.init) == id { self.finishedSpeaking() } }
+    }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
+        let id = ObjectIdentifier(u)
+        Task { @MainActor in if self.phase != .off, self.current.map(ObjectIdentifier.init) == id { self.finishedSpeaking() } }
+    }
+}
+
+// The bar above the message box while Talk is on: what it is doing, in words, and the one or two buttons that apply.
+struct TalkBar: View {
+    @ObservedObject var talk: TalkMode
+    let agent: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "waveform").foregroundColor(Palette.primary).accessibilityHidden(true)
+            Text(talk.on ? Talk.barLine(talk.phase, agent: agent) : (talk.note ?? ""))
+                .font(.footnote).foregroundColor(Palette.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("talk-line")
+            switch talk.phase {
+            case .counting:
+                Button("Cancel") { talk.cancelSend() }.accessibilityIdentifier("talk-cancel")
+                Button("Send") { talk.sendNow() }.accessibilityIdentifier("talk-send")
+            case .notSent:
+                Button("Cancel") { talk.cancelSend() }.accessibilityIdentifier("talk-cancel")
+                Button("Try again") { talk.sendNow() }.accessibilityIdentifier("talk-send")
+            case .waiting:
+                Button("Talk") { talk.talkNow() }.accessibilityIdentifier("talk-now")
+            case .reading, .tapToAnswer:
+                if talk.speaking { Button("Stop") { talk.stopReading() }.accessibilityIdentifier("talk-stop") }
+            default: EmptyView()
+            }
+            if talk.on { Button("End") { talk.end() }.accessibilityIdentifier("talk-end") }
+        }
+        .font(.footnote)
+        .frame(minHeight: 44)
+        .padding(.horizontal, 4)
+    }
+}
+

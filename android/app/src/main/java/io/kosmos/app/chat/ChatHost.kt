@@ -53,7 +53,7 @@ object ChatDrafts {
 fun rememberChatPoller(mac: String, session: String): ChatPoller {
     // reopen() runs in composition on purpose: it must clear a flag left from last time BEFORE the host first reads the
     // state, or the hand-back below fires on it. It runs once per opening, not on every recomposition, and not on a
-    // recreation of the activity with the chat still open (a rotation, dark mode: kosmos#10334), which keeps the earlier
+    // recreation of the activity with the chat still open (a light/dark switch: kosmos#10334), which keeps the earlier
     // pages, the reader's place and an armed choice, as the iPhone's view outlives a rotation. A signed-out flag is kept
     // too: the hand-back follows from it, or, if the read loop has cleared it first, at the next read that finds the
     // session ended. After the process ended in the background the poller is a new one (ChatPollers starts empty),
@@ -194,6 +194,8 @@ fun ChatHost(
     agent: io.kosmos.app.board.Agents.Agent? = null,
     waiting: Boolean = false,
     approval: Boolean = false,
+    /** kosmos#11485: the top bar's bell; null draws none. */
+    mute: ChatMute? = null,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -236,7 +238,7 @@ fun ChatHost(
     val context = LocalContext.current.applicationContext
     val activity = LocalContext.current.findHostActivity()
     // Its own scope per chat, ended when the chat closes or another agent's chat takes its place, so a fetch
-    // for one chat is never handed over in the next. A recreation (rotation, a dark-mode switch) is not a close: the
+    // for one chat is never handed over in the next. A recreation (a dark-mode switch) is not a close: the
     // opener and its scope are kept across it (ChatOpeners), so a file on its way still opens (shell-to-main review).
     val kept = remember(poller, mac) {
         ChatOpeners.get(poller, mac) { scope, isForeground ->
@@ -250,7 +252,7 @@ fun ChatHost(
             )
         }
     }
-    // The kept opener asks this composition's lifecycle (the activity on screen now, never one a rotation replaced).
+    // The kept opener asks this composition's lifecycle (the activity on screen now, never one a recreation replaced).
     kept.foreground = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
     DisposableEffect(kept) {
         onDispose {
@@ -290,7 +292,7 @@ fun ChatHost(
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
-        // In the poller's own scope: the screen's await may be cancelled (closed, rotated), the send is not.
+        // In the poller's own scope: the screen's await may be cancelled (closed, a recreation), the send is not.
         onSend = { text, replyTo ->
             val scope = ChatPollers.scope(poller)
             // A chat left open across clear() (an account change) sends nothing: false puts the words back in the box.
@@ -304,7 +306,7 @@ fun ChatHost(
         // In the poller's own scope, as a send: a reaction in the air goes on if the chat closes.
         onReact = { emoji, at -> ChatPollers.scope(poller).launch { poller.react(emoji, at) } },
         // kosmos#8046 slice I: a pull's read, marked seen as the loop's are (a new message it brings is the reader's).
-        // In the poller's own scope, as a send: the screen's wait may be cancelled (closed, rotated, a search word typed),
+        // In the poller's own scope, as a send: the screen's wait may be cancelled (closed, a recreation, a search word typed),
         // the read is not, so a message it shows is marked seen too.
         onPull = { ChatPollers.scope(poller).async { poller.readOnce(markSeen = true) }.await() },
         onRetryRow = { row -> ChatPollers.scope(poller).launch { ChatHaptics.retryRow(view, poller, row) } },
@@ -318,7 +320,7 @@ fun ChatHost(
         onAnswer = { rowId, words -> ChatPollers.scope(poller).launch { ChatHaptics.answer(view, poller, rowId, words) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
-        macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval,
+        macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval, mute = mute,
         files = files, previews = previews,
         gif = gif,
         // The bubble stands at the tap or the preview keeps the GIF (ChatPoller.queue); the post then runs in the poller's

@@ -2181,6 +2181,7 @@ const personalinstr = require('./engine/personalinstr'); // #4446: a personal in
 const projects = require('./engine/projects');
 // #7210: a phone notification from a project asks that project's level (All / Mentions only / Muted) before it is sent.
 phonenotify.setProjectLevel((pid) => projects.notifyLevel(pid));
+phonenotify.setAgentLevel((session) => require('./engine/agentnotify').level(session));   // kosmos#11485
 // kosmos#10847: the person writing to an agent ends its window of gathered replies.
 phonenotify.setPersonWroteAt((session) => chat.personWroteAt(session));
 /* kosmos#9773: the iPhone icon's number on every push, counted after the event the way the notice route counts it
@@ -7273,8 +7274,8 @@ function remoteSessionFresh(headers, nowSecs, maxAgeSecs) {
 }
 /* kosmos#7404 plan screen: the plans read shared by every caller (see the plans route). */
 let PB_PLANS_READ = { at: 0, p: null };
-/* kosmos#8710 slice 5b: the hand-over being approved on this computer now (POST /api/org/handovers), at most one. */
-const HANDOVER_APPROVING = new Set();
+/* kosmos#8710 slice 5b: whether an approval (POST /api/org/handovers) is running on this computer; at most one is. */
+let handoverApproving = false;
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
   // recently (REMOTE_RECENT_READS). The page's ?check=1 look is the same route, so it meets the same answer first.
@@ -8011,6 +8012,7 @@ function withAgentSortFields(list, supplied) {
       }
     }
   }
+  const mutedAgents = new Set(require('./engine/agentnotify').read().muted);   // kosmos#11485: one read per poll, not per agent
   return (list || []).map((a) => {
     const key = a && (a.sessionName || a.name);
     const dm = (direct === null || direct === undefined) ? null
@@ -8047,6 +8049,7 @@ function withAgentSortFields(list, supplied) {
       ...a,
       dmUnread: dm === null ? null : dm.unread,
       openAckDue: require('./engine/needsyouack').due(a.sessionName),   // kosmos#8024: opening this chat has a needs-you to acknowledge
+      ...(a && mutedAgents.has(a.sessionName) ? { notify: 'muted' } : {}),   // kosmos#11485: absent = all
       lastTalkedAt: readableTalk ? latest([at(dm.lastAt), mentionAt]) : null,
       lastActiveAt: readableActive ? latest([at(dm.lastAgentAt), postAt, workAt]) : null,
       createdAt,
@@ -8987,11 +8990,18 @@ const TASK_MESSAGE_TO_MAX = 10;   // #7408: how many agents one task message may
    message the marker sent. The same mark again tells nobody (whether it recorded nothing, or was recorded because new
    input had arrived since the mark, kosmos#9945: `sameAgain`), and a new note replaces the kept notice, so the marker is
    not told not to send it again. */
+/* #11666: "Nobody else is assigned to it, so no agent was told." read as "it did not get there" to a reviewer whose
+   decision was on the task. Both CLIs print "Message recorded on task N of P." first; this summary then says who was
+   woken, and says the message stays on the task whenever an agent was not, or may not have been, told, in the
+   screen's own words ("Your message stays on the task."), since "it" there could read as the task itself. */
 function taskMessageSummary(delivered, assigned, kind) {
   const plain = oneLinePlain;
   const list = Array.isArray(delivered) ? delivered : [];
-  if (!assigned) return 'Nobody is assigned to it, so no agent was told.';
-  if (!list.length) return 'Nobody else is assigned to it, so no agent was told.';
+  /* A built mark (kind 'built') keeps its sentences: what it records is the built notice, not a message. */
+  const built = kind === 'built';
+  const said = (who) => who + ' assigned to it, so no agent was ' + (built ? 'told.' : 'woken; your message stays on the task.');
+  if (!assigned) return said('Nobody is');
+  if (!list.length) return said('Nobody else is');
   /* One outcome per agent, the worst winning (not told, then may have been told, then kept for an agent out of usage
      (#5805), then told), so an agent listed twice never gets two sentences that contradict each other. A name that
      cleans to nothing is still said. */
@@ -9027,6 +9037,9 @@ function taskMessageSummary(delivered, assigned, kind) {
     const why = plain(d.because).replace(/\.$/, '');
     parts.push('Not told: ' + (!why ? who + ' could not be reached' : (why.startsWith(who + ' ') ? why : who + ' (' + why + ')')) + '.');
   }
+  /* Also after "may have been told": that is not a confirmed delivery either, so the sender is told the words are safe.
+     The screen (web/index.html) adds its line only after a failed one; this CLI line is deliberately the wider of the two. */
+  if (!built && (not.length || maybe.length)) parts.push('Your message stays on the task either way.');
   return parts.join(' ');
 }
 /* A caller whose token resolved without a roster row (`paneless`, on the result or its card): its name is the key. */
@@ -11521,6 +11534,38 @@ const server = http.createServer(async (req, res) => {
       // When the capture began, not the build: a build that joined a gather begun before an event holds that screen.
       phonenotify.badgeNow(require('./engine/phonenotice').badgeOf(counts.waiting), Number.isFinite(snap && snap.gatheredFrom) ? Math.min(began, snap.gatheredFrom) : began);
       return { body, waiting: counts.waiting };
+  }
+  /* kosmos#11627 slice 2: the person allows one held command once (engine/irreversiblehold-grants.js). The page's own
+     request only, like mac-notice below: a request carrying an agent token, or not from the page, is refused, so an agent
+     does not allow its own command by an ordinary request or by mistake. It is not a lock: any process here can send
+     the page's headers, so an agent setting out to get round the hold is not stopped (the plan's threat model).
+     Body { agent, command }; answers { until }. With answer: 'no' it grants nothing and forgets the held command
+     (Don't allow); answers { declined: true }. Either way only the command held for that agent now (409 otherwise). */
+  if (pathname === '/api/irreversible-allow' && req.method === 'POST') {
+    if (!fromBoardPageOwnFetch(req)) { sendJson(res, 403, { error: 'only the person, in Kosmos, can allow a held command' }); return; }
+    let body;
+    try { body = JSON.parse((await readBody(req, 16384)).toString('utf8')); } catch { sendJson(res, 400, { error: 'send { agent, command }' }); return; }
+    if (body && body.token !== undefined) { sendJson(res, 403, { error: 'the person answers this on the screen' }); return; }   // an agent token in the body, as isViaScreen refuses
+    if (!body || typeof body.agent !== 'string' || !body.agent || typeof body.command !== 'string' || !body.command) { sendJson(res, 400, { error: 'send { agent, command }' }); return; }
+    if (body.answer !== undefined && body.answer !== 'no') { sendJson(res, 400, { error: 'answer is no, or left out' }); return; }
+    const grants = require('./engine/irreversiblehold-grants');
+    /* Only the command Kosmos is holding for that agent now: a stale tab cannot answer an older one. */
+    const now = grants.heldFor(body.agent);
+    if (!now || now.command !== grants.sameForm(body.command)) {
+      sendJson(res, 409, { error: 'it is no longer waiting on that command' });
+      return;
+    }
+    // Don't allow: the held command is forgotten, so the box goes; nothing is granted. The page tells the agent.
+    if (body.answer === 'no') {
+      grants.clearHeld(body.agent, body.command);
+      grants.revoke(body.agent, body.command);   // a grant given earlier for the same command goes too
+      sendJson(res, 200, { declined: true });
+      return;
+    }
+    const r = grants.grant(body.agent, body.command);
+    if (!r.ok) { sendJson(res, 400, { error: r.because }); return; }
+    sendJson(res, 200, { until: r.until });
+    return;
   }
   /* kosmos#9827 slice 2: the Mac app's page says it just showed this agent's message as Kosmos's own notice, or has that
      conversation in front of the person, so a replied push waiting on it (phonenotify.macShown) is not sent to the phone.
@@ -15270,6 +15315,31 @@ const server = http.createServer(async (req, res) => {
       .catch(() => sendJson(res, 400, { error: 'we could not save that star' }));
     return;
   }
+  /* kosmos#11485: the agents the person muted. GET reads them; PUT { name, notify: 'all' | 'muted' } sets one agent by
+     its session name. The person's, as stars are: a PUT that presents an agent's token is refused, the same check /api/agent-stars makes.
+     A file that could not be read answers ok false and is never overwritten from that. */
+  if (pathname === '/api/agent-notify' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const r = require('./engine/agentnotify').read();
+    sendJson(res, 200, { muted: r.muted, ok: r.ok });
+    return;
+  }
+  if (pathname === '/api/agent-notify' && req.method === 'PUT') {
+    if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'muting is the person\'s, not an agent\'s' }); return; }
+    readBody(req)
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}'); }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'muting is the person\'s, not an agent\'s' }); return; }
+        const r = require('./engine/agentnotify').set(body.name, body.notify);
+        if (r.refused) { sendJson(res, 400, { error: r.refused }); return; }
+        if (!r.ok) { sendJson(res, 500, { error: 'we could not save that setting' }); return; }
+        sendJson(res, 200, { muted: r.muted, ok: true });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
+    return;
+  }
   /* #7575: the iPhone chat's own report of a sideways shift (one per chat open, numbers and kind words only; see
      engine/chatshifts.js). POST comes from the person's phone, so an agent's token is refused there; GET is for an
      agent on this Mac looking for the cause, so it answers any caller the board already admits. */
@@ -17086,7 +17156,8 @@ const server = http.createServer(async (req, res) => {
      (adminkey.signingOpts): elsewhere the GET answers { key: false, list: [] } and asks Kosmos+ nothing.
      GET: { key: true, list: [{ id, from, to, fromEmail, toEmail, agents, createdAt }] }, or { key: true, error } when
      Kosmos+ could not be asked. POST { approve: { id, from, to, agents } } signs exactly that hand-over, read again first,
-     with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when approved and 409 when not. */
+     with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when approved and 409 when not
+     (400 for a malformed body, 403 off this computer's own screen, 500 when the company cannot be read). */
   if (pathname === '/api/org/handovers' && (req.method === 'GET' || req.method === 'POST')) {
     const ha = require('./engine/handoverapprove');
     const here = () => {
@@ -17114,18 +17185,19 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
         if (!isViaScreen(req, body) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can approve a hand-over, from Settings' }); return; }
         const a = body && body.approve;
-        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents) || !a.agents.every((x) => typeof x === 'string')) {
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !ha.ID.test(a.id) || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents) || !a.agents.every((x) => typeof x === 'string')) {
           sendJson(res, 400, { ok: false, because: 'Say which hand-over to approve.' }); return;
         }
         let h;
         try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a hand-over.' }); return; }
         // One approval at a time on this computer, whichever window or session asks, so Touch ID never asks twice.
-        if (HANDOVER_APPROVING.size) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
-        HANDOVER_APPROVING.add(a.id);
+        if (handoverApproving) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
+        handoverApproving = true;
         let r;
+        // No appDir: the key helper is this app's own bin/kosmos-se (enrolsign.helperPath's default).
         try { r = await ha.approve({ id: a.id, from: a.from, to: a.to, agents: a.agents }, { org: h.org, signing: h.signing }); }
-        finally { HANDOVER_APPROVING.delete(a.id); }
+        finally { handoverApproving = false; }
         sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}), ...(r.kosmosSays ? { kosmosSays: true } : {}) });
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));
@@ -26276,6 +26348,7 @@ const server = http.createServer(async (req, res) => {
        time instead of under every later message, and the person may clear it from the bubble (clear-selfreport, the
        same route as the Engineering-mode control). A question only read off the screen has neither. */
     let questionRow = question;
+    let reportedAskedAt = null;   // kosmos#11627: when the agent's own reported question began, for the held command's box
     /* Review 1: only when the question SERVED is the reported one. A question read off the screen (a permission
        menu, a later prompt) wins over the report and is answered on that screen: it stays undated, last, and has no
        clear button, even while some report stands. */
@@ -26288,6 +26361,7 @@ const server = http.createServer(async (req, res) => {
         permissionWait = Boolean(rep && rep.found && selfreport.isAutoPermissionWait(rep));   // answered on the screen (review 2)
       } catch { askedAt = null; }
       if (!permissionWait) questionRow = { ...question, clearable: true, ...(askedAt ? { at: askedAt } : {}) };
+      if (!permissionWait) reportedAskedAt = askedAt;
     }
     /* kosmos#6717: text Kosmos moved out of the agent's input box, as Kosmos lines at their time (never sent). */
     let stuckDrafts = [];
@@ -26375,6 +26449,10 @@ const server = http.createServer(async (req, res) => {
       question: guideThread && question && typeof question.text === 'string' ? { ...question, text: guideMasked(guideName, question.text) } : question,
       questionBecause,
       codexHooks, // #4607
+      /* kosmos#11627 slice 2: the command Kosmos held for this agent, so the page can offer Allow once, only beside the
+         question the agent itself reported within minutes after the hold (never one read off its screen, which is
+         answered there), and never in the setup guide's thread, whose words are masked (#3769) and this is not. */
+      heldCommand: asking && !guideThread ? require('./engine/irreversiblehold-grants').heldBeside((card && card.sessionName) || name, reportedAskedAt) : null,
       /* kosmos#8039: Claude Code's external imports question, so the page offers "Continue without them". From the same
          fresh capture as the question. */
       importsAsk: importsAskNow,
@@ -28267,11 +28345,11 @@ const server = http.createServer(async (req, res) => {
           const who = resolveAgentSender(req, body, roster);
           if (!who || !who.ok) { sendJson(res, 200, { ok: false, because: (who && who.because) || 'we could not tell which agent is asking' }); return; }
           const askedBy = (who.card && (who.card.name || who.card.sessionName)) || '';
-          sendJson(res, 200, instructionadds.propose(name, body.text, askedBy));
+          sendJson(res, 200, instructionadds.propose(name, body.text, askedBy, undefined, { more: body.more === true, rule: body.rule === true, askerKey: (who.card && who.card.sessionName) || null }));   // kosmos#11645
           return;
         }
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can do this, from the agent’s page' }); return; }
-        const out = act === 'apply' ? instructionadds.apply(name) : act === 'dismiss' ? instructionadds.dismiss(name) : instructionadds.undo(name);
+        const out = act === 'apply' ? instructionadds.apply(name, undefined, { id: typeof body.id === 'string' ? body.id : null }) : act === 'dismiss' ? instructionadds.dismiss(name, { id: typeof body.id === 'string' ? body.id : null }) : instructionadds.undo(name);
         sendJson(res, out.ok ? 200 : 409, out);
       })
       .catch(() => { if (!res.headersSent) sendJson(res, 500, { error: 'that could not be done' }); });
@@ -33801,6 +33879,11 @@ const server = http.createServer(async (req, res) => {
          so the same message sent again after an unanswered try is recorded once. Refused, not ignored, when malformed:
          ignoring it would record a repeat. */
       if ('send_id' in body && !messages.sendIdOk(body.send_id)) { sendJson(res, 400, { error: 'send_id must be 32 lowercase hexadecimal characters' }); return; }
+      /* kosmos#11665: reply_expected, as on /api/msg (#7893) and /api/post (#2908): an optional strict boolean, refused
+         rather than coerced. false (`kosmos task message --no-reply`) marks the message an FYI: its row says so, and the
+         line each recipient is woken with says no reply is requested where it would say how to reply. */
+      if ('reply_expected' in body && typeof body.reply_expected !== 'boolean') { sendJson(res, 400, { error: 'reply_expected must be true or false, so that message was not recorded' }); return; }
+      const noReply = body.reply_expected === false;
       /* kosmos#11297: `file` / `files`, the paths of files the message carries (`kosmos task message --file`), read as a
          reply's or a room post's are (replyFilesOf: 1 to 10, no repeats). Copied below, only once the message will be recorded. */
       const msgPaths = replyFilesOf(body);
@@ -33987,6 +34070,7 @@ const server = http.createServer(async (req, res) => {
         let t;
         try {
           t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: saidBy, sendId: 'send_id' in body ? body.send_id : null,   // kosmos#10276
+            replyExpected: noReply ? false : undefined,   // kosmos#11665
             files: msgFiles.length ? require('./engine/attachments').rowFields(msgFiles).attachments : null });
         } catch (e) { for (const rec of msgFiles) replyfile.discard(rec); throw e; }
         /* kosmos#8259: a holder writing in its for-you task's conversation has told the person; the person writing in it
@@ -34057,8 +34141,9 @@ const server = http.createServer(async (req, res) => {
            Typed now it rides chat's trailer argument, as a room post's does, so a name's spaces are typed as they are and
            the line's limit is measured on the line alone. A line kept for later has no trailer, so it is carried in it. */
         const fileTrailer = msgFiles.length ? require('./engine/attachments').wireNote(msgFiles) : '';
-        const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p
-          + '" - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
+        /* kosmos#11665: a --no-reply message ends with the words msg and post use for one, in place of how to reply. */
+        const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p + '" - '
+          + (noReply ? 'FYI, no reply requested' : 'reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."');
         // kosmos#8259: the clause rides inside the same limit, so the whole line still fits what any path types.
         const clauseRoom = Math.max(0, ...others.map((m) => holdtold.clauseFor(answered, m).length));
         if (lineFor(rawPreview).length + clauseRoom > require('./engine/messages').spillLimit()) preview = rawPreview.slice(0, 140) + '...';

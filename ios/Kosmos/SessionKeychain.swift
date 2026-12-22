@@ -7,9 +7,10 @@ import Security
 // another device through a backup, and it is readable after the first unlock so a
 // launch in the background can still use it.
 //
-// Three items: `live` is the signed-in session, `pendingUnregister` a signed-out one
-// that still owes the coordinator an unregister (see PushRegistrar), and `macSession`
-// the Mac's session cookie for the native Agents tab (kosmos#6838, BoardClient).
+// Four items: `live` is the signed-in session, `pendingUnregister` a signed-out one
+// that still owes the coordinator an unregister (see PushRegistrar), `macSession`
+// the Mac's session cookie for the native Agents tab (kosmos#6838, BoardClient), and
+// `phoneMark` this phone's mark (NewPhone, kosmos#11662).
 struct SessionKeychain: SessionStore {
     static let live = SessionKeychain(account: "session")
     static let pendingUnregister = SessionKeychain(account: "pending-unregister")
@@ -17,6 +18,8 @@ struct SessionKeychain: SessionStore {
     // the keychain group the app shares with its Notification Service Extension (KosmosNotice), which uses it to ask
     // that Mac for a notification's words.
     static let macSession = SessionKeychain(account: "mac-session", shared: true)
+    /// kosmos#11662: this phone's mark (NewPhone). ThisDeviceOnly like the others, so it never comes across in a backup.
+    static let phoneMark = SessionKeychain(account: "phone-mark")
 
     private let service = "io.kosmos.app.coordinator-session"
     let account: String
@@ -176,7 +179,10 @@ enum FreshInstall {
     }
 
     /// A sign-in on this install: whatever the first launch could not settle, this session is never taken for a leftover.
-    static func signedIn() { UserDefaults.standard.set(true, forKey: key) }
+    static func signedIn(_ d: UserDefaults = .standard) {
+        d.set(true, forKey: key)
+        d.removeObject(forKey: NewPhone.noteKey)   // kosmos#11662: the note is answered by a sign-in
+    }
 
     /// The app's preferences file, whose existence can be read even while its contents cannot.
     private static func preferencesFileExists() -> Bool {
@@ -184,4 +190,52 @@ enum FreshInstall {
               let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return true }
         return FileManager.default.fileExists(atPath: library.appendingPathComponent("Preferences/\(id).plist").path)
     }
+}
+
+/// kosmos#11662: a copy restored onto another phone (or an erased one) opens signed out, because every sign-in is kept
+/// ThisDeviceOnly; the sign-in screen then says why. One random mark is kept twice: in the keychain (ThisDeviceOnly, so it
+/// stays behind) and in UserDefaults (which a restore brings across). A mark in UserDefaults with none, or another, in
+/// the keychain is a moved copy.
+enum NewPhone {
+    static let markKey = "kosmos.phoneMark11662"
+    static let noteKey = "kosmos.newPhoneNote11662"
+    static let words = "Kosmos came across from a backup, but sign-ins stay on the phone they were made on. Sign in again here, then connect to your computer again."
+    enum Outcome: Equatable { case marked, same, moved, locked, unreadable, unsaved }
+
+    /// `held` and `load` read the keychain's mark, `save` writes it.
+    /// `session`: whether a sign-in is held at launch. Present: no note is set, and an old one is cleared. Unknown: nothing
+    /// is decided, so the next launch decides again.
+    static func check(_ d: UserDefaults, held: () -> FreshInstall.Held, load: () -> String?, save: (String) -> Bool,
+                      session: FreshInstall.Held, newMark: () -> String = { UUID().uuidString }) -> Outcome {
+        let h = held()
+        if h == .unknown || session == .unknown { return .locked }
+        if session == .present { d.removeObject(forKey: noteKey) }
+        let current = h == .present ? load() : nil
+        if h == .present, current == nil { return .unreadable }   // held but unreadable: left alone (plan, Known limits)
+        let saved = d.string(forKey: markKey)
+        if let saved, current == saved { return .same }
+        // No mark in UserDefaults but one in the keychain (a reinstall, or settings that read empty): keep the keychain's.
+        let mark = (saved == nil ? current : nil) ?? newMark()
+        if mark != current { guard save(mark) else { return .unsaved } }
+        if saved != nil, session != .present { d.set(true, forKey: noteKey) }   // before the mark, so a stop between keeps it
+        d.set(mark, forKey: markKey)
+        return saved == nil ? .marked : .moved
+    }
+
+    /// The app's own check, after FreshInstall.run.
+    static func run() {
+        let k = SessionKeychain.phoneMark
+        let got = check(.standard, held: { k.held() }, load: { k.load() }, save: { k.save($0) },
+                        session: SessionKeychain.live.held())
+        NSLog("[NewPhone] %@", String(describing: got))
+    }
+
+    /// Whether the sign-in screen says why this phone is signed out.
+    static func noteDue(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: noteKey) }
+
+    /// A session issued on the sign-in screen answers the note at once.
+    static func sessionIssued(_ d: UserDefaults = .standard) { d.removeObject(forKey: noteKey) }
+
+    /// Whether the sign-in screen shows the note.
+    static func shows(issued: String?, _ d: UserDefaults = .standard) -> Bool { issued == nil && noteDue(d) }
 }

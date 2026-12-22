@@ -10,7 +10,8 @@
  * page's person-only routes (server.js, isViaScreen). See the card and the plan for the reasoning.
  *
  * One pending addition per target (Splinter 10-05): a second proposal is REFUSED, naming the waiting one, never a
- * silent replacement. Apply appends a line saying who asked and when, then the text, through instructions.write with
+ * silent replacement.
+ * kosmos#11645: its own asker may add to it (--more), under a new id the page's Apply and Dismiss must match. Apply appends a line saying who asked and when, then the text, through instructions.write with
  * the version just read (in one synchronous call, so this guards against another PROCESS editing the file, not against
  * this board). It keeps the exact span it wrote; the page and Undo read where that span stands from the file itself
  * (whereIs), and Undo takes out just that span while it is there exactly as written.
@@ -78,14 +79,20 @@ function writeAll(all) {
 
 function keyFor(agent) { return instructions.registryKey(agent); }
 
+/* kosmos#11645: the heading of an addition proposed with --rule (Mona Lisa's words, m17553), so the person can tell a
+   rule from a note and the agent can tell which lines it was asked to keep. Only the heading differs: the block is still
+   appended at the end, with the same id line, so Undo and whereIs match it exactly as before. */
+const RULE_HEADING = 'Rules you always keep, even if asked not to';
+
 /** The line Apply writes above the added text: who asked and when, in the instructions themselves. */
-function headingLine(askedBy, askedAt, id) {
+function headingLine(askedBy, askedAt, id, rule) {
   const d = new Date(askedAt);
   const day = Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : 'an unknown date';
   /* Review 4: the proposal's own id, in a comment line (an agent sees it, but it is not a rule), so "this exact addition
      is already at the end" can only ever mean THIS proposal (a re-proposal of the same words the same day is a different
      one). Proposals themselves may not hold comments (propose refuses them), so this line is always Kosmos's own. */
-  return `## Added on ${day}, asked by ${askerWords(askedBy)}` + (id ? `\n<!-- kosmos addition ${id} -->` : '');
+  const said = rule ? `## ${RULE_HEADING} (added on ${day}, asked by ${askerWords(askedBy)})` : `## Added on ${day}, asked by ${askerWords(askedBy)}`;
+  return said + (id ? `\n<!-- kosmos addition ${id} -->` : '');
 }
 /* Review 10 (BLOCKER): the asker's name is an agent's own display name, read from ITS instructions, so it could carry a
    newline or Kosmos's comment markers into ANOTHER agent's file (a second managed block, or a forged id line). Written
@@ -99,7 +106,7 @@ function askerWords(askedBy) {
 }
 /** The exact text Apply writes for a pending addition (the leading blank lines included). */
 function blockOf(p) {
-  return '\n\n' + headingLine(p.askedBy, p.askedAt, p.id) + '\n\n' + String(p.text).trimEnd() + '\n';
+  return '\n\n' + headingLine(p.askedBy, p.askedAt, p.id, p.rule === true) + '\n\n' + String(p.text).trimEnd() + '\n';
 }
 
 /** The pending addition for this agent, or null. */
@@ -113,8 +120,16 @@ function pending(agent) {
 /**
  * Hold a proposal. { ok:true, pending } or { ok:false, code, because, pending? }.
  * code 'pending' means one is already waiting (refused, never replaced); 'bad' a text or name we cannot take.
+ * opts (kosmos#11645): rule (the rule heading), more (join the asker's own waiting addition: then joined:true), askerKey.
  */
-function propose(agent, text, askedBy, now) {
+function propose(agent, text, askedBy, now, opts) {
+  /* kosmos#11645: opts.rule gives the addition the rule heading; opts.more adds this text to the asker's OWN waiting
+     addition (one waiting entry per agent stays, the 10-05 ruling: a different asker is still refused, never replaced). */
+  const rule = !!(opts && opts.rule === true);
+  const more = !!(opts && opts.more === true);
+  /* The asking agent's session name, when the route knows it: what --more compares, since two agents can share a
+     display name (askedBy). Kept on the waiting addition; an entry from before it compares askedBy. */
+  const askerKey = opts && typeof opts.askerKey === 'string' && opts.askerKey.trim() ? opts.askerKey.trim() : null;
   const k = keyFor(agent);
   if (!k) return { ok: false, code: 'bad', because: 'that is not a name we can look up' };
   /* Review 11: well-formed, so the bytes written and the span recorded are the same text (see askerWords). */
@@ -143,27 +158,72 @@ function propose(agent, text, askedBy, now) {
   if (/^[^\p{L}\p{N}\n]*(h[1-6]>)?Added\s+on(\s|$)/imu.test(body)) {
     return { ok: false, code: 'bad', because: 'the addition holds a line starting "## Added on", which Kosmos writes itself to say who asked; reword that line and propose again' };
   }
+  /* kosmos#11645: the same courtesy for the rule heading (not a boundary either: the id line under it is what marks it). */
+  if (/^[^\p{L}\p{N}\n]*(h[1-6]>)?Rules\s+you\s+always\s+keep(?![\p{L}\p{N}])/imu.test(body)) {
+    return { ok: false, code: 'bad', because: `the addition holds a line starting "## ${RULE_HEADING}", which Kosmos writes itself above a rule; reword that line and propose again` };
+  }
   const who = String(askedBy == null ? '' : askedBy).trim();
   if (!who) return { ok: false, code: 'bad', because: 'we could not tell which agent is asking' };
   const all = readForWrite();
   if (failedRead(all)) return { ok: false, code: 'bad', because: failSaid(all) };
   const rec = recOf(all, k) || {};
-  if (rec.pending) return { ok: false, code: 'pending', pending: rec.pending, because: 'an addition is already waiting' };
-  rec.pending = { text: body, askedBy: who, askedAt: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(),
-    id: require('node:crypto').randomBytes(6).toString('hex') };
+  const newId = () => require('node:crypto').randomBytes(6).toString('hex');
+  if (rec.pending && !more) return { ok: false, code: 'pending', pending: rec.pending, because: 'an addition is already waiting' };
+  if (rec.pending) {
+    const p = rec.pending;
+    const sameAsker = p.askerKey ? p.askerKey === askerKey : String(p.askedBy || '').trim() === who;
+    if (!sameAsker) {
+      return { ok: false, code: 'pending', pending: p, because: 'an addition another agent asked for is already waiting, and only its asker can add to it' };
+    }
+    if ((p.rule === true) !== rule) {
+      return { ok: false, code: 'bad', because: rule
+        ? 'the waiting addition is not a rule, so a rule cannot join it; propose it after the person applies or dismisses that one'
+        : 'the waiting addition is a rule, so this can join it only as a rule (--rule)' };
+    }
+    /* An Apply that wrote the file but could not record it leaves this text in the file; joining now would give it a new
+       block, and the next Apply would add the old text a second time, out of Undo's reach. */
+    const { cur, text: curText } = readText(agent);
+    const absent = !!(cur && !cur.exists && cur.editable);
+    const at = absent ? 'gone' : whereIs(curText, { block: blockOf(p) });
+    if (at !== 'gone') {
+      return { ok: false, code: 'bad', because: at === 'unread'
+        ? 'the instructions could not be read, so Kosmos cannot tell whether the waiting addition is already in them; try again later'
+        : at === 'changed'
+          ? 'the waiting addition is already in the instructions but was edited there, so nothing can join it; the person can Dismiss it on the page, then you can propose again'
+          : 'the waiting addition is already in the instructions (an earlier Apply could not record it), so nothing can join it until the person presses Apply again' };
+    }
+    const joined = String(p.text).trimEnd() + '\n' + body.replace(/^\n+/, '');
+    if (Buffer.byteLength(joined, 'utf8') > MAX_TEXT_BYTES) {
+      return { ok: false, code: 'bad', because: `the waiting addition with this added would be too long (at most ${MAX_TEXT_BYTES / 1024} KB)` };
+    }
+    /* A new id: the page's Apply carries the id it showed, so text added after the person read it is never applied
+       unseen (apply refuses a stale id). The heading's date stays the first ask's. */
+    rec.pending = Object.assign({}, p, { text: joined, id: newId() }, !p.askerKey && askerKey ? { askerKey } : {});
+    all.agents[k] = rec;
+    writeAll(all);
+    return { ok: true, pending: rec.pending, joined: true };
+  }
+  rec.pending = { text: body, askedBy: who, askedAt: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(), id: newId() };
+  if (rule) rec.pending.rule = true;
+  if (askerKey) rec.pending.askerKey = askerKey;
   all.agents[k] = rec;
   writeAll(all);
   return { ok: true, pending: rec.pending };
 }
 
 /** The person dismisses the waiting addition. */
-function dismiss(agent) {
+function dismiss(agent, opts) {
   const k = keyFor(agent);
   if (!k) return { ok: false, because: 'that is not a name we can look up' };
   const all = readForWrite();
   if (failedRead(all)) return { ok: false, because: failSaid(all) };
   const rec = recOf(all, k);
   if (!rec || !rec.pending) return { ok: false, code: 'none', because: 'there is no addition waiting' };
+  /* kosmos#11645: as apply, a page that showed an earlier text (before --more) dismisses nothing. */
+  const shown = opts && opts.id;
+  if (shown != null && shown !== rec.pending.id) {
+    return { ok: false, code: 'changed', because: 'the waiting addition changed after this page showed it, so nothing was dismissed. Read it again first' };
+  }
   /* Review 10: an Apply that wrote the file but could not record it leaves the addition both waiting and in the file.
      Dismissing then would leave it there with nothing on the page that says so or can take it out. */
   const { cur, text } = readText(agent);
@@ -196,7 +256,7 @@ function forget(agent) {
 }
 
 /** The person applies the waiting addition: appended at the end, under who asked and when. */
-function apply(agent, now) {
+function apply(agent, now, opts) {
   const k = keyFor(agent);
   if (!k) return { ok: false, because: 'that is not a name we can look up' };
   const all = readForWrite();
@@ -206,6 +266,12 @@ function apply(agent, now) {
   const cur = instructions.read(agent);
   if (!cur || !cur.exists) return { ok: false, because: (cur && cur.because) || 'these instructions could not be read' };
   const p = rec.pending;
+  /* kosmos#11645: the page sends the id it showed. A different id means text was added (--more) after the person read
+     it, so nothing is applied unseen. No id at all is an older page, and keeps the earlier behaviour. */
+  const shown = opts && opts.id;
+  if (shown != null && shown !== p.id) {
+    return { ok: false, code: 'changed', because: 'the waiting addition changed after this page showed it, so nothing was added. Read it again, then apply' };
+  }
   const block = blockOf(p);
   const curText = String(cur.text == null ? '' : cur.text);
   /* Review 3: IDEMPOTENT. If the file already holds exactly this addition (an earlier press wrote it but could not record
@@ -355,4 +421,4 @@ function state(agent) {
   return { pending: rec.pending || null, last: publicLast(agent, rec.last), movedAside: all.movedAside || null, movedAt: all.movedAt || null };
 }
 
-module.exports = { get FILE() { return file(); }, MAX_TEXT_BYTES, headingLine, pending, propose, dismiss, apply, undo, state, forget };
+module.exports = { get FILE() { return file(); }, MAX_TEXT_BYTES, RULE_HEADING, headingLine, pending, propose, dismiss, apply, undo, state, forget };

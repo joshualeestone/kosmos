@@ -6,6 +6,9 @@ tools/queued-heavy.sh, from the debug-only `ChatFixtureActivity --es show earlie
 (no sign-in, no real Mac), 430 messages numbered from the oldest, the latest 30 read as the window and earlier pages
 served 200 at a time. Rotated with `settings put system user_rotation`. No crash in the log across the run.
 
+Taken before kosmos#11678, when a rotation made the activity again. Since then a rotation is handled in place, so
+this run's path (the saved place restored) is reached by a light/dark switch instead.
+
 | Shot | What it shows |
 |---|---|
 | light-landed | an earlier page loaded at the top (Message 400 above Message 401) before any rotation |

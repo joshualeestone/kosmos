@@ -249,6 +249,10 @@ classes="$classes AgentActionsUITests:1"
 #   after Undo for Unpin, read from the app's own report since VoiceOver does not run here (1 check), and its control with
 #   the request switched off (1). Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half, as AgentActionsUITests. Plain arm only: the strip is the same on both lists.
 classes="$classes DmPinFocusUITests:2"
+# kosmos#11662: NewPhoneUITests, the sign-in screen of a copy restored onto another phone saying why it is signed out,
+#   with the plain sign-in screen as its control (1 test, two short launches). In 1/2 (named in lazyfirst), the lighter
+#   half, as AgentActionsUITests and DmPinFocusUITests. Plain arm only.
+classes="$classes NewPhoneUITests:1"
 skip=""
 arm="plain"
 if [ "$uikit" = 1 ]; then
@@ -305,8 +309,9 @@ if [ "$uikit" = 1 ]; then
   #   with Pin), kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
   #   kosmos#11129: Pin tapped in both places; kosmos#11028: Leave it on a scrolled row, refused and left, and a pull;
   #   kosmos#10691: the rating ask's whole screen; kosmos#11478: the /giphy preview above a chat's box;
-  #   kosmos#10153: a project row that says Missed run; kosmos#11550: the invite step's and the lock screen's main buttons.
-  classes="$classes DesignShotsUITests:16"
+  #   kosmos#10153: a project row that says Missed run; kosmos#11550: the invite step's and the lock screen's main buttons;
+  #   kosmos#11662: the sign-in screen's new-phone note.
+  classes="$classes DesignShotsUITests:17"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.
@@ -338,7 +343,7 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests NewPhoneUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""

@@ -29,6 +29,7 @@ render-agent-nav
 render-agent-pill-3958
 render-agent-sort-4428
 render-agentdm-3414
+render-agentmute-11485
 render-agentpage-fullwidth-2012
 render-allagents-4812
 render-alltasks
@@ -182,6 +183,7 @@ render-importsleftout-8142
 render-inline-field-errors-2606
 render-instradd-5293
 render-invitestep-6255
+render-irreversible-allow-11627
 render-keepdrafts-9132
 render-kept-post-10782
 render-keyed-install-3713

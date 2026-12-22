@@ -4442,9 +4442,11 @@ function blockRules(sessionName, cliShown) {
       'hold theirs, holding it again does not move the time, and only they can change what it waits for.',
       /* kosmos#9096 item 3 (an agent's feedback, 11-25): a "thanks, nothing needed" note arrived with the usual answer
          command, which costs a round trip. --no-reply exists on both (#2908, #7893) and is never
-         inferred from the words, so the sender is taught it where it writes the closing note. */
+         inferred from the words, so the sender is taught it where it writes the closing note. kosmos#11665: a task
+         message takes it too, so a confirmation in a task ("done", "got it") stops asking its reader for an answer. */
       'When a post or message only closes a thread (thanks, nothing needed), put --no-reply first:',
-      `\`${cliShown} post --no-reply <project-id> ...\` or \`${cliShown} msg --no-reply <agent> ...\`. It arrives marked no reply`,
+      `\`${cliShown} post --no-reply <project-id> ...\`, \`${cliShown} msg --no-reply <agent> ...\` or`,
+      `\`${cliShown} task message --no-reply <project-id> <task-number> ...\`. It arrives marked no reply`,
       'requested: it still reaches whoever it names, but nobody is asked to answer it, so name only who must see it.',
       /* kosmos#9240: delivery-check probes, even marked, still landed in the receiver's pane and cost it a turn (this
          rule above used to name a delivery test too). The receipt already exists (msg --status, #8961), so the check

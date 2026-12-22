@@ -144,3 +144,32 @@ test('#5293 review 1: on a board that enforces its token, an agent with ONLY its
   const apply = await call('/api/agent/mara/instruction-add/apply', { body: {}, headers: Object.assign({}, asLeo(), SCREEN) });
   assert.notEqual(apply.status, 200, 'an agent token applied on an enforcing board');
 });
+
+/* kosmos#11645: the route passes rule, more and the page's id through; only literal true counts for the flags. */
+test('#11645 rule and more reach the engine (only as true), and Apply refuses an id the page did not show', async (t) => {
+  board(t);
+  const first = await call('/api/agent/mara/instruction-add', { body: { text: 'Rule one.', rule: true }, headers: asLeo() });
+  assert.equal(first.json.ok, true, JSON.stringify(first.json));
+  assert.equal(first.json.pending.rule, true);
+  assert.equal(first.json.pending.askerKey, 'leo', 'the route did not pass the asking agent\'s session name');
+  const truthy = await call('/api/agent/mara/instruction-add', { body: { text: 'Rule two.', rule: true, more: 'yes' }, headers: asLeo() });
+  assert.equal(truthy.json.ok, false, 'a more that is not literal true joined the text');
+  assert.equal(truthy.json.code, 'pending');
+  const joined = await call('/api/agent/mara/instruction-add', { body: { text: 'Rule two.', rule: true, more: true }, headers: asLeo() });
+  assert.equal(joined.json.ok, true, JSON.stringify(joined.json));
+  assert.equal(joined.json.joined, true);
+  const stale = await call('/api/agent/mara/instruction-add/apply', { body: { id: first.json.pending.id }, headers: SCREEN });
+  assert.equal(stale.status, 409); assert.equal(stale.json.code, 'changed');
+  assert.equal(maraFile(), BASE, 'a stale Apply changed the instructions');
+  const ok = await call('/api/agent/mara/instruction-add/apply', { body: { id: joined.json.pending.id }, headers: SCREEN });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.match(maraFile(), new RegExp('## ' + adds.RULE_HEADING + ' \\(added on \\d{4}-\\d{2}-\\d{2}, asked by leo\\)\\n<!-- kosmos addition [0-9a-f]{12} -->\\n\\nRule one\\.\\nRule two\\.\\n$'));
+});
+test('#11645 the dismiss route passes the page\'s id: a stale one gets 409 and keeps the addition', async (t) => {
+  board(t);
+  const first = await call('/api/agent/mara/instruction-add', { body: { text: 'Rule one.', rule: true }, headers: asLeo() });
+  await call('/api/agent/mara/instruction-add', { body: { text: 'Rule two.', rule: true, more: true }, headers: asLeo() });
+  const stale = await call('/api/agent/mara/instruction-add/dismiss', { body: { id: first.json.pending.id }, headers: SCREEN });
+  assert.equal(stale.status, 409); assert.equal(stale.json.code, 'changed');
+  assert.equal(adds.pending('mara').text, 'Rule one.\nRule two.');
+});

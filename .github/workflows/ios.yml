@@ -407,6 +407,13 @@ jobs:
           ios/LogicTests/run-composer.sh | tee "$RUNNER_TEMP/composer.log"
           grep -q '^VERDICT: PASS' "$RUNNER_TEMP/composer.log"
 
+      # kosmos#11644: Talk mode's decisions (the pause, which reply is read, what is said), its own suite like the others.
+      - name: Talk logic tests
+        run: |
+          set -o pipefail
+          ios/LogicTests/run-talk.sh | tee "$RUNNER_TEMP/talk.log"
+          grep -q '^VERDICT: PASS' "$RUNNER_TEMP/talk.log"
+
       # kosmos#7679: an agent's and a project's Files, its own suite like the others.
       - name: Files logic tests
         run: |

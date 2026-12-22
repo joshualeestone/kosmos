@@ -193,11 +193,11 @@ class ChatFixtureActivity : ComponentActivity() {
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))
         }
-        // Kept across a rotation, as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
+        // Kept across a recreation (a light/dark switch), as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
         val paging = if (show != "earlier") null
             else (if (savedInstanceState != null) keptPaging else null) ?: earlierPoller(now).also {
                 keptPaging = it
-                // Its pages run here, as the app's run in ChatPollers.scope: a page in the air goes on across a rotation.
+                // Its pages run here, as the app's run in ChatPollers.scope: a page in the air goes on across a recreation.
                 keptScope?.cancel(); keptScope = kotlinx.coroutines.MainScope()
             }
         setContent {
@@ -205,7 +205,7 @@ class ChatFixtureActivity : ComponentActivity() {
             AppTextSize {
             KosmosTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
-                // The app's own opening rule: reopened at the fixture's launch, kept on a rotation (it never reopens a closed chat).
+                // The app's own opening rule: reopened at the fixture's launch, kept on a recreation (it never reopens a closed chat).
                 if (paging != null) rememberChatOpening("earlier", poller = paging)
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
                 val shown = (paging?.state?.collectAsState()?.value ?: state).let { if (lost) it.copy(failures = Chat.failuresBeforeNotAnswering) else it }
@@ -227,8 +227,8 @@ class ChatFixtureActivity : ComponentActivity() {
                         onReact = { e, at -> android.util.Log.i("KosmosFixture", "react emoji=$e at=$at") },
                         // kosmos#8046 slice I: a pull's read, logged at its start and end, taking 1.5 s as a slow Mac
                         // would, so a run can count reads against its pulls and see the dots stay while it is out.
-                        // In a scope that outlives the screen, as ChatHost runs the app's in the poller's: closing or
-                        // rotating mid-read ends only the screen's wait, and the end is still logged.
+                        // In a scope that outlives the screen, as ChatHost runs the app's in the poller's: closing or a
+                        // recreation mid-read ends only the screen's wait, and the end is still logged.
                         onPull = {
                             pullScope.async {
                                 android.util.Log.i("KosmosFixture", "pull read start")
@@ -341,7 +341,7 @@ class ChatFixtureActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** The `--es show earlier` poller, for a rotation (a recreated activity) to find again. */
+        /** The `--es show earlier` poller, for a recreation (a light/dark switch) to find again. */
         var keptPaging: ChatPoller? = null
         /** Where a pull's fake read runs: outlives the activity, as ChatPollers.scope does the app's. */
         val pullScope = kotlinx.coroutines.MainScope()

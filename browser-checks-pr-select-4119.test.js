@@ -475,3 +475,133 @@ test('through select(): server.js or web/sw.js selects the list, no server chang
   const edited = sel.select('', ['server-reads.txt'], '', []);
   for (const n of listed) assert.ok(edited.has(n), `editing server-reads.txt did not run ${n}`);
 });
+
+/* kosmos#11681: an element added to a row selects the checks that measure the row (route `parent`). */
+const parentOf11681 = (why) => [...why.entries()].filter(([, r]) => r.some((x) => x.startsWith('parent'))).map(([n]) => n).sort();
+const FOUR_11681 = ['render-convmode-5624', 'render-dm-sideways-3969', 'render-dm-chatfirst-718', 'render-titletrunc-9608'];
+
+test('#11492 replay (kosmos#11681): the bell added to the chat header row selects the four checks that measure the row', () => {
+  // #11492 was rebase-merged as 18 commits ending at 4af43260b9. Before #11681 this range selected 62 checks and none
+  // of these four (measured 12-21): the bell used only new names, and no route read the row it went into.
+  const head = '4af43260b9';
+  needCommit(head); needCommit(`${head}~18`);   // the whole range, not only its head (a shallow clone has one, not the other)
+  const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
+  const out = execFileSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+  const got = rows(out);
+  for (const c of FOUR_11681) assert.match(got.get(c) || '', /(^|; )parent [^;]*(?<![\w-])(d-talk-caprow|d-talk-label|d-talk-search-wrap|d-conv)(?![\w-])/, `${c} must be selected by the row`);
+});
+
+/* A small page with one row, and a hunk that adds a button as the row's last child. */
+function rowPage11681(rowClass) {
+  return ['<section class="dbox" id="zz-box-11681">', `  <div class="${rowClass}">`, '    <h3 id="zz-label-11681"></h3>',
+    '    <button class="zz-new-11681" id="zz-newbtn-11681" type="button"></button>', '  </div>', '</section>', ''].join('\n');
+}
+const rowHunk11681 = (removed = [], rowClass = 'd-talk-caprow') => ['diff --git a/web/index.html b/web/index.html', '--- a/web/index.html', '+++ b/web/index.html',
+  `@@ -2,${2 + removed.length} +2,3 @@`, `   <div class="${rowClass}">`, '     <h3 id="zz-label-11681"></h3>', ...removed.map((l) => `-${l}`),
+  '+    <button class="zz-new-11681" id="zz-newbtn-11681" type="button"></button>'].join('\n');
+
+test('kosmos#11681: a new element selects the checks that ask for its row, and a row no check names selects none', () => {
+  const named = sel.select(rowHunk11681(), [], rowPage11681('d-talk-caprow'));
+  for (const c of ['render-convmode-5624', 'render-dm-sideways-3969', 'render-titletrunc-9608']) {
+    assert.match((named.get(c) || []).join('; '), /(^|; )parent d-talk-caprow\b/, `${c} asks for d-talk-caprow, the new button's row`);
+  }
+  const unnamed = sel.select(rowHunk11681([], 'zz-row-11681'), [], rowPage11681('zz-row-11681'));
+  assert.deepEqual(parentOf11681(unnamed), [], 'CONTROL: the same button in a row no check names selects nothing by parent');
+  assert.deepEqual(unnamed.unnamed, { names: ['zz-new-11681', 'zz-newbtn-11681'], byParent: [] }, 'its new names are reported, with no check picked');
+  assert.ok(!FOUR_11681.some((c) => unnamed.has(c)), 'CONTROL: none of the four is reached any other way');
+});
+
+test('kosmos#11681: an element only changed, same tag and names, does not read its row; a class added to it does', () => {
+  const page = rowPage11681('d-talk-caprow');
+  const same = sel.select(rowHunk11681(['    <button class="zz-new-11681" id="zz-newbtn-11681" type="button">Old</button>']), [], page);
+  assert.deepEqual(parentOf11681(same), [], 'the button was there before with the same names, so its own names are its reach');
+  const restyled = sel.select(rowHunk11681(['    <button id="zz-newbtn-11681" type="button"></button>']), [], page);
+  assert.ok(parentOf11681(restyled).includes('render-titletrunc-9608'), 'CONTROL: a class added to it is a change the row can feel');
+});
+
+test('kosmos#11681: an element with no markup parent (a template in a function, or createElement) reads its whole hunk', () => {
+  const page = ['function zzCard11681() {', '  return `<div class="d-talk-caprow">', '  <b class="zz-x-11681"></b>', '  <i class="zz-y-11681"></i>`;', '}', ''].join('\n');
+  const hunk = ['diff --git a/web/index.html b/web/index.html', '--- a/web/index.html', '+++ b/web/index.html', '@@ -2,2 +2,3 @@',
+    '   return `<div class="d-talk-caprow">', '   <b class="zz-x-11681"></b>', '+  <i class="zz-y-11681"></i>`;'].join('\n');
+  assert.match((sel.select(hunk, [], page).get('render-titletrunc-9608') || []).join('; '), /(^|; )parent \(hunk\) d-talk-caprow\b/);
+  assert.equal(sel.rowNames(page.split('\n'), 4), null, 'its parent is the function line, not markup');
+  const made = ['@@ -1,1 +1,2 @@', ' const zzHost11681 = document.querySelector(".d-talk-caprow");', '+const zzB11681 = document.createElement("button");'].join('\n');
+  assert.deepEqual([...sel.parentNames(made, ['const zzHost11681 = document.querySelector(".d-talk-caprow");', 'const zzB11681 = document.createElement("button");']).hunk], [],
+    'a hunk naming its row only as a selector string gives no attribute or script name: a known gap, said in the header');
+  const named = ['@@ -1,1 +1,2 @@', ' zzHost.className = "d-talk-caprow";', '+zzHost.append(document.createElement("button"));'].join('\n');
+  assert.deepEqual([...sel.parentNames(named, ['zzHost.className = "d-talk-caprow";', 'zzHost.append(document.createElement("button"));']).hunk], ['d-talk-caprow']);
+});
+
+test('kosmos#11681: rowNames takes the parent tag and its siblings\' own tags, not what is nested inside them or the new element itself', () => {
+  const lines = ['<div class="zz-row-11681" id="zz-rowid-11681">', '  <span class="zz-wrap-11681"><button class="zz-inner-11681"></button></span>',
+    '  <div class="zz-kid-11681"', '       id="zz-kidid-11681">', '    <em class="zz-deep-11681"></em>', '  </div>', '  <b class="zz-new-11681"></b>', '</div>'];
+  assert.deepEqual([...sel.rowNames(lines, 7)].sort(), ['zz-kid-11681', 'zz-kidid-11681', 'zz-row-11681', 'zz-rowid-11681', 'zz-wrap-11681'],
+    'the new element\'s own name (zz-new-11681) is not its row: `selector` reads it');
+});
+
+test('kosmos#11681: main() says the new names no check asks for, and the checks their rows picked, on stderr only', () => {
+  const head = '4af43260b9';
+  needCommit(head); needCommit(`${head}~18`);   // the whole range, not only its head (a shallow clone has one, not the other)
+  const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
+  const r = require('node:child_process').spawnSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /^bc-pr-select: new ids or classes no check asks for: \S.*; checks only the parent route selected: .*\brender-(dm-chatfirst-718|titletrunc-9608|dm-sideways-3969|convmode-5624)\b/m,
+    'if every name #11492 added is asked for by some check now, pick another replay for this arm');
+  assert.doesNotMatch(r.stdout, /new ids or classes/, 'the stdout list stays one check per line');
+});
+
+test('kosmos#11681: an element whose text changed, or a name added by script, is reported only when it is really new', () => {
+  const page = rowPage11681('zz-row-11681');
+  const textOnly = sel.select(rowHunk11681(['    <button class="zz-new-11681" id="zz-newbtn-11681" type="button">Old</button>']), [], page);
+  assert.equal(textOnly.unnamed, null, 'the removed line had both names, so nothing is new');
+  const lines = ['const zzEl11681 = document.createElement("b");', 'zzEl11681.className = "zz-made-11681";', ''];
+  const made = ['@@ -1,1 +1,2 @@', ' const zzEl11681 = document.createElement("b");', '+zzEl11681.className = "zz-made-11681";'].join('\n');
+  assert.deepEqual(sel.introducedNames(made, lines), ['zz-made-11681'], 'a class set in script counts as introduced');
+  assert.deepEqual(sel.introducedNames(made, [...lines, '<i class="zz-made-11681"></i>']), [], 'CONTROL: not when another line already has it');
+});
+
+test('kosmos#11681: two different multi-line tags in one hunk are not read as one element changed', () => {
+  const page = ['<section class="dbox" id="zz-box-11681">', '  <div class="d-talk-caprow">', '    <button', '      class="zz-new-11681" type="button"></button>',
+    '  </div>', '</section>', ''].join('\n');
+  const hunk = (cls) => ['@@ -2,4 +2,4 @@', '   <div class="d-talk-caprow">', '-    <button', `-      class="${cls}" type="button"></button>`,
+    '+    <button', '+      class="zz-new-11681" type="button"></button>', '   </div>'].join('\n');
+  assert.ok(parentOf11681(sel.select(hunk('zz-old-11681'), [], page)).includes('render-titletrunc-9608'), 'a different button replaced: its row is read');
+  assert.deepEqual(parentOf11681(sel.select(hunk('zz-new-11681'), [], page)), [], 'CONTROL: the same button, its whole tag unchanged');
+});
+
+test('kosmos#11681: a multi-line tag restyled on its class line reads its row, and one changed only in text does not', () => {
+  const page = ['<section class="dbox" id="zz-box-11681">', '  <div class="d-talk-caprow">', '    <button', '      class="zz-new-11681" type="button">',
+    '      Hi</button>', '  </div>', '</section>', ''].join('\n');
+  const restyle = ['@@ -3,2 +3,2 @@', '     <button', '-      class="zz-old-11681" type="button">', '+      class="zz-new-11681" type="button">'].join('\n');
+  assert.ok(parentOf11681(sel.select(restyle, [], page)).includes('render-titletrunc-9608'), 'its class changed on the second line: the row is read');
+  const text = ['@@ -3,3 +3,3 @@', '     <button', '     class="zz-new-11681" type="button">', '-      Old</button>', '+      Hi</button>'].join('\n');
+  assert.deepEqual(parentOf11681(sel.select(text, [], page)), [], 'CONTROL: only its text changed');
+});
+
+test('kosmos#11681: a tag longer than the diff context is found on the page, and a script line naming id is not an attribute', () => {
+  const tag = ['    <button', '      type="button"', '      data-a="1"', '      data-b="2"', '      data-c="3"', '      class="zz-new-11681">'];
+  const page = ['<section class="dbox" id="zz-box-11681">', '  <div class="d-talk-caprow">', ...tag, '      Hi</button>', '  </div>', '</section>', ''].join('\n');
+  const restyle = ['@@ -6,3 +6,3 @@', '       data-b="2"', '       data-c="3"', '-      class="zz-old-11681">', '+      class="zz-new-11681">', '       Hi</button>'].join('\n');
+  assert.ok(parentOf11681(sel.select(restyle, [], page)).includes('render-titletrunc-9608'), 'its opening line is 5 lines up, outside the hunk');
+  const script = ['<div class="d-talk-caprow">', '  <b', '  x.id = "zz-s-11681";', ''].join('\n');
+  assert.deepEqual([...sel.parentNames(['@@ -2,1 +2,2 @@', '   <b', '+  x.id = "zz-s-11681";'].join('\n'), script.split('\n')).row], [], 'CONTROL: x.id = in script is not an attribute');
+});
+
+test('kosmos#11681: a class built at run time gives no name, not a stub', () => {
+  assert.deepEqual([...sel.attrNames('<b class="card-${t} zz-k-11681 a${b}c">')], ['zz-k-11681']);
+});
+
+test('kosmos#11681: a row of more than 20 names is a container, and only the parent\'s own names count', () => {
+  const kids = Array.from({ length: 22 }, (_, i) => `  <b class="zz-kid${i}-11681"></b>`);
+  const lines = ['<div class="d-talk-caprow">', ...kids, '  <i class="zz-new-11681"></i>', '</div>'];
+  assert.deepEqual([...sel.rowNames(lines, 24)], ['d-talk-caprow'], 'a big row keeps only its parent');
+  assert.equal(sel.rowNames(lines.slice(0, 5).concat(lines.slice(-2)), 6).size, 5, 'CONTROL: a small row keeps its siblings');
+});
+
+test('kosmos#11681: markup built mid-line in script falls back to the hunk, and a comment naming a tag does not', () => {
+  const lines = ['function zz11681() {', '  let h = \'\';', '  h += \'<b class="d-talk-caprow">\';', '}'];
+  const built = sel.parentNames(['@@ -2,1 +2,2 @@', "   let h = '';", '+  h += \'<b class="d-talk-caprow">\';'].join('\n'), lines);
+  assert.ok(built.hunk.has('d-talk-caprow'), 'the hunk is read');
+  const note = sel.parentNames(['@@ -2,1 +2,2 @@', "   let h = '';", '+  // like <b class="d-talk-caprow">'].join('\n'), lines);
+  assert.equal(note.hunk.size, 0, 'CONTROL: a comment is not markup');
+});

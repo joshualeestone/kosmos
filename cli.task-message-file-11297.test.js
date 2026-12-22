@@ -116,6 +116,22 @@ for (const [label, run] of CLIS) {
     assert.match(r.text, /Give the message on stdin OR as arguments, not both/, r.text);
     assert.equal(said(n).length, 0);
   });
+  /* kosmos#11665: --no-reply beside --file is an FYI with its file; right after --file it is the missing path, not the flag. */
+  test(`${label}: kosmos#11665, --no-reply beside --file sends an FYI with the file, and right after --file it is the path`, async () => {
+    const n = make(label + ' fyi');
+    const pic = put(label + '-fyi.png');
+    const r = await run(['task', 'message', projectId, String(n), '--file', pic, '--no-reply', 'the photo, nothing needed'], token('mara'));
+    assert.equal(r.code, 0, r.text);
+    const row = said(n).at(-1);
+    assert.equal(row.text, 'the photo, nothing needed');
+    assert.equal(row.reply_expected, false, 'not sent as an FYI: ' + JSON.stringify(row));
+    assert.deepEqual((row.attachments || []).map((f) => f.name), [label + '-fyi.png']);
+    const m = make(label + ' fyipath');
+    const r2 = await run(['task', 'message', projectId, String(m), '--file', '--no-reply', 'hello'], token('mara'));
+    assert.equal(r2.code, 2, r2.text);
+    assert.match(r2.text, /--file needs the path of the file to attach, so nothing was sent/, r2.text);
+    assert.equal(said(m).length, 0);
+  });
   test(`${label}: review 4, --stdin right after --file is the missing path, not the flag, so the next word is not attached`, async () => {
     const n = make(label + ' pathless');
     put('hello');
@@ -212,3 +228,35 @@ for (const [label, run] of CLIS) {
     } finally { old.close(); }
   });
 }
+
+/* kosmos#11689: a message refused for its length says, in the refusal, how to send it anyway (attach the full text with
+   --file). Both refusing paths: the engine's (words alone) and the server's own check before files are copied. Another
+   refusal never carries the line. */
+const TOO_LONG_HOW = /To send it anyway, save the full text in a file directly in your Files folder \(or in the folder of a project you are on\) and attach it with --file <path>, with a short summary as the message/;
+for (const [label, run] of CLIS) {
+  test(`${label}: kosmos#11689, a message refused as too long says to attach the text with --file`, async () => {
+    const n = make(label + ' long');
+    const long = 'x'.repeat(tasks.MESSAGE_MAX + 5);
+    const alone = await run(['task', 'message', projectId, String(n), long], token('mara'));
+    assert.equal(alone.code, 1, alone.text);
+    assert.match(alone.text, /Kosmos refused that message: keep the message to \d+ characters or fewer/, alone.text);
+    assert.match(alone.text, TOO_LONG_HOW, alone.text);
+    const withFile = await run(['task', 'message', projectId, String(n), '--file', put(label + '-long.txt', 'report'), long], token('mara'));
+    assert.equal(withFile.code, 1, withFile.text);
+    assert.match(withFile.text, /so that message was not recorded/, withFile.text);
+    assert.match(withFile.text, TOO_LONG_HOW, withFile.text);
+    assert.equal(said(n).length, 0, 'an over-long message was recorded');
+    const other = await run(['task', 'message', projectId, '99999', 'hello'], token('mara'));
+    assert.equal(other.code, 1, other.text);
+    assert.match(other.text, /Kosmos refused that message: /, other.text);
+    assert.doesNotMatch(other.text, TOO_LONG_HOW, 'the --file line went with a refusal that is not about length');
+  });
+}
+
+test('kosmos#11689: the Mac and Linux CLI and the Windows CLI say the same too-long line', () => {
+  const mac = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8').match(/^TASK_MSG_TOO_LONG_HOW="([^"]+)"$/m);
+  const win = fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8').match(/^const TASK_MSG_TOO_LONG_HOW = '([^']+)';$/m);
+  assert.ok(mac && win, 'a CLI lost its TASK_MSG_TOO_LONG_HOW');
+  assert.equal(win[1], mac[1]);
+  assert.match(mac[1], TOO_LONG_HOW);
+});

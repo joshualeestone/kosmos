@@ -537,7 +537,7 @@ test('task message does not tell an assignee that has left the project, and says
   /* #6066: the sender holds this open task, so the summary goes on to say how to finish it; the delivery sentence is
      unchanged and still leads. */
   const aloneSummary = JSON.parse(alone.text).summary;
-  assert.ok(aloneSummary.startsWith('Nobody else is assigned to it, so no agent was told.'), aloneSummary);
+  assert.ok(aloneSummary.startsWith('Nobody else is assigned to it, so no agent was woken; your message stays on the task.'), aloneSummary);
   assert.match(aloneSummary, / If that is your final word on it, kosmos task built /);
 });
 

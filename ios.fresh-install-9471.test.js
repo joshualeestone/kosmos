@@ -18,7 +18,8 @@ test('#9471: the app init asks FreshInstall before it writes the mark, and only 
   assert.ok(init, 'the app has an init');
   // kosmos#9857: the New chat list switch is gone, so nothing about it is captured or set here (#9697 and #9698 removed).
   const code = init[1].split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ');
-  const first = 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) }';
+  // kosmos#11662: the new-phone check runs only where FreshInstall settled, after the sort reset.
+  const first = 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) NewPhone.run() }';
   assert.ok(code.startsWith(first), `the init does not start with the fresh-install statement: ${code.slice(0, 400)}`);
 });
 
@@ -28,4 +29,16 @@ test('#9471: both items a Sign out forgets are checked, and a sign-in marks the 
   const take = read('PushNotificationManager.swift').split('private func take(')[1];
   assert.match(take, /if case \.signedIn = message \{ FreshInstall\.signedIn\(\) \}/);
   assert.match(take, /SessionKeychain\.macSession\.delete\(\)/, 'the Sign out it mirrors still forgets the Mac session');
+});
+
+test('#11662: the sign-in screen reads the new-phone note at start, on issue and when it starts over', () => {
+  // The screen's wiring has no UI test of its own (the samples set the flag), so its three reads are pinned here.
+  const src = read('SignInView.swift');
+  assert.match(src, /@Published var newPhone = NewPhone\.shows\(issued: nil\)/, 'the first value');
+  const issued = src.split('var issued')[1].split('\n    }\n')[0];
+  assert.match(issued, /if issued != nil \{ NewPhone\.sessionIssued\(\) \}/, 'an issued session answers the note');
+  assert.match(issued, /newPhone = NewPhone\.shows\(issued: issued\)/, 'the flag follows the issued session');
+  const restart = src.split('func restart() {')[1].split('\n    }\n')[0];
+  assert.match(restart, /newPhone = NewPhone\.shows\(issued: nil\)/, 'starting over reads the note again');
+  assert.match(src, /if model\.newPhone \{ line\(NewPhone\.words\)\.accessibilityIdentifier\("signin-new-phone"\) \}/, 'the line is drawn');
 });

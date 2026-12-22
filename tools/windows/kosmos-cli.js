@@ -163,7 +163,7 @@ const USAGE = {
     '      --no-longer-needed                                       it was delivered and its use has passed: it counts as done',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
-    '  kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
+    '  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
     '  kosmos task activity <project-id> <task-number>              read a task\'s conversation, oldest first, in this computer\'s local time, and whether the person has viewed it',
     '  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered',
@@ -229,8 +229,9 @@ const USAGE = {
     '  kosmos agent teams [<word>]                     list the ready-made teams and modules this Kosmos offers, or those matching <word>',
     '  kosmos agent --how                              how to write a role of your own, when none on the list fits',
     '  kosmos agent role-draft [--to <file>]           the default text to write a new role from (into <file>)',
-    '  kosmos agent instructions-add "<name>" --from <file>',
+    '  kosmos agent instructions-add "<name>" --from <file> [--rule] [--more]',
     '                                                  propose an addition to an agent\'s instructions; the person applies it',
+    '                                                  (--rule: rules it always keeps, even if asked not to; --more: add to your own waiting one)',
     '  kosmos agent move "<name>" "<account>" [--yes]  move an agent to another Claude account, after a confirm',
     '                                                  (<account>: its name as kosmos accounts shows it, or main;',
     '                                                  with --yes, a move that would lose skills or hooks also needs --accept-loss;',
@@ -2738,11 +2739,31 @@ async function taskActivity(ctx, args) {
    and close do since #4491): the route names the sender from it and leaves the
    sender off the notified list, which a Windows agent (no pane) could not
    otherwise get. */
-const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and $ arrive as written)';
+const TASK_MESSAGE_USAGE = 'Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and $ arrive as written)';
 /* kosmos#11297, as install/kosmos _take_files: --file for a task message, read as a reply's and a post's are (takeFileArg). */
 const TASK_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A task message carries up to 10; send the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was sent.\n' + TASK_MESSAGE_USAGE, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 /* kosmos#11294: the command that gives the words on stdin, named in its refusals (as install/kosmos TASK_MSG_STDIN_HOW). */
 const TASK_MSG_STDIN_HOW = 'kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin';
+// kosmos#11689, as install/kosmos's TASK_MSG_TOO_LONG_HOW (the same words; a test reads both).
+const TASK_MSG_TOO_LONG_HOW = 'To send it anyway, save the full text in a file directly in your Files folder (or in the folder of a project you are on) and attach it with --file <path>, with a short summary as the message (with --file the words are optional).';
+/* kosmos#11665, as install/kosmos _take_no_reply_flag: `--no-reply` before `--`, wherever it sits among a task message's
+   options (the leading form, before the project, is taken by taskMessage itself), marks it an FYI (reply_expected:false),
+   as msg and post do (#7893, #2908); past `--` it is a word, and the word after --file is its path. Twice is once.
+   Returns { noReply, rest }. */
+function takeNoReplyFlag(args) {
+  const rest = [];
+  let past = false;
+  let noReply = false;
+  let path = false;
+  for (const a of args) {
+    if (path) { path = false; rest.push(a); continue; }
+    if (!past && a === '--') past = true;
+    else if (!past && a === '--no-reply') { noReply = true; continue; }
+    else if (!past && a === '--file') path = true;
+    rest.push(a);
+  }
+  return { noReply, rest };
+}
 /* kosmos#11294, as install/kosmos _take_stdin_flag: `--stdin` before `--`, wherever it sits among the options, reads the words
    from standard input, as post, msg and reply do (#2909); past `--` it is a word. Returns { fromStdin, rest }. */
 function takeStdinFlag(args) {
@@ -2789,12 +2810,16 @@ function takeTo(ctx, args) {
 // kosmos#10276: what a task message with a send id says when no answer came back; the words install/kosmos says.
 const TASK_SEND_ID_AGAIN = 'Kosmos did not answer in time or the answer was cut off, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded.';
 const TASK_SEND_ID_REUSE_MS = 60 * 60 * 1000;
-async function taskMessage(ctx, args) {
+async function taskMessage(ctx, argsIn) {
+  const lead = argsIn[0] === '--no-reply';   // kosmos#11665: the leading form, as msg and post
+  const args = lead ? argsIn.slice(1) : argsIn;
   const [project, num] = args;
   const took = takeTo(ctx, args.slice(2));
   if (!took) return 2;
   const st = takeStdinFlag(took.rest);   // kosmos#11294: before --file, so a --stdin is never read as a word
-  const tookFiles = takeFileArg(ctx, st.rest, TASK_FILE_WORDS);   // kosmos#11297
+  const nr = takeNoReplyFlag(st.rest);   // kosmos#11665
+  const noReply = lead || nr.noReply;
+  const tookFiles = takeFileArg(ctx, nr.rest, TASK_FILE_WORDS);   // kosmos#11297
   if (tookFiles.code) return tookFiles.code;
   const files = tookFiles.files;
   const left = textArgs(ctx, 'task message', TASK_MESSAGE_USAGE, tookFiles.rest);   // kosmos#4889
@@ -2819,8 +2844,8 @@ async function taskMessage(ctx, args) {
   /* Review 1: a kept id is reused for an hour, not a direct message's day: the same words on the same task hours later
      are meant as a new message. */
   // kosmos#11297: the files are part of the key, so the same words with another file are a new message.
-  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : '') + (files.length ? ' files ' + JSON.stringify(files) : ''), text, '', false, TASK_SEND_ID_REUSE_MS);
-  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(files.length ? { files } : {}), ...(sid ? { send_id: sid.id } : {}) });
+  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : '') + (files.length ? ' files ' + JSON.stringify(files) : ''), text, '', noReply, TASK_SEND_ID_REUSE_MS);   // kosmos#11665: an FYI is its own message
+  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(files.length ? { files } : {}), ...(sid ? { send_id: sid.id } : {}), ...(noReply ? { reply_expected: false } : {}) });
   if (!r.reached) {
     // kosmos#10276: a timeout or a cut answer can come after the board recorded the words; with a send id, the same command again settles it.
     // Review 1: only when the request may have reached the board. One that never connected was not sent: main's words, exit 1.
@@ -2858,7 +2883,11 @@ async function taskMessage(ctx, args) {
     else if (/^ Nobody (else )?is assigned to it/.test(told)) ctx.out('To tell an agent anyway, name it: --to <agent>.');
     return 0;
   }
-  if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that message: ' + ctx.refusedBy(r) + '.'); keep(false); return 1; }
+  if (ctx.refusedBy(r)) {
+    ctx.err('Kosmos refused that message: ' + ctx.refusedBy(r) + '.');
+    if (/^keep the message to /.test(ctx.refusedBy(r))) ctx.err(TASK_MSG_TOO_LONG_HOW);   // kosmos#11689
+    keep(false); return 1;
+  }
   ctx.err('Kosmos gave an answer we could not read when sending that message.');
   keep(true);
   return 1;
@@ -4377,21 +4406,33 @@ async function agentTeams(ctx, args) {
 /* kosmos#5293, as install/kosmos: only PROPOSES an addition to <name>'s instructions. The board holds it, named by
    this agent's token (never a name typed here), and the person applies or dismisses it on <name>'s page. */
 async function agentInstructionsAdd(ctx, args) {
-  const usage = 'Usage: kosmos agent instructions-add "<name>" --from <file>   (the text to add, in a file)';
+  const usage = 'Usage: kosmos agent instructions-add "<name>" --from <file> [--rule] [--more]   (the text to add, in a file)';
   const name = args[0];
-  if (!name || args[1] !== '--from' || !args[2]) { ctx.err(usage); return 2; }
-  if (tooManyWords(ctx, 'agent instructions-add', 3, usage, args)) return 2;
+  /* kosmos#11645: --rule and --more anywhere after the name, as install/kosmos; the word after --from is the file. */
+  const words = name ? [name] : [];
+  let rule = false, more = false;
+  for (let i = 1; i < args.length; i++) {
+    const w = args[i];
+    if (w === '--from') { words.push(w); if (i + 1 < args.length) words.push(args[++i]); }
+    else if (w === '--rule') rule = true;
+    else if (w === '--more') more = true;
+    else words.push(w);
+  }
+  if (!name || words[1] !== '--from' || !words[2]) { ctx.err(usage); return 2; }
+  if (tooManyWords(ctx, 'agent instructions-add', 3, usage, words)) return 2;
+  const file = words[2];
   let text;
-  try { text = ctx.readFile(args[2]); } catch (_) { ctx.err('We could not read ' + args[2] + '. Write the addition to a file first.'); return 2; }
-  const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(name) + '/instruction-add', { text, from_pane: '' });
+  try { text = ctx.readFile(file); } catch (_) { ctx.err('We could not read ' + file + '. Write the addition to a file first.'); return 2; }
+  const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(name) + '/instruction-add', { text, from_pane: '', rule, more });
   if (!r.reached) return ctx.unreachable('hold that addition');
   const j = r.json || {};
+  if (j.ok === true && j.joined === true) { ctx.out('Added to the addition already waiting for ' + name + '. The person applies it all at once on ' + name + '\'s page; nothing changes until they do.'); return 0; }
   if (j.ok === true) { ctx.out('Held. The person applies it on ' + name + '\'s page in Kosmos; nothing changes until they do. Tell them it is waiting there.'); return 0; }
   if (j.code === 'pending') {
     const p = j.pending || {};
     const d = p.askedAt ? new Date(p.askedAt) : null;
     const when = d && !isNaN(d) ? ' on ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first.');
+    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first; ' + (more /* kosmos#11645: shipped with the board, so the board knows --more */ ? 'only its asker can add to it.' : 'if you asked for it, --more adds to it.'));
     return 1;
   }
   const why = clause(j.because || j.error || '') || 'it did not say why';

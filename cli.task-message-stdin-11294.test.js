@@ -124,6 +124,20 @@ test('#11294: --stdin sits anywhere among the options, beside --to', async () =>
   }
 });
 
+/* kosmos#11665: --no-reply with --stdin, both orders, from either command: the piped words are the message and it is an FYI. */
+test('kosmos#11665: --no-reply beside --stdin sends the piped words as an FYI', async () => {
+  for (const [label, run] of CLIS) {
+    for (const opts of [['--no-reply', '--stdin'], ['--stdin', '--no-reply']]) {
+      const n = make('fyi ' + label);
+      const r = await run(['task', 'message', projectId, String(n), ...opts], token('mara'), 'piped, no answer needed\n');
+      assert.equal(r.code, 0, label + ' ' + opts.join(' ') + ': ' + r.text);
+      assert.equal(said(n).length, 1, label);
+      assert.equal(said(n)[0].text, 'piped, no answer needed', label + ': the flag was read as words');
+      assert.equal(said(n)[0].reply_expected, false, label + ' ' + opts.join(' ') + ': not sent as an FYI');
+    }
+  }
+});
+
 test('#11294: words beside --stdin are refused and nothing is recorded', async () => {
   for (const [label, run] of CLIS) {
     const n = make('both ' + label);
@@ -220,7 +234,7 @@ test('#11294 review 1: no message at all is the usage error and names --stdin, t
     for (const argv of [['task', 'message', projectId, 'x'], ['task', 'message', projectId], ['task', 'message']]) {
       const r = await run(argv, token('mara'));
       assert.equal(r.code, 2, label + ' ' + argv.join(' ') + ': ' + r.text);
-      assert.match(r.text, /Usage: kosmos task message <project-id> <task-number> \[--to <agent> \.\.\.\] \[--file <path> \.\.\.\] \[--stdin\]/, label + ' ' + argv.join(' ') + ': ' + r.text);
+      assert.match(r.text, /Usage: kosmos task message \[--no-reply\] <project-id> <task-number> \[--to <agent> \.\.\.\] \[--file <path> \.\.\.\] \[--stdin\]/, label + ' ' + argv.join(' ') + ': ' + r.text);
       assert.match(r.text, /is read only with --stdin: kosmos task message/, label + ' ' + argv.join(' ') + ': ' + r.text);
     }
   }

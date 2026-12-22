@@ -23,7 +23,8 @@
  * a line of them to a check, so the list is kept by hand, and its header says how a check earns a place. A name on
  * it that cannot run is an error (exit 2), never a silent drop.
  *
- * SEVEN WAYS A CHECK IS SELECTED, each printed as its reason (the seventh, `server`, is described above):
+ * EIGHT WAYS A CHECK IS SELECTED, each printed as its reason (`server` is described above, `parent` below the
+ * other six):
  *   `changed`  the PR edits the check's own file, a `lib-*.js` helper the check requires, or
  *              another file under docs/browser-checks/ (a fixture) whose name the check's source uses.
  *   `surface`  its `// Browser-check-surface:` tokens (#2518), through
@@ -53,6 +54,32 @@
  *              field, every piece of text) rather than named elements, so it runs on ANY page
  *              change. render-fields is the case: #4095 broke it through `#tsk-by`, which
  *              render-fields never names and no selector could ever connect to it.
+ *   `parent`   kosmos#11681: an added line opens a NEW element (no removed line in its hunk opens the same tag
+ *              with the same ids and classes), and the check asks for the row it lands in: the parent element's
+ *              ids and classes, and those of the other elements at the new element's own indentation inside the parent
+ *              (its siblings, when the page is indented by nesting), by its own selectors or its
+ *              Browser-check-surface tokens. The parent is the nearest line above with less indentation, read
+ *              from the head page. #11492 put a button with new names into the chat header row, and the four
+ *              checks that measure the row were selected by nothing. `parent (hunk)`: the element's parent is not
+ *              markup (a template in a function) or it is built by createElement, so the names come from the
+ *              whole hunk (its removed lines too): id and class attributes, and .id / .className / classList /
+ *              setAttribute calls. NOT CAUGHT: a row named in the hunk only as a selector string
+ *              (querySelector('.row')); markup whose indentation does not follow its nesting; attributes after a
+ *              `>` inside a tag (in a value or a ${a > b}), since a tag is read to its first `>`; an attribute in
+ *              escaped quotes (class=\"a\" inside a JS string) or holding nested quotes (class="${on ? "a" : ""}"),
+ *              any classList.add argument after the first, and a className set in backticks; and an element
+ *              moved within one hunk, or a second copy of one, since one removed line with the same tag and names
+ *              marks them all as changed; an element REMOVED from a row (only added and changed ones are read);
+ *              and an attribute line whose tag opens more than 10 lines up or past a `>`. A row of more than
+ *              20 names is read as a container: only the parent's own names count, which still selects every
+ *              check naming that container (an element added straight into section#panel-detail selects 93,
+ *              88 by `parent panel-detail` alone; before the cap it was 149). An
+ *              element whose parent cannot be found (more than 400 lines up, at column 0, or under a tag whose own
+ *              continuation lines are indented less than its children) falls back to `parent (hunk)` too. A diff
+ *              that gives the page an id or class no other line gives as an id or class, and no check's selectors
+ *              or surface tokens name, prints one stderr line
+ *              naming them and the checks the parent route alone selected for the whole diff (not per name), so it
+ *              is visible in the log.
  *
  * 🔑 NOT browser-checks-selectors.test.js's idsAskedFor, on purpose. That reads ids only and
  * skips lines asserting an id is ABSENT. #3985 reached render-talk through CLASSES alone, so an
@@ -154,22 +181,204 @@ function functionRange(page, name) {
    another file's `+++` header is skipped. A hunk whose new side is empty (`+N,0`, as -U0 writes a pure
    deletion) sits AFTER head line N. */
 function touchedLines(diff) {
-  const out = [];
+  return pageHunks(diff).flatMap((h) => h.filter((l) => l.kind !== ' ').map((l) => l.n));
+}
+
+/* kosmos#11681: the same walk as touchedLines, kept per hunk and with every line: { kind: '+' | '-' | ' ', text (the
+   line without its prefix), n (the head line: an added or context line's own, a removed line's the one it sat
+   before) }. Only the page's hunks. */
+function pageHunks(diff) {
+  const hunks = [];
+  let cur = null;
   let next = null;
   let inPage = true;   // a diff with no file headers (a hand-built one) is taken as the page's
   let afterMinus = false;
   let inHunk = false;   // file headers are read only between hunks, never from a hunk's own +/- lines
   for (const l of diff.split('\n')) {
-    if (l.startsWith('diff --git ')) { next = null; inPage = true; afterMinus = false; inHunk = false; continue; }
+    if (l.startsWith('diff --git ')) { next = null; cur = null; inPage = true; afterMinus = false; inHunk = false; continue; }
     if (!inHunk && afterMinus && l.startsWith('+++ ')) { inPage = /^(b\/)?web\/index\.html$/.test(l.slice(4)); afterMinus = false; continue; }
     afterMinus = !inHunk && l.startsWith('--- ');
     if (afterMinus) continue;
     const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(l);
-    if (h) { inHunk = true; next = inPage ? Number(h[1]) + (h[2] === '0' ? 1 : 0) : null; continue; }
+    if (h) {
+      inHunk = true;
+      next = inPage ? Number(h[1]) + (h[2] === '0' ? 1 : 0) : null;
+      cur = next === null ? null : [];
+      if (cur) hunks.push(cur);
+      continue;
+    }
     if (next === null) continue;
-    if (l[0] === '+') { out.push(next); next += 1; } else if (l[0] === '-') out.push(next); else if (l[0] === ' ') next += 1;
+    if (l[0] === '+') { cur.push({ kind: '+', text: l.slice(1), n: next }); next += 1; }
+    else if (l[0] === '-') cur.push({ kind: '-', text: l.slice(1), n: next });
+    else if (l[0] === ' ') { cur.push({ kind: ' ', text: l.slice(1), n: next }); next += 1; }
+  }
+  return hunks;
+}
+
+/* kosmos#11681 (Baron's call, 12-21): an element added to a row reshapes the row, and the checks that measure the row
+   name the row and its other members, not the new element. #11492 put a button with new names (d-mute, mutebtn)
+   into the chat header row; four checks measure that row, none was selected, and main went red. So each added line
+   that opens an element selects the checks that ask for its ROW: its parent element's ids and classes, and those of
+   the elements at its own indentation inside the parent (its siblings, where the page is indented by nesting).
+   The parent is read from the HEAD page by indentation (the nearest line above with less), never from the diff, so
+   a hunk cut anywhere still finds it. One level only: climbing to the panel would select every check that names a
+   big container on any change inside it.
+   When the line's parent is not markup (a template literal inside a function, as card() is) or the line builds an
+   element in script (createElement), there is no row to read, and the names come from the whole hunk instead. */
+const ELEMENT_LINE = /^\s*<([A-Za-z][\w-]*)(?=[\s>/]|$)/;
+// A quoted id or class attribute, as markup writes it (not `x.id = 'a'` or `const id = 5` in script).
+const ATTR_LINE = /(?<![\w.$-])(?:id|class)\s*=\s*["']/;
+// A tag with an id or class after other text on the line, as script that builds markup writes it.
+const MID_TAG = /\S.*<[A-Za-z][\w-]*\s[^>]*(?<![\w.$-])(?:id|class)\s*=/;
+const PARENT_REACH = 400;   // lines searched above an element for its parent; past that it reads as script
+const ROW_REACH = 3000;     // lines read below the parent for its children; a row is never near this long
+// A row with more names than this is a container, not a row (section#panel-detail's children give 58): only the
+// parent's own names count there, as an element added straight into the panel would otherwise select 149 checks.
+const ROW_MAX_NAMES = 20;
+const indentOf = (l) => l.length - l.trimStart().length;
+
+/* The ids and classes a piece of markup gives itself: id="x" and class="a b", with ${...} taken out of a template. */
+function attrNames(text) {
+  const out = new Set();
+  for (const m of text.matchAll(/(?<![\w-])(id|class)\s*=\s*(["'])((?:(?!\2).)*)\2/g)) {
+    // A word with a ${...} inside or against it is built at run time: no name, rather than a stub (`card-`).
+    const v = m[3].replace(/\$\{[^}]*\}/g, '\u0000');
+    for (const w of (m[1] === 'id' ? [v.trim()] : v.split(/\s+/))) if (/^[A-Za-z][\w-]*$/.test(w)) out.add(w);
   }
   return out;
+}
+
+/* The ids and classes script gives an element: .id = 'x', .className = 'a b', classList.add/toggle('x'),
+   setAttribute('id' | 'class', '...'). */
+function scriptNames(text) {
+  const out = new Set();
+  const words = (v) => v.split(/\s+/).filter((w) => /^[A-Za-z][\w-]*$/.test(w));
+  for (const m of text.matchAll(/\.(?:id|className)\s*=\s*(["'])([^"'\n]*)\1/g)) for (const w of words(m[2])) out.add(w);
+  for (const m of text.matchAll(/classList\.(?:add|toggle)\(\s*(["'])([\w-]+)\1/g)) out.add(m[2]);
+  for (const m of text.matchAll(/setAttribute\(\s*(["'])(?:id|class)\1\s*,\s*(["'])([^"'\n]*)\2/g)) for (const w of words(m[3])) out.add(w);
+  return out;
+}
+
+/* An opening tag's own text, to its first `>`: its line and, when the tag runs on, the lines after it (at most 10).
+   Only the tag itself, so an element written on the same line inside it (the crumb's button, inside its span) does
+   not lend the row its names. */
+function tagText(lines, i) {
+  let t = lines[i];
+  for (let j = i + 1; j < lines.length && j < i + 10 && !/>/.test(t); j += 1) t += `\n${lines[j]}`;
+  const end = t.indexOf('>');
+  return end < 0 ? t : t.slice(0, end + 1);
+}
+
+/* The names of the row the element on head line n sits in, not counting that element's own (which `selector` already
+   reads), or only the parent's own when the row has more than ROW_MAX_NAMES, or null when its parent is not markup. */
+function rowNames(lines, n) {
+  const own = indentOf(lines[n - 1]);
+  let p = -1;
+  for (let i = n - 2; i >= 0 && i >= n - 1 - PARENT_REACH; i -= 1) {
+    if (lines[i].trim() === '') continue;
+    if (indentOf(lines[i]) < own) { p = i; break; }
+  }
+  if (p < 0 || !ELEMENT_LINE.test(lines[p])) return null;
+  const parentOwn = attrNames(tagText(lines, p));
+  const out = new Set(parentOwn);
+  const top = indentOf(lines[p]);
+  for (let i = p + 1; i < lines.length && i <= p + ROW_REACH; i += 1) {
+    if (lines[i].trim() === '') continue;
+    const d = indentOf(lines[i]);
+    if (d <= top) break;
+    if (i === n - 1 || d !== own || !ELEMENT_LINE.test(lines[i])) continue;
+    for (const w of attrNames(tagText(lines, i))) out.add(w);
+  }
+  return out.size > ROW_MAX_NAMES ? parentOwn : out;
+}
+
+/* Every name an added element's row gives (`row`), and every name taken from a whole hunk because an added element
+   there has no row to read (`hunk`). */
+function parentNames(diff, lines) {
+  const row = new Set();
+  const hunk = new Set();
+  // A NEW element only: an added line that opens the same tag with the same ids and classes as a removed line of its
+  // hunk is that element changed, and its own names, which the `selector` route already reads, reach the checks
+  // that measure it. #11492 changed card()'s name line that way; read as new, it added 54 checks to the run.
+  // The whole opening tag, across lines of the same side of the hunk, so two different multi-line tags are not
+  // read as one (their first lines can both be a bare `<button`).
+  const sig = (side, k) => {
+    const m = ELEMENT_LINE.exec(side[k]);
+    return m ? `${m[1].toLowerCase()} ${[...attrNames(tagText(side, k))].sort().join(' ')}` : null;
+  };
+  const made = (t) => { const m = /(?<![\w$])createElement\s*\(\s*(["'`])([\w-]+)\1/.exec(t); return m ? m[2].toLowerCase() : null; };
+  for (const h of pageHunks(diff)) {
+    let fallback = false;
+    const minus = h.filter((l) => l.kind !== '+').map((l) => l.text);   // the removed side, context included
+    const plus = h.filter((l) => l.kind !== '-');                        // the added side
+    const plusText = plus.map((l) => l.text);
+    const gone = new Set();
+    h.filter((l) => l.kind !== '+').forEach((l, k) => {
+      if (l.kind !== '-') return;
+      for (const g of [sig(minus, k), made(l.text) && `made ${made(l.text)}`]) if (g) gone.add(g);
+    });
+    // An attribute line that changed is matched by its names against the hunk's removed attribute lines.
+    const attrSig = (t) => `attr ${[...attrNames(t)].sort().join(' ')}`;
+    for (const l of h) {
+      if (l.kind === '-' && !ELEMENT_LINE.test(l.text) && ATTR_LINE.test(l.text)) gone.add(attrSig(l.text));
+    }
+    const read = new Set();   // head lines of the tags already handled
+    const readRow = (n) => {
+      if (read.has(n)) return;
+      read.add(n);
+      const r = n >= 1 && n <= lines.length ? rowNames(lines, n) : null;
+      if (r) for (const w of r) row.add(w); else fallback = true;
+    };
+    for (const [k, l] of plus.entries()) {
+      if (l.kind !== '+') continue;
+      if (ELEMENT_LINE.test(l.text)) {
+        if (!gone.has(sig(plusText, k))) readRow(l.n);
+      } else if (MID_TAG.test(l.text) && !/^\s*(?:\/\/|\/?\*|<!--)/.test(l.text)) {
+        // Markup built mid-line in script (`h += '<button class="x">'`) has no row on the page: the hunk is read.
+        fallback = true;
+      } else if (ATTR_LINE.test(l.text)) {
+        // A quoted id or class on a line inside a tag that opens above it (a multi-line tag restyled on its class
+        // line) is that tag changing. The opening line is found on the HEAD page, up to 10 lines up with no `>`
+        // between, so a tag longer than the diff's context is still found.
+        if (gone.has(attrSig(l.text))) continue;
+        for (let j = l.n - 2; j >= 0 && j >= l.n - 11 && !/>/.test(lines[j]); j -= 1) {
+          if (ELEMENT_LINE.test(lines[j])) { readRow(j + 1); break; }
+        }
+      } else if (/(?<![\w$])createElement\s*\(/.test(l.text) && !gone.has(`made ${made(l.text)}`)) fallback = true;
+    }
+    if (fallback) for (const l of h) for (const w of [...attrNames(l.text), ...scriptNames(l.text)]) hunk.add(w);
+  }
+  return { row, hunk };
+}
+
+/* A check's `// Browser-check-surface:` tokens, read as tools/lib/browser-check-surface-lib.sh's bc_surface_tokens_of
+   reads them: the first such line anywhere in the file, the key in any case. */
+function surfaceTokens(src) {
+  const m = /^[^\S\n]*\/\/[^\S\n]*browser-check-surface:[^\S\n]*(.*)$/im.exec(src);   // [[:space:]] on one line
+  return new Set(m ? m[1].trim().split(/\s+/).filter(Boolean) : []);
+}
+
+/* The ids and classes the diff's added lines give the page (as attributes, or in script as parentNames' hunk fallback
+   reads them) that no other line gives as an id or class (a CSS rule or a selector string does not
+   count): not another line of the head page, and not a line the diff removed, so an element
+   whose text or position changed is not reported as new. */
+function introducedNames(diff, lines) {
+  const added = new Set();
+  const mine = new Set();
+  const before = new Set();
+  const namesIn = (t) => [...attrNames(t), ...scriptNames(t)];
+  for (const h of pageHunks(diff)) {
+    for (const l of h) {
+      if (l.kind === '+') { added.add(l.n); for (const w of namesIn(l.text)) mine.add(w); }
+      else if (l.kind === '-') for (const w of namesIn(l.text)) before.add(w);
+    }
+  }
+  if (!mine.size) return [];
+  const elsewhere = new Set(before);
+  lines.forEach((l, i) => {
+    if (!added.has(i + 1) && /(?:id|class|className)\s*=|classList|setAttribute/.test(l)) for (const w of namesIn(l)) elsewhere.add(w);
+  });
+  return [...mine].filter((w) => !elsewhere.has(w)).sort();
 }
 
 /* Checks that are red on the runner for a reason that is not the PR's, per the nightly card
@@ -336,9 +545,10 @@ function select(diff, changedChecks = [], page = null, serverChanged = []) {
   const why = new Map();
   // A name reaches the workflow's shell unquoted, so only a plain check name is ever emitted.
   const add = (name, reason) => {
-    if (!/^[\w-]+$/.test(name) || !can.has(name)) return;
+    if (!/^[\w-]+$/.test(name) || !can.has(name)) return false;
     if (!why.has(name)) why.set(name, []);
     why.get(name).push(reason);
+    return true;
   };
   for (const n of changedChecks) {
     if (/[./]/.test(n)) for (const r of referrersOf(n)) add(r, `changed ${n}`);
@@ -346,7 +556,7 @@ function select(diff, changedChecks = [], page = null, serverChanged = []) {
     else if (can.has(n)) add(n, 'changed');
     else for (const r of new Set([...requirersOf(n), ...namersOf(n)])) add(r, `changed ${n}`);
   }
-  if (text) selectByPage(diff, text, add, page === null ? fs.readFileSync(PAGE_FILE, 'utf8') : page);
+  const unnamed = text ? selectByPage(diff, text, add, page === null ? fs.readFileSync(PAGE_FILE, 'utf8') : page) : null;
   const servers = [...serverChanged, ...(changedChecks.includes('server-reads.txt') ? ['docs/browser-checks/server-reads.txt'] : [])];
   if (servers.length) for (const n of serverReads(undefined, can)) for (const f of servers) add(n, `server ${f}`);
   const skipped = new Map();
@@ -354,6 +564,11 @@ function select(diff, changedChecks = [], page = null, serverChanged = []) {
     if (why.has(n) && !why.get(n).includes('changed')) { skipped.set(n, `${why.get(n).join('; ')} -- LEFT OUT, known red: ${reason}`); why.delete(n); }
   }
   why.skipped = skipped;
+  // kosmos#11681: names the PR introduces that no check asks for, and, for the whole diff, the checks only the parent
+  // route selected (after the known-red removal above, so a check left out is not named). null when nothing is
+  // unnamed.
+  const rowOnly = (n) => why.has(n) && why.get(n).every((r) => r.startsWith('parent'));
+  why.unnamed = unnamed && unnamed.names.length ? { names: unnamed.names, byParent: unnamed.byParent.filter(rowOnly) } : null;
   return why;
 }
 
@@ -365,6 +580,10 @@ function selectByPage(diff, text, add, page) {
 
   const index = pageIndex(page, text);
   const touched = touchedLines(diff);
+  const lines = page.split('\n');
+  const family = parentNames(diff, lines);   // kosmos#11681
+  const named = new Set();                   // every name some check asks for, for the unnamed line
+  const byParent = [];
   const badHeaders = [];   // kosmos#9607: every bad header in one run, not one per CI round
   for (const f of fs.readdirSync(CHECKS).filter((x) => x.endsWith('.js')).sort()) {
     const name = f.slice(0, -3);
@@ -379,12 +598,23 @@ function selectByPage(diff, text, add, page) {
       else if (r === 'duplicate') add(name, `function ${fn} (declared more than once on the page)`);
       else if (touched.some((n) => n >= r[0] && n <= r[1])) add(name, `function ${fn}`);
     }
-    const sel = [...selectorsOf(src, index)].filter((t) => hits(t, text) && usedAsSelector(t, text)).sort();
+    const asked = selectorsOf(src, index);
+    const sel = [...asked].filter((t) => hits(t, text) && usedAsSelector(t, text)).sort();
     if (sel.length) add(name, `selector ${sel.join(' ')}`);
     const nm = [...namesOf(src, index)].filter((t) => hits(t, text)).sort();
     if (nm.length) add(name, `name ${nm.join(' ')}`);
+    // kosmos#11681: the row an added element lands in, by the check's own selectors or its surface tokens.
+    const tokens = new Set([...asked, ...surfaceTokens(src)]);
+    for (const t of tokens) named.add(t);
+    const row = [...family.row].filter((t) => tokens.has(t)).sort();
+    const hunk = [...family.hunk].filter((t) => tokens.has(t) && !family.row.has(t)).sort();
+    let picked = false;
+    if (row.length) picked = add(name, `parent ${row.join(' ')}`) || picked;
+    if (hunk.length) picked = add(name, `parent (hunk) ${hunk.join(' ')}`) || picked;
+    if (picked) byParent.push(name);
   }
   if (badHeaders.length) throw new Error(badHeaders.join('; '));   // main exits 2
+  return { names: introducedNames(diff, lines).filter((w) => !named.has(w)), byParent };
 }
 
 /* The page as of `head`, or '' when head has no web/index.html (the PR deleted or moved it): every declaring
@@ -426,8 +656,14 @@ function main(argv) {
   const names = [...why.keys()].sort();
   for (const n of names) process.stdout.write(`${n}\t${why.get(n).join('; ')}\n`);
   for (const [n, r] of why.skipped) process.stderr.write(`bc-pr-select: ${n}: ${r}\n`);
+  // kosmos#11681: a new name no check measures is said in the run log, never silent.
+  if (why.unnamed) {
+    process.stderr.write(`bc-pr-select: new ids or classes no check asks for: ${why.unnamed.names.join(' ')}; `
+      + `checks only the parent route selected: ${why.unnamed.byParent.join(' ') || 'none'}\n`);
+  }
   return 0;
 }
 
-module.exports = { SERVER_FILES, serverReads, readServerList, KNOWN_RED, isPageScoped, declaredFunctions, functionRange, touchedLines, pageAt, requirersOf, referrersOf, namersOf, usedAsSelector, selectorsOf, namesOf, pageIndex, stripComments, hits, changedLines, runnable, select, PAGE_SCOPE };
+module.exports = { SERVER_FILES, serverReads, readServerList, KNOWN_RED, isPageScoped, declaredFunctions, functionRange, touchedLines, pageAt,
+  pageHunks, attrNames, scriptNames, rowNames, parentNames, surfaceTokens, introducedNames, requirersOf, referrersOf, namersOf, usedAsSelector, selectorsOf, namesOf, pageIndex, stripComments, hits, changedLines, runnable, select, PAGE_SCOPE };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

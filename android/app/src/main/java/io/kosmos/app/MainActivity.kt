@@ -75,6 +75,7 @@ import io.kosmos.app.shell.savePxPages
 import io.kosmos.app.shell.LocalAppTextSize
 import io.kosmos.app.shell.TextSizePanel
 import io.kosmos.app.shell.BoardSessionScripts
+import io.kosmos.app.shell.BoardDownloader
 import io.kosmos.app.shell.BoardWebViewClient
 import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.shell.rememberBoardChromeClient
@@ -109,11 +110,12 @@ class MainActivity : ComponentActivity() {
             OldHandoffNonce.forget(this)
             tap(intent)
         } else {
-            // Recreated (rotation, theme change, restore after the process was killed): the tap was applied when it
-            // came, so it is neither read again from the intent nor restored. Restoring it reopened its page over the
-            // Agents list on every rotation, long after the person had closed it; the board's own state (and any page
-            // it was on) is not kept across a recreation either, so the app opens as a launch does. Only the count is
-            // kept, so the next tap still gets a new number.
+            // Recreated (a light/dark switch, a text-size change, restore after the process was killed; a rotation is
+            // handled in place since kosmos#11678, see the manifest): the tap was applied when it came, so it is
+            // neither read again from the intent nor restored. Restoring it reopened its page over the Agents list on
+            // every rotation, long after the person had closed it; the board's own state (and any page it was on) is
+            // not kept across a recreation either, so the app opens as a launch does. Only the count is kept, so the
+            // next tap still gets a new number.
             taps = savedInstanceState.getInt(KEY_TAPS)
         }
         setContent {
@@ -180,7 +182,8 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     val appSession = remember { io.kosmos.app.signin.AppSession.forApp(context) }
-    // Saved, so a rotation on the web sign-in page keeps it rather than putting the native screen back (Raiden, #10290).
+    // Saved, so a recreation (a light/dark switch) on the web sign-in page keeps it rather than putting the native
+    // screen back (Raiden, #10290).
     // Defensive: NativeSignInScreen does not call onWeb today (no step is a web page), so nothing sets it.
     var skipNative by rememberSaveable { mutableStateOf(false) }
     // Saved so it stays in the same numbering as the taps, which are also kept across recreation (KEY_TAPS). The tap
@@ -251,7 +254,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
     var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
-    // Saveable: a rotation or a theme change keeps the tab the person was on (iteration 5 review).
+    // Saveable: a theme change (a recreation) keeps the tab the person was on (iteration 5 review); a rotation keeps it
+    // anyway, being handled in place (kosmos#11678).
     var selected by rememberSaveable { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
     val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
     var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
@@ -319,6 +323,15 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
     // A released press asks the door again while the arrived board has yet to set it up (PressHold.afterHeldRun), in a
     // scope of its own: the release effect restarts as it clears the hold. It gives up once the person has moved on.
     val heldScope = rememberCoroutineScope()
+    // kosmos#10666: a board page's download, fetched through the computer's session and handed to an app on the phone.
+    val downloadScope = rememberCoroutineScope()
+    val downloadLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val downloadSession by androidx.compose.runtime.rememberUpdatedState(session)
+    val downloader = remember(downloadScope) {
+        BoardDownloader(context, coordinatorHost, downloadScope,
+            foreground = { downloadLifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) },
+            session = { downloadSession })
+    }
     /** The page moved on by itself while a released press was asking its door: hold the press for the page coming. */
     fun rehold(tab: AppTabs.Tab) { PressHold.reheld(pressHold, selected, tab)?.let { pressHold = it } }
     fun runHeldPress(tab: AppTabs.Tab, owesOnRefusal: Boolean) {
@@ -466,6 +479,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                                 },
                             )
                             webChromeClient = chromeClient
+                            val page = this
+                            setDownloadListener { url, _, disposition, mimetype, length -> downloader.start(url, disposition, mimetype, length, page.url) }
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             // With the sessions signed out this launch, so a copy the page kept is removed before it can
                             // be handed back (kosmos#10662, the iPhone's forget).
@@ -489,13 +504,14 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                     // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
                     // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
-                    // A recreation (rotation) or a sign-out ends this WebView: its renderer and scripts go with it rather
-                    // than waiting for a collection (iteration 2 review).
+                    // A recreation (a light/dark switch; not a rotation, kosmos#11678) or a sign-out ends this WebView:
+                    // its renderer and scripts go with it rather than waiting for a collection (iteration 2 review).
                     onRelease = { w ->
                         if (webView === w) webView = null
                         w.stopLoading()
                         w.webViewClient = android.webkit.WebViewClient()
                         w.webChromeClient = null
+                        w.setDownloadListener(null)
                         w.destroy()
                     },
                 ) }

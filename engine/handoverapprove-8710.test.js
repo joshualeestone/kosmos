@@ -54,6 +54,13 @@ test('pending: a 404 (the switch is off) is an empty list; any other failure say
   assert.deepEqual(refused, { ok: false, because: ha.SAY.notRead });
 });
 
+test('approve: with no appDir given, an appDir the signing options carry is kept (kosmos#11632)', async () => {
+  const s = signer();
+  const r = await ha.approve(SHOWN, { org: ORG, signing: { ...SIGNING, appDir: '/from-signing' }, send: coordinator([ROW]).send, sign: s });
+  assert.equal(r.ok, true);
+  assert.equal(s.seen.send[0].opts.appDir, '/from-signing');
+});
+
 test('pending: with no company nothing is asked', async () => {
   const c = coordinator([ROW]);
   assert.deepEqual(await ha.pending({ org: '', send: c.send }), { ok: true, list: [] });
@@ -78,6 +85,43 @@ test('pending: rows that are not what the route promises are left out, and only 
   assert.equal(odd.list.length, 1);
   assert.equal(odd.list[0].fromEmail, null);
   assert.equal(odd.list[0].toEmail, null);
+});
+
+test('pending (#11632): an answer with no list, or only unreadable rows, says Kosmos+ could not be asked; an empty list is nothing waiting', async () => {
+  for (const data of [undefined, null, {}, { handovers: 'x' }]) {
+    const r = await ha.pending({ org: ORG, send: async () => ({ ok: true, data }) });
+    assert.deepEqual(r, { ok: false, because: ha.SAY.notRead }, JSON.stringify(data));
+  }
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([{ ...ROW, id: 'h/2' }, null]).send }), { ok: false, because: ha.SAY.notRead });
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([{ ...ROW, org: 'other' }]).send }), { ok: false, because: ha.SAY.notRead }, 'a list of only another company\'s rows was read as nothing waiting');
+  // Two readable rows for one id that differ: a contradiction, not a choice. CONTROL: an exact repeat is shown once.
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, agents: ['notes'] }]).send }), { ok: false, because: ha.SAY.notRead });
+  assert.equal((await ha.pending({ org: ORG, send: coordinator([ROW, ROW]).send })).list.length, 1);
+  // CONTROL: an empty list is the ordinary "nothing waits", and one good row beside a bad one is shown.
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([]).send }), { ok: true, list: [] });
+  assert.deepEqual((await ha.pending({ org: ORG, send: coordinator([null, ROW]).send })).list.map((e) => e.id), ['h1']);
+});
+
+test('pending (#11632): a hand-over listed twice the same way is shown once; listed twice differently, nothing is shown', async () => {
+  const r = await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW }, { ...ROW, id: 'h2' }]).send });
+  assert.deepEqual(r.list.map((e) => e.id), ['h1', 'h2']);
+  const odd = await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, id: 'h2' }, { ...ROW, agents: ['other'] }]).send });
+  assert.deepEqual(odd, { ok: false, because: ha.SAY.notRead });
+  // Rows that differ only in what the admin reads (an email, the time) are a contradiction too.
+  for (const other of [{ from_email: 'z@x.test' }, { to_email: 'z@x.test' }, { created_at: 1800000001 }]) {
+    assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, ...other }]).send }), { ok: false, because: ha.SAY.notRead }, JSON.stringify(other));
+  }
+  // kosmos#11638: an unreadable row naming a listed hand-over is a disagreement too. CONTROL: an unreadable row with an
+  // id that names nothing listed leaves the good row shown.
+  for (const twin of [{ ...ROW, org: 'other' }, { ...ROW, agents: ['a', 'a'] }, { ...ROW, from: ROW.to }]) {
+    assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([ROW, twin]).send }), { ok: false, because: ha.SAY.notRead }, JSON.stringify(twin));
+  }
+  assert.deepEqual((await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, id: 'h9', org: 'other' }]).send })).list.map((e) => e.id), ['h1']);
+  // Past the 50 shown, too: a contradiction after the cap still means nothing is shown.
+  const many = Array.from({ length: 55 }, (_, i) => ({ ...ROW, id: 'h' + (i + 1) }));
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([...many, { ...ROW, agents: ['other'] }]).send }), { ok: false, because: ha.SAY.notRead });
+  // CONTROL: the same 55 with no contradiction show the first 50.
+  assert.equal((await ha.pending({ org: ORG, send: coordinator(many).send })).list.length, 50);
 });
 
 test('approve: signs exactly the entry shown, read again first, with this Mac\'s admin key', async () => {

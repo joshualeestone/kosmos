@@ -32,7 +32,7 @@ test('each delivery state is said as it is: told, may have been told, not told w
     { agent: 'zed', state: 'unconfirmed' },
     { agent: 'gone-agent', state: 'could_not', because: 'gone-agent is not on this project any more, so it was not told' },
   ], 3);
-  assert.equal(s, 'Told mara. zed may have been told (Kosmos could not confirm it). Not told: gone-agent is not on this project any more, so it was not told.');
+  assert.equal(s, 'Told mara. zed may have been told (Kosmos could not confirm it). Not told: gone-agent is not on this project any more, so it was not told. Your message stays on the task either way.');
   assert.doesNotMatch(s, /were notified/);
 });
 
@@ -40,9 +40,9 @@ test('an unconfirmed delivery is never reported as told', () => {
   assert.doesNotMatch(taskMessageSummary([{ agent: 'zed', state: 'unconfirmed' }], 1), /^Told/);
 });
 
-test('nobody assigned, and only the sender assigned, each say no agent was told', () => {
-  assert.equal(taskMessageSummary([], 0), 'Nobody is assigned to it, so no agent was told.');
-  assert.equal(taskMessageSummary([], 1), 'Nobody else is assigned to it, so no agent was told.');
+test('nobody assigned, and only the sender assigned, each say no agent was woken and the message stays on the task (#11666)', () => {
+  assert.equal(taskMessageSummary([], 0), 'Nobody is assigned to it, so no agent was woken; your message stays on the task.');
+  assert.equal(taskMessageSummary([], 1), 'Nobody else is assigned to it, so no agent was woken; your message stays on the task.');
 });
 
 test('the sentence carries no double quote, backslash or newline, whatever the reason says (the Mac CLI reads it with sed)', () => {
@@ -59,9 +59,9 @@ test('control characters are stripped too, so JSON never puts a backslash back i
 
 test('a reason that does not name the agent (chat\'s own) is said after the name', () => {
   assert.equal(taskMessageSummary([{ agent: 'mara', state: 'could_not', because: 'we could not type it into its window.' }], 1),
-    'Not told: mara (we could not type it into its window).');
+    'Not told: mara (we could not type it into its window). Your message stays on the task either way.');
   assert.equal(taskMessageSummary([{ agent: 'mona', state: 'could_not', because: 'mona is switched off in this project.' }], 1),
-    'Not told: mona is switched off in this project.', 'a reason that already starts with the name is not doubled');
+    'Not told: mona is switched off in this project. Your message stays on the task either way.', 'a reason that already starts with the name is not doubled');
 });
 
 test('an emoji in a name is kept, a broken half is replaced, and a name that cleans to nothing is still said', () => {
@@ -72,20 +72,20 @@ test('an emoji in a name is kept, a broken half is replaced, and a name that cle
 
 test('an agent listed twice gets one sentence, the worst outcome winning', () => {
   assert.equal(taskMessageSummary([{ agent: 'a', state: 'placed' }, { agent: 'a', state: 'could_not', because: 'we could not type it' }], 2),
-    'Not told: a (we could not type it).');
+    'Not told: a (we could not type it). Your message stays on the task either way.');
 });
 
 test('a delivery with no known state is never claimed as not told: it may have been told', () => {
-  assert.equal(taskMessageSummary([{ agent: 'zed' }], 1), 'zed may have been told (Kosmos could not confirm it).');
+  assert.equal(taskMessageSummary([{ agent: 'zed' }], 1), 'zed may have been told (Kosmos could not confirm it). Your message stays on the task either way.');
 });
 
 test('duplicates are said once, and a blank reason falls back to the name', () => {
   assert.equal(taskMessageSummary([{ agent: 'a', state: 'placed' }, { agent: 'a', state: 'placed' }], 2), 'Told a.');
-  assert.equal(taskMessageSummary([{ agent: 'zed', state: 'could_not', because: '   ' }], 1), 'Not told: zed could not be reached.');
+  assert.equal(taskMessageSummary([{ agent: 'zed', state: 'could_not', because: '   ' }], 1), 'Not told: zed could not be reached. Your message stays on the task either way.');
 });
 
 test('a could-not with no reason still names the agent', () => {
-  assert.equal(taskMessageSummary([{ agent: 'zed', state: 'could_not' }], 1), 'Not told: zed could not be reached.');
+  assert.equal(taskMessageSummary([{ agent: 'zed', state: 'could_not' }], 1), 'Not told: zed could not be reached. Your message stays on the task either way.');
 });
 
 test('#5805: an assignee out of usage is said as kept, not told and not "may have been told"', () => {

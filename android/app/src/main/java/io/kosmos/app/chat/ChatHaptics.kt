@@ -22,9 +22,9 @@ import kotlinx.coroutines.flow.Flow
  *
  * Two differences from the iPhone, both deliberate: a press or send that finds the session ended hands back to sign in
  * (ChatPoller.press returns null) and stays silent, where the iPhone reads it as a refusal and buzzes; and the host's
- * view is the one the chat was shown in, so a tap whose answer lands after a rotation or after the chat closed goes to a
- * view no longer on screen, where the phone plays nothing (that view is held only until the answer, at most one request
- * and one read).
+ * view is the one the chat was shown in, so a tap whose answer lands after a recreation (a light/dark switch) or
+ * after the chat closed goes to a view no longer on screen, where the phone plays nothing (that view is held only until
+ * the answer, at most one request and one read).
  */
 object ChatHaptics {
     enum class Feel { SENT, DECIDED, FAILED }

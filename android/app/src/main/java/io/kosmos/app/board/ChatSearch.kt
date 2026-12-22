@@ -101,7 +101,7 @@ object ChatSearch {
     /**
      * The composer's send while [searching]: [mark] true as the words go out (Chat.submit calls the send only once they
      * left the box, never when too long or held for a press), so the line shows while the send is out; false again when
-     * the send did not go, threw, or this screen's wait was cancelled while the screen lives on. Accepted: a rotation
+     * the send did not go, threw, or this screen's wait was cancelled while the screen lives on. Accepted: a recreation
      * saves the line before the old screen's wait is cancelled, so it stays on the new one while the poller finishes the
      * send; if that send then fails, the line says it shows once it arrives for a message that did not go.
      */
