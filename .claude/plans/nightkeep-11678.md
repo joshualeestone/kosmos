@@ -44,8 +44,11 @@ fixture a long-press menu open during a switch stayed open and redrew dark, with
 - **Rejected:** reloading the page on a switch (that is what loses the step and the words); keeping the recreation and
   saving the page's address (the typed words would still go); a theme overlay re-applied with `setTheme` (it does not
   redraw an existing window's bars).
-- Only the four bar attributes differ between the light and dark themes (values, values-night, values-v31,
-  values-night-v31); the window background is the same drawable and colour in both, so nothing else needs setting.
+- Besides the four bar attributes, the light and dark themes differ only in their parent (Theme.Material.Light
+  against Theme.Material), which sets isLightTheme (what the WebView's prefers-color-scheme follows at targetSdk 33 and
+  up) and styles platform dialogs and the text-selection toolbar. That one follows with no code: on an in-place change
+  Android rebases the activity's theme onto the new configuration, which is why the page changed its own look on the
+  emulator. The window background is the same drawable and colour in both, so nothing else needs setting.
 - Every comment, README sentence and evidence note that named a light/dark switch as the way the activity is made
   again now names a text-size change (still a recreation: fontScale is not handled), so the saved-state paths they
   describe are still reachable as written. Evidence scripts that switch to dark only for dark screenshots after a fresh
@@ -54,7 +57,14 @@ fixture a long-press menu open during a switch stayed open and redrew dark, with
 ## Weakest part
 
 - The colour branch below Android 15 is checked by its inputs only in the unit tests (the colour each mode resolves
-  to); painting it is not observable under Robolectric at API 36. The emulator look on the Android 14 image covers it.
+  to). Painting it is not observable under Robolectric at API 36: a colour set on the window reads back 0 there
+  (measured, as a test's control). Running a test at API 34 would add another Android jar download to every CI run.
+  The Android 14 emulator look covers it (the bar's own colour went 248 to 13 and back).
+- Looked at on Android 14 and 15 only. Android 10 to 13 have the same system setting and take the same colour branch
+  as 14, but were not seen. Below 10 there is no system light/dark setting.
+- On Android 8.0 (API 26) the theme cannot ask for dark navigation icons (that attribute starts at 27), so at launch
+  the icons are white on the light bar; after any configuration change NightBars sets the flag, which 26 does honour,
+  so they turn dark. Android 7 keeps white icons on a light navigation bar, as before this change.
 - A platform dialog open during the switch keeps the look it was made with until it is closed. The app makes none of
   its own (a grep for AlertDialog, Dialog and PopupWindow in src/main finds none; it shows toasts), but a page's own
   alert or confirm, which the WebView shows as a platform dialog, would. Compose menus and sheets redraw in the new

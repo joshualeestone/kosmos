@@ -100,7 +100,7 @@ fun AgentsHost(
     }
     val polls = Agents.polls(agentsTab, state, foreground)
 
-    // kosmos#8046: the open chat outlives a recreation (dark mode, the process ended in the background).
+    // kosmos#8046: the open chat outlives a recreation (a text-size change, the process ended in the background).
     // The poller is made afresh then (rememberAgentsPoller, a plain remember), so the chat is saved here and put back
     // into the new poller once, during composition, before the effect below can write the saved value over. The effect
     // saves the poller's own state, not this composition's [state] (collected before the chat came back), so its
@@ -224,7 +224,7 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     var dismissed by remember { mutableStateOf(store.dismissed) }
     var granted by remember { mutableStateOf(notificationsGranted(context)) }
     // Read just before the request; with the read after it, PushLogic.afterAsk tells a refusal in the box from no box.
-    // Saveable: the box can outlive a recreation (dark mode), and a reset false would misread a second refusal.
+    // Saveable: the box can outlive a recreation (a text-size change), and a reset false would misread a second refusal.
     var rationaleBefore by rememberSaveable { mutableStateOf(false) }
     // The settings path does not mark the ask asked, so a quick second tap would open a second settings page;
     // PushLogic.repeatTap drops a tap that follows the last one too closely.

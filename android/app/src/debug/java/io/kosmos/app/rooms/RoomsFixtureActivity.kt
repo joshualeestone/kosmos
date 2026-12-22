@@ -28,8 +28,9 @@ import java.util.TimeZone
  * the person's own row (operator: true) with the words as sent, so the room's next read shows it and the poller settles
  * the faded bubble by its words (Rooms.flat, the function the Android regex BLOCKER was in).
  * `adb shell am start -n io.kosmos.app/.rooms.RoomsFixtureActivity`, then open "Fixture room".
- * The fake Mac and the poller are kept for the process (held by RoomsPollers), as the app keeps its poller, so a rotation or a
- * theme change mid-run keeps the room, its posts and a post on its way.
+ * The fake Mac and the poller are kept for the process (held by RoomsPollers), as the app keeps its poller, so a
+ * recreation mid-run (a text-size change) keeps the room, its posts and a post on its way; a rotation or a light/dark
+ * switch is handled in place and keeps the activity itself.
  * Logs under the tag KosmosRoomsFixture: posts received and each change in the number of posts still settling, counts
  * only, never words.
  */
@@ -39,7 +40,6 @@ class RoomsFixtureActivity : ComponentActivity() {
         super.onConfigurationChanged(newConfig)
         io.kosmos.app.NightBars.follow(this, newConfig)
     }
-
 
     private class FakeMac(private val delayMs: Long, private val corrects: Boolean = false) {
         private val rows = mutableListOf<Map<String, Any?>>()

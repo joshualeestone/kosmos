@@ -111,8 +111,8 @@ class MainActivity : ComponentActivity() {
             tap(intent)
         } else {
             // Recreated (a text-size or language change, restore after the process was killed; a rotation and a
-            // light/dark switch are handled in place since kosmos#11678, see the manifest): the tap was applied when it came, so it is
-            // neither read again from the intent nor restored. Restoring it reopened its page over the Agents list on
+            // light/dark switch are handled in place since kosmos#11678, see the manifest): the tap was applied
+            // when it came, so it is neither read again from the intent nor restored. Restoring it reopened its page over the Agents list on
             // every rotation, long after the person had closed it; the board's own state (and any page it was on) is
             // not kept across a recreation either, so the app opens as a launch does. Only the count is kept, so the
             // next tap still gets a new number.
@@ -260,8 +260,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
     var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
-    // Saveable: a theme change (a recreation) keeps the tab the person was on (iteration 5 review); a rotation keeps it
-    // anyway, being handled in place (kosmos#11678).
+    // Saveable: a recreation (a text-size change) keeps the tab the person was on (iteration 5 review); a rotation or
+    // a light/dark switch keeps it anyway, being handled in place (kosmos#11678).
     var selected by rememberSaveable { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
     val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
     var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
@@ -510,7 +510,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                     // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
                     // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
-                    // A recreation (a text-size or language change; not a rotation or a light/dark switch, kosmos#11678) or a sign-out ends this WebView:
+                    // A recreation (a text-size or language change; not a rotation or a light/dark switch,
+                    // kosmos#11678) or a sign-out ends this WebView:
                     // its renderer and scripts go with it rather than waiting for a collection (iteration 2 review).
                     onRelease = { w ->
                         if (webView === w) webView = null

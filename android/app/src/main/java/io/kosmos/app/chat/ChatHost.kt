@@ -238,7 +238,7 @@ fun ChatHost(
     val context = LocalContext.current.applicationContext
     val activity = LocalContext.current.findHostActivity()
     // Its own scope per chat, ended when the chat closes or another agent's chat takes its place, so a fetch
-    // for one chat is never handed over in the next. A recreation (a dark-mode switch) is not a close: the
+    // for one chat is never handed over in the next. A recreation (a text-size change) is not a close: the
     // opener and its scope are kept across it (ChatOpeners), so a file on its way still opens (shell-to-main review).
     val kept = remember(poller, mac) {
         ChatOpeners.get(poller, mac) { scope, isForeground ->

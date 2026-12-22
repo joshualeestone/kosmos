@@ -774,7 +774,7 @@ object Agents {
     fun chatClosed(state: TabState): TabState = if (state.chat == null) state else state.copy(chat = null)
 
     /**
-     * kosmos#8046: a chat that was open when the activity was recreated (dark mode, the process ended in
+     * kosmos#8046: a chat that was open when the activity was recreated (a text-size change, the process ended in
      * the background), put back into the new poller's state. Unlike [chatOpened] it needs no list yet: [chatShown]
      * draws it once that Mac's list is up, and until then the loop reads as usual ([afterRead] treats a chat not yet
      * drawn as no chat). Nothing is put back over a board page, over a chat already open, for a session that is not an
