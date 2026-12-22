@@ -235,6 +235,9 @@ test('engine: the every list names each row\'s group, its other labels, and coun
   assert.doesNotMatch(due[0], /passed/, due[0]);
   assert.match(tasklist.acrossLines({ all: true, listState: 'every', count: 1, tasks: [T({ group: 'open', labels: ['open'], dueDate: '2020-01-01', lastActivityAt: null })] }, 'every', {}).lines[0],
     /due 2020-01-01, passed/, 'CONTROL: an open row with the same date says it passed');
+  /* A row in no known group prints "?" and is counted, so the footer's parts add up to its total. */
+  const odd = tasklist.acrossLines({ all: true, listState: 'every', count: 2, tasks: [T({ number: 1, group: 'open', labels: ['open'] }), T({ number: 2, group: 'later' })] }, 'every', {}).lines;
+  assert.ok(odd.includes('2 tasks across 1 project: 1 open, 1 in no known state.'), odd.join('\n'));
   /* A finished row in a paused project waits on nothing; CONTROL: an open row there still says it waits. */
   const paused = (g) => tasklist.acrossLines({ all: true, listState: 'every', count: 1, tasks: [T({ group: g, labels: [g], projectPaused: true, lastActivityAt: new Date().toISOString() })] }, 'every', {}).lines[0];
   assert.doesNotMatch(paused('done'), /waits on/, paused('done'));

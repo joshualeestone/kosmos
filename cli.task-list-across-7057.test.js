@@ -18,6 +18,8 @@ const LEFT = {
   held: 'Open, built and finished tasks are not on this list: kosmos task list --all --state every',
   built: 'Open, held and finished tasks are not on this list: kosmos task list --all --state every',
   webAll: 'Built, held and finished tasks are not on this list: kosmos task list web --all',
+  stale: 'Built, held and finished tasks, and open ones active more recently, are not on this list: kosmos task list --all --state every',   // --stale also leaves out open tasks active more recently
+  staleIn: (proj) => 'Built, held and finished tasks, and open ones active more recently, are not on this list: kosmos task list ' + proj + ' --all',
 };
 const os = require('node:os');
 const fs = require('node:fs');
@@ -111,12 +113,12 @@ test('engine: --stale says how quiet each is, the unknown plainly, for every pro
     'web  #2  open  nobody  Old one  (no activity on record)',
     'ops  #5  open  nobody  Quiet one  (quiet 10 days)',
     '2 open tasks quiet for 7 days or more, across 2 projects.',
-    LEFT.open,
+    LEFT.stale,
   ]);
   const one = { listState: 'open', quietDays: 1, count: 1, tasks: [{ projectId: 'web', number: 3, sentence: 'x', lastActivityAt: '2026-10-23T11:00:00Z' }] };
-  assert.deepEqual(tasklist.acrossLines(one, 'stale', { project: 'web', days: 1, now: NOW }).lines, ['#3  open  nobody  x  (quiet 1 day)', '1 open task quiet for 1 day or more in web.', LEFT.webAll]);
-  assert.deepEqual(tasklist.acrossLines({ listState: 'open', quietDays: 7, count: 0, tasks: [] }, 'stale', { project: 'web', days: 7 }).lines, ['No open task in web has been quiet for 7 days or more.', LEFT.webAll]);
-  assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'open', quietDays: 30, count: 0, tasks: [] }, 'stale', { days: 30 }).lines, ['No open task in any project has been quiet for 30 days or more.', LEFT.open]);
+  assert.deepEqual(tasklist.acrossLines(one, 'stale', { project: 'web', days: 1, now: NOW }).lines, ['#3  open  nobody  x  (quiet 1 day)', '1 open task quiet for 1 day or more in web.', LEFT.staleIn('web')]);
+  assert.deepEqual(tasklist.acrossLines({ listState: 'open', quietDays: 7, count: 0, tasks: [] }, 'stale', { project: 'web', days: 7 }).lines, ['No open task in web has been quiet for 7 days or more.', LEFT.staleIn('web')]);
+  assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'open', quietDays: 30, count: 0, tasks: [] }, 'stale', { days: 30 }).lines, ['No open task in any project has been quiet for 30 days or more.', LEFT.stale]);
 });
 test('engine: an older board that ignored all=1 or quietDays is refused, never printed as the answer', () => {
   const noAll = tasklist.acrossLines({ listState: 'open', count: 1, tasks: [{ number: 1, sentence: 'one project only' }] }, 'open', {});
@@ -156,10 +158,10 @@ test('Windows: --all, --all --blocked and --all --built list every project from 
   /* The real board's --stale: everything here was made a moment ago, so nothing has been quiet for a day. */
   const stale = await win(['task', 'list', '--all', '--stale', '1']);
   assert.equal(stale.code, 0, stale.err);
-  assert.deepEqual(stale.out, ['No open task in any project has been quiet for 1 day or more.', LEFT.open]);
+  assert.deepEqual(stale.out, ['No open task in any project has been quiet for 1 day or more.', LEFT.stale]);
   const oneStale = await win(['task', 'list', A, '--stale']);
   assert.equal(oneStale.code, 0, oneStale.err);
-  assert.deepEqual(oneStale.out, ['No open task in ' + A + ' has been quiet for 7 days or more.', 'Built, held and finished tasks are not on this list: kosmos task list ' + A + ' --all']);
+  assert.deepEqual(oneStale.out, ['No open task in ' + A + ' has been quiet for 7 days or more.', LEFT.staleIn(A)]);
 });
 
 // ── Mac ─────────────────────────────────────────────────────────────────────
@@ -232,12 +234,12 @@ test('Mac: the same forms print the same lines as Windows, from the real board',
   }
   const stale = await mac(['task', 'list', '--all', '--stale', '007']);
   assert.equal(stale.code, 0, stale.out);
-  assert.equal(stale.out.trim(), 'No open task in any project has been quiet for 7 days or more.\n' + LEFT.open, 'leading zeros were not read as 7');
+  assert.equal(stale.out.trim(), 'No open task in any project has been quiet for 7 days or more.\n' + LEFT.stale, 'leading zeros were not read as 7');
   /* Review 1 (warning 3): the one-project --stale against the real board, so a URL that lost quietDays would show here
      (the stub board below ignores the URL). */
   const oneStale = await mac(['task', 'list', A, '--stale']);
   assert.equal(oneStale.code, 0, oneStale.out);
-  assert.equal(oneStale.out.trim(), 'No open task in ' + A + ' has been quiet for 7 days or more.\nBuilt, held and finished tasks are not on this list: kosmos task list ' + A + ' --all');
+  assert.equal(oneStale.out.trim(), 'No open task in ' + A + ' has been quiet for 7 days or more.\n' + LEFT.staleIn(A));
   /* CONTROL: the one-project long list is unchanged. */
   const long = await mac(['task', 'list', A]);
   assert.match(long.out, /Task a-open/);

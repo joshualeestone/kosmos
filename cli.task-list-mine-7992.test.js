@@ -89,6 +89,7 @@ test.after(() => {
 
 // kosmos#11664: the line a one-state list ends with, naming the states it leaves out.
 const NOT_OPEN = (form) => 'Built, held and finished tasks are not on this list: kosmos task list ' + form;
+const NOT_QUIET = (form) => 'Built, held and finished tasks, and open ones active more recently, are not on this list: kosmos task list ' + form;   // --stale: open tasks active more recently are left out too
 const NOT_HELD = (form) => 'Open, built and finished tasks are not on this list: kosmos task list ' + form;
 const NOT_BUILT = (form) => 'Open, held and finished tasks are not on this list: kosmos task list ' + form;
 const MARA_OPEN = () => [A + '  #' + N['a-mara'] + '  open  mara  Task a-mara  (' + ACT() + ')', B + '  #' + N['b-mara'] + '  open  mara  Task b-mara  (' + ACT() + ')', '2 open tasks of yours across 2 projects.', NOT_OPEN('--mine --state every')];   // kosmos#8576
@@ -99,7 +100,7 @@ test('engine: --mine says "of yours", and an older board that ignored mine=1 is 
   assert.equal(ok.rc, 0);
   assert.deepEqual(ok.lines, ['web  #4  open  ada  Fix it', '1 open task of yours across 1 project.', NOT_OPEN('--mine --state every')]);
   assert.deepEqual(tasklist.acrossLines({ all: true, mine: true, listState: 'built', count: 0, tasks: [] }, 'built', { mine: true }).lines, ['No built tasks of yours in any project.', NOT_BUILT('--mine --state every')]);
-  assert.deepEqual(tasklist.acrossLines({ all: true, mine: true, listState: 'open', quietDays: 7, count: 0, tasks: [] }, 'stale', { mine: true, days: 7 }).lines, ['No open task of yours has been quiet for 7 days or more.', NOT_OPEN('--mine --state every')]);
+  assert.deepEqual(tasklist.acrossLines({ all: true, mine: true, listState: 'open', quietDays: 7, count: 0, tasks: [] }, 'stale', { mine: true, days: 7 }).lines, ['No open task of yours has been quiet for 7 days or more.', NOT_QUIET('--mine --state every')]);
   const older = tasklist.acrossLines({ all: true, listState: 'open', count: 1, tasks: [{ projectId: 'web', number: 1, sentence: 'someone else\'s' }] }, 'open', { mine: true });
   assert.equal(older.rc, 1);
   assert.match(older.lines[0], /older than --mine/);
@@ -151,7 +152,7 @@ test('#8867 engine: one project with --mine says "of yours in" that project; non
   assert.equal(one.rc, 0);
   assert.deepEqual(one.lines, ['#4  open  ada  Fix it', '1 open task of yours in web.', NOT_OPEN('web --mine --state every')]);
   assert.deepEqual(tasklist.acrossLines({ mine: true, listState: 'built', count: 0, tasks: [] }, 'built', { project: 'web', mine: true }).lines, ['No built tasks of yours in web.', NOT_BUILT('web --mine --state every')]);
-  assert.deepEqual(tasklist.acrossLines({ mine: true, listState: 'open', quietDays: 3, count: 0, tasks: [] }, 'stale', { project: 'web', mine: true, days: 3 }).lines, ['No open task of yours in web has been quiet for 3 days or more.', NOT_OPEN('web --mine --state every')]);
+  assert.deepEqual(tasklist.acrossLines({ mine: true, listState: 'open', quietDays: 3, count: 0, tasks: [] }, 'stale', { project: 'web', mine: true, days: 3 }).lines, ['No open task of yours in web has been quiet for 3 days or more.', NOT_QUIET('web --mine --state every')]);
   // An older board that ignored mine=1 sends everyone's: refused, never printed as yours.
   assert.match(tasklist.acrossLines({ listState: 'open', count: 1, tasks: [{ projectId: 'web', number: 1, sentence: 'x' }] }, 'open', { project: 'web', mine: true }).lines[0], /older than --mine/);
   // CONTROL: one project without --mine and without --stale is still compactLines' job here.
@@ -199,7 +200,7 @@ test('#8867 Windows: <project> --mine lists only this agent\'s tasks there; the 
   assert.deepEqual(blocked.out, ['No blocked tasks of yours in ' + A + '.', NOT_HELD(A + ' --mine --state every')]);
   const stale = await win(['task', 'list', A, '--mine', '--stale', '3'], 'mara');
   assert.equal(stale.code, 0, stale.err);
-  assert.deepEqual(stale.out, ['No open task of yours in ' + A + ' has been quiet for 3 days or more.', NOT_OPEN(A + ' --mine --state every')]);
+  assert.deepEqual(stale.out, ['No open task of yours in ' + A + ' has been quiet for 3 days or more.', NOT_QUIET(A + ' --mine --state every')]);
   const order = await win(['task', 'list', '--open', '--mine'], 'mara');
   assert.equal(order.code, 2);
   assert.match(order.err, /Put --mine right after the project/, 'a flag in the project slot is the words out of order');
@@ -316,7 +317,7 @@ test('Mac: the same forms print the same lines as Windows; without an agent toke
     }
     const stale = await mac(['task', 'list', '--mine', '--stale', '3'], 'mara');
     assert.equal(stale.code, 0, stale.out);
-    assert.deepEqual(stale.out.trimEnd().split('\n'), ['No open task of yours has been quiet for 3 days or more.', NOT_OPEN('--mine --state every')]);
+    assert.deepEqual(stale.out.trimEnd().split('\n'), ['No open task of yours has been quiet for 3 days or more.', NOT_QUIET('--mine --state every')]);
     const mb = await mac(['task', 'list', '--mine', '--built'], 'mara');
     const mab = await mac(['task', 'list', '--mine', '--all', '--built'], 'mara');
     assert.equal(mab.code, 0, mab.out);
@@ -352,7 +353,7 @@ test('Mac: the same forms print the same lines as Windows; without an agent toke
     assert.match(after.out, /After <project-id> --mine: nothing/);
     const stale = await mac(['task', 'list', A, '--mine', '--stale', '3'], 'mara');
     assert.equal(stale.code, 0, stale.out);
-    assert.deepEqual(stale.out.trimEnd().split('\n'), ['No open task of yours in ' + A + ' has been quiet for 3 days or more.', NOT_OPEN(A + ' --mine --state every')]);
+    assert.deepEqual(stale.out.trimEnd().split('\n'), ['No open task of yours in ' + A + ' has been quiet for 3 days or more.', NOT_QUIET(A + ' --mine --state every')]);
     const noTok = await mac(['task', 'list', A, '--mine'], null);
     assert.equal(noTok.code, 2, noTok.out);
     assert.match(noTok.out, /needs an agent's token/);

@@ -323,7 +323,7 @@ const EVERY_GROUPS = ['open', 'built', 'held', 'done'];
    every project it read, which on a long-lived board is a history nobody asked to scroll; the footer still counts them
    all, and a line after it says how many were left off and where a project's finished tasks are listed whole. The
    board sends them newest first (server.js), so the rows kept are the latest finished. */
-const EVERY_DONE_SHOWN = 20;
+const EVERY_DONE_SHOWN = 20;   // the board's cap too (server.js reads this one), so the two cannot differ
 /* kosmos#11664 (feedback: a row showed held when the task was held and built): the state words a row carries beside the
    one it is listed under (the board's labels, tasks.listLabels), as ", built"; '' when there are none or the board is
    older and sent none. Only the four words: anything else the board sent is left out. */
@@ -373,7 +373,9 @@ function acrossLines(body, flag, opts = {}) {
   const answeredFor = typeof body.project === 'string' && body.project ? body.project : opts.project;
   const named = everyState ? '' : label + ' ';   // "9 tasks", not "9 every tasks"
   // kosmos#11664: and the footer counts each group, so it can be checked against the rows.
-  const tally = everyState && n ? ': ' + EVERY_GROUPS.map((g) => [g, g === 'done' ? doneTotal : tasks.filter((x) => x.group === g).length]).filter(([, c]) => c).map(([g, c]) => c + ' ' + g).join(', ') : '';
+  // Review 6: a row in no known group (printed "?") is counted too, so the parts always add up to the total.
+  const tally = everyState && n ? ': ' + EVERY_GROUPS.map((g) => [g, g === 'done' ? doneTotal : tasks.filter((x) => x.group === g).length])
+    .concat([['in no known state', tasks.filter((x) => !EVERY_GROUPS.includes(x.group)).length]]).filter(([, c]) => c).map(([g, c]) => c + ' ' + g).join(', ') : '';
   const what = n + ' ' + named + 'task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {
     // Review 4: on a list of every state the board counts the projects of every task the list covers, unsent done ones too.
@@ -408,7 +410,9 @@ function acrossLines(body, flag, opts = {}) {
     // One project's own list (not --mine) already reads every state with --all; the across forms take --state every.
     const form = every ? (opts.every === true ? '--every-project' : mine ? '--mine' : '--all') + ' --state every'
       : one(answeredFor) + (mine ? ' --mine --state every' : ' --all');
-    lines.push(out[0][0].toUpperCase() + out[0].slice(1) + ', ' + out[1] + ' and ' + out[2] + ' tasks are not on this list: kosmos task list ' + form);
+    // Review 6: --stale also leaves out the open tasks with activity since, which --state every lists with the rest.
+    lines.push(out[0][0].toUpperCase() + out[0].slice(1) + ', ' + out[1] + ' and ' + out[2] + ' tasks' + (stale ? ', and open ones active more recently,' : '')
+      + ' are not on this list: kosmos task list ' + form);
   }
   /* kosmos#7151: the tasks the board offers for retiring (leftUnder), with the rule, once. Nothing is retired for you. */
   const left = stale ? tasks.filter((x) => Number.isSafeInteger(x.leftUnder)).length : 0;
