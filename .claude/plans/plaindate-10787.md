@@ -11,21 +11,32 @@ Without the date the run is not flagged at all (digits in one place only), so th
 
 ## Call
 1. Read the first YYYY-MM-DD between `-`, `_` or `/` (or at the run's ends) as one date, as the slash date already is.
-2. When the first date is a full date (8 or more digits: year, month, day), marks may equal words if there are at most
-   2 of each. Without a full date, marks must stay fewer than words, as before.
+   This gives back the 4 digits MM and DD used to count toward the 8-digit cap, for any run with such a date: a
+   second, separate loosening, the same one the slash date and isPlainPath already make. Only the first dash date
+   merges; a second one still counts its digits.
+2. Beside a full first date (8 or more digits: year, month, day), marks may equal words when every mark is an acronym
+   of 2 to 5 capitals (PCH) or a number with a lowercase unit (500mi). Without both, marks must stay fewer than words.
+   (Review round 1: allowing any mark let two random 12-letter mixed-case chunks pass, 138 of 3000 samples.)
 
 ## Rejected
 - Counting PCH or 500mi as words: a 3-capital acronym and a number-with-unit are exactly the shapes key chunks take.
-- Raising the marks cap for every run: the date is the human signal; without it the loosening has no basis.
+- Raising the marks cap for every run, or for every mark shape: measured above.
 - Leaving it refused and closing the card: the title is ordinary and the cost of a false alarm is a file missing from
   the backup.
 
 ## Weakest premise
-That a full date is rare in a key. A run of two key-like marks, two words and a valid date (Xq-7kZ-Big-Opportunities-
-2026-06-29) now passes under plain. It still needs two real words, a valid calendar date, at most one heavy mark and
-at most 8 digits; every named key rule still runs first, and callers that do not ask for plain are unchanged.
+That a full date is rare beside a key. Measured with one seed, 3000 runs of `<chunk>-<chunk>-Big-Opportunities-2026-06-29`
+each, main against this branch: 12-letter mixed-case chunks 0 and 0; 10-letter 10 and 10; 4-character letters and
+digits 150 and 160; 3-character 218 and 264. So the rise is confined to short chunks of roughly 18 to 24 bits each,
+and the run still needs two real words and a date. Named key rules run first; callers without plain are unchanged.
+
+## Known limits
+- Only the FIRST date decides: `2026-PCH-500mi-Big-Opportunities-2026-06-29` stays refused (a year comes first).
+- The date check is isDate's: month 01 to 12, day 01 to 31, so 2026-02-31 is accepted as a date.
 
 ## Tests
-engine/secretmask-plaindate-10787.test.js: the title in four spellings is plain (CONTROL: the old rule fires);
-year-only, year-month, three marks and month 13 stay refused; keys with a dash date beside them still fire.
-Mutants: dropping the equal-marks rule, or its full-date condition, each fails one test.
+engine/secretmask-plaindate-10787.test.js: the title in four spellings is plain (CONTROL: the non-plain rule fires);
+year-only, year-month and a third mark stay refused; random marks (a fixed mixed-case case, a two-letter mark, an
+uppercase unit, and 3000 seeded mixed-case pairs) stay refused; the digit cap and the heavy-mark limit still hold
+beside a dash date (with a control at 8 digits); keys with a dash date beside them still fire.
+Mutants: no mark-shape limit fails 1 test, no date merge fails 2, no full-date condition fails 1.
