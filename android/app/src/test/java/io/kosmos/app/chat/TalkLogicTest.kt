@@ -18,6 +18,7 @@ class TalkLogicTest {
         assertEquals(2, Talk.COUNTDOWN)
         assertEquals(600, Talk.READ_MAX)
         assertEquals(6, Talk.QUIET_RESTARTS)
+        assertEquals(60_000L, Talk.QUIET_END_MS)
     }
 
     @Test fun onlyWordsAddedSinceTheMicOpenedCount() {
@@ -112,6 +113,9 @@ class TalkLogicTest {
         assertEquals("Talk is not available on this phone.", Talk.refusal(true, false, false, true))
         assertTrue(Talk.refusal(true, true, false, true)!!.contains("on this phone itself"))
         assertTrue(Talk.refusal(true, true, true, false)!!.contains("a voice on this phone"))
+        assertEquals("an old phone is told why before any microphone question",
+            "Talk needs Android 12 or newer, for speech recognition on the phone itself.", Talk.refusal(false, true, false, true, newEnough = false))
+        assertEquals("no recognizer at all comes first", "Talk is not available on this phone.", Talk.refusal(false, false, false, false, newEnough = false))
     }
 
     private fun row(id: String, who: Chat.Who, way: Chat.WayThrough? = null, reported: Boolean = false) =

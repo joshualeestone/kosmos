@@ -35,6 +35,9 @@ class TalkDictation(private val context: Context) {
         fun onDevice(context: Context): Boolean =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
+        /** On-device recognition needs Android 12 (API 31). */
+        fun newEnough(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
         /** Whether any recognition service exists on this phone at all. */
         fun recognizer(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
@@ -77,6 +80,12 @@ class TalkDictation(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            // Android 13+: one session across pauses (review 3: a recognizer that ends at each breath loses the first
+            // words after it). Each pause commits a segment; the session ends only when stopped.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+            }
         })
         return true
     }
@@ -90,10 +99,12 @@ class TalkDictation(private val context: Context) {
         runCatching { r.destroy() }
     }
 
-    private fun heard(results: Bundle?) {
+    /** Words heard so far in this segment; with [commit], the segment is done and later words go after it. */
+    private fun heard(results: Bundle?, commit: Boolean = false) {
         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
         if (current() != lastWritten) { finish(null); return }   // the person changed the box: stop, keep their words
         val now = spliced(base, words)
+        if (commit) base = now
         lastWritten = now
         write(now)
     }
@@ -116,5 +127,7 @@ class TalkDictation(private val context: Context) {
         override fun onPartialResults(partialResults: Bundle?) { if (live()) heard(partialResults) }
         override fun onResults(results: Bundle?) { if (live()) { heard(results); finish(null) } }
         override fun onError(error: Int) { if (live()) finish(refusalFor(error)) }
+        override fun onSegmentResults(segmentResults: Bundle) { if (live()) heard(segmentResults, commit = true) }
+        override fun onEndOfSegmentedSession() { if (live()) finish(null) }
     }
 }

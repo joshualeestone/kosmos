@@ -64,10 +64,10 @@ class TalkMode(private val context: Context) {
     private val voiceGaveUp = Runnable { voiceSettled(false) }
 
     private fun voiceSettled(ready: Boolean) {
-        if (voiceKnown) return
         main.removeCallbacks(voiceGaveUp)
+        if (ready) ttsReady = true   // a voice that answers after the give-up still counts (review 3)
+        if (voiceKnown) return
         voiceKnown = true
-        ttsReady = ready
         waitingStart?.let { waitingStart = null; note = null; it() }
     }
 
@@ -81,13 +81,13 @@ class TalkMode(private val context: Context) {
                 val t = tts ?: return@post
                 t.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                voiceSettled(status == TextToSpeech.SUCCESS && voiceOk(t))
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) { main.post { if (id == utterance.toString()) finishedSpeaking() } }
                     @Deprecated("Deprecated in Java") override fun onError(id: String?) { main.post { if (id == utterance.toString()) finishedSpeaking() } }
                     override fun onStop(id: String?, interrupted: Boolean) {}
                 })
+                voiceSettled(status == TextToSpeech.SUCCESS && voiceOk(t))
             }
         }
     }
@@ -110,7 +110,10 @@ class TalkMode(private val context: Context) {
     }
 
     private fun refusalNow(allowed: Boolean): String? =
-        Talk.refusal(allowed, TalkDictation.recognizer(context), TalkDictation.onDevice(context), ttsReady)
+        Talk.refusal(allowed, TalkDictation.recognizer(context), TalkDictation.onDevice(context), ttsReady, TalkDictation.newEnough())
+
+    /** Why this phone cannot do Talk at all, asked before the microphone permission (review 3); a voice still loading counts as fine. */
+    fun cannot(): String? = Talk.refusal(true, TalkDictation.recognizer(context), TalkDictation.onDevice(context), ttsReady || !voiceKnown, TalkDictation.newEnough())
 
     /** Starts Talk, or says why it cannot. Rows on screen now are not read; a permission still asking is (it needs a tap). */
     fun start(
@@ -120,6 +123,7 @@ class TalkMode(private val context: Context) {
         if (phase != Talk.Phase.Off) return
         note = null
         prepare()
+        if (waitingStart != null) { waitingStart = null; note = null; return }   // pressed again while waiting: cancel
         if (!voiceKnown) {
             // The voice is still starting (a cold engine takes a second or more): start once it has answered.
             waitingStart = { start(allowed, agent, rows, box, setBox, send, refused, keepAwake) }
@@ -161,7 +165,7 @@ class TalkMode(private val context: Context) {
     /** Says why Talk cannot start yet, in the bar. */
     fun refuse(line: String) { if (phase == Talk.Phase.Off) note = line }
     /** Puts the bar's line away once Talk is off. */
-    fun dismissNote() { if (phase == Talk.Phase.Off) note = null }
+    fun dismissNote() { if (phase == Talk.Phase.Off) { note = null; waitingStart = null } }
 
     /** The chat is going away for good: let the voice go too. */
     fun release() {
@@ -261,8 +265,13 @@ class TalkMode(private val context: Context) {
 
     private fun now() = android.os.SystemClock.elapsedRealtime()
 
+    private var listeningSince = 0L
+
     private fun tick() {
         if (phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting) return
+        if (phase == Talk.Phase.Listening && !Talk.added(box(), startBox) && now() - listeningSince > Talk.QUIET_END_MS) {
+            end("Talk ended after a quiet while"); return
+        }
         val words = if (Talk.added(box(), startBox)) box() else ""
         val left = Talk.countdownLeft(words, heardAtMs, now())
         if (left == null) { if (phase is Talk.Phase.Counting) phase = Talk.Phase.Listening; return }
@@ -299,11 +308,14 @@ class TalkMode(private val context: Context) {
         refusalNow(allowed = true)?.let { end(it); return }
         typedPause = false
         if (phase != Talk.Phase.Listening) phase = Talk.Phase.Listening
-        if (rebase) { startBox = box(); heardAtMs = null; wrote = startBox }
-        if (!dictation.busy) {
-            dictation.start(box, { write(it) }) { refusal -> dictationEnded(refusal) }
-        }
+        if (rebase) { startBox = box(); heardAtMs = null; wrote = startBox; listeningSince = now() }
+        main.removeCallbacks(reopenNow)
+        main.postDelayed(reopenNow, if (touchExploration()) 1500 else 0)
     }
+
+    /** TalkBack on: what it says after a press or a change must end before the microphone opens (review 3). */
+    private fun touchExploration(): Boolean =
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
 
     /** The microphone again, in the same turn: the base is the box now, so new words are added after the old ones. */
     private val reopenNow = Runnable {
@@ -329,7 +341,7 @@ class TalkMode(private val context: Context) {
         if (phase != Talk.Phase.Listening) return
         quietEnds += 1
         if (quietEnds >= Talk.QUIET_RESTARTS) { end("Talk ended after a quiet while"); return }
-        listen()
+        reopen()
     }
 
     /** Reads aloud with the phone's own voice. The microphone is closed first, so the voice is never typed into the box. */

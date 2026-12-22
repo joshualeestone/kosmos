@@ -22,7 +22,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -59,7 +64,8 @@ internal fun rememberTalk(
     val window = context.findActivity()?.window
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(talk, lifecycle) {
-        val leave = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) talk.end() }
+        // Said, so the bar keeps a line and TalkBack reads it (the iPhone says "Talk ended" too).
+        val leave = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) talk.end("Talk ended") }
         lifecycle.addObserver(leave)
         onDispose { lifecycle.removeObserver(leave); talk.release() }
     }
@@ -74,16 +80,19 @@ internal fun rememberTalk(
             else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
-    val pendingAgent = remember { arrayOf("") }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> begin(granted, pendingAgent[0]) }
+    // Kept through a rotation while the system's permission dialog is up.
+    var pendingAgent by rememberSaveable(session) { mutableStateOf("") }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> begin(granted, pendingAgent) }
     LaunchedEffect(talk) { talk.prepare() }
     return remember(talk) {
         TalkHost(talk) { agent ->
             if (talk.on) talk.end()
             // Not before the conversation is read: its rows on screen are what Talk must not read aloud (review 2).
             else if (now.value.thread == null) talk.refuse("Talk starts once the conversation has loaded.")
+            // What the phone cannot do, before asking for the microphone (review 3).
+            else if (talk.cannot() != null) talk.refuse(talk.cannot()!!)
             else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin(true, agent)
-            else { pendingAgent[0] = agent; ask.launch(Manifest.permission.RECORD_AUDIO) }
+            else { pendingAgent = agent; ask.launch(Manifest.permission.RECORD_AUDIO) }
         }
     }
 }
@@ -128,9 +137,15 @@ internal fun TalkBar(talk: TalkMode, agent: String, p: ChatPalette) {
     ) {
         // Announced by TalkBack only while the microphone is closed: "Listening" or "Sending in 2" said through the
         // speaker would be heard by the open microphone and typed into the box (review 1), so those are shown only.
+        // While open, the line also offers TalkBack nothing that changes, so a focused line is not re-read either (review 3).
+        // Reading is not announced: the voice is already speaking.
         val micOpen = talk.note == null && !talk.typing && (phase == Talk.Phase.Listening || phase is Talk.Phase.Counting)
+        val quietLine = micOpen || (talk.note == null && phase == Talk.Phase.Reading)
         Text(line, color = p.primary, fontSize = 14.sp,
-            modifier = Modifier.weight(1f).semantics { if (!micOpen) liveRegion = LiveRegionMode.Polite })
+            modifier = Modifier.weight(1f).then(
+                if (micOpen) Modifier.clearAndSetSemantics { contentDescription = "Talk is on" }
+                else Modifier.semantics { if (!quietLine) liveRegion = LiveRegionMode.Polite },
+            ))
         if (phase is Talk.Phase.Counting || phase == Talk.Phase.NotSent) {
             BarButton("Cancel", p) { talk.cancelSend() }
             BarButton(if (phase == Talk.Phase.NotSent) "Try again" else "Send", p, strong = true) { talk.sendNow() }
