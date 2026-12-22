@@ -73,11 +73,11 @@ internal fun rememberTalk(
     // Only while on: rows, buttons and the agent's state; the box after every change (dictated or typed).
     LaunchedEffect(talk.on, rows) { if (talk.on) talk.rowsChanged(rows) }
     LaunchedEffect(talk.on, draft) { if (talk.on) talk.boxChanged(draft) }
-    val now = rememberUpdatedState(TalkNow(rows, send, refused, thread))
+    val now = rememberUpdatedState(TalkNow(rows, send, refused, thread, currentDraft, onDraft, window))
     val begin: (Boolean, String) -> Unit = { allowed, agent ->
-        talk.start(allowed, agent, { now.value.rows }, currentDraft, onDraft, { now.value.send() }, { now.value.refused() }) { on ->
-            if (on) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        talk.start(allowed, agent, { now.value.rows }, { now.value.box() }, { now.value.setBox(it) }, { now.value.send() }, { now.value.refused() }) { on ->
+            if (on) now.value.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else now.value.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
     // Kept through a rotation while the system's permission dialog is up.
@@ -97,7 +97,11 @@ internal fun rememberTalk(
     }
 }
 
-private data class TalkNow(val rows: List<Talk.Row>, val send: () -> Unit, val refused: () -> Boolean, val thread: Chat.Thread?)
+/** What Talk reads at the moment it acts, never the first screen's copies (review 5). */
+private class TalkNow(
+    val rows: List<Talk.Row>, val send: () -> Unit, val refused: () -> Boolean, val thread: Chat.Thread?,
+    val box: () -> String, val setBox: (String) -> Unit, val window: android.view.Window?,
+)
 
 internal class TalkHost(val talk: TalkMode, val toggle: (agent: String) -> Unit)
 

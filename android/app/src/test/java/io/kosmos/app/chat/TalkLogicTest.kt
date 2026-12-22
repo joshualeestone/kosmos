@@ -19,6 +19,7 @@ class TalkLogicTest {
         assertEquals(600, Talk.READ_MAX)
         assertEquals(6, Talk.QUIET_RESTARTS)
         assertEquals(60_000L, Talk.QUIET_END_MS)
+        assertEquals(600_000L, Talk.IDLE_END_MS)
     }
 
     @Test fun onlyWordsAddedSinceTheMicOpenedCount() {
