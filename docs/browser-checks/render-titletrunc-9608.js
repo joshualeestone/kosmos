@@ -128,6 +128,12 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           const op4 = await ow();
           await page.evaluate(() => { const i = document.getElementById('d-talk-search'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
           const op5 = await ow();
+          // The keyboard reaches the field too: Tab from the control before it focuses the zero-width input and opens the pill.
+          await page.evaluate(() => { const all = [...document.querySelectorAll('button, input, a[href], [tabindex]')].filter((e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length); const i = all.indexOf(document.getElementById('d-talk-search')); (all[i - 1] || document.body).focus(); });
+          await page.keyboard.press('Tab');
+          const kb = await ow();
+          await page.evaluate(() => document.activeElement && document.activeElement.blur());
+          chk(kb.focused && kb.w >= 128, at + ' (row pinned to 440 px): Tab reaches the field and opens the pill', JSON.stringify(kb));
           chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
           chk(!op4.focused && op4.w >= 128 && op5.w <= 40, at + ' (row pinned to 440 px): a typed search keeps the pill open after the field loses focus, and clearing it closes the pill', JSON.stringify({ op4, op5 }));
           const clear = (c) => /^rgba\(.*,\s*0\)$|transparent/.test(c);
