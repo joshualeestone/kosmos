@@ -121,6 +121,7 @@ class SignInHttpTest {
         val call = launch(Dispatchers.Default) { answered = http().me("silent") }
         val until = System.currentTimeMillis() + 5_000
         while (!silentHeld && System.currentTimeMillis() < until) Thread.sleep(10)
+        if (!silentHeld) call.cancel()
         assertTrue("the server never held the request", silentHeld)
         val t0 = System.nanoTime()
         call.cancelAndJoin()
