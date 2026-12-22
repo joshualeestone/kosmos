@@ -7,9 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import io.kosmos.app.signin.SignInNetwork
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
@@ -22,26 +20,29 @@ import org.robolectric.annotation.Config
 
 /**
  * kosmos#11726: a test may resume MainActivity, switch it to dark and close it, and the Compose tests after it in the
- * same JVM still go idle. Before, the email step's review-door request (real network) was still running when such a
- * test ended; when it came back just as Robolectric reset the main looper, Compose's main dispatcher was left waiting
- * on a dropped message, and 13 later Compose tests failed with AppNotIdleException (intermittently, by network timing).
- * Fails if the switch stops being read (the request is in flight at the end of the first test).
+ * same JVM still go idle. Before, the email step's review-door request (real network) could still be running when such a
+ * test ended; when it came back just as Robolectric reset the main looper, Compose's main dispatcher was left waiting on
+ * a dropped message, and 13 later Compose tests failed with AppNotIdleException.
+ *
+ * The method names fix the order (NAME_ASCENDING): b_ checks the Compose test that runs right after a_, so keep the a_ and
+ * b_ prefixes if either is renamed.
  */
 @RunWith(RobolectricTestRunner::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class MainActivityLeavesNoWorkTest {
+    @get:Rule val offline = SignInOfflineRule()
     @get:Rule val rule = createComposeRule()
-
-    @Before fun offline() { SignInNetwork.offForTests = true }
-    @After fun online() { SignInNetwork.offForTests = false }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    /** App code still running on any thread but this one: none may outlive the activity. */
-    private fun appWorkRunning(): List<String> = Thread.getAllStackTraces().filterKeys { it !== Thread.currentThread() }
-        .mapNotNull { (t, st) -> st.firstOrNull { it.className.startsWith("io.kosmos.app") }?.let { t.name + " in " + it } }
+    /** Threads other than this one with app code anywhere on their stack, by name. */
+    private fun appWork(): Map<String, String> = Thread.getAllStackTraces().filterKeys { it !== Thread.currentThread() }
+        .mapNotNull { (t, st) -> st.firstOrNull { it.className.startsWith("io.kosmos.app") }?.let { t.name to it.toString() } }
+        .toMap()
 
-    @Test @Config(qualifiers = "notnight") fun a_theAppResumedSwitchedAndClosedLeavesNothingRunning() {
+    @Test @Config(qualifiers = "notnight") fun a_theAppResumedSwitchedAndClosedAsksNothingAndLeavesNothingRunning() {
+        val asksBefore = SignInNetwork.reviewDoorAsks.get()
+        val before = appWork()   // another class's leftovers are not this test's
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup()
         idle()
         val c = Configuration(screen.get().resources.configuration).apply {
@@ -51,7 +52,8 @@ class MainActivityLeavesNoWorkTest {
         idle()
         screen.pause().stop().destroy()
         idle()
-        assertEquals("nothing of the app's still running", emptyList<String>(), appWorkRunning())
+        assertEquals("review-door asks", asksBefore, SignInNetwork.reviewDoorAsks.get())
+        assertEquals("app code still running", emptyMap<String, String>(), appWork().filter { (name, at) -> before[name] != at })
     }
 
     @Test fun b_aComposeScreenAfterwardsGoesIdle() {
