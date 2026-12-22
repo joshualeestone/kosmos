@@ -19,6 +19,8 @@ The 0.8.71 cut waits on this.
 
 - C21b control: with #d-talk-search forced to 260 px wide (CI's fonts make it wider than this Mac's), main's rule
   gives {"dy":59,"before":false}, CI's exact failure; this branch keeps dy 0 and before true.
+- render-convmode-5624 with the change: 32 pass, 0 fail (C1 and C21 fail on main on this Mac; C21b only with CI's
+  wider fonts, hence the control above). C21b also asserts the search keeps at least 120 px (239 at 375).
 - dm-sideways: 6 fails on main, 0 with the change.
 - Each check the push gate named was run with the change (counts in the commit trailers), except
   render-detail-signedout-8662, which needs a live board.

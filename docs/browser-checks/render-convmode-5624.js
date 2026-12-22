@@ -1,4 +1,4 @@
-// Browser-check-surface: d-conv pj-conv convbtn pjconvsearch conv-on
+// Browser-check-surface: d-conv pj-conv convbtn pjconvsearch conv-on d-mute mutebtn
 'use strict';
 /**
  * kosmos#5624 (Josh 2026-10-08: "conversation mode ... as soon as an agent posts in a project or direct agent message
@@ -35,7 +35,8 @@
  *   C20 at 700px, where the room's header stacks, the room's toggle sits on the search's line, not a row of its own,
  *       in today's look and in the new look (C20b), with nothing pushed out of the row, and at phone width (C20c);
  *       C20d the same at desktop width, where the header is one row
- *   C21 the direct conversation's toggle renders on its search's line, just before it (desktop; C21b at 375px)
+ *   C21 the direct conversation's toggle, then the mute bell, render on its search's line, just before it (desktop; C21b at
+ *   375px, where the search keeps at least 120 px)
  *   C9 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-convmode-5624.js [shots-dir]
@@ -171,7 +172,7 @@ const resetSpoken = (page) => page.evaluate(() => { window.__spoken = []; });
       return { drawn: b.width > 0 && m.width > 0 && s.width > 0, dy: Math.round(Math.max(Math.abs(mid(b) - mid(s)), Math.abs(mid(m) - mid(s)))),
         gap: Math.round(m.left - b.right), bellGap: Math.round(s.left - m.right) };
     });
-    chk(c21.drawn && c21.dy <= 6 && c21.gap >= 0 && c21.gap <= 24 && c21.bellGap >= 0 && c21.bellGap <= 24, 'C21 the direct conversation\'s toggle renders on its search\'s line, just before it', JSON.stringify(c21));
+    chk(c21.drawn && c21.dy <= 6 && c21.gap >= 0 && c21.gap <= 24 && c21.bellGap >= 0 && c21.bellGap <= 24, 'C21 the direct conversation\'s toggle and the mute bell render on its search\'s line, just before it', JSON.stringify(c21));
     // kosmos#9608 2b: a phone is narrow AND touch, so C21b (a 375 px phone) turns touch on for this arm; this is what
     // Playwright's hasTouch does in Chromium. A 375 px window with a mouse keeps the rail, where the toggle may wrap.
     // kosmos#9783: phoneAt narrows first, then turns touch on (touch at 1200 wide would be a tablet for a moment).
@@ -189,7 +190,7 @@ const resetSpoken = (page) => page.evaluate(() => { window.__spoken = []; });
     await c21bTouchOff();
     await page.setViewportSize({ width: 1200, height: 800 });
     chk(c21b.coarse, 'C21b the 375px arm is a touch phone (the pointer is coarse)', JSON.stringify(c21b));
-    chk(c21b.drawn && c21b.dy <= 6 && c21b.before && c21b.inside, 'C21b at 375px the direct conversation\'s toggle still sits on its search\'s line', JSON.stringify(c21b));
+    chk(c21b.drawn && c21b.dy <= 6 && c21b.before && c21b.inside && c21b.searchWidth >= 120, 'C21b at 375px the direct conversation\'s toggle and the mute bell still sit on its search\'s line, and the search keeps at least 120 px', JSON.stringify(c21b));
 
     // C2: mode off, a new agent message arrives: nothing is read.
     thread = [...thread, agentRow(3, 'A new thing while the mode is off.')];
