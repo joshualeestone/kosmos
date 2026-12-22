@@ -21,14 +21,15 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 
 ## The change
 
-- `SignInNetwork.offForTests` (NativeSignInScreen.kt): when on, the email step does not ask for the review door. The
+- `SignInNetwork.offForTests` (NativeSignInScreen.kt): when on, the email step does not ask for the review door; every
+  other request still goes out. The
   app never sets it. `SignInNetwork.reviewDoorAsks` counts the asks made, `reviewDoorSkips` the ones the switch skipped.
 - `SignInOfflineRule` (test): turns the switch on for a test and off after it.
 - `MainActivityLeavesNoWorkTest`: with the rule, resume, switch to dark, close; assert the email step was reached (a
   skip was counted) and no review-door ask was made (the guard, which does not depend on the network); then a Compose test in the same class goes idle (the card's symptom, which failed only some of the time before).
 - `MainActivityTestsGoOfflineTest`: every test file that names MainActivity (`MainActivity::class` or `<MainActivity>`)
   and starts an activity (buildActivity, setupActivity, ActivityScenario, launchActivity, createAndroidComposeRule), or
-  draws NativeSignInScreen, registers the rule with `@get:Rule` outside a comment. Its first test pins the matches.
+  draws NativeSignInScreen or BoardApp, registers the rule with `@get:Rule` (or `@JvmField @Rule`) outside a comment. Its first test pins the matches.
   `OldHandoffNonceTest` (create only, never composes) registers it too, so the check needs no lifecycle rules.
 
 ## Rejected
@@ -39,6 +40,9 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 - A JVM-wide network block or an instant fake: the coroutine still resumes from another thread, so the race only
   narrows.
 - Reaching into Compose internals to un-stick the dispatcher between tests.
+- The switch on by default under Robolectric: no test file would need the rule, but the app would check for its own
+  test environment, and a test that wants the real ask would have to know to turn it off. An opt-in rule with a
+  source check that fails a file without it keeps the app unaware of tests.
 - Making the request cancellable (disconnect on cancel): worth doing for the app, but the resume after cancel still
   races the looper reset, so it does not fix the tests. Filed as #11731.
 

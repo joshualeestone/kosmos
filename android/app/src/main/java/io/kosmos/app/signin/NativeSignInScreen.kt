@@ -839,13 +839,9 @@ fun NativeSignInScreen(
 }
 
 /**
- * kosmos#11726: on in the unit tests that start MainActivity or draw this screen (SignInOfflineRule), so the email step
- * does not ask the coordinator for the review door. That request is real network from a test. Its blocking call cannot
- * be interrupted, so it runs on after the screen is gone until it is answered or times out, and the cancelled effect
- * then resumes on the main thread; when that lands just as Robolectric resets the main looper between tests, the
- * dropped message leaves Compose's main dispatcher stuck, and every later Compose test in the JVM fails with
- * AppNotIdleException. Never set by the app. [reviewDoorAsks] counts the asks made and [reviewDoorSkips] the ones the
- * switch skipped, so a test can check the step was reached and asked nothing.
+ * kosmos#11726. When [offForTests] is on, the email step skips its review-door ask; every other request still goes out.
+ * Set only by SignInOfflineRule in the unit tests. [reviewDoorAsks] counts the asks made and [reviewDoorSkips] the ones
+ * skipped.
  */
 internal object SignInNetwork {
     @Volatile var offForTests = false
