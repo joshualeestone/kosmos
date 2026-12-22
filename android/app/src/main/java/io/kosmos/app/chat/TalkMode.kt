@@ -122,7 +122,7 @@ class TalkMode(private val context: Context) {
     /** Starts Talk, or says why it cannot. Rows on screen now are not read; a permission still asking is (it needs a tap). */
     fun start(
         allowed: Boolean, agent: String, rows: () -> List<Talk.Row>, box: () -> String, setBox: (String) -> Unit,
-        send: () -> Unit, refused: () -> Boolean, keepAwake: (Boolean) -> Unit, retry: Boolean = true,
+        send: () -> Unit, refused: () -> Boolean, retry: Boolean = true, keepAwake: (Boolean) -> Unit,
     ) {
         if (phase != Talk.Phase.Off) return
         note = null
@@ -131,7 +131,7 @@ class TalkMode(private val context: Context) {
         if (waitingStart != null) { waitingStart = null; note = null; return }   // pressed again while waiting: cancel
         if (!voiceKnown) {
             // The voice is still starting (a cold engine takes a second or more): start once it has answered.
-            waitingStart = { start(allowed, agent, rows, box, setBox, send, refused, keepAwake, retry = false) }
+            waitingStart = { start(allowed, agent, rows, box, setBox, send, refused, retry = false, keepAwake = keepAwake) }
             note = "Getting the voice ready"
             return
         }
