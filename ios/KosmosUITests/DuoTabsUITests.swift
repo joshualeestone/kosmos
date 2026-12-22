@@ -9,6 +9,7 @@ import XCTest
 //   KOSMOS_UI_DUO=1           run at all (skipped everywhere else: an ordinary iPhone has no such strip)
 //   KOSMOS_DUO_EXPECT=side    assert the strip; =bottom assert the opposite, a bottom tab bar with the tabs side by side
 //                             (the arm built with an older Xcode: the control that shows the strip check can tell the two)
+//                             =phone runs only testPhoneSidewaysKeepsTheBar, on an ordinary iPhone simulator
 //   KOSMOS_DUO_ARM=<name>     names the shots, so the arms' pictures do not collide
 final class DuoTabsUITests: XCTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
@@ -66,8 +67,11 @@ final class DuoTabsUITests: XCTestCase {
         XCTAssertTrue(picker.exists, "\(label): no computer picker")
         for name in names {
             let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-            XCTAssertTrue(b.exists, "\(label): no \(name) button")
+            XCTAssertTrue(b.waitForExistence(timeout: 5), "\(label): no \(name) button")
             guard b.exists else { continue }
+            // The bar is laid out again once the page has been measured, so wait for the button to settle in it.
+            let settle = Date().addingTimeInterval(5)
+            while !bar.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)) && Date() < settle { usleep(200_000) }
             print("UI-NOTE duo \(label): \(name) at \(b.frame), bar \(bar)")
             XCTAssertTrue(bar.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)), "\(label): \(name) is not in the top bar (\(b.frame), bar \(bar))")
             if picker.exists {
@@ -106,9 +110,18 @@ final class DuoTabsUITests: XCTestCase {
                         tab.tap()
                         sleep(2)
                         inBar(app, "projects, light", ["Add project"])
-                        app.buttons["Agents"].firstMatch.tap()
-                        sleep(1)
                     }
+                    // Tasks is earned, so its tab may be absent; it is checked whenever it is there.
+                    let tasks = app.buttons["Tasks"].firstMatch
+                    if tasks.exists {
+                        tasks.tap()
+                        sleep(2)
+                        inBar(app, "tasks, light", ["New task"])
+                    } else {
+                        print("UI-NOTE duo \(label): no Tasks tab, so the Tasks bar is not checked")
+                    }
+                    app.buttons["Agents"].firstMatch.tap()
+                    sleep(1)
                 }
 
                 for name in ["Agents", "Projects", "Settings"] {
@@ -142,6 +155,31 @@ final class DuoTabsUITests: XCTestCase {
     }
 
     // With a chat open, the message box lies inside the window and XCUITest finds it hittable.
+    // An ordinary iPhone held sideways is not the Duo: its bar keeps the heading and the trailing sort and +. A phone in
+    // landscape is a compact width with a page narrower than its window (the safe area), which once read as the strip.
+    func testPhoneSidewaysKeepsTheBar() throws {
+        guard expect == "phone" else { throw XCTSkip("KOSMOS_DUO_EXPECT=phone only (the ios-duo workflow's phone arm)") }
+        let app = try launch(dark: false, open: false)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        keep(app, "phone-sideways")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let window = app.windows.firstMatch.frame
+        print("UI-NOTE duo phone sideways: window \(window)")
+        XCTAssertGreaterThan(window.width, window.height, "the phone did not turn sideways (\(window))")
+        XCTAssertFalse(app.descendants(matching: .any)["kosmos-bar-strip"].exists, "the Duo's strip layout showed on a phone held sideways")
+        let heading = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Agents'"))
+            .allElementsBoundByIndex.filter { $0.exists && $0.elementType != .button }
+        XCTAssertFalse(heading.isEmpty, "no Agents heading in the bar")
+        let bar = app.navigationBars.firstMatch.frame
+        let add = app.buttons["Add agent"].firstMatch
+        XCTAssertTrue(add.exists, "no Add agent button")
+        if add.exists {
+            print("UI-NOTE duo phone sideways: Add agent at \(add.frame), bar \(bar)")
+            XCTAssertGreaterThan(add.frame.midX, bar.midX + bar.width / 4, "Add agent left the bar's trailing end (\(add.frame), bar \(bar))")
+        }
+    }
+
     func testUnfoldedChatBoxInTheWindow() throws {
         let app = try launch(dark: false, open: true)
         keep(app, "chat-light")
