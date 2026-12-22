@@ -12,6 +12,7 @@ docs/play-listing.md is the source Josh enters the Play data safety form from. I
 - Review round 3: the Device or other IDs row names the Firebase installation ID and the token as created on the phone and sent to Google, so the collection note's cross-reference is true of the row; the unchecked sentence comparing the iPhone fields is removed.
 - Review round 5: the Google privacy item moves below the live-form item and gates only the native app's submission, so the live form waits only on the item it waited on before; the Firebase lines say they apply from the native Android app on; the field list says data fields beside the token.
 - Review round 6: the Firebase note tells the owner to read the full library list from the signed build; the native-app checklist item names the two places it changes.
+- Review round 7: the Crash logs bullet says no telemetry SDK is declared, and names the event transport `firebase-messaging` brings in, marked reasoned; the Device or other IDs row names the same libraries as the collection note.
 
 ## Sources
 - `android/app/build.gradle` lines 175 to 177: firebase-bom and firebase-messaging, with the comment "FCM only (no Analytics)".
