@@ -22,6 +22,19 @@ with the device-check test account, on the Kosmos+ address page with a word type
   dark to light left white icons on the light bar (248 to 255 on 250); light at launch reads 99 to 248. The bar's colour
   followed the page there, because from Android 15 the app draws behind the bars.
 
+## Seen after the fix (9c7d0e2300, debug build, emulator 5590, device-check test account)
+
+Brightness read from the screenshots (status bar colour, the clock's range; navigation bar colour, its marks' range):
+
+| Android | light | switched to dark | back to light | started dark | then light |
+|---|---|---|---|---|---|
+| 14 (API 34) | bar 248, clock 99..248 | bar 13, clock 13..255 | bar 248, clock 99..248 | bar 13, clock 13..255 | bar 248, clock 99..248 |
+| 15 (API 35) | bar 248, clock 99..248 | bar 13, clock 13..255 | bar 248, clock 99..248 | bar 13, clock 13..255 | bar 248, clock 99..248 |
+
+The navigation bar followed the same way on both. The address step and its typed word stayed through every switch.
+On Android 14 the bar's own colour changed with the mode (248 to 13 and back), which is the colour branch. In the chat
+fixture a long-press menu open during a switch stayed open and redrew dark, with the typed draft kept. No crash.
+
 ## Decisions
 
 - **Handle `uiMode` in place** on MainActivity and on the four themed debug fixtures, and **set the bars again** on
