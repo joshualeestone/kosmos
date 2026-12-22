@@ -4,7 +4,7 @@ Built on mutehead-11485 and folded into it (Baron m17725): the two ship as one P
 
 ## Finished looks like
 
-- render-titletrunc-9608 passes, including six new assertions (and a seventh, per engine, that the block ran): in the 440 px row (a wide window beside My Agents) and
+- render-titletrunc-9608 passes, including seven new assertions (Tab opening the field among them; and one per engine that the block ran): in the 440 px row (a wide window beside My Agents) and
   the 500 px row with read-aloud on, a short agent name still fits whole with 8 px more of it (the title is padded by
   8 px for one reading), so a font or locale a little wider does not cut it with nothing red. The 8 px may come from
   slack or from the crumb lead shrinking toward its 3rem floor (the agreed order: search, then lead, then title), so a
