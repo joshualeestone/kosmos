@@ -109,8 +109,8 @@ function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true 
    uploading again (the coordinator counts every granted byte against the pack's cap): send-<id>.index.json, owner-only
    (mode 0600; on Windows the folder's own access rules, as for every other secret this board keeps),
    { key, org, memberKeyId, born, namingKey, bucket, entries: [[name, object key, sealed size], ...] } (key: the part,
-   as tick() builds it; born: when the first try that stored chunks ended, unchanged by later tries, so the day's bound
-   starts up to one try late). The naming key is kept because a chunk's name is that key's HMAC of its content: only
+   as tick() builds it; born: the tick time at the start of the first try that stored chunks, unchanged by later
+   tries, so the day's bound starts no later than the oldest object it names). The naming key is kept because a chunk's name is that key's HMAC of its content: only
    the same key names the same content the same way. Each entry is read back as { key, lockedUntilMs: null, memberKeyId, size } of the part's
    seal_pub (a hand-over chunk is unlocked and sealed to it); the snapshot checks every entry again before it names one,
    and stillStored checks the store still holds it before a try uses the index. */
@@ -182,13 +182,16 @@ function keepIndex(id, root, key, org, p, r, now) {
   // A try handed back a manifest to send again is finished from that manifest, never repacked: the index has no
   // further use, and a later try must never add chunks to a pack the coordinator may already hold as packed.
   if (r.staleIndex || r.resend) { dropIndex(id, root); return; }
-  const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket;
+  // The bucket the entries are under: this try's grants', else the input's, else the file's (a try whose HEAD check
+  // confirmed nothing has no input bucket, and the file must still lose what was seen gone).
+  const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket || p.indexBucket;
   // Entries carried from the file are kept only under the bucket they were stored in: grants that named another bucket
   // start the index afresh with this try's own chunks.
   const carried = p.indexKeep instanceof Map ? p.indexKeep : p.input.index instanceof Map ? p.input.index : new Map();
   const entries = new Map(typeof r.bucket === 'string' && r.bucket && p.indexBucket && r.bucket !== p.indexBucket ? [] : carried);
   if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string' && Number.isSafeInteger(e.size) && e.size > 0) entries.set(name, e);
-  if (!entries.size || typeof bucket !== 'string' || !bucket) return;
+  if (!entries.size) { if (p.indexKeep instanceof Map) dropIndex(id, root); return; }   // every entry seen gone
+  if (typeof bucket !== 'string' || !bucket) return;
   if (entries.size > MAX_INDEX) { dropIndex(id, root); return; }
   const memberKeyId = require('./backupsnapshot').memberKeyIdOf(p.input.memberPk);
   const born = Number.isSafeInteger(p.indexBorn) ? p.indexBorn : now;
@@ -652,7 +655,9 @@ async function tick(state, deps) {
       if (state.packed.has(part.id)) continue;   // packed in this run; the record moves on its own
       if ((state.retryAt.get(part.id) || 0) > now) continue;
       // After the snapshot found an index stale, none is offered to this part again in this run (even a newer one, or
-      // a file that could not be removed); a restart clears it. Only the saving is lost.
+      // a file that could not be removed); a restart clears it. Each later try packs whole under a new naming key, so
+      // what earlier tries stored counts against the pack's cap again: a stale index can still end a large pack as
+      // too big.
       const p = await packInput(part, org, d, key, !state.staleIndex.has(part.id));
       // The key checked out (checkSeal), so the run of its waits (an enrolment, escrowd) is over, whatever the steps
       // after it then say. Those waits have their own count (tieSoft, kept on disk): the network or quota run (soft) is
