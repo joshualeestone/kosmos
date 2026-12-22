@@ -91,7 +91,7 @@ function owed(projects, now = Date.now(), o = {}) {
         const shared = open.some((x) => memberNamed(members, x.who) !== who) || (parents.has(t.number) && require('./holdstale').othersBelow(p, t.number, who));
         if (!mine.has(who)) mine.set(who, []);
         mine.get(who).push({ n: t.number, sentence: wordsOf(t), builtAt: t.builtAt, days: Math.floor((now - at) / DAY_MS),
-          review: who !== builder, askPerson: shared,
+          review: who !== builder, askPerson: shared, ...(who !== builder && builder ? { markedBy: builder } : {}),   // kosmos#11671: whose mark
           waits: !!(t.wake && (!t.wakeMet || t.wake.byPerson === true)) });   // a task holds one wake: a date would replace what it already waits for (or the person's)
       }
     }
@@ -117,14 +117,17 @@ function tellText(item) {
   if (list.length === 1) {
     const x = list[0];
     return 'Kosmos: task #' + x.n + where + quoted(x.sentence, 160) + ', was marked built ' + x.days + ' days ago, ' + none + 'it since. '
-      + (x.review ? 'It waits on a review and you are on it: review it, or say on the task who should. '
+      /* kosmos#11671: a reviewer is told whose mark it is and that it does not cover the reviewer's own part. */
+      + (x.review ? (x.markedBy ? 'It was marked built by ' + plain(x.markedBy, 80) + ', and that mark does not cover your own part. ' : '')
+        + 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. '
           + (x.waits ? '' : 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): on that day Kosmos reminds whoever holds it. '))
       + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
   }
-  const named = list.slice(0, NAMED_MAX).map((x) => '#' + x.n + (x.sentence ? ' "' + plain(x.sentence, 60) + '"' : '') + ' (' + x.days + ' days' + (x.review ? ', waits on a review' : '') + ')');
+  const named = list.slice(0, NAMED_MAX).map((x) => '#' + x.n + (x.sentence ? ' "' + plain(x.sentence, 60) + '"' : '') + ' (' + x.days + ' days'
+    + (x.review ? ', waits on a review' + (x.markedBy ? ' of ' + plain(x.markedBy, 80) + '\'s mark, which does not cover your part' : '') : '') + ')');   // kosmos#11671
   const more = list.length - named.length;
   return 'Kosmos: ' + list.length + ' tasks you are on' + where + ' were marked built ' + UNSEEN_DAYS + ' days ago or more, ' + none + 'them since: '
     + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' lists them all). ' : ' --mine --built lists yours). ')   // review 3: --built leaves out a task whose mark does not cover the reader, which is what a reviewer is told about
