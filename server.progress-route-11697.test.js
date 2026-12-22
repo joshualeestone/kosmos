@@ -202,3 +202,18 @@ test('the setup guide is left out, as GET /api/agents/list leaves it out', async
   assert.equal(setupAssistant.isGuideFolder('leo'), true, 'control: the board sees leo as the guide');
   assert.equal((await ask('leo')).status, 404);
 });
+
+const raw = async (name) => {
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/${name}/progress`);
+  return { status: res.status, json: await res.json() };
+};
+
+test('a build that failed is not kept: the next ask builds again', async (t) => {
+  const b = fleet.refuses();
+  t.after(() => b.restore());
+  _resetProgressRowsForTest();
+  assert.equal((await raw('mara')).status, 500);
+  b.restore();
+  board(t);
+  assert.equal((await raw('mara')).status, 200, 'no reset between: the failed build left nothing behind');
+});

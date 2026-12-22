@@ -198,10 +198,9 @@ function withReplyChannel(rows) {
     return ch ? { ...r, replyChannel: ch } : r;
   });
 }
-/* kosmos#11697: the status rows GET /api/agent/:name/progress last read (and whether stopped agents may be missing),
-   reused for PROGRESS_REUSE_MS; `pending` is the build in flight, so asks that arrive together share one build. */
-const PROGRESS_REUSE_MS = 3000;
-let progressRows = { at: 0, rows: null, partial: false, pending: null };
+/* kosmos#11697: the status rows GET /api/agent/:name/progress reads (and whether stopped agents may be missing): one
+   build shared by asks that arrive together, kept for 3 s, given up on after 15 s (engine/progress.js sharedReader). */
+const progressRows = require('./engine/progress').sharedReader({ reuseMs: 3000, giveUpMs: 15000 });
 /* #7004 (the iPhone plan's slice 2, #6838): each card's word as the computer shows it (engine/cardlabel labelOf) and its
    tone in the phone's list, ready-made, so the phone shows the computer's words instead of keeping its own copy. Run
    last, over the finished rows: the word reads fields the route attaches late (reconnect, crashLoop, disruption). */
@@ -12597,8 +12596,8 @@ const server = http.createServer(async (req, res) => {
      GET /api/agents/list reads (buildStatusBody's rows without the setup guide, as that route reads them: running
      cards and the offline rows, each with the board's card word, removed agents already left out), so it says what
      the board shows. When the board could not read every job (counts.notRunning null, as agents/list's `partial`),
-     a name not found is "could not read", never "no such agent". A body from the last PROGRESS_REUSE_MS is reused and
-     asks that arrive together share one build, so asking often adds at most one build every 3 s. */
+     a name not found is "could not read", never "no such agent". A body from the last 3 s is reused and asks that arrive
+     together share one build (given up on after 15 s), so asking often adds at most one build every 3 s. */
   const agentProgress = pathname.match(/^\/api\/agent\/([^/]+)\/progress$/);
   if (agentProgress && (req.method === 'GET' || req.method === 'HEAD')) {
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { ok: false, because: 'how an agent is doing is for the person, not for agents' }); return; }
@@ -12608,23 +12607,16 @@ const server = http.createServer(async (req, res) => {
     if (name === null) { sendJson(res, 400, { ok: false, because: 'that is not a name we can read' }); return; }
     let read;
     try {
-      if (!progressRows.rows || Date.now() - progressRows.at > PROGRESS_REUSE_MS) {
-        if (!progressRows.pending) {
-          progressRows.pending = buildStatusBody().then(({ body }) => {
-            const whole = JSON.parse(body);
-            return { at: Date.now(), rows: whole.agents.filter((a) => a && !a.isGuide), partial: whole.counts.notRunning === null };
-          }).finally(() => { progressRows.pending = null; });
-        }
-        const fresh = await progressRows.pending;
-        progressRows = { ...fresh, pending: progressRows.pending };
-      }
-      read = progressRows;
+      read = await progressRows.read(async () => {
+        const whole = JSON.parse((await buildStatusBody()).body);
+        return { rows: whole.agents.filter((a) => a && !a.isGuide), partial: whole.counts.notRunning === null };
+      });
     } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
     const progress = require('./engine/progress');
     const row = progress.cardFor(read.rows, name);
     if (!row && read.partial) { sendJson(res, 500, { ok: false, because: 'we could not read every agent just now' }); return; }
     if (!row) { sendJson(res, 404, { ok: false, because: 'we could not find one agent by that name on this computer' }); return; }
-    sendJson(res, 200, { ok: true, name: row.name || row.sessionName, state: row.state || null, word: row.cardWord || null, sentence: progress.sentenceFor(row) });
+    sendJson(res, 200, { ok: true, name: row.name || row.sessionName, state: row.state || null, word: progress.wordOf(row), sentence: progress.sentenceFor(row) });
     return;
   }
 
@@ -38342,7 +38334,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _resetProgressRowsForTest: () => { progressRows = { at: 0, rows: null, partial: false, pending: null }; } /* kosmos#11697 */, _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefault /* kosmos#10943 */, projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhyForTest: savedThenWhy /* kosmos#10032 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosmos#11697 */, _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefault /* kosmos#10943 */, projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhyForTest: savedThenWhy /* kosmos#10032 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
