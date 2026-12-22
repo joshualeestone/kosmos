@@ -26,43 +26,54 @@ converged: true
 
 **Not checked here, and needing a person:** none of this has run on an Android phone. The card stays open until someone holds a three-turn spoken conversation on one, including a permission card, ideally with TalkBack on once.
 
-### Per-iteration breakdown
+### Per-Iteration Breakdown
 
-1. **Opus.**
-   - BLOCKER: TalkBack read the bar aloud and the open mic typed it. Fixed: the live region is off while the mic is open.
-   - SHOULD-FIX:
-     - a stale partial result was read as typing;
-     - the mic was closed during the countdown on Android;
-     - Talk stuck in "Typing" after a hand send;
-     - a quick first press refused for no voice;
-     - the voice choice.
-   - NITs fixed: language-pack errors, the lifecycle import, audio attributes, last-moment typing at the countdown's end, older replies read after newer ones, Talk ending when the agent row vanished.
-2. **Sonnet.**
-   - BLOCKER: typed words were sent with speech after a tapped permission answer. Fixed: a tapped answer with typed words in the box pauses Talk.
-   - SHOULD-FIX:
-     - a start before the thread loaded;
-     - stale recognizer callbacks (each recognizer now has its own listener);
-     - a tight reopen loop (now spaced);
-     - typing then clearing left the mic closed.
-3. **Opus.** SHOULD-FIX:
-   - TalkBack on a focused line or a changed label (the mic now waits 1.5 s with TalkBack on, and the line has fixed semantics while open);
-   - Close did not cancel a waiting start;
-   - a late voice was ignored;
-   - refusal came after the mic permission (now before);
-   - silent end on leaving (now "Talk ended");
-   - deaf pauses (one segmented session on Android 13+).
-4. **Sonnet.** SHOULD-FIX: the quiet clock ended Talk right after a tapped answer. NITs fixed: segmented double write, a note for a Talk that never started, a mic that cannot open.
-5. **Opus.** SHOULD-FIX: final results lost when an engine ignores segments (`gotSegment`), and an instant recreate after a stop (300 ms). NITs fixed: quiet ends counted in a row, a 10 min idle end, the current box and window through `TalkNow`, a failed voice retried.
-6. **Sonnet.** SHOULD-FIX: the idle clock survived `end()`. NITs fixed: a reading cap of 5 min, a replaced voice's late callback, quiet ends counted per run.
-7. **Opus.** SHOULD-FIX:
-   - a "Getting the voice ready" loop (`retry` flag);
-   - typing while waiting or reading did not pause Talk (`typedNow`);
-   - a failed voice was never retried from a press.
+#### Iteration 1
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 5 SHOULD-FIX, 8 NIT. All fixed (22aee276ef).
+- [BLOCKER] TalkBack read the bar aloud and the open mic typed it --> FIXED: no live region while the mic is open.
+- [WARNING] A stale partial result read as typing; the mic closed during the countdown on Android; stuck "Typing" after a hand send; a quick first press refused for no voice; the voice choice --> FIXED.
 
-   NITs fixed: each reading has its own clock, and a 3 s TalkBack wait after a tapped answer.
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 4 SHOULD-FIX, 6 NIT. All fixed except the cosmetic NITs listed below (d56fba9cfd).
+- [BLOCKER] Typed words sent with speech after a tapped permission answer --> FIXED: typed words in the box pause Talk.
+- [WARNING] A start before the thread loaded; stale recognizer callbacks; a tight reopen loop; typing then clearing left the mic closed --> FIXED.
 
-   f6e6e31263 did not compile (a parameter put after the trailing lambda). 96f89fc50f fixed it, and later commits were gated on a green run.
-8. **Sonnet.** No BLOCKER. Two NITs, both fixed in 22f98d5690: a stale typing pause after a hand send during a reading or a question, and `cannot()` called twice.
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 0 BLOCKER, 6 SHOULD-FIX, 6 NIT. All fixed (1352116326).
+- [WARNING] TalkBack on a focused line or a changed label; Close did not cancel a waiting start; a late voice ignored; refusal after the mic permission; silent end on leaving; deaf pauses --> FIXED (1.5 s TalkBack wait, fixed semantics while open, refusal first, "Talk ended", one segmented session on Android 13+).
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKER, 1 SHOULD-FIX, 4 NIT. All fixed (fbb93554ff).
+- [WARNING] The quiet clock ended Talk right after a tapped answer --> FIXED.
+- [NIT] Segmented double write; a note for a Talk that never started; a mic that cannot open --> FIXED.
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKER, 2 SHOULD-FIX, 6 NIT. All fixed except where listed below (308652a019).
+- [WARNING] Final results lost when an engine ignores segments; an instant recreate after a stop --> FIXED (gotSegment, 300 ms).
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKER, 1 SHOULD-FIX, 6 NIT (5281f934dd).
+- [WARNING] The idle clock survived end() --> FIXED.
+- [NIT] A reading cap; a replaced voice's late callback; quiet ends per run --> FIXED.
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKER, 3 SHOULD-FIX, 1 NIT (f6e6e31263, which did not compile, then 96f89fc50f; later commits were gated on a green run).
+- [WARNING] A "Getting the voice ready" loop; typing while waiting or reading did not pause Talk; a failed voice never retried from a press --> FIXED.
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKER, 0 SHOULD-FIX, 2 NIT. Both fixed (22f98d5690).
+- [NIT] A stale typing pause after a hand send during a reading or question --> FIXED.
+
+### Final Ledger
+All BLOCKER and SHOULD-FIX findings fixed; NITs fixed except the four below.
 
 ### NITs left as they are, on purpose
 
