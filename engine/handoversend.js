@@ -122,7 +122,12 @@ function indexFile(id, root) { return sendFile(id, root).replace(/\.json$/, '.in
    is removed as it is read: no later try can use it. */
 function readIndex(id, root, key, org, memberKeyId, now) {
   let j;
-  try { j = JSON.parse(fs.readFileSync(indexFile(id, root), 'utf8')); } catch (e) { if (!(e && e.code === 'ENOENT')) dropIndex(id, root); return null; }
+  try {
+    // Read only a plain file, and (off Windows) one nobody but its owner can read, as saveIndex writes it.
+    const st = fs.lstatSync(indexFile(id, root));
+    if (!st.isFile() || (process.platform !== 'win32' && (st.mode & 0o077) !== 0)) { dropIndex(id, root); return null; }
+    j = JSON.parse(fs.readFileSync(indexFile(id, root), 'utf8'));
+  } catch (e) { if (!(e && e.code === 'ENOENT')) dropIndex(id, root); return null; }
   const idx = (() => {
     if (!j || j.key !== key || j.org !== org || j.memberKeyId !== memberKeyId || typeof j.bucket !== 'string' || !j.bucket
       || typeof j.namingKey !== 'string' || !Number.isSafeInteger(j.born) || !(now - j.born >= 0 && now - j.born < INDEX_MAX_MS)
@@ -156,7 +161,9 @@ function dropIndex(id, root) { try { fs.rmSync(indexFile(id, root), { force: tru
    when nothing was packed (p failed before the snapshot). */
 function keepIndex(id, root, key, org, p, r, now) {
   if (!p || !p.ok || !p.input || !r) return;
-  if (r.staleIndex || (r.resend && r.grantSpent === true)) { dropIndex(id, root); return; }
+  // A try that reached the manifest (answered or not) is sent again from its kept manifest, never repacked: the index
+  // has no further use, and a later try must never add chunks to a pack the coordinator may already hold as packed.
+  if (r.staleIndex || r.resend) { dropIndex(id, root); return; }
   const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket;
   const entries = new Map(p.input.index instanceof Map ? p.input.index : []);
   if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string' && Number.isSafeInteger(e.size) && e.size > 0) entries.set(name, e);
@@ -170,38 +177,58 @@ function keepIndex(id, root, key, org, p, r, now) {
    The coordinator signs one HEAD per object (HAVE_ROUTE: this hand-over's own keys, while it packs, the sending side
    only); each is a whole HEAD request, read by its status and Content-Length, never a range request (a range answers
    206 for a name that does not exist). 200 with the sealed size: kept. 404: gone, so dropped from the index and
-   uploaded again. Anything else (no route on an older Kosmos+, a refusal, a 403, another length, no answer): null, and
-   the try packs whole, so a cleared store costs a re-upload, never a pack the successor cannot open. */
+   uploaded again. Anything else packs this try whole, so a cleared store costs a re-upload, never a pack the successor
+   cannot open: another length says the index is wrong ({ drop: true }: it is removed); no route on an older Kosmos+,
+   a refusal, a 403, a 5xx, no answer, or the whole check over HAVE_TOTAL_MS may pass at the next try ({ drop: false }:
+   the file stays, and the next try checks again). The links' hosts are the coordinator's to name, as every grant's
+   are: the pack's own uploads already go where it says. */
 const HAVE_ROUTE = '/v1/mac/org/handover/have';
 const HAVE_BATCH = 100;
+const HAVE_AT_ONCE = 8;
+const HAVE_TOTAL_MS = 2 * 60 * 1000;
 function headUrlOk(u) {
   let url;
   try { url = new URL(u); } catch { return false; }
   if (url.protocol === 'https:') return true;
   return url.protocol === 'http:' && url.hostname === '127.0.0.1' && !!process.env.NODE_TEST_CONTEXT;   // a test's local store only
 }
-async function stillStored(id, index, mac, fetchFn) {
+async function stillStored(id, index, mac, fetchFn, clock) {
+  const t = clock || Date.now;
+  const until = t() + HAVE_TOTAL_MS;
   const kept = new Map();
   const all = [...index];
+  const unclear = { drop: false };
   for (let i = 0; i < all.length; i += HAVE_BATCH) {
+    if (t() >= until) return unclear;
     const batch = all.slice(i, i + HAVE_BATCH);
     let r;
-    try { r = await mac('POST', HAVE_ROUTE, { id, keys: batch.map(([, e]) => e.key) }); } catch { return null; }
+    try { r = await mac('POST', HAVE_ROUTE, { id, keys: batch.map(([, e]) => e.key) }); } catch { return unclear; }
     const heads = r && r.ok && r.data && Array.isArray(r.data.heads) ? r.data.heads : null;
-    if (!heads || heads.length !== batch.length) return null;
+    if (!heads || heads.length !== batch.length) return unclear;
     for (let j = 0; j < batch.length; j++) {
-      const [name, e] = batch[j];
       const h = heads[j];
-      if (!h || h.key !== e.key || typeof h.url !== 'string' || !headUrlOk(h.url)) return null;
+      if (!h || h.key !== batch[j][1].key || typeof h.url !== 'string' || !headUrlOk(h.url)) return unclear;
+    }
+    // HAVE_AT_ONCE HEADs at a time; each answers 'kept', 'gone', 'drop' (another length) or 'unclear'.
+    const one = async (j) => {
+      const left = until - t();
+      if (left <= 0) return 'unclear';
+      const h = heads[j];
       const headers = h.headers && typeof h.headers === 'object' && !Array.isArray(h.headers) ? h.headers : {};
       let res;
-      try { res = await fetchFn(h.url, { method: 'HEAD', headers, redirect: 'error', signal: AbortSignal.timeout(30000) }); } catch { return null; }
-      if (res.status === 404) continue;   // gone: uploaded again
-      if (res.status !== 200 || Number(res.headers.get('content-length')) !== e.size) return null;
-      kept.set(name, e);
+      try { res = await fetchFn(h.url, { method: 'HEAD', headers, redirect: 'error', signal: AbortSignal.timeout(Math.min(30000, left)) }); } catch { return 'unclear'; }
+      if (res.status === 404) return 'gone';   // gone: uploaded again
+      if (res.status !== 200) return 'unclear';
+      return Number(res.headers.get('content-length')) === batch[j][1].size ? 'kept' : 'drop';
+    };
+    for (let j = 0; j < batch.length; j += HAVE_AT_ONCE) {
+      const got = await Promise.all(batch.slice(j, j + HAVE_AT_ONCE).map((_, k) => one(j + k)));
+      if (got.includes('drop')) return { drop: true };
+      if (got.includes('unclear')) return unclear;
+      got.forEach((g, k) => { if (g === 'kept') kept.set(batch[j + k][0], batch[j + k][1]); });
     }
   }
-  return kept;
+  return { kept };
 }
 /* kosmos#8738: a sealed manifest whose grant was answered (the record is `packed`) and whose upload did not land, kept to
    be sent again: its bytes in send-<id>.manifest, and { key, bucket, chunks, tries } in send-<id>.resend.json (key: the
@@ -604,9 +631,14 @@ async function tick(state, deps) {
         const take = d.takeSnapshot || require('./backupsnapshot').takeSnapshot;
         // kosmos#8738: an index is used only for objects the store is seen to hold; one it cannot check is not used.
         if (p.input.index instanceof Map) {
-          const kept = await stillStored(part.id, p.input.index, mac, d.fetch || fetch);
-          if (kept && kept.size) p.input.index = kept;
-          else { delete p.input.index; delete p.input.bucket; if (!kept) dropIndex(part.id, d.root); }
+          const seen = await stillStored(part.id, p.input.index, mac, d.fetch || fetch, d.haveClock);
+          if (seen.kept && seen.kept.size) p.input.index = seen.kept;
+          else {
+            delete p.input.index; delete p.input.bucket;
+            // Kept when the check may pass later: a try that stores chunks rewrites it with them (under the same
+            // naming key), and one that stores none leaves it for the next check.
+            if (seen.drop) dropIndex(part.id, d.root);
+          }
         }
         // Noted before the upload: a board that quits part way leaves `inflight`, which the next run reads as a try that
         // counted and may have been granted bytes (it cannot know it was not).
@@ -714,4 +746,4 @@ function notice(state) {
   return failed ? { agents, stopped: failed.because } : { agents };
 }
 
-module.exports = { MAX_RESEND, KEPT_MAX_MS, sweepSends, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, folderBytes, rootsFor, packInput, HAVE_ROUTE, sendable, tick, startTick, enabled, startHere, notice };
+module.exports = { MAX_RESEND, KEPT_MAX_MS, sweepSends, sweepKept, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, folderBytes, rootsFor, packInput, HAVE_ROUTE, sendable, tick, startTick, enabled, startHere, notice };
