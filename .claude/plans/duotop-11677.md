@@ -132,14 +132,24 @@ check removed) runs once on a throwaway branch and must fail.
   is checked as well as its +.
 - Kept, as a call: the phone arm stays its own job and pays for a second 27.2 build, so its failure is its own red line
   and its own shots. Folding it into the 27.2 Duo job would save that build; it is reversible if hosted minutes press.
-- Known gap: whether the sample launch earns the Tasks tab is not known, so CI may check the bar on two of the three
-  screens; the run prints a UI-NOTE line when Tasks is not there.
+- Whether the sample launch earns the Tasks tab was not known when this was written. Probe run 51170118115 showed it
+  does: the Tasks bar was checked ("New task" in the bar). The run still prints a UI-NOTE line if Tasks is absent.
 
 ## Review round 8 (sonnet): the last round under the usage rule (at most 8 rounds unless a BLOCKER is open)
 
 No BLOCKER. Deferred, not fixed, so that nothing unreviewed lands after the last round:
-- inBar reads the computer picker and the phone test reads Add agent without a wait, after fixed sleeps (2 s after a
-  tab tap, 3 s after the turn). A slow hosted runner could fail either spuriously. The CI runs on this head show
-  whether it does; if one flakes, the wait goes in with its own review round.
+- inBar reads the computer picker and the phone test reads Add agent without a wait, after fixed sleeps (2 s after
+  launch or a tab tap, 3 s after the turn). A slow hosted runner could fail either spuriously (a false red); if one
+  does, the wait goes in with its own review round. A green run cannot show the race is absent, only a red can show
+  it is there. The phone test's strip-absence check has no wait either, which is the false-green direction: it could
+  pass before the bar has redrawn. That is unlikely to matter, since the bug it guards leaves the strip showing for
+  good, not for a moment.
 - The long-name and large-type limit (already recorded in round 4) has no CI arm.
 - The VoiceOver order note above.
+
+## After the cap
+
+- A fresh Opus reviewer approved the change made after round 8 and the three deferrals (verdict on PR #11734). Its two
+  wording corrections are made above.
+- Rebased onto main at 3f9393efd0 together with #11714's commits, so one CI run covers both and #11714 closes as
+  included (Splinter and Baron, 12-22 16:53). The branch's own changes are unchanged by the rebase (identical patch-id).
