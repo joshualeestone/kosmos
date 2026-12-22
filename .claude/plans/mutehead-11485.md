@@ -36,6 +36,10 @@ The 0.8.71 cut waits on this.
 
 ## Known limits
 
+- On a short sideways phone with the search focused and empty, a tap on the bell blurs the field and the idle rule
+  hides the bell before the tap ends, so the tap can land on nothing. Read-aloud has done the same there since #5624;
+  the desktop row guard does not apply on the phone. Not tested by a tap.
+
 - The zero basis has no floor of its own: below about 300 px wide the search would get narrow rather than wrap
   (C21b pins at least 120 px at 375).
 - Muting is not offered in the idle sideways phone row (the toggle is not either); turning the phone upright shows it.
