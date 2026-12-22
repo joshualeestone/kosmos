@@ -8511,6 +8511,7 @@ do {
           && chatView.contains("Board.columnLine(column: Double(chatHeight.value), window: (Double(size.width), Double(size.height)),")
           && chatView.contains("Color.clear.onAppear { diagStrip.value = g.size.height }.onChange(of: g.size.height) { diagStrip.value = $0 }")
           && chatView.contains(".onChange(of: g.frame(in: .named(Self.diagColumnSpace)).minY) { diagAbove.value = $0 }")
+          && chatView.contains(".coordinateSpace(name: Self.diagColumnSpace)")
           && chatView.contains("safe: (Double(safe.top), Double(safe.bottom)), twoPanes: twoPanes,")
           && chatView.contains("above: Double(diagAbove.value), list: Double(diagViewport.height), strip: Double(diagStrip.value))"),
           "the report carries the column line, with the column, window, above, list and strip each in its own place")
