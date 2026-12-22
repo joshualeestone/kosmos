@@ -137,7 +137,8 @@ final class A11yScrollUITests: XCTestCase {
     // window opens; if one does, the held check above cannot see the defect.
     func testWithTheAskByTheClockAHeldScrollOpensNoWindow() throws {
         let r = try scrollUp(mode: "heldAsk", askByClock: true)
-        XCTAssertGreaterThan(r.moved, 0, "CONTROL: the held scroll never moved, so no window says nothing: \(r.label)")
+        // Not r.moved: with no window the list pins itself back, so moved reads about 0 (the stalled control's "moved 0").
+        XCTAssertTrue(r.label.contains("mv:n@"), "CONTROL: no move of the held scroll was seen, so no window says nothing: \(r.label)")
         XCTAssertFalse(r.window, "CONTROL: the ask read by the clock still opened a window, so the held check proves nothing: \(r.label)")
     }
 

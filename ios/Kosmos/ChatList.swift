@@ -76,8 +76,9 @@ struct ChatList: UIViewRepresentable {
     #else
     static let goToPasses = 4
     #endif
-    // kosmos#8221 slice 11: how long after a scroll is asked for without a finger its first move still counts as the person's
-    // (UIKit starts an animated scroll on the next frame)...
+    // kosmos#8221 slice 11: when an ask for a scroll without a finger is let go if its scroll has not moved (UIKit starts
+    // an animated scroll on the next frame). kosmos#9726: the delay of the ask's release timer, so a held main thread
+    // holds the ask with it...
     static let personScrollAsk: CFTimeInterval = 0.5
     // ...and how long after its last move it still counts as running.
     static let personScrollQuiet: CFTimeInterval = 0.3
@@ -673,7 +674,7 @@ struct ChatList: UIViewRepresentable {
         // moving focus, opens nothing, and its ask is let go when its release timer runs) until its end is reported
         // (scrolled) or it has not moved for personScrollQuiet. On that lapse the reader is where its last move put them (at
         // the newest or not, read by scrollViewDidScroll), and the list is put back to that as after any layout.
-        var personAskedAt: CFTimeInterval = 0   // 0: no ask (the device's uptime is always far above personScrollAsk)
+        var personAskedAt: CFTimeInterval = 0   // 0: no ask; set while one waits (kosmos#9726: only the DEBUG clock read reads the time)
         var personUntil: CFTimeInterval = 0
         var windowCount = 0   // which window a lapse check belongs to: one from a window since closed does nothing
         // kosmos#8442: open until personScrollLapsed closes it, not until the clock passes personUntil. A stall of the main thread
@@ -716,7 +717,7 @@ struct ChatList: UIViewRepresentable {
             // An ask whose scroll never moves (an arrow key that only moves focus) is let go once its time is up. It counts as
             // the person's drag only once its scroll moves (personScrollOpened), so until then a scroll nobody asked for is
             // still not taken for the person's (slice 4).
-            DispatchQueue.main.asyncAfter(deadline: .now() + ChatList.personScrollAsk + 0.05) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + ChatList.personScrollAsk) { [weak self] in
                 guard let self, self.personAskedAt == asked else { return }
                 self.personAskedAt = 0
                 #if DEBUG
