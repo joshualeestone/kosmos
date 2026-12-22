@@ -64,7 +64,8 @@ final class DuoTabsUITests: XCTestCase {
 
     // Josh 2026-12-22 10:52: each named button is in the top bar, right of the computer picker.
     private func inBar(_ app: XCUIApplication, _ label: String, _ names: [String]) {
-        let bar = app.navigationBars.firstMatch.frame
+        // The bar is read afresh each time: after a tab switch the previous page's bar can still be in the tree for a moment.
+        var bar: CGRect { app.navigationBars.firstMatch.frame }
         let picker = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Showing ")).firstMatch
         XCTAssertTrue(picker.exists, "\(label): no computer picker")
         for name in names {
@@ -74,8 +75,9 @@ final class DuoTabsUITests: XCTestCase {
             // The bar is laid out again once the page has been measured, so wait for the button to settle in it.
             let settle = Date().addingTimeInterval(5)
             while !bar.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)) && Date() < settle { usleep(200_000) }
-            print("UI-NOTE duo \(label): \(name) at \(b.frame), bar \(bar)")
-            XCTAssertTrue(bar.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)), "\(label): \(name) is not in the top bar (\(b.frame), bar \(bar))")
+            let now = bar
+            print("UI-NOTE duo \(label): \(name) at \(b.frame), bar \(now)")
+            XCTAssertTrue(now.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)), "\(label): \(name) is not in the top bar (\(b.frame), bar \(now))")
             if picker.exists {
                 XCTAssertGreaterThanOrEqual(b.frame.minX, picker.frame.maxX, "\(label): \(name) is not right of the picker (\(b.frame), picker \(picker.frame))")
             }
