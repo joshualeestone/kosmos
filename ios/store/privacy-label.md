@@ -44,6 +44,7 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 | Identifiers > **Device ID** | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
 | Purchases > **Purchase History** | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
 | User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
+| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`); Josh, 12-22 (UNSURE 7) | App Functionality | Not kept by us (kosmos-relay `coordinator/src/gifs.rs`); GIPHY receives them |
 
 ## Not collected (and why), so the reviewer's questions have answers
 
