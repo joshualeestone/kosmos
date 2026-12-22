@@ -444,7 +444,7 @@ object NativeSignIn {
     }
 
     /**
-     * A screen as plain strings, so it survives the activity being recreated (a theme or font change, the
+     * A screen as plain strings, so it survives the activity being recreated (a text-size or language change, the
      * process ended while a Custom Tab is in front) through rememberSaveable. The enrol token and the authenticator
      * key ride in the saved state with it: losing them would strand a setup Kosmos+ already started. Done is not
      * kept (its session is handed to the board at once). [restore] gives null for anything it cannot read.

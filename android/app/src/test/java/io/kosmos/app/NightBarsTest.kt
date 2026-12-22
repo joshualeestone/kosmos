@@ -49,7 +49,11 @@ class NightBarsTest {
         assertFalse("undefined is not night", NightBars.isNight(base))
     }
 
-    /** What follow paints below Android 15: the colours resolve from the mode the activity is in now. */
+    /**
+     * The colours follow paints below Android 15 resolve from the mode the activity is in now. This checks the
+     * resources only: a colour set on the window is not observable under Robolectric at API 36 (it reads back 0), so
+     * the paint itself was checked on an Android 14 emulator (the plan's weakest part).
+     */
     @Test @Config(qualifiers = "night") fun theBarColourIsTheDarkOneInDarkMode() {
         val a = Robolectric.buildActivity(Activity::class.java).setup().get()
         assertEquals(0xff0c0d0f.toInt(), ContextCompat.getColor(a, R.color.status_bar_color))

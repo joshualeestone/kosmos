@@ -17,7 +17,7 @@ object NightBars {
         (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** Dark icons on a light bar, light icons on a dark one, as windowLightStatusBar and windowLightNavigationBar say. */
-    fun follow(activity: Activity, config: Configuration, sdk: Int = Build.VERSION.SDK_INT) {
+    fun follow(activity: Activity, config: Configuration) {
         val window = activity.window
         val light = !isNight(config)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -25,7 +25,7 @@ object NightBars {
             isAppearanceLightNavigationBars = light
         }
         // From Android 15 the app draws behind the bars and their colour is not used.
-        if (sdk < 35) {
+        if (Build.VERSION.SDK_INT < 35) {
             @Suppress("DEPRECATION")
             window.statusBarColor = ContextCompat.getColor(activity, R.color.status_bar_color)
             @Suppress("DEPRECATION")
