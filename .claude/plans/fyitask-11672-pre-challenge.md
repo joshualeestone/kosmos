@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: fyitask-11672
-diff_hash: 1a4c46119298fe0f9045c4e3af4447b8d078515f12a0ee8a512d5f7ae906fdef
+diff_hash: f3643019b616e89aaa1b0236e8d181fdd452c36efc6a3dc8c08dda50a090c1e6
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T00:41:21Z
+timestamp: 2026-12-22T02:49:21Z
 iterations: 2
 converged: true
 ---
@@ -18,6 +18,8 @@ converged: true
 **Fixed:** 1 WARNING plus 1 NIT | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Stacked on tasknoreply-11665 (PR #11669), so the diff against origin/main carries that branch too; this branch's own change is the clause in engine/messages.js blockBody, its test and its plan. Rebased onto main after #11669 merges, which gives a new hash.
+
+**Rebased 2026-12-22 (proof refreshed):** the branch was stacked on tasknoreply-11665; #11669 merged it into main (79d7e96a11), so the branch was rebased onto main with `--onto` past 1139a99fd1, with no conflicts. Its own engine changes are byte-identical before and after (diff of the two engine diffs, index lines aside, is empty); only the base moved, which is why diff_hash changed. Validation re-run on the rebased head: VALIDATE_RC=0, AUDIT_RC=0; 2163 tests, 2161 pass, 0 fail, 2 skipped.
 
 Validation on b173879eb9: VALIDATE_RC=0, AUDIT_RC=0; pre-pr ran 4264 tests, 4250 pass, 0 fail, 14 skipped, with engine/fyitask-11672.test.js in the run.
 
