@@ -6,9 +6,10 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
 - `GET /api/agent/:name/progress` in server.js answers `{ ok, name, state, word, sentence }`. Its row is one of
   GET /api/status's agents, built by the same `buildStatusBody` (running cards and offline rows, each stamped with the
   board's card word). Agent token 403, cross-site 403, unreadable name 400, unknown or two matches 404, the status
-  body not readable 500. Removed agents are already left out by buildStatusBody. A body from the last 3 s is reused
-  (PROGRESS_REUSE_MS), so asking often costs no more than the page's own polling. A model switch is said without the
-  model id (siblingWord, as another computer's page gets it). Sends nothing to the agent. GET and HEAD.
+  body not readable 500, and a name not found while the board could not read every pane line (counts.notRunning null,
+  agents/list's `partial`) 500. The rows are those GET /api/agents/list reads: removed agents already left out, and
+  the setup guide left out. A body from the last 3 s is reused (PROGRESS_REUSE_MS) and asks that arrive together
+  share one build, so asking often adds at most one build every 3 s. Sends nothing to the agent. GET and HEAD.
 - `engine/progress.js`: `sentenceFor(row, { now })`. The sentence starts from the board's word (`cardWord`, from
   engine/cardlabel.js `labelOf`). Every word but Working and Idle is said as "<name>'s card says <word>.", so a crash
   loop, stuck messages, a restart not back yet, a reconnect, a screen-read limit and every other special case are said
@@ -25,7 +26,9 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
   overdue restart, a billing stop, an offline agent). Wording each one here was a race the copy kept losing, so the
   sentence now takes the board's own word for every state and adds detail only where the board's word is Working or
   Idle. Rejected: more special cases in this file.
-- The status body is what the page polls, so a press costs at most one status build, and none within 3 s of the last.
+- The status body is what the page polls, so asking adds at most one status build every 3 s. Known gap: the offline
+  list is also empty when the survey itself fails, which does not set notRunning to null; there a stopped agent reads
+  404, as it is missing from agents/list too.
 - The spinner verb is never spoken (Claude Code picks it at random); only its timer is used. A reported working card
   has no spinner line, so it gets no timer; its tool is said as last seen (the hook's heartbeat is at most once a
   minute and kept five minutes), and only a tool Kosmos knows or a full MCP id is named.

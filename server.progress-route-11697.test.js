@@ -132,7 +132,7 @@ test('a name that cannot be read answers 400, and HEAD is answered like GET', as
   assert.equal(head.status, 200);
 });
 
-test('one of our agents with no pane: its offline row, in the board\u2019s word, never a 404 about an agent that exists', async (t) => {
+test('one of our agents with no pane: its offline row, in the board\u2019s word', async (t) => {
   board(t);
   assert.equal((await ask('nora')).status, 404, 'the control: unknown before it exists');
   fs.mkdirSync(store.PROFILES, { recursive: true });
@@ -171,4 +171,34 @@ test('a status body read in the last 3 seconds is reused', async (t) => {
   assert.equal(again.status, 200, 'reused within the window');
   await again.json();
   assert.equal((await ask('mara')).status, 404, 'the control: a fresh read sees the removal');
+});
+
+test('when the board could not read every pane line, a name not found is "could not read", never "no such agent"', async (t) => {
+  // The real board plus one pane line nobody can read: the board still answers, and withholds its offline list.
+  const status = require('./engine/status');
+  const set = status.setPaneSource;
+  status.setPaneSource = (fn) => set(typeof fn === 'function' ? () => fn() + '\nnot_a_pane_line_at_all' : fn);
+  try { board(t); } finally { status.setPaneSource = set; }
+  assert.equal((await ask('mara')).status, 200, 'the control: the board still reads its running agents');
+  const r = await ask('nora');
+  assert.equal(r.status, 500);
+  assert.equal(r.json.because, 'we could not read every agent just now', 'the partial read, not a failed build');
+  board(t);
+  assert.equal((await ask('nora')).status, 404, 'the control: a full read answers 404 for the same name');
+});
+
+test('the setup guide is left out, as GET /api/agents/list leaves it out', async (t) => {
+  board(t);
+  assert.equal((await ask('leo')).status, 200, 'the control: leo answers before it is the guide');
+  const setupAssistant = require('./engine/setup-assistant');
+  const instructions = require('./engine/instructions');
+  const dir = path.dirname(instructions.fileFor('leo'));
+  fs.mkdirSync(dir, { recursive: true });
+  const marker = path.join(dir, setupAssistant.GUIDE_MARKER);
+  const flag = path.join(store.ROOT, 'setup-assistant.json');
+  fs.writeFileSync(marker, 'leo\n');
+  fs.writeFileSync(flag, JSON.stringify({ name: 'leo' }));
+  t.after(() => { for (const p of [marker, flag]) { try { fs.rmSync(p, { force: true }); } catch { /* best effort */ } } });
+  assert.equal(setupAssistant.isGuideFolder('leo'), true, 'control: the board sees leo as the guide');
+  assert.equal((await ask('leo')).status, 404);
 });
