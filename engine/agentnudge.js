@@ -152,9 +152,10 @@ function builtByOf(tree, t, session, tasks) {
   const others = [];
   for (const c of tree.under(t.number)) {
     if (!c || tasks.progressOf(c).closed || tasks.isOnHold(c) || typeof c.builtAt !== 'string' || !c.builtAt) continue;
-    // A mark the person has made (from the screen, now or before an agent marked it again) is not said to be any agent's.
-    const names = c.builtByPerson === true || c.builtFreesAll === true ? []
-      : Array.isArray(c.builtWho) && c.builtWho.length ? c.builtWho : (typeof c.builtBy === 'string' && c.builtBy ? [c.builtBy] : []);
+    // As builtunseentell's reviewer line: a mark is said to be agents' only when its last marker named itself (builtBy)
+    // and the person has never marked it; then everyone in builtWho marked it.
+    const named = typeof c.builtBy === 'string' && c.builtBy && c.builtByPerson !== true && c.builtFreesAll !== true;
+    const names = !named ? [] : Array.isArray(c.builtWho) && c.builtWho.length ? c.builtWho : [c.builtBy];
     if (!names.length) noName++;
     if (names.includes(session)) mine++;
     for (const n of names) if (n !== session && typeof n === 'string' && n && !others.includes(n)) others.push(n);
