@@ -109,8 +109,13 @@ test('#7543: a change of the company\'s community settings, seen by the communit
 test('#5297: the board runs instructionreread.passOnce on a timer with the idle gate, the automatic sender and live execution', () => {
   const a = SRC.indexOf('async function instructionRereadPass()');
   assert.notEqual(a, -1, 'no re-read pass');
-  const fn = SRC.slice(a, SRC.indexOf('function instructionRereadOwe', a));
-  assert.match(fn, /ir\.passOnce\(\{/);
+  /* kosmos#11717: the readers the pass shares with a notice riding on another line (chat.setRereadTell) sit just above
+     it, in instructionRereadReaders, and are spread into passOnce; both are read here as one. */
+  const r = SRC.indexOf('function instructionRereadReaders()');
+  assert.ok(r !== -1 && r < a, 'the shared readers are not just above the pass');
+  const fn = SRC.slice(r, SRC.indexOf('function instructionRereadOwe', a));
+  assert.match(fn, /ir\.passOnce\(\{\s*\.\.\.instructionRereadReaders\(\),/, 'the pass does not use the shared readers');
+  assert.match(SRC, /chat\.setRereadTell\(\{[\s\S]{0,400}?ir\.rideNote\(instructionRereadReaders\(\), session\)[\s\S]{0,300}?ir\.rideTold\(instructionRereadReaders\(\), ride, v\)/, 'a ride is not checked and settled with the pass\'s readers');
   assert.match(fn, /isIdle:\s*\(c\)\s*=>\s*require\('\.\/engine\/agentnudge'\)\.nudgeableCard\(c\)/, 'the pass is not given the idle-card gate');
   assert.match(fn, /seenIdle:\s*INSTRUCTION_REREAD_IDLE_SEEN/);
   assert.match(fn, /allowed:\s*\(\)\s*=>\s*require\('\.\/engine\/agentnudge'\)\.nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\),/, 'live execution and the brake do not gate the line');
