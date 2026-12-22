@@ -72,7 +72,9 @@ class NightBarsTest {
      * MainActivity stops calling NightBars (the icons stay dark).
      */
     @Test @Config(qualifiers = "notnight") fun theAppTakesASwitchInPlaceAndItsBarsFollow() {
-        val screen = Robolectric.buildActivity(MainActivity::class.java).setup()
+        // Created only, as OldHandoffNonceTest: a resumed MainActivity left work that kept later Compose tests in the
+        // same run from going idle (13 of them, seen on this branch's full suite).
+        val screen = Robolectric.buildActivity(MainActivity::class.java).create()
         idle()
         val before = screen.get()
         assertEquals("light at the start", true to true, lightIcons(before))
@@ -80,7 +82,7 @@ class NightBarsTest {
         idle()
         assertSame("the same activity, not a new one", before, screen.get())
         assertEquals("dark now: light icons", false to false, lightIcons(screen.get()))
-        screen.pause().stop().destroy()
+        screen.destroy()
         idle()
     }
 }
