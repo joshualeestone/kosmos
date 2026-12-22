@@ -49,7 +49,7 @@ board still builds the element with that class. A rename in the builder would no
 
 ## Tests and controls
 
-- `web.presenting-11643.test.js`: 15 tests (six for #11649 and #11652; each no-show case is also masked twice).
+- `web.presenting-11643.test.js`: 15 tests (six for #11649, three of which also carry #11652 cases; each no-show case is also masked twice).
 - `docs/browser-checks/render-presenting-11643.js`: the Gemini arm and the whole-invitation arm, each on and off.
 - Controls: C34 both Gemini ids removed (browser arm red), C35 the IPv6 host alternative removed (unit red),
   C36 `xn--` back to lower case only (unit red), C37 `#fedinv-whole` removed (browser arm red), C38 the run-on

@@ -1,0 +1,17 @@
+# presentingleft-11655 (kosmos#11655): Presenting leftovers from #11652
+
+Branch stacks on presenting3-11652 (d5be6a1ec1), which stacks on presenting2-11649 and #11653 (Ice Cream Kitty's stack). It opens as a PR only after presenting3-11652 is on main, rebased onto main.
+
+## Call
+1. A new pass in `presentingMask`, right after the URL pass: a name followed by `@[` and a bracketed IP literal (hex digits, colons and dots, 2 to 45 characters, with an optional `IPv6:` tag, either case) becomes the first letter and `***@***`, bracket included. That's the same shape the address pass gives. It runs after the URL pass, so `https://jo:pw@[::1]/x` stays the URL pass's (`***:***@***`), and no bracket is left for the new pass to match.
+2. The URL pass's comment paragraph is rewrapped to even lines. The not-caught list loses "an address on a bracketed IP literal is not masked at all" and now says an address on a bracket the mask cannot read (a zone id, an IPvFuture literal, out of bounds) still shows in full.
+3. The #11652 plan's "15 tests (six for #11649 and #11652 ...)" now says three of the six carry #11652 cases (the tests at lines 70, 82 and 130 of the test file).
+
+## Rejected
+- Folding the bracket into the address pass's domain alternative: that pass's domain needs a dot and a last label, and widening it changes what the split-address pass after it matches.
+
+## Weakest premise
+Idempotency rests on `***` matching no pass: the output `j***@***` has no `[` after its `@` and no dotted domain. The mask-twice assertions in the new test pin this.
+
+## Checks
+- `web.presenting-11643.test.js`: one new test (16 in all). Its cases are v4, v6, the `IPv6:` tag and upper case, the URL control, the zone-id gap, a bare `@[` and mask-twice. Removing the new pass fails it (1 of 16).
