@@ -12591,6 +12591,26 @@ const server = http.createServer(async (req, res) => {
   /* #5153 slice 3: an agent's change receipts, newest close first (engine/receipt.js forAgent): the closed tasks it held,
      with its own part of each task's receipt. For the person's page, so an agent's token is refused, as on the task
      receipt route. ?limit= (1..50, default 10); `more` says older ones exist. */
+  /* kosmos#11697 (Talk mode slice 2, step 1): one plain sentence on what this agent is doing now (engine/progress.js),
+     for "How is it going?" while it works. READ-ONLY: it reads the board's own card and sends nothing to the agent.
+     The card comes from snapshotUnheld, as GET /api/status reads it, so the board's thread is not held. Only one of our
+     own agents, matched by its board name, and not a removed one (the board hides those, so this does too). */
+  const agentProgress = pathname.match(/^\/api\/agent\/([^/]+)\/progress$/);
+  if (agentProgress && req.method === 'GET') {
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    const name = decodeSegment(agentProgress[1]);
+    if (name === null) { sendJson(res, 400, { ok: false, because: 'that is not a name we can read' }); return; }
+    let snap;
+    try { snap = await snapshotUnheld(); } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
+    let gone = new Set();
+    try { gone = new Set(removal.removedAgents().filter((r) => removal.hidesCard(r)).map((r) => r.name)); } catch { gone = new Set(); }
+    const card = require('./engine/progress').cardFor((snap && snap.agents) || [], name, gone);
+    if (!card) { sendJson(res, 404, { ok: false, because: 'there is no agent by that name on this computer' }); return; }
+    sendJson(res, 200, { ok: true, name: card.name || card.sessionName, state: card.state || null, sentence: require('./engine/progress').sentenceFor(card) });
+    return;
+  }
+
   const agentReceipts = pathname.match(/^\/api\/agent\/([^/]+)\/receipts$/);
   if (agentReceipts && (req.method === 'GET' || req.method === 'HEAD')) {
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'an agent\'s receipts are for the person, not for agents' }); return; }

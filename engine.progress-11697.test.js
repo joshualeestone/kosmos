@@ -1,0 +1,133 @@
+'use strict';
+/**
+ * kosmos#11697 (Talk mode slice 2, step 1): engine/progress.js says, in one plain sentence, what an agent is doing now.
+ * Every card here is a REAL card from test-support/fleet (snapshot()), with only fields snapshot() emits changed.
+ *
+ *   node --test engine.progress-11697.test.js
+ */
+require('./test-support/tmpscope'); // kosmos#5334: this process's temp folders, removed when it exits
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-progress-11697-home-'));
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-progress-11697-'));
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-progress-11697-work-'));
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const fleet = require('./test-support/fleet');
+const progress = require('./engine/progress');
+
+const NOW = Date.parse('2026-12-22T05:00:00Z');
+const TIMED = 'Reading the lease\n✻ Reticulating… (12m 3s · ↓ 1.2k tokens)\n';
+
+function cardOf(t, name, opts) {
+  const board = fleet.install([fleet.agent(name, opts)]);
+  t.after(() => board.restore());
+  return { ...board.card(name) };
+}
+
+test('a working agent with no detail says only that it is working', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working' });
+  assert.equal(card.state, 'working');
+  assert.equal(progress.sentenceFor(card, { now: NOW }), 'mara is working.');
+});
+
+test('the spinner timer becomes how long it has been on this task, and the spinner word is never said', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working', screen: TIMED });
+  assert.equal(card.state, 'working');
+  assert.match(String(card.stateEvidence), /12m 3s/, 'the control: the real card carries the timer');
+  const s = progress.sentenceFor(card, { now: NOW });
+  assert.equal(s, 'mara is working, 12 minutes into this task.');
+  assert.doesNotMatch(s, /Reticulating/);
+});
+
+test('a reported tool is said in plain words, with the timer when there is one', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working', screen: TIMED });
+  assert.equal(progress.sentenceFor({ ...card, stateReported: true, because: 'running Bash' }, { now: NOW }),
+    'mara is working, on a shell command right now, 12 minutes into this task.');
+  assert.equal(progress.sentenceFor({ ...card, stateReported: true, because: 'running mcp__kosmos__post', stateEvidence: null }, { now: NOW }),
+    'mara is working, on the post tool right now.');
+  // A scraped because that happens to start with "running" is not a report and names no tool.
+  assert.equal(progress.sentenceFor({ ...card, stateReported: false, because: 'running Bash', stateEvidence: null }, { now: NOW }), 'mara is working.');
+});
+
+test('one long step wins over the rest and says how long it has run', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working', screen: TIMED });
+  const oneStep = { tool: 'Bash', since: new Date(NOW - 40 * 60000).toISOString() };
+  assert.equal(progress.sentenceFor({ ...card, oneStep }, { now: NOW }), 'mara has been running a shell command for 40 minutes.');
+  const long = { tool: 'Agent', since: new Date(NOW - 65 * 60000).toISOString() };
+  assert.equal(progress.sentenceFor({ ...card, oneStep: long }, { now: NOW }), 'mara has been running a helper agent for 1 hour 5 minutes.');
+});
+
+test('background jobs and a background wait are said', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working' });
+  assert.equal(progress.sentenceFor({ ...card, backgroundShells: 1 }, { now: NOW }), 'mara is working. One job is running in the background.');
+  assert.equal(progress.sentenceFor({ ...card, backgroundShells: 3 }, { now: NOW }), 'mara is working. 3 jobs are running in the background.');
+  assert.equal(progress.sentenceFor({ ...card, stateBackgroundWait: true }, { now: NOW }), 'mara is waiting on a helper agent it started.');
+});
+
+test('an idle agent says when it last worked, and a never-started one says so', (t) => {
+  const card = cardOf(t, 'mara', { state: 'idle' });
+  assert.equal(card.state, 'idle');
+  assert.equal(progress.sentenceFor({ ...card, neverTurned: false, lastWorked: { at: new Date(NOW - 3 * 3600000).toISOString(), why: null } }, { now: NOW }),
+    'mara is not working on anything right now. It last worked 3 hours ago.');
+  assert.equal(progress.sentenceFor({ ...card, neverTurned: false, lastWorked: { at: null, why: 'not_seen' } }, { now: NOW }),
+    'mara is not working on anything right now.');
+  assert.equal(progress.sentenceFor({ ...card, neverTurned: true }, { now: NOW }), 'mara has not started anything yet.');
+});
+
+test('a waiting agent and the other states each get their own sentence', (t) => {
+  const asking = cardOf(t, 'mara', { state: 'needs_you' });
+  assert.equal(asking.state, 'needs_you');
+  assert.equal(progress.sentenceFor(asking, { now: NOW }), 'mara is waiting for you.');
+  const limited = cardOf(t, 'leo', { state: 'rate_limited' });
+  assert.equal(progress.sentenceFor(limited, { now: NOW }), 'leo is out of usage and is waiting for its limit to reset.');
+  assert.equal(progress.sentenceFor({ ...asking, state: 'blocked' }, { now: NOW }), 'mara is stuck and needs a hand.');
+  assert.equal(progress.sentenceFor({ ...asking, state: 'unknown' }, { now: NOW }), 'Kosmos cannot tell what mara is doing right now.');
+});
+
+test('a Windows card says its state only, whatever detail it carries', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working', screen: TIMED });
+  const win = { ...card, reachedByChannel: true, backgroundShells: 2, oneStep: { tool: 'Bash', since: new Date(NOW - 40 * 60000).toISOString() } };
+  assert.equal(progress.sentenceFor(win, { now: NOW }), 'mara is working.');
+  assert.equal(progress.sentenceFor({ ...card, reachedByChannel: false }, { now: NOW }), 'mara is working, 12 minutes into this task.', 'the control');
+});
+
+test('a display name is what is said', (t) => {
+  const board = fleet.install([fleet.agent('claudebot', { state: 'idle', displayName: 'Splinter', role: 'Project Manager' })]);
+  t.after(() => board.restore());
+  assert.match(progress.sentenceFor({ ...board.card('claudebot'), neverTurned: false }, { now: NOW }), /^Splinter is not working/);
+});
+
+test('cardFor finds only our own agent, by its board name or display name, and never a removed one', (t) => {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.stranger('zed', { state: 'idle' })]);
+  t.after(() => board.restore());
+  const agents = board.agents;
+  assert.equal(progress.cardFor(agents, 'mara', new Set()).sessionName, 'mara');
+  assert.equal(progress.cardFor(agents, 'MARA', new Set()).sessionName, 'mara');
+  assert.equal(progress.cardFor(agents, 'zed', new Set()), null, 'a stranger\u2019s session that shares a name is not the agent');
+  assert.equal(progress.cardFor(agents, 'mara', new Set(['mara'])), null, 'a removed agent the board hides');
+  assert.equal(progress.cardFor(agents, 'nobody', new Set()), null);
+  assert.equal(progress.cardFor(agents, '', new Set()), null);
+});
+
+test('never throws, whatever it is handed', () => {
+  for (const bad of [null, undefined, 7, 'x', {}, { state: 'working', oneStep: { since: 'not a time' } }]) {
+    assert.equal(typeof progress.sentenceFor(bad), 'string');
+  }
+  assert.equal(progress.cardFor(null, 'mara'), null);
+});
+
+test('spoken durations', () => {
+  assert.equal(progress.spokenDuration(30000), 'less than a minute');
+  assert.equal(progress.spokenDuration(60000), '1 minute');
+  assert.equal(progress.spokenDuration(3600000), '1 hour');
+  assert.equal(progress.spokenDuration(2 * 3600000 + 60000), '2 hours 1 minute');
+  assert.equal(progress.turnMsOf('(1h 2m 3s · x'), 3723000);
+  assert.equal(progress.turnMsOf('(45s)'), 45000);
+  assert.equal(progress.turnMsOf('no timer'), null);
+});
