@@ -2,15 +2,55 @@
 pre_challenge: true
 method: challenge-loop
 branch: agentmuteios-11485
-diff_hash: 3978feb6ea433c4a08fe59ddb3952fbaa51e8447939305ba1274eef340601a96
+diff_hash: 0a65deab17a429c680282d1360f9936bad318afddd10f6ebc6bc7bf815d0c1d0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T22:43:14Z
-iterations: 1
+timestamp: 2026-12-22T00:05:19Z
+iterations: 3
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+Post-main loop, 2026-12-21. The desktop half (#11492) merged at 17:28; this branch was rebased onto main (4af43260b9)
+with one hand-resolved conflict against Talk mode (#11644) in ios/Kosmos/ChatView.swift's title menu and in
+ios/KosmosUITests/TitleMenuUITests.swift. The menu order is Star, Mute, Talk, Search, Profile. The loop ran again on
+the resolution.
+
+**Iterations:** 2 (this loop), plus the earlier loop below
+**Converged:** Yes
+**Total findings (this loop):** 2 WARNINGs, 6 NITs
+**Fixed:** 1 | **Deferred:** 1 | **Asked (awaiting user):** 0
+
+Validation: passed (stack typescript, hash 0a65deab17a4), subdir audit passed. The iOS room logic suite (swiftc, no
+simulator) passed 1552/1552 at 6298f739d9. UI suites run on hosted Macs only.
+
+### Per-Iteration Breakdown (this loop)
+
+#### Iteration 1
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/LogicTests/room/main.swift order check omits Talk, so the merged menu order was unguarded --> FIXED 6298f73 (five items, Talk included)
+- [WARNING] ios/Kosmos/ChatView.swift a save that lands late can flash the failure note --> DEFERRED: designed hold; clearMuteNoteIfLanded clears it at the next poll
+- [NIT] no .disabled on the Mute item (deliberate; the room test forbids it); first{} use; two wording nits
+
+#### Iteration 2
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [NIT] canMute before the first status read; the chat banner note is not dismissable there (as star's); the menu comment omits Talk (main's own); the hold across a Mac change (as star's)
+**Converged** - no new actionable findings.
+
+### Final Ledger (this loop)
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | WARNING | ios/LogicTests/room/main.swift | BRANCH | order check omits Talk | FIXED | 6298f73 |
+| 2 | 1 | WARNING | ios/Kosmos/ChatView.swift | BRANCH | late save flashes the note | DEFERRED | designed hold, cleared at next poll |
+
+
+## [CHALLENGE-LOOP] Earlier loop (before the move to main), kept for the record
 
 Post-rebase loop, 2026-12-21. The branch was rebased onto main (clean, about 900 commits including the iPhone GIF
 work in the chat and room composers), then onto the current desktop half (origin/agentmute-11485 58451ad), so it now
