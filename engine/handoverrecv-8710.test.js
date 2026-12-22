@@ -1118,10 +1118,12 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
       assert.ok(f, 'the pack holds a chunked file to spoil');
       f.chunks = f.chunks.concat('c-not-held');
     }, /names parts it does not hold/, null],
-    // A chunk entry that is not text: only the type half of the coverage rule catches it.
+    // A chunk entry that is not text but reads as a held object's name (a one-item array of it): the lookup alone would
+    // find it, so only the type half of the coverage rule catches it.
     ['a file names a chunk that is not a name', (m) => {
       const f = m.files.find((x) => x && Array.isArray(x.chunks) && x.chunks.length);
-      f.chunks = f.chunks.concat(7);
+      assert.ok(Object.prototype.hasOwnProperty.call(m.objects, f.chunks[0]), 'its first chunk is a held object');
+      f.chunks = f.chunks.concat([[f.chunks[0]]]);
     }, /names parts it does not hold/, null],
     // One variant per half of the rule, each passing the other halves. Under another hand-over: only startsWith catches
     // it.
