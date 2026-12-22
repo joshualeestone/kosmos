@@ -67,3 +67,12 @@ among them.
 ## What would change my mind
 
 Baron's: if the replay of the last month's page PRs shows `parent` selecting most of the suite every time.
+
+## A child of a big container (review round 7)
+
+An element added straight into `section#panel-detail` read the panel's whole row, 58 names, and
+selected 149 checks, 144 by the parent route alone. A row of more than 20 names is now read as a
+container, where only the parent's own names count: 93 selected, 88 by `parent panel-detail`. Those 88
+name the panel itself, and an element added straight into the panel does change it, so they stay.
+93 of 513 is not most of the suite; a replay showing such PRs common would be the reason to go further.
+A removed element is not read (Baron's ruling names added and changed ones); the header says so.
