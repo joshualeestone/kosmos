@@ -580,6 +580,24 @@ async function giphyChatPreviewGo(page, data) {
   await giphyPreviewShown10648(page);
 }
 
+/* kosmos#11651: Talk mode is Mac-app only (html.has-hf, set when the app's dictation bridge and an on-device voice are
+   there). A throwaway board in Chromium has neither, so the shot sets the class and paints Talk's own states through
+   its painter (hfSet), which is what draws the header button and the bar. At the iPhone size the shot shows the same
+   painted states for layout only: the phone app never offers Talk. */
+async function talkGo11651(page, data, phase) {
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForSelector('#d-say', { state: 'visible', timeout: 10000 });
+  await page.evaluate((ph) => {
+    document.documentElement.classList.add('has-hf');
+    if (!ph) return;
+    HF.where = viewKey(); HF.agent = (CURRENT && (CURRENT.name || CURRENT.sessionName)) || 'the agent';
+    if (ph === 'counting') { document.getElementById('d-say').value = 'Run the tests on staging and tell me what fails'; HF.lastLeft = 2; }
+    hfSet(ph, ph === 'counting' ? 2 : undefined);
+  }, phase);
+  await page.waitForTimeout(200);
+}
+
 async function openTab(page, tab) {
   // kosmos#6846 (--app-tabs): the iPhone app opens a section from its native tab bar, through the board's own door.
   if (await page.evaluate(() => document.documentElement.classList.contains('kapptabs') && typeof window.kosmosAppTab === 'function')) {
@@ -2574,6 +2592,10 @@ const SCREENS = [
   { name: 'restart-line-7411-one', owner: 'Baron Draxum', noServiceWorker: true, go: (page) => restartLineGo(page, 'one', false) },
   { name: 'room-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyPreviewGo(page, data) },
   { name: 'agent-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyChatPreviewGo(page, data) },
+  // kosmos#11651: Talk mode's header button (off), and its bar while listening and while counting down to a send.
+  { name: 'talk-button-11651', owner: 'April', go: (page, data) => talkGo11651(page, data, '') },
+  { name: 'talk-listening-11651', owner: 'April', go: (page, data) => talkGo11651(page, data, 'listening') },
+  { name: 'talk-counting-11651', owner: 'April', go: (page, data) => talkGo11651(page, data, 'counting') },
   { name: 'agent-reply-files-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyFilesGo(page, data) },
   { name: 'agent-reply-options-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyOptionsGo(page, data) },
   // #10648: the same preview on Kosmos+'s navy surface (body.plus-active), where the dark-ground GIPHY mark shows in both themes.
