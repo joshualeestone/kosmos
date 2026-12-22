@@ -38,10 +38,11 @@ final class DuoTabsUITests: XCTestCase {
     private func row(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["Cleo"].firstMatch }
 
     // The tab buttons on screen, wherever the system drew them: in a tab bar along the bottom, or (built with the 27.2 SDK)
-    // as plain buttons in the trailing strip. A navigation bar's button with the same label (the chat's back button reads
-    // "Agents") is not a tab. Tasks is earned, so it may be absent.
+    // as plain buttons in the trailing strip. A navigation bar's or toolbar's button with the same label (the chat's back
+    // button reads "Agents") is not a tab. Tasks is earned, so it may be absent.
     private func tabs(_ app: XCUIApplication) -> [(String, CGRect)] {
-        let navFrames = app.navigationBars.buttons.allElementsBoundByIndex.filter { $0.exists }.map(\.frame)
+        let navFrames = (app.navigationBars.buttons.allElementsBoundByIndex + app.toolbars.buttons.allElementsBoundByIndex)
+            .filter { $0.exists }.map(\.frame)
         return tabNames.compactMap { name in
             let b = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
                 .first { $0.exists && $0.frame.width > 0 && !navFrames.contains($0.frame) }
@@ -87,9 +88,11 @@ final class DuoTabsUITests: XCTestCase {
                     print("UI-NOTE duo \(label): the list's rows end at x \(edge)")
                     for (name, f) in found { XCTAssertGreaterThanOrEqual(f.minX, edge, "\(label): \(name) is not right of the list's rows (\(f), rows end at \(edge))") }
                 }
-                // Stacked down the strip, not side by side.
-                let xs = Set(found.map { Int($0.1.minX.rounded()) })
-                XCTAssertEqual(xs.count, 1, "\(label): the tabs are not in one column (\(found))")
+                // Stacked down the strip, not side by side: their centres within 2 points of each other across.
+                let mids = found.map { $0.1.midX }
+                if let lo = mids.min(), let hi = mids.max() {
+                    XCTAssertLessThanOrEqual(hi - lo, 2, "\(label): the tabs are not in one column (\(found))")
+                }
             }
             app.terminate()
         }
