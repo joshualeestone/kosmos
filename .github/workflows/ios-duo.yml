@@ -60,7 +60,7 @@ jobs:
           xcodebuild build-for-testing -project Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
             -derivedDataPath "$RUNNER_TEMP/dd" > "$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
-          app="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -type d -name 'Kosmos.app' | head -1)"
+          app="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -type d -name 'Kosmos.app' -print -quit)"
           [ -n "$app" ] || { echo "::error::no Kosmos.app was built"; exit 1; }
           echo "the app's SDK: $(plutil -extract DTSDKName raw "$app/Info.plist")"
 
@@ -87,7 +87,7 @@ jobs:
           udid="$pick"
           xcrun simctl boot "$udid" || true   # already booted is not a failure; bootstatus below decides
           xcrun simctl bootstatus "$udid" -b > /dev/null
-          run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' | head -1)"
+          run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           expect=side; [ "$XCODE" != "27.0" ] || expect=record
           rc=0   # bash -e: a failing test run must reach the summary below, not end the step here
