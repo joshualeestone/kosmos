@@ -55,6 +55,9 @@ ios/tools/ui-sample.sh and ui-not-on-ci.txt if the new class needs listing. Cont
 step 3. Angel's Duo chat-shrink fix owns ChatView.swift, ChatList.swift and its Board helper; neither of us edits the
 other's files, and moving the bar changes the bottom inset under the chat, so Angel hears before that lands.
 
+As it landed: .github/workflows/ios-duo.yml (new), ios/KosmosUITests/DuoTabsUITests.swift (new), ios/tools/ui-not-on-ci.txt
+(one entry). No app code, no ios-archive.yml, no ui-sample.sh.
+
 ## Weakest premises
 
 - The SDK finding rests on secondary write-ups of Apple's guidance; Apple's own pages did not render for the research
@@ -85,3 +88,9 @@ other's files, and moving the bar changes the bottom inset under the chat, so An
 - **Cost, after review:** the job runs only on a pull request of this repo's own code that carries ui-ready, the same gate
   as ios.yml's UI jobs (kosmos#9889). ContentView.swift changes on most iPhone pull requests, so without the gate nearly
   every one would have started two hosted-Mac jobs (about 27 minutes per push, run 51077615664).
+- **Which commit each run measured.** 51040309667 and 51069178334 ran earlier versions of the test (the frames they cite
+  are the layout, not this test's verdict). The test as it lands ran on the probe branch duotabs-11677-probe (this
+  branch's commit plus a push trigger, never merged): run 51083128961 on the commit before the last showed the bottom
+  check passing on 27.0 and caught a tab lookup that found no tab on 27.2; run 51086710684 on 6a56afc007, after that
+  fix, passed both arms (27.2: four tabs at x 396, rows ending at x 382, no tab bar; 27.0: a bottom tab bar, tabs spread
+  242 points across).
