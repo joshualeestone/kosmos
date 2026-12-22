@@ -25,8 +25,17 @@ release timer (due at 550 ms) ran only at 1596 ms, after the moves queued ahead 
 
 - **The timer, not a longer number.** Any personScrollAsk can be beaten by a longer stall, and a longer one lets a scroll
   nobody asked for be taken for the person's. The timer and the moves share the main queue, so a held thread delays both.
+- **Accepted cost:** under a stall the ask is kept past personScrollAsk, so a move nobody asked for that runs before the
+  overdue timer is taken for the person's. A display frame or other run-loop source is not ordered with `asyncAfter`
+  blocks, so it can run first. The clock read made the opposite mistake under the same stall (it missed the scroll that
+  was asked for), and that mistake is the one CI saw. Not tested: no arm runs a stray move inside a held ask.
 - **Unchanged:** an ask whose scroll never moves is still let go when its timer runs (the "still" arm), and one ask still
   opens one window.
+
+## Not yet run
+
+There is no simulator on this Mac, so the held arm and its control first run on the PR's iPhone CI (label ui-ready). Read
+that run's two UI-NOTE lines before calling the card done.
 
 ## Weakest premise
 

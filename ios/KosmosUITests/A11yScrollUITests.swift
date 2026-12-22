@@ -33,13 +33,13 @@ final class A11yScrollUITests: XCTestCase {
         // only that an opened window is in events is asserted, below). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
         // askgone (the ask let go without opening a window), mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying
         // out), mv:<f|w|a|n> for the first 6 other moves (a finger's, a window already open, an ask waiting so it opens, no
-        // ask or one too old), open, grace, lapse, lapse:finger, finger, end:<how>[:kept][:person], newest, goto, rowsabove, dropped,
+        // ask or one already let go), open, grace, lapse, lapse:finger, finger, end:<how>[:kept][:person], newest, goto, rowsabove, dropped,
         // rowsreset; "more" when the log was full, "none" when nothing was logged. Every failure message below prints the whole label.
         let label = marker.label
         let words = label.replacingOccurrences(of: ",", with: "").split(separator: " ").map(String.init)
         func after(_ key: String) -> String? { words.firstIndex(of: key).flatMap { $0 + 1 < words.count ? words[$0 + 1] : nil } }
         XCTAssertEqual(words.last, "true", "CONTROL: the scroll did not start at the newest message: \(label)")
-        print("UI-NOTE kosmos#8221 slice 11 \(mode)\(fixOff ? ", fix off" : "")\(windowByClock ? ", by the clock" : "")\(noStallGrace ? ", no stall grace" : ""): \(label)")
+        print("UI-NOTE kosmos#8221 slice 11 \(mode)\(fixOff ? ", fix off" : "")\(windowByClock ? ", by the clock" : "")\(noStallGrace ? ", no stall grace" : "")\(askByClock ? ", ask by the clock" : ""): \(label)")
         guard let pins = after("pins").flatMap(Int.init), let moved = after("moved").flatMap(Int.init),
               let at = words.firstIndex(of: "at"), at + 2 < words.count, words[at + 1] == "end",
               let window = after("window"), let dragged = after("dragged"), let short = after("short").flatMap(Int.init) else {
@@ -137,6 +137,7 @@ final class A11yScrollUITests: XCTestCase {
     // window opens; if one does, the held check above cannot see the defect.
     func testWithTheAskByTheClockAHeldScrollOpensNoWindow() throws {
         let r = try scrollUp(mode: "heldAsk", askByClock: true)
+        XCTAssertGreaterThan(r.moved, 0, "CONTROL: the held scroll never moved, so no window says nothing: \(r.label)")
         XCTAssertFalse(r.window, "CONTROL: the ask read by the clock still opened a window, so the held check proves nothing: \(r.label)")
     }
 

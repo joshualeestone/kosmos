@@ -634,7 +634,7 @@ struct ChatList: UIViewRepresentable {
             #if DEBUG
             // kosmos#9726 step 2: the list's own write, o:p pinning, o:a applying rows, o:l laying out (the first 4); then for
             // the first 6 moves that are not its own: f a finger's (tracking, dragging or decelerating), w a window already
-            // open, a an ask still waiting (this move opens the window), n no ask, or one older than personScrollAsk.
+            // open, a an ask still waiting (this move opens the window), n no ask, or one already let go.
             if CACurrentMediaTime() < debugPinsUntil {
                 if own {
                     if debugDragOwnMoves < 4 { debugDragOwnMoves += 1; debugDrag("mv:o:" + (pinning ? "p" : applying ? "a" : "l")) }
@@ -669,8 +669,8 @@ struct ChatList: UIViewRepresentable {
         // laidOut used to pin a reader at the newest back to the end on every frame of it (measured: 18 times in one page
         // scroll, which then ended where it began). While it runs, laidOut leaves the list alone and the scroll's own moves
         // decide where the reader is, as a finger's do.
-        // It runs from its first move (within personScrollAsk of being asked for: a press that scrolls nothing, such as an
-        // arrow key moving focus, opens nothing, and its ask is let go when that time is up) until its end is reported
+        // It runs from its first move (while its ask waits, askWaiting(): a press that scrolls nothing, such as an arrow key
+        // moving focus, opens nothing, and its ask is let go when its release timer runs) until its end is reported
         // (scrolled) or it has not moved for personScrollQuiet. On that lapse the reader is where its last move put them (at
         // the newest or not, read by scrollViewDidScroll), and the list is put back to that as after any layout.
         var personAskedAt: CFTimeInterval = 0   // 0: no ask (the device's uptime is always far above personScrollAsk)
@@ -691,6 +691,9 @@ struct ChatList: UIViewRepresentable {
         // personScrollAsk. A scroll's first move queued before that timer's deadline runs before it, so a main thread held
         // longer than personScrollAsk (a busy phone, a slow CI Mac) still finds the ask waiting (CI run 50926025402: the first
         // move at 991 ms, read by the clock as no ask, and no window opened).
+        // The cost, accepted: under such a stall an ask is kept past personScrollAsk, so a move nobody asked for that runs
+        // before the overdue timer (a display frame is not ordered with asyncAfter blocks) is taken for the person's. The
+        // clock read made the opposite mistake, also only under a stall, and missed the scroll that was asked for.
         func askWaiting() -> Bool {
             #if DEBUG
             if ChatList.sampleAskByClock { return CACurrentMediaTime() - personAskedAt < ChatList.personScrollAsk }   // the control arm
