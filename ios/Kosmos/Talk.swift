@@ -79,7 +79,7 @@ import UIKit
         self.rows = rows
         read = Set(rows.map(\.id))
         asked = []
-        progressSeq += 1; progressNote = nil
+        progressSeq += 1; clearProgressNote()
         waitingOn = nil
         quietEnds = 0
         UIApplication.shared.isIdleTimerDisabled = true   // the screen stays awake while Talk is on (kosmos#11642)
@@ -212,15 +212,17 @@ import UIKit
         afterProgress = phase
         dictation?.stop()
         heardAt = nil
-        progressNote = nil
+        clearProgressNote()
         progressSeq += 1
         let mine = progressSeq
         phase = .askingProgress
+        // Review 1: said to VoiceOver (the mic is closed now, so it cannot be typed into the box); the pressed button is gone.
+        UIAccessibility.post(notification: .announcement, argument: Talk.barLine(.askingProgress, agent: agent))
         let done: (String?) -> Void = { [weak self] sentence in
-            guard let self, mine == self.progressSeq, self.phase == .askingProgress else { return }
+            guard let self, Talk.progressAnswerApplies(mine: mine, seq: self.progressSeq, phase: self.phase) else { return }
             self.progressSeq += 1   // once: the give-up and the answer cannot both be read
             let line = sentence ?? Talk.progressFailed(agent: self.agent)
-            if sentence == nil { self.progressNote = line }
+            if sentence == nil { self.showProgressNote(line) }
             self.speak(line, then: .reading, progress: true)
         }
         Task { @MainActor in
@@ -273,10 +275,25 @@ import UIKit
 
     // Reads aloud with the phone's own voice (on-device; nothing leaves the phone). The microphone is closed first, so
     // the voice is never typed into the box.
+    // kosmos#11730: a line the bar keeps for Talk.progressNoteFor after its reading (a failure, or an answer that could not
+    // be heard), unless something newer is said first.
+    private var noteSeq = 0
+    private func showProgressNote(_ line: String) { progressNote = line; noteSeq += 1 }
+    // Once the reading is over: the line goes after Talk.progressNoteFor, unless a newer one replaced it.
+    private func holdProgressNote() {
+        guard progressNote != nil else { return }
+        let mine = noteSeq
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Talk.progressNoteFor * 1_000_000_000))
+            if let self, self.noteSeq == mine { self.progressNote = nil }
+        }
+    }
+    private func clearProgressNote() { progressNote = nil; noteSeq += 1 }
+
     private func speak(_ text: String, then next: Talk.Phase, progress: Bool = false) {
         dictation?.stop()
         progressReading = progress   // kosmos#11730
-        if !progress { progressNote = nil }
+        if !progress { clearProgressNote() }
         if voice.isSpeaking { current = nil; voice.stopSpeaking(at: .immediate) }   // review 3: never two in the queue
         phase = next
         let session = AVAudioSession.sharedInstance()
@@ -286,6 +303,7 @@ import UIKit
             try session.setActive(true)
             speakingActivated = true
         } catch {
+            if progress { showProgressNote(text); progressReading = false; UIAccessibility.post(notification: .announcement, argument: text) }   // review 1: not heard, so shown
             finishedSpeaking()   // nothing can be heard: the words are on screen; a reply goes on, a permission waits
             return
         }
@@ -316,12 +334,13 @@ import UIKit
         current = nil
         speaking = false
         releaseSpeaking()
-        if phase == .reading && progressReading {
+        if phase == .reading && (progressReading || progressNote != nil) {
             // kosmos#11730: back to the turn it was asked in. Anything that came meanwhile is read first (a card is asked);
-            // only then does a listening turn open the microphone, keeping words already said (they still go).
+            // only then does a listening turn open the microphone, keeping words already said (they still go). A failure
+            // line stays in the bar a while (showProgressNote). Review 1: a send that failed meanwhile is Not sent.
             progressReading = false
-            progressNote = nil
-            phase = afterProgress
+            holdProgressNote()
+            phase = Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent)
             rowsChanged(rows)
             if phase == .listening { listen(rebase: false); if Talk.added(box: box(), start: startBox) { heardAt = Date() } }
             return
@@ -353,10 +372,17 @@ struct TalkBar: View {
     let agent: String
     var progress: Bool = false              // kosmos#11730: offer "How is it going?" (TalkMode.progressOffered)
     var askProgress: () -> Void = {}
+    // kosmos#11730: while the answer is read, the bar says so (or the failure line); a failure line stays a while after.
+    private var line: String {
+        guard talk.on else { return talk.note ?? "" }
+        if talk.progressReading { return talk.progressNote ?? Talk.barLine(talk.phase, agent: agent, progress: true) }
+        if let n = talk.progressNote, talk.phase != .askingProgress { return n }
+        return Talk.barLine(talk.phase, agent: agent)
+    }
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "waveform").foregroundColor(Palette.primary).accessibilityHidden(true)
-            Text(talk.on ? (talk.progressReading ? (talk.progressNote ?? Talk.barLine(talk.phase, agent: agent, progress: true)) : Talk.barLine(talk.phase, agent: agent)) : (talk.note ?? ""))
+            Text(line)
                 .font(.footnote).foregroundColor(Palette.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("talk-line")
@@ -368,17 +394,21 @@ struct TalkBar: View {
                 Button("Cancel") { talk.cancelSend() }.accessibilityIdentifier("talk-cancel")
                 Button("Try again") { talk.sendNow() }.accessibilityIdentifier("talk-send")
             case .waiting:
-                Button("Talk") { talk.talkNow() }.accessibilityIdentifier("talk-now")
+                Button("Talk") { talk.talkNow() }.accessibilityIdentifier("talk-now").fixedSize().layoutPriority(1)
             case .reading, .tapToAnswer:
                 if talk.speaking { Button("Stop") { talk.stopReading() }.accessibilityIdentifier("talk-stop") }
             default: EmptyView()
             }
             if progress {
-                Button("How is it going?") { askProgress() }
-                    .lineLimit(1).fixedSize()
-                    .accessibilityIdentifier("talk-progress")
+                // Review 1: End and Talk keep their room; at a large text size the button becomes an icon with the same name.
+                ViewThatFits(in: .horizontal) {
+                    Button("How is it going?") { askProgress() }.lineLimit(1).fixedSize()
+                    Button { askProgress() } label: { Image(systemName: "questionmark.bubble") }
+                        .frame(minWidth: 44, minHeight: 44).accessibilityLabel("How is it going?")
+                }
+                .accessibilityIdentifier("talk-progress")
             }
-            if talk.on { Button("End") { talk.end() }.accessibilityIdentifier("talk-end") }
+            if talk.on { Button("End") { talk.end() }.accessibilityIdentifier("talk-end").fixedSize().layoutPriority(1) }
         }
         .font(.footnote)
         .frame(minHeight: 44)

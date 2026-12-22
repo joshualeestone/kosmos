@@ -168,6 +168,21 @@ enum Talk {
         return r
     }
 
+    // Review 1: whether an answer (or the give-up) still applies: the newest ask, and Talk still asking. Anything else (Talk
+    // ended or restarted, a newer ask, a permission card that took the floor, the answer already read) drops it.
+    static func progressAnswerApplies(mine: Int, seq: Int, phase: Phase) -> Bool { mine == seq && phase == .askingProgress }
+
+    // Review 1: the turn to go back to once the answer has been read. A send that failed while it was asked or read put its
+    // words back in the box: that is Not sent, never "Sent. Waiting".
+    static func progressReturn(_ afterProgress: Phase, box: String, lastSent: String) -> Phase {
+        let now = box.trimmingCharacters(in: .whitespacesAndNewlines)
+        if afterProgress == .waiting, !now.isEmpty, now == lastSent { return .notSent }
+        return afterProgress
+    }
+
+    // How long a failure line stays in the bar after it was read (as the Mac's, #11727).
+    static let progressNoteFor: TimeInterval = 6
+
     // Where a permission that came while the answer was on its way goes back to once it is answered: the turn before the
     // ask, never the ask itself (its answer is dropped by then).
     static func beforeAsk(_ phase: Phase, afterProgress: Phase) -> Phase {
