@@ -13,10 +13,13 @@ added when the nudged task is itself marked.
 
 1. `openParts`: when it adds `subs`, it also adds who marked the built subtasks (open, not held, `builtAt`):
    `builtMine` (how many this agent's mark covers: builtWho names it, or builtBy when no builtWho) and `builtOthers`
-   (the other names, de-duplicated, in subtask order). Unnamed marks count in neither.
+   (the other names, de-duplicated, in subtask order), and `builtNoName` (built subtasks whose mark names nobody,
+   such as the person's own from the screen).
 2. `nudgeText`, the subtask line: after "built" it says by whom: "by you", "by bo", "by you and bo" (at most three
-   names, then "and N more"). When someone else built any and the task itself carries no mark (`part.marked`, whose
-   own line already says what a mark covers), one sentence: "A mark on a subtask covers that subtask only, so your
+   names, then "and N more"), only when every built subtask's mark names someone: with one unnamed mark among
+   them, "by" would claim more than is known, so it is left out. When someone else built any and the task itself
+   carries no mark (`part.marked`, whose own line already says what a mark covers), one sentence, except in the
+   sole holder's arm, which already tells the agent its own part is open: "A mark on a subtask covers that subtask only, so your
    own part of this task is still open."
 3. Unchanged: the counts, which arm applies, the commands offered, the repeating-task and held-only arms.
 
@@ -31,7 +34,7 @@ added when the nudged task is itself marked.
 ## Also
 
 4. engine/builtunseentell.js: the line to an agent asked to review a mark it is not covered by says whose mark it is
-   and that it does not cover its own part ("It was marked built by rex, and that mark does not cover your own part.
+   and that it does not cover its own part ("That mark is rex's and does not cover your own part.
    It waits on a review..."); in the many-task list, "waits on a review of rex's mark, which does not cover your
    part". The builder's own line is unchanged.
 

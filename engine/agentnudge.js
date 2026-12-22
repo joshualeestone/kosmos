@@ -145,17 +145,19 @@ function openParts(session, projects, now = Date.now(), seen = null) {
 /* kosmos#11671 (feedback 12-18 to 12-21): who marked a parent's built subtasks (open, not on hold, marked built, as
    tasks.treeOf counts them), so its line can say by whom and what that covers. builtMine: how many of them this agent's
    mark covers (builtWho names it; builtBy when the mark names nobody else). builtOthers: every other name, once, in
-   subtask order. A mark that names nobody counts in neither. */
+   subtask order. builtNoName: how many built subtasks carry a mark that names nobody (the person's, from the screen). */
 function builtByOf(tree, t, session, tasks) {
   let mine = 0;
+  let noName = 0;
   const others = [];
   for (const c of tree.under(t.number)) {
     if (!c || tasks.progressOf(c).closed || tasks.isOnHold(c) || typeof c.builtAt !== 'string' || !c.builtAt) continue;
     const names = Array.isArray(c.builtWho) && c.builtWho.length ? c.builtWho : (typeof c.builtBy === 'string' && c.builtBy ? [c.builtBy] : []);
+    if (!names.length) noName++;
     if (names.includes(session)) mine++;
     for (const n of names) if (n !== session && typeof n === 'string' && n && !others.includes(n)) others.push(n);
   }
-  return { builtMine: mine, builtOthers: others };
+  return { builtMine: mine, builtOthers: others, builtNoName: noName };
 }
 
 /* kosmos#11144 (12-14 agent feedback): a task with two or more holders on open parts and a built mark (named or not).
@@ -292,20 +294,20 @@ function nudgeText(part) {
          left. No built arm applies, so nothing here says to mark the parent built. */
       if (s.built === 0) return ' ' + held + ' of its ' + s.total + ' subtasks' + are(held) + ' on hold'
         + (left > 0 ? '; ' + left + are(left) + ' not finished' : '') + '.';
-      /* kosmos#11671: by whom, and (unless the task's own mark line follows, which says what a mark covers) that a
-         colleague's mark on a subtask is not this agent's part of the task. */
+      /* kosmos#11671: by whom (only when every built subtask's mark names someone), and (unless the task's own mark
+         line follows, which says what a mark covers) that a colleague's mark on a subtask is not this agent's part of
+         the task. The sole holder's arm below leaves that sentence out: it already says the agent's own part is open. */
       const others = Array.isArray(s.builtOthers) ? s.builtOthers.map((n) => plainWords(n, 80)).filter(Boolean) : [];
       const names = others.slice(0, 3).concat(others.length > 3 ? [(others.length - 3) + ' more'] : []);
       const whom = (Number(s.builtMine) > 0 ? ['you'] : []).concat(names);
-      const by = whom.length ? ' by ' + (whom.length === 1 ? whom[0] : whom.slice(0, -1).join(', ') + ' and ' + whom[whom.length - 1]) : '';
+      const by = whom.length && !(Number(s.builtNoName) > 0) ? ' by ' + (whom.length === 1 ? whom[0] : whom.slice(0, -1).join(', ') + ' and ' + whom[whom.length - 1]) : '';
       const covers = others.length && !m ? ' A mark on a subtask covers that subtask only, so your own part of this task is still open.' : '';
       const waiting = ' built' + by + ', waiting for the person to check and close ' + (s.built === 1 ? 'it' : 'them');
       if (left > 0 || held > 0) return ' ' + s.built + ' of its ' + s.total + ' subtasks' + are(s.built) + ' built' + by + ', waiting for the person; '
         + [left > 0 ? left + are(left) + ' not finished' : '', held > 0 ? held + are(held) + ' on hold' : ''].filter(Boolean).join(', ') + '.' + covers;
       const all = ' Every subtask under it is closed or built (' + s.built + are(s.built) + waiting + ')';
       if (m) return all + '.';
-      if (covers && s.others === true) return all + ', and another part of it (someone else\'s, or nobody\'s) is still open, so it is not yours alone to mark built.' + covers;
-      if (s.others === true) return all + ', and another part of it (someone else\'s, or nobody\'s) is still open, so it is not yours alone to mark built.';
+      if (s.others === true) return all + ', and another part of it (someone else\'s, or nobody\'s) is still open, so it is not yours alone to mark built.' + covers;
       /* In brackets, so a full stop after it is not copied into the command (as setBuilt's own example; review 1). */
       /* "When", not "if": the fixed "Pick it up" follows, so the two read as one order of work (review 2). */
       /* #8464 item 2: with checks, each is reported first (kosmos task check), and then the mark needs no note. */
