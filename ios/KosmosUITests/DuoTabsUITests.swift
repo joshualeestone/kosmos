@@ -55,6 +55,8 @@ final class DuoTabsUITests: XCTestCase {
         print("UI-NOTE duo \(what): window \(app.windows.firstMatch.exists ? "\(app.windows.firstMatch.frame)" : "absent"), "
               + "screen \(screen.size) at scale \(screen.scale), box \(where_(box(app))), first row \(where_(row(app))), "
               + "cells \(app.cells.count), tabs \(tabs(app)), tab bars \(app.tabBars.count)")
+        // What is on screen, element by element, so a missing element can be read off the log rather than guessed at.
+        for line in app.debugDescription.split(separator: "\n").prefix(250) { print("UI-TREE duo \(what): \(line)") }
     }
 
     private func keep(_ app: XCUIApplication, _ name: String) {
