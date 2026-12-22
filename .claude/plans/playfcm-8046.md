@@ -13,7 +13,7 @@ docs/play-listing.md is the source Josh enters the Play data safety form from. I
 
 ## Sources
 - `android/app/build.gradle` lines 175 to 177: firebase-bom and firebase-messaging, with the comment "FCM only (no Analytics)".
-- `coordinator/src/fcm.rs` `message()`, `coordinator/src/push.rs` `notice_text()` : the fields an Android notification carries.
+- `coordinator/src/fcm.rs` `message()`, `coordinator/src/push.rs` `notice_text()`: the fields an Android notification carries.
 - docs/play-listing.md, Device or other IDs row: "notification tokens are stored by coordinator/src/db.rs".
 
 ## Out of scope
