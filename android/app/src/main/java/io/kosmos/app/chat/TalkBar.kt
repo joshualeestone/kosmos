@@ -67,9 +67,9 @@ internal fun rememberTalk(
     // Only while on: rows, buttons and the agent's state; the box after every change (dictated or typed).
     LaunchedEffect(talk.on, rows) { if (talk.on) talk.rowsChanged(rows) }
     LaunchedEffect(talk.on, draft) { if (talk.on) talk.boxChanged(draft) }
-    val now = rememberUpdatedState(Triple(rows, send, refused))
+    val now = rememberUpdatedState(TalkNow(rows, send, refused, thread))
     val begin: (Boolean, String) -> Unit = { allowed, agent ->
-        talk.start(allowed, agent, { now.value.first }, currentDraft, onDraft, { now.value.second() }, { now.value.third() }) { on ->
+        talk.start(allowed, agent, { now.value.rows }, currentDraft, onDraft, { now.value.send() }, { now.value.refused() }) { on ->
             if (on) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -80,11 +80,15 @@ internal fun rememberTalk(
     return remember(talk) {
         TalkHost(talk) { agent ->
             if (talk.on) talk.end()
+            // Not before the conversation is read: its rows on screen are what Talk must not read aloud (review 2).
+            else if (now.value.thread == null) talk.refuse("Talk starts once the conversation has loaded.")
             else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin(true, agent)
             else { pendingAgent[0] = agent; ask.launch(Manifest.permission.RECORD_AUDIO) }
         }
     }
 }
+
+private data class TalkNow(val rows: List<Talk.Row>, val send: () -> Unit, val refused: () -> Boolean, val thread: Chat.Thread?)
 
 internal class TalkHost(val talk: TalkMode, val toggle: (agent: String) -> Unit)
 
@@ -134,6 +138,7 @@ internal fun TalkBar(talk: TalkMode, agent: String, p: ChatPalette) {
         if (phase == Talk.Phase.Waiting && !talk.speaking) BarButton("Talk", p) { talk.talkNow() }
         if (talk.speaking) BarButton("Stop", p) { talk.stopReading() }
         if (talk.on) BarButton("End", p) { talk.end() }
+        else BarButton("Close", p) { talk.dismissNote() }
     }
 }
 

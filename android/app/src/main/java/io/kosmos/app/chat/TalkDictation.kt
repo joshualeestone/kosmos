@@ -70,7 +70,7 @@ class TalkDictation(private val context: Context) {
         this.ended = onEnd
         base = current()
         lastWritten = base
-        r.setRecognitionListener(listener)
+        r.setRecognitionListener(listenerFor(r))
         recognizer = r
         busy = true
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -104,15 +104,17 @@ class TalkDictation(private val context: Context) {
         ended(refusal)
     }
 
-    private val listener = object : RecognitionListener {
+    /** Each recognizer its own listener: a callback queued by one already stopped never touches the next (review 2). */
+    private fun listenerFor(r: SpeechRecognizer) = object : RecognitionListener {
+        private fun live() = r === recognizer
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
-        override fun onPartialResults(partialResults: Bundle?) { heard(partialResults) }
-        override fun onResults(results: Bundle?) { heard(results); finish(null) }
-        override fun onError(error: Int) { finish(refusalFor(error)) }
+        override fun onPartialResults(partialResults: Bundle?) { if (live()) heard(partialResults) }
+        override fun onResults(results: Bundle?) { if (live()) { heard(results); finish(null) } }
+        override fun onError(error: Int) { if (live()) finish(refusalFor(error)) }
     }
 }

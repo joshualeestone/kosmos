@@ -128,6 +128,7 @@ class TalkMode(private val context: Context) {
         }
         refusalNow(allowed)?.let { note = it; return }
         this.agent = agent; this.box = box; this.setBox = setBox; this.send = send; this.refused = refused; this.keepAwake = keepAwake
+        typedPause = false; sending = false; lastSent = ""; wrote = null; heardAtMs = null
         val now = rows()
         this.rows = now
         read = now.map { it.id }.toMutableSet()
@@ -147,6 +148,7 @@ class TalkMode(private val context: Context) {
         if (waitingStart != null) { waitingStart = null; note = saying }
         if (phase == Talk.Phase.Off) return
         main.removeCallbacks(ticker)
+        main.removeCallbacks(reopenNow)
         phase = Talk.Phase.Off
         stopVoice()
         dictation.stop()
@@ -155,6 +157,11 @@ class TalkMode(private val context: Context) {
         keepAwake(false)
         note = saying
     }
+
+    /** Says why Talk cannot start yet, in the bar. */
+    fun refuse(line: String) { if (phase == Talk.Phase.Off) note = line }
+    /** Puts the bar's line away once Talk is off. */
+    fun dismissNote() { if (phase == Talk.Phase.Off) note = null }
 
     /** The chat is going away for good: let the voice go too. */
     fun release() {
@@ -172,7 +179,7 @@ class TalkMode(private val context: Context) {
 
     /** The box changed (dictated words, or typing). Typing pauses Talk: typed words are never sent by themselves. */
     fun boxChanged(text: String) {
-        if (sending) return   // the chat's own send emptied the box: not typing
+        if (sending) return   // the chat's own send emptied the box: not typing (belt and braces; the effect usually runs later)
         if (text != box()) return   // a later change is on its way with its own call (review 1: a stale partial read as typing)
         val typed = text != wrote && text != startBox
         when (val ph = phase) {
@@ -183,8 +190,9 @@ class TalkMode(private val context: Context) {
             }
             Talk.Phase.Waiting -> when {
                 text.trim().isNotEmpty() && text.trim() == lastSent -> phase = Talk.Phase.NotSent
-                // Typed and then sent (or cleared) by hand: no longer typing, so the reply is read when it comes.
-                typedPause && text.isBlank() -> { typedPause = false; rowsChanged(rows) }
+                // Typed and then sent (or cleared) by hand: no longer typing. The microphone opens again, and a reply is
+                // read when it comes (listening with nothing said counts as idle).
+                typedPause && text.isBlank() -> { listen(); rowsChanged(rows) }
             }
             else -> {}
         }
@@ -207,7 +215,11 @@ class TalkMode(private val context: Context) {
             when (beforeAsk) {
                 Talk.Phase.Waiting, Talk.Phase.Reading -> phase = Talk.Phase.Waiting
                 Talk.Phase.NotSent -> phase = Talk.Phase.NotSent
-                else -> { phase = Talk.Phase.Listening; listen(rebase = false); if (Talk.added(box(), startBox)) heardAtMs = now() }
+                else -> when {
+                    // Typed while the question was read or waited: typed words never go by themselves (review 2).
+                    box() != wrote && box() != startBox -> { typedPause = true; phase = Talk.Phase.Waiting }
+                    else -> { phase = Talk.Phase.Listening; listen(rebase = false); if (Talk.added(box(), startBox)) heardAtMs = now() }
+                }
             }
         }
         when (val next = Talk.next(fresh, read, asked, agent)) {
@@ -294,8 +306,13 @@ class TalkMode(private val context: Context) {
     }
 
     /** The microphone again, in the same turn: the base is the box now, so new words are added after the old ones. */
+    private val reopenNow = Runnable {
+        if ((phase == Talk.Phase.Listening || phase is Talk.Phase.Counting) && !dictation.busy)
+            dictation.start(box, { write(it) }) { refusal -> dictationEnded(refusal) }
+    }
     private fun reopen() {
-        if (!dictation.busy) dictation.start(box, { write(it) }) { refusal -> dictationEnded(refusal) }
+        main.removeCallbacks(reopenNow)
+        main.postDelayed(reopenNow, 300)   // a recognizer that fails at once is not recreated in a tight loop (review 2)
     }
 
     /** The microphone stopped by itself while Talk listens. */
@@ -341,6 +358,7 @@ class TalkMode(private val context: Context) {
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .build()
+        focus?.let { am.abandonAudioFocusRequest(it) }
         am.requestAudioFocus(req)
         focus = req
     }
