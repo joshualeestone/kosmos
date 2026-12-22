@@ -19,13 +19,20 @@ fs.chmodSync(TMUX, 0o755);
 const kids = [];
 test.after(() => { for (const k of kids) { try { process.kill(k.pid, 'SIGKILL'); } catch { /* gone */ } } fs.rmSync(DIR, { recursive: true, force: true }); });
 
-/* A launcher whose one child runs as `argv0` with `env`; resolves { pane, agent } pids once the child is up. */
-function launcher(argv0, env) {
+/* kosmos#11715: each fake process exits once its own parent is gone, so a run cut short (after() never runs) leaves
+   nothing behind. On 12-22 a killed run left three launchers and their fake "claude" children for ten hours. */
+const AGENT_SRC = 'const q=process.ppid;setInterval(()=>{if(process.ppid!==q)process.exit(0)},300);';
+function launcherSrc(argv0, env) {
   /* The child is node, not /bin/sleep: macOS will not show a system binary's environment to ps (measured), so the
      agent would read as "environment not shown" and every case would be null. */
-  const src = `const c=require('child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{argv0:${JSON.stringify(argv0)},env:${JSON.stringify(env)},stdio:'ignore'});`
-    + 'process.stdout.write(String(c.pid)+"\\n");setInterval(()=>{},1000);process.on("SIGTERM",()=>{c.kill("SIGKILL");process.exit(0);});';
-  const p = spawn(process.execPath, ['-e', src], { stdio: ['ignore', 'pipe', 'ignore'] });
+  return `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(AGENT_SRC)}],{argv0:${JSON.stringify(argv0)},env:${JSON.stringify(env)},stdio:'ignore'});`
+    + 'process.stdout.write(String(c.pid)+"\\n");const P=process.ppid;'
+    + 'setInterval(()=>{if(process.ppid!==P){try{c.kill("SIGKILL")}catch{}process.exit(0)}},300);'
+    + 'process.on("SIGTERM",()=>{c.kill("SIGKILL");process.exit(0);});';
+}
+/* A launcher whose one child runs as `argv0` with `env`; resolves { pane, agent } pids once the child is up. */
+function launcher(argv0, env) {
+  const p = spawn(process.execPath, ['-e', launcherSrc(argv0, env)], { stdio: ['ignore', 'pipe', 'ignore'] });
   kids.push(p);
   return new Promise((resolve, reject) => {
     let out = '';
@@ -85,4 +92,25 @@ test('review 3: none only when another credential outranks the login; a login it
 
 test('on Windows there is no pane to read: the agent is on no Claude login, as before this card', { skip: process.platform !== 'win32' && 'it is the Windows arm' }, async () => {
   assert.deepEqual(await status.paneAccountRead('ada:0.0'), { none: true });
+});
+
+test('kosmos#11715: a run cut short leaves no fake process: killing the launcher\'s parent ends launcher and agent', { skip }, async () => {
+  /* The middle process stands in for a test run that is killed (SIGKILL), so after() never runs for it. */
+  const mid = `const p=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(launcherSrc('/fake/bin/claude', PATH_ONLY))}],{stdio:['ignore','pipe','ignore']});`
+    + 'p.stdout.on("data",(b)=>process.stdout.write(String(p.pid)+" "+b));setInterval(()=>{},1000);';
+  const m = spawn(process.execPath, ['-e', mid], { stdio: ['ignore', 'pipe', 'ignore'] });
+  kids.push(m);
+  const [launcherPid, agentPid] = await new Promise((resolve, reject) => {
+    let out = '';
+    m.stdout.on('data', (b) => { out += b; const g = out.match(/^(\d+) (\d+)\n/); if (g) resolve([Number(g[1]), Number(g[2])]); });
+    m.on('exit', () => reject(new Error('middle process exited early')));
+  });
+  kids.push({ pid: launcherPid }, { pid: agentPid });
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  assert.ok(alive(launcherPid) && alive(agentPid), 'control: both are running before the parent is killed');
+  m.kill('SIGKILL');
+  const deadline = Date.now() + 5000;
+  while ((alive(launcherPid) || alive(agentPid)) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(alive(launcherPid), false, 'the launcher outlived its killed parent');
+  assert.equal(alive(agentPid), false, 'the fake agent outlived its killed launcher');
 });
