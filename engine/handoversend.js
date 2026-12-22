@@ -125,10 +125,14 @@ function indexFile(id, root) { return sendFile(id, root).replace(/\.json$/, '.in
 function readIndex(id, root, key, org, memberKeyId, now) {
   let j;
   try {
-    // Read only a plain file, and (off Windows) one nobody but its owner can read, as saveIndex writes it.
-    const st = fs.lstatSync(indexFile(id, root));
-    if (!st.isFile() || st.size > MAX_INDEX_BYTES || (process.platform !== 'win32' && (st.mode & 0o077) !== 0)) { dropIndex(id, root); return null; }
-    j = JSON.parse(fs.readFileSync(indexFile(id, root), 'utf8'));
+    // Read only a plain file (a link is not followed), and (off Windows) one nobody but its owner can read, as
+    // saveIndex writes it: checked and read through one open file, so what is checked is what is read.
+    const fd = fs.openSync(indexFile(id, root), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    try {
+      const st = fs.fstatSync(fd);
+      if (!st.isFile() || st.size > MAX_INDEX_BYTES || (process.platform !== 'win32' && (st.mode & 0o077) !== 0)) { dropIndex(id, root); return null; }
+      j = JSON.parse(fs.readFileSync(fd, 'utf8'));
+    } finally { fs.closeSync(fd); }
   } catch (e) { if (!(e && e.code === 'ENOENT')) dropIndex(id, root); return null; }
   const idx = (() => {
     if (!j || j.key !== key || j.org !== org || j.memberKeyId !== memberKeyId || typeof j.bucket !== 'string' || !j.bucket
@@ -151,8 +155,11 @@ function readIndex(id, root, key, org, memberKeyId, now) {
 function saveIndex(id, root, rec) {
   try {
     const f = indexFile(id, root);
+    const body = Buffer.from(JSON.stringify(rec) + '\n');
+    // One readIndex would refuse is not written: the one before (a subset under the same key) stays, as on a failed write.
+    if (body.length > MAX_INDEX_BYTES) return false;
     fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
-    require('./securewrite').writeSecret(f, Buffer.from(JSON.stringify(rec) + '\n'), process.platform === 'win32' ? null : 0o600, { atomicOnly: true, umaskDefault: true });
+    require('./securewrite').writeSecret(f, body, process.platform === 'win32' ? null : 0o600, { atomicOnly: true, umaskDefault: true });
     return true;
   } catch { return false; }
 }
@@ -167,7 +174,10 @@ function keepIndex(id, root, key, org, p, r, now) {
   // has no further use, and a later try must never add chunks to a pack the coordinator may already hold as packed.
   if (r.staleIndex || r.resend) { dropIndex(id, root); return; }
   const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket;
-  const entries = new Map(p.indexKeep instanceof Map ? p.indexKeep : p.input.index instanceof Map ? p.input.index : []);
+  // Entries carried from the file are kept only under the bucket they were stored in: grants that named another bucket
+  // start the index afresh with this try's own chunks.
+  const carried = p.indexKeep instanceof Map ? p.indexKeep : p.input.index instanceof Map ? p.input.index : new Map();
+  const entries = new Map(typeof r.bucket === 'string' && r.bucket && p.indexBucket && r.bucket !== p.indexBucket ? [] : carried);
   if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string' && Number.isSafeInteger(e.size) && e.size > 0) entries.set(name, e);
   if (!entries.size || typeof bucket !== 'string' || !bucket) return;
   if (entries.size > MAX_INDEX) { dropIndex(id, root); return; }
@@ -225,7 +235,10 @@ async function stillStored(id, index, mac, fetchFn, clock) {
       try { res = await fetchFn(h.url, { method: 'HEAD', headers, redirect: 'error', signal: AbortSignal.timeout(Math.min(30000, left)) }); } catch { return 'unclear'; }
       if (res.status === 404) return 'gone';   // gone: uploaded again
       if (res.status !== 200) return 'unclear';
-      return Number(res.headers.get('content-length')) === batch[j][1].size ? 'kept' : 'drop';
+      // A 200 with no length (a proxy that drops it) cannot say: unclear. Another number says the index is wrong.
+      const len = res.headers.get('content-length');
+      if (len === null || !/^[0-9]+$/.test(len)) return 'unclear';
+      return Number(len) === batch[j][1].size ? 'kept' : 'drop';
     };
     for (let j = 0; j < batch.length; j += HAVE_AT_ONCE) {
       const got = await Promise.all(batch.slice(j, j + HAVE_AT_ONCE).map((_, k) => one(j + k)));
@@ -501,7 +514,7 @@ async function packAfterTie(part, org, d, pk, key) {
   // kosmos#8738: an earlier try's index (same part, same company) gives its naming key, its bucket and what it stored.
   const idx = typeof key === 'string' ? readIndex(part.id, d.root, key, org, snap.memberKeyIdOf(pk), (d.now || Date.now)()) : null;
   const namingKey = idx ? idx.namingKey : keys.newNamingKey();
-  return { ok: true, names: names.names.map((n) => n.name), indexBorn: idx ? idx.born : undefined, input: Object.assign({
+  return { ok: true, names: names.names.map((n) => n.name), indexBorn: idx ? idx.born : undefined, indexBucket: idx ? idx.bucket : undefined, input: Object.assign({
     roots: roots.roots, memberPk: pk, namingKey, namingKeyId: keys.namingKeyId(namingKey), deviceKey: dk.privateKey,
     ctx: snap.handoverContext(org, part.id), handover: { id: part.id, prefix: `handover/${org}/${part.id}/` },
   }, idx ? { index: idx.entries, bucket: idx.bucket } : {}) };
