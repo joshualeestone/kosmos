@@ -1,10 +1,23 @@
 {
-  "version": "0.8.71",
+  "version": "0.8.72",
   "highlights": [
     {
+      "icon": "chat",
+      "title": "Talk with an agent, hands free",
+      "line": "In a direct conversation, press Talk and speak. The reply is read aloud, then it listens for your next turn.",
+      "platforms": [
+        "mac"
+      ]
+    },
+    {
       "icon": "spark",
-      "title": "Kosmos+ teams say why",
-      "line": "Without Kosmos+, adding a team or agent that comes with it now says so on the Kosmos+ page it opens."
+      "title": "Presenting hides what you would not share",
+      "line": "Sharing your screen? Turn on Presenting in the account menu to hide email addresses, keys, codes and money."
+    },
+    {
+      "icon": "shield",
+      "title": "Agents can ask before they publish or pay",
+      "line": "Turn on Ask me before agents publish, send or pay in Settings, AI policies, and Claude agents wait for your yes."
     }
   ]
 }
