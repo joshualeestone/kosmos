@@ -1323,7 +1323,8 @@ function isPlainPath(run) {
        them;
    with at least two words, at least four pieces in a slug with no /, and at most 8 digits, counting every digit but
    those of the first date and the commit id (review: Renet's attack on kosmos#10787). Residual: a secret cut into
-   pronounceable lowercase pieces with - or / between them. */
+   pronounceable lowercase pieces with - or / between them, and (slice 3) one acronym and one number with a unit beside
+   two words and a YYYY-MM-DD date. */
 
 function plainShape(run) {
   const longWord = (w) => {
@@ -1344,7 +1345,7 @@ function plainShape(run) {
   const ABBR = /^(?:llm|llms|gpt|sql|ssh|http|https|html|npm|vpn|dns|tls|ssl|csv|tsv|jwt|sdk|crm|rss|cms|ssd|hdd|cpu|gpu|tpu|ram|url|urls|xml|json|yaml|toml|mvp|kpi|seo|ux|qa|cdn|dll|exe|vm|vms|nlp|cli|gui|ide|orm|smtp|imap|tcp|udp|ssr|spa|pwa|erp|b2b|b2c|k8s|i18n|a11y|l10n|p2p|mp3|mp4|hdr|nft|nfts|lgtm|tldr|wip|eta|ceo|cto|cfo|hr|pr|prs|ci|cd|vs|diy|faq|faqs|css|js|ts|grpc|gpg|gcc|llvm|zsh|bbc|cnn|nfl|nba)$/;
   const UNIT_MARK = /^[0-9]{1,4}(?:mi|km|m|cm|mm|ft|yd|kg|g|lb|lbs|oz|ml|kb|mb|gb|tb|mph|kph|px|hr|h|min|s|ms|d|wk|mo|yr|yrs)$/;
   const PATH_NAME = /^(?:src|pkg|cmd|img|imgs|css|scss|js|ts|tsx|jsx|bin|etc|tmp|dist|www|cdn|svg|png|jpg|pdf|md|wp|amp)$/;
-  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let fullDate = false; let acronyms = 0; let units = 0; let looseMarks = 0; let idSeen = false; let heavy = 0;
+  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let fullDate = false; let acronyms = 0; let units = 0; let unitDigits = 0; let looseMarks = 0; let idSeen = false; let heavy = 0;
   const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
   for (const seg of segs) {
     if (!commitSeen && /^[0-9a-f]{7,40}$/.test(seg) && !isDate(seg) && GIT_WORD.test(prev)) { commitSeen = true; prev = seg; pieces++; continue; }
@@ -1368,10 +1369,10 @@ function plainShape(run) {
         || ((m) => !!m && ABBR.test(m[1]))(/^([a-z]{2,5})[0-9]{1,2}o?$/.exec(p))
         || ((m) => !!m && /[a-z]/.test(m[1]) && /[A-Z]/.test(m[1]) && longWord(m[1].toLowerCase()))(/^([A-Za-z]{3,12})[0-9]{1,2}$/.exec(p))) {
         marks++; digits += digitsOf(p);
-        if (UNIT_MARK.test(p)) units++; else looseMarks++;
+        if (UNIT_MARK.test(p)) { units++; unitDigits += digitsOf(p); } else looseMarks++;
         if (digitsOf(p) >= 3) heavy++;
       }
-      else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); else fullDate = p.length >= 8; dateSeen = true; }
+      else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); else fullDate = p.length === 8; dateSeen = true; }
       // a plain number of 6 or more digits holds as much as a heavy mark (round 5): it counts as one (a ZIP code does not)
       else if (/^[0-9]{1,8}$/.test(p)) { digits += p.length; if (p.length >= 6) heavy++; }
       else return false;
@@ -1381,9 +1382,11 @@ function plainShape(run) {
   // Round 4: a mark with 3 or more digits holds as much as a short key: one per run, and
   // none beside a free site id, so they cannot stack into one.
   if (heavy > 1 || (heavy && idSeen)) return false;
-  // kosmos#10787 slice 3: marks may equal words only beside a full first date, and only as one acronym of 2 to 5
-  // capitals (PCH) and one number with a unit from UNIT_MARK's list (500mi).
-  const marksOk = marks < words || (marks === words && fullDate && looseMarks === 0 && acronyms <= 1 && units <= 1);
+  // kosmos#10787 slice 3: marks may equal words only beside a first date of exactly YYYYMMDD, only as one acronym of
+  // 2 to 5 capitals (PCH) and one number with a unit from UNIT_MARK's list (500mi), and with nothing else free or
+  // counted: no site id, no commit id, no digit but the unit's.
+  const marksOk = marks < words || (marks === words && fullDate && looseMarks === 0 && acronyms <= 1 && units <= 1
+    && !idSeen && !commitSeen && digits === unitDigits);
   if (digits > 8 || !marksOk || (marks > 2 && (marks > 4 || marks * 3 > words * 2))) return false;
   return words >= 2 && (segs.length >= 2 || pieces >= 4);
 }

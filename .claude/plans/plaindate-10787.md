@@ -15,12 +15,13 @@ Without the date the run is not flagged at all (digits in one place only), so th
    second, separate loosening, the same one the slash date and isPlainPath already make. Only the first dash date
    merges. A merged date is never taken as the one commit id after
    tree/commit/blob (it would use up that allowance and leave the real commit id after it refused).
-2. Beside a full first date (8 or more digits: year, month, day), marks may equal words only as ONE acronym of 2 to 5
-   capitals (PCH) and ONE number with a unit from a fixed list (500mi; UNIT_MARK). Otherwise marks must stay fewer
-   than words.
+2. Beside a first date of exactly YYYYMMDD (a dash date merges to that), marks may equal words only as ONE acronym
+   of 2 to 5 capitals (PCH) and ONE number with a unit from a fixed list (500mi; UNIT_MARK), and with nothing else
+   free or counted: no site id, no commit id, no digit but the unit's. Otherwise marks must stay fewer than words.
    - Review round 1: allowing any mark let two random 12-letter mixed-case chunks pass (138 of 3000).
    - Review round 2: allowing any acronym or any number-plus-letters let every pair of consonant capitals and every
      7xq-3mz pair pass.
+   - Review round 4: the equal case still took the free site id, commit id, timestamp and up to 8 counted digits.
 
 ## Rejected
 - Counting PCH or 500mi as words: a 3-capital acronym and a number-with-unit are exactly the shapes key chunks take.
@@ -39,13 +40,14 @@ main / passing on this branch, of the flagged):
 - 4 letters-or-digits, twice: 174 / 175 of 4955
 - 3 letters-or-digits, twice: 310 / 314 of 4921
 - 5 capitals and a number with a listed unit: 0 / 5000 of 5000. This is the shape the change admits on purpose (the
-  title's own): at most about 40 bits (5 capitals, 4 digits, one of UNIT_MARK's units). Order and separator do not
-  matter, and a compact date or timestamp counts as the full date (tests pin three such cases).
+  title's own): 5 capitals, up to 4 digits and one of UNIT_MARK's units, with nothing else free or counted. Order and
+  separator do not matter (tests pin the cases, refused and admitted).
 Named key rules run first; callers without plain are unchanged.
 
 ## Known limits
 - Only the FIRST date decides: `2026-PCH-500mi-Big-Opportunities-2026-06-29` stays refused (a year comes first).
-- A date with a time (`2026-06-29T1025`) is not merged, so such a title still fires.
+- A date with a time (`2026-06-29T1025`) is not merged, and a compact timestamp is not a bare date, so neither lets
+  marks equal words.
 - Two units (`500mi-640km`) or two acronyms beside two words stay refused, even when ordinary.
 - Merging a dash date leaves fewer pieces, so a slug of two words and a dash date alone falls under the 4-piece floor.
 - The date check is isDate's: month 01 to 12, day 01 to 31, so 2026-02-31 is accepted as a date.
@@ -55,10 +57,12 @@ engine/secretmask-plaindate-10787.test.js:
 - the title in four spellings is plain (CONTROL: the non-plain rule fires);
 - year-only, year-month and a third mark stay refused;
 - random marks stay refused: fixed cases (mixed-case chunks, a two-letter mark, an uppercase unit, 7xq-3mz, two
-  acronyms, an acronym and a bare number-letters, two units) and 1000 seeded pairs of each of three shapes, counting
+  acronyms, an acronym and a bare number-letters, two units, and the equal case with another number, a timestamp,
+  a site id, a commit id or digits on the words) and 1000 seeded pairs of each of three shapes, counting
   only flagged runs and requiring at least 100 of them;
 - the digit cap and the heavy-mark limit still hold beside a dash date (control at 8 digits);
 - a merged date is not taken as the commit id (CONTROL: the non-plain rule fires);
 - smoke: long random keys with a dash date still fire.
 Mutants, each fails at least one test: no mark-shape limit, no one-acronym-one-unit limit, any letters as a unit, no
-date merge (2), no full-date condition, a date taken as the commit id.
+date merge (2), no full-date condition, a date taken as the commit id, and in the equal case: a site id, a commit
+id, extra digits, a timestamp as the date.
