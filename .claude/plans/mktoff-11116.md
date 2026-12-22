@@ -1,7 +1,8 @@
 # mktoff-11116: Team-step shots and org-chart checks set the marketplace off on the board, not only in the page
 
-kosmos#11116, follow-up to #11111 (PR 11117, branch marketon-11111). Built on marketon-11111 because it changes lines
-that branch added; rebased onto main once 11117 merges. Splinter 12-14 17:35. Pete (#11113, web/index.html and
+kosmos#11116, follow-up to #11111 (PR 11117, merged). First built on marketon-11111, then rebased onto main as one
+commit after 11117 merged in a later form (the reviewed history is tag mktoff-11116-pre-rebase). main's page stub
+`marketplaceOff` stays for its 17 callers; this adds `marketplaceOffForThisRun` beside it. Splinter 12-14 17:35. Pete (#11113, web/index.html and
 render-marketplace-10403.js) agreed no overlap, m15281.
 
 ## The defect
@@ -26,7 +27,6 @@ keyed on the same switch) would still carry the catalogue's workflow teams once 
   through the person's own route (PUT /api/marketplace-setting from the page) in `go`, checks the answer, and puts the
   position it read first back in `after` (the documented pattern for a shot that writes a saved setting). The page
   stubs and their noServiceWorker go.
-- `tools.windows-kosmos-cli-verbs-parity.test.js`: the marketplace reason names kosmos#11111.
 - README rows for the two org-chart checks say what they now do.
 
 ## Proof of "no workflow team"
