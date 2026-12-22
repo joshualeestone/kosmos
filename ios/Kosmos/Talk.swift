@@ -171,7 +171,7 @@ import UIKit
             asked.insert(id); read.insert(id); waitingOn = id
             // kosmos#11730: never back to the ask itself; review 2: a send that failed during the ask comes back Not sent.
             beforeAsk = Talk.beforeAsk(phase, afterProgress: Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent))
-            if phase == .askingProgress { startBox = box(); heardAt = nil }   // review 4: typing during the ask is not a turn
+            if phase == .askingProgress && beforeAsk != .notSent { startBox = box(); heardAt = nil }   // review 4 and 5: typing during the ask is not a turn
             speak(text, then: .tapToAnswer)
         case .read(let id, let text):
             let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
@@ -272,6 +272,7 @@ import UIKit
         guard let dictation, ticker != nil else { return }
         if let why = Self.refusalNow() { end(saying: why); return }   // review 1: on-device, checked every time
         if phase != .listening { phase = .listening }
+        choseWait = false   // review 5: the microphone is open, so the wait is over
         if rebase { startBox = box(); heardAt = nil }
         if !dictation.busy {
             dictation.toggle(base: box(), current: { [weak self] in self?.box() ?? "" }) { [weak self] in self?.setBox($0) }
@@ -352,16 +353,17 @@ import UIKit
         releaseSpeaking()
         if phase == .reading && (progressReading || progressNote != nil) {
             // kosmos#11730: back to the turn it was asked in. Anything that came meanwhile is read first (a card is asked);
-            // only then does a listening turn open the microphone, keeping words already said (they still go). A failure
-            // line stays in the bar a while (showProgressNote). Review 1: a send that failed meanwhile is Not sent.
+            // only then does a listening turn open the microphone. A failure line stays in the bar a while
+            // (showProgressNote). Review 1: a send that failed meanwhile is Not sent.
             progressReading = false
             holdProgressNote()
             phase = Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent)
             // Review 4: nothing had been said when it was asked (the button needs that), so a fresh turn loses nothing,
             // and words typed during the ask or its reading wait for the person instead of counting down.
-            startBox = box(); heardAt = nil
+            // Review 5: never on Not sent, where Cancel puts the box back to startBox (the words before the failed send).
+            if phase != .notSent { startBox = box(); heardAt = nil }
             rowsChanged(rows)
-            if phase == .listening { listen(rebase: false); if Talk.added(box: box(), start: startBox) { heardAt = Date() } }
+            if phase == .listening { listen(rebase: false) }
             return
         }
         if phase == .reading {
