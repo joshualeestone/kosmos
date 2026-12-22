@@ -3,17 +3,21 @@
 # built by two Xcodes:
 #   27.2  the Xcode the archive moves to: the tabs must stand in the trailing strip, upright (KOSMOS_DUO_EXPECT=side;
 #         sideways is not checked: the hosted simulator does not rotate)
-#   27.0  the Xcode build 93 was archived with: frames and shots recorded only, the control that shows what the
+#   27.0  the Xcode the builds up to 93 were archived with: frames and shots recorded only, the control that shows what the
 #         check sees when the system does not give the app the column
 # ADVISORY like ios.yml: nothing here blocks a merge. Sample data only: no account, no real messages, no secret.
 name: ios-duo
 
 on:
   pull_request:
+    # Only what decides where the tabs stand: hosted-Mac minutes are the fleet's tightest resource (ios.yml, kosmos#11018).
     paths:
-      - "ios/**"
       - ".github/workflows/ios-duo.yml"
       - ".github/workflows/ios-archive.yml"
+      - "ios/KosmosUITests/DuoTabsUITests.swift"
+      - "ios/Kosmos/ContentView.swift"
+      - "ios/Kosmos/TwoPanes.swift"
+      - "ios/Kosmos.xcodeproj/**"
 
 permissions:
   contents: read
@@ -64,6 +68,7 @@ jobs:
           # The image ships an "iPhone Duo" simulator already made; use it rather than make one: making one on the first
           # runtime named 27.2 was refused ("Incompatible device"). Read from simctl's JSON (a pattern over its text took
           # a stray hyphen into a runtime's name). Every runtime and Duo is printed, so a refusal says what was there.
+          # Its pose is the image's default (unfolded: a 466-point window under 27.2); this job does not set it.
           xcrun simctl list -j runtimes | python3 -c 'import json,sys; [print("runtime:", x.get("identifier"), x.get("version"), x.get("buildversion"), "available" if x.get("isAvailable") else "unavailable") for x in json.load(sys.stdin)["runtimes"]]'
           pick="$(xcrun simctl list -j devices available | python3 -c '
           import json, sys
@@ -83,7 +88,7 @@ jobs:
           TEST_RUNNER_KOSMOS_UI_DUO=1 TEST_RUNNER_KOSMOS_DUO_EXPECT="$expect" TEST_RUNNER_KOSMOS_DUO_ARM="xcode$XCODE" \
             xcodebuild test-without-building -xctestrun "$run" -destination "id=$udid" \
             -only-testing:KosmosUITests/DuoTabsUITests -resultBundlePath "$RUNNER_TEMP/duo.xcresult" > "$RUNNER_TEMP/duo.log" 2>&1 || rc=$?
-          grep -E 'UI-NOTE|UI-TREE|Test Case .*(passed|failed|skipped)|error:' "$RUNNER_TEMP/duo.log" || true
+          grep -E 'UI-NOTE|Test Case .*(passed|failed|skipped)|error:' "$RUNNER_TEMP/duo.log" || true
           # Both tests must have run (a skip or a filter that matched nothing would also exit 0).
           n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"
           echo "passed: $n of 2"
@@ -100,34 +105,6 @@ jobs:
         continue-on-error: true
         with:
           name: design-shots-duo-xcode${{ matrix.xcode }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/design-shots
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # The standard iPhone under the newer SDK. ios.yml's UI halves build against the 27.0 SDK, the same as the archive did,
-  # so this runs the UIKit list's first half (the one with DesignShotsUITests) with Xcode 27.2, for its verdict and its
-  # design shots, to set beside the same half's shots from ios.yml (27.0). What the SDK move changes on an ordinary
-  # iPhone shows here before the archive moves.
-  standard:
-    name: Standard iPhone, UIKit list half 1/2 (Xcode 27.2)
-    runs-on: xcode-27
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: UI tests and design shots with Xcode 27.2
-        run: |
-          set -o pipefail
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          xcodebuild -version
-          UI_SAMPLE_SHOTS="$RUNNER_TEMP/design-shots" ios/tools/ui-sample.sh --uikit --shard 1/2 | tee "$RUNNER_TEMP/ui-sample.log"
-          grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-sample.log"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        continue-on-error: true
-        with:
-          name: design-shots-standard-xcode27.2-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/design-shots
           if-no-files-found: ignore
           retention-days: 14
