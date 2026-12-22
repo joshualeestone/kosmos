@@ -443,6 +443,7 @@ const SITE_COUNTS = {
   'render-heavy-9217.js': [1, 0],
   'render-home-discovery-removed-3048.js': [2, 2],
   'render-home-phone-718.js': [1, 0],
+  'render-howgoing-11727.js': [1, 0],
   'render-import-add-inplace-2419.js': [1, 0],
   'render-import-name-4962.js': [1, 0],
   'render-imports-recovery-8039.js': [1, 0],
