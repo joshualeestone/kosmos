@@ -29,8 +29,9 @@ and the same value in UserDefaults. At launch, after FreshInstall.run():
   old one, so a sign-out weeks later does not show it.
 
 The note clears in FreshInstall.signedIn(), which every sign-in on this install already calls, and the sign-in screen
-reads it again when it starts over (a sign-out in the same run). It is hidden while a session issued on the screen is
-held, and back if that session is dropped before the sign-in completes.
+reads it again when it starts over (a sign-out in the same run). Decided: a session issued by Kosmos+ on this phone
+answers the note, even if the computer then says no: the person has signed in here, and the next step's own words say
+what is wrong.
 
 ## Decisions (the card asked for them to be written here)
 
@@ -56,7 +57,12 @@ Not changed: ThisDeviceOnly on every sign-in (the card rules it out; it is a del
 - "From a backup" is slightly loose for a phone-to-phone transfer (Quick Start); it still reads correctly.
 - Not covered by a test: the sign-in screen's wiring (its first value, the re-read when it starts over, the issued
   hook) goes through NewPhone.shows, which is tested; the wiring itself has the UI test only.
-- The keychain is read twice at launch (the mark, then the sign-in); a lock between the two reads is caught as unclear.
+- The keychain is read twice at launch (the sign-in and the mark); a lock between the two reads leaves the launch
+  undecided.
+- The check runs once per launch of the app, like FreshInstall's: a launch in the background before the first unlock
+  decides nothing, and the note waits for the next launch, not for the unlock.
+- A mark the app can no longer read (never written by this app in practice) stops the check for good on that phone.
+- A moved copy whose leftover sign-in is then refused by Kosmos+ reaches the sign-in screen without the note.
 - Weakest premise: that UserDefaults comes across in a restore. Apple documents app data in backups; a transfer that
   carries no app data at all leaves no mark, reads as a first install, and shows no note (the plain first start, as
   today).

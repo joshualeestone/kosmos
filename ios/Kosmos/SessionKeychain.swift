@@ -234,6 +234,6 @@ enum NewPhone {
     /// Whether the sign-in screen says why this phone is signed out.
     static func noteDue(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: noteKey) }
 
-    /// What the sign-in screen shows: the note while it is due, hidden while a session issued on the screen is held.
+    /// Whether the sign-in screen shows the note.
     static func shows(issued: String?, _ d: UserDefaults = .standard) -> Bool { issued == nil && noteDue(d) }
 }
