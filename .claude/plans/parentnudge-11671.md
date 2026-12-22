@@ -9,7 +9,7 @@ built, waiting for the person...)". It is not told who built them, or that a mar
 only, so it opens the task each time to learn whether its own part is open. The marked line (#8067, #11144) is only
 added when the nudged task is itself marked.
 
-## Change (engine/agentnudge.js only)
+## Change (engine/agentnudge.js; engine/builtunseentell.js under Also)
 
 1. `openParts`: when it adds `subs`, it also adds who marked the built subtasks (open, not held, `builtAt`):
    `builtMine` (how many this agent's mark covers: builtWho names it, or builtBy when no builtWho) and `builtOthers`
@@ -48,4 +48,4 @@ That the reported nudge is this arm: the delivered text was not seen (the instal
 - New engine test: the parent case for holders ann and bo (built by bo; by ann; by both; with the task itself marked,
   where the sentence is not repeated; an unnamed mark), with a control that a parent with no built subtask is as
   before.
-- engine/agentnudge.test.js and the files that pin nudge words, run whole.
+- Every test file that names agentnudge, builtunseentell, nudgeText or openParts (48 files), run whole.
