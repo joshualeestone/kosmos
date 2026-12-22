@@ -4,11 +4,11 @@ Stacked on mutehead-11485; goes in after it.
 
 ## Finished looks like
 
-- render-titletrunc-9608 passes, including four new assertions: in the 440 px row (a wide window beside My Agents) and
+- render-titletrunc-9608 passes, including six new assertions: in the 440 px row (a wide window beside My Agents) and
   the 500 px row with read-aloud on, a short agent name still fits whole with 8 px more of it (the title is padded by
   8 px for one reading), so a font or locale a little wider does not cut it with nothing red.
 - In those rows the search gives way first, down to a floor of the magnifier and the pill's padding (34 px; 44 px for
-  a coarse pointer). Narrower than 5.5rem its placeholder is hidden (a container query) rather than cut mid-word. A
+  a coarse pointer). Narrower than 5.75rem its placeholder is hidden (a container query, sized for "Search" at a touch screen's 16 px) rather than cut mid-word, and the magnifier is centred. A
   click anywhere on the pill opens the field (at least 8rem while it has focus or holds a search, so typing and a
   filter in force stay readable), and pressing the pad does not take focus from an open field.
 
@@ -38,4 +38,4 @@ bell; the hover cursor is the text cursor.
   would be a rule nobody could predict).
 - A search in force keeps its pill at 8rem even when not focused, so a long name is cut more while filtering.
 - The placeholder query counts the pill's 20 px of padding and border at a 16 px root; at another root size the
-  placeholder hides a little above or below 5.5rem.
+  placeholder hides a little above or below 5.75rem.
