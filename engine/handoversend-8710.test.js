@@ -429,7 +429,7 @@ test('kosmos#8738: an index for another part, another member key, or older than 
   const snap = require('./backupsnapshot');
   const variants = [
     ['a new seal_pub (another part)', (one) => Object.assign(one, part({ id: 'hrule' }, 0)), null],
-    ['another agent list under the same key (another part)', (one) => part({ id: 'hrule', seal_pub: one.seal_pub, agents: ['Ledger', 'Clerk'] }, 0), null],
+    ['another agent list under the same key (another part)', (one) => part({ id: 'hrule', seal_pub: one.seal_pub, agents: ['ledger'] }, 0), null],   // the same agent by machine name: another key
     ['another member key in the file', null, (j) => Object.assign(j, { memberKeyId: '0'.repeat(32) })],
     ['born more than a day ago', null, (j) => Object.assign(j, { born: j.born - 24 * 60 * 60 * 1000 })],
     ['CONTROL: unchanged', null, null],
