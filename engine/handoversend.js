@@ -176,25 +176,47 @@ function resolveNames(labels, rows) {
   return { ok: true, names };
 }
 
-/* Keep one agent's memory notes, then its newest session files, across all its session roots, up to `cap` bytes; the
-   first file is kept even alone over it. A file that cannot be read is dropped. Roots left with no files are dropped. */
+/* Keep one agent's memory notes, then its newest sessions, across all its session roots, up to `cap` bytes; the first
+   is kept even alone over it. A file that cannot be read is dropped. Roots left with no files are dropped.
+   kosmos#8738: a Claude session is its <session>.jsonl plus the files under <session>/ (backupsessions claudeOwned), and
+   it is kept or dropped whole, never as a transcript without its subagent files or the other way round. Any other file
+   (memory notes, Gemini and Codex transcripts) stands alone, as before. */
 function trimSessions(roots, cap, deps) {
   const stat = (deps && deps.stat) || ((p) => fs.statSync(p));
-  const all = [];
-  for (const r of roots) for (const rel of r.only || []) {
-    try { const s = stat(path.join(r.path, rel)); if (s.isFile()) all.push({ r, rel, size: s.size, mtime: s.mtimeMs }); } catch { /* gone */ }
+  const units = [];
+  for (const r of roots) {
+    const only = r.only || [];
+    const tops = new Set(only.filter((rel) => !rel.includes('/') && rel.endsWith('.jsonl')).map((rel) => rel.slice(0, -'.jsonl'.length)));
+    const bySession = new Map();
+    for (const rel of only) {
+      let s;
+      try { s = stat(path.join(r.path, rel)); } catch { continue; /* gone */ }
+      if (!s.isFile()) continue;
+      const head = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : rel.endsWith('.jsonl') ? rel.slice(0, -'.jsonl'.length) : null;
+      const session = head !== null && head !== 'memory' && tops.has(head) ? head : null;
+      let u = session !== null ? bySession.get(session) : null;
+      if (!u) {
+        u = { r, rels: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel };
+        units.push(u);
+        if (session !== null) bySession.set(session, u);
+      }
+      u.rels.push(rel);
+      u.size += s.size;
+      u.mtime = Math.max(u.mtime, s.mtimeMs);
+      if (rel < u.first) u.first = rel;
+    }
   }
   // The agent's memory notes (backupsessions lists them as memory/...) first, whatever their age: they are what the
-  // colleague most needs, and they are usually older than the recent transcripts. Then the newest transcripts.
-  const mem = (f) => (f.rel === 'memory' || f.rel.startsWith('memory/') ? 0 : 1);
-  all.sort((a, b) => mem(a) - mem(b) || b.mtime - a.mtime || (a.rel < b.rel ? -1 : 1));
+  // colleague most needs, and they are usually older than the recent transcripts. Then the newest sessions, by the
+  // newest file in each.
+  units.sort((a, b) => (a.memory ? 0 : 1) - (b.memory ? 0 : 1) || b.mtime - a.mtime || (a.first < b.first ? -1 : 1));
   const keep = new Map();
   let used = 0;
-  for (const f of all) {
-    if (keep.size && used + f.size > cap) continue;   // a smaller older file may still fit
-    used += f.size;
-    if (!keep.has(f.r)) keep.set(f.r, []);
-    keep.get(f.r).push(f.rel);
+  for (const u of units) {
+    if (keep.size && used + u.size > cap) continue;   // a smaller older one may still fit
+    used += u.size;
+    if (!keep.has(u.r)) keep.set(u.r, []);
+    keep.get(u.r).push(...u.rels);
   }
   return roots.filter((r) => keep.has(r)).map((r) => Object.assign({}, r, { only: keep.get(r).sort() }));
 }
