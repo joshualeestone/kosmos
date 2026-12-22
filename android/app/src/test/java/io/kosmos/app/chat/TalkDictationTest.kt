@@ -22,5 +22,8 @@ class TalkDictationTest {
         assertEquals("Talk needs the microphone. Allow it for Kosmos in Settings.", TalkDictation.refusalFor(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
         assertTrue(TalkDictation.refusalFor(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)!!.contains("busy"))
         assertTrue(TalkDictation.refusalFor(SpeechRecognizer.ERROR_NETWORK)!!.startsWith("Talk stopped"))
+        val noPack = "Talk needs speech recognition on this phone itself, which it does not have for this language."
+        assertEquals(noPack, TalkDictation.refusalFor(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED))
+        assertEquals(noPack, TalkDictation.refusalFor(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE))
     }
 }

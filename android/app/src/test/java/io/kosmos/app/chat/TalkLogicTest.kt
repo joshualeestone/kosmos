@@ -135,4 +135,16 @@ class TalkLogicTest {
         assertFalse("the agent's own report of a question never asks", Talk.rows(rep, true, true)[0].asking)
         assertEquals(emptyList<Talk.Row>(), Talk.rows(null, true, true))
     }
+
+    @Test fun readingTheNewestMarksOlderRepliesReadToo() {
+        val rows = listOf(
+            Talk.Row("a", true, "older"), Talk.Row("m", false, "mine"), Talk.Row("p", true, "Run?", asking = true),
+            Talk.Row("b", true, "newest"), Talk.Row("c", true, "after"),
+        )
+        assertEquals("older replies, never the person's row, a permission, or a later reply", setOf("a", "b"), Talk.readThrough(rows, "b"))
+        assertEquals(setOf("z"), Talk.readThrough(rows, "z"))
+        // Read through b: the older a is never read after it.
+        assertEquals(Talk.Next.Read("c", "after"), Talk.next(rows.filter { it.id != "p" }, Talk.readThrough(rows, "b"), emptySet(), "Ada"))
+        assertEquals(Talk.Next.None, Talk.next(rows.take(4).filter { it.id != "p" }, Talk.readThrough(rows, "b"), emptySet(), "Ada"))
+    }
 }
