@@ -59,6 +59,23 @@ final class DuoTabsUITests: XCTestCase {
               + "box \(where_(box(app))), first row \(where_(row(app))), tab bars \(app.tabBars.count), tabs \(tabs(app))")
     }
 
+    // Josh 2026-12-22 10:52: each named button is in the top bar, right of the computer picker.
+    private func inBar(_ app: XCUIApplication, _ label: String, _ names: [String]) {
+        let bar = app.navigationBars.firstMatch.frame
+        let picker = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Showing ")).firstMatch
+        XCTAssertTrue(picker.exists, "\(label): no computer picker")
+        for name in names {
+            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(b.exists, "\(label): no \(name) button")
+            guard b.exists else { continue }
+            print("UI-NOTE duo \(label): \(name) at \(b.frame), bar \(bar)")
+            XCTAssertTrue(bar.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)), "\(label): \(name) is not in the top bar (\(b.frame), bar \(bar))")
+            if picker.exists {
+                XCTAssertGreaterThanOrEqual(b.frame.minX, picker.frame.maxX, "\(label): \(name) is not right of the picker (\(b.frame), picker \(picker.frame))")
+            }
+        }
+    }
+
     private func keep(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         // No dot in the name: the result bundle takes everything after the first dot as the file's extension.
@@ -80,17 +97,20 @@ final class DuoTabsUITests: XCTestCase {
             // 27.0 arm is the control (its bar keeps them already); on the 27.2 arm the old placement put them at y 180
             // and 232, under a bar ending at y 82 (run 51118423528).
             if expect == "side" || expect == "bottom" {
-                let bar = app.navigationBars.firstMatch.frame
-                for name in ["Add agent", "Sort: "] {
-                    let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-                    XCTAssertTrue(b.exists, "\(label): no \(name) button")
-                    if b.exists {
-                        print("UI-NOTE duo \(label): \(name) at \(b.frame), bar \(bar)")
-                        XCTAssertTrue(bar.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)), "\(label): \(name) is not in the top bar (\(b.frame), bar \(bar))")
+                inBar(app, label, ["Add agent", "Sort: "])
+                if !dark {
+                    // Projects shares the bar code; its tab is a button in the strip (27.2) or the bottom bar (27.0).
+                    let tab = app.buttons["Projects"].firstMatch
+                    XCTAssertTrue(tab.exists, "\(label): no Projects tab to open")
+                    if tab.exists {
+                        tab.tap()
+                        sleep(2)
+                        inBar(app, "projects, light", ["Add project"])
+                        app.buttons["Agents"].firstMatch.tap()
+                        sleep(1)
                     }
                 }
-            }
-            if expect == "side" || expect == "bottom" {
+
                 for name in ["Agents", "Projects", "Settings"] {
                     XCTAssertTrue(found.contains { $0.0 == name }, "\(label): the \(name) tab was not found (\(found))")
                 }

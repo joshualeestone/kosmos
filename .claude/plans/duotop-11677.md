@@ -53,3 +53,16 @@ page itself at the bar's height, which loses the toolbar's own tap targets and g
 
 The chat's and the room's own trailing button (ChatView, RoomView), and Files' sort: the ruling names the Add and Sort pair
 on the lists. Sideways: the hosted simulator does not rotate.
+
+## Review round 1 (opus)
+
+- The strip test now also needs a regular height. A phone held sideways is a compact width too, and its safe area
+  narrows the page by more than 40 points, so without it an ordinary phone in landscape would have lost its heading.
+  The hosted simulator does not rotate, so no CI arm can show this; it rests on the size classes (the Duo's single pane
+  measured compact width and regular height, a phone in landscape is a compact height).
+- The window is this view's own (a small UIKit probe), not the key window: an iPad can show two Kosmos windows.
+- In strip mode the screen's heading stays, behind the buttons, so VoiceOver still hears the screen's name (kosmos#7343).
+- The UI test checks the buttons are right of the computer picker, and checks the Projects screen's Add project too.
+- Not changed: the first frame. tabStrip is known only after a layout, so on the Duo the first frame may lay the buttons
+  out the old way and the next one moves them. Not measured (the test waits before it looks); a seed before layout
+  would need the window, which is not known yet either.
