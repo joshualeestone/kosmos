@@ -11,7 +11,9 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
 - `engine/handoversend.js` `trimSessions`: within one root, a file under `<session>/` goes in one group with
   `<session>.jsonl` when that transcript is in the root's `only` list (the Claude layout, backupsessions
   `claudeOwned`), and the files of one `<folder>/<session id>/` in a Grok root (backupsessions `grokRoot`, review
-  2) are one group too. A group is kept or dropped whole, ordered by its newest file. Memory notes still come first.
+  2) are one group too. A group is kept whole when it fits; else its conversation file alone (the Claude
+  transcript, or Grok's `chat_history.jsonl`) when that fits (review 3: a readable conversation beats losing the
+  newest one); else it is skipped. Its other files never travel without the conversation. Ordered by newest file. Memory notes still come first.
   Anything else (memory, a Gemini `session-*.jsonl`, a Codex rollout under `<yyyy>/<mm>/<dd>/`, a Muse
   `session.jsonl`, a folder with no readable transcript) stands alone, as before. The module header says the same. A session is anchored only by a transcript that is still readable.
   A unit over the room left is skipped while a smaller one fits; when nothing fits, ONE file is kept, as before:
@@ -22,8 +24,10 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
   are not grouped; a folder whose transcript is not listed or is gone stands alone; an over-cap session is
   skipped for a smaller one, and when nothing fits ONE file (the transcript) is kept; Gemini files stand
   alone; Codex is checked at a cap where grouping would differ; a Grok session is kept whole, and the same layout
-  in another root is not. Perturbations each turn one assertion red: anchoring on listed names instead of readable
-  files, no Grok grouping, Grok grouping in every root. Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
+  in another root is not. Perturbations each turn their own assertion red: anchoring on listed names instead of
+  readable files, no Grok grouping, Grok grouping in every root, no conversation-alone fallback. main's
+  trimSessions keeps `t/subagents/a.jsonl` without `t.jsonl` on the fragment fixture; the branch keeps only `u.jsonl`.
+  A memory note over the whole cap is skipped when anything else fits (tested). Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
 
 ## Decided, not built
 
@@ -33,7 +37,8 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
 
 ## Weakest premise
 
-That a session's subagent files are only useful beside their parent transcript. Would change it: someone
+That a session's subagent files are only useful beside their parent transcript, while the transcript alone
+is still worth carrying. Would change it: someone
 opening a subagent transcript on its own after a hand-over.
 
 ## Checks
