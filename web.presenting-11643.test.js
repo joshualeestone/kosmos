@@ -134,6 +134,19 @@ test('#11649, #11652: masking the new shapes twice changes nothing more', () => 
     'https://u:p@[FE80::1]/x', 'see https://u:p@[::1]evil.corp.com/x']) assert.strictEqual(mask(mask(s)), mask(s), s);
 });
 
+test('#11655: an address on a bracketed IP literal shows only its first letter, and masks the same twice', () => {
+  assert.strictEqual(mask('mail jo@[1.2.3.4] now'), 'mail j***@*** now');
+  assert.strictEqual(mask('jo@[::1]'), 'j***@***');
+  assert.strictEqual(mask('jo@[IPv6:::1]'), 'j***@***');
+  assert.strictEqual(mask('JO@[FE80::1]'), 'J***@***');
+  // A URL's user:password on a bracketed host is still the URL pass's, so the scheme stays and the user goes.
+  assert.strictEqual(mask('https://jo:pw@[::1]/x'), 'https://***:***@***/x');
+  // Controls: a bracket holding anything else, or a bracket with no address before it, is left as it was.
+  assert.strictEqual(mask('jo@[fe80::1%25en0]'), 'jo@[fe80::1%25en0]', 'a known gap, in the comment\'s not-caught list');
+  assert.strictEqual(mask('see @[1.2.3.4]'), 'see @[1.2.3.4]');
+  for (const s of ['mail jo@[1.2.3.4] now', 'jo@[::1]', 'jo@[IPv6:::1]', 'https://jo:pw@[::1]/x']) assert.strictEqual(mask(mask(s)), mask(s), s);
+});
+
 test('#11643: text with no email and no dollar figure is left exactly as it was', () => {
   for (const s of ['Hello', '@renet said hi', 'costs 5 dollars', '$HOME/work', 'a @ b.com', '', 'x@y']) assert.equal(mask(s), s, s);
   assert.equal(mask(undefined), undefined);
