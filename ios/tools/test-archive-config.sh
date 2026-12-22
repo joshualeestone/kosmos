@@ -142,6 +142,7 @@ else echo "FAIL  archive.sh with a profile: $args"; fail=1; fi
 # path links to, and its folder's mode, while the run is going.
 mkdir -p "$work/kbin" "$work/secrets dir" "$work/k tmp" "$work/decoy/secrets dir"   # CDPATH's decoy matches the name
 printf '#!/bin/bash\nwhile [ $# -gt 0 ]; do if [ "$1" = -authenticationKeyPath ]; then k="$2"; { echo "path=$k"; echo "link=$(readlink "$k")"; echo "mode=$(stat -f %%Lp "$(dirname "$k")")"; echo "files=$(ls -A "$(dirname "$k")" | wc -l | tr -d " ")"; } > "%s/key.seen"; fi; shift; done\n' "$work" > "$work/kbin/xcodebuild"; chmod +x "$work/kbin/xcodebuild"; cp "$work/bin/xcrun" "$work/kbin/"
+sed -n '/^a=""; build=0/,$p' "$work/bin/xcodebuild" >> "$work/kbin/xcodebuild"   # the same stand-in archive, so these runs still reach the export
 printf 'not a real key\n' > "$work/secrets dir/app-store-connect-kosmos-AuthKey_TESTKEY123.p8"
 keyrun() {   # $1: key path (relative to $work when relative), $2: key id. Its temp folders go under "$work/k tmp".
   rm -f "$work/key.seen"
@@ -249,7 +250,7 @@ else echo "FAIL  --upload did not stop on a refusal: rc=$rc node=[$(cat "$work/n
 # here with such an Xcode is refused before xcodebuild runs.
 rm -f "$work/xcodebuild.args"
 out=$(unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin:$PATH" STANDIN_HERE_SDK=27.0 "$here/archive.sh" --build 999999 2>&1); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "refused before compiling.*iphoneos27.0" && [ ! -e "$work/xcodebuild.args" ]; then echo "PASS  compiling here with an Xcode older than the iOS 27.1 SDK is refused before xcodebuild runs"
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "refused before compiling, this computer's Xcode builds against 'iphoneos27.0'; " && [ ! -e "$work/xcodebuild.args" ]; then echo "PASS  compiling here with an Xcode older than the iOS 27.1 SDK is refused before xcodebuild runs"
 else echo "FAIL  compiling here with an older Xcode: rc=$rc [$out] xcodebuild=[$(cat "$work/xcodebuild.args" 2>/dev/null)]"; fail=1; fi
 rm -f "$work/xcodebuild.args"
 out=$(unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin:$PATH" STANDIN_SDK=iphoneos27.0 "$here/archive.sh" --build 999999 2>&1); rc=$?
