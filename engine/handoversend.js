@@ -110,7 +110,8 @@ function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true 
    (mode 0600; on Windows the folder's own access rules, as for every other secret this board keeps),
    { key, org, memberKeyId, born, namingKey, bucket, entries: [[name, object key, sealed size], ...] } (key: the part,
    as tick() builds it; born: the tick time at the start of the first try that stored chunks, unchanged by later
-   tries, so the day's bound starts no later than the oldest object it names). The naming key is kept because a chunk's name is that key's HMAC of its content: only
+   tries, even when a bucket change starts the entries afresh, so the day's bound starts no later than the oldest
+   object it names). The naming key is kept because a chunk's name is that key's HMAC of its content: only
    the same key names the same content the same way. Each entry is read back as { key, lockedUntilMs: null, memberKeyId, size } of the part's
    seal_pub (a hand-over chunk is unlocked and sealed to it); the snapshot checks every entry again before it names one,
    and stillStored checks the store still holds it before a try uses the index. */
@@ -190,7 +191,8 @@ function keepIndex(id, root, key, org, p, r, now) {
   const carried = p.indexKeep instanceof Map ? p.indexKeep : p.input.index instanceof Map ? p.input.index : new Map();
   const entries = new Map(typeof r.bucket === 'string' && r.bucket && p.indexBucket && r.bucket !== p.indexBucket ? [] : carried);
   if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string' && Number.isSafeInteger(e.size) && e.size > 0) entries.set(name, e);
-  if (!entries.size) { if (p.indexKeep instanceof Map) dropIndex(id, root); return; }   // every entry seen gone
+  // Nothing left to name under this try's bucket (every entry seen gone, or the old bucket's entries set aside):
+  if (!entries.size) { if (p.indexKeep instanceof Map) dropIndex(id, root); return; }
   if (typeof bucket !== 'string' || !bucket) return;
   if (entries.size > MAX_INDEX) { dropIndex(id, root); return; }
   const memberKeyId = require('./backupsnapshot').memberKeyIdOf(p.input.memberPk);
@@ -676,8 +678,8 @@ async function tick(state, deps) {
           if (seen.kept && seen.kept.size) p.input.index = seen.kept;
           else {
             delete p.input.index; delete p.input.bucket;
-            // Kept when the check may pass later: a try that stores chunks rewrites it with them (under the same
-            // naming key), and one that stores none leaves it for the next check.
+            // Kept when the check may pass later: keepIndex rewrites it after this try, less what was seen gone, plus
+            // whatever this try stored (under the same naming key); it is left as it was only if nothing was gone.
             // Shown wrong: removed, and this try's own index starts afresh (its own first try, no bucket to match). The
             // naming key carries on: it names content only, and none of the old entries is kept.
             if (seen.drop) { dropIndex(part.id, d.root); p.indexBorn = undefined; p.indexBucket = undefined; }
