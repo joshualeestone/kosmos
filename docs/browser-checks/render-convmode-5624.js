@@ -155,7 +155,9 @@ const resetSpoken = (page) => page.evaluate(() => { window.__spoken = []; });
       const box = (el) => !!el && !!el.closest('.composerbox, .dmbar');
       return { exists: !!b, shown: !!b && getComputedStyle(b).display !== 'none', pressed: b && b.getAttribute('aria-pressed'),
         pjDrawnStyle: !!p && getComputedStyle(p).display !== 'none',
-        inHead: !!b && !!b.closest('.d-talk-caprow') && b.nextElementSibling && b.nextElementSibling.id === 'd-talk-search-wrap',
+        // kosmos#11485: the mute bell (#d-mute) sits between the toggle and the search.
+        inHead: !!b && !!b.closest('.d-talk-caprow') && !!b.nextElementSibling && b.nextElementSibling.id === 'd-mute'
+          && !!b.nextElementSibling.nextElementSibling && b.nextElementSibling.nextElementSibling.id === 'd-talk-search-wrap',
         pjInHead: !!p && !!p.closest('.pjmidhead') && !!p.nextElementSibling && p.nextElementSibling.classList.contains('tsearch'),
         inBox: box(b) || box(p) };
     });
@@ -163,20 +165,26 @@ const resetSpoken = (page) => page.evaluate(() => { window.__spoken = []; });
       'C1 the toggle is drawn in each conversation\'s header beside its search, not in the message box, and starts off', JSON.stringify(c1));
     const c21 = await page.evaluate(() => {
       const b = document.getElementById('d-conv').getBoundingClientRect();
+      const m = document.getElementById('d-mute').getBoundingClientRect();
       const s = document.getElementById('d-talk-search-wrap').getBoundingClientRect();
-      return { drawn: b.width > 0 && s.width > 0, dy: Math.round(Math.abs((b.top + b.height / 2) - (s.top + s.height / 2))),
-        gap: Math.round(s.left - b.right) };
+      const mid = (r) => r.top + r.height / 2;
+      return { drawn: b.width > 0 && m.width > 0 && s.width > 0, dy: Math.round(Math.max(Math.abs(mid(b) - mid(s)), Math.abs(mid(m) - mid(s)))),
+        gap: Math.round(m.left - b.right), bellGap: Math.round(s.left - m.right) };
     });
-    chk(c21.drawn && c21.dy <= 6 && c21.gap >= 0 && c21.gap <= 24, 'C21 the direct conversation\'s toggle renders on its search\'s line, just before it', JSON.stringify(c21));
+    chk(c21.drawn && c21.dy <= 6 && c21.gap >= 0 && c21.gap <= 24 && c21.bellGap >= 0 && c21.bellGap <= 24, 'C21 the direct conversation\'s toggle renders on its search\'s line, just before it', JSON.stringify(c21));
     // kosmos#9608 2b: a phone is narrow AND touch, so C21b (a 375 px phone) turns touch on for this arm; this is what
     // Playwright's hasTouch does in Chromium. A 375 px window with a mouse keeps the rail, where the toggle may wrap.
     // kosmos#9783: phoneAt narrows first, then turns touch on (touch at 1200 wide would be a tablet for a moment).
     const c21bTouchOff = await phoneAt(page, { width: 375, height: 800 });
     const c21b = await page.evaluate(() => {
       const b = document.getElementById('d-conv').getBoundingClientRect();
+      const m = document.getElementById('d-mute').getBoundingClientRect();
       const s = document.getElementById('d-talk-search-wrap').getBoundingClientRect();
-      return { coarse: matchMedia('(pointer: coarse)').matches, drawn: b.width > 0 && s.width > 0, dy: Math.round(Math.abs((b.top + b.height / 2) - (s.top + s.height / 2))),
-        before: b.right <= s.left + 1, inside: s.right <= document.documentElement.clientWidth + 1 };
+      const mid = (r) => r.top + r.height / 2;
+      return { coarse: matchMedia('(pointer: coarse)').matches, drawn: b.width > 0 && m.width > 0 && s.width > 0,
+        dy: Math.round(Math.max(Math.abs(mid(b) - mid(s)), Math.abs(mid(m) - mid(s)))),
+        before: b.right <= m.left + 1 && m.right <= s.left + 1, inside: s.right <= document.documentElement.clientWidth + 1,
+        searchWidth: Math.round(s.width) };
     });
     await c21bTouchOff();
     await page.setViewportSize({ width: 1200, height: 800 });
