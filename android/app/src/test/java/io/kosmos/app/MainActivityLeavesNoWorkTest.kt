@@ -36,10 +36,6 @@ class MainActivityLeavesNoWorkTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    /** Threads running sign-in code, which nothing may do while the rule is on. */
-    private fun signInWork(): List<String> = Thread.getAllStackTraces()
-        .mapNotNull { (t, st) -> st.firstOrNull { it.className.startsWith("io.kosmos.app.signin") }?.let { t.name + " in " + it } }
-
     /** The guard: fails whenever the review door is asked, whatever the network does, and if the email step (where it
      *  is asked) was never reached, so a different first screen cannot make it pass for nothing. */
     @Test @Config(qualifiers = "notnight") fun a_theAppResumedSwitchedAndClosedAsksNoReviewDoor() {
@@ -56,7 +52,6 @@ class MainActivityLeavesNoWorkTest {
         idle()
         assertEquals("review-door asks", asksBefore, SignInNetwork.reviewDoorAsks.get())
         assertTrue("the email step was reached", SignInNetwork.reviewDoorSkips.get() > skipsBefore)
-        assertEquals("sign-in code still running", emptyList<String>(), signInWork())
     }
 
     /** The card's symptom. It failed only some of the time before the fix (network timing), so a pass here proves

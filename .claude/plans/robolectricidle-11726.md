@@ -25,8 +25,7 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
   app never sets it. `SignInNetwork.reviewDoorAsks` counts the asks made, `reviewDoorSkips` the ones the switch skipped.
 - `SignInOfflineRule` (test): turns the switch on for a test and off after it.
 - `MainActivityLeavesNoWorkTest`: with the rule, resume, switch to dark, close; assert the email step was reached (a
-  skip was counted) and no review-door ask was made (the guard, which does not depend on the network) and no thread is running sign-in code; then a Compose test in the
-  same class goes idle (the card's symptom, which failed only some of the time before).
+  skip was counted) and no review-door ask was made (the guard, which does not depend on the network); then a Compose test in the same class goes idle (the card's symptom, which failed only some of the time before).
 - `MainActivityTestsGoOfflineTest`: every test file that names MainActivity (`MainActivity::class` or `<MainActivity>`)
   and starts an activity (buildActivity, setupActivity, ActivityScenario, launchActivity, createAndroidComposeRule), or
   draws NativeSignInScreen, registers the rule with `@get:Rule` outside a comment. Its first test pins the matches.
@@ -45,7 +44,9 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 That the review door is the only app work a started MainActivity leaves behind. It is the only one measured (signed
 out, no push token). The checks cover that request only: a new kind of leftover work would show as the intermittent
 AppNotIdleException in b_ or later tests, not as a reliable failure. An earlier version checked every thread for any
-app code; review showed it could flag another class's pooled threads, so it was narrowed to sign-in code.
+app code; review showed it could flag another class's pooled threads, so it was narrowed to sign-in code, and then removed: a snapshot of threads adds nothing the ask count does not
+check, and can be fooled by timing either way. The source check is textual: a test that starts MainActivity through a
+helper in another file, or with a class held in a variable, is not seen.
 
 ## Measured
 
