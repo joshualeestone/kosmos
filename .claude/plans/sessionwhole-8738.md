@@ -18,8 +18,9 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
   the cap could have pushed a hand-over to its final "too large").
 - Test `kosmos#8738: a Claude session is kept or dropped whole` in `engine/handoversend-8710.test.js`: a session
   whose subagent file is big and new is skipped whole at a tight cap and kept whole with room; Codex date folders
-  are not grouped; a folder whose transcript is not listed stands alone; the first session over the cap is kept
-  whole. Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
+  are not grouped; a folder whose transcript is not listed or is gone stands alone; an over-cap session is
+  skipped for a smaller one, and when nothing fits ONE file (the transcript) is kept; Gemini files stand
+  alone. Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
 
 ## Decided, not built
 
