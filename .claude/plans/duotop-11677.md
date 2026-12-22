@@ -1,0 +1,37 @@
+# duotop-11677: on the unfolded Duo, sort and + stay in the top bar
+
+Card: kosmos#11677. Branch duotop-11677, stacked on duotabs-11677 (PR #11714: the Duo CI check this builds on).
+
+## The ruling
+
+Josh, 2026-12-22 10:52, on the 27.2 single-pane picture: "Let's keep the Add New button and the Sorting button over on the
+right-hand side of picking the computer that you're on and the top bar on the left". Splinter's reading, built to: in the
+Duo's single-pane view the sort and + buttons stay in the page's top bar at its right end, across from the K mark and the
+computer picker on its left; they do not go into the pill under the clock. The tab pill stays in the right-hand strip.
+
+## The cause
+
+Built with Xcode 27.2, the system moves a bar's `.navigationBarTrailing` items into the trailing strip under the clock when
+the tabs stand there (seen in the 27.2 single-pane shot, 12-22). Agents, Projects and Tasks all put their trailing buttons
+that way (`ToolbarItemGroup(placement: .navigationBarTrailing)`).
+
+## Steps
+
+1. Probe, on the hosted Duo (no simulator may boot on this computer): six placements for sort and + on Agents, one CI run,
+   a picture and the frames of each. Probe branch duotabs-11677-probe, never merged.
+2. Put the placement that keeps them at the bar's right end into one shared piece (beside KosmosBarLeading), and use it on
+   Agents, Projects and Tasks, so the three bars cannot drift apart.
+3. On a phone and in two panes nothing moves: the shared piece must give the same layout there as today.
+4. The Duo check (DuoTabsUITests) asserts it: on the 27.2 arm, Add agent and the sort button sit inside the navigation bar's
+   frame, right of the computer picker; on the 27.0 arm (the control) the same holds, as it already does today.
+5. Shots from a 27.2 run: single pane, and two panes as the control, light and dark, as design shots on the card.
+
+## Weakest premise
+
+That a toolbar placement exists which 27.2 leaves in the bar. If none does, the fallback is drawing the two buttons in the
+page itself at the bar's height, which loses the toolbar's own tap targets and glass; that would go to Mona Lisa first.
+
+## Not in scope
+
+The chat's and the room's own trailing button (ChatView, RoomView), and Files' sort: the ruling names the Add and Sort pair
+on the lists. Sideways: the hosted simulator does not rotate.
