@@ -146,8 +146,8 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the allowlist job does not run browser-checks.sh with the strict pin" unless runs.(g) =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/
     abort "the allowlist job does not provision Playwright" unless runs.(g).include?("tools/provision-pw.sh")
     # kosmos#9889: the job merge watchers read by name runs on Linux, from the select job (Linux share).
-    abort "the browser-checks job is not on ubuntu-latest (#9889)" unless g["runs-on"] == "ubuntu-latest"
-    abort "the browser-checks job must need select (#9889)" unless Array(g["needs"]).include?("select")
+    abort "browser-checks-shard is not on ubuntu-latest (#9889)" unless g["runs-on"] == "ubuntu-latest"
+    abort "browser-checks-shard must need select (#9889)" unless Array(g["needs"]).include?("select")
     gs = g["steps"] || []
     gi = gs.index { |st| st["run"].to_s =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/ }
     abort "each shard must run its own share of the Linux list from select (matrix.checks), got #{(gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].inspect}" unless (gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.gsub(/\s+/, "") == "${{matrix.checks}}"
@@ -159,7 +159,7 @@ if command -v ruby >/dev/null 2>&1; then
     deps = File.read(ARGV[2]).lines.reject { |x| x =~ /^\s*#/ }.join
     gti = gs.index { |st| st["run"].to_s.strip == "bash tools/ci-browser-deps.sh" }
     abort "the allowlist job must install tmux BEFORE the checks step (render-talk, #3973/#4119)" unless gti && gti < gi && deps =~ /\bapt-get install\b.*\btmux\b/
-    abort "the browser-checks job must install the system libraries the browsers need (#9889)" unless deps.include?("install-deps chromium webkit")
+    abort "browser-checks-shard must install the system libraries the browsers need (#9889)" unless deps.include?("install-deps chromium webkit")
     abort "the install-deps step must use the provisioned Playwright, not a second pinned version (provision-pw.sh is the one pin)" if deps =~ /playwright@/
     abort "the install-deps step must come AFTER provision-pw.sh (it runs the binary that installed)" unless (pvi = gs.index { |st| st["run"].to_s.include?("tools/provision-pw.sh") }) && pvi < gti
     # kosmos#10732: a pull request restores the kept packages saved on main before the install and never saves its
@@ -207,8 +207,10 @@ if command -v ruby >/dev/null 2>&1; then
     abort "browser-checks must fail unless needs.select.result is success" unless ae["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && ar =~ /"\$SELECT_RESULT" != success.*exit 1/m
     abort "browser-checks must fail unless every shard passed" unless ae["SHARDS_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.browser-checks-shard.result}}" && ar =~ /"\$SHARDS_RESULT" != success.*exit 1/m
     abort "browser-checks must fail when the selection failed" unless ae["SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}" && ar =~ /SELECT_FAILED:-0\}" = 1 \]; then.*exit 1/m
+    # A failed selection also turns every shard red, so its message must come before the shard-result one.
+    abort "browser-checks must report a failed selection before the shard result" unless (ar.index("SELECT_FAILED:-0") || 1e9) < (ar.index("\"$SHARDS_RESULT\" != success") || -1)
     # #4119: a failed selection still lets the allowlist run, then turns this job red after it.
-    abort "the browser-checks job must read select_failed from the select job" unless (gs[gi]["env"] || {})["KOSMOS_BC_PR_SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}"
+    abort "browser-checks-shard must read select_failed from the select job" unless (gs[gi]["env"] || {})["KOSMOS_BC_PR_SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}"
     abort "the checks step must go red after the run when the selection failed" unless gs[gi]["run"].to_s =~ /KOSMOS_BC_PR_SELECT_FAILED:-0\}" = 1 \]; then.*exit 1/m
     # kosmos#4119 + #9889: the select job names the checks the page diff touches and splits them. Without the
     # selection step, or with its names never reaching the split, the PR silently falls back to the fixed

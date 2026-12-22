@@ -110,7 +110,8 @@ A change to the board's server.js or the page's web/sw.js (kosmos#10327) runs th
 traced to. The file's header says how a check earns a place there. A name on it that cannot run, or one listed
 twice, stops the selection, so the browser-checks job goes red after its allowlist runs.
 
-**Which OS runs a check in a pull request (kosmos#9889).** The browser-checks job runs on ubuntu-latest. A check
+**Which OS runs a check in a pull request (kosmos#9889).** The Linux checks run on ubuntu-latest, in browser-checks-shard jobs of about 100 checks each (kosmos#11683), and
+the browser-checks job is their one verdict. A check
 measured red on Linux and green on a Mac is listed in `mac-only.txt` with its class and cause, and runs in the
 separate browser-checks-macos job instead, which is skipped when a pull request runs none of them (as of 2026-12-04 it
 runs whenever this workflow does, because 4 checks in the fixed allowlist were on the list then). The nightly

@@ -15,7 +15,7 @@ fails again at the next growth step, and a 4-hour job holds a runner and a perso
 1. **The split.** `tools/bc-shard.js` takes the select job's Linux list and a target size and prints the shards as a JSON
    matrix: count = ceil(checks / 100), at most 6; checks dealt round-robin in sorted order, so neighbouring checks of one
    family (the many render-* checks) spread across shards instead of piling into one. A list of 100 or fewer stays one
-   shard, so a usual page PR (about 111 checks today, so two shards; fewer for most) pays at most one extra setup.
+   shard, so most page PRs select under 100 checks and run one shard; one near today's 111 runs two and pays at most one extra setup.
    An empty list is refused, as today.
 2. **The select job** emits `linux_shards` (the matrix JSON) beside `linux`.
 3. **`browser-checks-shard`**: today's Linux job as a matrix over `linux_shards`, each shard with its own share in
