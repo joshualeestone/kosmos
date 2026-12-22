@@ -19,8 +19,8 @@ once those merge.
   (`POST /v1/mac/org/handover/have`, the relay half, built separately) and sends a whole HEAD request to each (a 200 with the sealed size shows an object of that size is still stored under that key; keys are random per grant, so it is that chunk) (never a
   range request: a range answers 206 for a missing name). 200 with the sealed size: kept. 404: dropped and uploaded
   again. Anything else (no route on an older coordinator, a refusal, a 403, another length, no answer): no index at
-  all, and the try packs whole. So the board half is safe to ship before the relay half: until the route exists,
-  every try packs whole, as today.
+  all for what it could not confirm: those are uploaded again (another length packs the whole try). So the board half is
+  safe to ship before the relay half: until the route exists, every try packs whole, as today.
 - Dropped on success (`dropSend`), on a final failure, on `staleIndex` (and not offered again in this run even if the
   file could not be removed), when a manifest grant was answered (the record is `packed`), and by both sweeps.
 
@@ -49,6 +49,11 @@ once those merge.
   resend drops it, answered or not; an index others can read is removed unread; both sweeps take `.index.json`.
   Perturbations, each red: a lost manifest answer kept, no time limit, dropped on every unclear answer, never dropped,
   no mode check, either sweep without `.index.json`.
+- Review 3: a check that stops early (a 403, no route, a 5xx, no answer, the time limit) reuses what it already
+  confirmed, object by object, and the rest is uploaded again under the same naming key; the index file keeps every
+  entry but those seen gone (404), so unconfirmed ones are checked again next try. Only another length makes the try
+  pack whole and removes the file. A file over MAX_INDEX_BYTES is not read. Perturbations, each red: the confirmed
+  subset discarded, the file rewritten from the checked subset, a gone entry left in the file.
 
 ## Weakest premise
 
