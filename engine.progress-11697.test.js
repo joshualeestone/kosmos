@@ -98,6 +98,8 @@ test('a waiting agent and the other states each get their own sentence', (t) => 
   assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: false }, { now: NOW }), 'mara is held up, waiting on something other than you.');
   assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: true }, { now: NOW }),
     'mara is out of usage and is waiting for its limit to reset.', 'Claude Code\u2019s own usage-limit report is a blocked card');
+  assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: true, screenState: 'idle' }, { now: NOW }),
+    'mara\u2019s usage limit has reset, and it is ready for a message.', 'the report stands until its next turn; the screen says the limit is over');
   assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: false, because: 'it is waiting on provider api (authentication_failed), which provider owns' }, { now: NOW }),
     'mara\u2019s sign-in is not working, so it cannot carry on.', 'Claude Code\u2019s own sign-in report is a blocked card too');
   assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: false, conversationRefused: true }, { now: NOW }),
@@ -158,7 +160,9 @@ test('an agent\u2019s own words are not a tool, and a nameless tool is not "the 
   assert.equal(progress.sentenceFor({ ...reported, because: 'running tests' }, { now: NOW }), 'mara is working.');
   assert.equal(progress.sentenceFor({ ...reported, because: 'running Read' }, { now: NOW }), 'mara is working. It was last seen running a file read.', 'the control');
   assert.equal(progress.toolWords(''), 'a tool');
-  assert.equal(progress.toolWords('mcp__'), 'the mcp__ tool');
+  assert.equal(progress.toolWords('mcp__'), 'a tool');
+  assert.equal(progress.toolWords('TodoWrite'), 'a tool', 'an internal id is not said aloud');
+  assert.equal(progress.toolWords('mcp__kosmos__post'), 'the post tool', 'the control: an MCP tool by its own name');
   assert.equal(progress.sentenceFor({ ...card, oneStep: { tool: '', since: new Date(NOW - 6 * 60000).toISOString() } }, { now: NOW }),
     'mara has been running a tool for 6 minutes.');
 });
@@ -184,4 +188,40 @@ test('cardFor finds an agent by its display name', (t) => {
   t.after(() => board.restore());
   assert.equal(progress.cardFor(board.agents, 'splinter', new Set()).sessionName, 'claudebot');
   assert.equal(progress.cardFor(board.agents, 'claudebot', new Set()).sessionName, 'claudebot', 'the control: the board name');
+});
+
+test('a Windows card carries the stall note too, and no other detail', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working', screen: TIMED });
+  const stall = { since: new Date(NOW - 40 * 60000).toISOString(), count: 3, lastWhy: null };
+  assert.equal(progress.sentenceFor({ ...card, reachedByChannel: true, backgroundShells: 2, deliveryStall: stall }, { now: NOW }),
+    'mara is working. Messages to it have not been getting through for a while.');
+});
+
+test('a card with no name starts its sentence with a capital', () => {
+  assert.equal(progress.sentenceFor({ state: 'unknown' }), 'Kosmos cannot tell what this agent is doing right now.');
+  assert.equal(progress.sentenceFor({ state: 'rate_limited', stateConfidence: 'scraped' }), 'It looks like this agent is out of usage until its limit resets.');
+  assert.equal(progress.sentenceFor({ state: 'stopped' }), 'This agent is stopped.');
+});
+
+test('cardsFor tells none from two, on every matching step', (t) => {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('claudebot', { state: 'idle', displayName: 'Splinter' })]);
+  t.after(() => board.restore());
+  const mara = board.card('mara');
+  const bot = board.card('claudebot');
+  assert.deepEqual(progress.cardsFor(board.agents, 'nobody', new Set()), []);
+  assert.equal(progress.cardsFor([mara, { ...mara }], 'MARA', new Set()).length, 2, 'two cards, case ignored');
+  assert.equal(progress.cardFor([mara, { ...mara }], 'MARA', new Set()), null);
+  assert.equal(progress.cardsFor([bot, { ...bot }], 'splinter', new Set()).length, 2, 'two cards by display name');
+  assert.equal(progress.cardFor([bot, { ...bot }], 'splinter', new Set()), null);
+  assert.equal(progress.cardFor([bot], 'splinter', new Set()).sessionName, 'claudebot', 'the control');
+});
+
+test('knownWithoutCard: one of our agents the board knows, not removed, matched once', () => {
+  const survey = { ok: true, agents: [{ name: 'nora', shownAs: 'Nora', removed: false }, { name: 'gone', shownAs: 'Gone', removed: true }] };
+  assert.deepEqual(progress.knownWithoutCard(survey, 'nora'), { name: 'nora', shownAs: 'Nora' });
+  assert.deepEqual(progress.knownWithoutCard(survey, 'NORA'), { name: 'nora', shownAs: 'Nora' });
+  assert.equal(progress.knownWithoutCard(survey, 'gone'), null, 'a removed agent');
+  assert.equal(progress.knownWithoutCard(survey, 'zed'), null);
+  assert.equal(progress.knownWithoutCard({ ok: false, agents: survey.agents }, 'nora'), null, 'a survey that could not look');
+  assert.equal(progress.notSeenSentence('Nora'), 'Kosmos cannot see Nora running right now.');
 });

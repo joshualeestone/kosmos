@@ -12593,9 +12593,10 @@ const server = http.createServer(async (req, res) => {
      The card comes from snapshotUnheld, as GET /api/status reads it, so the board's thread is not held. Only one of our
      own agents, matched by its board name, and not a removed one (the board hides those, so this does too). */
   const agentProgress = pathname.match(/^\/api\/agent\/([^/]+)\/progress$/);
-  if (agentProgress && req.method === 'GET') {
+  if (agentProgress && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (presentedAgentToken(req, {})) { sendJson(res, 403, { ok: false, because: 'how an agent is doing is for the person, not for agents' }); return; }
     const refusedRead = crossSiteRead(req);
-    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    if (refusedRead) { sendJson(res, 403, { ok: false, because: refusedRead }); return; }
     const name = decodeSegment(agentProgress[1]);
     if (name === null) { sendJson(res, 400, { ok: false, because: 'that is not a name we can read' }); return; }
     let snap;
@@ -12603,7 +12604,14 @@ const server = http.createServer(async (req, res) => {
     let gone;
     try { gone = new Set(removal.removedAgents().filter((r) => removal.hidesCard(r)).map((r) => r.name)); } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
     const progress = require('./engine/progress');
-    const card = progress.cardFor((snap && snap.agents) || [], name, gone);
+    const found = progress.cardsFor((snap && snap.agents) || [], name, gone);
+    if (found.length === 0) {
+      // One of our agents with no pane (stopped, or running where this board cannot see): no card to read.
+      let known = null;
+      try { known = progress.knownWithoutCard(register.survey(), name); } catch { known = null; }
+      if (known) { sendJson(res, 200, { ok: true, name: known.shownAs, state: null, sentence: progress.notSeenSentence(known.shownAs) }); return; }
+    }
+    const card = found.length === 1 ? found[0] : null;
     if (!card) { sendJson(res, 404, { ok: false, because: 'we could not find one agent by that name on this computer' }); return; }
     sendJson(res, 200, { ok: true, name: card.name || card.sessionName, state: card.state || null, sentence: progress.sentenceFor(card) });
     return;
