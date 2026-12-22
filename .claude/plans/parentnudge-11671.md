@@ -24,8 +24,16 @@ added when the nudged task is itself marked.
 
 - Skipping the nudge when others built every subtask: the reader's part of the parent is open until they mark it
   (#11569 rejected the same skip for the wake path).
-- The builtunseentell reviewer line (the card's smaller second path): one clause there is a separate surface with its
-  own tests; left on the card for a follow-up rather than widening this change.
+- (Reversed in flight: the builtunseentell reviewer line, the card's smaller second path, is in this change after
+  all. It is one clause on a line sent once per mark, with its own test file, and leaving it would be a second card
+  for the same words.)
+
+## Also
+
+4. engine/builtunseentell.js: the line to an agent asked to review a mark it is not covered by says whose mark it is
+   and that it does not cover its own part ("It was marked built by rex, and that mark does not cover your own part.
+   It waits on a review..."); in the many-task list, "waits on a review of rex's mark, which does not cover your
+   part". The builder's own line is unchanged.
 
 ## Weakest premise
 

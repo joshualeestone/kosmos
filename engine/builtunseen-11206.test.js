@@ -133,6 +133,9 @@ test('item 1: a mark that waits on a review is told to the other agent on it too
   const sent = run(id);
   assert.equal(sent.length, 2);
   assert.match(sent.find((x) => x.s === ADA).text, /It waits on a review and you are on it: review it/);
+  // kosmos#11671: the reviewer is told whose mark it is and that it does not cover its part; the builder is not.
+  assert.ok(sent.find((x) => x.s === ADA).text.includes('It was marked built by ' + REX + ', and that mark does not cover your own part. It waits on a review'), sent.find((x) => x.s === ADA).text);
+  assert.ok(!sent.find((x) => x.s === REX).text.includes('does not cover your own part'), 'the builder was told its own mark does not cover it');
   for (const x of sent) { assert.match(x.text, /ask them whether to close it\./); assert.ok(!x.text.includes('--no-longer-needed')); }
   assert.deepEqual(stored(id, n).builtUnseenTold.who.slice().sort(), [ADA, REX].sort());
   assert.equal(run(id).length, 0);
@@ -159,6 +162,7 @@ test('review 2: a line naming a task the agent only reviews points at a list tha
   built(id, { holders: [REX, ADA], waitingOn: 'review' }); built(id, { holders: [REX, ADA], waitingOn: 'review' });
   const sent = run(id);
   assert.match(sent.find((x) => x.s === ADA).text, /\(kosmos task list \S+ lists them all\)/);
+  assert.ok(sent.find((x) => x.s === ADA).text.includes('waits on a review of ' + REX + '\'s mark, which does not cover your part)'), 'kosmos#11671: ' + sent.find((x) => x.s === ADA).text);
   // Why not --built: the board groups a mark that does not cover the reader as open.
   for (const t of only(id)[0].tasks) assert.deepEqual([tasks.listGroup(t, ADA), tasks.listGroup(t, REX)], ['open', 'built']);
   assert.match(sent.find((x) => x.s === REX).text, /--mine --built lists yours\)/);
