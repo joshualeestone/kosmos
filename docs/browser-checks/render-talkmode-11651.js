@@ -48,6 +48,7 @@
  *   H33 a read-aloud press on a message outside the conversation ends Talk first, so nothing plays into its mic (review 6)
  *   H34 a write to the box that dictation did not make (an emoji, a draft) is typing: no countdown, no send (review 6)
  *   H35 a send the board keeps in the thread as failed (the box empties) says Not sent, kept above, never "Sent. Waiting" (review 7)
+ *   H35b Cancel after it goes back to listening and stays there, two ticks later (review 8)
  *   H36 Try again shows only while the box holds the words that did not go, and hides at once on an edit (review 6, 7)
  *   H10 no page errors
  *
@@ -489,6 +490,10 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     chk(h35.posts.includes('please retry this') && h35.phase === 'notsent' && /kept above/.test(h35.line) && h35.box === '',
       'H35 a send kept in the thread as failed says Not sent, kept above', JSON.stringify({ phase: h35.phase, line: h35.line, box: h35.box }));
     await page.click('#d-hfcancel');
+    await quiet(page, 300);
+    await quiet(page, 300);
+    const h35c = await state(page);
+    chk(h35c.phase === 'listening' && h35c.listening, 'H35b Cancel after a kept failure goes back to listening and stays there (review 8)', JSON.stringify({ phase: h35c.phase, line: h35c.line }));
 
     // H36: Try again follows the box.
     const h36 = await page.evaluate(() => {
