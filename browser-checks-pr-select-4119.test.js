@@ -496,8 +496,8 @@ function rowPage11681(rowClass) {
   return ['<section class="dbox" id="zz-box-11681">', `  <div class="${rowClass}">`, '    <h3 id="zz-label-11681"></h3>',
     '    <button class="zz-new-11681" id="zz-newbtn-11681" type="button"></button>', '  </div>', '</section>', ''].join('\n');
 }
-const rowHunk11681 = (removed = []) => ['diff --git a/web/index.html b/web/index.html', '--- a/web/index.html', '+++ b/web/index.html',
-  `@@ -2,${2 + removed.length} +2,3 @@`, `   <div class="ROW">`, '     <h3 id="zz-label-11681"></h3>', ...removed.map((l) => `-${l}`),
+const rowHunk11681 = (removed = [], rowClass = 'd-talk-caprow') => ['diff --git a/web/index.html b/web/index.html', '--- a/web/index.html', '+++ b/web/index.html',
+  `@@ -2,${2 + removed.length} +2,3 @@`, `   <div class="${rowClass}">`, '     <h3 id="zz-label-11681"></h3>', ...removed.map((l) => `-${l}`),
   '+    <button class="zz-new-11681" id="zz-newbtn-11681" type="button"></button>'].join('\n');
 
 test('kosmos#11681: a new element selects the checks that ask for its row, and a row no check names selects none', () => {
@@ -505,7 +505,7 @@ test('kosmos#11681: a new element selects the checks that ask for its row, and a
   for (const c of ['render-convmode-5624', 'render-dm-sideways-3969', 'render-titletrunc-9608']) {
     assert.match((named.get(c) || []).join('; '), /(^|; )parent d-talk-caprow\b/, `${c} asks for d-talk-caprow, the new button's row`);
   }
-  const unnamed = sel.select(rowHunk11681(), [], rowPage11681('zz-row-11681'));
+  const unnamed = sel.select(rowHunk11681([], 'zz-row-11681'), [], rowPage11681('zz-row-11681'));
   assert.deepEqual(parentOf11681(unnamed), [], 'CONTROL: the same button in a row no check names selects nothing by parent');
   assert.deepEqual(unnamed.unnamed, { names: ['zz-new-11681', 'zz-newbtn-11681'], byParent: [] }, 'its new names are reported, with no check picked');
   assert.ok(!FOUR_11681.some((c) => unnamed.has(c)), 'CONTROL: none of the four is reached any other way');
@@ -589,4 +589,11 @@ test('kosmos#11681: a tag longer than the diff context is found on the page, and
 
 test('kosmos#11681: a class built at run time gives no name, not a stub', () => {
   assert.deepEqual([...sel.attrNames('<b class="card-${t} zz-k-11681 a${b}c">')], ['zz-k-11681']);
+});
+
+test('kosmos#11681: a row of more than 20 names is a container, and only the parent\'s own names count', () => {
+  const kids = Array.from({ length: 22 }, (_, i) => `  <b class="zz-kid${i}-11681"></b>`);
+  const lines = ['<div class="d-talk-caprow">', ...kids, '  <i class="zz-new-11681"></i>', '</div>'];
+  assert.deepEqual([...sel.rowNames(lines, 24)], ['d-talk-caprow'], 'a big row keeps only its parent');
+  assert.equal(sel.rowNames(lines.slice(0, 5).concat(lines.slice(-2)), 6).size, 5, 'CONTROL: a small row keeps its siblings');
 });

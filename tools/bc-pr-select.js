@@ -69,7 +69,11 @@
  *              escaped quotes (class=\"a\" inside a JS string) or holding nested quotes (class="${on ? "a" : ""}"),
  *              any classList.add argument after the first, and a className set in backticks; and an element
  *              moved within one hunk, or a second copy of one, since one removed line with the same tag and names
- *              marks them all as changed. An
+ *              marks them all as changed; an element REMOVED from a row (only added and changed ones are read);
+ *              and an attribute line whose tag opens more than 10 lines up or past a `>`. A row of more than
+ *              20 names is read as a container: only the parent's own names count, which still selects every
+ *              check naming that container (an element added straight into section#panel-detail selects 93,
+ *              88 by `parent panel-detail` alone; before the cap it was 149). An
  *              element whose parent cannot be found (more than 400 lines up, at column 0, or under a tag whose own
  *              continuation lines are indented less than its children) falls back to `parent (hunk)` too. A diff
  *              that gives the page an id or class no other line gives as an id or class, and no check's selectors
@@ -226,6 +230,9 @@ const ELEMENT_LINE = /^\s*<([A-Za-z][\w-]*)(?=[\s>/]|$)/;
 const ATTR_LINE = /(?<![\w.$-])(?:id|class)\s*=\s*["']/;
 const PARENT_REACH = 400;   // lines searched above an element for its parent; past that it reads as script
 const ROW_REACH = 3000;     // lines read below the parent for its children; a row is never near this long
+// A row with more names than this is a container, not a row (section#panel-detail's children give 58): only the
+// parent's own names count there, as an element added straight into the panel would otherwise select 149 checks.
+const ROW_MAX_NAMES = 20;
 const indentOf = (l) => l.length - l.trimStart().length;
 
 /* The ids and classes a piece of markup gives itself: id="x" and class="a b", with ${...} taken out of a template. */
@@ -261,7 +268,7 @@ function tagText(lines, i) {
 }
 
 /* The names of the row the element on head line n sits in, not counting that element's own (which `selector` already
-   reads), or null when its parent is not markup. */
+   reads), or only the parent's own when the row has more than ROW_MAX_NAMES, or null when its parent is not markup. */
 function rowNames(lines, n) {
   const own = indentOf(lines[n - 1]);
   let p = -1;
@@ -270,7 +277,8 @@ function rowNames(lines, n) {
     if (indentOf(lines[i]) < own) { p = i; break; }
   }
   if (p < 0 || !ELEMENT_LINE.test(lines[p])) return null;
-  const out = attrNames(tagText(lines, p));
+  const parentOwn = attrNames(tagText(lines, p));
+  const out = new Set(parentOwn);
   const top = indentOf(lines[p]);
   for (let i = p + 1; i < lines.length && i <= p + ROW_REACH; i += 1) {
     if (lines[i].trim() === '') continue;
@@ -279,7 +287,7 @@ function rowNames(lines, n) {
     if (i === n - 1 || d !== own || !ELEMENT_LINE.test(lines[i])) continue;
     for (const w of attrNames(tagText(lines, i))) out.add(w);
   }
-  return out;
+  return out.size > ROW_MAX_NAMES ? parentOwn : out;
 }
 
 /* Every name an added element's row gives (`row`), and every name taken from a whole hunk because an added element
