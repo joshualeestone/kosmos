@@ -77,8 +77,9 @@ Android 12 and later also use the platform splash-screen attributes. The launche
 the `FileProvider` now shares only chat files (`ChatFileOpener`).
 
 The status and navigation bars match the board tokens: `#faf9f7` in light mode
-and `#0c0d0f` in dark mode, read by the activity theme as qualified colours when the window is made and set again
-from them on a light/dark switch, which is handled in place (`NightBars`, kosmos#11678). The navy page content does not change between the evidence panels. The mode
+and `#0c0d0f` in dark mode, read by the activity theme as qualified colours when the window is made. A light/dark
+switch is handled in place (kosmos#11678): `NightBars` sets the bars' icons again, and below Android 15 their colours
+too (from 15 the app draws behind the bars). The navy page content does not change between the evidence panels. The mode
 proof is the Android-controlled top and bottom bars switching from the light
 theme surface with dark controls to the near-black surface with light controls.
 
