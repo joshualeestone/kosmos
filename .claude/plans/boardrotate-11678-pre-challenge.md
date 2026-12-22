@@ -31,23 +31,23 @@ suite and subdir audit through validation_log_run_or_skip: rc 0, audit rc 0.
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0
-- [WARNING] android/app/src/debug/AndroidManifest.xml — the themed debug fixtures still recreated on a rotation --> FIXED (a7b599b)
-- [WARNING] android/README.md:119 — rotation lines described a recreation --> FIXED (a7b599b)
+- [WARNING] android/app/src/debug/AndroidManifest.xml: the themed debug fixtures still recreated on a rotation --> FIXED (a7b599b)
+- [WARNING] android/README.md:119: rotation lines described a recreation --> FIXED (a7b599b)
 - [NIT] comments calling a rotation a recreation, SweepDots wording, a test message, a private helper --> fixed (a7b599b)
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0
-- [WARNING] android/app/src/main/java/io/kosmos/app/agents/AgentsHost.kt:120 — comment said a rotation saves nothing --> FIXED (e99832a)
+- [WARNING] android/app/src/main/java/io/kosmos/app/agents/AgentsHost.kt:120: comment said a rotation saves nothing --> FIXED (e99832a)
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 2 CONVENTIONs, 3 NITs
 **Self-generated:** 0
-- [WARNING] android/app/src/main/java/io/kosmos/app/chat/ChatScreen.kt — the chat did not follow a reader at the end when a rotation changed the width (measured: the narrow case failed before) --> FIXED (81b0b67)
-- [WARNING] android/README.md:119 — still inaccurate after iteration 1 --> FIXED (81b0b67)
-- [CONVENTION] android/app/src/debug/java/io/kosmos/app/chat/ChatFixtureActivity.kt:231 and :344 — stale rotation comments --> FIXED (81b0b67)
+- [WARNING] android/app/src/main/java/io/kosmos/app/chat/ChatScreen.kt: the chat did not follow a reader at the end when a rotation changed the width (measured: the narrow case failed before) --> FIXED (81b0b67)
+- [WARNING] android/README.md:119: still inaccurate after iteration 1 --> FIXED (81b0b67)
+- [CONVENTION] android/app/src/debug/java/io/kosmos/app/chat/ChatFixtureActivity.kt:231 and :344: stale rotation comments --> FIXED (81b0b67)
 
 #### Iteration 4
 **Reviewer model:** sonnet
@@ -60,7 +60,7 @@ suite and subdir audit through validation_log_run_or_skip: rc 0, audit rc 0.
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 6 CONVENTIONs, 4 NITs
 **Self-generated:** 0
-- [WARNING] ChatScreen.kt — the screen width (a bubble's widest) can change a frame after the list, unfollowed (measured: the screen-width-only test failed before) --> FIXED (28801ac)
+- [WARNING] ChatScreen.kt: the screen width (a bubble's widest) can change a frame after the list, unfollowed (measured: the screen-width-only test failed before) --> FIXED (28801ac)
 - [WARNING] ChatRotateFollowTest never changed the configuration --> FIXED (28801ac, rewritten)
 - [CONVENTION] ChatScreen, ChatHost, NativeSignInScreen comments --> FIXED (28801ac)
 - [NIT] evidence scripts that rotate no longer reach saved state --> noted in them (28801ac)
@@ -75,22 +75,22 @@ suite and subdir audit through validation_log_run_or_skip: rc 0, audit rc 0.
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 1 WARNING, 6 CONVENTIONs, 2 NITs
 **Self-generated:** 0
-- [WARNING] ChatScreen.kt — the edges of the width follow were reasoned, not pinned --> FIXED (8457052: a test pins the one-message-short edge; its control, the width watch removed, left the reader in place)
+- [WARNING] ChatScreen.kt: the edges of the width follow were reasoned, not pinned --> FIXED (8457052: a test pins the one-message-short edge; its control, the width watch removed, left the reader in place)
 - [CONVENTION] NativeSignInTest, SignInFlightTest, GifPreviewKeptTest, PushLogicTest, ChatFixtureActivity, ChatScreen comments --> FIXED (8457052)
 
 #### Iteration 8
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0
-- [WARNING] ChatScreen.kt — a follow refused by a drag at the instant of a rotation is not forced --> DEFERRED: the person's own scroll wins by design; 7c41026 also lets the next resize frame try again
-- [WARNING] ChatScreen.kt:281 — the time format rebuilt on every rotation --> FIXED (6ac0923, keyed on the languages)
+- [WARNING] ChatScreen.kt: a follow refused by a drag at the instant of a rotation is not forced --> DEFERRED: the person's own scroll wins by design; 7c41026 also lets the next resize frame try again
+- [WARNING] ChatScreen.kt:281: the time format rebuilt on every rotation --> FIXED (6ac0923, keyed on the languages)
 
 #### Iteration 9 (fresh blind reader after the cap)
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0
-- [WARNING] ChatScreen.kt:908 — between a rotation's two sizes a reader a few messages up read as at the end and was followed (measured: positions 25 and 26 moved) --> FIXED (7c41026: a resize frame keeps the earlier reading)
-- [WARNING] ChatRotateFollowTest — no test for that case --> FIXED (7c41026, position 25; failed before the fix)
+- [WARNING] ChatScreen.kt:908: between a rotation's two sizes a reader a few messages up read as at the end and was followed (measured: positions 25 and 26 moved) --> FIXED (7c41026: a resize frame keeps the earlier reading)
+- [WARNING] ChatRotateFollowTest: no test for that case --> FIXED (7c41026, position 25; failed before the fix)
 
 ### Final Ledger
 
