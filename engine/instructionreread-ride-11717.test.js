@@ -147,16 +147,19 @@ test('a ride that landed (PLACED) ends the debt and moves the marks, and records
   assert.deepEqual(r.calls.recordSent, [], 'a ride labelled the carrying line\'s turn as Kosmos\'s own');
 });
 
-test('review 1 and 3: an UNCONFIRMED ride keeps the debt, keeps the changes file it named, and drops the marks', () => {
+test('review 5: an UNCONFIRMED ride ends the debt as the pass does, keeps the changes file it named, and drops the marks', () => {
   const r = readers({ ida: debt(['rules']) });
   const got = ir.rideNote(r.o, 'ida', T + 1000);
-  assert.equal(ir.rideTold(r.o, got.ride, { state: D.UNCONFIRMED }), false);
-  assert.ok(r.file().ida, 'an unconfirmed line ended the debt');
+  assert.equal(ir.rideTold(r.o, got.ride, { state: D.UNCONFIRMED }), true);
+  assert.deepEqual(r.file(), {}, 'an unconfirmed ride kept the debt, so every later line writes another copy of the changes');
   assert.deepEqual(r.calls.marked, []);
   assert.deepEqual(r.calls.forgot, [['ida', ['rules']]]);
   assert.deepEqual(r.calls.restored, [], 'the changes file a line that likely landed names was taken back');
   assert.deepEqual(r.calls.dropped, []);
-  assert.ok(ir.rideNote(r.o, 'ida', T + 1000), 'the agent stayed marked after an unconfirmed ride');
+  r.o.write({ ida: debt(['projects']) });
+  const again = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.ok(again, 'the agent stayed marked after an unconfirmed ride');
+  ir.rideTold(r.o, again.ride, null);
 });
 
 test('a ride that did not land (refused, held, busy, or never typed) keeps the debt and takes back its changes entry', () => {
@@ -231,6 +234,32 @@ test('review 3: a debt whose notice is riding now is not ended by the pass, even
   // CONTROL: with no ride out, the same pass ends it as unchanged.
   const out2 = await ir.passOnce(passWith(r).o);
   assert.deepEqual(out2.map((x) => x.act), ['unchanged']);
+});
+
+test('review 5: an agent the pass typed to stays marked until the pass writes the ended debts', async () => {
+  const board = fleet.install([fleet.agent('ida', { state: 'idle' }), fleet.agent('jo', { state: 'idle' })]);
+  let cards;
+  try { cards = status.snapshot().agents.map((c) => ({ ...c })); } finally { board.restore(); }
+  const r = readers({ ida: debt(['rules']), jo: debt(['rules']) }, { trueSections: (s, secs) => secs });
+  const seen = [];
+  const p = passWith(r, {
+    roster: () => cards, seenIdle: new Set(['ida', 'jo']),
+    deliver: async (s) => {
+      // While the second line is typed, the first agent's debt is still in the file: no ride may tell it again.
+      if (seen.length) seen.push(ir.rideNote(r.o, seen[0], T + 1000));
+      else seen.push(s);
+      return { state: D.UNCONFIRMED };
+    },
+  });
+  await ir.passOnce(p.o);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1], null, 'a ride told an agent the pass had just told, before the pass wrote its debt off');
+  assert.deepEqual(r.file(), {});
+  // CONTROL: once the pass is done, the agent is free again.
+  r.o.write({ [seen[0]]: debt(['projects']) });
+  const after = ir.rideNote(r.o, seen[0], T + 1000);
+  assert.ok(after, 'the pass left the agent marked after it ended');
+  ir.rideTold(r.o, after.ride, null);
 });
 
 test('the pass\'s own line carries no second copy: while it is typed, rideNote gives null', async () => {
@@ -386,14 +415,15 @@ test('two lines queued for one agent: only the first carries the notice', async 
   } finally { board.restore(); }
 });
 
-test('a throw while typing is handed on as UNCONFIRMED: the debt stays, and the agent is free again', () => {
+test('a throw while typing is handed on as UNCONFIRMED (as the pass counts it), and the agent is free again', () => {
   withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
     const w = wire({ ida: debt(['rules']) });
     chat.setRunner((args) => { if (args[0] === 'display-message') return okProbe(); throw new Error('tmux went away'); });
     chat.setDryRun(false);
     assert.throws(() => chat.deliver('ida', 'Hello there.', board.agents), /tmux went away/);
     assert.deepEqual(w.told, [D.UNCONFIRMED]);
-    assert.ok(w.r.file().ida, 'a line that threw ended the debt');
+    assert.deepEqual(w.r.file(), {});
+    w.r.o.write({ ida: debt(['projects']) });
     const again = ir.rideNote(w.r.o, 'ida', T + 1000);
     assert.ok(again, 'the agent stayed marked as being told after a throw');
     ir.rideTold(w.r.o, again.ride, null);

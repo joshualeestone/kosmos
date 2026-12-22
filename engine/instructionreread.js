@@ -1182,18 +1182,11 @@ function rideTold(o, ride, v) {
   if (!ride || typeof ride.session !== 'string' || !ride.session) return false;
   const s = ride.session;
   try {
-    /* Only a line known to be typed (PLACED) ends the debt, as the moved-part note reads it (engine/chat.js
-       movedToldAfter): an UNCONFIRMED line may never have been submitted, and a ride goes on any line, not only into a
-       pane seen idle twice. A notice said twice is harmless where one lost is not. */
+    /* A ride's verdict is read as the pass reads its own (settle): PLACED or UNCONFIRMED ends the debt, and after an
+       UNCONFIRMED one the changes file stays and the sections' marks go (noticeLanded). Keeping the debt instead would
+       write a fresh numbered copy of the same changes in front of every later line. */
     const D = o.DELIVERY;
-    const landed = Boolean(D) && v != null && v.state === D.PLACED && v.held !== true && v.busy !== true;
-    /* Review 3: an UNCONFIRMED line most likely did reach the agent, which may now open the changes file it names, so
-       that file stays (the next notice adds its own entry after it); only what the agent read is unknown, so the
-       sections' marks go, as after a notice of the pass's own. */
-    if (!landed && D && v != null && v.state === D.UNCONFIRMED && v.held !== true && v.busy !== true) {
-      if (typeof o.forgetMarks === 'function') { try { o.forgetMarks(s, ride.on); } catch { /* the next notice names them again */ } }
-      return false;
-    }
+    const landed = Boolean(D) && v != null && (v.state === D.PLACED || v.state === D.UNCONFIRMED) && v.held !== true && v.busy !== true;
     if (!landed) { noticeKept(o, s, ride); return false; }
     noticeLanded(o, s, ride.debt, ride.on, ride, v);
     const cur = typeof o.read === 'function' ? o.read() : readOwedStrict();
@@ -1229,6 +1222,7 @@ function rideTold(o, ride, v) {
  */
 async function passOnce(o) {
   const out = [];
+  let marks = [];
   try {
     const read = typeof o.read === 'function' ? o.read : readOwed;
     const write = typeof o.write === 'function' ? o.write : writeOwed;
@@ -1248,6 +1242,9 @@ async function passOnce(o) {
     if (o.seenIdle instanceof Set) { o.seenIdle.clear(); for (const s of idleNow) o.seenIdle.add(s); }
     let owed = read();
     const cleared = {};
+    /* Review 5: an agent this pass typed to stays marked until the ended debts are written below, so a ride on a line
+       typed meanwhile does not find the debt still owed and tell it again. */
+    marks = [];
     const keep = {};
     let tried = 0;
     const end = (session, act) => {
@@ -1262,7 +1259,7 @@ async function passOnce(o) {
       /* kosmos#11717: the pass awaits each line it types, and a ride can end or replace a debt meanwhile; one no longer
          as this pass read it is left alone (its changes file and marks are the ride's now). */
       let live = null;
-      try { live = (typeof o.read === 'function' ? read() : readOwed())[session] || null; } catch { live = null; }
+      try { live = read()[session] || null; } catch { live = null; }
       if (!live || live.n !== debt.n || live.at !== debt.at) { out.push({ session, act: 'moved' }); continue; }
       // Review 3: nor is one whose notice is riding on a line now; ending it would delete the changes file that line names.
       if (beingSent(o, session)) { out.push({ session, act: 'riding' }); continue; }
@@ -1300,7 +1297,7 @@ async function passOnce(o) {
       let v = null;
       const mark = markSending(session);   // kosmos#11717: so the line this pass types carries no second copy of itself (rideNote)
       // A throw may come after the paste, so it counts as UNCONFIRMED (reached), as communityturn and replynudge read chat.
-      try { v = await o.deliver(session, c.line, fresh); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; } finally { unmarkSending(session, mark); }
+      try { v = await o.deliver(session, c.line, fresh); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; } finally { marks.push([session, mark]); }
       /* #4588 ask 3 (rebase review): a line the Gemini cap or the quota held typed nothing, so it does not spend one of the
          pass's tries; otherwise held idle Gemini agents at the top of the debts take every try each pass and nobody below
          them is ever told (the community turn's review-15 defect). Its debt stays owed (settle keeps a held verdict). */
@@ -1329,7 +1326,7 @@ async function passOnce(o) {
       for (const [session, debt] of Object.entries(keep)) if (!next[session]) next[session] = debt;
       write(next);
     }
-  } catch { /* the next pass tries again */ }
+  } catch { /* the next pass tries again */ } finally { for (const [s, m] of marks) unmarkSending(s, m); }
   return out;
 }
 

@@ -38,11 +38,12 @@ is not a task; a per-section list of what counts would drift. Option 3 alone sti
 5. Tests: engine/instructionreread-ride-11717.test.js (pass, ride, chat end to end with scripted tmux); the pass's
    source pin (server.communityturn-4947.test.js) reads the shared readers too.
 6. Review 1: the pass re-reads each debt before acting (a ride may have ended or replaced it during an await), and an
-   ended debt is matched by `n` and `at`, since one owed afresh restarts at n 1. A ride ends its debt only on PLACED, as
-   the moved-part note does.
-7. Review 3: an UNCONFIRMED ride keeps the changes file it named (the line likely reached the agent) and drops the
+   ended debt is matched by `n` and `at`, since one owed afresh restarts at n 1.
+7. Review 3: a ride whose line read UNCONFIRMED keeps the changes file it named (the line likely reached the agent) and drops the
    marks; the pass leaves alone a debt whose notice is riding now; the ride's board readers cache the project records
    for 5 seconds, as the moved-part hook does, since a room post can reach every owed agent at once.
+8. Review 5: the pass keeps the agents it typed to marked until it writes the ended debts, and a ride reads UNCONFIRMED
+   as the pass does (rounds 1 to 4 kept the debt; that rewrote the changes on every later line).
 
 ## Weakest premise
 
@@ -51,9 +52,10 @@ tick, its own timer) can act on old instructions for up to 6 hours. Today it is 
 once idle, so this is a longer wait, not a new kind of one. One constant to shorten if a stale section is ever measured
 doing harm.
 
-A second, smaller one: a ride ends its debt only on PLACED, so an agent whose lines keep reading UNCONFIRMED is told
-again on each line until one reads PLACED (a repeat, never a loss). Each repeat rides a line that was a turn anyway, so
-it costs words, not turns. And a line that never settles at all holds the agent's mark for at most 15 minutes
+A second: a ride reads its line's verdict as the pass does, so UNCONFIRMED ends the debt (keeping the changes file,
+dropping the marks). A line that read UNCONFIRMED and truly never reached the agent loses its notice until the
+instructions next change, as a notice of the pass's own already can. Keeping the debt instead (rounds 1 to 4) wrote
+a new numbered copy of the same changes in front of every later line. And a line that never settles at all holds the agent's mark for at most 15 minutes
 (SENDING_STALE_MS), after which a ride or the pass tells it again. That bound holds for the pass's own line too: a line
 of the pass's still waiting in its pane after 15 minutes can be followed by a ride carrying the same notice (a repeat).
 A notice composed while a section is held names no changes file and removes the one there, as the pass on main
