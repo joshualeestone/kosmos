@@ -50,6 +50,7 @@ class ChatRotateFollowTest {
         }
     }
 
+    /** Passed before the width was watched too (the taller screen covers it): the narrowing test below is the guard. */
     @Test fun aReaderAtTheNewestMessageStillSeesItAfterARotationToPortrait() {
         show((10..40).map { said(it) })
         rule.onNodeWithText("Note 40.", substring = true).assertIsDisplayed()

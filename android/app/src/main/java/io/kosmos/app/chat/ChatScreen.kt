@@ -897,18 +897,18 @@ private fun Conversation(
         var atEndWas = true
         snapshotFlow { Triple(list.layoutInfo.viewportEndOffset, list.layoutInfo.viewportSize.width, atEnd) }
             .collect { (viewport, width, end) ->
-            val resized = viewport < viewportWas || (widthWas != 0 && width != widthWas)
-            val endBefore = atEndWas
-            viewportWas = viewport; widthWas = width; atEndWas = end
-            // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
-            // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
-            // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
-            // the next reading decides).
-            // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
-            // list clamps an index past its measured items).
-            val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
-            if (resized && endBefore && opened && list.toTheEnd(last)) atEndWas = true
-        }
+                val resized = viewport < viewportWas || (widthWas != 0 && width != widthWas)
+                val endBefore = atEndWas
+                viewportWas = viewport; widthWas = width; atEndWas = end
+                // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
+                // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
+                // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
+                // the next reading decides).
+                // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
+                // list clamps an index past its measured items).
+                val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
+                if (resized && endBefore && opened && list.toTheEnd(last)) atEndWas = true
+            }
     }
     // The capsule clears when either test turns true, each on its own (the strict one after a follow that a scroll took
     // over, while the loose one already reads true), and only from a layout: before the first one (as after a recreation)
