@@ -293,6 +293,91 @@ test('a tick packs one part; a final failure is kept, another waits RETRY_MS, re
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
+test('kosmos#8738: a failed try leaves an index (owner-only) that the next try of the same part uses with the same naming key', async () => {
+  const w = world();
+  try {
+    const one = part({ id: 'hidx' }, 0);
+    let clock = 1000;
+    const inputs = [];
+    const snap = require('./backupsnapshot');
+    const entry = (n, mk) => [n.repeat(64), { key: `handover/org1/hidx/o${n}`, lockedUntilMs: null, memberKeyId: mk }];
+    let answer = null;
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: [one] } }),
+      takeSnapshot: async (input) => { inputs.push(input); return answer(input); } });
+    const file = path.join(d.root, 'handover', 'send-hidx.index.json');
+    const st = hs.newSendState();
+    // Try 1 stores two chunks, then fails (counted, not final).
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([entry('a', snap.memberKeyIdOf(i.memberPk)), entry('b', snap.memberKeyIdOf(i.memberPk))]) });
+    await hs.tick(st, d);
+    assert.equal(inputs[0].index, undefined, 'a first try has no index');
+    if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual([saved.org, saved.bucket, saved.entries.length], ['org1', 'b1', 2]);
+    // Try 2: the same naming key, the index and its bucket; it stores one more, which joins the index.
+    clock += hs.RETRY_MS + 1;
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([entry('c', snap.memberKeyIdOf(i.memberPk))]) });
+    await hs.tick(st, d);
+    assert.ok(inputs[1].namingKey.equals(inputs[0].namingKey), 'the same naming key');
+    assert.equal(inputs[1].bucket, 'b1');
+    assert.deepEqual([...inputs[1].index.keys()].sort(), ['a'.repeat(64), 'b'.repeat(64)]);
+    assert.equal([...inputs[1].index.values()][0].memberKeyId, snap.memberKeyIdOf(inputs[1].memberPk));
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, staleIndex: true, because: 'the index holds an entry this snapshot cannot name' });
+    await hs.tick(st, d);
+    assert.equal(inputs[2].index.size, 3, 'merged across tries');
+    assert.equal(fs.existsSync(file), false, 'a stale index is dropped');
+    // Try 4 starts whole: no index, a new naming key.
+    clock += hs.RETRY_MS + 1;
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([entry('d', snap.memberKeyIdOf(i.memberPk))]) });
+    await hs.tick(st, d);
+    assert.equal(inputs[3].index, undefined);
+    assert.ok(!inputs[3].namingKey.equals(inputs[0].namingKey));
+    // An index for another part (a new key) or another company is never used.
+    const other = Object.assign(JSON.parse(fs.readFileSync(file, 'utf8')), { org: 'org2' });
+    fs.writeFileSync(file, JSON.stringify(other));
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: true });
+    await hs.tick(st, d);
+    assert.equal(inputs[4].index, undefined, 'another company\'s index');
+    assert.equal(fs.existsSync(file), false, 'a pack that finished leaves no index');
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738: a final failure, or a manifest grant that was answered, drops the index', async () => {
+  const w = world();
+  try {
+    const one = part({ id: 'hfin' }, 0);
+    let clock = 1000;
+    const snap = require('./backupsnapshot');
+    let answer = null;
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: [one] } }),
+      takeSnapshot: async (input) => answer(input) });
+    const file = path.join(d.root, 'handover', 'send-hfin.index.json');
+    const stored = (i) => new Map([['e'.repeat(64), { key: 'handover/org1/hfin/oe', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk) }]]);
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: stored(i) });
+    const st = hs.newSendState();
+    await hs.tick(st, d);
+    assert.equal(fs.existsSync(file), true, 'CONTROL: a counted failure keeps it');
+    clock += hs.RETRY_MS + 1;
+    answer = (i) => ({ ok: false, final: true, because: 'refused for good', bucket: 'b1', added: stored(i) });
+    await hs.tick(st, d);
+    assert.equal(fs.existsSync(file), false, 'a final failure drops it');
+
+    const two = part({ id: 'hman' }, 0);
+    const d2 = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: [two] } }),
+      takeSnapshot: async (input) => answer(input) });
+    const file2 = path.join(d2.root, 'handover', 'send-hman.index.json');
+    const s2 = hs.newSendState();
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['f'.repeat(64), { key: 'handover/org1/hman/of', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk) }]]) });
+    await hs.tick(s2, d2);
+    assert.equal(fs.existsSync(file2), true);
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, because: 'the manifest upload failed', grantSpent: true, resend: { bytes: Buffer.from('sealed'), bucket: 'b1', chunks: [{ key: 'handover/org1/hman/of', lockedUntilMs: null }] } });
+    await hs.tick(s2, d2);
+    assert.equal(fs.existsSync(file2), false, 'the record is packed: no later try adds to that pack');
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
 test('a coordinator refusal no retry can change is final, in this module\'s words; 8 failed attempts are too', async () => {
   const w = world();
   try {

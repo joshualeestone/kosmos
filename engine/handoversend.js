@@ -104,7 +104,53 @@ function writeSend(id, root, rec) {
     require('./store').saveFlushed(f, Buffer.from(JSON.stringify(rec) + '\n'));   // whole, flushed, renamed (#8718)
   } catch { /* kept in memory for this run */ }
 }
-function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true }); } catch { /* left */ } dropResend(id, root); }
+function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true }); } catch { /* left */ } dropResend(id, root); dropIndex(id, root); }
+/* kosmos#8738: the chunks earlier tries of a part stored before they failed, for the next try to name instead of
+   uploading again (the coordinator counts every granted byte against the pack's cap): send-<id>.index.json, owner-only,
+   { key, org, namingKey, bucket, entries: [[name, object key], ...] } (key: the part, as tick() builds it). The naming
+   key is kept because a chunk's name is that key's HMAC of its content: only the same key names the same content the
+   same way. Each entry is read back as { key, lockedUntilMs: null, memberKeyId } of the part's seal_pub (a hand-over
+   chunk is unlocked and sealed to it); the snapshot checks every entry again before it names one. */
+const MAX_INDEX = 200000;
+function indexFile(id, root) { return sendFile(id, root).replace(/\.json$/, '.index.json'); }
+function readIndex(id, root, key, org, memberKeyId) {
+  try {
+    const j = JSON.parse(fs.readFileSync(indexFile(id, root), 'utf8'));
+    if (!j || j.key !== key || j.org !== org || typeof j.bucket !== 'string' || !j.bucket || typeof j.namingKey !== 'string'
+      || !Array.isArray(j.entries) || !j.entries.length || j.entries.length > MAX_INDEX) return null;
+    const namingKey = Buffer.from(j.namingKey, 'base64');
+    if (namingKey.length !== 32 || namingKey.toString('base64') !== j.namingKey) return null;
+    const entries = new Map();
+    for (const e of j.entries) {
+      if (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || typeof e[1] !== 'string') return null;
+      entries.set(e[0], { key: e[1], lockedUntilMs: null, memberKeyId });
+    }
+    return { namingKey, bucket: j.bucket, entries };
+  } catch { return null; }
+}
+function saveIndex(id, root, rec) {
+  try {
+    const f = indexFile(id, root);
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+    require('./securewrite').writeSecret(f, Buffer.from(JSON.stringify(rec) + '\n'), process.platform === 'win32' ? null : 0o600, { atomicOnly: true, umaskDefault: true });
+    return true;
+  } catch { return false; }
+}
+function dropIndex(id, root) { try { fs.rmSync(indexFile(id, root), { force: true }); } catch { /* left for the sweeps */ } }
+/* After a failed try: the index for the next one, what it held plus what this try stored, under the bucket that holds
+   them. Dropped when the snapshot could not use it (staleIndex), or when this try's manifest grant was answered (the
+   record is `packed`: no later try can add to that pack, and the kept manifest is what is sent again). Kept as it was
+   when nothing was packed (p failed before the snapshot). */
+function keepIndex(id, root, key, org, p, r) {
+  if (!p || !p.ok || !p.input || !r) return;
+  if (r.staleIndex || (r.resend && r.grantSpent === true)) { dropIndex(id, root); return; }
+  const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket;
+  const entries = new Map(p.input.index instanceof Map ? p.input.index : []);
+  if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string') entries.set(name, e);
+  if (!entries.size || typeof bucket !== 'string' || !bucket) return;
+  if (entries.size > MAX_INDEX) { dropIndex(id, root); return; }
+  saveIndex(id, root, { key, org, namingKey: p.input.namingKey.toString('base64'), bucket, entries: [...entries].map(([n, e]) => [n, e.key]) });
+}
 /* kosmos#8738: a sealed manifest whose grant was answered (the record is `packed`) and whose upload did not land, kept to
    be sent again: its bytes in send-<id>.manifest, and { key, bucket, chunks, tries } in send-<id>.resend.json (key: the
    part it was sealed for, as tick() builds it). Sealed to the successor's key, as it would be in the store. */
@@ -138,19 +184,20 @@ function sweepSends(open, now, root) {
   let names = [];
   try { names = fs.readdirSync(dir); } catch { return; }
   for (const n of names) {
-    const m = /^send-([A-Za-z0-9_-]{1,64})\.(?:json|resend\.json|manifest)$/.exec(n);
+    const m = /^send-([A-Za-z0-9_-]{1,64})\.(?:json|resend\.json|index\.json|manifest)$/.exec(n);
     if (!m || open.has(m[1])) continue;
     try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && now - st.mtimeMs >= 24 * 60 * 60 * 1000) fs.rmSync(path.join(dir, n), { force: true }); } catch { /* left */ }
   }
 }
-/* kosmos#8738: kept manifests (send-<id>.manifest and .resend.json) last written KEPT_MAX_MS ago or more: removed. */
+/* kosmos#8738: kept manifests (send-<id>.manifest and .resend.json) and pack indexes (.index.json) last written
+   KEPT_MAX_MS ago or more: removed. */
 const KEPT_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 function sweepKept(now, root) {
   const dir = path.dirname(sendFile('x', root));
   let names = [];
   try { names = fs.readdirSync(dir); } catch { return; }
   for (const n of names) {
-    if (!/^send-[A-Za-z0-9_-]{1,64}\.(?:resend\.json|manifest)$/.test(n)) continue;
+    if (!/^send-[A-Za-z0-9_-]{1,64}\.(?:resend\.json|index\.json|manifest)$/.test(n)) continue;
     try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && now - st.mtimeMs >= KEPT_MAX_MS) fs.rmSync(path.join(dir, n), { force: true }); } catch { /* left */ }
   }
 }
@@ -325,7 +372,7 @@ async function rootsFor(names, inputs, deps) {
 }
 
 /* The snapshot input for one part, or a sentence. part: a /mine row. org: the enrolled company's id. */
-async function packInput(part, org, deps) {
+async function packInput(part, org, deps, key) {
   const d = deps || {};
   const pk = typeof part.seal_pub === 'string' ? Buffer.from(part.seal_pub, 'base64') : null;
   const sealable = (k) => { try { require('./hpke').hpkeSeal(k, Buffer.alloc(0), Buffer.alloc(0), Buffer.alloc(0)); return true; } catch { return false; } };
@@ -349,10 +396,10 @@ async function packInput(part, org, deps) {
   if (!rec.ok) return rec.wait ? { ok: false, retryLater: true, tieWait: true, because: rec.because } : { ok: false, final: true, because: rec.because };
   const tie = hs.checkSeal({ org, member: rec.to, id: part.id, sealPub: part.seal_pub, sig: part.seal_sig, signer: part.seal_signer, history: part.seal_history, now: nowSec });
   if (!tie.ok) return tie.wait ? { ok: false, retryLater: true, tieWait: true, because: tie.because } : { ok: false, final: true, because: tie.because };
-  return Object.assign(await packAfterTie(part, org, d, pk), { tieOk: true });
+  return Object.assign(await packAfterTie(part, org, d, pk, key), { tieOk: true });
 }
 /* packInput past the key check: the agents, their folders and the device key. */
-async function packAfterTie(part, org, d, pk) {
+async function packAfterTie(part, org, d, pk, key) {
   let rows;
   try { const sv = (d.survey || (() => require('./register').survey()))(); if (!sv || !sv.ok) return { ok: false, retryLater: true, because: (sv && sv.because) || 'the agents on this computer could not be read' }; rows = sv.agents; } catch { return { ok: false, retryLater: true, because: 'the agents on this computer could not be read' }; }
   const names = resolveNames(part.agents, rows);
@@ -365,11 +412,13 @@ async function packAfterTie(part, org, d, pk) {
   if (!dk || !dk.ok) return { ok: false, retryLater: !!(dk && dk.retry), because: (dk && dk.because) || 'the device key could not be read' };
   const keys = require('./backupkeys');
   const snap = require('./backupsnapshot');
-  const namingKey = keys.newNamingKey();
-  return { ok: true, names: names.names.map((n) => n.name), input: {
+  // kosmos#8738: an earlier try's index (same part, same company) gives its naming key, its bucket and what it stored.
+  const idx = typeof key === 'string' ? readIndex(part.id, d.root, key, org, snap.memberKeyIdOf(pk)) : null;
+  const namingKey = idx ? idx.namingKey : keys.newNamingKey();
+  return { ok: true, names: names.names.map((n) => n.name), input: Object.assign({
     roots: roots.roots, memberPk: pk, namingKey, namingKeyId: keys.namingKeyId(namingKey), deviceKey: dk.privateKey,
     ctx: snap.handoverContext(org, part.id), handover: { id: part.id, prefix: `handover/${org}/${part.id}/` },
-  } };
+  }, idx ? { index: idx.entries, bucket: idx.bucket } : {}) };
 }
 
 const PLAIN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -492,7 +541,7 @@ async function tick(state, deps) {
       if (f) { state.failed.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); state.spent.delete(part.id); dropSend(part.id, d.root); }
       if (state.packed.has(part.id)) continue;   // packed in this run; the record moves on its own
       if ((state.retryAt.get(part.id) || 0) > now) continue;
-      const p = await packInput(part, org, d);
+      const p = await packInput(part, org, d, key);
       // The key checked out (checkSeal), so the run of its waits (an enrolment, escrowd) is over, whatever the steps
       // after it then say. Those waits have their own count (tieSoft, kept on disk): the network or quota run (soft) is
       // never reset by them, nor they by it.
@@ -513,6 +562,7 @@ async function tick(state, deps) {
       if (r.ok) { state.packed.add(part.id); state.failed.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); dropSend(part.id, d.root); }
       else {
         const grantedNow = !!(r.added && r.added.size) || r.grantSpent === true;
+        keepIndex(part.id, d.root, key, org, p, r);
         // A network refusal or a quota (retryLater) is not the pack's: tried next tick, not counted.
         const tries = (state.attempts.get(part.id) || 0) + (r.retryLater ? 0 : 1);
         if (!r.retryLater) state.soft.delete(part.id);   // the retryLater run is IN A ROW: a counted failure ends it
@@ -556,7 +606,7 @@ async function tick(state, deps) {
           if (soft >= MAX_SOFT) final = 'Kosmos+ kept asking this computer to wait, so the pack did not finish; your company can cancel this hand-over and start a new one';
           else state.retryAt.set(part.id, now + SOFT_RETRY_MS);
         } else state.retryAt.set(part.id, now + RETRY_MS);
-        if (final) state.failed.set(part.id, { key, because: final });
+        if (final) { state.failed.set(part.id, { key, because: final }); dropIndex(part.id, d.root); }
         // A kept manifest (a lost answer: it may be `packed` now) is sent SOFT_RETRY_MS on at the latest, whatever the
         // pack's own wait: the receiver's hour may already be running.
         if (kept && !final) state.retryAt.set(part.id, Math.min(state.retryAt.get(part.id) || Infinity, now + SOFT_RETRY_MS));
