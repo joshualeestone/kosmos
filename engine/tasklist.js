@@ -375,7 +375,8 @@ function acrossLines(body, flag, opts = {}) {
   const tally = everyState && n ? ': ' + EVERY_GROUPS.map((g) => [g, g === 'done' ? doneTotal : tasks.filter((x) => x.group === g).length]).filter(([, c]) => c).map(([g, c]) => c + ' ' + g).join(', ') : '';
   const what = n + ' ' + named + 'task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {
-    const p = new Set(tasks.map((x) => x.projectId)).size;   // the projects of the rows sent (a project with only unsent done rows is not counted)
+    // Review 4: on a list of every state the board counts the projects of every task the list covers, unsent done ones too.
+    const p = everyState && Number.isInteger(body.projectCount) ? body.projectCount : new Set(tasks.map((x) => x.projectId)).size;
     // An empty list of an agent's own projects is not "nothing open anywhere": it says how to look wider.
     const elsewhere = body.member === true && opts.every !== true ? ' Every project: kosmos task list --every-project' : '';
     const on = body.member === true ? ' you are on' : '';   // kosmos#9477: the board kept the caller's own projects
