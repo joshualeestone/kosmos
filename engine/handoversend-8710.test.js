@@ -304,7 +304,8 @@ const heads = (gone, len) => async (url, o) => {
   assert.equal(o.headers.range, undefined, 'never a range request');
   const key = new URL(url).pathname.slice(1);
   if (gone.has(key)) return { status: 404, headers: new Headers() };
-  return { status: 200, headers: new Headers({ 'content-length': String(len ? len(key) : 100) }) };
+  const n = len ? len(key) : 100;
+  return { status: 200, headers: new Headers(n === null ? {} : { 'content-length': String(n) }) };
 };
 
 test('kosmos#8738: a failed try leaves an index (owner-only) that the next try of the same part uses with the same naming key', async () => {
@@ -365,6 +366,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['both present: both stay', {}, (i) => assert.equal(i.index.size, 2)],
     ['all gone: no index, the same naming key', { gone: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
     ['b has another length: no index at all, and the index is wrong', { len: (k) => (k.endsWith('ob') ? 99 : 100) }, (i) => assert.equal(i.index, undefined), 'dropped'],
+    ['b answers 200 with no length (a proxy dropped it): only a is reused, and the file stays', { len: (k) => (k.endsWith('ob') ? null : 100) }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['b answers 403 (a store that cannot say "missing"): only a, which was confirmed, is reused', { forbid: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['both answer 403: no index this try', { forbid: ['a', 'b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
@@ -503,6 +505,34 @@ test('kosmos#8738: an index for another part, another member key, or older than 
       assert.ok(!inputs[1].namingKey.equals(inputs[0].namingKey), why + ': a new naming key');
     } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
   }
+});
+
+test('kosmos#8738: entries an earlier try stored under another bucket are not carried into a try whose grants name a new one', async () => {
+  const snap = require('./backupsnapshot');
+  const w = world();
+  try {
+    const one = part({ id: 'hbkt' }, 0);
+    let clock = 1000;
+    let answer = null;
+    // Every HEAD answers 403: nothing is confirmed, so the next try is given no index and carries the file's entries.
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one]), fetch: async () => ({ status: 403, headers: new Headers() }),
+      takeSnapshot: async (input) => answer(input) });
+    const file = path.join(d.root, 'handover', 'send-hbkt.index.json');
+    const st = hs.newSendState();
+    const e = (n, i) => [n.repeat(64), { key: `handover/org1/hbkt/o${n}`, lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }];
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([e('a', i)]) });
+    await hs.tick(st, d);
+    clock += hs.RETRY_MS + 1;
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b2', added: new Map([e('c', i)]) });
+    await hs.tick(st, d);
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual([j.bucket, j.entries.map((x) => x[0])], ['b2', ['c'.repeat(64)]], 'only this try\'s chunks, under b2');
+    // CONTROL: the same bucket carries the earlier entries.
+    clock += hs.RETRY_MS + 1;
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b2', added: new Map([e('d', i)]) });
+    await hs.tick(st, d);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).entries.map((x) => x[0]).sort(), ['c'.repeat(64), 'd'.repeat(64)]);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
 test('kosmos#8738: a final failure, or a manifest grant that was answered, drops the index', async () => {

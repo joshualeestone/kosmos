@@ -781,7 +781,8 @@ async function snapshotInner(input, deps, added, state, fail) {
   const keyOf = (key) => (ho ? handoverKeyProblem(key, ho) : keyProblem(key, ctx));
   const periodOnly = (key) => !ho && onlyPeriodDiffers(key, ctx);
 
-  // The index: every entry this period's, with a lock end, under one named bucket. Checked before anything is read.
+  // The index, under one named bucket, checked before anything is read: for a backup, every entry this period's, with a
+  // lock end.
   // kosmos#8738: a hand-over's index is the chunks an earlier try of the SAME hand-over stored: each under its prefix,
   // unlocked (as every hand-over chunk is), sealed to this pack's member key. No period, epoch or lock applies.
   const index = input.index instanceof Map ? input.index : new Map();
