@@ -70,6 +70,9 @@ once those merge.
   object of that size under a random write-once key, that what an unclear check could not confirm counts against the
   cap again, when `born` starts, and that Windows relies on the folder's access rules. Perturbation, red: links with
   credentials accepted.
+- Review 7: a 150-chunk index is asked in two coordinator calls (100 and 50), with at most 8 HEADs in flight, and all
+  150 are reused; comments on a throw (the real snapshot never throws), the naming key after a drop, and Windows
+  links. Perturbations, each red: no limit on HEADs at once, a batch of 200, a batch loop that skips a key.
 
 ## Weakest premise
 
