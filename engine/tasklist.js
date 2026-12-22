@@ -332,6 +332,18 @@ function moreLabels(x, shown) {
   const more = labels.filter((w, i) => EVERY_GROUPS.includes(w) && w !== shown && labels.indexOf(w) === i);
   return more.length ? ', ' + more.join(', ') : '';
 }
+/* kosmos#11743 (feedback: most rows read "built, held" and one read "held, built"): a row's state words, the one it is
+   listed under and moreLabels' others, in one fixed order whatever the group, the order the help lists the states in
+   (EVERY_GROUPS), so text filtered for "built, held" finds every row that carries both. A task on hold that is built is
+   listed under held and a built task in a paused project under built; both now read "built, held". A word that is not
+   a state (--blocked's "blocked", or "?" for a group this printer does not know) stays first. `group`: the one the row is
+   listed under, which moreLabels leaves out as it did before (on --blocked, held). */
+function rowStateWords(x, shown, group) {
+  const more = moreLabels(x, group);
+  const words = [shown].concat(more ? more.slice(2).split(', ') : []);
+  const rank = (w) => (EVERY_GROUPS.includes(w) ? EVERY_GROUPS.indexOf(w) : -1);
+  return words.map((w, i) => ({ w, i })).sort((a, b) => rank(a.w) - rank(b.w) || a.i - b.i).map((o) => o.w).join(', ');
+}
 function acrossLines(body, flag, opts = {}) {
   const stale = flag === 'stale';
   const everyState = flag === 'every';   // kosmos#11664: `--state every`, every group in one read
@@ -365,7 +377,7 @@ function acrossLines(body, flag, opts = {}) {
   const shownRows = everyState ? tasks.filter((row) => row.group !== 'done' || ++doneSeen <= EVERY_DONE_SHOWN) : tasks;
   const doneSent = everyState ? doneSeen : 0;
   const doneTotal = everyState && Number.isInteger(body.doneCount) && body.doneCount >= doneSent ? body.doneCount : doneSent;
-  const lines = shownRows.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + wordOf(x) + moreLabels(x, groupOf(x))
+  const lines = shownRows.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + rowStateWords(x, wordOf(x), groupOf(x))
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x, now) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + lastSaidWords(x) + ')' : '')
     + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenWords(x) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length + (doneTotal - doneSent);   // every task the list covers, the done ones the board did not send too

@@ -44,6 +44,13 @@ test('task detail, message, reopen reason, done-when check and part title: each 
   const p = projects.create({ name: 'Limits one' });
   assert.match(refusal(() => tasks.create(p.id, { sentence: 'Real work', detail: 'y'.repeat(tasks.DETAIL_MAX + 7) })), wasN(tasks.DETAIL_MAX + 7));
   assert.match(String(tasks.doneWhenProblem(['z'.repeat(tasks.DONE_CHECK_MAX + 3)])), wasN(tasks.DONE_CHECK_MAX + 3));
+  // kosmos#11744: and which check it was, by its place counted from 1, whatever the others are.
+  assert.equal(tasks.doneWhenProblem(['fine', 'z'.repeat(tasks.DONE_CHECK_MAX + 5), 'also fine']),
+    `each done-when check has to be ${tasks.DONE_CHECK_MAX} characters or fewer (check 2); this one was ${tasks.DONE_CHECK_MAX + 5}`);
+  assert.equal(tasks.doneWhenProblem(['z'.repeat(tasks.DONE_CHECK_MAX + 1)]),
+    `each done-when check has to be ${tasks.DONE_CHECK_MAX} characters or fewer (check 1); this one was ${tasks.DONE_CHECK_MAX + 1}`);
+  assert.equal(tasks.doneWhenProblem(['fine', ' ']), 'each done-when check has to say something (check 2)');
+  assert.equal(tasks.doneWhenProblem(['fine', 'fine', 'a\nb']), 'each done-when check has to be one line of plain text (check 3)');
   const { id, n } = freshTask('Limits two');
   assert.match(refusal(() => tasks.say(id, n, 'm'.repeat(tasks.MESSAGE_MAX + 11))), wasN(tasks.MESSAGE_MAX + 11));
   assert.match(refusal(() => tasks.reopen(id, n, { why: 'w'.repeat(tasks.REOPEN_WHY_MAX + 5) })), wasN(tasks.REOPEN_WHY_MAX + 5));

@@ -94,6 +94,11 @@ test('#5300: refusals: not a member, too long, not text, nobody named; the scree
     projects.addAgent(p.id, ada, board.agents);
     r = await asAgent(p.id, minted.token, { role: 'x'.repeat(projects.ROLE_HERE_MAX + 1) });
     assert.equal(r.status, 400, 'an over-long role was taken');
+    // kosmos#11744: the refusal names the limit and how long this one was, counted by character as the limit is.
+    assert.equal((await r.json()).error, 'keep the role to ' + projects.ROLE_HERE_MAX + ' characters or fewer; this one was ' + (projects.ROLE_HERE_MAX + 1));
+    r = await asAgent(p.id, minted.token, { role: '\u{1F600}'.repeat(projects.ROLE_HERE_MAX + 2) });
+    assert.equal(r.status, 400, 'an over-long role in emoji was taken');
+    assert.match(String((await r.json()).error), new RegExp('; this one was ' + (projects.ROLE_HERE_MAX + 2) + '$'), 'counted by character, not by UTF-16 unit');
     r = await asAgent(p.id, minted.token, { role: 7 });
     assert.equal(r.status, 400, 'a role that is not text was taken');
     r = await post(p.id, { role: 'Writer' }, {});

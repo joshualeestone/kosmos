@@ -3952,7 +3952,8 @@ function cleanRoleHere(role) {
   if (typeof role !== 'string') throw new Error('say the role in words');
   // The filter project show prints it through, so the two cannot differ.
   const one = require('./projectview').one(role.toWellFormed());
-  if ([...one].length > ROLE_HERE_MAX) throw new Error('keep the role to ' + ROLE_HERE_MAX + ' characters or fewer');
+  /* kosmos#11744: and how long this one was, counted as the limit is (by character), as the task refusals say (#10148). */
+  if ([...one].length > ROLE_HERE_MAX) throw new Error('keep the role to ' + ROLE_HERE_MAX + ' characters or fewer; this one was ' + [...one].length);
   return one;
 }
 /* #5300: every member showed its agent's one role, so five agents made as Project Managers read as five Project Managers on
