@@ -44,6 +44,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
 
 (async () => {
   for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
+  let pinnedRuns = 0;   // kosmos#11485: the 440 and 500 px block ran (it sits behind the title-shown guard)
   const browser = await engine.launch(engineName === 'chromium' ? { headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] } : { headless: process.env.HEADED === '0' });
   try {
     for (const look of ['classic', 'new']) for (const theme of ['light', 'dark']) {
@@ -99,6 +100,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
         // A wide window beside the My Agents column leaves the new look's row about 440 px (Back, the crumb lead, the title,
         // the search): pin the row there and a short title must still fit whole, the long one still be cut.
         if (look === 'new' && width === 790) {
+          pinnedRuns++;
           await page.evaluate(() => { const r = document.querySelector('#d-talk-box .d-talk-caprow'); r.style.width = '440px'; r.style.flex = 'none'; });
           const ns = await measure('Ada');
           chk(!ns.cut && ns.h < ns.lh * 1.5, at + ' (row pinned to 440 px): CONTROL a short name fits, uncut', JSON.stringify(ns.why));
@@ -156,6 +158,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
         await page.close();
       }
     }
+    chk(pinnedRuns === 2, engineName + ': the 440 and 500 px rows were checked in both themes (a skipped block is red, not silent)', 'ran ' + pinnedRuns);
   } finally {
     await browser.close();
   }
