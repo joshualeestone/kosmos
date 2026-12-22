@@ -6,7 +6,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * which the pool had marked shown in 0.8.70, and every pull request stayed green.
  *
  * The cut already refuses this: release.sh's freshness check (kosmos#7617) rebuilds the list from the pool and stops
- * on any difference. That runs only at a cut, so the drift sat on main for 8 hours. This test is the pull-request
+ * on any difference. That runs only at a cut, so the drift sat on main overnight. This test is the pull-request
  * half, and it is narrower than the cut's on purpose: a pool line added without rebuilding the window is normal between
  * cuts and is not refused here, only a line the pool has already retired.
  *
@@ -37,6 +37,8 @@ test('#11703: the rule, each arm with its control', () => {
   assert.deepEqual(retired(win, { items: [it('Old', 'pending'), it('New', 'pending')] }), [], 'CONTROL: both pending');
   assert.deepEqual(retired(win, { items: [it('Old', 'held'), it('New', 'pending')] }), ['Old (held)']);
   assert.deepEqual(retired(win, { items: [it('New', 'pending')] }), [], 'a title the pool does not name');
+  assert.deepEqual(retired({ version: '0.8.71', highlights: [h('Old')] }, { items: [it('Old', 'shown')] }), ['Old (shown)'],
+    'shown with no version recorded is not the window\'s own');
   assert.deepEqual(retired({ version: '0.8.70', highlights: [h('Old')] }, { items: [it('Old', 'shown', { shownIn: '0.8.70' })] }), [],
     'the window of the version that showed it is its own');
   assert.deepEqual(retired({ version: '0.8.72', also: ['0.8.71'], highlights: [h('Old')] }, { items: [it('Old', 'shown', { shownIn: '0.8.71' })] }), [],
@@ -52,7 +54,8 @@ test('#11703: the committed web/whats-new.json carries no line the committed poo
     + 'Rebuild it on main: node tools/whats-new-pool.js build ' + win.version + ', and commit both files (holding a line the window shows needs the same rebuild).');
 });
 
-// The real drift, from this repo's history (needs full history: .github/workflows/test.yml checks out with fetch-depth 0).
+// The real drift, from this repo's history. CI's checkout (.github/workflows/test.yml) has every commit, and fetches a past
+// file's contents when this reads them; it is on that file's list of such readers.
 const have = (sha) => { try { execFileSync('git', ['-C', __dirname, 'cat-file', '-e', sha + '^{commit}'], { stdio: 'ignore' }); return true; } catch { return false; } };
 const at = (sha, file) => JSON.parse(execFileSync('git', ['-C', __dirname, 'show', sha + ':' + file], { encoding: 'utf8' }));
 test('#11703: main at ac8c4b744d (12-21) is caught; be4bb1e9f5 (0.8.70\'s own window) and #11704\'s 49b9da8b61 are not', (t) => {
