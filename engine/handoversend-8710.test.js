@@ -397,10 +397,39 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
   }
 });
 
+test('kosmos#8738: an index the snapshot found stale is not offered again in this run, even if its file could not be removed', async () => {
+  const snap = require('./backupsnapshot');
+  const w = world();
+  try {
+    const one = part({ id: 'hstale' }, 0);
+    let clock = 1000;
+    const inputs = [];
+    let answer = null;
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one]), fetch: heads(new Set()),
+      takeSnapshot: async (input) => { inputs.push(input); return answer(input); } });
+    const file = path.join(d.root, 'handover', 'send-hstale.index.json');
+    const st = hs.newSendState();
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['a'.repeat(64), { key: 'handover/org1/hstale/oa', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]]) });
+    await hs.tick(st, d);
+    const kept = fs.readFileSync(file);
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, staleIndex: true, because: 'stale' });
+    await hs.tick(st, d);
+    assert.equal(inputs[1].index.size, 1);
+    fs.writeFileSync(file, kept, { mode: 0o600 });   // as if removing it had failed
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, because: 'HTTP 503' });
+    await hs.tick(st, d);
+    assert.equal(inputs[2].index, undefined, 'not offered again');
+    assert.ok(!inputs[2].namingKey.equals(inputs[0].namingKey));
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
 test('kosmos#8738: an index for another part, another member key, or older than a day is removed, never used', async () => {
   const snap = require('./backupsnapshot');
   const variants = [
     ['a new seal_pub (another part)', (one) => Object.assign(one, part({ id: 'hrule' }, 0)), null],
+    ['another agent list under the same key (another part)', (one) => part({ id: 'hrule', seal_pub: one.seal_pub, agents: ['Ledger', 'Clerk'] }, 0), null],
     ['another member key in the file', null, (j) => Object.assign(j, { memberKeyId: '0'.repeat(32) })],
     ['born more than a day ago', null, (j) => Object.assign(j, { born: j.born - 24 * 60 * 60 * 1000 })],
     ['CONTROL: unchanged', null, null],
@@ -422,6 +451,7 @@ test('kosmos#8738: an index for another part, another member key, or older than 
       clock += hs.RETRY_MS + 1;
       await hs.tick(changePart ? hs.newSendState() : st, d);
       if (why.startsWith('CONTROL')) { assert.equal(inputs[1].index.size, 1, why); continue; }
+      assert.ok(inputs[1], why + ': the second try ran');
       assert.equal(inputs[1].index, undefined, why);
       assert.ok(!inputs[1].namingKey.equals(inputs[0].namingKey), why + ': a new naming key');
     } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
