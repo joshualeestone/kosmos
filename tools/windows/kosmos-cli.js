@@ -2185,9 +2185,9 @@ async function taskListAcross(ctx, args) {
     /* Review 1 (warning 4), as install/kosmos: a board older than all=1 refuses an agent's own token with "say which
        project"; that is the board's age, not a missing project. */
     if (!project && /^say which project/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --all, so it did not list what was asked. Update Kosmos.'); return 1; }
-    /* kosmos#8867: a board from before it refuses mine with one project; that is its age, never a reason to list everyone's. */
     /* kosmos#11664: a board from before state=every refuses the word; that is its age, never a one-state list. */
     if (flag === 'every' && /^the state to list must be one of/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --state every, so it did not list what was asked. Update Kosmos.'); return 1; }
+    /* kosmos#8867: a board from before it refuses mine with one project; that is its age, never a reason to list everyone's. */
     if (project && mine && /^mine goes with all/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --mine in one project, so it did not list what was asked. Update Kosmos.'); return 1; }
     ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1;
   }

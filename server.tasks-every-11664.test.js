@@ -235,6 +235,10 @@ test('engine: the every list names each row\'s group, its other labels, and coun
   assert.doesNotMatch(due[0], /passed/, due[0]);
   assert.match(tasklist.acrossLines({ all: true, listState: 'every', count: 1, tasks: [T({ group: 'open', labels: ['open'], dueDate: '2020-01-01', lastActivityAt: null })] }, 'every', {}).lines[0],
     /due 2020-01-01, passed/, 'CONTROL: an open row with the same date says it passed');
+  /* A finished row in a paused project waits on nothing; CONTROL: an open row there still says it waits. */
+  const paused = (g) => tasklist.acrossLines({ all: true, listState: 'every', count: 1, tasks: [T({ group: g, labels: [g], projectPaused: true, lastActivityAt: new Date().toISOString() })] }, 'every', {}).lines[0];
+  assert.doesNotMatch(paused('done'), /waits on/, paused('done'));
+  assert.match(paused('held'), /waits on its project being resumed/, 'CONTROL: ' + paused('held'));
   /* An older board answers state=every with a one-group list: refused, never printed as every state. */
   const older = tasklist.acrossLines({ all: true, listState: 'open', count: 1, tasks: [T({})] }, 'every', {});
   assert.equal(older.rc, 1);
