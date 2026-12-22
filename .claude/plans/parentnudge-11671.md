@@ -37,7 +37,8 @@ added when the nudged task is itself marked.
 4. engine/builtunseentell.js: the line to an agent asked to review a mark it is not covered by says whose mark it is
    and that it does not cover its own part ("That mark is rex's and does not cover your own part.
    It waits on a review..."); in the many-task list, "waits on a review of rex's mark, which does not cover your
-   part". The builder's own line is unchanged.
+   part". Only when the mark is certainly one agent's: the last marker (builtBy) is the builder and no other
+   member has marked it since; otherwise the line is as before. The builder's own line is unchanged.
 
 ## Weakest premise
 

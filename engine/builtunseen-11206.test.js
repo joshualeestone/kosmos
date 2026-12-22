@@ -136,6 +136,10 @@ test('item 1: a mark that waits on a review is told to the other agent on it too
   // kosmos#11671: the reviewer is told whose mark it is and that it does not cover its part; the builder is not.
   assert.ok(sent.find((x) => x.s === ADA).text.includes('That mark is ' + REX + '\'s and does not cover your own part. It waits on a review'), sent.find((x) => x.s === ADA).text);
   assert.ok(!sent.find((x) => x.s === REX).text.includes('does not cover your own part'), 'the builder was told its own mark does not cover it');
+  // An unnamed mark after rex's keeps rex in builtWho but is not rex's: the reviewer is not told whose it is.
+  const later = project(); built(later, { holders: [REX, ADA], waitingOn: 'review', over: { builtBy: null } });
+  const ada = run(later).find((x) => x.s === ADA);
+  assert.ok(ada && ada.text.includes('It waits on a review') && !ada.text.includes('That mark is'), ada && ada.text);
   for (const x of sent) { assert.match(x.text, /ask them whether to close it\./); assert.ok(!x.text.includes('--no-longer-needed')); }
   assert.deepEqual(stored(id, n).builtUnseenTold.who.slice().sort(), [ADA, REX].sort());
   assert.equal(run(id).length, 0);
