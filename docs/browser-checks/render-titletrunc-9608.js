@@ -1,4 +1,4 @@
-// Browser-check-surface: d-talk-label d-talk-box d-talk-caprow d-talk-search-wrap d-crumb-rootwrap
+// Browser-check-surface: d-talk-label d-talk-box d-talk-caprow d-talk-search-wrap d-crumb-rootwrap d-mute mutebtn d-conv convbtn
 'use strict';
 
 /**
@@ -148,13 +148,14 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => document.activeElement && document.activeElement.blur());
           chk(kb.focused && kb.w >= 128, at + ' (row pinned to 440 px): Tab reaches the field and opens the pill', JSON.stringify(kb));
           // With the field open and empty, a real click on the mute bell reaches it: the pill must not close under the press
-          // and slide the bell away (a click counter, since the toggle itself needs a known agent).
+          // and slide the bell away. Focus stays in the search (the row guard keeps it there).
           p = await mag(); await page.mouse.click(p.x, p.y);
           const bellAt = await page.evaluate(() => { const m = document.getElementById('d-mute'); window.__bellClicks = 0; m.addEventListener('click', () => { window.__bellClicks++; }, { once: true }); const r = m.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, shown: r.width > 0 }; });
           await page.mouse.click(bellAt.x, bellAt.y);
           const bellHit = await page.evaluate(() => window.__bellClicks);
+          const bellFocus = await page.evaluate(() => document.activeElement && document.activeElement.id);
           await page.evaluate(() => document.activeElement && document.activeElement.blur());
-          chk(bellAt.shown && bellHit === 1, at + ' (row pinned to 440 px): with the search open, a click on the mute bell reaches it', JSON.stringify({ bellAt, bellHit }));
+          chk(bellAt.shown && bellHit === 1 && bellFocus === 'd-talk-search', at + ' (row pinned to 440 px): with the search open, a click on the mute bell reaches it and focus stays in the search', JSON.stringify({ bellAt, bellHit, bellFocus }));
           chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
           chk(!op4.focused && op4.w >= 128 && op4title > 1 && op5.w <= 40, at + ' (row pinned to 440 px): a typed search keeps the pill open after the field loses focus (the name still shown), and clearing it closes the pill', JSON.stringify({ op4, op4title, op5 }));
           const clear = (c) => /^rgba\(.*,\s*0\)$|transparent/.test(c);
