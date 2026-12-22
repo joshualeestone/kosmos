@@ -81,6 +81,15 @@ test('Windows: a known folder after an unknown one is used again', () => {
   assert.deepEqual(h.asked, ['C:\\x']);
 });
 
+test('Windows: a network share is used as it is, as a starting folder or a cd, in both spellings', () => {
+  const h = on('win32');
+  assert.equal(h.run('git push', '\\\\srv\\share\\repo'), PUSH);            // held as main held it
+  assert.equal(h.run('cd //srv/share/repo && git push', 'C:\\work'), PUSH);  // Git Bash's spelling
+  assert.equal(h.run('cd sub && git push', '\\\\srv\\share'), PUSH);         // relative to a share
+  assert.equal(h.run('cd && git push', null), PUSH);                         // a bare cd is the home folder
+  assert.deepEqual(h.asked, ['\\\\srv\\share\\repo', '\\\\srv\\share\\repo', '\\\\srv\\share\\sub', 'C:\\Users\\x']);
+});
+
 test('Windows: a drive-relative folder is known only on the drive we are on', () => {
   const h = on('win32');
   assert.equal(h.run('cd C: && git push', 'D:\\work'), null);      // C:'s own current folder, which only the shell knows

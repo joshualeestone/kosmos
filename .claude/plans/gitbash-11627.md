@@ -20,22 +20,17 @@ bare push to main from there went through. Not measured on a Windows machine; th
 - `engine/kosmos-irreversible-hold.js`: on win32 every folder a command moves to (the starting folder, each `cd`, and
   `git -C`) goes through `windowsFolder(here, to, gitBash, home)`, which uses `path.win32`. Under Git Bash `/x/...` is
   drive X and any other leading `/` is null. Under PowerShell a leading `/` or `\` is the root of the current folder's
-  drive (null when that is unknown). `C:` or `C:repo` resolves only when the current folder is on that drive. `~` and
+  drive (null when that is unknown). A network share (`\\server\share`, `//server/share`) is used as written. `C:` or `C:repo` resolves only when the current folder is on that drive. `~` and
   `~\` are the home folder; `~user` and a `$` variable are null. Elsewhere the code is main's, with `path.posix`
   named explicitly and the home folder injectable. `answer` passes `shell: 'powershell'` for the PowerShell tool.
-- `engine/irreversiblehold-gitbash-11627.test.js` (new file, so it does not touch #11711's test file): Windows cases
-  for both shells with a fake git recording the folder it is asked about, and a Mac control.
+- `engine/irreversiblehold-gitbash-11627.test.js` (new): Windows cases for both shells with a fake git recording the
+  folder it is asked about, network shares included, and a Mac control.
+- `engine/irreversiblehold-11627.test.js`: its bare-push test reads folders as a Mac on every machine (platform
+  `darwin`, a fixed home), so the nightly Windows run (#11708) keeps testing what it was written for and stays green;
+  the Windows readings are in the new file.
 
 ## Known limits
 
-- Old arms in `engine/irreversiblehold-11627.test.js`, read on win32 at origin/main 49b9da8b61 (line numbers there):
-  - newly red under this rule: the bare pushes from the starting folder `/tmp` (194 to 196, 200) and `git -C
-    /work/site` (216), because under Git Bash those folders are now not guessed at;
-  - already red before it: `cd /work/other` (203, 204, 213, 214), which expected `/work/other` and got `D:\work\other`;
-  - unchanged: `git -C ~/site` (211, 212) resolves to the home folder as before.
-  #11711 (Mona Lisa, test-only) changes this file and merges first by agreement. This branch does not change it yet:
-  once #11711 merges, it is rebased onto it and these arms are updated in this PR (named platform, or the new rule's
-  answer), before it goes to the pool, so main stays green.
 - Older gaps this change does not touch: a quoted folder with a backslash or a space is split into words before it is
   read, so git is asked about the wrong folder; `--git-dir` and `--work-tree` are not used as the folder; only the
   last of several `-C` is kept (git joins them). On Windows: `Set-Location`, `sl`, `chdir`, `pushd` do not move the
