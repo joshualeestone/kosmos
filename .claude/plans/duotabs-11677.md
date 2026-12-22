@@ -31,12 +31,19 @@ Tasks and Settings in the strip down the trailing edge with the clock and batter
      driven from a test (to be measured; if not, the stand-in DuoFoldUITests keep covering it).
    It also saves design shots at the unfolded size (landscape and portrait, light and dark) into the design-shots
    artifact, for Mona Lisa's review.
-3. **Only if the 27.2 build still floats the bar in landscape**, bisect the per-page `.toolbar(..., for: .tabBar)`
+3. **Josh, 2026-12-22 04:57 CST, from his Duo: the strip is wanted in the single-pane view too.** Native apps on his
+   unfolded Duo put the tab bar as a vertical pill in the trailing strip under the status, with no bottom tab bar, in
+   single pane as well as two. Measured first (DuoTabsUITests.testUnfoldedUprightListTabs: the agent list upright, no chat
+   open, every element named after a tab with its kind and frame). The earlier upright check had a chat open, where the
+   app hides the bar, so it never saw the tabs; it did show 27.2 moving the chat's own toolbar buttons into the strip by
+   itself. If the 27.2 build puts the tabs in the strip by itself, nothing is built. If not, the app hides the system bar
+   on the unfolded Duo and draws the four tabs as a vertical pill in the trailing safe-area strip, in both layouts.
+4. **(was 3) Only if the 27.2 build still floats the bar in landscape**, bisect the per-page `.toolbar(..., for: .tabBar)`
    calls in ios/Kosmos/TwoPanes.swift (`ListAndOpen`, `hidesTabBarInOneColumn`) and `tabBarMinimizeBehavior` in
    ContentView.swift, and change the one that holds the bar out of the column. No code change before that is measured.
-4. **Standard iPhones unchanged.** The existing UI suites and design shots on the standard iPhones run as before. The SDK
+5. **Standard iPhones unchanged.** The existing UI suites and design shots on the standard iPhones run as before. The SDK
    move touches every iPhone, so their design shots are compared before and after.
-5. **Delivery.** After merge: an ios-archive run from the merge commit, then ios/tools/archive.sh --from-archive signs and
+6. **Delivery.** After merge: an ios-archive run from the merge commit, then ios/tools/archive.sh --from-archive signs and
    uploads on the fleet Mac. The release owner cuts it; this card asks for it on the card and in the room.
 
 ## Files
