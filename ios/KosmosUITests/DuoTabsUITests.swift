@@ -67,6 +67,22 @@ final class DuoTabsUITests: XCTestCase {
         add(a)
     }
 
+    // PROBE ONLY (never merged): where each toolbar placement puts sort and + on the unfolded Duo.
+    func testProbeBar() throws {
+        guard env["KOSMOS_UI_DUO"] == "1" else { throw XCTSkip("probe") }
+        for v in ["", "lead", "principal", "topbar", "primary", "overlay"] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_THEME": "light", "KOSMOS_DUO_BAR": v]
+            app.launch()
+            _ = row(app).waitForExistence(timeout: 30); sleep(2)
+            keep(app, "bar-" + (v.isEmpty ? "now" : v))
+            let add = app.buttons["Add agent"].firstMatch
+            let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort'")).firstMatch
+            print("UI-NOTE probe \(v.isEmpty ? "now" : v): add \(where_(add)), sort \(where_(sort)), navbar \(where_(app.navigationBars.firstMatch)), tabs \(tabs(app)), window \(app.windows.firstMatch.frame)")
+            app.terminate()
+        }
+    }
+
     // Josh 2026-12-22: on the unfolded Duo the tabs belong in the trailing strip in the single-pane view too, a vertical
     // pill, as native apps put them. On the agent list (no chat open, so the app does not hide its tabs).
     func testUnfoldedListTabsInTheTrailingStrip() throws {

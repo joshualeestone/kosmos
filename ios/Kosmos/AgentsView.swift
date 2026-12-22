@@ -100,6 +100,12 @@ struct AgentsView: View {
         try? notes.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("sortmenu.txt"), atomically: true, encoding: .utf8)
     }
     #endif
+    private var PROBE_BAR: String { ProcessInfo.processInfo.environment["KOSMOS_DUO_BAR"] ?? "" }
+    @ViewBuilder private var probeButtons: some View {
+        agentSortMenu
+        Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)) }
+            .accessibilityLabel("Add agent")
+    }
     private var agentSortMenu: some View {
         Menu {
             Picker("Sort agents", selection: Binding(get: { sortChoice.rawValue }, set: { agentSort = $0 })) {
@@ -139,13 +145,24 @@ struct AgentsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar
             .toolbar {
-                ToolbarItem(placement: .principal) { ScreenHeading(title: "Agents") }
+                if PROBE_BAR != "principal" { ToolbarItem(placement: .principal) { ScreenHeading(title: "Agents") } }
                 KosmosBarLeading(switcher: MacSwitcher(client: client))
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    agentSortMenu
-                    Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)) }
-                        .accessibilityLabel("Add agent")
+                if PROBE_BAR == "lead" {
+                    if #available(iOS 26.0, *) { ToolbarSpacer(.flexible, placement: .navigationBarLeading) }
+                    ToolbarItemGroup(placement: .navigationBarLeading) { probeButtons }
+                } else if PROBE_BAR == "principal" {
+                    ToolbarItem(placement: .principal) { HStack { Spacer(); probeButtons }.frame(maxWidth: .infinity) }
+                } else if PROBE_BAR == "topbar" {
+                    ToolbarItemGroup(placement: .topBarTrailing) { probeButtons }
+                } else if PROBE_BAR == "primary" {
+                    ToolbarItemGroup(placement: .primaryAction) { probeButtons }
+                } else if PROBE_BAR == "overlay" {
+                } else {
+                    ToolbarItemGroup(placement: .navigationBarTrailing) { probeButtons }
                 }
+            }
+            .overlay(alignment: .topTrailing) {
+                if PROBE_BAR == "overlay" { HStack(spacing: 16) { probeButtons }.padding(.trailing, 16).padding(.top, -48) }
             }
             .background(Palette.ground.ignoresSafeArea())
     }
