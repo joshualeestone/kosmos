@@ -97,7 +97,11 @@ function nudgeText(rep, ageMs) {
       + 'If you still need the person, leave it as it is, and there is nothing to send them. '
       + 'To see your card as the person sees it, run: kosmos report show';
   }
-  return 'Kosmos here, a reminder: ' + whose + ' has been standing for ' + age + '. '
+  /* kosmos#11722: a block the agent re-reported with the same words says when, so a watched wait reads differently from a
+     forgotten one. The age above still counts from the run's start. */
+  const stamp = typeof rep.confirmedAt === 'string' ? require('./localstamp').stampWords(rep.confirmedAt) : null;
+  const confirmed = stamp ? 'You last confirmed it ' + stamp + '. ' : '';
+  return 'Kosmos here, a reminder: ' + whose + ' has been standing for ' + age + '. ' + confirmed
     + 'If it is no longer in your way, clear it with: kosmos report clear. If it still holds, leave it. '
     + 'To see your card as the person sees it, run: kosmos report show';
 }
