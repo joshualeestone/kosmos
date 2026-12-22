@@ -176,7 +176,8 @@ enum Talk {
     // words back in the box: that is Not sent, never "Sent. Waiting".
     static func progressReturn(_ afterProgress: Phase, box: String, lastSent: String) -> Phase {
         let now = box.trimmingCharacters(in: .whitespacesAndNewlines)
-        if afterProgress == .waiting, !now.isEmpty, now == lastSent { return .notSent }
+        // Review 7: from listening too (Talk pressed after a send, then the ask): the failed words are never left as old text.
+        if afterProgress == .waiting || afterProgress == .listening, !now.isEmpty, now == lastSent { return .notSent }
         return afterProgress
     }
 

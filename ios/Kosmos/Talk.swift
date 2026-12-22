@@ -128,6 +128,9 @@ import UIKit
             // Review 6: the same failure during the ask or its reading is remembered now, so a later edit cannot hide it.
             guard phase == .askingProgress || progressReading || progressNote != nil else { break }
             if Talk.progressReturn(afterProgress, box: text, lastSent: lastSent) == .notSent { afterProgress = .notSent }
+        case .tapToAnswer:
+            // Review 7: a send that fails while a card is up comes back Not sent once the card is answered.
+            if beforeAsk == .waiting, Talk.progressReturn(.waiting, box: text, lastSent: lastSent) == .notSent { beforeAsk = .notSent }
         default: break
         }
     }
@@ -321,7 +324,7 @@ import UIKit
                 showProgressNote(text); progressReading = false
                 if UIAccessibility.isVoiceOverRunning {
                     // Review 3: a wait Talk chose, not a send: the answer stays in the bar until Talk is pressed, never "Sent".
-                    afterProgress = .waiting; choseWait = true   // review 4: from waiting too, so a second ask is never "Sent"
+                    if afterProgress != .notSent { afterProgress = .waiting }; choseWait = true   // review 4 and 7: from waiting too, never over a latched Not sent
                     UIAccessibility.post(notification: .announcement, argument: text)
                 }
             }
