@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import io.kosmos.app.signin.SignInNetwork
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
@@ -39,9 +40,11 @@ class MainActivityLeavesNoWorkTest {
     private fun signInWork(): List<String> = Thread.getAllStackTraces()
         .mapNotNull { (t, st) -> st.firstOrNull { it.className.startsWith("io.kosmos.app.signin") }?.let { t.name + " in " + it } }
 
-    /** The guard: fails whenever the review door is asked, whatever the network does. */
+    /** The guard: fails whenever the review door is asked, whatever the network does, and if the email step (where it
+     *  is asked) was never reached, so a different first screen cannot make it pass for nothing. */
     @Test @Config(qualifiers = "notnight") fun a_theAppResumedSwitchedAndClosedAsksNoReviewDoor() {
         val asksBefore = SignInNetwork.reviewDoorAsks.get()
+        val skipsBefore = SignInNetwork.reviewDoorSkips.get()
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup()
         idle()
         val c = Configuration(screen.get().resources.configuration).apply {
@@ -51,6 +54,7 @@ class MainActivityLeavesNoWorkTest {
         idle()
         screen.pause().stop().destroy()
         idle()
+        assertTrue("the email step was reached", SignInNetwork.reviewDoorSkips.get() > skipsBefore)
         assertEquals("review-door asks", asksBefore, SignInNetwork.reviewDoorAsks.get())
         assertEquals("sign-in code still running", emptyList<String>(), signInWork())
     }
