@@ -1,8 +1,8 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11700: the xcode-27 image carries iOS-27-2 and iOS-27-2-iPhone19-4 (a runtime made for the iPhone Duo only).
-   ui-sample.sh read the second as "iOS-27-2-", sorted it last, and failed every run with Xcode 27.2 selected: "no simulator
-   could be made on com.apple.CoreSimulator.SimRuntime.iOS-27-2-". It must take the general runtime. A stand-in xcrun
+   ui-sample.sh read the second as "iOS-27-2-", sorted it last, and on an image carrying it failed every run with Xcode 27.2
+   selected: "no simulator could be made on com.apple.CoreSimulator.SimRuntime.iOS-27-2-". It must take the general runtime. A stand-in xcrun
    answers the lists, so nothing here boots a simulator. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -49,4 +49,11 @@ test('#11700: only device runtimes at or below the SDK is a refusal that says so
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /no iOS simulator runtime at or below the iphonesimulator SDK 27\.2/);
   assert.doesNotMatch(r.stderr, /iOS-27-2-[^i]|iOS-27-2-$/m);
+});
+
+// Text only, so it runs on Windows too (a file whose every test skips there is red on the windows job).
+test('kosmos#11700: the runtime pick reads whole runtime ids and keeps only general iOS runtimes', () => {
+  const src = fs.readFileSync(SCRIPT, 'utf8');
+  assert.ok(src.includes("SimRuntime\\.iOS-[0-9A-Za-z-]*"), 'the pick no longer reads the whole runtime id');
+  assert.ok(src.includes("grep -E '[.]iOS-[0-9]+(-[0-9]+)*$'"), 'the pick no longer drops device-only runtimes such as iOS-27-2-iPhone19-4');
 });

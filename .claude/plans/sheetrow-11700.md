@@ -20,7 +20,7 @@ The sheet itself behaves the same under both SDKs. The direct-message sheet's sh
 
 1. **ios/Kosmos/ComposerExtras.swift (debug builds only):** KOSMOS_SAMPLE_SHEET=mine waits for a post the person can delete. The values 1 and more behave as before.
 2. **DesignShotsUITests.testARoomPostSheetWithPin:** uses mine, and checks that Delete is there and can be tapped. The Block arm is gone, because on the person's own post Block can never appear.
-3. **ios/tools/ui-sample.sh:** the runtime pick reads whole identifiers and keeps only general runtimes. The xcode-27 image carries iOS-27-2-iPhone19-4, the Duo's runtime. The old pattern read it as "iOS-27-2-" and sometimes took it, and then no simulator could be made (probe run 50991034322). It is decided by sort order, so some runs escaped.
+3. **ios/tools/ui-sample.sh:** the runtime pick reads whole identifiers and keeps only general runtimes. The xcode-27 image carries iOS-27-2-iPhone19-4, the Duo's runtime. The old pattern read it as "iOS-27-2-", which sorts after "iOS-27-2", so it took the Duo runtime whenever the image carried it, and then no simulator could be made (probe run 50991034322). Runs that escaped were on runners whose image lacked it.
    - New test: ios.ui-sample-device-runtime-11700.test.js, with a stand-in simctl listing the image's real runtimes. Against the old script, its two device-runtime arms fail.
 4. **.github/workflows/ios-sheetprobe.yml** was temporary and is deleted before review.
 
@@ -31,4 +31,4 @@ The sheet itself behaves the same under both SDKs. The direct-message sheet's sh
 
 ## Weakest premise
 
-The 27.0 order is inferred from the 27.0 shots, not from a row print made under 27.0. And whether the person's own post is always on screen at launch is measured only by the runs passing under both Xcodes.
+The 27.0 order is inferred from the 27.0 shots, not from a row print made under 27.0. Whether the person's own post is on screen at launch: the sample room has seven rows, two of them the person's own posts (m1 and m5), and either takes Pin and Delete; past that it is measured only by the runs passing.
