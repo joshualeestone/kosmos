@@ -19,7 +19,7 @@ class SignInFlightTest {
 
     @Test fun anAnswerOutlivesTheScreenThatAskedAndIsTakenOnce() {
         val answer = CompletableDeferred<NativeSignIn.Outcome>()
-        // The screen that asked, with its own scope, goes away (a rotation) while the request is out.
+        // The screen that asked, with its own scope, goes away (a recreation) while the request is out.
         val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         flight.run { answer.await() }
         screenScope.cancel()
@@ -63,7 +63,7 @@ class SignInFlightTest {
     }
 
     /** Iteration 3 review: a 429's wait and "Sent again." are set by the screen that takes the answer, never written
-     *  by the request into the screen that asked (gone after a rotation). */
+     *  by the request into the screen that asked (gone after a recreation). */
     @Test fun aRequestWritesNoScreenStateOfItsOwn() {
         val src = java.io.File("src/main/java/io/kosmos/app/signin/NativeSignInScreen.kt").readText()
         assertTrue("apply sets the wait", src.contains("outcome.cooldown?.let { cooldown = it }"))

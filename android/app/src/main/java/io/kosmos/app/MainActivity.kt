@@ -182,7 +182,8 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     val appSession = remember { io.kosmos.app.signin.AppSession.forApp(context) }
-    // Saved, so a recreation (a light/dark switch) on the web sign-in page keeps it rather than putting the native screen back (Raiden, #10290).
+    // Saved, so a recreation (a light/dark switch) on the web sign-in page keeps it rather than putting the native
+    // screen back (Raiden, #10290).
     // Defensive: NativeSignInScreen does not call onWeb today (no step is a web page), so nothing sets it.
     var skipNative by rememberSaveable { mutableStateOf(false) }
     // Saved so it stays in the same numbering as the taps, which are also kept across recreation (KEY_TAPS). The tap

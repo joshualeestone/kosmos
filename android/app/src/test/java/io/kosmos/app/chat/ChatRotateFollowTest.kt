@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.DpSize
@@ -94,6 +95,18 @@ class ChatRotateFollowTest {
     @Test fun aReaderAtTheNewestMessageSeesAllOfItWhenTheWindowNarrows() {
         show((10..40).map { said(it) })
         newestWhollyShown()
+        turnTo(DpSize(300.dp, 380.dp))
+        newestWhollyShown()
+    }
+
+    /** The edge of the loose rule: a reader whose second newest line is on screen counts as at the end (as for a new
+     *  message or the keyboard), so a narrower window takes them to the newest, which was not on screen before. */
+    @Test fun aReaderOneMessageShortCountsAsAtTheEnd() {
+        show((10..40).map { said(it) })
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(27)
+        rule.waitForIdle()
+        assertTrue("the newest is off screen first",
+            rule.onAllNodesWithText("Note 40.", substring = true).fetchSemanticsNodes().isEmpty())
         turnTo(DpSize(300.dp, 380.dp))
         newestWhollyShown()
     }

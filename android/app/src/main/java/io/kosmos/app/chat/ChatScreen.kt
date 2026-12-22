@@ -905,7 +905,7 @@ private fun Conversation(
                     (screenWas != 0 && screen != screenWas)
                 val endBefore = atEndWas
                 viewportWas = viewport; widthWas = width; screenWas = screen; atEndWas = end
-                // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
+                // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next resize.
                 // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
                 // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
                 // the next reading decides).

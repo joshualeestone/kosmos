@@ -38,6 +38,13 @@ Card: kosmos#11678, found in the #8046 dry-run device check (main bdbc822329). O
   size). Measured: the screen width changing alone left the newest message's end below the list before that second
   watch, and passes with it. ChatRotateFollowTest holds the narrow case, the screen-width case, the rotation case (size
   first, the screen width a frame later) and a reader part way up who is not moved.
+- **The edge of "at the end":** the width follow uses the chat's existing loose rule (the second newest line on screen),
+  the one a new message and the keyboard already use, so a reader one message short of the newest is taken to it on a
+  rotation, where before the recreation put them back at their saved place. Kept on purpose: one rule for every
+  follow. Rejected: the strict rule (the newest wholly shown) for width only, which would leave a reader at the end of
+  a long newest message unfollowed. ChatRotateFollowTest pins this edge (its control, the width watch removed, left
+  that reader where they were). Not pinned by a test: a first layout that comes after the screen width already
+  changed; the first reading of each width is skipped (the != 0 guards), reasoned from the code.
 - **Seen on the emulator (debug build, ChatFixtureActivity):** a long-press menu open on a message that stays on screen
   moves with its bubble through a rotation (landscape to portrait, the menu's left edge on the bubble's); one whose
   message leaves the screen closes, as the menu is built to. A reader at the newest message stays there.
