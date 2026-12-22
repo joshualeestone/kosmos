@@ -110,8 +110,8 @@ class MainActivity : ComponentActivity() {
             OldHandoffNonce.forget(this)
             tap(intent)
         } else {
-            // Recreated (a light/dark switch, a text-size change, restore after the process was killed; a rotation is
-            // handled in place since kosmos#11678, see the manifest): the tap was applied when it came, so it is
+            // Recreated (a text-size or language change, restore after the process was killed; a rotation and a
+            // light/dark switch are handled in place since kosmos#11678, see the manifest): the tap was applied when it came, so it is
             // neither read again from the intent nor restored. Restoring it reopened its page over the Agents list on
             // every rotation, long after the person had closed it; the board's own state (and any page it was on) is
             // not kept across a recreation either, so the app opens as a launch does. Only the count is kept, so the
@@ -133,6 +133,12 @@ class MainActivity : ComponentActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         io.kosmos.app.board.ChatMarkdown.trimmed(level)
+    }
+
+    // kosmos#11678: a light/dark switch is handled in place (the manifest), so the bars are set again here.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        NightBars.follow(this, newConfig)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -182,7 +188,7 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     val appSession = remember { io.kosmos.app.signin.AppSession.forApp(context) }
-    // Saved, so a recreation (a light/dark switch) on the web sign-in page keeps it rather than putting the native
+    // Saved, so a recreation (a text-size change) on the web sign-in page keeps it rather than putting the native
     // screen back (Raiden, #10290).
     // Defensive: NativeSignInScreen does not call onWeb today (no step is a web page), so nothing sets it.
     var skipNative by rememberSaveable { mutableStateOf(false) }
@@ -504,7 +510,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                     // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
                     // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
-                    // A recreation (a light/dark switch; not a rotation, kosmos#11678) or a sign-out ends this WebView:
+                    // A recreation (a text-size or language change; not a rotation or a light/dark switch, kosmos#11678) or a sign-out ends this WebView:
                     // its renderer and scripts go with it rather than waiting for a collection (iteration 2 review).
                     onRelease = { w ->
                         if (webView === w) webView = null

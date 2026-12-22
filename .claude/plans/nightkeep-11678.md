@@ -1,0 +1,48 @@
+# nightkeep-11678: Android keeps the Kosmos+ and board pages through a light/dark switch
+
+Card: kosmos#11678 (the light/dark half; the rotation half merged as #11685, e4eba8dedc). Assigned by Liu Kang
+(m11322, m11324): measure the WebView first, post the result and the plan on the card, then build.
+
+## What finished looks like
+
+- After a light/dark switch on the emulator, the Kosmos+ address step and its typed words remain, and the page, the
+  tab bar and the status bar's icons take the new mode, both ways.
+- A test pins `uiMode` as handled in place on MainActivity (through the real manifest) and the bars set again from the
+  new mode, and it fails without either half.
+- PR says Addresses #11678, review loop with proof, CI green, handed to Baron.
+
+## Measured first (posted on #11678)
+
+On the emulator (Android 15, API 35, port 5590), main e4eba8dedc with `uiMode` added to the handled changes, signed in
+with the device-check test account, on the Kosmos+ address page with a word typed (never saved):
+
+- The web page changes its own look in place, both ways, without a reload; the typed word stays; the Compose tab bar
+  follows. No crash.
+- The status bar's icons keep the old mode: light to dark left dark icons on the dark bar (brightness 5 to 13 on 12),
+  dark to light left white icons on the light bar (248 to 255 on 250); light at launch reads 99 to 248. The bar's colour
+  followed the page there, because from Android 15 the app draws behind the bars.
+
+## Decisions
+
+- **Handle `uiMode` in place** on MainActivity and on the four themed debug fixtures, and **set the bars again** on
+  every configuration change (`NightBars.follow`): the light-icon flags for both bars, and below Android 15 the bar
+  colours from `status_bar_color` / `navigation_bar_color`, which resolve from the new mode. It runs on a rotation too;
+  setting the same values again is harmless, and it keeps no state to go stale.
+- **Rejected:** reloading the page on a switch (that is what loses the step and the words); keeping the recreation and
+  saving the page's address (the typed words would still go); a theme overlay re-applied with `setTheme` (it does not
+  redraw an existing window's bars).
+- Only the four bar attributes differ between the light and dark themes (values, values-night, values-v31,
+  values-night-v31); the window background is the same drawable and colour in both, so nothing else needs setting.
+- Every comment, README sentence and evidence note that named a light/dark switch as the way the activity is made
+  again now names a text-size change (still a recreation: fontScale is not handled), so the saved-state paths they
+  describe are still reachable as written. Evidence scripts that switch to dark only for dark screenshots after a fresh
+  launch are unaffected and left as they are.
+
+## Weakest part
+
+- The colour branch below Android 15 is checked by its inputs only in the unit tests (the colour each mode resolves
+  to); painting it is not observable under Robolectric at API 36. The emulator look on the Android 14 image covers it.
+- A platform dialog open during the switch keeps the look it was made with until it is closed. The app makes none of
+  its own (a grep for AlertDialog, Dialog and PopupWindow in src/main finds none; it shows toasts), but a page's own
+  alert or confirm, which the WebView shows as a platform dialog, would. Compose menus and sheets redraw in the new
+  mode.

@@ -7,7 +7,8 @@ tools/queued-heavy.sh, from the debug-only `ChatFixtureActivity --es show earlie
 served 200 at a time. Rotated with `settings put system user_rotation`. No crash in the log across the run.
 
 Taken before kosmos#11678, when a rotation made the activity again. Since then a rotation is handled in place, so
-this run's path (the saved place restored) is reached by a light/dark switch instead.
+this run's path (the saved place restored) is reached by a system text-size change instead (a light/dark switch is
+handled in place too).
 
 | Shot | What it shows |
 |---|---|

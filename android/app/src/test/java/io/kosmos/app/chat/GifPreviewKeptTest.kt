@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * kosmos#11478 (review): /giphy clears the box, so a preview dropped when the screen is made again (a light/dark switch) took the
+ * kosmos#11478 (review): /giphy clears the box, so a preview dropped when the screen is made again (a text-size change) took the
  * person's words with it. KeepGifPreview keeps the open preview's words across that and opens it again for them.
  */
 @RunWith(RobolectricTestRunner::class)

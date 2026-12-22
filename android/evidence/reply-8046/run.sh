@@ -62,7 +62,8 @@ echo "strip:"; has strip "Replying to Dana: Sent to the printer." YES; has strip
 "${ADB[@]}" shell dumpsys input_method | grep -m1 -o 'mInputShown=[a-z]*'
 "${ADB[@]}" shell input keyevent 111; sleep 1   # the keyboard away, for the rotation shot
 # Since kosmos#11678 a rotation no longer makes the activity again, so on a later build this step no longer reaches the
-# saved-state path it was written for; a light/dark switch (cmd uimode night yes, then no) does.
+# saved-state path it was written for, and nor does a light/dark switch; a system text-size change does
+# (settings put system font_scale 1.3, then 1.0).
 "${ADB[@]}" shell settings put system accelerometer_rotation 0; "${ADB[@]}" shell settings put system user_rotation 1; sleep 3
 snap strip-rotated; echo "rotated:"; has strip-rotated "Replying to Dana: Sent to the printer." YES
 "${ADB[@]}" shell settings put system user_rotation 0; sleep 3

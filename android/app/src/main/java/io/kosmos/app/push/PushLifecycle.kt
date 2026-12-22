@@ -20,7 +20,7 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
         fun unregister(session: String?, token: String)
     }
 
-    /** The session this process already registered for, so a recreation (a light/dark switch, which starts again)
+    /** The session this process already registered for, so a recreation (a text-size change, which starts again)
      * sends nothing. */
     private val startedFor = AtomicReference<String?>(null)
     /** The token this process last offered the coordinator (at a start, or a refresh), whether or not the coordinator

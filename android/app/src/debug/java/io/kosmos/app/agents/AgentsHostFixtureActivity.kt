@@ -21,7 +21,7 @@ import io.kosmos.app.board.BoardReply
 /**
  * Debug builds only (kosmos#8046, the open chat kept across a recreation): the real AgentsHost over an AgentsPoller
  * whose list read answers one fixed agent, so the chat can be opened from its row and the activity made again with a
- * light/dark switch (a rotation is handled in place, kosmos#11678), without a sign-in. `am start -n
+ * text-size change (a rotation and a light/dark switch are handled in place, kosmos#11678), without a sign-in. `am start -n
  * io.kosmos.app/.agents.AgentsHostFixtureActivity`. The poller is made in a plain remember, as
  * MainActivity's BoardHost makes it, so a recreation starts a new one. The Mac is under `.invalid`, which never
  * resolves: the chat's own reads (real ChatPoller, real network) fail at the name lookup and go to "not answering", so
@@ -29,6 +29,12 @@ import io.kosmos.app.board.BoardReply
  * session; it stays in the debug app's cookie jar, for that `.invalid` name only. A board page is drawn as text.
  */
 class AgentsHostFixtureActivity : ComponentActivity() {
+    // As MainActivity (kosmos#11678): a light/dark switch is handled in place, so the bars are set again here.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        io.kosmos.app.NightBars.follow(this, newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.i(TAG, "created, restored=${savedInstanceState != null}")

@@ -8,11 +8,10 @@ import org.junit.Test
 import org.w3c.dom.Element
 
 /**
- * kosmos#11678: which changes MainActivity handles in place, read from the manifest. A rotation or a size change is
- * handled in place, so the board WebView keeps its page (the Kosmos+ page's address step, a board page) and the words
- * typed there. A light/dark switch (uiMode), a text-size (fontScale) or a display-size (density) change and a language
- * change (locale) must still make the activity again: the bars' colours come from KosmosLauncherTheme when the window is
- * made, and the other three are left to Android as before. The debug fixtures that draw the app's screens in
+ * kosmos#11678: which changes MainActivity handles in place, read from the manifest. A rotation, a size change or a
+ * light/dark switch (uiMode) is handled in place, so the board WebView keeps its page (the Kosmos+ page's address step,
+ * a board page) and the words typed there; NightBarsTest holds the bars set again on a switch. A text-size (fontScale)
+ * or display-size (density) change and a language change (locale) are left to Android as before. The debug fixtures that draw the app's screens in
  * its theme must handle the same changes, so a rotation through them is what a rotation in the app is.
  * TextSizeGalleryActivity is left out: it draws in a platform theme, only to look at layouts at a large text size.
  */
@@ -40,7 +39,7 @@ class ActivityConfigTest {
         return raw.split('|').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 
-    @Test fun aRotationIsHandledInPlaceAndAThemeChangeIsNot() {
+    @Test fun aRotationAndAThemeChangeAreHandledInPlace() {
         assertEquals(IN_PLACE, configChanges(File(app(), MAIN), "io.kosmos.app.MainActivity"))
     }
 
@@ -70,7 +69,7 @@ class ActivityConfigTest {
         const val MAIN = "src/main/AndroidManifest.xml"
         const val DEBUG = "src/debug/AndroidManifest.xml"
         const val ANDROID = "http://schemas.android.com/apk/res/android"
-        val IN_PLACE = setOf("orientation", "screenSize", "screenLayout", "smallestScreenSize")
+        val IN_PLACE = setOf("orientation", "screenSize", "screenLayout", "smallestScreenSize", "uiMode")
         val FIXTURES = listOf(
             "io.kosmos.app.agents.AgentsFixtureActivity",
             "io.kosmos.app.agents.AgentsHostFixtureActivity",

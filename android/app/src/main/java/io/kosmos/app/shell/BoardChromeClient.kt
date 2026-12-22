@@ -54,8 +54,8 @@ open class BoardChromeClient(private val onProgress: (Int) -> Unit = {}) : WebCh
  * picker opens and returns its files to the page.
  *
  * Known limits, named:
- *  - The activity recreated while a picker is open rebuilds the WebView and its page: a light/dark switch or a text-size
- *    change (a rotation is handled in place, kosmos#11678), or, more often on a low-memory phone, Android ending the
+ *  - The activity recreated while a picker is open rebuilds the WebView and its page: a text-size or language change
+ *    (a rotation and a light/dark switch are handled in place, kosmos#11678), or, more often on a low-memory phone, Android ending the
  *    app while the picker is in front. Then
  *    the old page's chooser is gone, the pick is dropped, and anything half-typed on the page goes with it (OneAnswer,
  *    nothing waiting). The person picks again on the new page; carrying the pick across would need the page's state

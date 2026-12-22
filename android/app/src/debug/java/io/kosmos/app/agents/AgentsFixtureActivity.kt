@@ -23,6 +23,12 @@ import io.kosmos.app.push.PushNotices
  * tabs.
  */
 class AgentsFixtureActivity : ComponentActivity() {
+    // As MainActivity (kosmos#11678): a light/dark switch is handled in place, so the bars are set again here.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        io.kosmos.app.NightBars.follow(this, newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && intent.getBooleanExtra("notice", false)) {

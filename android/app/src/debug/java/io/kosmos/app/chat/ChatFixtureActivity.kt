@@ -58,6 +58,12 @@ import kotlinx.coroutines.launch
  * no Mac to send one. The web page and the app package keep "Open it on your computer's board".
  */
 class ChatFixtureActivity : ComponentActivity() {
+    // As MainActivity (kosmos#11678): a light/dark switch is handled in place, so the bars are set again here.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        io.kosmos.app.NightBars.follow(this, newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val show = intent.getStringExtra("show") ?: "conversation"
@@ -193,7 +199,7 @@ class ChatFixtureActivity : ComponentActivity() {
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))
         }
-        // Kept across a recreation (a light/dark switch), as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
+        // Kept across a recreation (a text-size change), as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
         val paging = if (show != "earlier") null
             else (if (savedInstanceState != null) keptPaging else null) ?: earlierPoller(now).also {
                 keptPaging = it
@@ -341,7 +347,7 @@ class ChatFixtureActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** The `--es show earlier` poller, for a recreation (a light/dark switch) to find again. */
+        /** The `--es show earlier` poller, for a recreation (a text-size change) to find again. */
         var keptPaging: ChatPoller? = null
         /** Where a pull's fake read runs: outlives the activity, as ChatPollers.scope does the app's. */
         val pullScope = kotlinx.coroutines.MainScope()

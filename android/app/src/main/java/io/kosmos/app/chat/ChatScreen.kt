@@ -1549,7 +1549,7 @@ private fun CopyMenu(
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     // More's sheet (the iPhone's sheet at full height): opened from the menu's quick row, or by TalkBack's action, and
-    // held by the chat (LocalOpenMore). Not kept through a recreation (a light/dark switch), as the long-press menu
+    // held by the chat (LocalOpenMore). Not kept through a recreation (a text-size change), as the long-press menu
     // is not either.
     val moreSheet = LocalOpenMore.current
     // Offered when any item is: a message of only files has nothing to copy but takes Reply and the reactions (E1's
@@ -2062,7 +2062,7 @@ private fun Composer(
     var typeAsk by remember { mutableIntStateOf(0) }
     // The selection as it was when the panel opened: the box losing focus collapses it to a cursor (foundation 1.7.3's
     // deselect), but a pick replaces it, as on the iPhone and the board. After a pick it is the cursor after the glyph.
-    // Not kept through a recreation (a light/dark switch), nor is the box's cursor (both go to the end of the
+    // Not kept through a recreation (a text-size change), nor is the box's cursor (both go to the end of the
     // words), as before this change.
     var kept by remember { mutableStateOf<TextRange?>(null) }
     // However the panel closes (the keyboard symbol, a tap in the box, Back, a new opening), the kept place goes with it.
