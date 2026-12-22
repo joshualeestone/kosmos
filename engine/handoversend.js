@@ -115,7 +115,9 @@ function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true 
 const MAX_INDEX = 200000;
 /* An index is used for a day after its first try (born), then dropped: a store's lifecycle rule removes a hand-over's
    objects after some days, and an object near that age could pass the HEAD check and be gone before the successor
-   reads it. Well under the shortest lifecycle in use (7 days, the drill bucket). */
+   reads it. Well under the shortest lifecycle in use (7 days, the drill bucket). A reused chunk can be up to this much
+   older than a fresh one when the successor reads it, so a store's lifecycle must be longer than this plus the time a
+   successor may take to read a pack. */
 const INDEX_MAX_MS = 24 * 60 * 60 * 1000;
 /* MAX_INDEX entries at well under 256 bytes each: a bigger file is not read (or parsed) at all. */
 const MAX_INDEX_BYTES = MAX_INDEX * 256;
@@ -142,7 +144,11 @@ function readIndex(id, root, key, org, memberKeyId, now) {
     if (namingKey.length !== 32 || namingKey.toString('base64') !== j.namingKey) return null;
     const entries = new Map();
     for (const e of j.entries) {
-      if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'string' || typeof e[1] !== 'string' || !Number.isSafeInteger(e[2]) || e[2] < 1) return null;
+      // A chunk name as the snapshot makes them, and an object key as the coordinator grants them for this hand-over
+      // (its prefix, then a plain random tail): anything else would be refused at the HEAD check on every try.
+      if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'string' || !/^[0-9a-f]{64}$/.test(e[0]) || typeof e[1] !== 'string'
+        || !e[1].startsWith(`handover/${org}/${id}/`) || !/^[A-Za-z0-9_-]{1,64}$/.test(e[1].slice(`handover/${org}/${id}/`.length))
+        || !Number.isSafeInteger(e[2]) || e[2] < 1) return null;
       entries.set(e[0], { key: e[1], lockedUntilMs: null, memberKeyId, size: e[2] });
     }
     return { namingKey, bucket: j.bucket, born: j.born, entries };
@@ -165,13 +171,14 @@ function saveIndex(id, root, rec) {
 }
 function dropIndex(id, root) { try { fs.rmSync(indexFile(id, root), { force: true }); } catch { /* left for the sweeps */ } }
 /* After a failed try: the index for the next one, what it held plus what this try stored, under the bucket that holds
-   them. Dropped when the snapshot could not use it (staleIndex), or when this try reached its manifest grant, answered
-   or not (the kept manifest is what is sent again, and no later try may add to a pack the coordinator may hold as
-   packed). Kept as it was when nothing was packed (p failed before the snapshot). */
+   them. Dropped when the snapshot could not use it (staleIndex), or when it hands back a manifest to send again
+   (`resend`: a manifest grant answered or lost; that manifest is what is sent again, and no later try may add to a pack
+   the coordinator may hold as packed). A manifest grant refused outright leaves the record packing, so the index stays
+   for the next try. Kept as it was when nothing was packed (p failed before the snapshot). */
 function keepIndex(id, root, key, org, p, r, now) {
   if (!p || !p.ok || !p.input || !r) return;
-  // A try that reached the manifest (answered or not) is sent again from its kept manifest, never repacked: the index
-  // has no further use, and a later try must never add chunks to a pack the coordinator may already hold as packed.
+  // A try handed back a manifest to send again is finished from that manifest, never repacked: the index has no
+  // further use, and a later try must never add chunks to a pack the coordinator may already hold as packed.
   if (r.staleIndex || r.resend) { dropIndex(id, root); return; }
   const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket;
   // Entries carried from the file are kept only under the bucket they were stored in: grants that named another bucket
@@ -202,8 +209,7 @@ const HAVE_TOTAL_MS = 2 * 60 * 1000;
 function headUrlOk(u) {
   let url;
   try { url = new URL(u); } catch { return false; }
-  if (url.protocol === 'https:') return true;
-  return url.protocol === 'http:' && url.hostname === '127.0.0.1' && !!process.env.NODE_TEST_CONTEXT;   // a test's local store only
+  return url.protocol === 'https:';
 }
 async function stillStored(id, index, mac, fetchFn, clock) {
   const t = clock || Date.now;
@@ -661,7 +667,8 @@ async function tick(state, deps) {
             delete p.input.index; delete p.input.bucket;
             // Kept when the check may pass later: a try that stores chunks rewrites it with them (under the same
             // naming key), and one that stores none leaves it for the next check.
-            if (seen.drop) dropIndex(part.id, d.root);
+            // Shown wrong: removed, and this try's own index starts afresh (its own first try, no bucket to match).
+            if (seen.drop) { dropIndex(part.id, d.root); p.indexBorn = undefined; p.indexBucket = undefined; }
           }
         }
         // Noted before the upload: a board that quits part way leaves `inflight`, which the next run reads as a try that
