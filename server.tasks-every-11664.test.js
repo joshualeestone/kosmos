@@ -226,7 +226,7 @@ test('engine: the every list names each row\'s group, its other labels, and coun
   // A one-state list also shows the other labels, and ends by saying what it leaves out.
   const held = tasklist.acrossLines({ all: true, listState: 'held', count: 1, tasks: [T({ number: 2, labels: ['held', 'built'] })] }, 'blocked', {}).lines;
   assert.deepEqual(held, ['web  #2  blocked, built  ada  Fix it', '1 blocked task across 1 project.',
-    'Open, built and finished tasks are not on this list: kosmos task list --all --state every']);
+    'Tasks listed under open, built or done are not on this list: kosmos task list --all --state every']);
   // An empty every list, for every project and for one agent's own.
   assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'every', count: 0, tasks: [] }, 'every', {}).lines, ['No tasks in any project.']);
   assert.deepEqual(tasklist.acrossLines({ mine: true, listState: 'every', count: 0, tasks: [] }, 'every', { project: 'web', mine: true }).lines, ['No tasks of yours in web.']);

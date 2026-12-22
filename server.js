@@ -28926,7 +28926,7 @@ const server = http.createServer(async (req, res) => {
          lists (all=1, or one project with mine=1, as listing below), in list order, and never with quietDays (open only). */
       const everyState = listOnly === 'every';
       if (everyState) {
-        if (!listOrder || !(allProjects || (projectScope && mineCaller))) { sendJson(res, 400, { error: 'every state goes with the task list across projects (all=1 and order=state)' }); return; }
+        if (!listOrder || !(allProjects || (projectScope && mineCaller))) { sendJson(res, 400, { error: 'every state goes with the task list across projects (all=1 and order=state), or one project with mine=1 and order=state' }); return; }
         if (quietRaw !== null) { sendJson(res, 400, { error: 'only open tasks are listed by how quiet they are' }); return; }
         listOnly = null;
       }

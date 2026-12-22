@@ -88,10 +88,10 @@ test.after(() => {
 });
 
 // kosmos#11664: the line a one-state list ends with, naming the states it leaves out.
-const NOT_OPEN = (form) => 'Built, held and finished tasks are not on this list: kosmos task list ' + form;
-const NOT_QUIET = (form) => 'Built, held and finished tasks, and open ones active more recently, are not on this list: kosmos task list ' + form;   // --stale: open tasks active more recently are left out too
-const NOT_HELD = (form) => 'Open, built and finished tasks are not on this list: kosmos task list ' + form;
-const NOT_BUILT = (form) => 'Open, held and finished tasks are not on this list: kosmos task list ' + form;
+const NOT_OPEN = (form) => 'Tasks listed under built, held or done are not on this list: kosmos task list ' + form;
+const NOT_QUIET = (form) => 'Tasks listed under built, held or done, and open ones active more recently, are not on this list: kosmos task list ' + form;   // --stale: open tasks active more recently are left out too
+const NOT_HELD = (form) => 'Tasks listed under open, built or done are not on this list: kosmos task list ' + form;
+const NOT_BUILT = (form) => 'Tasks listed under open, held or done are not on this list: kosmos task list ' + form;
 const MARA_OPEN = () => [A + '  #' + N['a-mara'] + '  open  mara  Task a-mara  (' + ACT() + ')', B + '  #' + N['b-mara'] + '  open  mara  Task b-mara  (' + ACT() + ')', '2 open tasks of yours across 2 projects.', NOT_OPEN('--mine --state every')];   // kosmos#8576
 
 // ── the renderer, on its own ────────────────────────────────────────────────

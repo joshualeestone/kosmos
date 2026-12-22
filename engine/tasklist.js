@@ -406,12 +406,14 @@ function acrossLines(body, flag, opts = {}) {
      out, and the form that reads them all, so its count is never taken for every task. */
   if (!everyState) {
     const kept = stale ? 'open' : group;
-    const out = EVERY_GROUPS.filter((g) => g !== kept).map((g) => (g === 'done' ? 'finished' : g));
+    // Review 7: by the group a row is listed under (a row's first word), not every label it carries: a held row can
+    // also read "built", and "built tasks are not on this list" would contradict it.
+    const out = EVERY_GROUPS.filter((g) => g !== kept);
     // One project's own list (not --mine) already reads every state with --all; the across forms take --state every.
     const form = every ? (opts.every === true ? '--every-project' : mine ? '--mine' : '--all') + ' --state every'
       : one(answeredFor) + (mine ? ' --mine --state every' : ' --all');
     // Review 6: --stale also leaves out the open tasks with activity since, which --state every lists with the rest.
-    lines.push(out[0][0].toUpperCase() + out[0].slice(1) + ', ' + out[1] + ' and ' + out[2] + ' tasks' + (stale ? ', and open ones active more recently,' : '')
+    lines.push('Tasks listed under ' + out[0] + ', ' + out[1] + ' or ' + out[2] + (stale ? ', and open ones active more recently,' : '')
       + ' are not on this list: kosmos task list ' + form);
   }
   /* kosmos#7151: the tasks the board offers for retiring (leftUnder), with the rule, once. Nothing is retired for you. */

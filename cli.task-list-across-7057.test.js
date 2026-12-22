@@ -14,12 +14,12 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 /* kosmos#11664: the line each one-state list ends with, naming the states it leaves out. */
 const LEFT = {
-  open: 'Built, held and finished tasks are not on this list: kosmos task list --all --state every',
-  held: 'Open, built and finished tasks are not on this list: kosmos task list --all --state every',
-  built: 'Open, held and finished tasks are not on this list: kosmos task list --all --state every',
-  webAll: 'Built, held and finished tasks are not on this list: kosmos task list web --all',
-  stale: 'Built, held and finished tasks, and open ones active more recently, are not on this list: kosmos task list --all --state every',   // --stale also leaves out open tasks active more recently
-  staleIn: (proj) => 'Built, held and finished tasks, and open ones active more recently, are not on this list: kosmos task list ' + proj + ' --all',
+  open: 'Tasks listed under built, held or done are not on this list: kosmos task list --all --state every',
+  held: 'Tasks listed under open, built or done are not on this list: kosmos task list --all --state every',
+  built: 'Tasks listed under open, held or done are not on this list: kosmos task list --all --state every',
+  webAll: 'Tasks listed under built, held or done are not on this list: kosmos task list web --all',
+  stale: 'Tasks listed under built, held or done, and open ones active more recently, are not on this list: kosmos task list --all --state every',   // --stale also leaves out open tasks active more recently
+  staleIn: (proj) => 'Tasks listed under built, held or done, and open ones active more recently, are not on this list: kosmos task list ' + proj + ' --all',
 };
 const os = require('node:os');
 const fs = require('node:fs');
