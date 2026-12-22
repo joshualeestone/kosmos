@@ -110,11 +110,12 @@ class MainActivity : ComponentActivity() {
             OldHandoffNonce.forget(this)
             tap(intent)
         } else {
-            // Recreated (rotation, theme change, restore after the process was killed): the tap was applied when it
-            // came, so it is neither read again from the intent nor restored. Restoring it reopened its page over the
-            // Agents list on every rotation, long after the person had closed it; the board's own state (and any page
-            // it was on) is not kept across a recreation either, so the app opens as a launch does. Only the count is
-            // kept, so the next tap still gets a new number.
+            // Recreated (a light/dark switch, a text-size change, restore after the process was killed; a rotation is
+            // handled in place since kosmos#11678, see the manifest): the tap was applied when it came, so it is
+            // neither read again from the intent nor restored. Restoring it reopened its page over the Agents list on
+            // every rotation, long after the person had closed it; the board's own state (and any page it was on) is
+            // not kept across a recreation either, so the app opens as a launch does. Only the count is kept, so the
+            // next tap still gets a new number.
             taps = savedInstanceState.getInt(KEY_TAPS)
         }
         setContent {
@@ -252,7 +253,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
     var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
-    // Saveable: a rotation or a theme change keeps the tab the person was on (iteration 5 review).
+    // Saveable: a theme change (a recreation) keeps the tab the person was on (iteration 5 review); a rotation keeps it
+    // anyway, being handled in place (kosmos#11678).
     var selected by rememberSaveable { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
     val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
     var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
@@ -501,8 +503,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                     // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
                     // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
-                    // A recreation (rotation) or a sign-out ends this WebView: its renderer and scripts go with it rather
-                    // than waiting for a collection (iteration 2 review).
+                    // A recreation (a light/dark switch; not a rotation, kosmos#11678) or a sign-out ends this WebView:
+                    // its renderer and scripts go with it rather than waiting for a collection (iteration 2 review).
                     onRelease = { w ->
                         if (webView === w) webView = null
                         w.stopLoading()
