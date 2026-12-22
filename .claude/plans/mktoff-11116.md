@@ -2,7 +2,7 @@
 
 kosmos#11116, follow-up to #11111 (PR 11117, merged). First built on marketon-11111, then rebased onto main as one
 commit after 11117 merged in a later form (the reviewed history is tag mktoff-11116-pre-rebase). main's page stub
-`marketplaceOff` stays for its 17 callers; this adds `marketplaceOffForThisRun` beside it. Splinter 12-14 17:35. Pete (#11113, web/index.html and
+`marketplaceOff` stays for its callers; this adds `marketplaceOffForThisRun` beside it. Splinter 12-14 17:35. Pete (#11113, web/index.html and
 render-marketplace-10403.js) agreed no overlap, m15281.
 
 ## The defect
