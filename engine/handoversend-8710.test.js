@@ -369,6 +369,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['b answers 200 with no length (a proxy dropped it): only a is reused, and the file stays', { len: (k) => (k.endsWith('ob') ? null : 100) }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['b answers 403 (a store that cannot say "missing"): only a, which was confirmed, is reused', { forbid: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['both answer 403: no index this try', { forbid: ['a', 'b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
+    ['a gone and b 403: nothing confirmed, the file loses a and keeps b', { gone: ['a'], forbid: ['b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['plain http links: never fetched, no index this try', { http: true }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['links carrying credentials: never fetched, no index this try', { creds: true }, (i) => assert.equal(i.index, undefined), 'kept'],
@@ -409,6 +410,10 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       // A try that stores nothing (as here) leaves an index whose check may pass later; one shown wrong is removed.
       if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), dropped === 'kept', why);
       // The file keeps every entry but those seen gone (a 404), including any not yet confirmed.
+      if (why.startsWith('a gone and b 403')) {
+        const j = JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8'));
+        assert.deepEqual([j.bucket, j.entries.map((x) => x[1])], ['b1', ['handover/org1/hhead/ob']], why);
+      }
       if (why.startsWith('all gone')) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), false, why + ': nothing left to name');
       if (why.startsWith('b is gone')) assert.equal(JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8')).entries.length, 1, why + ': b leaves the file');
       if (why.startsWith('b answers 403')) assert.equal(JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8')).entries.length, 2, why + ': b, unconfirmed, stays');
