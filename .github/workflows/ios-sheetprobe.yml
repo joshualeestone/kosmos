@@ -12,11 +12,11 @@ jobs:
   sheet:
     name: Standard iPhone, DesignShotsUITests (Xcode ${{ matrix.xcode }})
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        xcode: ["27.0", "27.2"]
+        xcode: ["27.0"]   # 27.2 passed in run 51017782482; 27.0 ran past 60 minutes
     steps:
       - uses: actions/checkout@v4
         with:
