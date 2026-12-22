@@ -1926,7 +1926,8 @@ let instructionRereadRunning = false;
 const INSTRUCTION_REREAD_IDLE_SEEN = new Set();
 const INSTRUCTION_REREAD_MISSING_SEEN = new Set();
 /* kosmos#11717: the readers a notice is checked and written with, shared by the pass and by a notice riding on another
-   line (chat.setRereadTell, below), so a ride passes every check a notice of its own would. */
+   line (chat.setRereadTell, below), so a ride passes the same checks on the debt. The pass alone adds the idle gate and
+   allowed (live execution and the brake): a ride adds to a line already being typed and wakes nobody. */
 function instructionRereadReaders() {
   const ir = require('./engine/instructionreread');
   return {

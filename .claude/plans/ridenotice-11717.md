@@ -32,10 +32,14 @@ is not a task; a per-section list of what counts would drift. Option 3 alone sti
 3. chat.js: `setRereadTell` beside `setMovedTell`; the gates the two notes share become `lineMayCarryNote` (no slash or
    shell command, no menu key, not on a restart's last line, not while capped or asking). A note that would push the
    line over the limit, or a throw, hands the ride back.
-4. server.js: `instructionRereadReaders()` is shared by the pass and the ride, so a ride passes every check a notice of
-   its own does; the pass gets `rideMs: RIDE_WAIT_MS`.
+4. server.js: `instructionRereadReaders()` is shared by the pass and the ride, so a ride passes the same checks on the
+   debt; only the pass is gated on idle and on allowed (live execution, the brake), since a ride wakes nobody. The pass
+   gets `rideMs: RIDE_WAIT_MS`.
 5. Tests: engine/instructionreread-ride-11717.test.js (pass, ride, chat end to end with scripted tmux); the pass's
    source pin (server.communityturn-4947.test.js) reads the shared readers too.
+6. Review 1: the pass re-reads each debt before acting (a ride may have ended or replaced it during an await), and an
+   ended debt is matched by `n` and `at`, since one owed afresh restarts at n 1. A ride ends its debt only on PLACED, as
+   the moved-part note does.
 
 ## Weakest premise
 

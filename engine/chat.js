@@ -3798,6 +3798,7 @@ function lineMayCarryNote(raw, opts, card) {
   /* Review 3: a caller whose line is the agent's LAST in this session (the restart-for-handoff request: write the
      handoff, stop, the session is restarted) passes { movedNote: false }; the note then rides the fresh session's
      pickup line, where the agent that acts next reads it. */
+  // kosmos#11717: the option's name is older than the instructions notice; it holds that note back too.
   if (opts && opts.movedNote === false) return false;
   /* Review 5: never while the card reads capped or needs-you. Claude Code's limit menu ("What do you want to do?")
      keeps the card capped (status.retireResetLimits), and a line typed there lands in the menu, reads PLACED, and
@@ -3871,7 +3872,7 @@ function rereadNoteFor(sessionName, raw, opts, card) {
   if (messageProblem(text)) return giveBack();
   return { text, ride: got.ride, hook };
 }
-/* After the line went (or threw: counted as maybe reached, as the pass counts it), with its verdict. */
+/* After the line went, with its verdict; a throw is handed on as UNCONFIRMED, which keeps the debt (only PLACED ends it). */
 function rereadToldAfter(r, v) {
   if (!r) return v;
   const tell = (x) => { try { r.hook.told(r.ride, x); } catch { /* the next line or the pass tells again */ } return x; };
