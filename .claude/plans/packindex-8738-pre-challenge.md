@@ -13,10 +13,10 @@ converged: false
 ## [CHALLENGE-LOOP] Summary
 
 **Iterations:** 8 (Splinter's cap)
-**Converged:** No: stopped at the 8-round cap. Round 8 found no BLOCKER; its 3 WARNINGs were fixed (803f5bd430's parent
-14dcaf057e and the plan) and not reviewed again.
-**Total findings:** 0 BLOCKERs, 19 WARNINGs, 0 CONVENTIONs, 21 NITs
-**Fixed:** all 19 WARNINGs and 15 NITs | **Deferred:** 6 NITs (below) | **Asked (awaiting user):** 0
+**Converged:** No: stopped at the 8-round cap. Round 8 found no BLOCKER; its 3 WARNINGs were fixed (14dcaf057e and the
+plan) and not reviewed again.
+**Total findings:** 0 BLOCKERs, 20 WARNINGs, 0 CONVENTIONs, 26 NITs (counted from the per-round lines below)
+**Fixed:** all 20 WARNINGs and 23 NITs | **Deferred:** 3 NITs (below) | **Asked (awaiting user):** 0
 
 Stacked on walkyield-8738 (d1f7d9e6be, itself on sessionwhole-8738, PR #11724); each reviewer was given only this
 branch's commits (`d1f7d9e6be...HEAD`). The diff_hash is against origin/main and so covers all three; this proof is
@@ -89,14 +89,14 @@ relay route it calls (kosmos-relay haveroute-8738, its own loop) and their tests
 - WARNING a stale index's cap cost understated -> stated. FIXED 14dcaf057e
 - Stopped: the 8-round cap. These fixes were not reviewed by a further round.
 
-### Deferred (NITs, judged acceptable, recorded on #8738)
+### Deferred (round 8's three NITs, judged acceptable, recorded on #8738)
 
 - HEAD links forward coordinator-named headers and any https host: the same trust as every upload grant.
 - A kept entry proves size under a random write-once key, not content: a same-size swap needs local write access.
 - readIndex parses up to 51 MB synchronously, once per try, capped.
-- The relay route reuses /read's key check by copy, not a shared helper (relay branch).
-- No state re-read before signing HEADs (relay branch): a HEAD reads nothing and moves nothing.
-- On Windows a link at the index path is followed and the mode is not checked: the folder's ACL, as for every board secret.
+
+Relay-branch notes (haveroute-8738's own loop, not counted here): /read's key check copied, not shared; no state re-read
+before signing HEADs (a HEAD reads nothing and moves nothing).
 
 ### Perturbations (each turned its test red)
 
