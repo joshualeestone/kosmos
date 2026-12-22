@@ -1146,11 +1146,13 @@ struct KosmosBarHeading<A: View>: ToolbarContent {
             // A principal item gets no glass of its own, so the pair is given the capsule the bar gives its trailing group
             // everywhere else (run 51130510875 showed them bare).
             ToolbarItem(placement: .principal) {
+                // The heading stays for VoiceOver (kosmos#7343): the strip's tab is a button, not the screen's heading.
                 if #available(iOS 26.0, *) {
                     HStack(spacing: 20) { actions() }.padding(.horizontal, 14).frame(height: 44)
                         .glassEffect(.regular.interactive(), in: .capsule)
+                        .background(ScreenHeading(title: title))
                 } else {
-                    HStack(spacing: 20) { actions() }
+                    HStack(spacing: 20) { actions() }.background(ScreenHeading(title: title))
                 }
             }
         } else {
@@ -1160,26 +1162,58 @@ struct KosmosBarHeading<A: View>: ToolbarContent {
     }
 }
 
-// Whether the tabs stand in the strip beside this page: the strip takes its width from the page, so the page is narrower
-// than its window. A phone's page is the window's width, and two panes are a regular width, so neither reads as the strip.
+// Whether the tabs stand in the strip beside this page: the page is narrower than its own window, in a compact width and
+// a regular height. A phone held sideways is a compact height (its safe area also narrows the page), and two panes are a
+// regular width.
 struct TabStripReader: ViewModifier {
     @Binding var showing: Bool
     @Environment(\.horizontalSizeClass) private var hClass
+    @Environment(\.verticalSizeClass) private var vClass
+    @State private var page: CGFloat = 0
+    @State private var window: CGFloat = 0
 
     func body(content: Content) -> some View {
-        content.background(GeometryReader { g in
-            Color.clear
-                .onAppear { update(g.size.width) }
-                .onChange(of: g.size.width) { update($0) }
-                .onChange(of: hClass) { _ in update(g.size.width) }
-        })
+        content
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { page = g.size.width; update() }
+                    .onChange(of: g.size.width) { page = $0; update() }
+            })
+            .background(WindowWidthReader { window = $0; update() })
+            .onChange(of: hClass) { _ in update() }
+            .onChange(of: vClass) { _ in update() }
     }
 
-    private func update(_ page: CGFloat) {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        let window = (windows.first { $0.isKeyWindow } ?? windows.first)?.bounds.width ?? page
-        let now = hClass == .compact && window - page > 40
+    private func update() {
+        let now = hClass == .compact && vClass == .regular && window > 0 && page > 0 && window - page > 40
         if now != showing { showing = now }
+    }
+}
+
+// The width of the window this view is in (not the key window: an iPad can show two Kosmos windows).
+private struct WindowWidthReader: UIViewRepresentable {
+    let changed: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> Probe {
+        let v = Probe()
+        v.isUserInteractionEnabled = false
+        v.changed = changed
+        return v
+    }
+
+    func updateUIView(_ v: Probe, context: Context) { v.changed = changed }
+
+    final class Probe: UIView {
+        var changed: ((CGFloat) -> Void)?
+        private var last: CGFloat = 0
+        override func didMoveToWindow() { super.didMoveToWindow(); report() }
+        override func layoutSubviews() { super.layoutSubviews(); report() }
+        private func report() {
+            guard let w = window?.bounds.width, w != last else { return }
+            last = w
+            // Not inside SwiftUI's update pass, which must not change state.
+            DispatchQueue.main.async { [weak self] in self?.changed?(w) }
+        }
     }
 }
 
