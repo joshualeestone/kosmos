@@ -41,7 +41,8 @@ test('#9608: the setter gives the label its whole text as the hover title too', 
 
 test('#9608: in the new look, above the phone width, the search then the crumb lead give way before the title', () => {
   // Found by its contents, not its query, so a query edit cannot make this read a neighbouring block (round 6).
-  const blocks = [...HTML.matchAll(/(@media [^{]*)\{((?:[^{}]*\{[^{}]*\})*\s*)\}/g)].filter((m) => /#d-talk-search-wrap \{[^}]*flex-shrink: 100000000/.test(m[2]));
+  // A rule inside may itself be an at-rule holding rules (kosmos#11485: a coarse-pointer floor and a container query).
+  const blocks = [...HTML.matchAll(/(@media [^{]*)\{((?:[^{}]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\})*\s*)\}/g)].filter((m) => /#d-talk-search-wrap \{[^}]*flex-shrink: 100000000/.test(m[2]));
   assert.equal(blocks.length, 1, 'exactly one @media block sets the search to give way first');
   const [, query, inside] = blocks[0];
   // The exact complement of the phone block's query (max-width: 40rem with hover: none, pointer: coarse or
@@ -49,7 +50,11 @@ test('#9608: in the new look, above the phone width, the search then the crumb l
   // width that shows this title, a narrow window with a mouse included, is left with default shrink.
   assert.equal(query.trim(), '@media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem), (max-width: 40rem) and (hover: hover) and (pointer: fine)');
   assert.match(HTML, /@media \(max-width: 40rem\) and \(hover: none\), \(max-width: 40rem\) and \(pointer: coarse\), \(max-width: 40rem\) and \(pointer: none\), \(hover: none\) and \(orientation: landscape\) and \(max-height: 30rem\) and \(max-width: 56rem\) \{/, 'the phone block this complements');
-  assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 100000000;[^}]*min-width: 5\.5rem;/);
+  assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 100000000;/);
+  // kosmos#11485: its floor is the magnifier and its padding (44 px for a finger), and 8rem while focused or holding a search.
+  assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*min-width: 34px;/);
+  assert.match(inside, /@media \(pointer: coarse\) \{ #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{ min-width: 2\.75rem; \} \}/);
+  assert.match(inside, /#d-talk-search-wrap:is\(:focus-within, :has\(#d-talk-search:not\(:placeholder-shown\)\)\) \{ min-width: 8rem; \}/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 1000000;[^}]*min-width: 3rem;/);
   assert.doesNotMatch(inside, /#d-talk-label \{[^}]*max-width:/, 'no size is written into a cap for the title');
   assert.match(inside, /\n  #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{/, 'the search rule is not look-scoped, so the classic look gives way the same (review 7)');
