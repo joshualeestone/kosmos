@@ -7614,6 +7614,9 @@ do {
     check(Board.columnLine(column: 600, columnSafe: (0, 0), window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 480, strip: 80)
           != Board.columnLine(column: 600, columnSafe: (0, 0), window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 23, strip: 80), "CONTROL: a squeezed list and a full one read differently")
     check(Board.columnLine(column: .nan, columnSafe: (0, 0), window: (.infinity, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column ? (safe area 0/0) in window ?x1"), "a number that is not finite is not claimed")
+    check(Board.columnLine(column: .nan, columnSafe: (0, 0), window: (1, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasSuffix("left over ?"), "nor is what it leaves")
+    check(Board.columnLine(column: 600.4, columnSafe: (0, 0), window: (1, 1), safe: (0, 0), twoPanes: false, above: 40.4, list: 23.4, strip: 437.4).hasSuffix("above the list 40, list 23, box strip 437, left over 100"),
+          "what is left is the printed parts' difference, so the line adds up as read")
     check(Board.columnLine(column: 1e300, columnSafe: (-3, 0), window: (1, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column 1000000000000000 (safe area -3/0)"),
           "a huge number is clamped, never a crash, and a negative one is said as it is")
     let dayAndRows = [Board.ChatItem(id: "d1", kind: .day("Today")), Board.ChatItem(id: "m1", kind: .row(Board.ChatRow(id: "m1", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true)),
