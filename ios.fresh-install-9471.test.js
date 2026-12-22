@@ -18,7 +18,8 @@ test('#9471: the app init asks FreshInstall before it writes the mark, and only 
   assert.ok(init, 'the app has an init');
   // kosmos#9857: the New chat list switch is gone, so nothing about it is captured or set here (#9697 and #9698 removed).
   const code = init[1].split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ');
-  const first = 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) }';
+  // kosmos#11662: the new-phone check runs only where FreshInstall settled, after the sort reset.
+  const first = 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) NewPhone.run() }';
   assert.ok(code.startsWith(first), `the init does not start with the fresh-install statement: ${code.slice(0, 400)}`);
 });
 
