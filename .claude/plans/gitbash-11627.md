@@ -28,7 +28,8 @@ bare push to main from there went through. Not measured on a Windows machine; th
 
 - Existing tests in `engine/irreversiblehold-11627.test.js` pass `/tmp` and `/work/other` with no platform, so on the
   nightly Windows run they would go red under this rule. That file is being changed by #11711 (Mona Lisa, test-only,
-  merging first by agreement); this branch is rebased onto it and those arms are updated here, so main stays green.
+  merging first by agreement). This branch does not change that file yet: once #11711 merges, it is rebased onto it
+  and those arms are updated in this PR, before it goes to the pool, so main stays green.
 - Older gaps this change does not touch: a quoted folder with a backslash or a space is split into words before it is
   read, so git is asked about the wrong folder; `--git-dir` and `--work-tree` are not used as the folder; only the
   last of several `-C` is kept (git joins them). In each case a bare push is not held; a push naming main still is.
