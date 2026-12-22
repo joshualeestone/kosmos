@@ -106,7 +106,8 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           // a little wider still fits it, and the search is what gave way (the magnifier alone, 34 px).
           chk(ns.why.spare8, at + ' (row pinned to 440 px): the short name has 8 px to spare', JSON.stringify(ns.why));
           // A real click at the magnifier (hit-tested, so nothing may sit over it) opens the field; a second click there, with
-          // the field open and empty, keeps it open. ('Ada' pushes the search to its floor at 440 px: measured, before 34.)
+          // the field open and empty, keeps it open. op0.w <= 40 is also what shows the search is at its floor, so the 8 px
+          // check above is the row's margin, not the search's spare room.
           const mag = () => page.evaluate(() => { const i = document.querySelector('#d-talk-search-wrap .tsearch-i').getBoundingClientRect(); return { x: i.left + i.width / 2, y: i.top + i.height / 2 }; });
           const ow = () => page.evaluate(() => ({ w: Math.round(document.getElementById('d-talk-search-wrap').getBoundingClientRect().width), focused: !!(document.activeElement && document.activeElement.id === 'd-talk-search'), ph: getComputedStyle(document.getElementById('d-talk-search'), '::placeholder').color }));
           const op0 = await ow();
