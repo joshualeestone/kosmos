@@ -12700,6 +12700,11 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
    56rem, and a narrow window with a mouse (which keeps the rail and shows this title), get the order too. */
 @media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem), (max-width: 40rem) and (hover: hover) and (pointer: fine) {
   #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; min-width: 5.5rem; }
+  /* kosmos#11485 (Baron 12-21, option a): the mute bell joined this row, so the search gives more before the title loses
+     a letter: below 5.5rem it is the magnifier alone (34 px), and clicking it opens the field (talkSearchOpen). While
+     the field has focus or holds a search it keeps 8rem, so what is typed and a filter in force stay readable. */
+  #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 2.125rem; cursor: text; overflow: hidden; }
+  #d-talk-box .d-talk-caprow #d-talk-search-wrap:is(:focus-within, :has(#d-talk-search:not(:placeholder-shown))) { min-width: 8rem; }
   :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 1000000; min-width: 3rem; }
 }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-rootwrap { display: inline-flex; align-items: baseline; flex: none; font-size: 1.625rem; line-height: 1.2; }
@@ -95654,6 +95659,12 @@ window.addEventListener('resize', pjFitRoomPhone);
    the box) so typing filters instantly between polls; the query resets
    on project switch (a reading posture, not project state -- carried
    across projects it would hide another room's posts silently). */
+// kosmos#11485: a click anywhere on the search's pill opens its field, so the magnifier alone (a narrow row) still opens it.
+function talkSearchOpen(e) {
+  const input = document.getElementById('d-talk-search');
+  if (e.target !== input) input.focus();
+}
+document.getElementById('d-talk-search-wrap').addEventListener('click', talkSearchOpen);
 document.getElementById('d-talk-search').addEventListener('input', () => {
   TALK_QUERY = document.getElementById('d-talk-search').value;
   const said = document.getElementById('d-say-msg');   // #4256: "hidden by your search" is stale once the search changes
