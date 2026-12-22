@@ -54,7 +54,10 @@ doing harm.
 A second, smaller one: a ride ends its debt only on PLACED, so an agent whose lines keep reading UNCONFIRMED is told
 again on each line until one reads PLACED (a repeat, never a loss). Each repeat rides a line that was a turn anyway, so
 it costs words, not turns. And a line that never settles at all holds the agent's mark for at most 15 minutes
-(SENDING_STALE_MS), after which a ride or the pass tells it again.
+(SENDING_STALE_MS), after which a ride or the pass tells it again. That bound holds for the pass's own line too: a line
+of the pass's still waiting in its pane after 15 minutes can be followed by a ride carrying the same notice (a repeat).
+A notice composed while a section is held names no changes file and removes the one there, as the pass on main
+already does after its own unconfirmed line; the new line names the sections in words, so nothing is lost but the list.
 
 ## Done when (from the card)
 
