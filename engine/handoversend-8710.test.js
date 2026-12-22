@@ -395,6 +395,9 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       check(inputs[1], inputs[0]);
       // A try that stores nothing (as here) leaves an index whose check may pass later; one shown wrong is removed.
       if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), dropped === 'kept', why);
+      // The file keeps every entry but those seen gone (a 404), including any not yet confirmed.
+      if (why.startsWith('b is gone')) assert.equal(JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8')).entries.length, 1, why + ': b leaves the file');
+      if (why.startsWith('b answers 403')) assert.equal(JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8')).entries.length, 2, why + ': b, unconfirmed, stays');
     } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
   }
 });

@@ -167,7 +167,7 @@ function keepIndex(id, root, key, org, p, r, now) {
   // has no further use, and a later try must never add chunks to a pack the coordinator may already hold as packed.
   if (r.staleIndex || r.resend) { dropIndex(id, root); return; }
   const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket;
-  const entries = new Map(p.input.index instanceof Map ? p.input.index : []);
+  const entries = new Map(p.indexKeep instanceof Map ? p.indexKeep : p.input.index instanceof Map ? p.input.index : []);
   if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string' && Number.isSafeInteger(e.size) && e.size > 0) entries.set(name, e);
   if (!entries.size || typeof bucket !== 'string' || !bucket) return;
   if (entries.size > MAX_INDEX) { dropIndex(id, root); return; }
@@ -199,10 +199,11 @@ async function stillStored(id, index, mac, fetchFn, clock) {
   const t = clock || Date.now;
   const until = t() + HAVE_TOTAL_MS;
   const kept = new Map();
+  const gone = new Set();
   const all = [...index];
   // Stopping early keeps what was already confirmed, object by object: the rest is uploaded again under the same
   // naming key, so a pack too big to check in HAVE_TOTAL_MS still reuses what was seen.
-  const unclear = () => ({ kept, partial: true });
+  const unclear = () => ({ kept, gone, partial: true });
   for (let i = 0; i < all.length; i += HAVE_BATCH) {
     if (t() >= until) return unclear();
     const batch = all.slice(i, i + HAVE_BATCH);
@@ -229,11 +230,11 @@ async function stillStored(id, index, mac, fetchFn, clock) {
     for (let j = 0; j < batch.length; j += HAVE_AT_ONCE) {
       const got = await Promise.all(batch.slice(j, j + HAVE_AT_ONCE).map((_, k) => one(j + k)));
       if (got.includes('drop')) return { drop: true };
-      got.forEach((g, k) => { if (g === 'kept') kept.set(batch[j + k][0], batch[j + k][1]); });
+      got.forEach((g, k) => { if (g === 'kept') kept.set(batch[j + k][0], batch[j + k][1]); else if (g === 'gone') gone.add(batch[j + k][0]); });
       if (got.includes('unclear')) return unclear();
     }
   }
-  return { kept };
+  return { kept, gone };
 }
 /* kosmos#8738: a sealed manifest whose grant was answered (the record is `packed`) and whose upload did not land, kept to
    be sent again: its bytes in send-<id>.manifest, and { key, bucket, chunks, tries } in send-<id>.resend.json (key: the
@@ -638,6 +639,9 @@ async function tick(state, deps) {
         // kosmos#8738: an index is used only for objects the store is seen to hold; one it cannot check is not used.
         if (p.input.index instanceof Map) {
           const seen = await stillStored(part.id, p.input.index, mac, d.fetch || fetch, d.haveClock);
+          // What the file keeps after this try: every entry but those seen gone (one not yet checked stays for the
+          // next check); this try's own uploads are added over it in keepIndex.
+          if (seen.gone) p.indexKeep = new Map([...p.input.index].filter(([n]) => !seen.gone.has(n)));
           if (seen.kept && seen.kept.size) p.input.index = seen.kept;
           else {
             delete p.input.index; delete p.input.bucket;
