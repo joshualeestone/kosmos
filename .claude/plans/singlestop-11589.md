@@ -18,7 +18,7 @@ or shows single agents gets it: a category, Discover's Single agents shelf, an a
 agents" on that page, and the iPhone's Discover row. Teams' lines stay as the catalogue writes them.
 
 - Computer, `web/index.html`: `openMarketplace` builds `MARKET_MODULES` with each line through `marketSentence`, on a
-  copy of the catalogue row.
+  shallow copy of the catalogue row (its `look` and `workflow` stay shared; nothing writes to them).
 - iPhone, `ios/Kosmos/MarketLogic.swift`: `parseItems` gives a single agent's item its line through `roleBlurb`.
 - Checks:
   - `render-marketplace-10403.js`: the fixture's catalogue agent line loses its full stop, as the real catalogue's
