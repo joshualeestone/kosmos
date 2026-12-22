@@ -40,7 +40,8 @@ def firebaseSettings = { ->
 }()
 
 // Round 9 review: a release with no Firebase settings has no native push, and nothing else would say so. It fails unless
-// built with -PkosmosNoPush (CI's release builds pass it: CI does not carry the settings). Debug builds are unaffected.
+// built with -PkosmosNoPush (CI's release builds pass it: CI does not carry the real settings; one android.yml step builds
+// from a made-up file instead). Debug builds are unaffected.
 gradle.taskGraph.whenReady { graph ->
     def release = graph.allTasks.any { it.project == project && it.name ==~ /(assemble|bundle|package)Release/ }
     if (release && firebaseSettings.appId.toString().isEmpty() && !project.hasProperty("kosmosNoPush")) {

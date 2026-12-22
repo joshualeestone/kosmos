@@ -349,8 +349,9 @@ shows what arrives, and a tap opens the app itself. The Firebase app's settings 
 read at build time from the `google-services.json` named by the environment variable
 `KOSMOS_FIREBASE_CONFIG` (filed as a secret, never committed; `app/build.gradle`).
 With the variable unset a debug build still succeeds and has no native push; a
-release build fails instead, unless `-PkosmosNoPush` says that is meant. CI does not
-set the variable, so its release builds pass that flag.
+release build fails instead, unless `-PkosmosNoPush` says that is meant. CI's release
+builds pass that flag, except one step in `android.yml` that builds from a made-up
+google-services.json (not a real project) to check this file is read.
 
 ### Web push (notification delegation, the earlier app)
 
