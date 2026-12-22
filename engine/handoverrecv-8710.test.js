@@ -1082,3 +1082,50 @@ test('kosmos#8764: the leaving member is escrowd\'s record\'s, and the packing k
     assert.ok(c.calls.some(([x]) => x === hr.READ_ROUTE), 'fetched: refused by the check at the pack\'s time, not before');
   }
 });
+
+test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered, or names an object outside the hand-over, is refused before anything is fetched', async (t) => {
+  hr.allowHttpForTests(true);
+  const bf = require('./backupformat');
+  const b = await bucket();
+  t.after(() => b.close());
+  // Re-seal the stored manifest after `edit` with the packing key, and record its new hash as the coordinator would: the
+  // signature, the recorded hash and the packing key all pass, so only the manifest's own content can refuse it.
+  const reseal = (c, root, edit) => {
+    const kp = hr.readKey(c.rec.id, root);
+    const ctx = snap.handoverContext(ORG, c.rec.id);
+    const v = b.stored.get(c.rec.manifest.key);
+    const m = bf.openManifest(kp.sk, c.sender.publicKey, ctx, v.body);
+    assert.ok(m && Array.isArray(m.files) && m.objects, 'the stored manifest opens with the one-time key');
+    edit(m);
+    v.body = bf.sealManifest(kp.pk, c.sender.privateKey, ctx, m);
+    c.rec.manifest = Object.assign({}, c.rec.manifest, { sha256: sha256b(v.body), size: v.body.length });
+  };
+  const cases = [
+    ['a file names a chunk the pack does not hold', (m) => { const f = m.files.find((x) => x && Array.isArray(x.chunks) && x.chunks.length); f.chunks = f.chunks.concat('c-not-held'); },
+      /names parts it does not hold/, null],
+    ['an object outside this hand-over', (m) => { const n = Object.keys(m.objects)[0]; m.objects[n] = `handover/${ORG}/hother/c1`; },
+      /names files outside this hand-over/, `handover/${ORG}/hother/c1`],
+    // CONTROL: the same re-seal with nothing changed is received, so a refusal above is the content's, not the re-seal's.
+    ['control: re-sealed unchanged', () => {}, null, null],
+  ];
+  for (const [label, edit, why, outside] of cases) {
+    const root = fresh(t, 'data'), base = fresh(t, 'base');
+    const id = 'h' + crypto.randomBytes(4).toString('hex');
+    const c = coordinator(b, id);
+    const deps = { org: () => ORG, deviceKey: SUCC_DK, macRequest: c.recv, root, base, fetch };
+    const st = stateNew();
+    await hr.tick(st, deps);   // keyed
+    await pack(c, agentFolder(t));
+    reseal(c, root, edit);
+    const gets = b.gets.length;
+    const r = await hr.tick(st, deps);
+    if (!why) { assert.equal(r.ok, true, `${label}: ${r.because}`); continue; }
+    assert.equal(r.ok, false, label);
+    assert.match(r.because || '', why, label);
+    // Only the manifest was read: the refusal comes before any chunk is fetched.
+    assert.deepEqual(b.gets.slice(gets), [c.rec.manifest.key], label + ': nothing but the manifest fetched');
+    if (outside) assert.equal(b.gets.includes(outside), false, label + ': the outside object is never asked for');
+    assert.equal(c.calls.filter(([x, body]) => x === hr.DONE_ROUTE && body.ok === false).length, 1, label + ': ended as failed');
+    assert.equal(worlds.readRegistry(base).worlds.some((x) => /^Handed over/.test(x.name) && !x.hiddenAt), false, label + ': no Kosmos on the list');
+  }
+});
