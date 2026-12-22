@@ -16,13 +16,16 @@ once those merge.
   naming key (so the same content gets the same chunk names), the entries, the bucket. An index that fails any of
   those is removed as it is read.
 - Before a try uses an index, `stillStored` asks the coordinator for one presigned HEAD per reused object
-  (`POST /v1/mac/org/handover/have`, the relay half, built separately) and sends a whole HEAD request to each (a 200 with the sealed size shows an object of that size is still stored under that key; keys are random per grant, so it is that chunk) (never a
-  range request: a range answers 206 for a missing name). 200 with the sealed size: kept. 404: dropped and uploaded
-  again. Anything else (no route on an older coordinator, a refusal, a 403, another length, no answer): no index at
-  all for what it could not confirm: those are uploaded again (another length packs the whole try). So the board half is
-  safe to ship before the relay half: until the route exists, every try packs whole, as today.
-- Dropped on success (`dropSend`), on a final failure, on `staleIndex` (and not offered again in this run even if the
-  file could not be removed), when a manifest grant was answered (the record is `packed`), and by both sweeps.
+  (`POST /v1/mac/org/handover/have`, the relay half, built separately) and sends a whole HEAD request to each, never a
+  range request (a range answers 206 for a missing name). A 200 with the sealed size: kept (keys are random per grant,
+  so that key and size are that chunk). A 404: left out and uploaded again. Another length: the index is wrong, the try
+  packs whole and the file is removed. Anything else (no route on an older coordinator, a refusal, a 403, a 5xx, no
+  answer, the 2-minute limit): the check stops, the try reuses only what it confirmed, and everything else is uploaded
+  again. So the board half is safe to ship before the relay half: until the route exists, every try packs whole, as
+  today.
+- Dropped on success (`dropSend`), on a final failure, on `staleIndex` (and none offered again to that part in this
+  run), when a try reached its manifest grant, answered or not (its kept manifest is what is sent again), and by both
+  sweeps.
 
 ## Rejected
 
