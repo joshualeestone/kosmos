@@ -594,7 +594,7 @@ KOSMOS_FROM_STDIN=0
 TASK_MSG_STDIN_HOW="kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin < message.md"
 # kosmos#11689: what a message refused for its length is told, in the refusal, where the sender is looking. --stdin is not
 # named: it reads the same words under the same limit. tools/windows/kosmos-cli.js says the same line.
-TASK_MSG_TOO_LONG_HOW="To send it anyway, save the full text in a file and attach it with --file <path>, with a short summary as the message (with --file the words are optional)."
+TASK_MSG_TOO_LONG_HOW="To send it anyway, save the full text in a file directly in your Files folder (or in the folder of a project you are on) and attach it with --file <path>, with a short summary as the message (with --file the words are optional)."
 # kosmos#11665: `--no-reply` before `--`, wherever it sits among a task message's options (the leading form, before the
 # project, is taken by the verb itself), marks it an FYI (reply_expected:false), as msg and post do (#7893, #2908); past
 # `--` it is a word, and the word after --file is its path. Given twice is once. Sets KOSMOS_NO_REPLY to 1 when found.
