@@ -26,12 +26,15 @@ class ActivityConfigTest {
         error("no $MAIN above ${System.getProperty("user.dir")}")
     }
 
+    private fun activities(xml: File): List<Element> {
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(xml)
+        val all = doc.getElementsByTagName("activity")
+        return (0 until all.length).map { all.item(it) as Element }
+    }
+
     /** The configChanges of the activity named [name], split on '|'; empty when it declares none. */
     private fun configChanges(xml: File, name: String): Set<String> {
-        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(xml)
-        val activities = doc.getElementsByTagName("activity")
-        val hits = (0 until activities.length).map { activities.item(it) as Element }
-            .filter { it.getAttributeNS(ANDROID, "name") == name }
+        val hits = activities(xml).filter { it.getAttributeNS(ANDROID, "name") == name }
         assertEquals("exactly one $name in ${xml.path}", 1, hits.size)
         val raw = hits[0].getAttributeNS(ANDROID, "configChanges")
         return raw.split('|').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -41,9 +44,13 @@ class ActivityConfigTest {
         assertEquals(IN_PLACE, configChanges(File(app(), MAIN), "io.kosmos.app.MainActivity"))
     }
 
+    /** Every debug activity in the app's theme, read from the manifest, so a new fixture is held to it too. */
     @Test fun theFixturesRotateAsTheAppDoes() {
         val debug = File(app(), DEBUG)
-        for (fixture in FIXTURES) assertEquals(fixture, IN_PLACE, configChanges(debug, fixture))
+        val themed = activities(debug).filter { it.getAttributeNS(ANDROID, "theme") == "@style/KosmosLauncherTheme" }
+            .map { it.getAttributeNS(ANDROID, "name") }
+        assertTrue("the known fixtures are among them: $themed", themed.containsAll(FIXTURES))
+        for (fixture in themed) assertEquals(fixture, IN_PLACE, configChanges(debug, fixture))
     }
 
     /** Control: the reader sees a declaration that is there, and reports none for an activity that has none. */
