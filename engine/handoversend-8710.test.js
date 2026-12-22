@@ -56,6 +56,30 @@ test('names resolve by machine name or shown name, and a missing or doubled one 
   assert.equal(hs.resolveNames(['x', 3], rows).ok, false);
 });
 
+test('kosmos#8738: counting a folder gives the event loop a turn every few entries, and still counts every byte', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hs-walk-'));
+  try {
+    let bytes = 0;
+    for (let i = 0; i < 6; i++) {
+      const d = path.join(base, 'd' + i);
+      fs.mkdirSync(d);
+      for (let j = 0; j < 5; j++) { fs.writeFileSync(path.join(d, 'f' + j), 'x'.repeat(i + j)); bytes += i + j; }
+    }
+    fs.symlinkSync(path.join(base, 'd0'), path.join(base, 'link'));   // a link is counted as an entry, never followed
+    // 37 entries (6 folders, 30 files, 1 link): with a turn every 10, other work runs at least 3 times meanwhile.
+    let turns = 0, on = true;
+    const spin = () => { if (on) { turns++; setImmediate(spin); } };
+    setImmediate(spin);
+    const got = await hs.folderBytes(base, 10);
+    on = false;
+    assert.equal(got, bytes);
+    assert.ok(turns >= 3, `the walk gave the loop ${turns} turns`);
+    // The default step is used for a missing or bad one; the count is the same.
+    assert.equal(await hs.folderBytes(base), bytes);
+    assert.equal(await hs.folderBytes(base, 0), bytes);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
 test('session files are trimmed newest first to the byte cap, across roots', () => {
   const st = { 'a/1': [10, 100], 'a/2': [10, 300], 'b/1': [15, 200], 'b/2': [5, 50] };
   const stat = (p) => { const k = p.split(path.sep).slice(-2).join('/'); const v = st[k]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
@@ -182,10 +206,10 @@ const depsFor = (w, extra) => Object.assign({
 }, extra || {});
 const part = (extra, t) => tie(Object.assign({ id: 'ho1', side: 'send', state: 'packing', seal_pub: sealPub(), agents: ['Ledger'] }, extra || {}), t);
 
-test('a pack input carries the folder and the sessions, never the profile, under the hand-over context', () => {
+test('a pack input carries the folder and the sessions, never the profile, under the hand-over context', async () => {
   const w = world();
   try {
-    const p = hs.packInput(part(), 'org1', depsFor(w));
+    const p = await hs.packInput(part(), 'org1', depsFor(w));
     assert.equal(p.ok, true, p.because);
     assert.deepEqual(p.input.roots.map((r) => r.name), ['workers/ledger', 'sessions/ledger/claude']);
     assert.equal(p.input.roots.some((r) => r.path === w.profiles || /^profiles\//.test(r.name)), false, 'no profile: it holds the install id');
@@ -193,37 +217,37 @@ test('a pack input carries the folder and the sessions, never the profile, under
     assert.equal(p.input.ctx.epoch, 'handover');
     assert.equal(p.input.memberPk.length, 32);
     // A new naming key every pack.
-    assert.notDeepEqual(hs.packInput(part(), 'org1', depsFor(w)).input.namingKey, p.input.namingKey);
+    assert.notDeepEqual((await hs.packInput(part(), 'org1', depsFor(w))).input.namingKey, p.input.namingKey);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
-test('a pack input is refused for a bad key, a protected folder, a missing folder or a missing device key', () => {
+test('a pack input is refused for a bad key, a protected folder, a missing folder or a missing device key', async () => {
   const w = world();
   try {
-    assert.match(hs.packInput(part({ seal_pub: crypto.randomBytes(31).toString('base64') }), 'org1', depsFor(w)).because, /key for this hand-over/);
-    assert.match(hs.packInput(part({ seal_pub: 'not base64!' }), 'org1', depsFor(w)).because, /key for this hand-over/);
+    assert.match((await hs.packInput(part({ seal_pub: crypto.randomBytes(31).toString('base64') }), 'org1', depsFor(w))).because, /key for this hand-over/);
+    assert.match((await hs.packInput(part({ seal_pub: 'not base64!' }), 'org1', depsFor(w))).because, /key for this hand-over/);
     // 32 bytes, but bit 255 set: not a canonical X25519 key (half of all random 32-byte strings).
     const high = hpkeKeyPair().pk; high[31] |= 0x80;
-    assert.match(hs.packInput(part({ seal_pub: high.toString('base64') }), 'org1', depsFor(w)).because, /key for this hand-over/);
+    assert.match((await hs.packInput(part({ seal_pub: high.toString('base64') }), 'org1', depsFor(w))).because, /key for this hand-over/);
     // The agent folder inside Kosmos's own data.
     fs.mkdirSync(path.join(w.base, 'data', 'ledger'));
-    assert.match(hs.packInput(part(), 'org1', depsFor(w, { workerDir: (n) => path.join(w.base, 'data', n) })).because, /holds, or is inside/);
+    assert.match((await hs.packInput(part(), 'org1', depsFor(w, { workerDir: (n) => path.join(w.base, 'data', n) }))).because, /holds, or is inside/);
     // The agent folder holding Kosmos's data.
-    assert.match(hs.packInput(part(), 'org1', depsFor(w, { workerDir: () => w.base })).because, /holds, or is inside/);
-    assert.match(hs.packInput(part(), 'org1', depsFor(w, { workerDir: (n) => path.join(w.base, 'nowhere', n) })).because, /folder of Ledger could not be found/);   // the company's name for it
-    const nd = hs.packInput(part(), 'org1', depsFor(w, { deviceKey: () => ({ ok: false, because: 'no key here' }) }));
+    assert.match((await hs.packInput(part(), 'org1', depsFor(w, { workerDir: () => w.base }))).because, /holds, or is inside/);
+    assert.match((await hs.packInput(part(), 'org1', depsFor(w, { workerDir: (n) => path.join(w.base, 'nowhere', n) }))).because, /folder of Ledger could not be found/);   // the company's name for it
+    const nd = await hs.packInput(part(), 'org1', depsFor(w, { deviceKey: () => ({ ok: false, because: 'no key here' }) }));
     assert.equal(nd.because, 'no key here');
-    assert.equal(hs.packInput(part(), 'org1', depsFor(w, { inputsHere: () => ({ protect: [], protectIncomplete: true }) })).ok, false);
-    assert.equal(hs.packInput(part(), 'org1', depsFor(w, { survey: () => ({ ok: false }) })).retryLater, true);
+    assert.equal((await hs.packInput(part(), 'org1', depsFor(w, { inputsHere: () => ({ protect: [], protectIncomplete: true }) }))).ok, false);
+    assert.equal((await hs.packInput(part(), 'org1', depsFor(w, { survey: () => ({ ok: false }) }))).retryLater, true);
     // The control: the same world packs.
-    assert.equal(hs.packInput(part(), 'org1', depsFor(w)).ok, true);
+    assert.equal((await hs.packInput(part(), 'org1', depsFor(w))).ok, true);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
 test('the real snapshot accepts the pack input and asks the hand-over grant first', async () => {
   const w = world();
   try {
-    const p = hs.packInput(part(), 'org1', depsFor(w));
+    const p = await hs.packInput(part(), 'org1', depsFor(w));
     const calls = [];
     const r = await require('./backupsnapshot').takeSnapshot(p.input, { macRequest: async (m, route) => { calls.push(route); return { ok: false, because: 'stopped by the test' }; }, sleep: async () => {} });
     assert.equal(r.ok, false);
@@ -358,31 +382,31 @@ test('the notice lists every open send part\'s agents, with a stopped pack\'s re
   assert.equal(hs.notice(state), null);
 });
 
-test('round 3: an agent folder holding other work is refused; a pack over the cap is refused before anything is sent', () => {
+test('round 3: an agent folder holding other work is refused; a pack over the cap is refused before anything is sent', async () => {
   const w = world();
   try {
     // The agent's recorded folder is the parent of the workers folder.
-    const holdsWorkers = hs.packInput(part(), 'org1', depsFor(w, { workerDir: () => w.base,
+    const holdsWorkers = await hs.packInput(part(), 'org1', depsFor(w, { workerDir: () => w.base,
       inputsHere: () => ({ protect: [], workersDir: w.workers, agents: [], projects: [], sessions: () => [] }) }));
     assert.match(holdsWorkers.because, /holds other work/);
     assert.equal(holdsWorkers.final, true);
     // Another agent's folder inside this one.
     fs.mkdirSync(path.join(w.workers, 'ledger', 'nested'), { recursive: true });
-    const holdsAgent = hs.packInput(part(), 'org1', depsFor(w, {
+    const holdsAgent = await hs.packInput(part(), 'org1', depsFor(w, {
       inputsHere: () => ({ protect: [], workersDir: w.workers, agents: [{ id: 'other', dir: path.join(w.workers, 'ledger', 'nested') }], projects: [], sessions: () => [] }) }));
     assert.match(holdsAgent.because, /holds other work/);
     // A project inside it.
-    const holdsProject = hs.packInput(part(), 'org1', depsFor(w, {
+    const holdsProject = await hs.packInput(part(), 'org1', depsFor(w, {
       inputsHere: () => ({ protect: [], workersDir: w.workers, agents: [], projects: [{ slug: 'p', folder: path.join(w.workers, 'ledger', 'nested') }], sessions: () => [] }) }));
     assert.match(holdsProject.because, /holds other work/);
     // CONTROL: its own folder, with itself listed among the agents, packs.
-    assert.equal(hs.packInput(part(), 'org1', depsFor(w, {
-      inputsHere: () => ({ protect: [], workersDir: w.workers, agents: [{ id: 'ledger', dir: path.join(w.workers, 'ledger') }], projects: [], sessions: () => [] }) })).ok, true);
+    assert.equal((await hs.packInput(part(), 'org1', depsFor(w, {
+      inputsHere: () => ({ protect: [], workersDir: w.workers, agents: [{ id: 'ledger', dir: path.join(w.workers, 'ledger') }], projects: [], sessions: () => [] }) }))).ok, true);
     // Over the cap: refused, final, in this module's words.
-    const big = hs.packInput(part(), 'org1', depsFor(w, { maxPackBytes: 10 }));
+    const big = await hs.packInput(part(), 'org1', depsFor(w, { maxPackBytes: 10 }));
     assert.equal(big.final, true);
     assert.match(big.because, /larger than one hand-over can carry/);
-    assert.equal(hs.packInput(part(), 'org1', depsFor(w, { maxPackBytes: 10 * 1024 * 1024 })).ok, true, 'CONTROL: under the cap');
+    assert.equal((await hs.packInput(part(), 'org1', depsFor(w, { maxPackBytes: 10 * 1024 * 1024 }))).ok, true, 'CONTROL: under the cap');
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
@@ -517,16 +541,16 @@ test('round 7: a try the board stopped part way counts, and may have used the ro
     assert.match(hs.notice(after).stopped, /an earlier try used up the room/);
     assert.match(hs.notice(after).stopped, /cancel this hand-over and start a new one/);
     // A folder that cannot be found now is an ordinary try, not final.
-    const p = hs.packInput(part(), 'org1', depsFor(w, { workerDir: (n) => path.join(w.base, 'unmounted', n) }));
+    const p = await hs.packInput(part(), 'org1', depsFor(w, { workerDir: (n) => path.join(w.base, 'unmounted', n) }));
     assert.equal(p.final, undefined);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
-test('kosmos#8733: never packs to a key the successor\'s computer did not sign; what may pass later waits, the rest is final', () => {
+test('kosmos#8733: never packs to a key the successor\'s computer did not sign; what may pass later waits, the rest is final', async () => {
   const w = world();
   try {
     // CONTROL: the tied part packs, so each refusal below is the tie's.
-    assert.equal(hs.packInput(part(), 'org1', depsFor(w)).ok, true);
+    assert.equal((await hs.packInput(part(), 'org1', depsFor(w))).ok, true);
     const other = crypto.generateKeyPairSync('ed25519');
     const t = Math.floor(Date.now() / 1000);
     const cases = [
@@ -541,7 +565,7 @@ test('kosmos#8733: never packs to a key the successor\'s computer did not sign; 
     ];
     for (const [why, patch, re] of cases) {
       const p = part();
-      const r = hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
+      const r = await hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
       assert.equal(r.ok, false, why);
       assert.equal(r.final, true, why);
       assert.equal(r.input, undefined, `${why}: nothing to pack`);
@@ -555,7 +579,7 @@ test('kosmos#8733: never packs to a key the successor\'s computer did not sign; 
     ];
     for (const [why, patch, re] of waits) {
       const p = part();
-      const r = hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
+      const r = await hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
       assert.deepEqual([r.ok, r.retryLater, r.final, r.input], [false, true, undefined, undefined], why);
       assert.match(r.because, re, why);
     }
@@ -664,11 +688,11 @@ test('kosmos#8738: a mixed-case agent\'s own folder is not "another agent\'s"; a
     // agent's folder, so it packs; before, the id comparison refused it for good as "holds other work".
     const own = path.join(w.workers, 'ledger');
     const twice = () => ({ protect: [], workersDir: w.workers, agents: [{ id: 'ledger', dir: own }, { id: 'Ledger', dir: own }], projects: [], sessions: () => [] });
-    const p = hs.packInput(part({ agents: ['Ledger'] }), 'org1', depsFor(w, { inputsHere: twice }));
+    const p = await hs.packInput(part({ agents: ['Ledger'] }), 'org1', depsFor(w, { inputsHere: twice }));
     assert.equal(p.ok, true, p.because);
     // CONTROL: another agent's folder inside this one is still refused.
     fs.mkdirSync(path.join(own, 'nested'), { recursive: true });
-    const holds = hs.packInput(part(), 'org1', depsFor(w, { inputsHere: () => ({ protect: [], workersDir: w.workers, agents: [{ id: 'ledger', dir: own }, { id: 'other', dir: path.join(own, 'nested') }], projects: [], sessions: () => [] }) }));
+    const holds = await hs.packInput(part(), 'org1', depsFor(w, { inputsHere: () => ({ protect: [], workersDir: w.workers, agents: [{ id: 'ledger', dir: own }, { id: 'other', dir: path.join(own, 'nested') }], projects: [], sessions: () => [] }) }));
     assert.match(holds.because, /holds other work/);
     // A tick that throws waits SOFT_RETRY_MS before the next.
     let clock = 0, calls = 0;
@@ -742,12 +766,12 @@ test('kosmos#8738: a part this computer gave up on is ended on Kosmos+ once; no 
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
-test('kosmos#8764: the successor and the agents come from escrowd\'s record, and the record must be for this computer', () => {
+test('kosmos#8764: the successor and the agents come from escrowd\'s record, and the record must be for this computer', async () => {
   const w = world();
   try {
     const t = Math.floor(Date.now() / 1000);
     // CONTROL: the honest part packs, so each refusal below is the record's.
-    assert.equal(hs.packInput(part(), 'org1', depsFor(w)).ok, true);
+    assert.equal((await hs.packInput(part(), 'org1', depsFor(w))).ok, true);
     // THE CARD'S ATTACK: Kosmos+ names ANOTHER enrolled colleague as the successor and relays that colleague's own real
     // signature, key and escrowd history. Every #8733 check passes for them; the record still names m-succ.
     const colleague = crypto.generateKeyPairSync('ed25519');
@@ -758,7 +782,7 @@ test('kosmos#8764: the successor and the agents come from escrowd\'s record, and
       // Before #8764 this was enough: checkSeal on its own accepts the colleague (the premise of the attack).
       const x = swapped(p);
       assert.equal(seal.checkSeal({ org: 'org1', member: 'm-colleague', id: p.id, sealPub: p.seal_pub, sig: x.seal_sig, signer: x.seal_signer, history: x.seal_history, now: t }).ok, true);
-      const r = hs.packInput(Object.assign(p, x), 'org1', depsFor(w));
+      const r = await hs.packInput(Object.assign(p, x), 'org1', depsFor(w));
       assert.equal(r.ok, false);
       assert.equal(r.final, true);
       assert.equal(r.input, undefined, 'nothing packed');
@@ -777,7 +801,7 @@ test('kosmos#8764: the successor and the agents come from escrowd\'s record, and
     ];
     for (const [why, patch, re] of finals) {
       const p = part();
-      const r = hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
+      const r = await hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
       assert.equal(r.ok, false, why);
       assert.equal(r.final, true, why);
       assert.equal(r.input, undefined, `${why}: nothing to pack`);
@@ -791,7 +815,7 @@ test('kosmos#8764: the successor and the agents come from escrowd\'s record, and
     ];
     for (const [why, patch, re] of waits) {
       const p = part();
-      const r = hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
+      const r = await hs.packInput(Object.assign(p, patch(p)), 'org1', depsFor(w));
       assert.equal(r.ok, false, why);
       assert.equal(r.retryLater, true, why);
       assert.equal(r.final, undefined, why);
