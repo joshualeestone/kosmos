@@ -282,16 +282,27 @@ function parentNames(diff, lines) {
   // A NEW element only: an added line that opens the same tag with the same ids and classes as a removed line of its
   // hunk is that element changed, and its own names, which the `selector` route already reads, reach the checks
   // that measure it. #11492 changed card()'s name line that way; read as new, it added 54 checks to the run.
-  const sig = (t) => { const m = ELEMENT_LINE.exec(t); return m ? `${m[1].toLowerCase()} ${[...attrNames(t)].sort().join(' ')}` : null; };
+  // The whole opening tag, across lines of the same side of the hunk, so two different multi-line tags are not
+  // read as one (their first lines can both be a bare `<button`).
+  const sig = (side, k) => {
+    const m = ELEMENT_LINE.exec(side[k]);
+    return m ? `${m[1].toLowerCase()} ${[...attrNames(tagText(side, k))].sort().join(' ')}` : null;
+  };
   const made = (t) => { const m = /(?<![\w$])createElement\s*\(\s*(["'`])([\w-]+)\1/.exec(t); return m ? m[2].toLowerCase() : null; };
   for (const h of pageHunks(diff)) {
     let fallback = false;
+    const minus = h.filter((l) => l.kind !== '+').map((l) => l.text);   // the removed side, context included
+    const plus = h.filter((l) => l.kind !== '-');                        // the added side
+    const plusText = plus.map((l) => l.text);
     const gone = new Set();
-    for (const l of h) if (l.kind === '-') for (const s of [sig(l.text), made(l.text) && `made ${made(l.text)}`]) if (s) gone.add(s);
-    for (const l of h) {
+    h.filter((l) => l.kind !== '+').forEach((l, k) => {
+      if (l.kind !== '-') return;
+      for (const g of [sig(minus, k), made(l.text) && `made ${made(l.text)}`]) if (g) gone.add(g);
+    });
+    for (const [k, l] of plus.entries()) {
       if (l.kind !== '+') continue;
       if (ELEMENT_LINE.test(l.text)) {
-        if (gone.has(sig(l.text))) continue;
+        if (gone.has(sig(plusText, k))) continue;
         const r = l.n >= 1 && l.n <= lines.length ? rowNames(lines, l.n) : null;
         if (r) for (const w of r) row.add(w); else fallback = true;
       } else if (/(?<![\w$])createElement\s*\(/.test(l.text) && !gone.has(`made ${made(l.text)}`)) fallback = true;
@@ -308,8 +319,8 @@ function surfaceTokens(src) {
   return new Set(m ? m[1].trim().split(/\s+/).filter(Boolean) : []);
 }
 
-/* The ids and classes the diff's added lines give the page (as attributes, or in script as rowNames' fallback reads
-   them) that no other line gives: not another line of the head page, and not a line the diff removed, so an element
+/* The ids and classes the diff's added lines give the page (as attributes, or in script as parentNames' hunk fallback
+   reads them) that no other line gives: not another line of the head page, and not a line the diff removed, so an element
    whose text or position changed is not reported as new. */
 function introducedNames(diff, lines) {
   const added = new Set();

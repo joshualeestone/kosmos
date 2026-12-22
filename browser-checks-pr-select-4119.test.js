@@ -559,3 +559,12 @@ test('kosmos#11681: an element whose text changed, or a name added by script, is
   assert.deepEqual(sel.introducedNames(made, lines), ['zz-made-11681'], 'a class set in script counts as introduced');
   assert.deepEqual(sel.introducedNames(made, [...lines, '<i class="zz-made-11681"></i>']), [], 'CONTROL: not when another line already has it');
 });
+
+test('kosmos#11681: two different multi-line tags in one hunk are not read as one element changed', () => {
+  const page = ['<section class="dbox" id="zz-box-11681">', '  <div class="d-talk-caprow">', '    <button', '      class="zz-new-11681" type="button"></button>',
+    '  </div>', '</section>', ''].join('\n');
+  const hunk = (cls) => ['@@ -2,4 +2,4 @@', '   <div class="d-talk-caprow">', '-    <button', `-      class="${cls}" type="button"></button>`,
+    '+    <button', '+      class="zz-new-11681" type="button"></button>', '   </div>'].join('\n');
+  assert.ok(parentOf11681(sel.select(hunk('zz-old-11681'), [], page)).includes('render-titletrunc-9608'), 'a different button replaced: its row is read');
+  assert.deepEqual(parentOf11681(sel.select(hunk('zz-new-11681'), [], page)), [], 'CONTROL: the same button, its whole tag unchanged');
+});
