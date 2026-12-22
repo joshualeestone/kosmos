@@ -295,7 +295,7 @@ test('a tick packs one part; a final failure is kept, another waits RETRY_MS, re
 
 /* kosmos#8738: /mine answers these parts; HAVE_ROUTE signs one HEAD link per key (a local URL, as a test's store). */
 const haveOr = (rows, seen) => async (m, route, body) => {
-  if (route === hs.HAVE_ROUTE) { if (seen) seen.push(body.keys); return { ok: true, data: { heads: body.keys.map((key) => ({ key, url: `http://127.0.0.1:9/${key}`, headers: {} })) } }; }
+  if (route === hs.HAVE_ROUTE) { if (seen) seen.push(body.keys); return { ok: true, data: { heads: body.keys.map((key) => ({ key, url: `https://store.test/${key}`, headers: {} })) } }; }
   return { ok: true, data: { handovers: rows } };
 };
 /* A HEAD answer per key: gone (404), else 200 with length 100 (or what `len` says). */
@@ -481,6 +481,8 @@ test('kosmos#8738: an index for another part, another member key, or older than 
     ['another agent list under the same key (another part)', (one) => part({ id: 'hrule', seal_pub: one.seal_pub, agents: ['ledger'] }, 0), null],   // the same agent by machine name: another key
     ['another member key in the file', null, (j) => Object.assign(j, { memberKeyId: '0'.repeat(32) })],
     ['born more than a day ago', null, (j) => Object.assign(j, { born: j.born - 24 * 60 * 60 * 1000 })],
+    ['an object key outside this hand-over', null, (j) => Object.assign(j, { entries: [[j.entries[0][0], 'handover/org1/other/oa', 100]] })],
+    ['a chunk name the snapshot never makes', null, (j) => Object.assign(j, { entries: [['Z'.repeat(64), j.entries[0][1], 100]] })],
     ['CONTROL: unchanged', null, null],
   ];
   for (const [why, changePart, changeFile] of variants) {
@@ -563,6 +565,11 @@ test('kosmos#8738: a final failure, or a manifest grant that was answered, drops
     answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['f'.repeat(64), { key: 'handover/org1/hman/of', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]]) });
     await hs.tick(s2, d2);
     assert.equal(fs.existsSync(file2), true);
+    // A manifest grant refused outright (no resend) leaves the record packing: the index stays for the next try.
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, because: 'refused (HTTP 429)', grantSpent: false });
+    await hs.tick(s2, d2);
+    assert.equal(fs.existsSync(file2), true, 'a refused manifest grant keeps it');
     clock += hs.RETRY_MS + 1;
     answer = () => ({ ok: false, because: 'the manifest upload failed', grantSpent: true, resend: { bytes: Buffer.from('sealed'), bucket: 'b1', chunks: [{ key: 'handover/org1/hman/of', lockedUntilMs: null }] } });
     await hs.tick(s2, d2);
@@ -574,7 +581,7 @@ test('kosmos#8738: a final failure, or a manifest grant that was answered, drops
       takeSnapshot: async (input) => answer(input) });
     const file3 = path.join(d3.root, 'handover', 'send-hlost.index.json');
     const s3 = hs.newSendState();
-    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['g'.repeat(64), { key: 'handover/org1/hlost/og', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]]) });
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['b'.repeat(64), { key: 'handover/org1/hlost/og', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]]) });
     await hs.tick(s3, d3);
     assert.equal(fs.existsSync(file3), true);
     clock += hs.RETRY_MS + 1;
