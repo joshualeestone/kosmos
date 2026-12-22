@@ -2,7 +2,8 @@
 
 ## Finished looks like
 
-- On the first launch of a copy restored onto another phone (or the same phone after an erase), the sign-in screen's
+- On the first launch of a copy restored onto another phone (or onto an erased phone from an unencrypted computer
+  backup; an encrypted or iCloud backup onto the same phone brings its sign-ins back, so nothing shows), the sign-in screen's
   email step carries one line saying why the person is signed out and what to do: sign in again, then connect to their
   computer again. It stays until a sign-in succeeds on this phone, then never shows again.
 - A first install, a reinstall, and an ordinary update on the same phone never show it.
@@ -23,8 +24,12 @@ and the same value in UserDefaults. At launch, after FreshInstall.run():
 - a mark in UserDefaults and none, or another, in the keychain: the settings came across without the keychain, so this
   copy was restored onto another phone or an erased one (`moved`). Write a new mark to both and set the note.
 - a keychain write that fails sets nothing, so the next launch decides again (`unsaved`).
+- a mark the keychain says it holds but cannot read is treated as locked.
+- a sign-in already held at launch (a moved copy onto a phone whose old sign-in survived) sets no note and clears an
+  old one, so a sign-out weeks later does not show it.
 
-The note clears in FreshInstall.signedIn(), which every sign-in on this install already calls.
+The note clears in FreshInstall.signedIn(), which every sign-in on this install already calls, and the sign-in screen
+reads it again when it starts over (a sign-out in the same run).
 
 ## Decisions (the card asked for them to be written here)
 
@@ -45,8 +50,9 @@ Not changed: ThisDeviceOnly on every sign-in (the card rules it out; it is a del
 - The first launch of this build on every phone only writes the mark, so a person who moved phones BEFORE updating to
   this build is not told. Only moves after it are caught.
 - A copy restored onto a phone that had Kosmos before, whose keychain items survived the app's deletion, reads as moved
-  too (the marks differ). The note shows only on the sign-in screen, so a person still signed in from that leftover
-  never sees it.
+  too (the marks differ). When that leftover is still a sign-in, no note is set; when it is not, the note shows, which
+  is right: the person is signed out on a phone the settings came from elsewhere.
+- "From a backup" is slightly loose for a phone-to-phone transfer (Quick Start); it still reads correctly.
 - Weakest premise: that UserDefaults comes across in a restore. Apple documents app data in backups; a transfer that
   carries no app data at all leaves no mark, reads as a first install, and shows no note (the plain first start, as
   today).

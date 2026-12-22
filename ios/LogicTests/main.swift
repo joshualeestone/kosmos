@@ -7349,13 +7349,16 @@ do {
     // kosmos#11662: a copy restored onto another phone says why it is signed out; a first install, a reinstall, an update
     // on the same phone, a locked phone and a failed keychain write do not.
     do {
-        let names = ["a", "b", "c", "d", "e"].map { "kosmos-logic-11662" + $0 }
+        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map { "kosmos-logic-11662" + $0 }
         func suite(_ i: Int) -> UserDefaults { let d = UserDefaults(suiteName: names[i])!; d.removePersistentDomain(forName: names[i]); return d }
-        final class Mark { var value: String?; var unknown = false; var refuse = false; var n = 0
-            func held() -> FreshInstall.Held { unknown ? .unknown : (value == nil ? .absent : .present) }
+        final class Mark { var value: String?; var unknown = false; var refuse = false; var unreadable = false; var n = 0
+            func held() -> FreshInstall.Held { unknown ? .unknown : (value == nil && !unreadable ? .absent : .present) }
+            func load() -> String? { unreadable ? nil : value }
             func save(_ v: String) -> Bool { if refuse { return false }; value = v; return true }
             func next() -> String { n += 1; return "mark-\(n)" } }
-        func run(_ d: UserDefaults, _ k: Mark) -> NewPhone.Outcome { NewPhone.check(d, held: k.held, load: { k.value }, save: k.save, newMark: k.next) }
+        func run(_ d: UserDefaults, _ k: Mark, signedIn: Bool = false) -> NewPhone.Outcome {
+            NewPhone.check(d, held: k.held, load: k.load, save: k.save, signedIn: signedIn, newMark: k.next)
+        }
 
         let phone = suite(0), kc = Mark()
         check(run(phone, kc) == .marked && kc.value == "mark-1" && phone.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(phone),
@@ -7383,6 +7386,26 @@ do {
               "a keychain write that fails changes nothing, so the next launch decides again")
         rk.refuse = false
         check(run(refused, rk) == .moved && NewPhone.noteDue(refused), "CONTROL: the same phone once the write succeeds is a moved copy")
+        // A reinstall: iOS deleted the settings with the app, but the keychain kept the old mark.
+        let reinstall = suite(5), oldKC = Mark(); oldKC.value = "old"; oldKC.n = 3
+        check(run(reinstall, oldKC) == .marked && oldKC.value == "mark-4" && !NewPhone.noteDue(reinstall),
+              "a reinstall (no settings, an old keychain mark) only re-marks the phone, with no note")
+        // A moved copy that is still signed in (a leftover sign-in on a phone that had Kosmos): no note, an old one cleared.
+        let held = suite(6); held.set("mark-1", forKey: NewPhone.markKey); held.set(true, forKey: NewPhone.noteKey)
+        let heldKC = Mark(); heldKC.value = "mark-8"; heldKC.n = 4
+        check(run(held, heldKC, signedIn: true) == .moved && !NewPhone.noteDue(held) && heldKC.value == "mark-5",
+              "a moved copy with a sign-in held at launch is re-marked, and sets or keeps no note")
+        let heldCtl = suite(7); heldCtl.set("mark-1", forKey: NewPhone.markKey)
+        let heldCtlKC = Mark(); heldCtlKC.value = "mark-8"; heldCtlKC.n = 5
+        check(run(heldCtl, heldCtlKC, signedIn: false) == .moved && NewPhone.noteDue(heldCtl), "CONTROL: the same copy signed out gets the note")
+        // A keychain that says it holds a mark but cannot read it decides nothing.
+        let unread = suite(8); unread.set("mark-1", forKey: NewPhone.markKey)
+        let ur = Mark(); ur.unreadable = true
+        check(run(unread, ur) == .locked && unread.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(unread),
+              "a mark held but unreadable: nothing written, no note")
+        // A sign-in answers the note.
+        FreshInstall.signedIn(moved)
+        check(!NewPhone.noteDue(moved) && moved.bool(forKey: FreshInstall.key), "a sign-in clears the note")
         check(!NewPhone.words.isEmpty && !NewPhone.words.contains("\u{2014}") && NewPhone.words.contains("Sign in again"), "the note's words")
         names.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
     }
