@@ -145,7 +145,7 @@ const USAGE = {
     '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each',
     '  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)',
     '  kosmos task list --all --state open|built|held               the same lists, by the --state names a project\'s list takes',
-    '  kosmos task list --all --state every                         every state in one read (open, built, held and finished, shown as done), each row naming its own; with --every-project or --mine too',
+    '  kosmos task list --all --state every                         every state in one read (open, built, held and finished, shown as done), each row naming its states; with --every-project or --mine too',
     '  kosmos task list --every-project ...                         a project you are not on lists the same tasks as for its members, each marked (not a member)',
     '  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first',
     '  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on',
