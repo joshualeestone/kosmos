@@ -4,8 +4,8 @@ Addresses #11713.
 
 ## Finished looks like
 
-When the #5167 download self-check's refused-folder wait runs out (kosmos#8879), the cut's output carries one more
-line saying, for each of the three refused requests, whether the test server was asked for it, and which refused files
+When the #5167 download self-check's refused-folder wait runs out (kosmos#8879), each ran-out line is followed
+by one saying, for each of the three refused requests, whether the test server was asked for it, and which refused files
 the Save-panel folder holds; and, 5 s after the download folder is writable again, one line saying which refused files
 it holds by then. Nothing that decides a row or the build's verdict changes.
 
@@ -32,7 +32,7 @@ The detail line separates them on the next miss without anyone rerunning anythin
   `download selftest wait detail (kosmos#11713): 5s after the download folder was writable again it holds [...]`.
   Listings show only file names starting `denied`. Paths and file names only: request heads are never printed.
   A refused file whose click has not happened yet reads `(not clicked yet)`, not `no` (review round 2). The later
-  listing prints once; if it is still waiting when the rows begin, it prints then instead. An exit before the rows
+  listing waits at most 60 s for the folder to be writable and prints once; if it is still waiting when the rows begin, it prints then instead. An exit before the rows
   can still drop it; the asked line has printed by then.
 - `native-app.download-5167.test.js`, the kosmos#8879 test: the detail line is printed inside `ranOut`, after the ran-out
   line, and contains none of the bundle build's case-arm tokens (read from the script, like the ran-out line), so it
