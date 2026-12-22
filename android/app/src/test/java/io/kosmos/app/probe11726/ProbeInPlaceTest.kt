@@ -35,8 +35,7 @@ class ProbeInPlaceTest {
 
     @Test fun b_whatIsLeft() {
         val lp = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        println("probe11726 left idling=" + androidx.test.espresso.IdlingRegistry.getInstance().resources.map { it.name } +
-            " looperIdle=" + lp.isIdle + " nextTaskIn=" + (lp.nextScheduledTaskTime.toMillis() - android.os.SystemClock.uptimeMillis()) +
+        println("probe11726 left looperIdle=" + lp.isIdle + " nextTaskIn=" + (lp.nextScheduledTaskTime.toMillis() - android.os.SystemClock.uptimeMillis()) +
             " snapshotPending=" + androidx.compose.runtime.snapshots.Snapshot.current.hasPendingChanges())
         for ((t, st) in Thread.getAllStackTraces()) {
             if (t.isDaemon && !t.name.startsWith("DefaultDispatcher")) continue
