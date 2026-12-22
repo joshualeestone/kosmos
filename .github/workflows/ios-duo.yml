@@ -62,13 +62,20 @@ jobs:
         run: |
           set -o pipefail
           sudo xcode-select -s /Applications/Xcode_27.2.app
-          # From simctl's JSON, not its text: a pattern over the text took a stray hyphen into the runtime's name.
-          dtype="$(xcrun simctl list -j devicetypes | python3 -c 'import json,sys; print(next((d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if d.get("name") == "iPhone Duo"), ""))')"
-          runtime="$(xcrun simctl list -j runtimes | python3 -c 'import json,sys; r=[x["identifier"] for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and x.get("platform") == "iOS" and x.get("version", "").split(".")[:2] == ["27", "2"]]; print(r[-1] if r else "")')"
-          echo "device type: $dtype; runtime: $runtime"
-          [ -n "$dtype" ] && [ -n "$runtime" ] || { xcrun simctl list devicetypes; xcrun simctl list runtimes; echo "::error::no iPhone Duo type or iOS 27.2 runtime"; exit 1; }
-          udid="$(xcrun simctl create kosmos-duo "$dtype" "$runtime")"
-          xcrun simctl boot "$udid"
+          # The image ships an "iPhone Duo" simulator already made; use it rather than make one: making one on the first
+          # runtime named 27.2 was refused ("Incompatible device"). Read from simctl's JSON (a pattern over its text took
+          # a stray hyphen into a runtime's name). Every runtime and Duo is printed, so a refusal says what was there.
+          xcrun simctl list -j runtimes | python3 -c 'import json,sys; [print("runtime:", x.get("identifier"), x.get("version"), x.get("buildversion"), "available" if x.get("isAvailable") else "unavailable") for x in json.load(sys.stdin)["runtimes"]]'
+          pick="$(xcrun simctl list -j devices available | python3 -c '
+          import json, sys
+          duos = [(rt, d["udid"]) for rt, ds in json.load(sys.stdin)["devices"].items() for d in ds if d.get("name") == "iPhone Duo"]
+          for rt, u in duos: print("duo:", rt, u, file=sys.stderr)
+          want = [x for x in duos if ".iOS-27-2" in x[0]] or [x for x in duos if ".iOS-27-" in x[0]]
+          print(sorted(want)[-1][1] if want else "")
+          ')"
+          [ -n "$pick" ] || { echo "::error::no iPhone Duo simulator on this image"; exit 1; }
+          udid="$pick"
+          xcrun simctl boot "$udid" || true   # already booted is not a failure; bootstatus below decides
           xcrun simctl bootstatus "$udid" -b > /dev/null
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' | head -1)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
