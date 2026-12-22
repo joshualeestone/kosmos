@@ -9,8 +9,6 @@
 name: ios-duo
 
 on:
-  push:   # TEMPORARY probe trigger for this branch; removed before review
-    branches: ["duotabs-11677"]
   pull_request:
     paths:
       - "ios/**"
