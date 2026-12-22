@@ -55,8 +55,11 @@ class ChatSheetBarsTest {
 
     /**
      * Every sheet or dialog window the app opens, in any file, starts its content with the call, so its bars follow a
-     * switch. Read from the source (a text check, not a run): the line that opens one ends its content's brace, and
-     * the next line is the call. The control: the chat's two sheets are among those found.
+     * switch. Read from the source (a text check, not a run): a line outside a comment that calls one of the four
+     * names must end with its content's brace, and the next line must be the call. Not covered: a sheet or dialog
+     * under another name (a library's own, or a wrapper of ours), and a call placed elsewhere in its content. A
+     * DropdownMenu or Popup is left out on purpose: it is a popup over the window, which keeps the window's bars.
+     * The control: the chat's two sheets are among those found.
      */
     @Test fun everySheetInTheAppSetsItsBarsAgain() {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
@@ -68,10 +71,11 @@ class ChatSheetBarsTest {
             dir = dir.parentFile
         }
         val root = main ?: error("no src/main above ${System.getProperty("user.dir")}")
-        val opens = Regex("""^\s*(ModalBottomSheet|Dialog|AlertDialog|BasicAlertDialog)\(""")
+        val opens = Regex("""(^|[^\w.])(ModalBottomSheet|Dialog|AlertDialog|BasicAlertDialog)\(""")
+        fun code(line: String) = line.trim().let { !it.startsWith("*") && !it.startsWith("/") }
         val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { file ->
             val lines = file.readLines()
-            lines.indices.filter { opens.containsMatchIn(lines[it]) }.map { at ->
+            lines.indices.filter { code(lines[it]) && opens.containsMatchIn(lines[it]) }.map { at ->
                 val name = "${file.name}:${at + 1}"
                 val next = lines.drop(at + 1).firstOrNull { it.isNotBlank() }?.trim()
                 Triple(name, lines[at].trimEnd().endsWith("{"), next == "SheetBarsFollowTheMode()")
