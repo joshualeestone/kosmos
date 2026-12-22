@@ -3872,7 +3872,7 @@ function rereadNoteFor(sessionName, raw, opts, card) {
   if (messageProblem(text)) return giveBack();
   return { text, ride: got.ride, hook };
 }
-/* After the line went, with its verdict; a throw is handed on as UNCONFIRMED, which keeps the debt (only PLACED ends it). */
+/* After the line went, with its verdict; a throw is handed on as UNCONFIRMED (it may come after the paste), as the pass counts it. */
 function rereadToldAfter(r, v) {
   if (!r) return v;
   const tell = (x) => { try { r.hook.told(r.ride, x); } catch { /* the next line or the pass tells again */ } return x; };
