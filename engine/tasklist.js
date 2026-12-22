@@ -325,19 +325,18 @@ const EVERY_GROUPS = ['open', 'built', 'held', 'done'];
    board sends them newest first (server.js), so the rows kept are the latest finished. */
 const EVERY_DONE_SHOWN = 20;   // the board's cap too (server.js reads this one), so the two cannot differ
 /* kosmos#11664 (feedback: a row showed held when the task was held and built): the state words a row carries beside the
-   one it is listed under (the board's labels, tasks.listLabels), as ", built"; '' when there are none or the board is
-   older and sent none. Only the four words: anything else the board sent is left out. */
+   one it is listed under (the board's labels, tasks.listLabels), as a list; empty when there are none or the board is
+   older and sent none. Only the four words, each once: anything else the board sent is left out. */
 function moreLabels(x, shown) {
   const labels = x && Array.isArray(x.labels) ? x.labels : [];
   const more = labels.filter((w, i) => EVERY_GROUPS.includes(w) && w !== shown && labels.indexOf(w) === i);
-  return more.length ? ', ' + more.join(', ') : '';
+  return more;
 }
 /* kosmos#11743: a row's state words (the one it is listed under, then moreLabels' others) in one fixed order, the
    order the help lists the states in (EVERY_GROUPS), so a task both built and held reads "built, held" whichever group
    it is under. A word that is not a state ("blocked", "?") goes first. `group` is passed to moreLabels as before. */
 function rowStateWords(x, shown, group) {
-  const more = moreLabels(x, group);
-  const words = [shown].concat(more ? more.slice(2).split(', ') : []);
+  const words = [shown].concat(moreLabels(x, group));
   const rank = (w) => (EVERY_GROUPS.includes(w) ? EVERY_GROUPS.indexOf(w) : -1);
   return words.map((w, i) => ({ w, i })).sort((a, b) => rank(a.w) - rank(b.w) || a.i - b.i).map((o) => o.w).join(', ');
 }
