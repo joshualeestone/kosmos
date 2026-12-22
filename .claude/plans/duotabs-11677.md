@@ -74,7 +74,7 @@ other's files, and moving the bar changes the bottom inset under the chat, so An
   rows end at x 382 (runs 51040309667, 51069178334). Built with 27.0, a bottom tab bar across a 386-point letterboxed
   window. Splinter compared it with Josh's native examples: their tab pill also sits at the bottom of the strip, with the
   page's own buttons in the pill under the status, so the 27.2 layout matches. Step 3's fallback and 4 are not needed.
-- **What this branch carries:** the ios-duo workflow (advisory, pull requests touching ios/ only) and DuoTabsUITests with
+- **What this branch carries:** the ios-duo workflow (advisory; pull requests that touch it, the test, or the files that place the tabs) and DuoTabsUITests with
   two checks, run on the app built by each Xcode: the list's tabs stand in one column right of the rows with no bottom
   tab bar (asserted for 27.2, recorded for 27.0), and with a chat open the message box lies in the window and is hittable.
 - **Dropped in review:** the standard iPhone's UIKit half under 27.2. It cost a 90-minute hosted-Mac job on every iOS
