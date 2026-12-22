@@ -129,7 +129,7 @@ function indexFile(id, root) { return sendFile(id, root).replace(/\.json$/, '.in
 function readIndex(id, root, key, org, memberKeyId, now) {
   let j;
   try {
-    // Read only a plain file (a link is not followed), and (off Windows) one nobody but its owner can read, as
+    // Read only a plain file (off Windows a link is not followed), and (off Windows) one nobody but its owner can read, as
     // saveIndex writes it: checked and read through one open file, so what is checked is what is read.
     const fd = fs.openSync(indexFile(id, root), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
     try {
@@ -660,8 +660,8 @@ async function tick(state, deps) {
       let r = p;
       if (p.ok) {
         const take = d.takeSnapshot || require('./backupsnapshot').takeSnapshot;
-        // A snapshot that throws keeps no index of what it stored (keepIndex runs only on an answer): those chunks are
-        // uploaded again by the next try, never named wrongly.
+        // The real snapshot never throws (it answers a failure, with what it stored). A throw from elsewhere keeps no
+        // index of this try (keepIndex runs only on an answer): its chunks are uploaded again, never named wrongly.
         // kosmos#8738: an index is used only for objects the store is seen to hold; one it cannot check is not used.
         if (p.input.index instanceof Map) {
           const seen = await stillStored(part.id, p.input.index, mac, d.fetch || fetch, d.haveClock);
@@ -673,7 +673,8 @@ async function tick(state, deps) {
             delete p.input.index; delete p.input.bucket;
             // Kept when the check may pass later: a try that stores chunks rewrites it with them (under the same
             // naming key), and one that stores none leaves it for the next check.
-            // Shown wrong: removed, and this try's own index starts afresh (its own first try, no bucket to match).
+            // Shown wrong: removed, and this try's own index starts afresh (its own first try, no bucket to match). The
+            // naming key carries on: it names content only, and none of the old entries is kept.
             if (seen.drop) { dropIndex(part.id, d.root); p.indexBorn = undefined; p.indexBucket = undefined; }
           }
         }
