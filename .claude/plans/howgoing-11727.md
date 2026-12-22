@@ -29,4 +29,4 @@ Card: #11727 (sub-card of #11642). Builds on #11697 (GET /api/agent/:name/progre
 ## Tests
 
 - web.howgoing-11727.test.js (pure rules executed, wiring read from source; a mutation of the show rule turns it red).
-- docs/browser-checks/render-howgoing-11727.js G0 to G12; render-talkmode-11651.js still passes.
+- docs/browser-checks/render-howgoing-11727.js G0 to G13; render-talkmode-11651.js still passes.
