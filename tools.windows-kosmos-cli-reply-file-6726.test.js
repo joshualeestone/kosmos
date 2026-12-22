@@ -399,3 +399,16 @@ test('kosmos#10699: an answer with a control character is refused before the net
   assert.equal(r.calls.length, 0);
   assert.match(r.err, /An answer has a control character in it/);
 });
+
+test('#11745: reply --file of a drive path Git Bash stripped of its backslashes names the cause; other refusals do not', async () => {
+  const win = { pathRules: path.win32 };
+  const r = await run(['reply', '--file', 'C:UsersmeFilesx.txt', 'x'], kept, undefined, win);
+  assert.equal(r.code, 2, r.err);
+  assert.match(r.err, /starting with its drive \(C:\/\.\.\. or C:\\\.\.\.\), so .*: C:UsersmeFilesx\.txt is not one; the path has no folder separators: in Git Bash a backslash is removed before kosmos sees it/);
+  assert.equal(replies(r).length, 0);
+  for (const bad of ['\\\\host\\share\\x.txt', '/foo.txt', '\\foo.txt']) {
+    const c = await run(['reply', '--file', bad, 'x'], kept, undefined, win);
+    assert.equal(c.code, 2, bad + ': ' + c.err);
+    assert.doesNotMatch(c.err, /no folder separators/, bad);
+  }
+});

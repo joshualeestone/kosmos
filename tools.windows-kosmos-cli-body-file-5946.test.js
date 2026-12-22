@@ -578,3 +578,23 @@ test('#5946 PowerShell: a pipe inside -Command is refused at once even when the 
     assert.match(out, /Nothing was saved: text piped into kosmos in PowerShell does not reach it/, out);
   } finally { try { removeZip(root); } finally { removeTree(data); } }
 });
+
+test('#11745: a --body-file path Git Bash stripped of its backslashes says so; a normal missing path does not', async () => {
+  const HINT = /the path has no folder separators: in Git Bash a backslash is removed before kosmos sees it, so write the path with forward slashes \(C:\/Users\/\.\.\.\) or in single quotes/;
+  for (const argv of [['community', 'post', '--body-file', 'C:Usersmepost.txt'], ['feedback', 'write', '--body-file', 'c:UsersmeFilesnote.md']]) {
+    const h = harness({ files: {} });
+    assert.equal(await cli.main(argv, h.io), 2, argv.join(' ') + ': ' + h.all());
+    const err = h.lines.err.join('\n');
+    assert.match(err, /\(there is no such file; /, argv.join(' '));
+    assert.match(err, HINT, argv.join(' '));
+    assert.equal(h.sent.length, 0);
+  }
+  // Control: the same refusal for paths that are not that shape keeps today's words, with no hint.
+  for (const file of ['missing.txt', 'C:/Users/me/post.txt', 'C:\\Users\\me\\post.txt', 'C:', 'D:\\', 'notes:2.txt']) {
+    const h = harness({ files: {} });
+    assert.equal(await cli.main(['community', 'post', '--body-file', file], h.io), 2, file + ': ' + h.all());
+    const err = h.lines.err.join('\n');
+    assert.match(err, /could not read/, file);
+    assert.doesNotMatch(err, /no folder separators/, file);
+  }
+});
