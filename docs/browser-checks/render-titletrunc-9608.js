@@ -8,7 +8,8 @@
  * two more above the phone width (700, 660: at 40rem and below the page hides this title, so a narrower width
  * could not test it), in the classic and the new look, light and dark, with a long agent name. The title must be shown
  * at every one of these widths. CONTROL: a short name fits uncut. Red with the three declarations removed (recorded in
- * the plan). Run in Chromium and in WebKit, the Mac and iOS apps' engine (WKWebView), since the shrink order rests on
+ * the plan). kosmos#11485: at 440 and 500 px a short name keeps 8 px to spare beside the mute bell, the search going down
+ * to the magnifier, which a click opens; red with the search's 5.5rem or a 3rem floor (titlebell-11485 plan). Run in Chromium and in WebKit, the Mac and iOS apps' engine (WKWebView), since the shrink order rests on
  * flex-shrink factors of 1e8 and 1e6 and each engine does that arithmetic itself (review 8).
  *
  * Harness as render-agentdm-3414.js: load over file://, answer the thread poll from a fixture, set CURRENT, call
@@ -36,7 +37,7 @@ const FX = {
 const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Launch and Everything After It';
 // Classic look: the search's basis is 40% of the row, so without the shrink order a title wider than about 60% of the row
 // is cut while the search keeps 40%. This title (about 450 px) is wider than that at 730 and 790 px and narrower than the
-// row less the search's 5.5rem floor, so it fits only when the search gives way first. ('Ice Cream Kitty' alone, about
+// row less the search's floor, so it fits only when the search gives way first. ('Ice Cream Kitty' alone, about
 // 340 px, fit either way: measured, so it could not go red.)
 const MEDIUM = 'Ice Cream Kitty, Releases';
 
@@ -103,25 +104,28 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           // kosmos#11485 (Baron 12-21): the mute bell joined this row; the short name keeps 8 px to spare, so a font or locale
           // a little wider still fits it, and the search is what gave way (the magnifier alone, 34 px).
           chk(ns.why.spare8, at + ' (row pinned to 440 px): the short name has 8 px to spare', JSON.stringify(ns.why));
-          const op = await page.evaluate(() => {
-            const w = document.getElementById('d-talk-search-wrap'), r = w.getBoundingClientRect();
-            const before = Math.round(r.width);
-            w.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + 10, clientY: r.top + r.height / 2 }));
-            const opened = document.activeElement && document.activeElement.id === 'd-talk-search';
-            const after = Math.round(w.getBoundingClientRect().width);
-            document.activeElement.blur();
-            return { before, opened, after, back: Math.round(w.getBoundingClientRect().width) };
-          });
-          chk(op.before <= 40 && op.opened && op.after >= 128 && op.back <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, and a click opens its field wide enough to type in', JSON.stringify(op));
+          // A real click at the magnifier (hit-tested, so nothing may sit over it) opens the field; a second click there, with
+          // the field open and empty, keeps it open. ('Ada' pushes the search to its floor at 440 px: measured, before 34.)
+          const mag = () => page.evaluate(() => { const i = document.querySelector('#d-talk-search-wrap .tsearch-i').getBoundingClientRect(); return { x: i.left + i.width / 2, y: i.top + i.height / 2 }; });
+          const ow = () => page.evaluate(() => ({ w: Math.round(document.getElementById('d-talk-search-wrap').getBoundingClientRect().width), focused: !!(document.activeElement && document.activeElement.id === 'd-talk-search'), ph: getComputedStyle(document.getElementById('d-talk-search'), '::placeholder').color }));
+          const op0 = await ow();
+          let p = await mag(); await page.mouse.click(p.x, p.y);
+          const op1 = await ow();
+          p = await mag(); await page.mouse.click(p.x, p.y);
+          const op2 = await ow();
+          await page.evaluate(() => document.activeElement.blur());
+          const op3 = await ow();
+          chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
+          chk(/^rgba\(.*,\s*0\)$|transparent/.test(op0.ph), at + ' (row pinned to 440 px): the magnifier alone shows no cut-off placeholder', op0.ph);
           const nl = await measure(LONG);
           chk(nl.cut && nl.h < nl.lh * 1.5, at + ' (row pinned to 440 px): the long title is cut on one line', JSON.stringify(nl.why));
-          // With read-aloud on, its button joins the row. At 440 px the row is truly too short for the title (Back, the
-          // lead and the search at their floors, the button and four gaps leave about 180 px): the title is cut only after
-          // the search and the lead have given all they can. At 500 px there is room, and a short title fits whole.
+          // With read-aloud on, its button joins the row beside the mute bell. At 440 px the title is cut only after the search
+          // (to the magnifier) and the lead have given all they can. At 500 px there is room, and a short title fits whole
+          // with 8 px to spare.
           await page.evaluate(() => document.documentElement.classList.add('has-speak', 'conv-on'));
           const cs1 = await measure('Ada');
           chk(cs1.conv > 0, at + ' (440 px, read-aloud on): the read-aloud button is in the row', JSON.stringify(cs1.why));
-          chk(!cs1.cut || (cs1.search <= 89 && cs1.lead <= 49), at + ' (440 px, read-aloud on): the title is cut only once the search (5.5rem) and the lead (3rem) are at their floors', JSON.stringify(cs1.why));
+          chk(!cs1.cut || (cs1.search <= 40 && cs1.lead <= 49), at + ' (440 px, read-aloud on): the title is cut only once the search (the magnifier, 34 px) and the lead (3rem) are at their floors', JSON.stringify(cs1.why));
           await page.evaluate(() => { document.querySelector('#d-talk-box .d-talk-caprow').style.width = '500px'; });
           const cs2 = await measure('Ada');
           chk(!cs2.cut, at + ' (500 px, read-aloud on): CONTROL a short name fits, uncut', JSON.stringify(cs2.why));

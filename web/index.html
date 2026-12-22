@@ -12701,10 +12701,13 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 @media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem), (max-width: 40rem) and (hover: hover) and (pointer: fine) {
   #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; min-width: 5.5rem; }
   /* kosmos#11485 (Baron 12-21, option a): the mute bell joined this row, so the search gives more before the title loses
-     a letter: below 5.5rem it is the magnifier alone (34 px), and clicking it opens the field (talkSearchOpen). While
-     the field has focus or holds a search it keeps 8rem, so what is typed and a filter in force stay readable. */
-  #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 2.125rem; cursor: text; overflow: hidden; }
+     a letter, down to the magnifier alone (34 px; 44 px for a finger). Narrower than 5.5rem its placeholder is hidden
+     rather than cut mid-word. A click on the pill opens the field (talkSearchOpen); while the field has focus or holds a
+     search it keeps 8rem, so what is typed and a filter in force stay readable. */
+  #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 2.125rem; cursor: text; overflow: hidden; container-type: inline-size; }
+  @media (pointer: coarse) { #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 2.75rem; } }
   #d-talk-box .d-talk-caprow #d-talk-search-wrap:is(:focus-within, :has(#d-talk-search:not(:placeholder-shown))) { min-width: 8rem; }
+  @container (width < 4.25rem) { #d-talk-box .d-talk-caprow #d-talk-search::placeholder { color: transparent; } }
   :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 1000000; min-width: 3rem; }
 }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-rootwrap { display: inline-flex; align-items: baseline; flex: none; font-size: 1.625rem; line-height: 1.2; }
@@ -95665,6 +95668,10 @@ function talkSearchOpen(e) {
   if (e.target !== input) input.focus();
 }
 document.getElementById('d-talk-search-wrap').addEventListener('click', talkSearchOpen);
+// Pressing the pad or the magnifier does not take focus from an open field, so the pill does not shrink under the pointer.
+document.getElementById('d-talk-search-wrap').addEventListener('mousedown', (e) => {
+  if (e.target !== document.getElementById('d-talk-search')) e.preventDefault();
+});
 document.getElementById('d-talk-search').addEventListener('input', () => {
   TALK_QUERY = document.getElementById('d-talk-search').value;
   const said = document.getElementById('d-say-msg');   // #4256: "hidden by your search" is stale once the search changes
