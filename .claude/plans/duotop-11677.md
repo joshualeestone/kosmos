@@ -153,3 +153,14 @@ No BLOCKER. Deferred, not fixed, so that nothing unreviewed lands after the last
   wording corrections are made above.
 - Rebased onto main at 3f9393efd0 together with #11714's commits, so one CI run covers both and #11714 closes as
   included (Splinter and Baron, 12-22 16:53). The branch's own changes are unchanged by the rebase (identical patch-id).
+- A fresh Sonnet reviewer read the rebased, combined branch against current main: no BLOCKER, and it merges cleanly
+  with main's recent iOS work (ui-sample.sh, the agent-mute changes). Left as follow-ups, not changed now so the iOS
+  tree under test stays the one CI is running:
+  - The code comment says the heading stays for VoiceOver; that is intended, not verified (see round 3). It should be
+    softened the next time AgentsView.swift is touched.
+  - An iPad in Slide Over or Split View is a compact width and a regular height. It takes the strip layout only if its
+    page is narrower than its own window by 40 points, which nothing tested shows; no hosted arm covers it.
+  - The side arm's asserted mark is a print inside `if let edge`. Safe today, since an empty list fails first, but a
+    dedicated unconditional mark line would be sturdier.
+  - ios-duo.yml's paths list leaves out some files the check reads (ChatList.swift, PaneWidth.swift); its header says
+    a break elsewhere is seen on the next ready PR touching a listed path.
