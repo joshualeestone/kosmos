@@ -475,7 +475,7 @@ async function tick(state, deps) {
         if (!f.stopped) {
           let r = null;
           try { r = await mac('POST', DONE_ROUTE, { id: part.id, ok: false }); } catch { r = null; }
-          const code = r && !r.ok ? ((r.refusal && r.refusal.code) || require('./backupupload').refusalOf(r.because).code) : null;
+          const code = r && !r.ok ? require('./backupupload').refusalOfAnswer(r).code : null;
           const answered = Boolean(r && (r.ok || code === 'handover_wrong_state'));
           if (answered) {
             f.stopped = true;

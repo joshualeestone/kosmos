@@ -236,6 +236,10 @@ test('kosmos#8738: a failed manifest grant carries its refusal code and status; 
     assert.equal(old.code, 'handover_wrong_state');
     assert.equal(old.status, 409);
     assert.equal(old.resend, undefined);
+    // A structured refusal without a code (the tunnel leaves out one that fails its rule): the sentence's code is read.
+    const nc = await via({ ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)', refusal: { status: 409, code: null } });
+    assert.equal(nc.code, 'handover_wrong_state');
+    assert.equal(nc.status, 409);
     // A lost answer (no refusal, no status): no code or status, and the manifest is kept.
     const lost = await via({ ok: false, because: 'Kosmos+ did not answer' });
     assert.equal(lost.code, undefined);
