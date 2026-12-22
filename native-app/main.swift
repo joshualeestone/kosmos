@@ -9894,15 +9894,23 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
         let refusedWaitSeconds = 15.0
         func now8879() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
         func cannotCreate() -> Int { told.filter({ $0.contains("Cannot create file") }).count }
+        /* kosmos#11713: the 0.8.71 cut's third refusal never came, and its output could not say whether the click was
+           lost or the download began late. Paths and file names only, never a request head; decides nothing. */
+        var listing = false
+        func holds(_ u: URL) -> String { ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).filter({ $0.hasPrefix("denied") }).sorted().joined(separator: ", ") }
+        func listLater() {
+            let mode = (try? FileManager.default.attributesOfItem(atPath: dl.path)[.posixPermissions] as? Int) ?? 0o700
+            if mode & 0o200 == 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { listLater() }; return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+                print("download selftest wait detail (kosmos#11713): 5s after the download folder was writable again it holds [" + holds(dl) + "]")
+            }
+        }
         func ranOut(_ n: Int, _ began: TimeInterval) {
             print("download selftest WAIT RAN OUT (kosmos#8879): waited \(Int(now8879() - began))s without \"Cannot create file\" number \(n) (seen \(cannotCreate()))")
-            /* kosmos#11713: the 0.8.71 cut's third refusal never came, and its output could not say whether the click was
-               lost (the server never asked) or the download began late (asked, then saved once the folder is writable
-               again). Paths and file names only: never a request head. Decides nothing; the rows still do. */
+            if !listing { listing = true; listLater() }
             let asked = ["/denied.txt", "/denied2.txt", "/denied-att"].map { $0 + (heads[$0] == nil ? " no" : " yes") }
-            func holds(_ u: URL) -> String { ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).sorted().joined(separator: ", ") }
             print("download selftest wait detail (kosmos#11713): the test server was asked for " + asked.joined(separator: ", ")
-                  + "; the download folder holds [" + holds(dl) + "]; the other place holds [" + holds(elsewhere) + "]")
+                  + "; the Save-panel folder holds [" + holds(elsewhere) + "]")
         }
         func whenAsked(_ n: Int, began: TimeInterval = now8879(), _ then: @escaping () -> Void) {
             if cannotCreate() >= n { then(); return }
