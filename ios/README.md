@@ -189,6 +189,10 @@ simulator running iOS 26.5 (the app targets iOS 16), loads the live Kosmos+ sign
 
 Build 90 was the first made this way. A hosted Mac compiles, and this Mac only signs and uploads:
 
+The hosted Mac compiles with Xcode 27.2 (kosmos#11677): the iPhone Duo gives its whole inner display, and the side
+column where its tab bar stands, only to an app built against the iOS 27.1 SDK or later, and the workflow refuses an
+older one (`ios/tools/archive-sdk-ok.sh`). Builds 89 to 93 were compiled with 27.0.
+
 1. Pick a commit on main whose iOS CI is green, and a build number above the newest one. The version comes from
    `MARKETING_VERSION`, which must be above the version on sale (`docs/phone-push-go-live.md`, "Version").
 2. Ask Apple before compiling, with the key settings `--upload` uses (it only reads):
