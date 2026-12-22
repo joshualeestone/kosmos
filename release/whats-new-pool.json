@@ -6265,7 +6265,8 @@
       "since": "0.8.70",
       "status": "pending",
       "shipped": {
-        "mac": "0.8.70"
+        "mac": "0.8.70",
+        "windows": "0.8.70"
       }
     },
     {
@@ -6277,7 +6278,8 @@
       "status": "shown",
       "shownIn": "0.8.70",
       "shipped": {
-        "mac": "0.8.70"
+        "mac": "0.8.70",
+        "windows": "0.8.70"
       }
     },
     {
@@ -6289,7 +6291,7 @@
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.69",
+  "lastProdWin": "0.8.70",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
