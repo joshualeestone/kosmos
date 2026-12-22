@@ -16,7 +16,7 @@ Test only; no product code changes. Hand-over stays off behind KOSMOS_ORG_HANDOV
   this hand-over (`names files outside this hand-over`), one per half of that rule (review 1): another hand-over's
   prefix of the same length (only `startsWith` catches it), this prefix then a path out of it (only the plain-name
   test), and a value that is not text (only the type test). Each asserts the refusal, that only the manifest was read
-  (no chunk fetched), that the outside object is never asked for, that the hand-over is ended as failed once, and
+  (no chunk fetched), that no read request this computer sends names the outside object (review 2: the store\n  would refuse it anyway, so a GET log cannot show it; removing the rule turns this check red), that the hand-over is ended as failed once, and
   that no "Handed over" Kosmos is listed.
 - A control case re-seals the manifest unchanged and is received, so a refusal is the content's, not the re-seal's.
 
