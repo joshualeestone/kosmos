@@ -12,13 +12,14 @@ sentence (`refusalOf`); a structured code on the result would not drift with wor
 
 ## Built
 
-- `askSigned`: the structured refusal when there is one, the sentence (`refusalOf`) only for an older tunnel that
-  prints none. Its result carries `status` beside `code`.
+- `refusalOfAnswer` (backupupload, exported): a failed macRequest answer's status and code, each field from the
+  structured refusal when it has one, else from the sentence (an older tunnel prints no structured refusal, and the
+  tunnel leaves out a code that fails its own rule). `askSigned` uses it, and its result carries `status` beside
+  `code`.
 - `takeSnapshot`: the chunk-grant, over-allowance and manifest-grant failures carry `code` and `status`
   (`refusalFields`). The result's doc comment lists them.
 - `lostAnswer` reads `m.status`; `handoversend` reads `r.code` for the snapshot result and the kept-manifest resend.
-  The `/done` answer (a bare `macRequest` result) already read `r.refusal.code` first and keeps its sentence fallback
-  for an older tunnel; unchanged.
+  The `/done` answer (a bare `macRequest` result) uses `refusalOfAnswer` too, so both places follow one rule.
 - Test fakes in `handoversend-8710.test.js` that stand for a failed snapshot or upload now carry `code` and `status`,
   as the real results do.
 
@@ -29,7 +30,10 @@ sentence (`refusalOf`); a structured code on the result would not drift with wor
 - `backupsnapshot-handover-8710.test.js`: a structured 429 with a neutral sentence gives code and status and keeps no
   manifest; a structured 409 beside a sentence saying 504 is decided by the 409; an older tunnel's sentence still
   gives code and status; a lost answer has neither and keeps the manifest.
-- Control: both tests fail against main's three product files and pass on the branch.
+- `backupupload.test.js`: `refusalOfAnswer` field by field (structured, disagreeing, structured without a code,
+  sentence only, nothing).
+- Controls: the two behaviour tests fail against main's three product files; taking the sentence fallback out for a
+  structured refusal without a code turns the no-code arms red.
 
 ## Weakest premise
 
