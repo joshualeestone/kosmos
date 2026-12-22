@@ -3,21 +3,26 @@
 # built by two Xcodes:
 #   27.2  the Xcode the archive moves to: the tabs must stand in the trailing strip, upright (KOSMOS_DUO_EXPECT=side;
 #         sideways is not checked: the hosted simulator does not rotate)
-#   27.0  the Xcode the builds up to 93 were archived with: frames and shots recorded only, the control that shows what the
-#         check sees when the system does not give the app the column
+#   27.0  the Xcode the builds up to 93 were archived with: the control. It must show the opposite, a bottom tab bar with the
+#         tabs side by side (KOSMOS_DUO_EXPECT=bottom), so the strip check is shown to tell the two layouts apart
 # ADVISORY like ios.yml: nothing here blocks a merge. Sample data only: no account, no real messages, no secret.
 name: ios-duo
 
+# Hosted-Mac minutes are the fleet's tightest resource (ios.yml, kosmos#11018), so like ios.yml's UI jobs (kosmos#9889)
+# this runs only on a pull request of this repo's own code that carries the label ui-ready, and putting the label on
+# starts it. The paths are what decides where the tabs stand or the sample launch the check uses; a change elsewhere
+# that breaks it is seen on the next ready pull request touching one of them.
 on:
   pull_request:
-    # Only what decides where the tabs stand: hosted-Mac minutes are the fleet's tightest resource (ios.yml, kosmos#11018).
-    # The trade: a change elsewhere in the app that breaks the sample launch is seen here only on the next PR that touches
-    # one of these paths.
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - ".github/workflows/ios-duo.yml"
       - "ios/KosmosUITests/DuoTabsUITests.swift"
       - "ios/Kosmos/ContentView.swift"
       - "ios/Kosmos/TwoPanes.swift"
+      - "ios/Kosmos/AgentsView.swift"
+      - "ios/Kosmos/ChatView.swift"
+      - "ios/Kosmos/SettingsView.swift"
       - "ios/Kosmos.xcodeproj/**"
 
 permissions:
@@ -34,6 +39,10 @@ env:
 jobs:
   duo:
     name: Duo simulator (app built with Xcode ${{ matrix.xcode }})
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'ui-ready') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ui-ready')
     runs-on: xcode-27   # a GitHub-hosted Mac carrying Xcode 27.0 to 27.2 and the iPhone Duo simulator (iOS 27.1, 27.2)
     timeout-minutes: 60
     strategy:
@@ -50,6 +59,7 @@ jobs:
           XCODE: ${{ matrix.xcode }}
         run: |
           set -o pipefail
+          [ -d "/Applications/Xcode_$XCODE.app" ] || { echo "::error::this image has no Xcode $XCODE"; exit 1; }
           sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
           xcodebuild -version
           # The two arms must build against different SDKs, or the 27.0 control shows nothing.
@@ -89,7 +99,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b > /dev/null
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
-          expect=side; [ "$XCODE" != "27.0" ] || expect=record
+          expect=side; [ "$XCODE" != "27.0" ] || expect=bottom
           rc=0   # bash -e: a failing test run must reach the summary below, not end the step here
           TEST_RUNNER_KOSMOS_UI_DUO=1 TEST_RUNNER_KOSMOS_DUO_EXPECT="$expect" TEST_RUNNER_KOSMOS_DUO_ARM="xcode$XCODE" \
             xcodebuild test-without-building -xctestrun "$run" -destination "id=$udid" \
@@ -98,10 +108,10 @@ jobs:
           # Both tests must have run (a skip or a filter that matched nothing would also exit 0).
           n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"
           echo "passed: $n of 2"
-          # The 27.2 arm must have asserted, not only recorded: this line is printed only when KOSMOS_DUO_EXPECT=side.
-          asserted=yes
-          if [ "$expect" = side ] && ! grep -q "the list's rows end at" "$RUNNER_TEMP/duo.log"; then
-            echo "::error::the 27.2 arm passed without asserting (KOSMOS_DUO_EXPECT did not reach the test)"; asserted=no
+          # Each arm must have asserted, not only recorded: these lines are printed only under its KOSMOS_DUO_EXPECT.
+          asserted=yes; mark="the list's rows end at"; [ "$expect" = side ] || mark="bottom bar checked"
+          if ! grep -q "$mark" "$RUNNER_TEMP/duo.log"; then
+            echo "::error::the $XCODE arm passed without asserting (KOSMOS_DUO_EXPECT=$expect did not reach the test)"; asserted=no
           fi
           [ "$rc" -eq 0 ] && [ "$n" -eq 2 ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
 

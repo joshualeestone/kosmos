@@ -7,12 +7,12 @@ import XCTest
 // (measured in runs 50974495910 and 50990105918), so only a real Duo can show it.
 // Run by .github/workflows/ios-duo.yml, which builds the app once per Xcode and runs this class on the Duo simulator:
 //   KOSMOS_UI_DUO=1           run at all (skipped everywhere else: an ordinary iPhone has no such strip)
-//   KOSMOS_DUO_EXPECT=side    assert the strip; =record only notes the frames and keeps the shots (the arm built with an
-//                             older Xcode, kept as the control that shows what the check sees when the app is not given it)
+//   KOSMOS_DUO_EXPECT=side    assert the strip; =bottom assert the opposite, a bottom tab bar with the tabs side by side
+//                             (the arm built with an older Xcode: the control that shows the strip check can tell the two)
 //   KOSMOS_DUO_ARM=<name>     names the shots, so the arms' pictures do not collide
 final class DuoTabsUITests: XCTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
-    private var asserting: Bool { env["KOSMOS_DUO_EXPECT"] == "side" }
+    private var expect: String { env["KOSMOS_DUO_EXPECT"] ?? "" }
     private let tabNames = ["Agents", "Projects", "Tasks", "Settings"]
 
     override func setUp() { super.setUp(); continueAfterFailure = true }
@@ -45,7 +45,8 @@ final class DuoTabsUITests: XCTestCase {
             .filter { $0.exists }.map(\.frame)
         return tabNames.compactMap { name in
             let b = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
-                .first { $0.exists && $0.frame.width > 0 && !navFrames.contains($0.frame) }
+                .filter { $0.exists && $0.frame.width > 0 && !navFrames.contains($0.frame) }
+                .max { $0.frame.minX < $1.frame.minX }   // a page's own button of the same name sits left of the tabs
             return b.map { (name, $0.frame) }
         }
     }
@@ -74,11 +75,20 @@ final class DuoTabsUITests: XCTestCase {
             let label = "list, " + (dark ? "dark" : "light")
             keep(app, "list-" + (dark ? "dark" : "light"))   // first, so a failing check still leaves the picture
             note(app, label)
-            if asserting {
-                let found = tabs(app)
+            let found = tabs(app)
+            if expect == "side" || expect == "bottom" {
                 for name in ["Agents", "Projects", "Settings"] {
                     XCTAssertTrue(found.contains { $0.0 == name }, "\(label): the \(name) tab was not found (\(found))")
                 }
+            }
+            let mids = found.map { $0.1.midX }
+            let spread = (mids.max() ?? 0) - (mids.min() ?? 0)
+            if expect == "bottom" {
+                print("UI-NOTE duo \(label): bottom bar checked, tabs spread \(spread) points across")
+                XCTAssertGreaterThanOrEqual(app.tabBars.count, 1, "\(label): no tab bar along the bottom")
+                XCTAssertGreaterThan(spread, 2, "\(label): the tabs stand in one column (\(found))")
+            }
+            if expect == "side" {
                 XCTAssertEqual(app.tabBars.count, 0, "\(label): a tab bar is drawn along the bottom")
                 let window = app.windows.firstMatch.frame
                 let cells = app.cells.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }.map(\.frame)
@@ -89,10 +99,7 @@ final class DuoTabsUITests: XCTestCase {
                     for (name, f) in found { XCTAssertGreaterThanOrEqual(f.minX, edge, "\(label): \(name) is not right of the list's rows (\(f), rows end at \(edge))") }
                 }
                 // Stacked down the strip, not side by side: their centres within 2 points of each other across.
-                let mids = found.map { $0.1.midX }
-                if let lo = mids.min(), let hi = mids.max() {
-                    XCTAssertLessThanOrEqual(hi - lo, 2, "\(label): the tabs are not in one column (\(found))")
-                }
+                XCTAssertLessThanOrEqual(spread, 2, "\(label): the tabs are not in one column (\(found))")
             }
             app.terminate()
         }
@@ -103,7 +110,7 @@ final class DuoTabsUITests: XCTestCase {
         let app = try launch(dark: false, open: true)
         keep(app, "chat-light")
         note(app, "chat")
-        guard asserting else { return }
+        guard expect == "side" || expect == "bottom" else { return }
         let b = box(app).frame, w = app.windows.firstMatch.frame
         XCTAssertTrue(w.contains(b), "chat: the message box \(b) runs outside the window \(w)")
         XCTAssertTrue(box(app).isHittable, "chat: the message box is not hittable")
