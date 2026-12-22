@@ -81,7 +81,7 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   const stat = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = st[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
   const claude = { name: 'sessions/x/claude', path: '/r/a', only: ['memory/notes.md', 's1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl', 'stray/x.json'] };
   const codex = { name: 'sessions/x/codex', path: '/r/b', only: ['2026/12/01/rollout-1.jsonl', '2026/12/02/rollout-2.jsonl'] };
-  // Cap 30: memory (3), then s1 by its newest file (900) is 45 together: over, skipped WHOLE (file by file, its 5-byte
+  // Cap 30: memory (3), then s1 by its newest file (900), 45 more makes 48: over, skipped WHOLE (file by file, its 5-byte
   // transcript would have been kept without the subagent file); rollout-2 (600) 13, s2 (500) 33: over; rollout-1 (400)
   // 23; stray (50) 25.
   assert.deepEqual(hs.trimSessions([claude, codex], 30, { stat }), [
@@ -95,8 +95,10 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   const orphan = { name: 'sessions/x/claude', path: '/r/a', only: ['s1/subagents/agent-1.jsonl', 's2.jsonl'] };
   assert.deepEqual(hs.trimSessions([orphan], 25, { stat })[0].only, ['s2.jsonl'], 'the over-cap newest file skipped for one that fits');
   // A listed transcript that is gone anchors nothing: the folder's files stand alone, never a fragment kept as a session.
-  const gone = { name: 'sessions/x/claude', path: '/r/a', only: ['s9.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl'] };
+  // (review 2: s1.jsonl IS listed and stat fails for it.)
+  const gone = { name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl'] };
   const st9 = Object.assign({}, st, { 'a/s1/subagents/agent-1.jsonl': [10, 900] });
+  delete st9['a/s1.jsonl'];
   const stat9 = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = st9[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
   assert.deepEqual(hs.trimSessions([gone], 12, { stat: stat9 })[0].only, ['s1/subagents/agent-1.jsonl']);
   // review 1: an over-cap newest SESSION is skipped while a smaller one fits, so a hand-over never grows by a whole
@@ -106,6 +108,17 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   // Nothing fits: ONE file, as before the grouping: the newest session's own transcript, not its subagent file.
   assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl'] }], 4, { stat })[0].only,
     ['s1.jsonl']);
+  // review 2: Codex date folders are not grouped, at a cap where grouping would differ: kept alone the newest rollout
+  // fits (10); grouped by its year both (20) would be dropped.
+  assert.deepEqual(hs.trimSessions([codex], 15, { stat })[0].only, ['2026/12/02/rollout-2.jsonl']);
+  // A Grok session (<folder>/<id>/ with its four record files) is kept or dropped whole, like a Claude one.
+  const stk = { 'k/w/s1/chat_history.jsonl': [5, 100], 'k/w/s1/summary.json': [1, 950], 'k/w/s1/events.jsonl': [20, 120], 'k/w/s2/chat_history.jsonl': [8, 500] };
+  const statk = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = stk[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
+  const grok = { name: 'sessions/x/grok', path: '/r/k', only: ['w/s1/chat_history.jsonl', 'w/s1/events.jsonl', 'w/s1/summary.json', 'w/s2/chat_history.jsonl'] };
+  assert.deepEqual(hs.trimSessions([grok], 20, { stat: statk })[0].only, ['w/s2/chat_history.jsonl'], 's1 (26 together) skipped whole, not its newest 1-byte summary alone');
+  assert.deepEqual(hs.trimSessions([grok], 40, { stat: statk })[0].only, grok.only);
+  // The same layout in a root that is not Grok's stands file by file.
+  assert.deepEqual(hs.trimSessions([Object.assign({}, grok, { name: 'sessions/x/codex' })], 20, { stat: statk })[0].only, ['w/s1/chat_history.jsonl', 'w/s1/summary.json', 'w/s2/chat_history.jsonl']);
   // Gemini keeps session-*.jsonl at the top with no session folders: each stands alone.
   const stg = { 'g/session-1.jsonl': [10, 100], 'g/session-2.jsonl': [10, 200] };
   const statg = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = stg[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
