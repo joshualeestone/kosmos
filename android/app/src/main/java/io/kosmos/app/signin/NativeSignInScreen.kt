@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.sweep.SweepDots
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -843,7 +844,7 @@ fun NativeSignInScreen(
  */
 internal object SignInNetwork {
     @Volatile var offForTests = false
-    val reviewDoorAsks = java.util.concurrent.atomic.AtomicInteger()
+    val reviewDoorAsks = AtomicInteger()
 }
 
 /** A step as plain strings for rememberSaveable (NativeSignIn.save / restore, pinned by the JVM tests). */
