@@ -61,11 +61,17 @@ once those merge.
   the file are kept only when this try's grants name the same bucket; the index is checked and read through one open
   file that follows no link; an index over MAX_INDEX_BYTES is never written. Perturbations, each red: a missing length
   read as another length, entries carried across buckets, the write cap too small, the mode check removed.
+- Review 5: readIndex refuses (and removes) an index whose chunk name is not 64 hex or whose object key is not this
+  hand-over's prefix plus a plain tail, the coordinator's own rule; HEAD links are https only (no test exception in
+  shipped code); a manifest grant refused outright keeps the index (the record still packs); an index shown wrong
+  starts this try's index afresh (no old `born` or bucket). Perturbations, each red: no name check, no key check,
+  any link scheme accepted.
 
 ## Weakest premise
 
 That an object the HEAD check saw is still there when the successor reads it. The check runs at the start of the try,
 and a store's lifecycle rule removes a hand-over's objects after some days (7 on the drill bucket), so an index is
 used for at most a day after its first try. Between the HEAD and the receiver's read, only that lifecycle rule could
-remove an object, and a day is well inside it. Would change it: a store whose lifecycle is shorter than a day, or a
+remove an object, and a day is well inside it. A reused chunk can be up to a day older than a fresh one when the
+successor reads it, so the store's lifecycle must exceed a day plus the time a successor may take to read. Would change it: a store whose lifecycle is shorter than a day, or a
 coordinator rule that removes objects while a hand-over packs.
