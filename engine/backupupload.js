@@ -558,12 +558,14 @@ async function askSigned(macRequest, route, makeBody, parse) {
         p.otherEpoch !== undefined ? { otherEpoch: p.otherEpoch } : {}) };
     }
     const because = (r && r.because) || 'Kosmos+ did not answer';
-    const { status, code } = refusalOf(because);
+    // kosmos#8738: the tunnel's structured refusal when it printed one (remote.macRequest's `refusal`); the sentence
+    // only for an older tunnel that prints none.
+    const { status, code } = r && r.refusal ? { status: r.refusal.status, code: r.refusal.code || null } : refusalOf(because);
     if (code === 'replayed' && i === 0) continue;   // a fresh nonce makes a new body; one retry
     // No status at all: the request did not get an answer (network, timeout, the tunnel), so a later run may work.
     // (r.notSent is the board refusing before sending: not enrolled, or busy; that is not "later" by itself.)
     const transient = status === null && !(r && r.notSent);
-    return { ok: false, out: { because, code: code || undefined, retryLater: code === 'backup_quota' || status === 429 || transient || undefined } };
+    return { ok: false, out: { because, code: code || undefined, status: status === null ? undefined : status, retryLater: code === 'backup_quota' || status === 429 || transient || undefined } };
   }
   return { ok: false, out: { because: 'the grant request was refused as replayed twice', code: 'replayed' } };
 }

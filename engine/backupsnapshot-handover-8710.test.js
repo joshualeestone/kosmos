@@ -213,3 +213,33 @@ test('kosmos#8738: a manifest whose grant was answered but whose upload failed c
     assert.equal(again.httpStatus, 412, again.because);
   } finally { await b.close(); fs.rmSync(w.root, { recursive: true, force: true }); }
 });
+
+test('kosmos#8738: a failed manifest grant carries its refusal code and status; the tunnel\'s structured refusal wins over the sentence', async () => {
+  const b = await bucket();
+  const w = agentFolder();
+  try {
+    const c = coordinator(b);
+    const via = (answer) => snap.takeSnapshot(packInput(keys(), w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_MANIFEST_ROUTE ? answer : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
+    // remote.macRequest's shape: the refusal's fields beside a sentence that names none of them.
+    const rl = await via({ ok: false, because: 'Kosmos+ refused the request', refusal: { status: 429, code: 'rate_limited' } });
+    assert.equal(rl.ok, false);
+    assert.equal(rl.code, 'rate_limited');
+    assert.equal(rl.status, 429);
+    assert.equal(rl.resend, undefined, 'a refusal, not a lost answer: nothing kept');
+    // A structured refusal and a sentence that disagree: the structured one decides.
+    const ws = await via({ ok: false, because: 'Kosmos+ refused (HTTP 504 on /v1/mac/org/handover/manifest)', refusal: { status: 409, code: 'handover_wrong_state' } });
+    assert.equal(ws.code, 'handover_wrong_state');
+    assert.equal(ws.status, 409);
+    assert.equal(ws.resend, undefined);
+    // An older tunnel prints no structured refusal: the sentence is read, once, in the uploader.
+    const old = await via({ ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)' });
+    assert.equal(old.code, 'handover_wrong_state');
+    assert.equal(old.status, 409);
+    assert.equal(old.resend, undefined);
+    // A lost answer (no refusal, no status): no code or status, and the manifest is kept.
+    const lost = await via({ ok: false, because: 'Kosmos+ did not answer' });
+    assert.equal(lost.code, undefined);
+    assert.equal(lost.status, undefined);
+    assert.ok(lost.resend, lost.because);
+  } finally { await b.close(); fs.rmSync(w.root, { recursive: true, force: true }); }
+});
