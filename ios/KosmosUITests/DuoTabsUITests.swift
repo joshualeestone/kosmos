@@ -38,11 +38,11 @@ final class DuoTabsUITests: XCTestCase {
     private func row(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["Cleo"].firstMatch }
 
     // The tab buttons on screen, wherever the system drew them: in a tab bar along the bottom, or (built with the 27.2 SDK)
-    // as plain buttons in the trailing strip. A navigation bar's or toolbar's button with the same label (the chat's back
-    // button reads "Agents") is not a tab. Tasks is earned, so it may be absent.
+    // as plain buttons in the trailing strip. A navigation bar's button with the same label (the chat's back button reads
+    // "Agents") is not a tab. Tasks is earned, so it may be absent.
     private func tabs(_ app: XCUIApplication) -> [(String, CGRect)] {
-        let navFrames = (app.navigationBars.buttons.allElementsBoundByIndex + app.toolbars.buttons.allElementsBoundByIndex)
-            .filter { $0.exists }.map(\.frame)
+        // Not app.toolbars: built with 27.2 the strip's tab buttons are found there too (run 51083128961 found no tab).
+        let navFrames = app.navigationBars.buttons.allElementsBoundByIndex.filter { $0.exists }.map(\.frame)
         return tabNames.compactMap { name in
             let b = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
                 .filter { $0.exists && $0.frame.width > 0 && !navFrames.contains($0.frame) }
