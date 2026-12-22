@@ -36,7 +36,8 @@
                  place, so the board WebView keeps its page, a step open in it and any words typed there; Compose lays
                  the screens out again with the new size. A light/dark switch, a text-size or display-size change still
                  makes the activity again: the bars' colours and the page's own light or dark look are read when it is
-                 made (KosmosLauncherTheme), so those are left to Android. ActivityConfigTest pins this list. -->
+                 made (KosmosLauncherTheme), and so are the text and display size the loading dots are drawn at
+                 (SweepDots), so those are left to Android. ActivityConfigTest pins this list. -->
             <!-- adjustResize (kosmos#8046): below Android 15 the window is not edge-to-edge, so Compose's imePadding
                  sees no keyboard; the window resizing is what keeps the Projects room's box above the keyboard there
                  (and its header on screen, where adjustPan would slide it off). -->

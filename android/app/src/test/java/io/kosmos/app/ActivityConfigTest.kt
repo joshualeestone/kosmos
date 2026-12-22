@@ -3,7 +3,6 @@ package io.kosmos.app
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -11,38 +10,39 @@ import org.w3c.dom.Element
 /**
  * kosmos#11678: which changes MainActivity handles in place, read from the manifest. A rotation or a size change is
  * handled in place, so the board WebView keeps its page (the Kosmos+ page's address step, a board page) and the words
- * typed there. A light/dark switch, a text-size or a display-size change must still make the activity again, because
- * KosmosLauncherTheme's bar colours and the page's own light or dark look are read when it is made: handling uiMode in
- * place would leave the bars in the old look.
+ * typed there. A light/dark switch (uiMode), a text-size (fontScale) or a display-size (density) change and a language
+ * change (locale) must still make the activity again: the bars' colours come from KosmosLauncherTheme when the window is
+ * made, and SweepDots reads the text and display size when it is made. The debug fixtures that draw the app's screens in
+ * its theme must handle the same changes, so a rotation through them is what a rotation in the app is.
  */
 class ActivityConfigTest {
-    private fun manifest(): File {
+    private fun app(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
-            File(dir, MANIFEST).takeIf { it.isFile }?.let { return it }
-            File(dir, "android/app/$MANIFEST").takeIf { it.isFile }?.let { return it }
+            listOf(dir, File(dir, "android/app")).firstOrNull { File(it, MAIN).isFile }?.let { return it }
             dir = dir.parentFile
         }
-        error("no $MANIFEST above ${System.getProperty("user.dir")}")
+        error("no $MAIN above ${System.getProperty("user.dir")}")
     }
 
     /** The configChanges of the activity named [name], split on '|'; empty when it declares none. */
-    fun configChanges(xml: File, name: String): Set<String> {
+    private fun configChanges(xml: File, name: String): Set<String> {
         val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(xml)
         val activities = doc.getElementsByTagName("activity")
         val hits = (0 until activities.length).map { activities.item(it) as Element }
             .filter { it.getAttributeNS(ANDROID, "name") == name }
-        assertEquals("exactly one $name in the manifest", 1, hits.size)
+        assertEquals("exactly one $name in ${xml.path}", 1, hits.size)
         val raw = hits[0].getAttributeNS(ANDROID, "configChanges")
         return raw.split('|').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 
     @Test fun aRotationIsHandledInPlaceAndAThemeChangeIsNot() {
-        val changes = configChanges(manifest(), "io.kosmos.app.MainActivity")
-        assertEquals(setOf("orientation", "screenSize", "screenLayout", "smallestScreenSize"), changes)
-        for (rebuilt in listOf("uiMode", "fontScale", "density", "locale")) {
-            assertFalse("$rebuilt must still make the activity again (the bars and the page read it when made)", rebuilt in changes)
-        }
+        assertEquals(IN_PLACE, configChanges(File(app(), MAIN), "io.kosmos.app.MainActivity"))
+    }
+
+    @Test fun theFixturesRotateAsTheAppDoes() {
+        val debug = File(app(), DEBUG)
+        for (fixture in FIXTURES) assertEquals(fixture, IN_PLACE, configChanges(debug, fixture))
     }
 
     /** Control: the reader sees a declaration that is there, and reports none for an activity that has none. */
@@ -59,7 +59,15 @@ class ActivityConfigTest {
     }
 
     private companion object {
-        const val MANIFEST = "src/main/AndroidManifest.xml"
+        const val MAIN = "src/main/AndroidManifest.xml"
+        const val DEBUG = "src/debug/AndroidManifest.xml"
         const val ANDROID = "http://schemas.android.com/apk/res/android"
+        val IN_PLACE = setOf("orientation", "screenSize", "screenLayout", "smallestScreenSize")
+        val FIXTURES = listOf(
+            "io.kosmos.app.agents.AgentsFixtureActivity",
+            "io.kosmos.app.agents.AgentsHostFixtureActivity",
+            "io.kosmos.app.chat.ChatFixtureActivity",
+            "io.kosmos.app.rooms.RoomsFixtureActivity",
+        )
     }
 }

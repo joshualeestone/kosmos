@@ -128,7 +128,7 @@ fun NativeSignInScreen(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    // The step and the address survive the activity being recreated (a rotation, a theme or font change, the process
+    // The step and the address survive the activity being recreated (a theme or font change, the process
     // ended behind a Custom Tab); the typed code and password do not.
     var screen by rememberSaveable(stateSaver = screenSaver) { mutableStateOf<NativeSignIn.Screen>(startAt) }
     var email by rememberSaveable { mutableStateOf("") }

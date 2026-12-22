@@ -41,7 +41,7 @@ fun rememberRoomsPoller(session: String?): RoomsPoller = remember(session) { Roo
 
 /**
  * The rooms poller and the scope its posts run in, kept for the app's process and its session, so a recreation (a
- * rotation, a dark-mode switch) keeps the open room, its unsent words and a post on its way, as the Agents tab keeps its
+ * dark-mode switch) keeps the open room, its unsent words and a post on its way, as the Agents tab keeps its
  * chat (ChatPollers, ChatDrafts). Another session (another account, or none) gets a new poller and ends the old one's
  * posts (iteration 3 review). Main thread only.
  */
