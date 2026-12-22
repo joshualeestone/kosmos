@@ -90,7 +90,8 @@ check removed) runs once on a throwaway branch and must fail.
 
 - Each button in the Duo's one item gets a 44-point tap target (an environment flag set only there, so the bar elsewhere
   is unchanged); the capsule's padding and spacing shrink so it keeps about the same size as in the approved shots.
-- VoiceOver reads the heading first in strip mode (sort priority).
+- The heading is given sort priority in strip mode, meant to make VoiceOver read it first. Not verified: it sits in the
+  capsule's background, not beside the buttons, so it may not reorder them; only VoiceOver on a Duo can show it.
 - The phone test's heading check guards against the heading being removed; the strip's absence and the position of Add
   agent are what tell the layouts apart. The workflow's messages name the arm, and the phone pick takes the newest Pro.
 
@@ -133,3 +134,12 @@ check removed) runs once on a throwaway branch and must fail.
   and its own shots. Folding it into the 27.2 Duo job would save that build; it is reversible if hosted minutes press.
 - Known gap: whether the sample launch earns the Tasks tab is not known, so CI may check the bar on two of the three
   screens; the run prints a UI-NOTE line when Tasks is not there.
+
+## Review round 8 (sonnet): the last round under the usage rule (at most 8 rounds unless a BLOCKER is open)
+
+No BLOCKER. Deferred, not fixed, so that nothing unreviewed lands after the last round:
+- inBar reads the computer picker and the phone test reads Add agent without a wait, after fixed sleeps (2 s after a
+  tab tap, 3 s after the turn). A slow hosted runner could fail either spuriously. The CI runs on this head show
+  whether it does; if one flakes, the wait goes in with its own review round.
+- The long-name and large-type limit (already recorded in round 4) has no CI arm.
+- The VoiceOver order note above.
