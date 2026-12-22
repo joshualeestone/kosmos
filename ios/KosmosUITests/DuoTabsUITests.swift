@@ -83,18 +83,20 @@ final class DuoTabsUITests: XCTestCase {
             }
             let mids = found.map { $0.1.midX }
             let spread = (mids.max() ?? 0) - (mids.min() ?? 0)
+            let window = app.windows.firstMatch.frame
+            let cells = app.cells.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }.map(\.frame)
+                .filter { $0.intersects(window) }
+            let edge = cells.map(\.maxX).max()
             if expect == "bottom" {
-                print("UI-NOTE duo \(label): bottom bar checked, tabs spread \(spread) points across")
+                print("UI-NOTE duo \(label): bottom bar checked, tabs spread \(spread) points across, rows end at \(edge.map { "x \($0)" } ?? "none")")
                 XCTAssertGreaterThanOrEqual(app.tabBars.count, 1, "\(label): no tab bar along the bottom")
                 XCTAssertGreaterThan(spread, 2, "\(label): the tabs stand in one column (\(found))")
+                if let edge { XCTAssertTrue(found.contains { $0.1.minX < edge }, "\(label): every tab is right of the rows (\(found))") }
             }
             if expect == "side" {
                 XCTAssertEqual(app.tabBars.count, 0, "\(label): a tab bar is drawn along the bottom")
-                let window = app.windows.firstMatch.frame
-                let cells = app.cells.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }.map(\.frame)
-                    .filter { $0.intersects(window) }
                 XCTAssertFalse(cells.isEmpty, "\(label): the agent list has no rows on screen")
-                if let edge = cells.map(\.maxX).max() {
+                if let edge {
                     print("UI-NOTE duo \(label): the list's rows end at x \(edge)")
                     for (name, f) in found { XCTAssertGreaterThanOrEqual(f.minX, edge, "\(label): \(name) is not right of the list's rows (\(f), rows end at \(edge))") }
                 }
