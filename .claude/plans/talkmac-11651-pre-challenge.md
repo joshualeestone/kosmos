@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: talkmac-11651
-diff_hash: ebf28560a9f7a1086fd44c75908259a00b9b0d0846ced8d238c5e9efb0584f3c
+diff_hash: 8dd57f2053aad25f3056d0683155c9ccab6ae591f288283ff29b151471b0d391
 validation: focused
 subdir_audit: passed
-timestamp: 2026-12-22T02:04:05Z
+timestamp: 2026-12-22T05:41:47Z
 iterations: 8
 converged: false
 ---
@@ -26,6 +26,12 @@ converged: false
 - Mutants: each MAJOR fix since round 3 was removed in turn and its row failed (restored by cp, checked with cmp). Two mutants did not fail their row, and both are recorded honestly:
   - Round 5's hfListen guard: the tick and the stopped handler also end Talk on another mic.
   - Round 7's repaint on edit: the page already repaints on input.
+
+**After round 8 (Baron's design review, m17717 to m17721), two commits with no review round, by the round-8 cap:**
+- 355a2851fd / now rebased: design-shot screens for Talk mode in docs/browser-checks/mobile-shots.js (button, listening, counting).
+- the 44 px commit: Talk's button and the bar buttons are 44 px under `@media (pointer: coarse)`.
+- Rebased onto main 95ff95a5bd (after #11680, which fixes main's render-convmode-5624 reds). The rebase changed no line of this branch (git diff -U0 comparison without hunk headers was equal); docs/browser-checks/README.md took main's render-convmode-5624 row.
+- On the rebased head: the focused set above 242 pass, 0 fail; both browser gates rc 0.
 
 ### Per-Iteration Breakdown
 
