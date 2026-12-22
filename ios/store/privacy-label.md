@@ -3,6 +3,9 @@
 Published by Josh in App Store Connect on 2026-11-24, by hand (Apple takes these only on its website, so they cannot be read
 back here). What else has been entered is in `README.md`.
 
+**Not yet published (12-22, kosmos#11677):** the Search History row below. It waits on Josh's answer to UNSURE 7,
+and App Store Connect must be updated to match before the build carrying it is submitted.
+
 **Re-checked 2026-10-15 for #6262** (Mona Lisa), at origin/main 24e44896eb. The app's Swift sources still import
 Apple frameworks only (Foundation, LocalAuthentication, Network, Security, SwiftUI, UIKit, UserNotifications,
 WebKit; LocalAuthentication is for a Face ID lock that is built but switched off). There is no package manager, no third-party SDK and no analytics, so the table below stands. What changed
@@ -44,14 +47,14 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 | Identifiers > **Device ID** | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
 | Purchases > **Purchase History** | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
 | User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
-| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`); waiting on Josh's answer (UNSURE 7) | App Functionality | Not kept by us (kosmos-relay `coordinator/src/gifs.rs`); GIPHY receives them |
+| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`) | App Functionality | Not kept by us (kosmos-relay `coordinator/src/gifs.rs`) |
 
 How the Search History words travel (`/giphy`, 1.1, kosmos#10648, #11478). The phone sends the words to the
 person's computer (their own Mac, or the Kosmos Cloud computer we host for them), which sends them on to our
 coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
 `coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so,
 and its access log keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, with
-no id for the person. The person's computer fetches the picture from GIPHY's media host and passes it to the phone
+no id for the person (the row is linked anyway: see UNSURE 7). The person's computer fetches the picture from GIPHY's media host and passes it to the phone
 (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
 
 ## Not collected (and why), so the reviewer's questions have answers
@@ -129,7 +132,7 @@ no id for the person. The person's computer fetches the picture from GIPHY's med
    storing them (see "Not collected" above). Neither is collected.
 5. **Privacy manifest. Settled (kosmos#7352, #8654).** `ios/Kosmos/PrivacyInfo.xcprivacy` exists (since 10-27) and is
    in the built app. It declares UserDefaults (reason CA92.1), the only required-reason API the app uses, and since
-   #8654 the six data types in the table above, each linked, not tracking, for app functionality.
+   #8654 the data types in the table above, each linked, not tracking, for app functionality.
    `ios.privacy-manifest-7352.test.js` fails when a new required-reason API is used undeclared, or when the manifest and
    this table differ. Checked on a Release build on 11-17: the binary links none of the file-timestamp, boot-time or
    disk-space calls (`CACurrentMediaTime`, which the chat list uses, is not one of Apple's), and its one
