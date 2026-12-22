@@ -19,7 +19,7 @@ import org.robolectric.shadows.ShadowDialog
 /**
  * kosmos#11678: an open sheet's bars follow a light/dark switch. A real ModalBottomSheet is shown with
  * SheetBarsFollowTheMode inside, the mode is switched each way while it stays open, and the icons are read from the
- * sheet's own window. The chat's sheets are held to the call by counting it against the sheets in ChatScreen.kt.
+ * sheet's own window. Every sheet or dialog in the app's source is held to the call.
  */
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,18 +53,35 @@ class ChatSheetBarsTest {
         assertEquals("back to light: dark icons", true to true, icons())
     }
 
-    @Test fun everyChatSheetSetsItsBarsAgain() {
-        val path = "src/main/java/io/kosmos/app/chat/ChatScreen.kt"
+    /**
+     * Every sheet or dialog window the app opens, in any file, starts its content with the call, so its bars follow a
+     * switch. Read from the source (a text check, not a run): the line that opens one ends its content's brace, and
+     * the next line is the call. The control: the chat's two sheets are among those found.
+     */
+    @Test fun everySheetInTheAppSetsItsBarsAgain() {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
-        var file: File? = null
-        while (dir != null && file == null) {
-            file = listOf(File(dir, path), File(dir, "android/app/$path")).firstOrNull { it.isFile }
+        var main: File? = null
+        while (dir != null && main == null) {
+            main = listOf(File(dir, "src/main"), File(dir, "android/app/src/main")).firstOrNull {
+                File(it, "java/io/kosmos/app/chat/ChatScreen.kt").isFile
+            }
             dir = dir.parentFile
         }
-        val source = file?.readText() ?: error("no $path above ${System.getProperty("user.dir")}")
-        val sheets = Regex("""\bModalBottomSheet\(""").findAll(source).count()
-        val calls = Regex("""^\s*SheetBarsFollowTheMode\(\)\s*$""", RegexOption.MULTILINE).findAll(source).count()
-        assertEquals("the control: the chat has its two sheets", 2, sheets)
-        assertEquals("one call in each sheet", sheets, calls)
+        val root = main ?: error("no src/main above ${System.getProperty("user.dir")}")
+        val opens = Regex("""^\s*(ModalBottomSheet|Dialog|AlertDialog|BasicAlertDialog)\(""")
+        val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { file ->
+            val lines = file.readLines()
+            lines.indices.filter { opens.containsMatchIn(lines[it]) }.map { at ->
+                val name = "${file.name}:${at + 1}"
+                val next = lines.drop(at + 1).firstOrNull { it.isNotBlank() }?.trim()
+                Triple(name, lines[at].trimEnd().endsWith("{"), next == "SheetBarsFollowTheMode()")
+            }
+        }.toList()
+        assertEquals("the control: the chat's two sheets are found", 2,
+            found.count { it.first.startsWith("ChatScreen.kt:") })
+        for ((where, opensContent, calls) in found) {
+            assertEquals("$where opens its content on the same line", true, opensContent)
+            assertEquals("$where starts its content with SheetBarsFollowTheMode()", true, calls)
+        }
     }
 }
