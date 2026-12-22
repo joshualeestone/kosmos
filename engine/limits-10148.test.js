@@ -101,6 +101,7 @@ const ROWS = [
   ['task add (detail)', /kosmos task add <project-id>[^\n]*\(the detail: up to (\d+) characters;/, tasks.DETAIL_MAX],
   ['task add (--done)', /kosmos task add <project-id>[^\n]*each --done check: up to (\d+)\)/, tasks.DONE_CHECK_MAX],
   ['task done-when', /kosmos task done-when <project-id>[^\n]*each check: up to (\d+) characters, one line\)/, tasks.DONE_CHECK_MAX],   // kosmos#11744
+  ['task done-when (listing)', /kosmos task done-when <project-id>[^\n]*to change one \(each check: up to (\d+) characters\)/, tasks.DONE_CHECK_MAX],
   ['post', /kosmos post \[--no-reply\][^\n]*<what you want to tell the room>  \(up to (\d+) characters\)/, messages.MAX_BODY],
   ['msg', /kosmos msg \[--no-reply\][^\n]*<agent>(?:\[,<agent>\.\.\.\])? <what you want to tell them>  \(up to (\d+) characters\)/, messages.MAX_BODY],
   ['reply', /kosmos reply \[--stdin\](?: \[--pin\])? <what you want to tell them>   \(up to (\d+) characters;/, chat.MAX_TEXT],   // [--pin]: kosmos#11115

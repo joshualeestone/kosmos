@@ -73,3 +73,5 @@ outside the repo that relied on group-first would see the change; the card asks 
   task add's help already does, and limits-10148 ties the help numbers to DONE_CHECK_MAX.
 - A done-when check is counted in UTF-16 units and a role by character; that predates this branch and is left as it
   is (an emoji-heavy check is refused earlier). Not in either card.
+- The `kosmos task` help listing's done-when line says the limit too, on both CLIs, with its own limits-10148 row
+  (review round 4).

@@ -182,7 +182,7 @@ const USAGE = {
     '      --version "<commit or version>"                          which version you reviewed',
     '      --file <path>                                            the file you reviewed: its fingerprint is recorded, as task built --file sends it',
     '  kosmos task edit <project-id> <task-number> [--title "<new title>"] [--detail "<new detail>" | --clear-detail]  fix a task\'s title or detail',
-    '  kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]  say what finished means for it, or --check <number> "<wording>" to change one',
+    '  kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]  say what finished means for it, or --check <number> "<wording>" to change one (each check: up to 200 characters)',
     '      --clear                                                  take its checks off',
     '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --file: a met one\'s proof, from your Files folder or this project\'s folder; --built: then mark it built)',
     '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out; a reason is up to 200 characters)',
