@@ -62,6 +62,9 @@ A notice composed while a section is held names no changes file and removes the 
 already does after its own unconfirmed line; the new line names the sections in words, so nothing is lost but the list.
 If the debts file cannot be read just after a ride lands, the debt is not written off and the next line tells the agent
 again; the pass on main returns the same way after its own notice landed (a repeat, never a loss).
+A section held back (community while it is stopped) keeps the debt's first-owe time, so if it is held longer than
+6 hours the pass types it by itself as soon as it may be told, rather than letting it ride. That follows "counted from
+the first owe"; restarting the wait when a section is released is the change to make if it is measured costing turns.
 
 ## Done when (from the card)
 
