@@ -251,13 +251,26 @@ function packageHeld(p, args) {
   return PUBLISH_VERBS.has(pos[0]);
 }
 
+/* A folder as the agent's shell writes it, made into one this process can hand to git, or null when it cannot be known.
+   On Windows the shell is Git Bash, where /c/Users/x is drive C and any other leading / lies inside Git's own install
+   folder. Node reads both onto the current drive (D:\c\Users\x), git then finds no checkout, and a push to main there
+   would go through unheld (kosmos#11627; found by Mona Lisa's reviewer on #11708). So /x/... is drive X, and any other
+   leading / is not guessed at. Everywhere else the folder is used as written. */
+function shellFolder(p, win) {
+  if (!win || !p.startsWith('/')) return p;
+  const m = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(p);
+  return m ? m[1].toUpperCase() + ':' + (m[2] || '/') : null;
+}
+
 /** The listed act a command does, or null. cwd: the agent's folder (for a bare git push; a `cd <dir>` earlier in the
  * same line moves it). Never throws. */
 function heldBecause(command, cwd, deps = {}) {
   const d = { exec: deps.exec || execFileSync };
-  const path = require('node:path');
+  const win = (deps.platform || process.platform) === 'win32';
+  const path = win ? require('node:path').win32 : require('node:path');
+  const home = deps.homedir || require('node:os').homedir;
   try {
-    let here = cwd || null;   // no folder given: a bare push is not judged
+    let here = cwd ? shellFolder(cwd, win) : null;   // no folder given: a bare push is not judged
     for (const piece of pieces(command)) {
       const w = words(piece);
       if (!w.length) continue;
@@ -266,12 +279,17 @@ function heldBecause(command, cwd, deps = {}) {
         // ~ is the home folder; a folder named by a variable, `cd -` or a bare cd (home) is unknown, and a bare push
         // from an unknown folder is not guessed at.
         const to = w.slice(1).find((a) => a === '-' || !a.startsWith('-'));   // cd -P dir: the folder is dir
-        if (!to || to === '-' || to.includes('$')) here = to ? null : require('node:os').homedir();
-        else if (here !== null || to.startsWith('/') || to.startsWith('~')) here = path.resolve(here || '/', to.replace(/^~(?=$|\/)/, require('node:os').homedir()));
+        if (!to || to === '-' || to.includes('$')) here = to ? null : home();
+        else {
+          const t = shellFolder(to.replace(/^~(?=$|\/)/, home()), win);
+          if (t === null) here = null;
+          else if (here !== null || path.isAbsolute(t) || t.startsWith('~')) here = path.resolve(here || '/', t);
+        }
       } else if (p === 'git') {
         const g = gitVerb(w);
-        const gdir = g.dir ? g.dir.replace(/^~(?=$|\/)/, require('node:os').homedir()) : null;
-        const dir = gdir ? (gdir.startsWith('/') ? gdir : (here === null || gdir.includes('$') ? null : path.resolve(here, gdir))) : here;
+        const gdir = g.dir ? shellFolder(g.dir.replace(/^~(?=$|\/)/, home()), win) : null;
+        const dir = !g.dir ? here : gdir === null ? null
+          : path.isAbsolute(gdir) ? gdir : (here === null || gdir.includes('$') ? null : path.resolve(here, gdir));
         if (g.verb === 'push' && pushIsHeld(g.rest, dir, d)) return 'a push to a default branch';
       } else if (p === 'gh') {
         const gp = positional(w.slice(1), ['-R', '--repo']);
