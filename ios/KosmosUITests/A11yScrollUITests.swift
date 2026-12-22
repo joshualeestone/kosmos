@@ -12,13 +12,14 @@ final class A11yScrollUITests: XCTestCase {
 
     private struct Report { let pins: Int; let atEnd: Bool; let moved: Int; let window: Bool; let dragged: Bool; let short: Int; let graced: Bool; let label: String }
 
-    private func scrollUp(mode: String, fixOff: Bool = false, windowByClock: Bool = false, noStallGrace: Bool = false) throws -> Report {
+    private func scrollUp(mode: String, fixOff: Bool = false, windowByClock: Bool = false, noStallGrace: Bool = false, askByClock: Bool = false) throws -> Report {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1",
                                  "KOSMOS_SAMPLE_A11YSCROLL": "6", "KOSMOS_SAMPLE_A11YSCROLL_MODE": mode]
         if fixOff { app.launchEnvironment["KOSMOS_SAMPLE_NOPERSONSCROLL"] = "1" }
         if windowByClock { app.launchEnvironment["KOSMOS_SAMPLE_WINDOWBYCLOCK"] = "1" }   // kosmos#8442: the control arm
         if noStallGrace { app.launchEnvironment["KOSMOS_SAMPLE_NOSTALLGRACE"] = "1" }   // kosmos#8442 review 2: the control arm
+        if askByClock { app.launchEnvironment["KOSMOS_SAMPLE_ASKBYCLOCK"] = "1" }   // kosmos#9726: the control arm
         app.launch()
         UIKitListArm.assertDrawn(app)
         let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
@@ -119,6 +120,24 @@ final class A11yScrollUITests: XCTestCase {
         XCTAssertTrue(r.window, "CONTROL: the person's-scroll window never opened: \(r.label)")
         XCTAssertGreaterThan(r.pins, 0, "the control was not put back at the end, so the stalled check cannot see the defect: \(r.label)")
         XCTAssertLessThan(r.moved, 300, "the control's stalled scroll ran on: \(r.label)")
+    }
+
+    // kosmos#9726 (CI run 50926025402): the main thread held 0.95 s after the ask and before the scroll's first move, longer
+    // than personScrollAsk. The ask still waits (its release timer runs after the moves queued before it), so the first move
+    // opens the window and the scroll is kept.
+    func testAScrollHeldBeforeItsFirstMoveIsStillThePersons() throws {
+        let r = try scrollUp(mode: "heldAsk")
+        XCTAssertTrue(r.window, "the held scroll's first move did not open the person's-scroll window: \(r.label)")
+        XCTAssertEqual(r.pins, 0, "the list put itself back at the end during the held scroll: \(r.label)")
+        XCTAssertGreaterThan(r.moved, 300, "the held scroll was stopped short: \(r.label)")
+        XCTAssertFalse(r.atEnd, "the reader is still counted at the newest after scrolling up: \(r.label)")
+    }
+
+    // The control: the ask read by the clock, as before kosmos#9726. Its first move comes after personScrollAsk, so no
+    // window opens; if one does, the held check above cannot see the defect.
+    func testWithTheAskByTheClockAHeldScrollOpensNoWindow() throws {
+        let r = try scrollUp(mode: "heldAsk", askByClock: true)
+        XCTAssertFalse(r.window, "CONTROL: the ask read by the clock still opened a window, so the held check proves nothing: \(r.label)")
     }
 
     // kosmos#8442 review 2: an animated scroll (as VoiceOver's) with the main thread held 0.6 s a moment into it. Its later

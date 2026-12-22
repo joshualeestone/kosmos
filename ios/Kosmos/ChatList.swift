@@ -93,6 +93,9 @@ struct ChatList: UIViewRepresentable {
     // kosmos#8442 review 2: KOSMOS_SAMPLE_NOSTALLGRACE=1 gives no window the stall grace (personScrollLapsed), the control arm of
     // the animated stalled scroll. Read once a launch.
     static let sampleNoStallGrace = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOSTALLGRACE"] == "1"
+    // kosmos#9726: KOSMOS_SAMPLE_ASKBYCLOCK=1 reads an ask as waiting by the clock alone, as before: the control arm of
+    // A11yScrollUITests' held ask. Read once a launch.
+    static let sampleAskByClock = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ASKBYCLOCK"] == "1"
     // kosmos#8221 slice 13: KOSMOS_SAMPLE_NOCELLACTIONS=1 sets the sheet's opener carried into each cell to nil (configure):
     // the control arm of A11yActionsUITests. Read once a launch.
     static let sampleNoCellActions = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOCELLACTIONS"] == "1"
@@ -278,7 +281,8 @@ struct ChatList: UIViewRepresentable {
         // KOSMOS_SAMPLE_A11YSCROLL_MODE: "animated" (default) is one page up as VoiceOver's scroll does it, its end reported;
         // "stepped" is 30 moves of 15 pt, 50 ms apart, with no end reported, a scroll slower than the window's quiet time;
         // "still" asks for a scroll and moves nothing, as an arrow key that only moves focus does; "jump" is the animated page
-        // up with a jump to the newest (a send, New messages) 0.2 s into it.
+        // up with a jump to the newest (a send, New messages) 0.2 s into it; "heldAsk" is "stepped" with the main thread held
+        // 0.95 s before the first move (kosmos#9726).
         var debugPinsUntil: CFTimeInterval = 0
         var debugPins = 0
         var debugWindowOpened = false
@@ -317,7 +321,7 @@ struct ChatList: UIViewRepresentable {
             let shape = "y0 \(n(y0)), target \(n(target)), height \(n(list.bounds.height)), content \(n(list.contentSize.height)), onscreen \(list.window != nil)"
             debugMoves = 0
             debugLowY = .greatestFiniteMagnitude
-            let watch: TimeInterval = mode == "stalled" ? 4.0 : mode == "stalledAnimated" ? 2.5 : mode == "stepped" ? 3.0 : 1.5   // kosmos#8442: a stall of 0.6 s, watched 1 s longer
+            let watch: TimeInterval = mode == "stalled" || mode == "heldAsk" ? 4.0 : mode == "stalledAnimated" ? 2.5 : mode == "stepped" ? 3.0 : 1.5   // kosmos#8442: a stall of 0.6 s, watched 1 s longer
             debugPins = 0
             debugWindowOpened = false
             debugGraced = false
@@ -331,13 +335,16 @@ struct ChatList: UIViewRepresentable {
             // person is scrolling (personScrolls), then the scroll itself.
             list.personScrolls?()
             switch mode {
-            case "stepped", "stalled":
+            case "stepped", "stalled", "heldAsk":
                 for i in 1...30 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(i)) { [weak list] in
                         guard let list else { return }
                         // kosmos#8442: "stalled" holds the main thread 0.6 s (longer than personScrollQuiet) before the second
                         // move, as a busy phone or a slow Mac can, so the moves after it come late.
                         if mode == "stalled", i == 2 { Thread.sleep(forTimeInterval: 0.6) }
+                        // kosmos#9726: "heldAsk" holds it 0.95 s before the first move, longer than personScrollAsk, as CI run
+                        // 50926025402's runner did (first move at 991 ms).
+                        if mode == "heldAsk", i == 1 { Thread.sleep(forTimeInterval: 0.95) }
                         list.contentOffset = CGPoint(x: 0, y: max(-list.adjustedContentInset.top, list.contentOffset.y - 15))
                     }
                 }
@@ -623,7 +630,7 @@ struct ChatList: UIViewRepresentable {
             // kosmos#8221 slice 11: the first move of a scroll the person asked for without a finger opens its window, and
             // each later move keeps it open a little longer, so it closes only once the moves stop, however long they take.
             let fingerless = !(sv.isTracking || sv.isDragging || sv.isDecelerating)
-            let askWaiting = CACurrentMediaTime() - personAskedAt < ChatList.personScrollAsk   // read once: the log and the open check below use the same answer
+            let askWaiting = askWaiting()   // read once: the log and the open check below use the same answer
             #if DEBUG
             // kosmos#9726 step 2: the list's own write, o:p pinning, o:a applying rows, o:l laying out (the first 4); then for
             // the first 6 moves that are not its own: f a finger's (tracking, dragging or decelerating), w a window already
@@ -679,6 +686,16 @@ struct ChatList: UIViewRepresentable {
             if ChatList.sampleWindowByClock { return CACurrentMediaTime() < personUntil }   // the control arm: the window as before
             #endif
             return personUntil > 0
+        }
+        // kosmos#9726: an ask waits until its release timer (personScrollStarted) has run, not until the clock passes
+        // personScrollAsk. A scroll's first move queued before that timer's deadline runs before it, so a main thread held
+        // longer than personScrollAsk (a busy phone, a slow CI Mac) still finds the ask waiting (CI run 50926025402: the first
+        // move at 991 ms, read by the clock as no ask, and no window opened).
+        func askWaiting() -> Bool {
+            #if DEBUG
+            if ChatList.sampleAskByClock { return CACurrentMediaTime() - personAskedAt < ChatList.personScrollAsk }   // the control arm
+            #endif
+            return personAskedAt > 0
         }
         func personScrollStarted() {
             #if DEBUG
@@ -813,7 +830,7 @@ struct ChatList: UIViewRepresentable {
             // kosmos#8221 slice 11: its end is reported, so the person's scroll is over; but an earlier fling's or a drag's end
             // landing while a scroll without a finger is asked for or runs (the scroll it starts stops a fling) is not that
             // scroll's end: its ask and its window (with the drag the window counted) are kept for it.
-            let fingerlessAhead = fingerlessScrolling() || CACurrentMediaTime() - personAskedAt < ChatList.personScrollAsk
+            let fingerlessAhead = fingerlessScrolling() || askWaiting()
             let keep = fingerlessAhead && (how == "deceleration" || how == "drag")
             if !keep { personUntil = 0; personAskedAt = 0 }
             let byPerson = dragged, wasAtEnd = atEnd

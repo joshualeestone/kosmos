@@ -1,0 +1,35 @@
+# askclock-9726: a person's scroll whose first move is held past personScrollAsk still opens its window
+
+Card: kosmos#9726 (A11yScrollUITests flake: "the person's-scroll window never opened, dragged false").
+
+## What the failure showed
+
+CI run 50926025402, `testWithTheWindowByTheClockAStalledScrollIsPutBackAtTheEnd`, events
+`ask@0/mv:n@991/mv:n@1593/.../askgone@1596/mv:o:p@1717`. The sample queues its first move 50 ms after the ask, but it ran at
+991 ms: the runner held the main thread about 940 ms, before the test's own 0.6 s stall. The ask was read as waiting by the
+clock (`now - personAskedAt < personScrollAsk`, 0.5 s), so that move was "no ask" and no window opened. The ask's own
+release timer (due at 550 ms) ran only at 1596 ms, after the moves queued ahead of it.
+
+## Built
+
+- `ChatList.swift`: `askWaiting()`. An ask waits until its release timer has cleared it (`personAskedAt > 0`), not until the
+  clock passes personScrollAsk. Used at both places that read the ask: the move that opens the window
+  (scrollViewDidScroll), and `fingerlessAhead` at a scroll's end.
+- DEBUG only: `KOSMOS_SAMPLE_ASKBYCLOCK=1` keeps the old clock read (the control arm), and sample mode `heldAsk`
+  ("stepped" with the main thread held 0.95 s before the first move).
+- `A11yScrollUITests`: `testAScrollHeldBeforeItsFirstMoveIsStillThePersons` (window opens, no pins, moved over 300, not at
+  the end) and its control `testWithTheAskByTheClockAHeldScrollOpensNoWindow` (no window). `ui-sample.sh`: the class
+  count goes from 12 to 14.
+
+## Decided
+
+- **The timer, not a longer number.** Any personScrollAsk can be beaten by a longer stall, and a longer one lets a scroll
+  nobody asked for be taken for the person's. The timer and the moves share the main queue, so a held thread delays both.
+- **Unchanged:** an ask whose scroll never moves is still let go when its timer runs (the "still" arm), and one ask still
+  opens one window.
+
+## Weakest premise
+
+That overdue main-queue `asyncAfter` blocks run in deadline order, so a move queued with an earlier deadline runs before the
+release timer. The failing run's log shows that order (moves at 991 and 1593 ms before `askgone` at 1596 ms), and the new
+held arm relies on it. A failure whose events show `askgone` before the first move would disprove it.
