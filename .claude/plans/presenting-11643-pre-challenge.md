@@ -2,15 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: presenting-11643
-diff_hash: 672d8556f864df07de2fdcd36678491f349d9bca5ff567bbb649c236d3ef6a06
+diff_hash: 73e36b834505a4664ee958d8c8e451935d257026997e939ea0b8ed491813379a
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T22:18:31Z
+timestamp: 2026-12-22T05:40:19Z
 iterations: 8
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+
+**Merged with main 95ff95a5bd (after #11680) on 2026-12-22, proof restamped:** a clean merge, for Splinter's full local run of the 353 selected browser checks. The branch's own added and removed lines are byte-identical before and after (sha1 of the +/- lines 0907889462e2 both times, measured against base afa78988d0 and against 95ff95a5bd); main changed only context in web/index.html and docs/browser-checks/mobile-shots.js. Only diff_hash moved.
 
 **Iterations:** 8 (the usage cap)
 **Converged:** No. Stopped at the 8-round cap (Splinter's usage rule; past 8 only with an open BLOCKER, and none was open). Round 8's leftovers are on kosmos#11649, which I take next.
