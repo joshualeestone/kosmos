@@ -4846,22 +4846,16 @@ function blockBody(sessionName) {
     'From a room or from a person, a message with no such line is',
     'not waiting on you.',
     'A colleague\'s direct message carries the line whether or not it needs an',
+    /* kosmos#11672: a task line can end with the same words since #11665 (`kosmos task message --no-reply`). One
+       parenthesis, not a paragraph: pm's brief has about 110 characters under the #8735 ceiling. */
     'answer, unless its sender marked it "FYI, no reply requested": that one',
-    'carries no command and expects no answer, though you can still answer it',
+    '(or a task line ending with those words) carries no command and expects',
+    'no answer, though you can still answer it',
     'with msg --in-reply-to when something needs saying. Otherwise, answer it',
     'when you have something to add. To send one that needs no answer, put',
     '--no-reply before the name:',
     '',
     '    ' + cli + ' msg --no-reply <their-name> "what you want to tell them"',
-    '',
-    /* kosmos#11672: a task message can carry the same marker since #11665 (`kosmos task message --no-reply`); its line
-       then ends with the marker where it would say how to reply in the task. */
-    'A task message sent with --no-reply ends its line with "FYI, no reply',
-    'requested" where it would say how to reply in the task. It expects no',
-    'answer; when something needs saying anyway, write in the task, and add',
-    '--to <their-name> if the sender is not assigned to it:',
-    '',
-    '    ' + cli + ' task message <project-id> <task-number> "what you want to say"',
     '',
     'If one of these commands fails in your shell, tell your operator in',
     'your own words rather than staying silent. The message never arrived,',

@@ -2,10 +2,11 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
- * kosmos#11672: the colleague instruction (messages.blockBody) says a task message can be marked "FYI, no reply
- * requested" too, since #11665 (`kosmos task message --no-reply`), and that it may still be answered in the task. The
- * words it quotes are the ending the task message route really puts on the line (server.js), and the flag it names is
- * one both CLIs' usage lines show, so the instruction cannot drift from what an agent receives.
+ * kosmos#11672: the colleague instruction (messages.blockBody) says a task line can end with "FYI, no reply
+ * requested" too, since #11665 (`kosmos task message --no-reply`), and that such a line expects no answer. It is one
+ * parenthesis in the direct-message sentence, not a paragraph: pm's brief has about 110 characters under the #8735
+ * ceiling (engine/create.brief-size-8735.test.js). The words it quotes are the ending the task message route really
+ * puts on the line (server.js), and both CLIs take the flag, so the instruction cannot drift from what an agent receives.
  *
  *   node --test engine/fyitask-11672.test.js
  */
@@ -18,17 +19,16 @@ const messages = require('./messages');
 const ROOT = path.join(__dirname, '..');
 const flat = (s) => s.replace(/\s*\n\s*/g, ' ');
 
-test('kosmos#11672: the colleague instruction says a task message can be marked FYI, and gives the command to answer it in the task', () => {
+test('kosmos#11672: the colleague instruction says a task line ending "FYI, no reply requested" expects no answer', () => {
   const text = flat(messages.blockBody('kim'));
-  assert.match(text, /A task message sent with --no-reply ends its line with "FYI, no reply requested" where it would say how to reply in the task\./);
-  assert.match(text, /It expects no answer; when something needs saying anyway, write in the task, and add --to <their-name> if the sender is not assigned to it:/);
-  // The command to answer it, as every other case in the block gives one, with this machine's CLI shown.
-  assert.match(text, /\S*kosmos task message <project-id> <task-number> "what you want to say"/);
+  assert.match(text, /unless its sender marked it "FYI, no reply requested": that one \(or a task line ending with those words\) carries no command and expects no answer/);
 });
 
-test('kosmos#11672 control: the direct-message sentence reads as before', () => {
+test('kosmos#11672 control: the direct-message sentence keeps its start and its end around the parenthesis', () => {
   const text = flat(messages.blockBody('kim'));
-  assert.match(text, /A colleague's direct message carries the line whether or not it needs an answer, unless its sender marked it "FYI, no reply requested": that one carries no command and expects no answer, though you can still answer it with msg --in-reply-to when something needs saying\./);
+  assert.match(text, /A colleague's direct message carries the line whether or not it needs an answer, unless its sender marked it "FYI, no reply requested": that one /);
+  assert.match(text, /carries no command and expects no answer, though you can still answer it with msg --in-reply-to when something needs saying\./);
+  assert.match(text, /\S*kosmos msg --no-reply <their-name> "what you want to tell them"/);
 });
 
 test('kosmos#11672: the words the instruction quotes are the ending the route puts on a task line, and both CLIs take the flag', () => {
