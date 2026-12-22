@@ -31,6 +31,10 @@ class ProbeInPlaceTest {
         idle(); say("switched same=" + (before === screen.get()))
         screen.pause().stop().destroy()
         idle(); say("destroyed")
+        for ((t, st) in Thread.getAllStackTraces()) {
+            val mine = st.filter { it.className.startsWith("io.kosmos") }
+            if (mine.isNotEmpty()) println("probe11726 endA " + t.name + " " + t.state + " :: " + mine.take(6).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber })
+        }
     }
 
     @Test fun b_whatIsLeft() {
@@ -67,7 +71,7 @@ class ProbeInPlaceTest {
                 fun f(n: String) = d.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(d)
                 val ch = f("choreographer"); val h = f("handler") as android.os.Handler
                 println("probe11726 fui trampoline=" + f("scheduledTrampolineDispatch") + " frame=" + f("scheduledFrameDispatch") + " queued=" + (f("toRunTrampolined") as Collection<*>).size +
-                    " onFrame=" + (f("toRunOnFrame") as Collection<*>).size + " sameChoreographer=" + (ch === android.view.Choreographer.getInstance()) +
+                    " what=" + (f("toRunTrampolined") as Collection<*>).map { it.toString().take(160) } + " onFrame=" + (f("toRunOnFrame") as Collection<*>).size + " sameChoreographer=" + (ch === android.view.Choreographer.getInstance()) +
                     " handlerLooperIsMain=" + (h.looper === android.os.Looper.getMainLooper()))
             } catch (x: Throwable) { println("probe11726 fui reflect failed " + x) }
             try {
