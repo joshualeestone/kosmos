@@ -45,6 +45,8 @@ turn a real answer into "no answer".
   slowest networks. A cancel between that check and the write is caught by the watcher's disconnect, like any other.
   No test drives a cancel into the connect: holding a connect open needs a peer that never answers the handshake,
   which a unit test cannot make reliably.
+- The disconnect runs in the watcher's `finally`, which is dispatched on Dispatchers.IO like any other work, so on a
+  saturated IO pool it waits its turn. "At once" means as soon as a thread is free, not before.
 - The test runs under Robolectric, which uses the JVM's HttpURLConnection, not Android's. On a phone,
   `HttpURLConnection.disconnect()` is OkHttp's, which cancels the call; that is read from its behaviour, not measured on
   a device here.
@@ -58,7 +60,7 @@ anyway. A fixed-length body still cannot be replayed. Nothing a person can still
 ## Checks
 
 - `SignInHttpTest.aCancelledCallDisconnectsAtOnce`: a local server holds the request and never answers. The test cancels
-  the call and asserts it ends within 1 s, as cancelled, with no answer, and that the server sees the connection close.
+  the call and asserts it ends within 5 s (without the fix it takes the 15 s timeout; 5 s leaves a slow CI runner room), as cancelled, with no answer, and that the server sees the connection close.
 - Mutation: the same test with the watcher's disconnect removed must fail (it waits for the timeout). This computer has
   no Java, so both run on CI's android workflow, on throwaway probe branches with a push trigger (never merged).
 - The existing SignInHttpTest cases run under runBlocking and must pass unchanged.

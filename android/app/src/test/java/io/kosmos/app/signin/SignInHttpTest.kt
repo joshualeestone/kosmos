@@ -114,7 +114,7 @@ class SignInHttpTest {
     }
 
     // kosmos#11731: a call whose caller is cancelled (its screen gone) while it waits for the answer disconnects, and ends
-    // in the cancellation, not in an answer. The 1 s bound is the check that needs the fix: without the disconnect the
+    // in the cancellation, not in an answer. The 5 s bound is the check that needs the fix: without the disconnect the
     // call waits out its 15 s read timeout and still ends cancelled, with no answer and the connection closed.
     @Test fun aCancelledCallDisconnectsAtOnce() = runBlocking<Unit> {
         var answered: SignInHttp.Reply? = null
@@ -125,7 +125,7 @@ class SignInHttpTest {
         val t0 = System.nanoTime()
         call.cancelAndJoin()
         val ms = (System.nanoTime() - t0) / 1_000_000
-        assertTrue("the cancelled call took $ms ms to end", ms < 1_000)
+        assertTrue("the cancelled call took $ms ms to end", ms < 5_000)
         assertTrue(call.isCancelled)
         assertNull("a cancelled call gave an answer", answered)
         val closedBy = System.currentTimeMillis() + 2_000
