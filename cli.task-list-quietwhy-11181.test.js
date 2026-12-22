@@ -191,6 +191,7 @@ test('engine: the quiet and compact rows carry the new words; a row without them
     '#5  open  nobody  Quiet one  (quiet 10 days, last message from otto: "waiting on review")',
     '#6  open  nobody  The 2026-12-01 report ' + MARK('2026-12-01') + '  (quiet 14 days)',
     '2 open tasks quiet for 7 days or more in web.',
+    'Built, held and finished tasks are not on this list: kosmos task list web --all',   // kosmos#11664
   ]);
   const compact = tasklist.compactLines({ listState: 'open', count: 1, tasks: [{ number: 2, sentence: 'Ship by ' + PAST }] }, 'open', 'web');
   assert.deepEqual(compact.lines, ['#2  open  nobody  Ship by ' + PAST + ' ' + MARK(PAST), '1 open task in web.']);

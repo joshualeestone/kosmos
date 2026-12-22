@@ -76,25 +76,29 @@ test.after(() => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
+// kosmos#11664: the line a one-state list ends with, naming the states it leaves out.
+const NOT_OPEN = (form) => 'Built, held and finished tasks are not on this list: kosmos task list ' + form;
+const NOT_BUILT = (form) => 'Open, held and finished tasks are not on this list: kosmos task list ' + form;
+
 // ── the renderer ────────────────────────────────────────────────────────────
 test('engine: an empty --mine open list names the built ones waiting; none built, an older board, or another group: as before', () => {
   const body = (extra) => ({ mine: true, listState: 'open', count: 0, tasks: [], ...extra });
   const one = (b, flag = 'open') => tasklist.acrossLines(b, flag, { mine: true, project: 'web' }).lines;
-  assert.deepEqual(one(body({ builtMine: 2 })), ['No open tasks of yours in web. 2 of yours are built and waiting: kosmos task list web --mine --built']);
-  assert.deepEqual(one(body({ builtMine: 1 })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web --mine --built']);
+  assert.deepEqual(one(body({ builtMine: 2 })), ['No open tasks of yours in web. 2 of yours are built and waiting: kosmos task list web --mine --built', NOT_OPEN('web --mine --state every')]);
+  assert.deepEqual(one(body({ builtMine: 1 })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web --mine --built', NOT_OPEN('web --mine --state every')]);
   // Controls: none built, and an older board that sends no count, print the line as before.
   // The command names the project the board answered for, when it says one. Synthetic: a real board echoes the id it
   // was sent, so the two never differ; this pins the order (board first, as typed only from a board that sends none).
-  assert.deepEqual(one(body({ builtMine: 1, project: 'web-2' })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web-2 --mine --built']);
-  assert.deepEqual(one(body({ builtMine: 0 })), ['No open tasks of yours in web.']);
-  assert.deepEqual(one(body({})), ['No open tasks of yours in web.']);
-  assert.deepEqual(one(body({ builtMine: 'two' })), ['No open tasks of yours in web.']);
+  assert.deepEqual(one(body({ builtMine: 1, project: 'web-2' })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web-2 --mine --built', NOT_OPEN('web --mine --state every')]);
+  assert.deepEqual(one(body({ builtMine: 0 })), ['No open tasks of yours in web.', NOT_OPEN('web --mine --state every')]);
+  assert.deepEqual(one(body({})), ['No open tasks of yours in web.', NOT_OPEN('web --mine --state every')]);
+  assert.deepEqual(one(body({ builtMine: 'two' })), ['No open tasks of yours in web.', NOT_OPEN('web --mine --state every')]);
   // Every project's --mine list (the bare `kosmos task list --mine`) names it too, with the command for every project.
   assert.deepEqual(tasklist.acrossLines({ ...body({ builtMine: 3 }), all: true }, 'open', { mine: true }).lines,
-    ['No open tasks of yours in any project. 3 of yours are built and waiting: kosmos task list --mine --built']);
-  assert.deepEqual(tasklist.acrossLines({ ...body({}), all: true }, 'open', { mine: true }).lines, ['No open tasks of yours in any project.']);
+    ['No open tasks of yours in any project. 3 of yours are built and waiting: kosmos task list --mine --built', NOT_OPEN('--mine --state every')]);
+  assert.deepEqual(tasklist.acrossLines({ ...body({}), all: true }, 'open', { mine: true }).lines, ['No open tasks of yours in any project.', NOT_OPEN('--mine --state every')]);
   // The built list itself never repeats it.
-  assert.deepEqual(one({ mine: true, listState: 'built', count: 0, tasks: [], builtMine: 2 }, 'built'), ['No built tasks of yours in web.']);
+  assert.deepEqual(one({ mine: true, listState: 'built', count: 0, tasks: [], builtMine: 2 }, 'built'), ['No built tasks of yours in web.', NOT_BUILT('web --mine --state every')]);
 });
 test('engine: builtTag says since when, after what it waits on; with no readable time it is the tag both CLIs printed before', () => {
   const at = '2026-12-07T23:56:00.000Z';
@@ -165,7 +169,7 @@ for (const [name, run, skip] of [['Windows', win, false], ['Mac', mac, SKIP_POSI
     const every = await run(['task', 'list', '--mine'], 'mara');
     assert.match(every.out, /No open tasks of yours in any project\. 3 of yours are built and waiting: kosmos task list --mine --built/, every.out);
     const everyNamed = await run(['task', 'list', '--mine', '--built'], 'mara');
-    assert.equal((everyNamed.out.match(/ {2}built /g) || []).length, 3, everyNamed.out);
+    assert.equal((everyNamed.out.match(/ {2}built[ ,]/g) || []).length, 3, everyNamed.out);
     // Control: otto has an open task, so its list is a list, with no empty line to add to.
     const otto = await run(['task', 'list', A, '--mine'], 'otto');
     assert.doesNotMatch(otto.out, /built and waiting:/, otto.out);

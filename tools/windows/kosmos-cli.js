@@ -145,6 +145,8 @@ const USAGE = {
     '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each',
     '  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)',
     '  kosmos task list --all --state open|built|held               the same lists, by the --state names a project\'s list takes',
+    '  kosmos task list --all --state every                         every state in one read (open, built, held and finished), each row naming its own; with --every-project or --mine too',
+    '      a project both a member and a non-member can read lists the same rows for each of them',
     '  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first',
     '  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on',
     '  kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]]  the same, in that one project',
@@ -2114,7 +2116,7 @@ function staleDays(v) {
    asking agent is on; --every-project, kosmos#9477, all of them) and `<project> --stale [<days>]`, printed by engine/tasklist.js acrossLines. */
 /* kosmos#8867: --mine anywhere but right after the project (or alone) is refused, never silently dropped. */
 /* kosmos#9477: and --every-project anywhere but in --all's place. */
-const EVERY_PLACE = '--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|--stale [<days>]]';
+const EVERY_PLACE = '--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|every|--stale [<days>]]';
 const MINE_PLACE = 'Put --mine right after the project, or use it alone: kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]], or kosmos task list --mine';
 async function taskListAcross(ctx, args) {
   let project = '';
@@ -2147,23 +2149,23 @@ async function taskListAcross(ctx, args) {
      and --blocked, read here as those; done is not an --all group, so it says where a project's done tasks are. The
      refusals name the form typed (review 1). */
   if (args[0] === '--all' && args[1] === '--state') {
-    const as = { open: '--open', built: '--built', held: '--blocked' }[args[2]];
-    if (args[2] === 'done') { ctx.err(form + " lists the work still to be closed, so it has no done group. A project's done tasks: kosmos task list <project-id> --state done"); return 2; }
-    if (!as) { ctx.err('--state after ' + form + ' takes one of: open, built, held.'); return 2; }
+    const as = { open: '--open', built: '--built', held: '--blocked', every: '--every-state' }[args[2]];   // kosmos#11664: every
+    if (args[2] === 'done') { ctx.err(form + ' has no done group of its own. Every state, finished tasks too: kosmos task list ' + form + " --state every. A project's done tasks: kosmos task list <project-id> --state done"); return 2; }
+    if (!as) { ctx.err('--state after ' + form + ' takes one of: open, built, held, every.'); return 2; }
     if (args.length > 3) { ctx.err('--state ' + args[2] + ' takes nothing after it: kosmos task list ' + form + ' --state ' + args[2]); return 2; }
     args = ['--all', as, ...args.slice(3)];
   }
   if (args[0] === '--all') {
     const f = args[1];
-    if (f === undefined || f === '--open' || f === '--blocked' || f === '--built') {
+    if (f === undefined || f === '--open' || f === '--blocked' || f === '--built' || f === '--every-state') {
       if (args.length > 2) { ctx.err(f + ' takes nothing after it: kosmos task list ' + form + ' ' + f); return 2; }
-      if (f) flag = f.slice(2);
+      if (f) flag = f === '--every-state' ? 'every' : f.slice(2);
     } else if (f === '--stale') {
       days = staleDays(args[2]);
       if (days === null) { ctx.err(STALE_DAYS_WORDS); return 2; }
       if (args.length > 3) { ctx.err('--stale takes one number of days at most: kosmos task list ' + form + ' --stale [<days>]'); return 2; }
       flag = 'stale';
-    } else { ctx.err('After ' + form + ': nothing (open tasks), --blocked, --built, --state open|built|held, or --stale [<days>].'); return 2; }
+    } else { ctx.err('After ' + form + ': nothing (open tasks), --blocked, --built, --state open|built|held|every, or --stale [<days>].'); return 2; }
   } else {
     project = args[0];
     days = staleDays(args[2]);
@@ -2174,7 +2176,9 @@ async function taskListAcross(ctx, args) {
   let tasklist;
   try { tasklist = require(path.join(engineDir(), 'tasklist.js')); } catch { tasklist = null; }
   if (!tasklist || typeof tasklist.acrossLines !== 'function') { ctx.err('This install of Kosmos cannot list tasks that way yet; update Kosmos.'); return 1; }
-  const only = flag === 'stale' ? 'state=open&quietDays=' + days : 'state=' + tasklist.COMPACT[flag];
+  /* kosmos#11664, as install/kosmos: a module from before --state every has no EVERY_GROUPS and would refuse the flag. */
+  if (flag === 'every' && !Array.isArray(tasklist.EVERY_GROUPS)) { ctx.err('This install of Kosmos cannot list every state yet; update Kosmos.'); return 1; }
+  const only = flag === 'stale' ? 'state=open&quietDays=' + days : flag === 'every' ? 'state=every' : 'state=' + tasklist.COMPACT[flag];
   const r = await ctx.call('GET', '/api/tasks?' + (project ? 'project=' + projectSlug(project) : 'all=1') + '&order=state&' + only + (mine ? '&mine=1' : '') + (every ? '&every=1' : ''));
   if (!r.reached) return ctx.unreachable('list tasks');
   if (ctx.refusedBy(r)) {
@@ -2182,6 +2186,8 @@ async function taskListAcross(ctx, args) {
        project"; that is the board's age, not a missing project. */
     if (!project && /^say which project/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --all, so it did not list what was asked. Update Kosmos.'); return 1; }
     /* kosmos#8867: a board from before it refuses mine with one project; that is its age, never a reason to list everyone's. */
+    /* kosmos#11664: a board from before state=every refuses the word; that is its age, never a one-state list. */
+    if (flag === 'every' && /^the state to list must be one of/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --state every, so it did not list what was asked. Update Kosmos.'); return 1; }
     if (project && mine && /^mine goes with all/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --mine in one project, so it did not list what was asked. Update Kosmos.'); return 1; }
     ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1;
   }
