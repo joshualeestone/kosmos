@@ -3,9 +3,9 @@
 Branch stacks on presenting3-11652 (d5be6a1ec1), which stacks on presenting2-11649 and #11653 (Ice Cream Kitty's stack). It opens as a PR only after presenting3-11652 is on main, rebased onto main.
 
 ## Call
-1. A new pass in `presentingMask`, right after the URL pass: a name followed by `@[` and a bracketed IP literal (hex digits, colons and dots, 2 to 45 characters, with an optional `IPv6:` tag, either case) becomes the first letter and `***@***`, bracket included. That's the same shape the address pass gives. It runs after the URL pass, so `https://jo:pw@[::1]/x` stays the URL pass's (`***:***@***`), and no bracket is left for the new pass to match.
+1. A new pass in `presentingMask`, right after the URL pass: a name followed by `@[` and a bracketed IP literal (hex digits, colons and dots, 2 to 45 characters, with an optional `IPv6:` tag, either case) becomes the first letter and `***@***`, bracket and any text run straight on after it included. That's the same shape the address pass gives. It runs after the URL pass, so `https://jo:pw@[::1]/x` stays the URL pass's (`***:***@***`), and no bracket is left for the new pass to match. The URL pass's bracket takes the `IPv6:` tag too, so a tagged URL host is masked whole rather than falling to the new pass.
 2. The URL pass's comment paragraph is rewrapped to even lines. The not-caught list loses "an address on a bracketed IP literal is not masked at all" and now says an address on a bracket the mask cannot read (a zone id, an IPvFuture literal, out of bounds) still shows in full.
-3. The #11652 plan's "15 tests (six for #11649 and #11652 ...)" now says three of the six carry #11652 cases (the tests at lines 70, 82 and 130 of the test file).
+3. The #11652 plan's "15 tests (six for #11649 and #11652 ...)" now says three of the six carry #11652 cases (the tests named "#11649, #11652: ..." in the test file).
 
 ## Rejected
 - Folding the bracket into the address pass's domain alternative: that pass's domain needs a dot and a last label, and widening it changes what the split-address pass after it matches.
