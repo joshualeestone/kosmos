@@ -2,8 +2,9 @@
 
 ## Finished looks like
 
-- render-convmode-5624 passes on main: C1 expects the mute bell (#d-mute) between the read-aloud toggle (#d-conv) and
-  the search; C21 and C21b measure toggle to bell and bell to search, each on the search's line, each gap 24 px or less.
+- render-convmode-5624 passes: C1 expects the mute bell (#d-mute) between the read-aloud toggle (#d-conv) and the
+  search; C21 checks toggle to bell and bell to search on the search's line, each gap 24 px or less; C21b (375 px)
+  checks the order toggle, bell, search, all on the search's line, and the search at least 120 px wide.
 - On a touch phone at 375 px the toggle, the bell and the search stay on one line: the search's flex basis is 0, so it
   shrinks into what the two buttons leave instead of wrapping below them.
 - render-dm-sideways-3969 passes: on a short sideways touch screen the bell steps aside with the toggle in the idle
@@ -21,8 +22,9 @@ The 0.8.71 cut waits on this.
   gives {"dy":59,"before":false}, CI's exact failure; this branch keeps dy 0 and before true.
 - render-convmode-5624 with the change: 32 pass, 0 fail (C1 and C21 fail on main on this Mac; C21b only with CI's
   wider fonts, hence the control above). C21b also asserts the search keeps at least 120 px (239 at 375).
-- dm-sideways: 6 fails on main, 0 with the change.
-- Each check the push gate named was run with the change (counts in the commit trailers), except
+- dm-sideways: 6 fails on main, 0 with the change; two new assertions pin the bell hiding in the idle row and coming
+  back while a search filters (93 checks per engine; without the bell in the rule the hiding one fails 8 times).
+- Each check the push gate named was run with the change (counts in the commit trailers; render-convmode-5624 in the iteration 4 commit's), except
   render-detail-signedout-8662, which needs a live board.
 
 ## Not in this branch
