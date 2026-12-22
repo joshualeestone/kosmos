@@ -34,8 +34,8 @@
             android:theme="@style/KosmosLauncherTheme">
             <!-- configChanges (kosmos#11678): a rotation, or the window changing size (split screen), is handled in
                  place, so the board WebView keeps its page, a step open in it and any words typed there; Compose lays
-                 the screens out again with the new size. A light/dark switch, a text-size or display-size change still
-                 makes the activity again: the bars' colours and the page's own light or dark look are read when it is
+                 the screens out again with the new size. A light/dark switch, a text-size, display-size or language change
+                 still makes the activity again: the bars' colours and the page's own light or dark look are read when it is
                  made (KosmosLauncherTheme), and so are the text and display size the loading dots are drawn at
                  (SweepDots), so those are left to Android. ActivityConfigTest pins this list. -->
             <!-- adjustResize (kosmos#8046): below Android 15 the window is not edge-to-edge, so Compose's imePadding

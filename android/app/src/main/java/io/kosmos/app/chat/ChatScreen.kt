@@ -889,13 +889,17 @@ private fun Conversation(
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
     // "At the end" is the loose test the follow-down uses, so a reader one line short of the end is brought down too.
+    // A change of width (a rotation or a split-screen resize, handled in place since kosmos#11678) wraps every message
+    // again, so a reader at the end is followed there too. ChatRotateFollowTest.
     LaunchedEffect(list, state.chatOpening) {
         var viewportWas = 0
+        var widthWas = 0
         var atEndWas = true
-        snapshotFlow { list.layoutInfo.viewportEndOffset to atEnd }.collect { (viewport, end) ->
-            val shrank = viewport < viewportWas
+        snapshotFlow { Triple(list.layoutInfo.viewportEndOffset, list.layoutInfo.viewportSize.width, atEnd) }
+            .collect { (viewport, width, end) ->
+            val resized = viewport < viewportWas || (widthWas != 0 && width != widthWas)
             val endBefore = atEndWas
-            viewportWas = viewport; atEndWas = end
+            viewportWas = viewport; widthWas = width; atEndWas = end
             // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
             // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
             // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
@@ -903,7 +907,7 @@ private fun Conversation(
             // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
             // list clamps an index past its measured items).
             val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
-            if (shrank && endBefore && opened && list.toTheEnd(last)) atEndWas = true
+            if (resized && endBefore && opened && list.toTheEnd(last)) atEndWas = true
         }
     }
     // The capsule clears when either test turns true, each on its own (the strict one after a follow that a scroll took
@@ -1536,7 +1540,8 @@ private fun CopyMenu(
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     // More's sheet (the iPhone's sheet at full height): opened from the menu's quick row, or by TalkBack's action, and
-    // held by the chat (LocalOpenMore). Not kept through a recreation (a light/dark switch), as the long-press menu is not either.
+    // held by the chat (LocalOpenMore). Not kept through a recreation (a light/dark switch), as the long-press menu
+    // is not either.
     val moreSheet = LocalOpenMore.current
     // Offered when any item is: a message of only files has nothing to copy but takes Reply and the reactions (E1's
     // follow-up). A row that loses all of them closes its menu, so it does not come back by itself.
@@ -2048,7 +2053,8 @@ private fun Composer(
     var typeAsk by remember { mutableIntStateOf(0) }
     // The selection as it was when the panel opened: the box losing focus collapses it to a cursor (foundation 1.7.3's
     // deselect), but a pick replaces it, as on the iPhone and the board. After a pick it is the cursor after the glyph.
-    // Not kept through a recreation (a light/dark switch), nor is the box's cursor (both go to the end of the words), as before this change.
+    // Not kept through a recreation (a light/dark switch), nor is the box's cursor (both go to the end of the
+    // words), as before this change.
     var kept by remember { mutableStateOf<TextRange?>(null) }
     // However the panel closes (the keyboard symbol, a tap in the box, Back, a new opening), the kept place goes with it.
     LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }

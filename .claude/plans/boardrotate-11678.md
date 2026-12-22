@@ -28,6 +28,12 @@ Card: kosmos#11678, found in the #8046 dry-run device check (main bdbc822329). O
   rotation checked through them is a rotation as the app takes it. The recreation path (kosmos#10334's restore) is now
   reached by a light/dark switch, in the app and in the fixtures, so earlier rotation evidence taken through the
   fixtures stands for that path. ActivityConfigTest pins MainActivity and the four fixtures.
+- **The chat follows a reader at the newest message when its width changes.** With no recreation, kosmos#10334's
+  restore no longer runs on a rotation, and the viewport watch only followed a shrink in height. Measured under
+  Robolectric before the fix: narrowing the chat at the same height (a split-screen resize) left the newest message off
+  screen; landscape to portrait passed only because the extra height covered it. The watch now follows on any width
+  change too, for a reader who was at the end (the same loose test as before). ChatRotateFollowTest holds the narrow
+  case, the rotation case and a reader part way up who is not moved.
 - **Comments and the README that named a rotation as a recreation now name a light/dark switch**, or say a recreation,
   since a rotation no longer makes the activity again. Comments that say a rotation keeps something are left: that is
   still what happens.

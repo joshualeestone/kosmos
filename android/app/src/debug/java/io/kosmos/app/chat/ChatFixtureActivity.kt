@@ -227,8 +227,8 @@ class ChatFixtureActivity : ComponentActivity() {
                         onReact = { e, at -> android.util.Log.i("KosmosFixture", "react emoji=$e at=$at") },
                         // kosmos#8046 slice I: a pull's read, logged at its start and end, taking 1.5 s as a slow Mac
                         // would, so a run can count reads against its pulls and see the dots stay while it is out.
-                        // In a scope that outlives the screen, as ChatHost runs the app's in the poller's: closing or
-                        // rotating mid-read ends only the screen's wait, and the end is still logged.
+                        // In a scope that outlives the screen, as ChatHost runs the app's in the poller's: closing or a
+                        // recreation mid-read ends only the screen's wait, and the end is still logged.
                         onPull = {
                             pullScope.async {
                                 android.util.Log.i("KosmosFixture", "pull read start")
@@ -341,7 +341,7 @@ class ChatFixtureActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** The `--es show earlier` poller, for a rotation (a recreated activity) to find again. */
+        /** The `--es show earlier` poller, for a recreation (a light/dark switch) to find again. */
         var keptPaging: ChatPoller? = null
         /** Where a pull's fake read runs: outlives the activity, as ChatPollers.scope does the app's. */
         val pullScope = kotlinx.coroutines.MainScope()
