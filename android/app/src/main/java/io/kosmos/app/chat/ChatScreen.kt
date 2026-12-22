@@ -1770,8 +1770,9 @@ private fun linksAction(links: List<String>, open: MutableState<List<String>?>?,
 
 /**
  * kosmos#11678: a sheet's window sets its bars' icons for the mode it was made in, and a light/dark switch is handled
- * in place, so an open sheet sets them again here from the mode now. Seen on Android 14 and 15 without it: dark icons on
- * the dark bar after a switch to dark, white on the light one after a switch to light.
+ * in place, so an open sheet sets them again here from the mode now. Seen on Android 14 and 15 without it (the plan
+ * for kosmos#11678 has the measurement): dark icons on the dark bar after a switch to dark, white on the light one
+ * after a switch to light. ChatSheetBarsTest holds it.
  */
 @Composable
 internal fun SheetBarsFollowTheMode() {
