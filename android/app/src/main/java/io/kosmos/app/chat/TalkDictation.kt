@@ -1,0 +1,115 @@
+package io.kosmos.app.chat
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+
+/**
+ * kosmos#11691: the microphone Talk mode drives, on-device only (kosmos#11642: no audio leaves the phone). The words land
+ * in the message box, where the person sees them, written from the box as it was when the microphone opened ([base])
+ * plus what has been heard so far, as the iPhone's Dictation and the board's #4409 do.
+ *
+ * If anything else wrote the box since the last word (typing, an emoji, a reply line), the next word is NOT written over
+ * it: the microphone stops and the person's words stay (the board's #4409 review 6 rule). Talk then sees typing.
+ *
+ * Main thread only, as SpeechRecognizer requires.
+ */
+class TalkDictation(private val context: Context) {
+    private var recognizer: SpeechRecognizer? = null
+    private var base = ""
+    private var lastWritten: String? = null
+    private var current: () -> String = { "" }
+    private var write: (String) -> Unit = {}
+    private var ended: (refusal: String?) -> Unit = {}
+
+    /** The microphone is open. */
+    var busy = false
+        private set
+
+    companion object {
+        /** Whether this phone can recognise speech on the device itself (API 31+ and an on-device engine). */
+        fun onDevice(context: Context): Boolean =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+
+        /** Whether any recognition service exists on this phone at all. */
+        fun recognizer(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
+
+        /** A refusal from the engine's error, or null for a quiet end (nothing heard, or the engine's own time cap). */
+        fun refusalFor(error: Int): String? = when (error) {
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Talk needs the microphone. Allow it for Kosmos in Settings."
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Talk stopped: the phone's speech recognition is busy with another app."
+            else -> "Talk stopped: the phone's speech recognition had a problem."
+        }
+
+        /** The box with what was heard: the base, a space if both have words, then the heard words. */
+        fun spliced(base: String, heard: String): String {
+            val h = heard.trim()
+            if (h.isEmpty()) return base
+            return if (base.isBlank()) h else base.trimEnd() + " " + h
+        }
+    }
+
+    /**
+     * Opens the microphone. [current] reads the box now, [write] sets it, and [onEnd] is called once when the microphone
+     * stops by itself (a refusal, or null for a quiet end). A stop asked for with [stop] calls nothing.
+     */
+    fun start(current: () -> String, write: (String) -> Unit, onEnd: (refusal: String?) -> Unit): Boolean {
+        if (busy) return true
+        if (!onDevice(context)) return false
+        val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else return false
+        this.current = current
+        this.write = write
+        this.ended = onEnd
+        base = current()
+        lastWritten = base
+        r.setRecognitionListener(listener)
+        recognizer = r
+        busy = true
+        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        })
+        return true
+    }
+
+    /** Stops the microphone; what is in the box stays. Calls nothing back. */
+    fun stop() {
+        val r = recognizer ?: return
+        recognizer = null
+        busy = false
+        runCatching { r.cancel() }
+        runCatching { r.destroy() }
+    }
+
+    private fun heard(results: Bundle?) {
+        val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+        if (current() != lastWritten) { finish(null); return }   // the person changed the box: stop, keep their words
+        val now = spliced(base, words)
+        lastWritten = now
+        write(now)
+    }
+
+    private fun finish(refusal: String?) {
+        if (recognizer == null) return
+        stop()
+        ended(refusal)
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+        override fun onPartialResults(partialResults: Bundle?) { heard(partialResults) }
+        override fun onResults(results: Bundle?) { heard(results); finish(null) }
+        override fun onError(error: Int) { finish(refusalFor(error)) }
+    }
+}
