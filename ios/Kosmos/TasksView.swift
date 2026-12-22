@@ -204,7 +204,7 @@ struct TasksView: View {
             .toolbar {
                 KosmosBarLeading(switcher: switcher)
                 KosmosBarHeading(title: "Tasks", inStrip: tabStrip) {
-                    if let read, !read.tasks.isEmpty { picker.kosmosBarTarget() }
+                    if let read, !read.tasks.isEmpty { picker }
                     // Not gated on the Tasks read: the sheet reads its own projects, so a failed list does not stop a new task.
                     if let newTask {
                         Button { newTask(project) } label: { Image(systemName: "plus").font(.body.weight(.semibold)).kosmosBarTarget() }
@@ -511,6 +511,7 @@ struct TasksView: View {
         } label: {
             // kosmos#7343: a filter button in the bar's capsule; filled while one project is chosen.
             Image(systemName: project == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                .kosmosBarTarget()
         }
         .accessibilityLabel("Project: " + name)
     }
