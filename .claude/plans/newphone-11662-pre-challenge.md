@@ -2,12 +2,12 @@
 pre_challenge: true
 method: challenge-loop
 branch: newphone-11662
-diff_hash: 587893c2dddd21280c6be9bdb3ac43d8fc502a6e75b13605542640c44b823ced
+diff_hash: 4651fa8d8404c16c417a394fa0cd8ca0183f5d673ce8c4ef502371cbafc7631a
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T01:04:51Z
-iterations: 8
-converged: false
+timestamp: 2026-12-22T01:32:38Z
+iterations: 11
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
@@ -147,3 +147,45 @@ written by earlier fixes (the self-generated class). The fix for those was delet
 - it runs only where FreshInstall settled, so a locked or stuck launch never leaves a misleading mark
 - logic tests assert outcome and side effects with controls that come out the other way
 - the plan states its weakest premise and every known limit
+
+## [CHALLENGE-LOOP] Second run (after the design shot was added)
+
+A design shot of the sign-in note (DesignShotsUITests.testTheNewPhoneNoteOnSignIn) was added after the first run's
+proof, so the loop ran again over the whole diff. It converged on its third round. `iterations: 11` above counts both
+runs (8 + 3); `converged: true` is this second run's result. Validation passed on the final head (hash 4651fa8d8404),
+subdir audit passed.
+
+#### Run 2, iteration 1
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 1 of the above
+- [WARNING] .claude/plans/newphone-11662.md:73 - a known limit described a write-order false note the code cannot produce --> FIXED 182b71c (claim deleted)
+- [NIT] DesignShotsUITests light depends on the simulator's appearance --> FIXED 182b71c (comment)
+- [NIT] NewPhoneUITests second launch not terminated --> FIXED 182b71c
+- [NIT] `.locked` also covers an unclear sign-in read in the log
+- [NIT] SignInModel wiring untested (see run 2 iteration 2)
+
+#### Run 2, iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/SignInView.swift:52 - a sign-in abandoned after Kosmos+ issued the session comes back without the note --> DEFERRED: a consequence of the decided clear on issue (ContentView's own onChange already clears it there through FreshInstall.signedIn); listed in the plan's known limits
+- [WARNING] ios/Kosmos/SignInView.swift:23,52-54,514 - the screen's wiring untested --> FIXED 43684c1 (source reads in ios.fresh-install-9471.test.js; perturbing restart's re-read turned it red)
+- [NIT] ui-sample.sh comment wording, DEBUG sample and issued, words check depth, ContentView comment
+
+#### Run 2, iteration 3
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [NIT] restart's re-read duplicates the issued didSet's, so the pin is on the duplicate
+- [NIT] the `var issued` split anchor could be firmer
+- [NIT] the reinstall test does not count saves
+- [NIT] no test for a first launch whose keychain write fails
+- [NIT] both UI test arms go through the sample
+**Converged** - no new actionable findings.
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 27 | r2.1 | WARNING | .claude/plans/newphone-11662.md:73 | SELF | impossible write-order limit | FIXED | 182b71c |
+| 28 | r2.2 | WARNING | ios/Kosmos/SignInView.swift:52 | BRANCH | abandoned after issue | DEFERRED | decided clear; plan |
+| 29 | r2.2 | WARNING | ios/Kosmos/SignInView.swift:23 | BRANCH | wiring untested | FIXED | 43684c1 |
