@@ -250,7 +250,7 @@ classes="$classes AgentActionsUITests:1"
 #   the request switched off (1). Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half, as AgentActionsUITests. Plain arm only: the strip is the same on both lists.
 classes="$classes DmPinFocusUITests:2"
 # kosmos#11662: NewPhoneUITests, the sign-in screen of a copy restored onto another phone saying why it is signed out,
-#   with the plain sign-in screen as its control (1 check, two short launches). In 1/2 (named in lazyfirst), the lighter
+#   with the plain sign-in screen as its control (1 test, two short launches). In 1/2 (named in lazyfirst), the lighter
 #   half, as AgentActionsUITests and DmPinFocusUITests. Plain arm only.
 classes="$classes NewPhoneUITests:1"
 skip=""

@@ -17,20 +17,20 @@ Every sign-in is kept in the keychain as AfterFirstUnlockThisDeviceOnly, so it n
 UserDefaults does. NewPhone keeps one random mark in both places: a ThisDeviceOnly keychain item (account "phone-mark")
 and the same value in UserDefaults. At launch, after FreshInstall.run():
 
-- keychain unreadable (locked): nothing is changed (`locked`).
+- keychain unreadable (locked), or the sign-in itself unclear: nothing is changed (`locked`).
 - no mark in UserDefaults: a first install, a reinstall (iOS deletes UserDefaults with the app), or the first launch of
   this build. Write a new mark to both (`marked`).
 - the two marks match: the same phone (`same`).
 - a mark in UserDefaults and none, or another, in the keychain: the settings came across without the keychain, so this
   copy was restored onto another phone or an erased one (`moved`). Write a new mark to both and set the note.
 - a keychain write that fails sets nothing, so the next launch decides again (`unsaved`).
-- a mark the keychain says it holds but cannot read is treated as locked.
+- a mark the keychain says it holds but cannot read changes nothing (`unreadable`).
 - a sign-in already held at launch (a moved copy onto a phone whose old sign-in survived) sets no note and clears an
-  old one, so a sign-out weeks later does not show it. A sign-in read that is unclear sets no note and keeps an old one.
+  old one, so a sign-out weeks later does not show it.
 
 The note clears in FreshInstall.signedIn(), which every sign-in on this install already calls, and the sign-in screen
-reads it again when it starts over (a sign-out in the same run); a session issued on the screen drops it at once,
-whatever step follows.
+reads it again when it starts over (a sign-out in the same run). It is hidden while a session issued on the screen is
+held, and back if that session is dropped before the sign-in completes.
 
 ## Decisions (the card asked for them to be written here)
 
@@ -54,6 +54,9 @@ Not changed: ThisDeviceOnly on every sign-in (the card rules it out; it is a del
   too (the marks differ). When that leftover is still a sign-in, no note is set; when it is not, the note shows, which
   is right: the person is signed out on a phone the settings came from elsewhere.
 - "From a backup" is slightly loose for a phone-to-phone transfer (Quick Start); it still reads correctly.
+- Not covered by a test: the sign-in screen's wiring (its first value, the re-read when it starts over, the issued
+  hook) goes through NewPhone.shows, which is tested; the wiring itself has the UI test only.
+- The keychain is read twice at launch (the mark, then the sign-in); a lock between the two reads is caught as unclear.
 - Weakest premise: that UserDefaults comes across in a restore. Apple documents app data in backups; a transfer that
   carries no app data at all leaves no mark, reads as a first install, and shows no note (the plain first start, as
   today).

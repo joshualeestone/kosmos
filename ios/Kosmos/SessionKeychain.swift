@@ -200,18 +200,18 @@ enum NewPhone {
     static let markKey = "kosmos.phoneMark11662"
     static let noteKey = "kosmos.newPhoneNote11662"
     static let words = "Kosmos came across from a backup, but sign-ins stay on the phone they were made on. Sign in again here, then connect to your computer again."
-    enum Outcome: Equatable { case marked, same, moved, locked, unsaved }
+    enum Outcome: Equatable { case marked, same, moved, locked, unreadable, unsaved }
 
     /// `held` and `load` read the keychain's mark, `save` writes it. Nothing is written while the keychain cannot answer,
     /// and a keychain write that fails leaves UserDefaults as it was, so the next launch decides again.
     /// `session`: whether a sign-in is held at launch. Present: the sign-in screen is not showing, so no note is set and an
-    /// old one is cleared. Unknown: no note is set, and an old one is kept (a doubt never erases it).
+    /// old one is cleared. Unknown: nothing is decided or written, so the next launch decides again.
     static func check(_ d: UserDefaults, held: () -> FreshInstall.Held, load: () -> String?, save: (String) -> Bool,
                       session: FreshInstall.Held = .absent, newMark: () -> String = { UUID().uuidString }) -> Outcome {
         let h = held()
-        if h == .unknown { return .locked }
+        if h == .unknown || session == .unknown { return .locked }
         let current = h == .present ? load() : nil
-        if h == .present, current == nil { return .locked }   // held but unreadable: decide at the next launch
+        if h == .present, current == nil { return .unreadable }   // held but unreadable: decide at the next launch
         if session == .present { d.removeObject(forKey: noteKey) }
         let saved = d.string(forKey: markKey)
         if let saved, current == saved { return .same }
@@ -219,7 +219,7 @@ enum NewPhone {
         guard save(mark) else { return .unsaved }
         d.set(mark, forKey: markKey)
         if saved == nil { return .marked }
-        if session == .absent { d.set(true, forKey: noteKey) }
+        if session != .present { d.set(true, forKey: noteKey) }
         return .moved
     }
 
@@ -233,4 +233,7 @@ enum NewPhone {
 
     /// Whether the sign-in screen says why this phone is signed out.
     static func noteDue(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: noteKey) }
+
+    /// What the sign-in screen shows: the note while it is due, hidden while a session issued on the screen is held.
+    static func shows(issued: String?, _ d: UserDefaults = .standard) -> Bool { issued == nil && noteDue(d) }
 }
