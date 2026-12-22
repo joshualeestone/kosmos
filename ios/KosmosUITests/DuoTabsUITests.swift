@@ -91,7 +91,7 @@ final class DuoTabsUITests: XCTestCase {
                 print("UI-NOTE duo \(label): bottom bar checked, tabs spread \(spread) points across, rows end at \(edge.map { "x \($0)" } ?? "none")")
                 XCTAssertGreaterThanOrEqual(app.tabBars.count, 1, "\(label): no tab bar along the bottom")
                 XCTAssertGreaterThan(spread, 2, "\(label): the tabs stand in one column (\(found))")
-                if let edge { XCTAssertTrue(found.contains { $0.1.minX < edge }, "\(label): every tab is right of the rows (\(found))") }
+                if let edge { XCTAssertTrue(found.contains { $0.1.minX < edge }, "\(label): no tab stands under the rows (\(found))") }
             }
             if expect == "side" {
                 XCTAssertEqual(app.tabBars.count, 0, "\(label): a tab bar is drawn along the bottom")
@@ -112,7 +112,7 @@ final class DuoTabsUITests: XCTestCase {
         let app = try launch(dark: false, open: true)
         keep(app, "chat-light")
         note(app, "chat")
-        guard expect == "side" || expect == "bottom" else { return }
+        guard expect == "side" || expect == "bottom" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_DUO_EXPECT=side or =bottom") }
         let b = box(app).frame, w = app.windows.firstMatch.frame
         XCTAssertTrue(w.contains(b), "chat: the message box \(b) runs outside the window \(w)")
         XCTAssertTrue(box(app).isHittable, "chat: the message box is not hittable")
