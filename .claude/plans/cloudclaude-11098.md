@@ -28,6 +28,12 @@ Card: kosmos#11098 item (3) (Mona Lisa's open list, issuecomment-7967649470). De
 - Perturbations, each red: the server always requiring the confirm; never requiring it; the page always asking; the
   page asking only on a cloud computer; the acct-add button always asking.
 
+## Review
+- Round 1 (sonnet): BLOCKER, the Accounts "Start the sign-in" button still asked on a cloud computer; fixed, with its
+  test and the browser check. WARNING: the bare onCloudMachine() call; now the file's guarded form.
+- Round 2 (opus): WARNING, engine/connect.js said the route always opts in; now names the cloud exception. NITs: two
+  acct-add comments, the test's revert message, the README row's wording; all fixed.
+
 ## Weakest premise
 That a cloud buyer never wants to decline the install. It happens only on their press of Claude's Connect, so someone
 who uses only ChatGPT never gets it. A wrong "yes" from the latch (a Linux board carrying `hosted` that is not ours)

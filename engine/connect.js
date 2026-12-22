@@ -2128,8 +2128,9 @@ async function start(opts) {
    * deliberately drives the install path and would have had to declare it. That is
    * churn in files this card does not own, to protect against a caller that does
    * not exist: `/api/connect/start` is the only route that reaches here, and it
-   * always opts in (server.js), so the browser - the one place a person can be
-   * surprised by a download - is fully covered either way.
+   * opts in everywhere except a Kosmos+ Cloud computer (server.js, kosmos#11098
+   * item 3: there the person's press of Connect is the agreement), so the browser -
+   * the one place a person can be surprised by a download - is covered either way.
    * ⇒ WHAT WOULD CHANGE MY MIND: a SECOND caller that can reach the install path
    * without going through that route. At that point the default should flip and the
    * eleven tests should declare their intent, which is honest work rather than

@@ -37148,7 +37148,8 @@ document.addEventListener('submit', (e) => {
    first-run confirm uses) and, if an install may happen, show the confirm before
    the POST. Errs toward asking: anything other than a definite
    `willInstall === false` shows the confirm, so a silent download is impossible
-   even when the field cannot be read. */
+   even when the field cannot be read. The one exception is a Kosmos+ Cloud
+   computer, which installs without asking (kosmos#11098 item 3). */
 async function acctAddStart(installConfirmed) {
   const btn = document.getElementById('acct-add');
   const note = document.getElementById('acct-add-note');
@@ -37279,9 +37280,9 @@ document.getElementById('acct-add').addEventListener('click', async () => {
     if (go) { go.disabled = false; go.focus(); }
     return;
   }
-  /* false: the fresh read above said no install is coming, so no dialog appeared
-     and NOBODY CONFIRMED. Saying so lets the server refuse if its live probe
-     disagrees, instead of the page asserting a consent it never collected. */
+  /* false: no dialog appeared (the fresh read said no install is coming, or this is a
+     cloud computer, which does not ask), so NOBODY CONFIRMED. Saying so lets the server
+     refuse if it needs a confirm, instead of the page asserting a consent it never collected. */
   acctAddStart(false);
 });
 
