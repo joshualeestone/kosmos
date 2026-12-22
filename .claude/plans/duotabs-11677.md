@@ -18,6 +18,8 @@ Tasks and Settings in the strip down the trailing edge with the clock and batter
 
 ## Steps
 
+As planned on 12-21; the Outcome section below says which were moved, dropped or settled.
+
 1. **Archive against a Duo-aware SDK.** ios-archive.yml selects Xcode 27.2, the newest released Xcode on the image (27.3
    is a release candidate). A step after the archive reads `DTSDKName` from the archived app's Info.plist and fails unless
    it is iphoneos27.1 or later, so a later image change cannot quietly drop back.
