@@ -76,9 +76,11 @@ final class DuoTabsUITests: XCTestCase {
                 XCTAssertTrue(found.contains { $0.0 == "Agents" } && found.contains { $0.0 == "Settings" },
                               "\(label): the Agents and Settings tabs were not found (\(found))")
                 XCTAssertEqual(app.tabBars.count, 0, "\(label): a tab bar is drawn along the bottom")
-                if row(app).exists {
-                    let edge = row(app).frame.maxX
-                    for (name, f) in found { XCTAssertGreaterThan(f.minX, edge, "\(label): \(name) is not right of the list's rows (\(f))") }
+                let cells = app.cells.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }.map(\.frame)
+                XCTAssertFalse(cells.isEmpty, "\(label): the agent list has no rows on screen")
+                if let edge = cells.map(\.maxX).max() {
+                    print("UI-NOTE duo \(label): the list's rows end at x \(edge)")
+                    for (name, f) in found { XCTAssertGreaterThanOrEqual(f.minX, edge, "\(label): \(name) is not right of the list's rows (\(f), rows end at \(edge))") }
                 }
                 // Stacked down the strip, not side by side.
                 let xs = Set(found.map { Int($0.1.minX.rounded()) })
