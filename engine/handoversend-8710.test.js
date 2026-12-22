@@ -293,6 +293,20 @@ test('a tick packs one part; a final failure is kept, another waits RETRY_MS, re
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
+/* kosmos#8738: /mine answers these parts; HAVE_ROUTE signs one HEAD link per key (a local URL, as a test's store). */
+const haveOr = (rows, seen) => async (m, route, body) => {
+  if (route === hs.HAVE_ROUTE) { if (seen) seen.push(body.keys); return { ok: true, data: { heads: body.keys.map((key) => ({ key, url: `http://127.0.0.1:9/${key}`, headers: {} })) } }; }
+  return { ok: true, data: { handovers: rows } };
+};
+/* A HEAD answer per key: gone (404), else 200 with length 100 (or what `len` says). */
+const heads = (gone, len) => async (url, o) => {
+  assert.equal(o.method, 'HEAD');
+  assert.equal(o.headers.range, undefined, 'never a range request');
+  const key = new URL(url).pathname.slice(1);
+  if (gone.has(key)) return { status: 404, headers: new Headers() };
+  return { status: 200, headers: new Headers({ 'content-length': String(len ? len(key) : 100) }) };
+};
+
 test('kosmos#8738: a failed try leaves an index (owner-only) that the next try of the same part uses with the same naming key', async () => {
   const w = world();
   try {
@@ -300,9 +314,9 @@ test('kosmos#8738: a failed try leaves an index (owner-only) that the next try o
     let clock = 1000;
     const inputs = [];
     const snap = require('./backupsnapshot');
-    const entry = (n, mk) => [n.repeat(64), { key: `handover/org1/hidx/o${n}`, lockedUntilMs: null, memberKeyId: mk }];
+    const entry = (n, mk) => [n.repeat(64), { key: `handover/org1/hidx/o${n}`, lockedUntilMs: null, memberKeyId: mk, size: 100 }];
     let answer = null;
-    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: [one] } }),
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one]), fetch: heads(new Set()),
       takeSnapshot: async (input) => { inputs.push(input); return answer(input); } });
     const file = path.join(d.root, 'handover', 'send-hidx.index.json');
     const st = hs.newSendState();
@@ -343,6 +357,77 @@ test('kosmos#8738: a failed try leaves an index (owner-only) that the next try o
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
+test('kosmos#8738: before a try uses its index, every reused object is HEADed: gone is uploaded again, anything unclear packs whole', async () => {
+  const snap = require('./backupsnapshot');
+  // Each case: what the store answers for object `b`, and what try 2 is given.
+  const cases = [
+    ['b is gone (404): only a stays in the index', { gone: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)])],
+    ['both present: both stay', {}, (i) => assert.equal(i.index.size, 2)],
+    ['all gone: no index, the same naming key', { gone: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
+    ['b has another length: no index at all', { len: (k) => (k.endsWith('ob') ? 99 : 100) }, (i) => assert.equal(i.index, undefined), true],
+    ['b answers 403 (a store that cannot say "missing"): no index at all', { forbid: ['b'] }, (i) => assert.equal(i.index, undefined), true],
+    ['no HAVE route (an older Kosmos+): no index at all', { noRoute: true }, (i) => assert.equal(i.index, undefined), true],
+  ];
+  for (const [why, store, check, dropped] of cases) {
+    const w = world();
+    try {
+      const one = part({ id: 'hhead' }, 0);
+      let clock = 1000;
+      const inputs = [];
+      const asked = [];
+      const gone = new Set((store.gone || []).map((n) => `handover/org1/hhead/o${n}`));
+      const fetchFn = async (url, o) => {
+        const key = new URL(url).pathname.slice(1);
+        if ((store.forbid || []).some((n) => key.endsWith('o' + n))) return { status: 403, headers: new Headers() };
+        return heads(gone, store.len)(url, o);
+      };
+      const mac = async (m, route, body) => (route === hs.HAVE_ROUTE && store.noRoute ? { ok: false, because: 'refused (HTTP 404 on ' + route + ')' } : haveOr([one], asked)(m, route, body));
+      const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: mac, fetch: fetchFn,
+        takeSnapshot: async (input) => { inputs.push(input); return inputs.length === 1
+          ? { ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map(['a', 'b'].map((n) => [n.repeat(64), { key: `handover/org1/hhead/o${n}`, lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(input.memberPk), size: 100 }])) }
+          : { ok: false, because: 'HTTP 503' }; } });
+      const st = hs.newSendState();
+      await hs.tick(st, d);
+      clock += hs.RETRY_MS + 1;
+      await hs.tick(st, d);
+      assert.deepEqual(asked.flat().sort(), store.noRoute ? [] : ['handover/org1/hhead/oa', 'handover/org1/hhead/ob'], why);
+      check(inputs[1], inputs[0]);
+      if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), false, why + ': the unusable index is removed');
+    } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+  }
+});
+
+test('kosmos#8738: an index for another part, another member key, or older than a day is removed, never used', async () => {
+  const snap = require('./backupsnapshot');
+  const variants = [
+    ['a new seal_pub (another part)', (one) => Object.assign(one, part({ id: 'hrule' }, 0)), null],
+    ['another member key in the file', null, (j) => Object.assign(j, { memberKeyId: '0'.repeat(32) })],
+    ['born more than a day ago', null, (j) => Object.assign(j, { born: j.born - 24 * 60 * 60 * 1000 })],
+    ['CONTROL: unchanged', null, null],
+  ];
+  for (const [why, changePart, changeFile] of variants) {
+    const w = world();
+    try {
+      let one = part({ id: 'hrule' }, 0);
+      let clock = 1000;   // the tie was signed at 0; a day later it would be refused for age, not for the index
+      const inputs = [];
+      const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async (m, route, body) => haveOr([one])(m, route, body), fetch: heads(new Set()),
+        takeSnapshot: async (input) => { inputs.push(input); return { ok: false, because: 'HTTP 503', bucket: 'b1',
+          added: new Map([['a'.repeat(64), { key: 'handover/org1/hrule/oa', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(input.memberPk), size: 100 }]]) }; } });
+      const file = path.join(d.root, 'handover', 'send-hrule.index.json');
+      const st = hs.newSendState();
+      await hs.tick(st, d);
+      if (changePart) one = changePart(one);
+      if (changeFile) fs.writeFileSync(file, JSON.stringify(changeFile(JSON.parse(fs.readFileSync(file, 'utf8')))));
+      clock += hs.RETRY_MS + 1;
+      await hs.tick(changePart ? hs.newSendState() : st, d);
+      if (why.startsWith('CONTROL')) { assert.equal(inputs[1].index.size, 1, why); continue; }
+      assert.equal(inputs[1].index, undefined, why);
+      assert.ok(!inputs[1].namingKey.equals(inputs[0].namingKey), why + ': a new naming key');
+    } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+  }
+});
+
 test('kosmos#8738: a final failure, or a manifest grant that was answered, drops the index', async () => {
   const w = world();
   try {
@@ -350,10 +435,10 @@ test('kosmos#8738: a final failure, or a manifest grant that was answered, drops
     let clock = 1000;
     const snap = require('./backupsnapshot');
     let answer = null;
-    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: [one] } }),
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one]), fetch: heads(new Set()),
       takeSnapshot: async (input) => answer(input) });
     const file = path.join(d.root, 'handover', 'send-hfin.index.json');
-    const stored = (i) => new Map([['e'.repeat(64), { key: 'handover/org1/hfin/oe', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk) }]]);
+    const stored = (i) => new Map([['e'.repeat(64), { key: 'handover/org1/hfin/oe', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]]);
     answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: stored(i) });
     const st = hs.newSendState();
     await hs.tick(st, d);
@@ -364,11 +449,11 @@ test('kosmos#8738: a final failure, or a manifest grant that was answered, drops
     assert.equal(fs.existsSync(file), false, 'a final failure drops it');
 
     const two = part({ id: 'hman' }, 0);
-    const d2 = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: [two] } }),
+    const d2 = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([two]), fetch: heads(new Set()),
       takeSnapshot: async (input) => answer(input) });
     const file2 = path.join(d2.root, 'handover', 'send-hman.index.json');
     const s2 = hs.newSendState();
-    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['f'.repeat(64), { key: 'handover/org1/hman/of', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk) }]]) });
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['f'.repeat(64), { key: 'handover/org1/hman/of', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]]) });
     await hs.tick(s2, d2);
     assert.equal(fs.existsSync(file2), true);
     clock += hs.RETRY_MS + 1;
