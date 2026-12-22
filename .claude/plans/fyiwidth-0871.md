@@ -8,15 +8,18 @@ that path is about 120 characters, so the third command (added by #11669, kosmos
 past the slice. CI and pre-pr run from short paths and stay green. Product text is correct.
 
 ## What
-Test only: slice from the rule's start to the end of its closing sentence ("nobody is asked to
-answer it, so name only who must see it."), asserting the sentence is present first. That
-sentence was already asserted, so no coverage is lost, and the window no longer depends on path
-length.
+Test only: one helper, ruleText(), returns the rule from its first line to the end of its
+closing sentence ("nobody is asked to answer it, so name only who must see it."), asserting the
+sentence is present and under 2000 characters on (so it cannot run into a later rule). Both tests
+that read the rule use it: the command test and the em-dash test, which had the same 600-character
+window and so would have missed a dash in the third command's line in the cut. That sentence was
+already asserted, so no coverage is lost, and neither window depends on path length.
 
 ## Checks (both arms)
 - Old test at a checkout path as long as the cut's: red (3 pass, 1 fail). New test there: green.
 - New test at a short path: green.
-- Mutant: `task message --no-reply` broken in engine/projects.js: new test red.
+- Mutants at the long path: `task message --no-reply` broken, and an em dash in the third
+  command's line: each turns the new test red.
 
 ## Merge and cut
 Under the 0.8.71 hold, alone, with `fleet-merge-hold.sh --except kosmos <PR>`, as #11704 did. The
