@@ -95060,9 +95060,16 @@ function hfBarLine(phase, agent, left, kept, prog) {
   }
 }
 /* kosmos#11727 (#11642 slice 2, step 2): "How is it going?" while the agent works. PURE: shown only while the agent is
-   working and it is the person's turn (listening, waiting, typing), never over a reading, a countdown or a card. */
-function hfProgressShown(phase, working, speaking) {
+   working and it is the person's turn (listening, waiting, typing), never over a reading, a countdown or a card.
+   `said`: dictated words wait in the box (review 2: a press would cut the sentence and send its first half). */
+function hfProgressShown(phase, working, speaking, said) {
+  if (phase === 'listening' && said) return false;
   return !!working && !speaking && (phase === 'listening' || phase === 'waiting' || phase === 'typing');
+}
+/* The rule with the page's own state. */
+function hfProgressNow() {
+  const box = hfBox();
+  return hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking, hfAdded(box && box.value, HF.startBox));
 }
 /* PURE: the sentence to speak out of GET /api/agent/:name/progress's body, or '' when it gave none. */
 function hfProgressSentence(body) {
@@ -95107,7 +95114,12 @@ function hfPaint(left) {
   if (send) send.textContent = HF.phase === 'notsent' ? 'Try again' : 'Send';
   show('d-hfstop', HF.speaking);
   show('d-hftalk', (HF.phase === 'waiting' && !hfSending()) || HF.phase === 'typing');
-  show('d-hfprog', hfOn() && hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking));
+  const prog = document.getElementById('d-hfprog');
+  const progFocused = !!prog && document.activeElement === prog;
+  show('d-hfprog', hfOn() && hfProgressNow());
+  /* Review 2: a focused button that hides (pressed, or the agent stopped) hands focus to the bar's line, never to End,
+     which a second Enter would press. */
+  if (progFocused && prog.hidden) hfFocusLine();
   show('d-hfend', hfOn());
 }
 function hfSet(phase, left) { HF.phase = phase; hfPaint(left); }
@@ -95229,7 +95241,7 @@ function hfTick() {
   if (!hfOn()) return;
   if (HF.progNote && Date.now() > HF.progNoteEnds && !(HF.phase === 'reading' && HF.progReading)) { HF.progNote = ''; hfPaint(); }
   const pb = document.getElementById('d-hfprog');   // #11727: the agent started or stopped working between draws
-  if (pb && pb.hidden === hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking)) hfPaint();
+  if (pb && pb.hidden === hfProgressNow()) hfPaint();
   if (!hfPlaceOk()) { hfEnd('Talk ended when this conversation was left'); return; }
   const box = hfBox();
   const val = (box && box.value) || '';
@@ -95559,7 +95571,7 @@ function hfComposerSend() {
    agent (the route refuses an agent's token and sends nothing). The microphone closes first, so the sentence is never
    typed into the box; when the reading ends Talk goes back to the turn it was on, as a message read on request does. */
 function hfProgress() {
-  if (!hfOn() || !hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking) || !CURRENT) return;
+  if (!hfOn() || !hfProgressNow() || !CURRENT) return;
   const name = CURRENT.sessionName || CURRENT.name;
   if (!name) return;
   HF.afterManual = HF.phase === 'waiting' || HF.phase === 'typing' ? HF.phase : 'listening';
@@ -95572,7 +95584,7 @@ function hfProgress() {
      closed while it plays, and hfFinished returns to the turn it was on). A failure is spoken too, since the bar has no
      live region and the person may not be looking. */
   const say = (text, note) => {
-    if (mine !== HF.progSeq || HF.phase !== 'progress' || HF.where !== where) return;   // Talk ended, a newer ask, or another conversation
+    if (mine !== HF.progSeq || HF.phase !== 'progress' || HF.where !== where || !hfPlaceOk()) return;   // Talk ended, a newer ask, or another conversation (review 2: hfPlaceOk, since HF.where moves only with a new Talk)
     if (note) { HF.progNote = text; HF.progNoteEnds = Date.now() + HF_PROG_NOTE_MS; }
     HF.manual = true;
     hfSpeak(text, 'reading', true);
@@ -95590,8 +95602,16 @@ function hfProgress() {
     })
     .catch(() => { clearTimeout(giveUp); failed(); });
 }
+/* #11727 review 2: the bar's line takes focus (it is not a control, so a second Enter presses nothing). */
+function hfFocusLine() {
+  const l = document.getElementById('d-hfline');
+  if (!l) return;
+  if (!l.hasAttribute('tabindex')) l.setAttribute('tabindex', '-1');
+  try { l.focus({ preventScroll: true }); } catch { /* not focusable */ }
+}
 function hfFocusBack(t) {
   if (!t || !t.hidden) return;
+  if (t.id === 'd-hfprog') { if (document.activeElement === t || document.activeElement === document.body) hfFocusLine(); return; }
   const to = hfOn() ? document.getElementById('d-hfend') : document.getElementById('d-hf');
   try { if (to && !to.hidden) to.focus({ preventScroll: true }); } catch { /* not focusable */ }
 }

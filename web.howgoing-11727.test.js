@@ -41,6 +41,9 @@ test('#11727: the button shows only while the agent works and it is the person\u
   for (const phase of ['off', 'counting', 'sending', 'reading', 'ask', 'notsent', 'unsure', 'confirm', 'progress']) {
     assert.equal(hfProgressShown(phase, true, false), false, 'shown in ' + phase);
   }
+  // Review 2: dictated words waiting in the box would be cut and their first half sent.
+  assert.equal(hfProgressShown('listening', true, false, true), false, 'shown over dictated words');
+  assert.equal(hfProgressShown('typing', true, false, true), true, 'control: typed words stay typed, so the button may show');
 });
 
 test('#11727: only a good body\u2019s sentence is spoken', () => {
@@ -77,7 +80,7 @@ test('#11727: a press reads the progress route and sends nothing to the agent', 
   const cancel = src.indexOf('voiceCancel()');
   assert.ok(cancel !== -1 && cancel < src.indexOf('fetch('), 'the microphone is not closed before the ask');
   // A late answer, after Talk ended, another ask, or a move to another conversation, says nothing.
-  assert.match(src, /mine !== HF\.progSeq \|\| HF\.phase !== 'progress' \|\| HF\.where !== where/, 'a late answer can still be spoken');
+  assert.match(src, /mine !== HF\.progSeq \|\| HF\.phase !== 'progress' \|\| HF\.where !== where \|\| !hfPlaceOk\(\)/, 'a late answer can still be spoken, or spoken in another conversation');
   assert.match(src, /HF\.manual = true;\s*\n\s*hfSpeak\(text, 'reading', true\)/, 'the reading does not go back to the person\u2019s turn when it ends');
   assert.match(src, /const failed = \(\) => say\(/, 'a failure is not spoken through the same way back');
 });
@@ -89,5 +92,7 @@ test('#11727: the click is wired, and a new Talk drops an earlier ask', () => {
   assert.match(PAGE, /closest\('#d-hf, #d-hfcancel, #d-hfsend, #d-hfstop, #d-hftalk, #d-hfprog, #d-hfend'\)/, 'the button\u2019s click is not caught');
   assert.match(PAGE, /else if \(t\.id === 'd-hfprog'\) hfProgress\(\);/, 'the button does nothing');
   assert.match(fn('hfStart'), /HF\.progSeq \+= 1;/, 'an answer from an earlier Talk could be read in this one');
-  assert.match(fn('hfPaint'), /show\('d-hfprog', hfOn\(\) && hfProgressShown\(HF\.phase, hfAgentWorking\(\), HF\.speaking\)\);/, 'the button is not painted by the rule');
+  assert.match(fn('hfPaint'), /show\('d-hfprog', hfOn\(\) && hfProgressNow\(\)\);/, 'the button is not painted by the rule');
+  assert.match(fn('hfPaint'), /if \(progFocused && prog\.hidden\) hfFocusLine\(\);/, 'a focused button that hides drops focus, or hands it to End');
+  assert.match(fn('hfFocusBack'), /if \(t\.id === 'd-hfprog'\)/, 'a press hands focus to End, which a second Enter presses');
 });
