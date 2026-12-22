@@ -2,13 +2,15 @@
 pre_challenge: true
 method: challenge-loop
 branch: walkyield-8738
-diff_hash: 68e02a48385310ea936dd16a8f47d085878a208ea4d386efe59b8b1988a3fd55
+diff_hash: 0492471ce32387219b063a933924b7c2818b40d935bb3e58fcf7a135f1cdf80e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T19:22:39Z
+timestamp: 2026-12-22T22:32:55Z
 iterations: 1
 converged: true
 ---
+
+**Rebased 2026-12-22 onto current main** (the stacked branch below it merged); hash regenerated. Validation after the rebase: passed, hash 0492471ce323 (validation-walkyield-8738-1613.log).
 
 ## [CHALLENGE-LOOP] Summary
 
