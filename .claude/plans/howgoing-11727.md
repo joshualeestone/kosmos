@@ -10,7 +10,11 @@ Card: #11727 (sub-card of #11642). Builds on #11697 (GET /api/agent/:name/progre
 - A press (`hfProgress`): closes the microphone, sets the phase `progress` ("Asking how X is doing..."), GETs the route,
   and speaks `sentence` (`hfProgressSentence`, pure: only an `ok: true` body's string) through `hfSpeak(..., 'reading',
   true)` as a manual reading, so its end goes back to the turn it was on. The bar says "Reading how X is doing".
-- A failure speaks nothing and shows "Could not find out how X is doing just now." for 6 s, then Talk listens again.
+- A failure (a refusal, a bad body, or no answer in 8 s) is spoken and shown ("Could not find out how X is doing just now.",
+  6 s in the bar), through the same way back as the sentence.
+- Hidden while dictated words wait in the box (a press would cut the sentence). Focus after a press goes to the bar's
+  line, never to End.
+- Review 1: a card or a keystroke during the ask goes back to the turn before it, never to a countdown over typed words.
 - A late answer (Talk ended, a newer ask, another conversation) is dropped (`progSeq`, phase and `where` checked).
 - `hfTick` repaints when the working line changes between thread draws.
 
@@ -25,4 +29,4 @@ Card: #11727 (sub-card of #11642). Builds on #11697 (GET /api/agent/:name/progre
 ## Tests
 
 - web.howgoing-11727.test.js (pure rules executed, wiring read from source; a mutation of the show rule turns it red).
-- docs/browser-checks/render-howgoing-11727.js G0 to G7; render-talkmode-11651.js still passes.
+- docs/browser-checks/render-howgoing-11727.js G0 to G12; render-talkmode-11651.js still passes.

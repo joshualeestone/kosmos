@@ -18,6 +18,7 @@
  *   G9 a card that comes during the ask: once answered, typed words are not sent, and the late answer is not read (review 1 BLOCKER)
  *   G10 a failure is spoken too (the bar has no live region), then Talk listens again (review 1)
  *   G11 a route that never answers: Talk gives up after 8 s, says so aloud, and listens again (review 1)
+ *   G12 no button while dictated words wait in the box; a keyboard press hands focus to the bar's line, not End (review 2)
  *   G7 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-howgoing-11727.js
@@ -239,6 +240,24 @@ const working = (page, on) => page.evaluate((w) => {
     s = await state(page);
     chk(/Could not find out/.test(g11.spoken.join(' ')) && s.phase === 'listening' && s.listening,
       'G11 a route that never answers: Talk gives up after 8 s, says so, and listens again', JSON.stringify({ spoken: g11.spoken, at8: g11.phase, after: s.phase }));
+    await page.click('#d-hfend');
+
+    // G12: dictated words in the box, then a keyboard press.
+    await clean();
+    await page.click('#d-hf');
+    await working(page, true);
+    await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'listening' }); window.kosmosVoiceEvent({ kind: 'partial', text: 'deploy the' }); hfTick(); });
+    const dictating = await state(page);
+    await page.evaluate(() => { voiceCancel(); const b = document.getElementById('d-say'); b.value = ''; hfListen(true); hfTick(); });
+    const clear = await state(page);
+    await page.focus('#d-hfprog');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    const focus = await page.evaluate(() => document.activeElement && document.activeElement.id);
+    const spokeIt = (await state(page)).spoken.includes(SENTENCE);
+    chk(!dictating.shown && clear.shown && focus === 'd-hfline' && spokeIt,
+      'G12 no button over dictated words; a keyboard press speaks and hands focus to the bar\u2019s line, not End', JSON.stringify({ dictating: dictating.shown, clear: clear.shown, focus, spokeIt }));
+    await page.evaluate(() => window.__endReading());
     await page.click('#d-hfend');
   } finally {
     await browser.close();
