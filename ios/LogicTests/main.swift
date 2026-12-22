@@ -7349,7 +7349,7 @@ do {
     // kosmos#11662: a copy restored onto another phone says why it is signed out; a first install, a reinstall, an update
     // on the same phone, a locked phone and a failed keychain write do not.
     do {
-        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map { "kosmos-logic-11662" + $0 }
+        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map { "kosmos-logic-11662" + $0 }
         func suite(_ i: Int) -> UserDefaults { let d = UserDefaults(suiteName: names[i])!; d.removePersistentDomain(forName: names[i]); return d }
         final class Mark { var value: String?; var unknown = false; var refuse = false; var unreadable = false; var n = 0
             func held() -> FreshInstall.Held { unknown ? .unknown : (value == nil && !unreadable ? .absent : .present) }
@@ -7398,6 +7398,10 @@ do {
         let heldCtl = suite(7); heldCtl.set("mark-1", forKey: NewPhone.markKey)
         let heldCtlKC = Mark(); heldCtlKC.value = "mark-8"; heldCtlKC.n = 5
         check(run(heldCtl, heldCtlKC, signedIn: false) == .moved && NewPhone.noteDue(heldCtl), "CONTROL: the same copy signed out gets the note")
+        // The same phone, signed in, with a note left from before: the note goes.
+        let sameHeld = suite(9); sameHeld.set("mark-1", forKey: NewPhone.markKey); sameHeld.set(true, forKey: NewPhone.noteKey)
+        let shKC = Mark(); shKC.value = "mark-1"
+        check(run(sameHeld, shKC, signedIn: true) == .same && !NewPhone.noteDue(sameHeld), "the same phone with a sign-in held clears an old note")
         // A keychain that says it holds a mark but cannot read it decides nothing.
         let unread = suite(8); unread.set("mark-1", forKey: NewPhone.markKey)
         let ur = Mark(); ur.unreadable = true
