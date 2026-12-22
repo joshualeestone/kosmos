@@ -415,6 +415,37 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
   }
 });
 
+test('kosmos#8738: a big index is asked in batches of 100, at most 8 HEADs at once, and every confirmed chunk is reused', async () => {
+  const snap = require('./backupsnapshot');
+  const w = world();
+  try {
+    const one = part({ id: 'hbig' }, 0);
+    let clock = 1000;
+    const inputs = [];
+    const asked = [];
+    let answer = null;
+    let now = 0, most = 0;
+    const counting = async (url, o) => {
+      now++; most = Math.max(most, now);
+      await new Promise((r) => setImmediate(r));
+      now--;
+      return heads(new Set())(url, o);
+    };
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one], asked), fetch: counting,
+      takeSnapshot: async (input) => { inputs.push(input); return answer(input); } });
+    const st = hs.newSendState();
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1',
+      added: new Map(Array.from({ length: 150 }, (_, n) => [n.toString(16).padStart(64, '0'), { key: `handover/org1/hbig/o${n}`, lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }])) });
+    await hs.tick(st, d);
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, because: 'HTTP 503' });
+    await hs.tick(st, d);
+    assert.deepEqual(asked.map((k) => k.length), [100, 50], 'two coordinator calls');
+    assert.equal(inputs[1].index.size, 150, 'every chunk confirmed and reused');
+    assert.ok(most > 1 && most <= 8, `HEADs at once: ${most}`);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
 test('kosmos#8738: the HEAD check stops at its time limit and reuses only what it confirmed, keeping the index; a readable-by-others index is never used', async () => {
   const snap = require('./backupsnapshot');
   const w = world();
