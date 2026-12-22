@@ -23,5 +23,6 @@ it merges.
 
 ## Weakest premise
 
-That a turn every 2,000 entries is short enough: each turn's work is 2,000 lstat calls, measured nowhere here.
-Would change it: a board that still stalls while a large folder is counted.
+That a turn every 2,000 entries is short enough. Measured once on this Mac (load 9 on 12 cores): 10,020 entries
+counted in 25 ms, longest stall between turns 7.4 ms. One readdir of a single very large folder is still one call
+(no turn inside it). Would change it: a board that still stalls while a large folder is counted.
