@@ -75102,7 +75102,10 @@ function marketSentence(s) {
 /* The single agents in one category: its modules (with their faces) first, then the ready-made roles of its sections, each
    drawn in the category's look as a team without art is. Role keys carry "role:" so they never meet a team's key. */
 function marketSingles(cat, modules) {
-  const mods = (modules || []).filter((t) => (cat.modules || []).includes(t.key));
+  /* kosmos#11589: every line in a category ends with a full stop, the catalogue's single agents' too: their lines are
+     written without one ("Fixes messy exports in one pass"), so only the roles' had one. A copy, so the teams' shelves
+     keep the catalogue's own words. */
+  const mods = (modules || []).filter((t) => (cat.modules || []).includes(t.key)).map((t) => Object.assign({}, t, { blurb: marketSentence(t.blurb) }));
   const roles = (ROLES || []).filter((r) => cat.groups.includes(r.group || ''))
     .map((r) => ({ key: 'role:' + r.key, label: r.label, blurb: marketSentence(r.blurb), look: cat.look, kind: 'role' }));
   return mods.concat(roles);
@@ -75676,7 +75679,8 @@ async function openMarketTeam(key) {
   document.getElementById('mk-team-icon').innerHTML = marketApp(t);
   document.getElementById('mk-team-title').textContent = marketName(t);
   document.getElementById('mkd-by').textContent = 'Made by Kosmos' + (t.kind === 'module' ? ' \u00b7 Single agent' : (typeof t.group === 'string' && t.group ? ' \u00b7 ' + marketWord(t.group) : ''));
-  document.getElementById('mk-team-blurb').textContent = t.blurb ? String(t.blurb).trim() : '';
+  // kosmos#11589: a single agent's page says its line as a sentence, as its row and a role's page do; a team's stays as written.
+  document.getElementById('mk-team-blurb').textContent = t.kind === 'module' ? marketSentence(t.blurb) : (t.blurb ? String(t.blurb).trim() : '');
   document.getElementById('mk-team-blurb').hidden = false;
   document.getElementById('mkd-plus').hidden = t.plus !== true;
   document.getElementById('mk-team-purpose').textContent = '';

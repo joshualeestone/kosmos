@@ -295,14 +295,25 @@ enum Market {
              count: 1, rank: 0, featured: false, planned: false, caution: r.caution)
     }
 
-    /// kosmos#11589: a role's blurb is a menu line with no full stop ("Categorizes transactions, ..."); beside the
-    /// catalogue's single agents, whose lines are sentences, the marketplace ends it with one, as the desktop's
-    /// marketSentence does. A line that already ends in . ! or ? is left as it is.
+    /// kosmos#11589: a role's blurb is a menu line with no full stop ("Categorizes transactions, ..."), and so is a
+    /// catalogue single agent's ("Fixes messy exports in one pass"); the Single agents side ends every line with one,
+    /// as the desktop's marketSentence does. A line that already ends in . ! or ? is left as it is.
     static func roleBlurb(_ s: String) -> String {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let last = t.last else { return "" }
         return ".!?".contains(last) ? t : t + "."
     }
+
+    /// kosmos#11589: a single agent as the Single agents side lists it: its line as a sentence. The Teams side keeps
+    /// the catalogue's own words, so this is a copy, not a change to the item.
+    static func sentenced(_ t: Item) -> Item {
+        Item(key: t.key, label: t.label, blurb: roleBlurb(t.blurb), kind: t.kind, teamKind: t.teamKind, group: t.group, look: t.look,
+             count: t.count, rank: t.rank, featured: t.featured, planned: t.planned, caution: t.caution, plus: t.plus)
+    }
+
+    /// kosmos#11589: the line under an agent's name on its own page: a sentence for a single agent or a role, wherever
+    /// it was opened from (a Discover shelf lists single agents in the catalogue's words), a team's as written.
+    static func pageLine(_ t: Item) -> String { t.kind == .team ? t.blurb : roleBlurb(t.blurb) }
 
     /// The catalogue names every team "<name> Team"; the store shows the name, as its art does.
     static func name(_ t: Item) -> String {
@@ -396,7 +407,7 @@ enum Market {
     /// then the ready-made roles of its sections. A role section no category names is listed last, under More, by the
     /// catalogue's own name; a single agent no category names goes under Other, so a newer catalogue loses nothing.
     static func singleSections(_ layout: Layout, items: [Item], roles: [NewAgent.Role]) -> [Section] {
-        let singles = items.filter { $0.kind == .single }
+        let singles = items.filter { $0.kind == .single }.map(sentenced)
         let named = Set(layout.singleCategories.flatMap(\.groups))
         let placed = Set(layout.singleCategories.flatMap(\.modules))
         func category(_ c: SingleCategory) -> Category {
