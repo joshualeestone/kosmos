@@ -36,6 +36,15 @@ line reports, so the two can be read together.
   together, not each one (the search bar is never there: no report is made in search mode).
 - "left over" is expected near 0 on a normal layout (reasoned from the strip's inset ending the list above it, not measured):
   read a Duo report against one from a normal open before taking a number as the cause.
+- The column is measured outside the tab-bar, actions and links wrappers, while "above the list" is read in the named
+  space set inside them; any height a wrapper adds or takes lands in "left over", so a nonzero "left over" can be a wrapper
+  inset rather than a cause.
+- The list's reader also follows its position in the column, so during a keyboard animation it runs once a frame. It only
+  writes a HeightBox (no redraw), which is acceptable for a diagnostic.
+- The window is read when the report is made; after a return from the background the scene may not be foreground-active
+  yet, and the first-scene fallback still gives the real window size and safe area.
+- The source pins check that each piece of wiring exists, not where it sits; a reader on the wrong view would show as
+  impossible numbers (a negative "left over") in the first real report.
 - The list and above-the-list numbers come from the conversation's list; with no conversation open they are stale, but
   the no-message report needs messages, so it is made only with one open.
 - "box strip" is the composer stack; the band under the home indicator is the window's bottom safe area.
