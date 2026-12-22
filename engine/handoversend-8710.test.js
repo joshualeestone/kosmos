@@ -370,6 +370,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['b answers 403 (a store that cannot say "missing"): only a, which was confirmed, is reused', { forbid: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['both answer 403: no index this try', { forbid: ['a', 'b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
+    ['plain http links: never fetched, no index this try', { http: true }, (i) => assert.equal(i.index, undefined), 'kept'],
   ];
   for (const [why, store, check, dropped] of cases) {
     const w = world();
@@ -380,11 +381,18 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       const asked = [];
       const gone = new Set((store.gone || []).map((n) => `handover/org1/hhead/o${n}`));
       const fetchFn = async (url, o) => {
+        fetched++;
         const key = new URL(url).pathname.slice(1);
         if ((store.forbid || []).some((n) => key.endsWith('o' + n))) return { status: 403, headers: new Headers() };
         return heads(gone, store.len)(url, o);
       };
-      const mac = async (m, route, body) => (route === hs.HAVE_ROUTE && store.noRoute ? { ok: false, because: 'refused (HTTP 404 on ' + route + ')' } : haveOr([one], asked)(m, route, body));
+      const mac = async (m, route, body) => {
+        if (route === hs.HAVE_ROUTE && store.noRoute) return { ok: false, because: 'refused (HTTP 404 on ' + route + ')' };
+        const r = await haveOr([one], asked)(m, route, body);
+        if (route === hs.HAVE_ROUTE && store.http) r.data.heads = r.data.heads.map((h) => Object.assign(h, { url: h.url.replace('https:', 'http:') }));
+        return r;
+      };
+      let fetched = 0;
       const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: mac, fetch: fetchFn,
         takeSnapshot: async (input) => { inputs.push(input); return inputs.length === 1
           ? { ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map(['a', 'b'].map((n) => [n.repeat(64), { key: `handover/org1/hhead/o${n}`, lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(input.memberPk), size: 100 }])) }
@@ -395,6 +403,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       await hs.tick(st, d);
       assert.deepEqual(asked.flat().sort(), store.noRoute ? [] : ['handover/org1/hhead/oa', 'handover/org1/hhead/ob'], why);
       check(inputs[1], inputs[0]);
+      if (store.http) assert.equal(fetched, 0, why);
       // A try that stores nothing (as here) leaves an index whose check may pass later; one shown wrong is removed.
       if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), dropped === 'kept', why);
       // The file keeps every entry but those seen gone (a 404), including any not yet confirmed.
