@@ -131,8 +131,9 @@ final class DuoTabsUITests: XCTestCase {
                     } else {
                         print("UI-NOTE duo \(label): no Tasks tab, so the Tasks bar is not checked")
                     }
-                    app.buttons["Agents"].firstMatch.tap()
-                    sleep(1)
+                    let back = app.buttons["Agents"].firstMatch
+                    XCTAssertTrue(back.exists, "\(label): no Agents tab to return to")
+                    if back.exists { back.tap(); sleep(1) }
                 }
 
                 for name in ["Agents", "Projects", "Settings"] {
