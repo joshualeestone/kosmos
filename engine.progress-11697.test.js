@@ -1,7 +1,8 @@
 'use strict';
 /**
  * kosmos#11697 (Talk mode slice 2, step 1): engine/progress.js says, in one plain sentence, what an agent is doing now.
- * Every card here starts as a REAL card from test-support/fleet (snapshot()). Where a test changes a field, it is a field
+ * Every card here starts as a REAL card from test-support/fleet (snapshot()), except the bare objects the no-name and
+ * never-throws tests hand it on purpose. Where a test changes a field, it is a field
  * the board's rows carry, set to a value they can carry; a reported working card is given no `stateEvidence`, as
  * reconcileReport gives it none.
  *
@@ -204,4 +205,13 @@ test('sharedReader: a failed build is not kept, and a build that never answers i
   await assert.rejects(hanging.read(once), /did not answer/);
   assert.equal(await hanging.read(once), 'back', 'after giving up, the next read starts afresh');
   assert.equal(hanging.builds(), 2);
+  let late;
+  let k = 0;
+  const slow = () => { k += 1; return k === 1 ? new Promise((resolve) => { late = resolve; }) : 'newer'; };
+  const lagging = progress.sharedReader({ reuseMs: 60000, giveUpMs: 20 });
+  await assert.rejects(lagging.read(slow), /did not answer/);
+  assert.equal(await lagging.read(slow), 'newer');
+  late('given-up answer');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(await lagging.read(slow), 'newer', 'a build given up on that answers late does not replace the newer result');
 });

@@ -200,7 +200,11 @@ function withReplyChannel(rows) {
 }
 /* kosmos#11697: the status rows GET /api/agent/:name/progress reads (and whether stopped agents may be missing): one
    build shared by asks that arrive together, kept for 3 s, given up on after 15 s (engine/progress.js sharedReader). */
-const progressRows = require('./engine/progress').sharedReader({ reuseMs: 3000, giveUpMs: 15000 });
+/** How long a progress read reuses its last status rows. */
+const PROGRESS_REUSE_MS = 3000;
+/** How long a shared status build may take before the progress route gives up on it. */
+const PROGRESS_GIVE_UP_MS = 15000;
+const progressRows = require('./engine/progress').sharedReader({ reuseMs: PROGRESS_REUSE_MS, giveUpMs: PROGRESS_GIVE_UP_MS });
 /* #7004 (the iPhone plan's slice 2, #6838): each card's word as the computer shows it (engine/cardlabel labelOf) and its
    tone in the phone's list, ready-made, so the phone shows the computer's words instead of keeping its own copy. Run
    last, over the finished rows: the word reads fields the route attaches late (reconnect, crashLoop, disruption). */
@@ -12595,9 +12599,11 @@ const server = http.createServer(async (req, res) => {
      for "How is it going?" while it works. READ-ONLY: it sends nothing to the agent. Its row is one of the agents
      GET /api/agents/list reads (buildStatusBody's rows without the setup guide, as that route reads them: running
      cards and the offline rows, each with the board's card word, removed agents already left out), so it says what
-     the board shows. When the board could not read every job (counts.notRunning null, as agents/list's `partial`),
-     a name not found is "could not read", never "no such agent". A body from the last 3 s is reused and asks that arrive
-     together share one build (given up on after 15 s), so asking often adds at most one build every 3 s. */
+     the board shows. When the board could not read every pane line (counts.notRunning null, as agents/list's `partial`),
+     a name not found is "could not read", never "no such agent" (an offline list emptied another way, a survey that
+     failed, is not seen: a stopped agent reads 404 there, as it is missing from agents/list too). A good body is reused
+     for PROGRESS_REUSE_MS and asks that arrive together share one build, given up on after PROGRESS_GIVE_UP_MS (a failed
+     or given-up build is not kept, so the next ask builds again). */
   const agentProgress = pathname.match(/^\/api\/agent\/([^/]+)\/progress$/);
   if (agentProgress && (req.method === 'GET' || req.method === 'HEAD')) {
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { ok: false, because: 'how an agent is doing is for the person, not for agents' }); return; }

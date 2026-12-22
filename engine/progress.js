@@ -169,7 +169,7 @@ function cardFor(rows, name) {
  * fails is not kept, and one that has not answered after `giveUpMs` is given up on (its callers get an error and the
  * next read starts afresh), so one hang cannot hold every later read. `builds()` counts builds started.
  */
-function sharedReader({ reuseMs, giveUpMs, now = () => Date.now() }) {
+function sharedReader({ reuseMs, giveUpMs, now = () => performance.now() }) {   // a monotonic clock: a clock set back cannot keep old rows
   let kept = null;
   let keptAt = 0;
   let pending = null;
