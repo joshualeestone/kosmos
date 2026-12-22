@@ -76,12 +76,13 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   uses Apple's speech recognition, which can be Apple's servers when the phone has no on-device model; that is
   Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
   to the person's own Mac, end to end encrypted, like any other. No audio leaves the phone for us.
-- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478).** The words go from the person's computer to our
-  coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
+- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478).** The phone sends the words to the person's own
+  computer, which sends them on to our coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
   `coordinator/src/gifs.rs`). The coordinator logs and stores no search words (its header says so, and its access log
   keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, not from the person, with
-  no id for the person. The phone then loads the chosen picture straight from GIPHY's media host, so GIPHY sees the
-  phone's address, as any web image would. See UNSURE 6.
+  no id for the person. The person's computer fetches the picture from GIPHY's media host and passes it to the phone
+  (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so GIPHY sees the computer's address, never the
+  phone's. See UNSURE 6.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
 - **Contacts, health, fitness, financial info, browsing history, search history,
@@ -135,7 +136,9 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    something our code can show. Two honest answers: leave Search History undeclared (nothing of ours keeps it, and what
    GIPHY gets is not linked to anyone), or declare Search History, **not linked**, App Functionality, to cover GIPHY.
    Recommended: declare it, not linked, the same cautious reading as the push token in UNSURE 1. Josh's call, because
-   the label is public. If he declares it, `PrivacyInfo.xcprivacy` gets the same row (the manifest test compares the two).
+   the label is public. If he declares it, four places change together: "The short answer", "Data types to declare" (as the one row
+   that is not linked, so the "linked: yes" line above that table needs an exception), this item, and
+   `PrivacyInfo.xcprivacy` (the manifest test compares it with the table).
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
 
