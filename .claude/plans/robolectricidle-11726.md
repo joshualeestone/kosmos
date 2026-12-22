@@ -22,9 +22,12 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 ## The change
 
 - `SignInNetwork.offForTests` (NativeSignInScreen.kt): when on, the email step does not ask for the review door. The
-  app never sets it. The screen's other requests wait for a tap, a company's page coming back, or a later step.
-- `MainActivityLeavesNoWorkTest`: resume, switch to dark, close, then assert no thread is running app code; then a
-  Compose test in the same class goes idle.
+  app never sets it. `SignInNetwork.reviewDoorAsks` counts the asks made.
+- `SignInOfflineRule` (test): turns the switch on for a test and off after it.
+- `MainActivityLeavesNoWorkTest`: with the rule, resume, switch to dark, close; assert no review-door ask was made and
+  no thread is running app code that was not already running before the test; then a Compose test in the same class
+  goes idle.
+- `MainActivityTestsGoOfflineTest`: every test file that resumes MainActivity (setup, resume or start) uses the rule.
 
 ## Rejected
 
@@ -32,7 +35,7 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
   narrows.
 - Reaching into Compose internals to un-stick the dispatcher between tests.
 - Making the request cancellable (disconnect on cancel): worth doing for the app, but the resume after cancel still
-  races the looper reset, so it does not fix the tests. Not in this change.
+  races the looper reset, so it does not fix the tests. Filed as #11731.
 
 ## Weakest premise
 
@@ -41,9 +44,12 @@ out, no push token). The guard test checks for any app code still running, not o
 
 ## Measured
 
-- Fix: the new test 3 of 3 pass. Control (switch never turned on): 2 of 2 runs fail both tests, the first naming
-  `SignInHttp.request`, the second AppNotIdleException.
-- Full `:app:testDebugUnitTest --rerun` with the new test in it: 1180 tests, 0 failures, 103 result files.
+- First version (the switch and a thread check only): the new test 3 of 3 pass; control (switch never on) 2 of 2 runs
+  fail both tests, the first naming `SignInHttp.request`, the second AppNotIdleException.
+- Full `:app:testDebugUnitTest --rerun` on that version: 1180 tests, 0 failures, 103 result files.
+- Iteration 1 version: both new classes pass. Control, rule's switch left off: the ask count fails (expected 0, was 1),
+  which no longer depends on network timing. Control, rule removed from the guard file: the source check names
+  MainActivityLeavesNoWorkTest.kt.
 
 ## Follow-up
 
