@@ -21,5 +21,6 @@ final class NewPhoneUITests: XCTestCase {
         XCTAssertTrue(note.waitForExistence(timeout: 15), "a moved copy's sign-in screen does not say why it is signed out")
         XCTAssertTrue(note.label.contains("Sign in again here"), "the note's words: \(note.label)")
         XCTAssertTrue(moved.textFields["Email address"].exists, "the note is not on the email step")
+        moved.terminate()
     }
 }
