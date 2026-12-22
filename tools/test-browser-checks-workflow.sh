@@ -140,7 +140,7 @@ if command -v ruby >/dev/null 2>&1; then
   jobs_out="$(ruby -ryaml -e '
     runs = ->(job) { (job["steps"] || []).map { |s| s["run"].to_s }.join("\n") }
     envs = ->(job) { [job["env"] || {}] + (job["steps"] || []).map { |s| s["env"] || {} } }
-    d = YAML.load_file(ARGV[0]); g = (d["jobs"] || {})["browser-checks"] or abort "no browser-checks job"
+    d = YAML.load_file(ARGV[0]); g = (d["jobs"] || {})["browser-checks-shard"] or abort "no browser-checks-shard job (kosmos#11683: the Linux checks run in shards)"
     abort "the allowlist job is continue-on-error; its red must fail the run" if g["continue-on-error"]
     abort "the allowlist job sets no KOSMOS_BC_CI_ALLOWLIST" unless envs.(g).any? { |e| e.key?("KOSMOS_BC_CI_ALLOWLIST") }
     abort "the allowlist job does not run browser-checks.sh with the strict pin" unless runs.(g) =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/
@@ -150,7 +150,11 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the browser-checks job must need select (#9889)" unless Array(g["needs"]).include?("select")
     gs = g["steps"] || []
     gi = gs.index { |st| st["run"].to_s =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/ }
-    abort "the browser-checks job must run the select job (Linux share), got #{(gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].inspect}" unless (gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.linux}}"
+    abort "each shard must run its own share of the Linux list from select (matrix.checks), got #{(gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].inspect}" unless (gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.gsub(/\s+/, "") == "${{matrix.checks}}"
+    # kosmos#11683: one job per shard, from the matrix the select job makes, none cancelled when another goes red.
+    mx = ((g["strategy"] || {})["matrix"] || {})["include"].to_s.gsub(/\s+/, "")
+    abort "browser-checks-shard must take its matrix from linux_shards of the select job, got #{mx.inspect}" unless mx == "${{fromJSON(needs.select.outputs.linux_shards)}}"
+    abort "browser-checks-shard must set fail-fast: false (one red shard must not cancel the others)" unless (g["strategy"] || {})["fail-fast"] == false
     # kosmos#10732: the install lives in tools/ci-browser-deps.sh (ARGV[2]), shared with the apt-keep seed (ARGV[3]).
     deps = File.read(ARGV[2]).lines.reject { |x| x =~ /^\s*#/ }.join
     gti = gs.index { |st| st["run"].to_s.strip == "bash tools/ci-browser-deps.sh" }
@@ -188,10 +192,21 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the apt-keep seed must check the kept set holds packages before saving it (#10732)" unless (kci = ss.index { |st| st["run"].to_s.include?(%q{[ "$n" -gt 0 ] || }) }) && sgi < kci && kci < ssi
     abort "the apt-keep seed must warn when it kept too few packages to include the browser libraries (#10732)" unless kci && ss[kci]["run"].to_s.include?(%q{[ "$n" -ge 20 ] || echo "::warning::})
     abort "the browser checks must run when the install script changes (#10732)" unless Array(((d["on"] || d[true] || {})["pull_request"] || {})["paths"]).include?("tools/ci-browser-deps.sh")
-    # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
-    abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
-    abort "browser-checks first step must fail unless needs.select.result is success" unless (gs[0]["env"] || {})["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && gs[0]["run"].to_s =~ /"\$SELECT_RESULT" != success.*exit 1/m
-    abort "browser-checks first step must fail on an empty Linux list (an empty allowlist runs every check)" unless (gs[0]["env"] || {})["LINUX_CHECKS"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.linux}}" && gs[0]["run"].to_s =~ /-z "\$LINUX_CHECKS".*exit 1/m
+    # kosmos#11683: the shards run only with a list (select succeeded); browser-checks below carries the verdict.
+    abort "browser-checks-shard must run only when select succeeded and the run is not cancelled, got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, " ").strip == "${{ !cancelled() && needs.select.result == \x27success\x27 }}"
+    abort "the first step of a shard must fail on an empty list (an empty allowlist runs every check)" unless (gs[0]["env"] || {})["SHARD_CHECKS"].to_s.gsub(/\s+/, "") == "${{matrix.checks}}" && gs[0]["run"].to_s =~ /-z "\$SHARD_CHECKS".*exit 1/m
+    # The verdict under the old name: a skipped browser-checks reads as a pass, so it must run whenever the run was
+    # not cancelled and go red unless select succeeded and every shard passed (kosmos#9889, #11683).
+    ag = (d["jobs"] || {})["browser-checks"] or abort "no browser-checks job (the verdict readers look for by name)"
+    abort "browser-checks must run unless cancelled (if: !cancelled()), got #{ag["if"].inspect}" unless ag["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
+    abort "browser-checks must need select and browser-checks-shard" unless (%w[select browser-checks-shard] - Array(ag["needs"])).empty?
+    abort "browser-checks is continue-on-error; its red must fail the run" if ag["continue-on-error"]
+    ags = ag["steps"] || []
+    abort "browser-checks must be one step" unless ags.length == 1
+    ae = ags[0]["env"] || {}; ar = ags[0]["run"].to_s
+    abort "browser-checks must fail unless needs.select.result is success" unless ae["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && ar =~ /"\$SELECT_RESULT" != success.*exit 1/m
+    abort "browser-checks must fail unless every shard passed" unless ae["SHARDS_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.browser-checks-shard.result}}" && ar =~ /"\$SHARDS_RESULT" != success.*exit 1/m
+    abort "browser-checks must fail when the selection failed" unless ae["SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}" && ar =~ /SELECT_FAILED:-0\}" = 1 \]; then.*exit 1/m
     # #4119: a failed selection still lets the allowlist run, then turns this job red after it.
     abort "the browser-checks job must read select_failed from the select job" unless (gs[gi]["env"] || {})["KOSMOS_BC_PR_SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}"
     abort "the checks step must go red after the run when the selection failed" unless gs[gi]["run"].to_s =~ /KOSMOS_BC_PR_SELECT_FAILED:-0\}" = 1 \]; then.*exit 1/m
@@ -215,8 +230,13 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the split step must split the allowlist PLUS the selection with tools/bc-mac-only.js (both quoted; it splits on whitespace itself)" unless ss[pi]["run"].to_s.include?(%q(node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" "${KOSMOS_BC_PR_SELECTED:-}"))
     abort "the split step pipes into tee, so it must set -o pipefail (a throwing split would read green)" unless ss[pi]["run"].to_s.include?("set -o pipefail")
     abort "the split step must write its linux= and mac= lines to GITHUB_OUTPUT" unless ss[pi]["run"].to_s.include?(%q(| tee -a "$GITHUB_OUTPUT"))
+    # kosmos#11683: the Linux list in shards, from the Linux share of the split step, after it.
+    hi = ss.index { |st| st["id"] == "shards" }
+    abort "the select job has no shards step (id: shards) after the split step" unless hi && hi > pi
+    abort "the shards step must shard the Linux share of the split step with tools/bc-shard.js" unless (ss[hi]["env"] || {})["LINUX_CHECKS"].to_s.gsub(/\s+/, "") == "${{steps.split.outputs.linux}}" && ss[hi]["run"].to_s.include?(%q(node tools/bc-shard.js "$LINUX_CHECKS"))
+    abort "the shards step pipes into tee, so it must set -o pipefail and write to GITHUB_OUTPUT" unless ss[hi]["run"].to_s.include?("set -o pipefail") && ss[hi]["run"].to_s.include?(%q(| tee -a "$GITHUB_OUTPUT"))
     so = sj["outputs"] || {}
-    { "linux" => "${{steps.split.outputs.linux}}", "mac" => "${{steps.split.outputs.mac}}", "select_failed" => "${{steps.selected.outputs.select_failed}}" }.each do |k, v|
+    { "linux" => "${{steps.split.outputs.linux}}", "linux_shards" => "${{steps.shards.outputs.linux_shards}}", "mac" => "${{steps.split.outputs.mac}}", "select_failed" => "${{steps.selected.outputs.select_failed}}" }.each do |k, v|
       abort "the select job must export #{k} as #{v}, got #{so[k].inspect}" unless so[k].to_s.gsub(/\s+/, "") == v
     end
     # kosmos#9889: the Mac-only checks, on a Mac, only when the PR runs one.
