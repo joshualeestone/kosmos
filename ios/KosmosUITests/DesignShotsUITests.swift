@@ -296,7 +296,8 @@ final class DesignShotsUITests: XCTestCase {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                               "KOSMOS_SAMPLE_SHEET": "mine"], dark: dark, room: true)
             let pin = app.buttons["Pin to the top"]
-            XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin to the top")
+            XCTAssertTrue(pin.waitForExistence(timeout: 30),
+                          "the sheet did not open with Pin to the top (KOSMOS_SAMPLE_SHEET=mine opens it only on a post the person can delete)")
             // The sheet's last row on the person's own post is Delete, and it must be tappable, which it is not when the
             // sheet's height leaves out a row (smallHeight).
             let delete = app.buttons["Delete message"]
