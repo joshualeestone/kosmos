@@ -20,9 +20,8 @@ import java.net.URL
  *
  * It never follows a redirect (a coordinator redirect is not an answer), sends no cookies (the calls carry what they
  * need in the body or as Bearer), and reports "no answer" as status -1 with no body, which NativeSignIn maps to the
- * unreachable line. Each call suspends and does its I/O on Dispatchers.IO; cancelling the caller disconnects the request
- * at once (kosmos#11731), so a call whose screen is gone does not run on to its timeout, and it ends in the
- * cancellation, never in an answer.
+ * unreachable line. Each call suspends and does its I/O on Dispatchers.IO, and cancelling the caller disconnects the
+ * request (kosmos#11731): a call whose screen is gone ends in the cancellation, never in an answer.
  *
  * Tested against a local server in SignInHttpTest (Robolectric supplies org.json).
  */
@@ -129,8 +128,7 @@ class SignInHttp(
             }
         }
         // kosmos#11731: HttpURLConnection blocks and ignores cancellation, so a watcher disconnects it when this call is
-        // cancelled; the blocked connect, write or read then fails at once instead of running on to its timeout.
-        // UNDISPATCHED, so the watcher is in place before anything is sent.
+        // cancelled. UNDISPATCHED, so the watcher is in place before anything is sent.
         val stop = launch(start = CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { connection.disconnect() }
         }

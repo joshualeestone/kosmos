@@ -113,8 +113,9 @@ class SignInHttpTest {
         assertEquals(SignInHttp.KEY_NOT_KEPT, http().verify("a@b.test", "123456").status)
     }
 
-    // kosmos#11731: a call whose caller is cancelled (its screen gone) disconnects at once, rather than running on until
-    // its 15 s timeout, and ends in the cancellation, not in an answer. Without the fix this waits out the read timeout.
+    // kosmos#11731: a call whose caller is cancelled (its screen gone) while it waits for the answer disconnects, and ends
+    // in the cancellation, not in an answer. The 1 s bound is the check that needs the fix: without the disconnect the
+    // call waits out its 15 s read timeout and still ends cancelled, with no answer and the connection closed.
     @Test fun aCancelledCallDisconnectsAtOnce() = runBlocking<Unit> {
         var answered: SignInHttp.Reply? = null
         val call = launch(Dispatchers.Default) { answered = http().me("silent") }
