@@ -18,10 +18,12 @@ const messages = require('./messages');
 const ROOT = path.join(__dirname, '..');
 const flat = (s) => s.replace(/\s*\n\s*/g, ' ');
 
-test('kosmos#11672: the colleague instruction says a task message can be marked FYI, and may still be answered in the task', () => {
+test('kosmos#11672: the colleague instruction says a task message can be marked FYI, and gives the command to answer it in the task', () => {
   const text = flat(messages.blockBody('kim'));
-  assert.match(text, /A task message can be marked the same way \(task message --no-reply\): its line then ends "FYI, no reply requested" where it would say how to reply in the task\./, text.slice(0, 400));
-  assert.match(text, /It expects no answer, though you can still answer it in the task when something needs saying\./);
+  assert.match(text, /A task message sent with --no-reply ends its line with "FYI, no reply requested" where it would say how to reply in the task\./);
+  assert.match(text, /It expects no answer; when something needs saying anyway, write in the task, and add --to <their-name> if the sender is not assigned to it:/);
+  // The command to answer it, as every other case in the block gives one, with this machine's CLI shown.
+  assert.match(text, /\S*kosmos task message <project-id> <task-number> "what you want to say"/);
 });
 
 test('kosmos#11672 control: the direct-message sentence reads as before', () => {
