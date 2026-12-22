@@ -1,0 +1,37 @@
+# mangledpath-11745: say when Git Bash ate a Windows path's backslashes
+
+Card: kosmos#11745 (agent feedback on 0.8.72, Windows). Offered by Splinter 12-22 17:34, claimed through night-shift.
+
+## The problem
+
+In Git Bash an unquoted `C:\Users\me\post.txt` reaches kosmos as `C:Usersmepost.txt`: the shell removes each
+backslash as an escape. `--body-file` then answers "could not read C:Usersmepost.txt (there is no such file)", which
+is true and reads like a missing file. `reply --file` / `post --file` refuse the same string as "not a path on a
+drive", also true and also silent about the cause.
+
+## What changes (tools/windows/kosmos-cli.js only)
+
+- `shellAteSeparators(file)`: a drive letter, then not a separator, and no `\` or `/` anywhere. That is the shape
+  Git Bash leaves; a real file is almost never typed so (a bare `C:` or `C:\` or `C:/x` does not match).
+- `bodyFromFile`: on ENOENT for that shape the reason becomes "there is no such file; the path has no folder
+  separators: in Git Bash a backslash is removed before kosmos sees it, so write the path with forward slashes
+  (C:/Users/...) or in single quotes".
+- `takeFileArg`: the "starting with its drive ... is not one" refusal adds the same sentence for that shape.
+- Nothing is read differently and nothing is sent differently: it is words on a refusal only.
+
+The Mac CLI (install/kosmos) is not changed: Git Bash is Windows only, and a Mac path has no drive letter.
+
+## Tests
+
+- tools.windows-kosmos-cli-body-file-5946.test.js: two mangled paths get the hint (post and feedback write);
+  six controls (missing.txt, forward-slash and backslash drive paths, bare `C:`, `D:\`, `notes:2.txt`) keep today's
+  words with no hint.
+- tools.windows-kosmos-cli-reply-file-6726.test.js: reply --file of a mangled path names the cause; three other
+  no-drive refusals do not.
+- Perturbation: with `shellAteSeparators` returning false both new tests fail (run 12-22).
+
+## Weakest premise
+
+That the shape is specific enough. A relative name like `C:notes.txt` (drive-relative, legal on Windows and refused
+here already) also gets the hint; its refusal was already "needs a full path on a drive", so the hint adds a
+plausible cause and asks for nothing wrong. Would change it: a real report of a drive-relative name typed on purpose.
