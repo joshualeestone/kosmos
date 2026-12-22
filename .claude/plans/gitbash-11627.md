@@ -38,6 +38,10 @@ bare push to main from there went through. Not measured on a Windows machine; th
   folder; `CD` and `Git` in capitals and `git.exe` are not matched; and in PowerShell a trailing `\` before `;` is read
   as an escape. In each case a bare push is not held; a push naming main still is, except for the capitalised `Git`, the
   `git.exe` and the `\;` spellings, which are not seen at all.
+- Shapes origin/main held, mostly by reading some folder rather than the right one, that this branch deliberately
+  does not guess at: a drive-relative folder on another drive (`cd C:repo` from `D:\work`; only that drive's shell
+  knows its current folder), and a rooted path with no starting folder given (PowerShell `cd /Users/x/repo` with no
+  cwd). In both a bare push is not held; a push naming main still is.
 - Under Git Bash a leading `/` other than a drive letter (`/tmp`, `/usr`) may be one of Git Bash's mounts; it is not
   guessed at, so a bare push from there is not held. A push naming main is still held whatever the folder.
 - Under Git Bash a leading backslash (`cd \tmp`) is read as the root of the current drive, though Bash would read

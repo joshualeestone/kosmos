@@ -107,6 +107,16 @@ test('Windows PowerShell: a leading \\ on a network share is the share\'s root',
   assert.deepEqual(asked, ['\\\\srv\\share\\foo']);
 });
 
+test('Windows: a $ in a cd follows the same rule; $1-style variables and a server with no share are unknown', () => {
+  const h = on('win32');
+  assert.equal(h.run('cd \\\\srv\\c$\\repo && git push', 'C:\\work'), PUSH);
+  assert.equal(h.run('cd $HOME/x && git push', 'C:\\work'), null);
+  assert.equal(h.run('git -C $1 push', 'C:\\work'), null);
+  assert.equal(h.run('cd //srv && git push', 'C:\\work'), null);
+  assert.equal(h.run('cd \\\\srv && git push', 'C:\\work'), null);
+  assert.deepEqual(h.asked, ['\\\\srv\\c$\\repo']);
+});
+
 test('Windows: a drive-relative folder is known only on the drive we are on', () => {
   const h = on('win32');
   assert.equal(h.run('cd C: && git push', 'D:\\work'), null);      // C:'s own current folder, which only the shell knows
