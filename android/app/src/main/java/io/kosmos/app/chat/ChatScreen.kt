@@ -799,7 +799,7 @@ private fun Conversation(
         val info = list.layoutInfo
         info.visibleItemsInfo.lastOrNull()?.let { it.index == info.totalItemsCount - 1 && it.offset + it.size <= info.viewportEndOffset - info.afterContentPadding + 1 } ?: true
     } }
-    // Saved per opening of the chat (kosmos#10334): a rotation keeps them, with the list's own saved place; a new
+    // Saved per opening of the chat (kosmos#10334): a recreation keeps them, with the list's own saved place; a new
     // opening, or the process started again, has another id, so nothing saved from before applies.
     var unseen by rememberSaveable(state.chatOpening, key = "chat-unseen-" + state.chatOpening) { mutableStateOf(false) }
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.

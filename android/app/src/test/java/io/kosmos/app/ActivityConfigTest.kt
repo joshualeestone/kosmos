@@ -14,6 +14,7 @@ import org.w3c.dom.Element
  * change (locale) must still make the activity again: the bars' colours come from KosmosLauncherTheme when the window is
  * made, and SweepDots reads the text and display size when it is made. The debug fixtures that draw the app's screens in
  * its theme must handle the same changes, so a rotation through them is what a rotation in the app is.
+ * TextSizeGalleryActivity is left out: it draws in a platform theme, only to look at layouts at a large text size.
  */
 class ActivityConfigTest {
     private fun app(): File {
