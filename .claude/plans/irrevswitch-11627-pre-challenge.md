@@ -2,13 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: irrevswitch-11627
-diff_hash: 830e606b27ff371c8661c29c6dbcb21b81842941730fbd0ab018a028703b26dd
+diff_hash: 8b079ca3772494f0f7c9f3a5eeeec52e5997ec4fc916500673413cba54c19e2a
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T23:49:44Z
+timestamp: 2026-12-22T05:45:59Z
 iterations: 5
 converged: true
 ---
+
+## Rebase onto main 95ff95a5bd (2026-12-22)
+
+Rebased after #11680 merged, with no conflicts and no hand edits. The change is byte-identical to the reviewed one (patch-id 64e2a360a038 before and after); only the surrounding lines moved. Validation passed on the rebased head (hash 8b079ca37724).
 
 ## [CHALLENGE-LOOP] Summary
 
