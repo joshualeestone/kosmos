@@ -66,6 +66,10 @@ once those merge.
   shipped code); a manifest grant refused outright keeps the index (the record still packs); an index shown wrong
   starts this try's index afresh (no old `born` or bucket). Perturbations, each red: no name check, no key check,
   any link scheme accepted.
+- Review 6: a HEAD link carrying a user name or password is never fetched; the comments say a size match shows an
+  object of that size under a random write-once key, that what an unclear check could not confirm counts against the
+  cap again, when `born` starts, and that Windows relies on the folder's access rules. Perturbation, red: links with
+  credentials accepted.
 
 ## Weakest premise
 
