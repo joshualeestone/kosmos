@@ -23,9 +23,11 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
   whose subagent file is big and new is skipped whole at a tight cap and kept whole with room; Codex date folders
   are not grouped; a folder whose transcript is not listed or is gone stands alone; an over-cap session is
   skipped for a smaller one, and when nothing fits ONE file (the transcript) is kept; Gemini files stand
-  alone; Codex is checked at a cap where grouping would differ; a Grok session is kept whole, and the same layout
+  alone; Codex is checked at a cap where grouping would differ and another root keeps something first (review 4);
+  a Grok folder whose `chat_history.jsonl` is unreadable is no session; a Grok session is kept whole, and the same layout
   in another root is not. Perturbations each turn their own assertion red: anchoring on listed names instead of
-  readable files, no Grok grouping, Grok grouping in every root, no conversation-alone fallback. main's
+  readable files, no Grok grouping, Grok grouping in every root, no conversation-alone fallback, Codex grouped by year, Grok
+  anchored without its conversation. main's
   trimSessions keeps `t/subagents/a.jsonl` without `t.jsonl` on the fragment fixture; the branch keeps only `u.jsonl`.
   A memory note over the whole cap is skipped when anything else fits (tested). Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
 

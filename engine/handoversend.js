@@ -180,7 +180,8 @@ function resolveNames(labels, rows) {
    cannot be read is dropped. Roots left with no files are dropped.
    kosmos#8738: a session's other files never travel without its conversation. A Claude session is its <session>.jsonl
    plus the files under <session>/ (backupsessions claudeOwned); a Grok session is the files of one <folder>/<session id>/
-   in a Grok root (backupsessions grokRoot), its conversation chat_history.jsonl. A session is kept whole when it fits,
+   in a Grok root (backupsessions grokRoot), its conversation chat_history.jsonl. Each is anchored by its conversation
+   file being readable now: without it, the folder's files stand alone. A session is kept whole when it fits,
    else its conversation file alone when that fits (a readable conversation is worth more than none; subagent files or
    tool results alone are not), else skipped. Any other file (memory notes, Gemini, Codex and Muse transcripts) stands
    alone, as before. A unit over the room left is skipped while a smaller one may still fit, so a memory note over the
@@ -189,7 +190,7 @@ function resolveNames(labels, rows) {
 function trimSessions(roots, cap, deps) {
   const stat = (deps && deps.stat) || ((p) => fs.statSync(p));
   const units = [];
-  for (const r of roots) {
+  for (const [ri, r] of roots.entries()) {
     const files = [];
     for (const rel of r.only || []) {
       try { const s = stat(path.join(r.path, rel)); if (s.isFile()) files.push({ rel, size: s.size, mtime: s.mtimeMs }); } catch { /* gone */ }
@@ -198,6 +199,7 @@ function trimSessions(roots, cap, deps) {
     const tops = new Set(files.filter((f) => !f.rel.includes('/') && f.rel.endsWith('.jsonl')).map((f) => f.rel.slice(0, -'.jsonl'.length)));
     // A Grok root is named sessions/<id>/grok<tag> (backupsessions grokRoot); a rename there must change this too.
     const grok = /\/grok[^/]*$/.test(String(r.name || ''));
+    const grokTops = new Set(grok ? files.map((f) => f.rel.split('/')).filter((q) => q.length === 3 && q[2] === 'chat_history.jsonl').map((q) => `${q[0]}/${q[1]}`) : []);
     const bySession = new Map();
     for (const f of files) {
       const rel = f.rel;
@@ -205,10 +207,10 @@ function trimSessions(roots, cap, deps) {
       const parts = rel.split('/');
       // 'memory' is Claude's per-project memory folder (backupsessions claudeOwned), never a session.
       const session = head !== null && head !== 'memory' && tops.has(head) ? head
-        : grok && parts.length === 3 ? `grok:${parts[0]}/${parts[1]}` : null;
+        : parts.length === 3 && grokTops.has(`${parts[0]}/${parts[1]}`) ? `grok:${parts[0]}/${parts[1]}` : null;
       let u = session !== null ? bySession.get(session) : null;
       if (!u) {
-        u = { r, files: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel, session };
+        u = { r, ri, files: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel, session };
         units.push(u);
         if (session !== null) bySession.set(session, u);
       }
@@ -222,7 +224,7 @@ function trimSessions(roots, cap, deps) {
   // The agent's memory notes (backupsessions lists them as memory/...) first, whatever their age: they are what the
   // colleague most needs, and they are usually older than the recent transcripts. Then the newest sessions, by the
   // newest file in each.
-  units.sort((a, b) => (a.memory ? 0 : 1) - (b.memory ? 0 : 1) || b.mtime - a.mtime || (a.first < b.first ? -1 : 1));
+  units.sort((a, b) => (a.memory ? 0 : 1) - (b.memory ? 0 : 1) || b.mtime - a.mtime || a.ri - b.ri || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0));
   const keep = new Map();
   const take = (r, rels) => { if (!keep.has(r)) keep.set(r, []); keep.get(r).push(...rels); };
   let used = 0;
