@@ -77,9 +77,11 @@ class TalkMode(private val context: Context) {
         if (tts != null) return
         voiceKnown = false
         main.postDelayed(voiceGaveUp, 8000)   // an engine that never answers is a phone with no voice
-        tts = TextToSpeech(context) { status ->
+        var created: TextToSpeech? = null
+        created = TextToSpeech(context) { status ->
             main.post {
                 val t = tts ?: return@post
+                if (t !== created) return@post   // an engine given up on and replaced: its late answer is not the new one's (review 6)
                 t.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -91,6 +93,7 @@ class TalkMode(private val context: Context) {
                 voiceSettled(status == TextToSpeech.SUCCESS && voiceOk(t))
             }
         }
+        tts = created
     }
 
     /**
@@ -134,6 +137,7 @@ class TalkMode(private val context: Context) {
         refusalNow(allowed)?.let { note = it; return }
         this.agent = agent; this.box = box; this.setBox = setBox; this.send = send; this.refused = refused; this.keepAwake = keepAwake
         typedPause = false; sending = false; lastSent = ""; wrote = null; heardAtMs = null
+        lastPhase = Talk.Phase.Off; movedAt = now()   // a fresh idle clock: never the last session's (review 6)
         val now = rows()
         this.rows = now
         read = now.map { it.id }.toMutableSet()
@@ -274,7 +278,9 @@ class TalkMode(private val context: Context) {
 
     private fun tick() {
         if (phase != lastPhase) { lastPhase = phase; movedAt = now() }
-        if (!speaking && phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting && now() - movedAt > Talk.IDLE_END_MS) {
+        // A reading has its own, shorter cap: a voice engine that never says it finished must not hold Talk forever (review 6).
+        val cap = if (speaking) Talk.READING_END_MS else Talk.IDLE_END_MS
+        if (phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting && now() - movedAt > cap) {
             end("Talk ended after a quiet while"); return
         }
         if (phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting) return
@@ -316,6 +322,7 @@ class TalkMode(private val context: Context) {
         if (phase == Talk.Phase.Off) return
         refusalNow(allowed = true)?.let { end(it); return }
         typedPause = false
+        if (phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting) quietEnds = 0   // back from another phase: a new run of quiet ends
         if (phase != Talk.Phase.Listening) phase = Talk.Phase.Listening
         if (rebase) { startBox = box(); heardAtMs = null; wrote = startBox }
         listeningSince = now()   // every return to listening restarts the quiet clock, a tapped answer included (review 4)

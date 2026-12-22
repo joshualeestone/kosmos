@@ -23,6 +23,8 @@ object Talk {
     const val QUIET_END_MS = 60_000L
     /** Nothing happening this long while waiting (an agent that never answers, a pause for typing) ends Talk too. */
     const val IDLE_END_MS = 10 * 60_000L
+    /** A single reading longer than this means the voice engine never said it finished: Talk ends. */
+    const val READING_END_MS = 5 * 60_000L
 
     sealed class Phase {
         object Off : Phase()
