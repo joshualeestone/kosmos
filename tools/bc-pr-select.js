@@ -228,6 +228,8 @@ function pageHunks(diff) {
 const ELEMENT_LINE = /^\s*<([A-Za-z][\w-]*)(?=[\s>/]|$)/;
 // A quoted id or class attribute, as markup writes it (not `x.id = 'a'` or `const id = 5` in script).
 const ATTR_LINE = /(?<![\w.$-])(?:id|class)\s*=\s*["']/;
+// A tag with an id or class after other text on the line, as script that builds markup writes it.
+const MID_TAG = /\S.*<[A-Za-z][\w-]*\s[^>]*(?<![\w.$-])(?:id|class)\s*=/;
 const PARENT_REACH = 400;   // lines searched above an element for its parent; past that it reads as script
 const ROW_REACH = 3000;     // lines read below the parent for its children; a row is never near this long
 // A row with more names than this is a container, not a row (section#panel-detail's children give 58): only the
@@ -331,6 +333,9 @@ function parentNames(diff, lines) {
       if (l.kind !== '+') continue;
       if (ELEMENT_LINE.test(l.text)) {
         if (!gone.has(sig(plusText, k))) readRow(l.n);
+      } else if (MID_TAG.test(l.text) && !/^\s*(?:\/\/|\/?\*|<!--)/.test(l.text)) {
+        // Markup built mid-line in script (`h += '<button class="x">'`) has no row on the page: the hunk is read.
+        fallback = true;
       } else if (ATTR_LINE.test(l.text)) {
         // A quoted id or class on a line inside a tag that opens above it (a multi-line tag restyled on its class
         // line) is that tag changing. The opening line is found on the HEAD page, up to 10 lines up with no `>`

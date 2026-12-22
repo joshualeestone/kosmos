@@ -76,3 +76,9 @@ container, where only the parent's own names count: 93 selected, 88 by `parent p
 name the panel itself, and an element added straight into the panel does change it, so they stay.
 93 of 513 is not most of the suite; a replay showing such PRs common would be the reason to go further.
 A removed element is not read (Baron's ruling names added and changed ones); the header says so.
+
+## The replay with the final rule (after review round 8)
+
+Same 71 page PRs (the newest 300 merged since 11-21): 54.9 checks selected on average, 2.6 of them by
+the parent route alone; 16 PRs gain any, the most is 38 (#11468). #11492 selects 75, all four of its
+red checks by `parent`. Markup built mid-line in script now falls back to the whole hunk.

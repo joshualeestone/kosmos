@@ -597,3 +597,11 @@ test('kosmos#11681: a row of more than 20 names is a container, and only the par
   assert.deepEqual([...sel.rowNames(lines, 24)], ['d-talk-caprow'], 'a big row keeps only its parent');
   assert.equal(sel.rowNames(lines.slice(0, 5).concat(lines.slice(-2)), 6).size, 5, 'CONTROL: a small row keeps its siblings');
 });
+
+test('kosmos#11681: markup built mid-line in script falls back to the hunk, and a comment naming a tag does not', () => {
+  const lines = ['function zz11681() {', '  let h = \'\';', '  h += \'<b class="d-talk-caprow">\';', '}'];
+  const built = sel.parentNames(['@@ -2,1 +2,2 @@', "   let h = '';", '+  h += \'<b class="d-talk-caprow">\';'].join('\n'), lines);
+  assert.ok(built.hunk.has('d-talk-caprow'), 'the hunk is read');
+  const note = sel.parentNames(['@@ -2,1 +2,2 @@', "   let h = '';", '+  // like <b class="d-talk-caprow">'].join('\n'), lines);
+  assert.equal(note.hunk.size, 0, 'CONTROL: a comment is not markup');
+});
