@@ -233,6 +233,19 @@ refuses 'another build number' 'is build 7, not 8' "$good" 8
 refuses 'an extension at another version' 'and its KosmosNotice.appex 1.0' "$(fakearchive "$work/split" 1.1 1.0)" 7
 refuses 'an archive that names no commit' 'does not say which commit' "$(fakearchive "$work/nocommit" 1.1 1.1 unknown)" 7
 refuses 'a commit this checkout does not have' 'does not have: fetch first' "$(fakearchive "$work/gone" 1.1 1.1 "$(printf '0%.0s' {1..40})")" 7
+# kosmos#11095: the widget is checked like the extension. badwidget builds a good archive, breaks only its widget
+# (rm: removed; else a PlistBuddy command on its Info.plist), and packs it again with its hash.
+badwidget() {   # <folder> <rm | PlistBuddy command>: prints the tar's path
+  local t w
+  t=$(fakearchive "$1" 1.1 1.1); w="$1/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/PlugIns/KosmosWidget.appex"
+  if [ "$2" = rm ]; then rm -r "${w:?}"; else "$pb" -c "$2" "$w/Info.plist"; fi
+  COPYFILE_DISABLE=1 tar -cf "$t" -C "$1/src" commit Kosmos.xcarchive; shasum -a 256 "$t" > "$t.sha256"
+  echo "$t"
+}
+refuses 'an archive with no widget' 'the archive has no KosmosWidget.appex' "$(badwidget "$work/wid-none" rm)" 7
+refuses 'a widget at another version' 'and its KosmosWidget.appex 1.0' "$(badwidget "$work/wid-ver" 'Set :CFBundleShortVersionString 1.0')" 7
+refuses 'a widget with another bundle id' 'is io.kosmos.app.other, not io.kosmos.app.widget' "$(badwidget "$work/wid-id" 'Set :CFBundleIdentifier io.kosmos.app.other')" 7
+refuses 'a widget naming another keychain group' "KosmosWidget.appex's KosmosSharedKeychainGroup is io.kosmos.app.other" "$(badwidget "$work/wid-grp" 'Set :KosmosSharedKeychainGroup io.kosmos.app.other')" 7
 # A commit whose signing files differ: this checkout's own tree with one entitlements file emptied, made without touching it.
 blob=$(git -C "$here" hash-object -w --stdin </dev/null)
 other=$(export GIT_INDEX_FILE="$work/index" GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z'; git -C "$here/../.." read-tree HEAD && git -C "$here/../.." update-index --cacheinfo "100644,$blob,ios/Kosmos.entitlements" \
