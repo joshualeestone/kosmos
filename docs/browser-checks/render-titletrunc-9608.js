@@ -8,7 +8,8 @@
  * two more above the phone width (700, 660: at 40rem and below the page hides this title, so a narrower width
  * could not test it), in the classic and the new look, light and dark, with a long agent name. The title must be shown
  * at every one of these widths. CONTROL: a short name fits uncut. Red with the three declarations removed (recorded in
- * the plan). kosmos#11485: at 440 and 500 px a short name keeps 8 px to spare beside the mute bell, the search
+ * the plan). kosmos#11485: at 440 px, and at 500 px with read-aloud on, a short name keeps 8 px to spare beside the
+ * mute bell (from slack, or from the crumb lead before its 3rem floor), the search
  * going down to the magnifier, which a click opens; red with the search's 5.5rem or a 3rem floor (titlebell-11485
  * plan). Run in Chromium and in WebKit, the Mac and iOS apps' engine (WKWebView), since the shrink order rests on
  * flex-shrink factors of 1e8 and 1e6 and each engine does that arithmetic itself (review 8).
@@ -44,7 +45,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
 
 (async () => {
   for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
-  let pinnedRuns = 0;   // kosmos#11485: the 440 and 500 px block ran (it sits behind the title-shown guard)
+    let pinnedRuns = 0;   // kosmos#11485: the 440 and 500 px block ran (it sits behind the title-shown guard)
   const browser = await engine.launch(engineName === 'chromium' ? { headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] } : { headless: process.env.HEADED === '0' });
   try {
     for (const look of ['classic', 'new']) for (const theme of ['light', 'dark']) {

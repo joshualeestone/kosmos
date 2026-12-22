@@ -60,7 +60,10 @@ test('#9608: in the new look, above the phone width, the search then the crumb l
   assert.match(inside, /@container \(width < 4\.5rem\) \{ #d-talk-box \.d-talk-caprow #d-talk-search::placeholder \{ color: transparent; \} #d-talk-box \.d-talk-caprow #d-talk-search-wrap \.tsearch-i \{ margin-inline: auto; \} #d-talk-box \.d-talk-caprow #d-talk-search \{ flex: 0 0 0; margin-left: -6px; \} \}/);
   // A click on the pill opens the field, and pressing it does not take focus from an open one.
   assert.match(HTML, /getElementById\('d-talk-search-wrap'\)\.addEventListener\('click', talkSearchOpen\)/);
-  assert.match(HTML, /getElementById\('d-talk-search-wrap'\)\.addEventListener\('mousedown', \(e\) => \{\n  if \(e\.button === 0 && e\.target !== document\.getElementById\('d-talk-search'\)\) e\.preventDefault\(\);/);
+  assert.match(HTML, /getElementById\('d-talk-search-wrap'\)\.addEventListener\('mousedown', \(e\) => \{\n  if \(e\.button === 0 && e\.target !== document\.getElementById\('d-talk-search'\) && talkSearchShrinks\(\)\) e\.preventDefault\(\);/);
+  // Both act only where the desktop block made the pill a query container (not on the phone's full-width pill).
+  assert.match(HTML, /function talkSearchShrinks\(\) \{\n  return getComputedStyle\(document\.getElementById\('d-talk-search-wrap'\)\)\.containerType === 'inline-size';/);
+  assert.match(HTML, /if \(e\.target !== input && talkSearchShrinks\(\)\) input\.focus\(\);/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 1000000;[^}]*min-width: 3rem;/);
   assert.doesNotMatch(inside, /#d-talk-label \{[^}]*max-width:/, 'no size is written into a cap for the title');
   assert.match(inside, /\n  #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{/, 'the search rule is not look-scoped, so the classic look gives way the same (review 7)');

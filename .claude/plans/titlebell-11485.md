@@ -33,9 +33,9 @@ bell; the hover cursor is the text cursor.
 
 ## Known limits
 
-- The click and mousedown handlers run at every width, the phone's full-width pill included. A tap on the field
-  itself is untouched; a tap on the pill's padding or magnifier relies on the browser's synthesized mouse events and
-  focus() inside the click. Checked with a mouse only (Chromium and WebKit on the desktop); a real phone is untested.
+- The click and mousedown handlers act only where the pill is a query container, which only the desktop shrink block
+  makes it, so the phone's full-width pill keeps the browser's own taps. A desktop touch screen (a coarse pointer in the
+  desktop block) does get them; that path is checked with a mouse only (Chromium and WebKit), not with a real touch.
 
 - Only the desktop rows reach the new floor (the rule sits in the non-phone block); the phone layout is the mute-bell part's (mutehead-11485.md).
 - Wider than these two rows too: at any desktop width, a name too long for its row now takes the search down to the

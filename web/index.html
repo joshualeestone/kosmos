@@ -95675,14 +95675,19 @@ document.getElementById('d-talk-search').addEventListener('input', () => {
   paintTalkThread(th.__lastBody, th.__lastName);
 });
 // kosmos#11485: a click anywhere on the search's pill opens its field, so the magnifier alone (a narrow row) still opens it.
+// Only where the pill can shrink to the magnifier: the desktop block that sets that floor also makes the pill a query
+// container, so the phone's full-width pill (all field already) is left to the browser's own taps.
+function talkSearchShrinks() {
+  return getComputedStyle(document.getElementById('d-talk-search-wrap')).containerType === 'inline-size';
+}
 function talkSearchOpen(e) {
   const input = document.getElementById('d-talk-search');
-  if (e.target !== input) input.focus();
+  if (e.target !== input && talkSearchShrinks()) input.focus();
 }
 document.getElementById('d-talk-search-wrap').addEventListener('click', talkSearchOpen);
 // Pressing the pad or the magnifier does not take focus from an open field, so the pill does not shrink under the pointer.
 document.getElementById('d-talk-search-wrap').addEventListener('mousedown', (e) => {
-  if (e.button === 0 && e.target !== document.getElementById('d-talk-search')) e.preventDefault();
+  if (e.button === 0 && e.target !== document.getElementById('d-talk-search') && talkSearchShrinks()) e.preventDefault();
 });
 let PJ_SEARCH_WAS_EMPTY = false;
 /* #3745: the person moved on from a jumped-to post (focus went elsewhere, or they clicked anywhere,
