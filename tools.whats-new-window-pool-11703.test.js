@@ -49,14 +49,14 @@ test('#11703: the committed web/whats-new.json carries no line the committed poo
   assert.ok(Array.isArray(win.highlights) && win.highlights.length > 0 && Array.isArray(pool.items) && pool.items.length > 0,
     'both files read, with lines in them');
   assert.deepEqual(retired(win, pool), [], 'web/whats-new.json (' + win.version + ') shows a line release/whats-new-pool.json has retired. '
-    + 'Rebuild it on main: node tools/whats-new-pool.js build ' + win.version + ', and commit both files.');
+    + 'Rebuild it on main: node tools/whats-new-pool.js build ' + win.version + ', and commit both files (holding a line the window shows needs the same rebuild).');
 });
 
-// The real drift, from this repo's history (needs full history; CI checks out with fetch-depth 0, as #5711's test does).
+// The real drift, from this repo's history (needs full history: .github/workflows/test.yml checks out with fetch-depth 0).
 const have = (sha) => { try { execFileSync('git', ['-C', __dirname, 'cat-file', '-e', sha + '^{commit}'], { stdio: 'ignore' }); return true; } catch { return false; } };
 const at = (sha, file) => JSON.parse(execFileSync('git', ['-C', __dirname, 'show', sha + ':' + file], { encoding: 'utf8' }));
 test('#11703: main at ac8c4b744d (12-21) is caught; be4bb1e9f5 (0.8.70\'s own window) and #11704\'s 49b9da8b61 are not', (t) => {
-  const red = 'ac8c4b744d100b33cad82db8fb7b896136a1507b', own = 'be4bb1e9f5', fixed = '49b9da8b61';
+  const red = 'ac8c4b744d100b33cad82db8fb7b896136a1507b', own = 'be4bb1e9f5b7ff15b960c9aad4fb7c9a1ec17b96', fixed = '49b9da8b615ec3263269d0a7771098243e7d5a06';
   if (![red, own, fixed].every(have)) { t.skip('the 12-21 commits are not in this checkout (shallow clone)'); return; }
   const pair = (sha) => retired(at(sha, 'web/whats-new.json'), at(sha, 'release/whats-new-pool.json'));
   assert.deepEqual(pair(red), ['New agent opens on ready-made teams (shown in 0.8.70)']);
