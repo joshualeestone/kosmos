@@ -125,7 +125,7 @@ Why the NEW rows are declared: on the person's own computer, what passes through
 
 ### Data types not to select
 
-- **Crash logs:** no Android crash, analytics, Firebase, or telemetry SDK is present. The Mac app's clean or unclean last exit is a fixed status word with no stack trace or log, declared under Diagnostics. Owner to confirm Diagnostics covers it; if not, select Crash logs too.
+- **Crash logs:** no Android crash, analytics or telemetry SDK is present. The one Firebase library is Firebase Cloud Messaging (`firebase-messaging` in `android/app/build.gradle`), for notifications only, with no Firebase Analytics or Crashlytics; the notification token it gets is declared under Device or other IDs, and before submission the privacy policy must name Google as the company that carries Android notifications (a change waiting for Josh's yes). The Mac app's clean or unclean last exit is a fixed status word with no stack trace or log, declared under Diagnostics. Owner to confirm Diagnostics covers it; if not, select Crash logs too.
 - **Precise or approximate location:** the app does not request location permission or derive a location. Security infrastructure sees a network client key for rate limiting, but source does not derive or retain geographic location. Revisit this answer if a production edge enriches IP addresses with location.
 - **SMS or MMS:** the app does not read the person's text messages.
 - **Talking to type:** on a phone, the browser's own speech service hears the audio, and Kosmos receives only the words, already declared as messages.
