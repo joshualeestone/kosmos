@@ -85,7 +85,7 @@ check(Talk.barLine(.waiting, agent: "Ana") == "Sent. Waiting for Ana.", "waiting
 check(Talk.barLine(.tapToAnswer, agent: "Ana").contains("Answer it above"), "a permission points at its row")
 check(Talk.barLine(.notSent, agent: "Ana") == "Not sent. Check the words, then try again or cancel.", "review 1 and 3: a refused send says so, without promising a reason line")
 check(Talk.barLine(.off, agent: "Ana").isEmpty, "off: no bar")
-let every: [Talk.Phase] = [.off, .listening, .counting(1), .waiting, .reading, .tapToAnswer, .notSent]
+let every: [Talk.Phase] = [.off, .listening, .counting(1), .waiting, .reading, .tapToAnswer, .notSent, .askingProgress]
 check(every.allSatisfy { !Talk.barLine($0, agent: "Ana").contains("\u{2014}") }, "no em dash in any line")
 
 section("on-device only")
@@ -93,6 +93,36 @@ check(Talk.refusal(recognizer: true, onDevice: true, allowed: true) == nil, "on-
 check(Talk.refusal(recognizer: true, onDevice: false, allowed: true)?.contains("on this iPhone itself") == true, "no on-device recognition: refused, never a server")
 check(Talk.refusal(recognizer: false, onDevice: false, allowed: true) != nil, "no recognizer for the language: refused")
 check(Talk.refusal(recognizer: true, onDevice: true, allowed: false)?.contains("Settings") == true, "not allowed: says where to allow it")
+
+section("How is it going? (kosmos#11730)")
+check(Talk.progressShown(.waiting, working: true, speaking: false, said: false), "waiting on a working agent: offered")
+check(Talk.progressShown(.listening, working: true, speaking: false, said: false), "listening with nothing said: offered")
+check(!Talk.progressShown(.listening, working: true, speaking: false, said: true), "dictated words in the box: not offered (a press would cut the sentence)")
+check(!Talk.progressShown(.waiting, working: false, speaking: false, said: false), "the agent not working: not offered")
+check(!Talk.progressShown(.waiting, working: true, speaking: true, said: false), "something being read: not offered")
+for ph: Talk.Phase in [.off, .counting(2), .reading, .tapToAnswer, .notSent, .askingProgress] {
+    check(!Talk.progressShown(ph, working: true, speaking: false, said: false), "not offered in \(ph)")
+}
+func body(_ s: String) -> Data { s.data(using: .utf8)! }
+check(Talk.progressSentence(body(#"{"ok":true,"sentence":" Ana is working. "}"#)) == "Ana is working.", "a good answer's sentence, trimmed")
+check(Talk.progressSentence(body(#"{"ok":false,"because":"we could not find one agent by that name on this computer"}"#)) == nil, "a refusal is never read as an answer")
+check(Talk.progressSentence(body(#"{"ok":true,"sentence":""}"#)) == nil, "an empty sentence is no answer")
+check(Talk.progressSentence(body(#"{"ok":true}"#)) == nil, "no sentence")
+check(Talk.progressSentence(body(#"{"ok":"yes","sentence":"x"}"#)) == nil, "only ok true counts")
+check(Talk.progressSentence(body("<html>")) == nil && Talk.progressSentence(nil) == nil, "not JSON, or no answer")
+check(Talk.progressFailed(agent: "Ana") == "Could not find out how Ana is doing just now.", "the failure line")
+check(Talk.barLine(.askingProgress, agent: "Ana") == "Asking how Ana is doing\u{2026}", "the bar while asking")
+check(Talk.barLine(.reading, agent: "Ana", progress: true) == "Reading how Ana is doing", "the bar while the answer is read")
+check(Talk.barLine(.reading, agent: "Ana") == "Reading Ana\u{2019}s reply", "control: a reply is still a reply")
+let mac = URL(string: "http://127.0.0.1:3737/")!
+let req = Talk.progressRequest(mac: mac, session: "ana")
+check(req?.url?.absoluteString == "http://127.0.0.1:3737/api/agent/ana/progress" && req?.httpMethod == "GET" && req?.httpBody == nil, "a GET of the progress route, nothing in it")
+check(req?.timeoutInterval == Talk.progressGiveUp && Talk.progressGiveUp == 8, "it gives up after 8 s")
+check(Talk.progressRequest(mac: mac, session: "a/b?c")?.url?.absoluteString.contains("a%2Fb%3Fc/progress") == true, "a session is one path segment")
+check(Talk.progressRequest(mac: mac, session: "") == nil, "no session, no read")
+check(Talk.beforeAsk(.askingProgress, afterProgress: .waiting) == .waiting, "a card during the ask goes back to waiting, not to the ask")
+check(Talk.beforeAsk(.askingProgress, afterProgress: .listening) == .listening, "or to listening")
+check(Talk.beforeAsk(.counting(1), afterProgress: .waiting) == .listening && Talk.beforeAsk(.waiting, afterProgress: .listening) == .waiting, "control: the other phases as before")
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

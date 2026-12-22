@@ -1187,6 +1187,12 @@ final class BoardClient: ObservableObject {
         return await env.send(request)
     }
 
+    // kosmos#11730: Talk's "How is it going?": the Mac's one sentence on what this agent is doing (the body, any status:
+    // Talk.progressSentence reads only a good one), or nil with no answer.
+    func readProgress(_ session: String) async -> Data? {
+        await throughMac { Talk.progressRequest(mac: $0, session: session) }?.0
+    }
+
     #if DEBUG
     // kosmos#10161: KOSMOS_SAMPLE_MISSED=left answers Leave it with the Mac's 200, and the next read has the task back on
     // its repeat; =pulled has task 28 back on it at the next read, as if it was left on another screen. Any other run
