@@ -23,6 +23,7 @@ enum Talk {
         case reading                // the agent's reply is being read aloud
         case tapToAnswer            // a permission question was read; it waits for a tap on its buttons
         case notSent                // the chat refused the send (its reason is under the box); no countdown until asked
+        case askingProgress         // kosmos#11730: "How is it going?" asked the Mac; the microphone is closed
     }
 
     // Whether the person has said anything since the microphone opened: the box differs from what was in it then. A draft
@@ -111,16 +112,69 @@ enum Talk {
         return cut + ". The rest is on screen."
     }
 
-    // The line in the Talk bar, which VoiceOver also reads.
-    static func barLine(_ phase: Phase, agent: String) -> String {
+    // The line in the Talk bar, which VoiceOver also reads. `progress`: the reading is the answer to "How is it going?".
+    static func barLine(_ phase: Phase, agent: String, progress: Bool = false) -> String {
         switch phase {
         case .off: return ""
         case .listening: return "Listening. Talk, then pause to send."
         case .counting(let n): return "Sending in \(n)"
         case .waiting: return "Sent. Waiting for \(agent)."
-        case .reading: return "Reading \(agent)\u{2019}s reply"
+        case .reading: return progress ? "Reading how \(agent) is doing" : "Reading \(agent)\u{2019}s reply"
         case .tapToAnswer: return "\(agent) is asking permission. Answer it above."
         case .notSent: return "Not sent. Check the words, then try again or cancel."
+        case .askingProgress: return "Asking how \(agent) is doing\u{2026}"
+        }
+    }
+
+    // ---- kosmos#11730 (slice 2 of kosmos#11642, the iPhone's copy of the Mac's #11727): "How is it going?" ----
+    // While the agent works, a press asks the Mac for one sentence on what it is doing (GET /api/agent/<session>/progress,
+    // kosmos#11697) and reads it aloud with the microphone closed, then Talk goes back to the turn it was on. It only reads:
+    // nothing is sent to the agent.
+
+    // How long the answer may take before Talk says it could not find out.
+    static let progressGiveUp: TimeInterval = 8
+
+    // Whether the bar offers the button: the agent is working, nothing is being read, and it is the person's turn with
+    // nothing said yet (a press would cut a sentence being dictated) or Talk is waiting for the agent.
+    static func progressShown(_ phase: Phase, working: Bool, speaking: Bool, said: Bool) -> Bool {
+        guard working, !speaking else { return false }
+        switch phase {
+        case .waiting: return true
+        case .listening: return !said
+        default: return false
+        }
+    }
+
+    // The route's sentence, or nil when the body is not a good answer (a refusal is never read out as if it were one).
+    static func progressSentence(_ data: Data?) -> String? {
+        guard let data, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              o["ok"] as? Bool == true, let s = o["sentence"] as? String else { return nil }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    // Said, and shown, when the Mac gave no sentence.
+    static func progressFailed(agent: String) -> String { "Could not find out how \(agent) is doing just now." }
+
+    // The read. The session is percent-encoded as one path segment; nil for an empty one.
+    static func progressRequest(mac: URL, session: String) -> URLRequest? {
+        guard !session.isEmpty, let seg = session.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))),
+              let url = URL(string: "/api/agent/\(seg)/progress", relativeTo: mac)?.absoluteURL else { return nil }
+        var r = URLRequest(url: url)
+        r.httpMethod = "GET"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.timeoutInterval = progressGiveUp
+        return r
+    }
+
+    // Where a permission that came while the answer was on its way goes back to once it is answered: the turn before the
+    // ask, never the ask itself (its answer is dropped by then).
+    static func beforeAsk(_ phase: Phase, afterProgress: Phase) -> Phase {
+        switch phase {
+        case .counting: return .listening
+        case .askingProgress: return afterProgress
+        default: return phase
         }
     }
 

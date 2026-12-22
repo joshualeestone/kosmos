@@ -12,6 +12,9 @@ import UIKit
     // A refusal or an ending said in the bar until the next start (nil when there is none).
     @Published private(set) var note: String?
     @Published private(set) var speaking = false   // the voice is reading: the bar offers Stop (review 3)
+    // kosmos#11730: the reading is the answer to "How is it going?" (the bar says so), and the line it failed with, if any.
+    @Published private(set) var progressReading = false
+    @Published private(set) var progressNote: String?
     var on: Bool { phase != .off }
 
     private let voice = AVSpeechSynthesizer()
@@ -36,6 +39,8 @@ import UIKit
     // Review 3: the utterance Talk is reading now. Only its own end moves Talk on or releases the audio; an earlier one,
     // stopped to make way, ends silently.
     private var current: AVSpeechUtterance?
+    private var afterProgress: Talk.Phase = .listening   // kosmos#11730: the turn "How is it going?" was pressed in
+    private var progressSeq = 0                          // a newer ask, or a new Talk, drops an older answer
 
     override init() {
         super.init()
@@ -74,6 +79,7 @@ import UIKit
         self.rows = rows
         read = Set(rows.map(\.id))
         asked = []
+        progressSeq += 1; progressNote = nil
         waitingOn = nil
         quietEnds = 0
         UIApplication.shared.isIdleTimerDisabled = true   // the screen stays awake while Talk is on (kosmos#11642)
@@ -91,6 +97,7 @@ import UIKit
         guard phase != .off else { return }
         ticker?.invalidate(); ticker = nil
         phase = .off
+        progressSeq += 1   // kosmos#11730: an answer on its way is not read
         stopVoice()
         dictation?.stop()
         dictation = nil
@@ -161,7 +168,7 @@ import UIKit
         case .askTap(let id, let text):
             guard phase != .reading else { return }
             asked.insert(id); read.insert(id); waitingOn = id
-            beforeAsk = isCounting ? .listening : phase
+            beforeAsk = Talk.beforeAsk(phase, afterProgress: afterProgress)   // kosmos#11730: never back to the ask itself
             speak(text, then: .tapToAnswer)
         case .read(let id, let text):
             let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
@@ -192,6 +199,36 @@ import UIKit
     }
     // While waiting for the agent: talk again now (another message goes; the agent sees both).
     func talkNow() { if phase == .waiting { phase = .listening; listen() } }
+
+    // kosmos#11730: whether the bar offers "How is it going?" now (`working`: the chat's own working state).
+    func progressOffered(working: Bool) -> Bool {
+        Talk.progressShown(phase, working: working, speaking: speaking, said: Talk.added(box: box(), start: startBox))
+    }
+    // kosmos#11730: asks the Mac how the agent is doing and reads the sentence. `fetch` reads the route (nil: no answer).
+    // The microphone closes first; a failure, or no answer in Talk.progressGiveUp, is read too. An answer that lands after
+    // Talk ended, a newer ask, or a card took the floor is dropped.
+    func askProgress(working: Bool, fetch: @escaping () async -> Data?) {
+        guard progressOffered(working: working) else { return }
+        afterProgress = phase
+        dictation?.stop()
+        heardAt = nil
+        progressNote = nil
+        progressSeq += 1
+        let mine = progressSeq
+        phase = .askingProgress
+        let done: (String?) -> Void = { [weak self] sentence in
+            guard let self, mine == self.progressSeq, self.phase == .askingProgress else { return }
+            self.progressSeq += 1   // once: the give-up and the answer cannot both be read
+            let line = sentence ?? Talk.progressFailed(agent: self.agent)
+            if sentence == nil { self.progressNote = line }
+            self.speak(line, then: .reading, progress: true)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(Talk.progressGiveUp * 1_000_000_000))
+            done(nil)
+        }
+        Task { @MainActor in done(Talk.progressSentence(await fetch())) }
+    }
 
     private var isCounting: Bool { if case .counting = phase { return true }; return false }
 
@@ -236,8 +273,10 @@ import UIKit
 
     // Reads aloud with the phone's own voice (on-device; nothing leaves the phone). The microphone is closed first, so
     // the voice is never typed into the box.
-    private func speak(_ text: String, then next: Talk.Phase) {
+    private func speak(_ text: String, then next: Talk.Phase, progress: Bool = false) {
         dictation?.stop()
+        progressReading = progress   // kosmos#11730
+        if !progress { progressNote = nil }
         if voice.isSpeaking { current = nil; voice.stopSpeaking(at: .immediate) }   // review 3: never two in the queue
         phase = next
         let session = AVAudioSession.sharedInstance()
@@ -261,6 +300,7 @@ import UIKit
     private func stopVoice() {
         current = nil
         speaking = false
+        progressReading = false
         if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
         releaseSpeaking()
     }
@@ -276,6 +316,16 @@ import UIKit
         current = nil
         speaking = false
         releaseSpeaking()
+        if phase == .reading && progressReading {
+            // kosmos#11730: back to the turn it was asked in. Anything that came meanwhile is read first (a card is asked);
+            // only then does a listening turn open the microphone, keeping words already said (they still go).
+            progressReading = false
+            progressNote = nil
+            phase = afterProgress
+            rowsChanged(rows)
+            if phase == .listening { listen(rebase: false); if Talk.added(box: box(), start: startBox) { heardAt = Date() } }
+            return
+        }
         if phase == .reading {
             // Review 1 and 2: anything that arrived during the reading first; only with nothing to say, the person's turn
             // (so the microphone is not opened and closed again at once).
@@ -301,10 +351,12 @@ import UIKit
 struct TalkBar: View {
     @ObservedObject var talk: TalkMode
     let agent: String
+    var progress: Bool = false              // kosmos#11730: offer "How is it going?" (TalkMode.progressOffered)
+    var askProgress: () -> Void = {}
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "waveform").foregroundColor(Palette.primary).accessibilityHidden(true)
-            Text(talk.on ? Talk.barLine(talk.phase, agent: agent) : (talk.note ?? ""))
+            Text(talk.on ? (talk.progressReading ? (talk.progressNote ?? Talk.barLine(talk.phase, agent: agent, progress: true)) : Talk.barLine(talk.phase, agent: agent)) : (talk.note ?? ""))
                 .font(.footnote).foregroundColor(Palette.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("talk-line")
@@ -320,6 +372,11 @@ struct TalkBar: View {
             case .reading, .tapToAnswer:
                 if talk.speaking { Button("Stop") { talk.stopReading() }.accessibilityIdentifier("talk-stop") }
             default: EmptyView()
+            }
+            if progress {
+                Button("How is it going?") { askProgress() }
+                    .lineLimit(1).fixedSize()
+                    .accessibilityIdentifier("talk-progress")
             }
             if talk.on { Button("End") { talk.end() }.accessibilityIdentifier("talk-end") }
         }

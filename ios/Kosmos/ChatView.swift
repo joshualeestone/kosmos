@@ -1953,7 +1953,13 @@ struct ChatView: View {
             if let replying { replyStrip(replying).background(Palette.chatGround.padding(.horizontal, -12)) }
             if !attachedHere.isEmpty || uploadingHere > 0 { chips.background(Palette.chatGround.padding(.horizontal, -12)) }
             // kosmos#7346: one floating box, + then the text then emoji and mic; no send arrow (the keyboard's Send sends).
-            if talk.on || talk.note != nil { TalkBar(talk: talk, agent: shown.name) }
+            if talk.on || talk.note != nil {
+                // kosmos#11730: "How is it going?" while the agent works (the chat's own working state).
+                TalkBar(talk: talk, agent: shown.name, progress: talk.on && talk.progressOffered(working: working)) {
+                    let session = shown.session
+                    talk.askProgress(working: working) { await client.readProgress(session) }
+                }
+            }
             // Radius 24, at least 48 pt, the card colour with a soft shadow and a hairline edge (Mona Lisa's spec).
             HStack(alignment: .bottom, spacing: 0) {
                 addButton
