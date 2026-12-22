@@ -8,17 +8,18 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
 
 ## Built
 
-- `engine/handoversend.js` `trimSessions`: within one root, a file under `<session>/` goes in one group with
-  `<session>.jsonl` when that transcript is in the root's `only` list (the Claude layout, backupsessions
-  `claudeOwned`), and the files of one `<folder>/<session id>/` in a Grok root (backupsessions `grokRoot`, review
-  2) are one group too. A group is kept whole when it fits; else its conversation file alone (the Claude
-  transcript, or Grok's `chat_history.jsonl`) when that fits (review 3: a readable conversation beats losing the
-  newest one); else it is skipped. Its other files never travel without the conversation. Ordered by newest file. Memory notes still come first.
+- `engine/handoversend.js` `trimSessions`: a Claude session (`<session>.jsonl` plus the files under `<session>/`,
+  backupsessions `claudeOwned`) and a Grok session (the files of one `<folder>/<session id>/` in a Grok root,
+  backupsessions `grokRoot`, review 2) are each one group, anchored by their conversation file (the transcript, or
+  `chat_history.jsonl`) being readable now. A group is kept whole when it fits; else its conversation file alone
+  when that fits (review 3: a readable conversation beats losing the newest one); else it is skipped. Its other
+  files never travel without the conversation. Groups are ordered by their newest file, memory notes first.
   Anything else (memory, a Gemini `session-*.jsonl`, a Codex rollout under `<yyyy>/<mm>/<dd>/`, a Muse
-  `session.jsonl`, a folder with no readable transcript) stands alone, as before. The module header says the same. A session is anchored only by a transcript that is still readable.
-  A unit over the room left is skipped while a smaller one fits; when nothing fits, ONE file is kept, as before:
-  the first unit's own transcript if it is a session, else its newest file (review 1: a whole session kept over
-  the cap could have pushed a hand-over to its final "too large").
+  `session.jsonl`, a folder with no readable conversation) stands alone, as before.
+- A unit over the room left is skipped while a smaller one fits, a memory note over the whole cap included; when
+  nothing fits, ONE file is kept, as before: the first unit's conversation file, else its newest file (review 1: a
+  whole session kept over the cap could have pushed a hand-over to its final "too large"). The module header says
+  the same.
 - Test `kosmos#8738: a Claude session is kept or dropped whole` in `engine/handoversend-8710.test.js`: a session
   whose subagent file is big and new is skipped whole at a tight cap and kept whole with room; Codex date folders
   are not grouped; a folder whose transcript is not listed or is gone stands alone; an over-cap session is
