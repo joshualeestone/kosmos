@@ -11,6 +11,8 @@ name: ios-duo
 on:
   pull_request:
     # Only what decides where the tabs stand: hosted-Mac minutes are the fleet's tightest resource (ios.yml, kosmos#11018).
+    # The trade: a change elsewhere in the app that breaks the sample launch is seen here only on the next PR that touches
+    # one of these paths.
     paths:
       - ".github/workflows/ios-duo.yml"
       - ".github/workflows/ios-archive.yml"
@@ -51,6 +53,10 @@ jobs:
           set -o pipefail
           sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
           xcodebuild -version
+          # The two arms must build against different SDKs, or the 27.0 control shows nothing.
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "simulator SDK: $sdk"
+          case "$sdk" in "$XCODE"|"$XCODE".*) ;; *) echo "::error::Xcode $XCODE builds against the $sdk SDK"; exit 1 ;; esac
           cd ios
           xcodebuild build-for-testing -project Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \

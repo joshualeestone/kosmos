@@ -16,6 +16,8 @@ ReviewSignInUITests: needs App Review's real account and the review computer's a
 PhotoTrayRealLibraryUITests: a CI simulator's photo prompt and library are not ours to rely on (its file's header).
 DotsRefreshUITests: pull to refresh with a real drag, run by hand (ios.yml, the "Pull to refresh logic tests" step's
   comment, kosmos#8078); its decisions run in CI as logic tests.
+DuoTabsUITests: not in ui-sample.sh: it needs the iPhone Duo simulator and runs in .github/workflows/ios-duo.yml
+  (kosmos#11677), twice, with the app built by two Xcodes.
 #
 # Never run on CI and not yet sized or run (kosmos#9815). No reason was ever written for these; each joins a
 # ui-sample.sh half once a run on a Mac shows it passes and how long it takes, since both halves are near their limit.
@@ -29,5 +31,3 @@ AttachedPreviewUITests: not yet sized.
 BoardCheckTests: not yet run. In SignInUITests.swift; one launch of the sample board, no account needed, so cheap.
 TOTPTests: not yet run. In SignInUITests.swift; maths only, no app launch, so time is no obstacle: the first
   candidate for a half once one run shows it passes there.
-DuoTabsUITests: not in ui-sample.sh: it needs the iPhone Duo simulator and runs in .github/workflows/ios-duo.yml
-  (kosmos#11677), twice, with the app built by two Xcodes.
