@@ -133,10 +133,11 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   assert.deepEqual(hs.trimSessions([grok], 20, { stat: statk })[0].only, ['w/s1/chat_history.jsonl', 'w/s2/chat_history.jsonl']);
   assert.deepEqual(hs.trimSessions([grok], 40, { stat: statk })[0].only, grok.only);
   // review 4: a Grok folder whose chat_history is not readable is no session: its files stand alone, the newest first.
-  const nochat = { name: 'sessions/x/grok', path: '/r/k', only: ['w/s1/chat_history.jsonl', 'w/s1/events.jsonl', 'w/s1/summary.json'] };
+  // Cap 25: alone, summary (950) 1, s2 (500) 9, events (120) 29 over; grouped, s1's 21 then s2 29 over would differ.
+  const nochat = { name: 'sessions/x/grok', path: '/r/k', only: ['w/s1/chat_history.jsonl', 'w/s1/events.jsonl', 'w/s1/summary.json', 'w/s2/chat_history.jsonl'] };
   const stk2 = Object.assign({}, stk); delete stk2['k/w/s1/chat_history.jsonl'];
   const statk2 = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = stk2[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
-  assert.deepEqual(hs.trimSessions([nochat], 10, { stat: statk2 })[0].only, ['w/s1/summary.json']);
+  assert.deepEqual(hs.trimSessions([nochat], 25, { stat: statk2 })[0].only, ['w/s1/summary.json', 'w/s2/chat_history.jsonl']);
   // The same layout in a root that is not Grok's stands file by file.
   assert.deepEqual(hs.trimSessions([Object.assign({}, grok, { name: 'sessions/x/codex' })], 20, { stat: statk })[0].only, ['w/s1/chat_history.jsonl', 'w/s1/summary.json', 'w/s2/chat_history.jsonl']);
   // Gemini keeps session-*.jsonl at the top with no session folders: each is its own one-file unit (a smoke check;
