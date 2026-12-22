@@ -45,6 +45,8 @@
  *   H30 words typed while a card is read stay typed after it is answered: no countdown, no send (review 5)
  *   H31 a card that comes up during the stop is asked first; the words are not sent into it (review 5)
  *   H32 a search filter ends Talk (a card could be hidden from it) (review 5)
+ *   H33 a read-aloud press on a message outside the conversation ends Talk first, so nothing plays into its mic (review 6)
+ *   H34 a write to the box that dictation did not make (an emoji, a draft) is typing: no countdown, no send (review 6)
  *   H10 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-talkmode-11651.js
@@ -276,7 +278,8 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     const h18a = await state(page);
     await quiet(page, 6000);
     const h18 = await state(page);
-    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; });
+    // Emptied as a person would (an input event), so the page's kept draft is emptied too and is not drawn back later.
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.click('#d-hftalk');
     const h18c = await state(page);
     chk(h18a.phase === 'typing' && h18.phase === 'typing' && h18.posts.length === 1 && h18c.phase === 'listening' && h18c.listening,
@@ -445,6 +448,29 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     const h29after = await page.evaluate(() => ({ other: VOICE.btn === window.__otherMic, phase: HF.phase, posts: window.__posts.length }));
     chk(h29.phase === 'off' && h29.other && h29after.other === true && h29after.posts === h29b, 'H29 another microphone ends Talk, which never takes it back', JSON.stringify({ h29, h29after }));
     await page.evaluate(() => { voiceCancel(); window.__otherMic.remove(); window.__otherBox.remove(); });
+    await page.click('#d-hf');
+
+    // H34: the box written by something other than dictation, mic open.
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; if (HF.phase === 'off') hfStart(); else hfListen(true); });
+    const h34b = (await state(page)).posts.length;
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = b.value + ' :)'; b.dispatchEvent(new Event('input', { bubbles: true })); });
+    await quiet(page, 5000);
+    const h34 = await state(page);
+    chk(h34.phase === 'typing' && !h34.listening && h34.posts.length === h34b, 'H34 a write dictation did not make is typing, never sent', JSON.stringify({ phase: h34.phase, listening: h34.listening, posts: h34.posts.length - h34b }));
+    await page.evaluate(() => { document.getElementById('d-say').value = ''; });
+    await page.click('#d-hftalk');
+
+    // H33: read aloud on a message elsewhere (a Guide-style row outside the conversation).
+    const h33 = await page.evaluate(() => {
+      const before = { phase: HF.phase, listening: VOICE.btn === document.getElementById('d-mic') };
+      const row = document.createElement('div'); row.className = 'asp-m'; row.textContent = 'A guide message.';
+      const b = document.createElement('button'); b.className = 'asp-speak'; row.appendChild(b); document.body.appendChild(row);
+      window.__otherRow = row;
+      b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      return { before, phase: HF.phase, listening: VOICE.btn === document.getElementById('d-mic'), note: document.getElementById('d-hfline') ? document.getElementById('d-hfline').textContent : '' };
+    });
+    await page.evaluate(() => { window.__otherRow.remove(); });
+    chk(h33.before.listening && h33.phase === 'off' && !h33.listening, 'H33 read aloud on a message elsewhere ends Talk first', JSON.stringify(h33));
     await page.click('#d-hf');
 
     await page.click('#d-hfend');
