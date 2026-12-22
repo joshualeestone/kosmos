@@ -44,14 +44,37 @@ final class DuoTabsUITests: XCTestCase {
     // as plain buttons in the trailing strip. A navigation bar's button with the same label (the chat's back button reads
     // "Agents") is not a tab. Tasks is earned, so it may be absent.
     private func tabs(_ app: XCUIApplication) -> [(String, CGRect)] {
+        tabNames.compactMap { name in tab(app, name).map { (name, $0.frame) } }
+    }
+
+    // One tab's button, found the same way: not a navigation bar's button, and the rightmost of that name.
+    private func tab(_ app: XCUIApplication, _ name: String) -> XCUIElement? {
         // Not app.toolbars: built with 27.2 the strip's tab buttons are found there too (run 51083128961 found no tab).
         let navFrames = app.navigationBars.buttons.allElementsBoundByIndex.filter { $0.exists }.map(\.frame)
-        return tabNames.compactMap { name in
-            let b = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
-                .filter { $0.exists && $0.frame.width > 0 && !navFrames.contains($0.frame) }
-                .max { $0.frame.minX < $1.frame.minX }   // a page's own button of the same name sits left of the tabs
-            return b.map { (name, $0.frame) }
+        return app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+            .filter { $0.exists && $0.frame.width > 0 && !navFrames.contains($0.frame) }
+            .max { $0.frame.minX < $1.frame.minX }   // a page's own button of the same name sits left of the tabs
+    }
+
+    // Projects and Tasks share the bar code: open each (Tasks is earned, so it may be absent), check its bar, come back.
+    private func otherBars(_ app: XCUIApplication, _ label: String) {
+        let projects = tab(app, "Projects")
+        XCTAssertNotNil(projects, "\(label): no Projects tab to open")
+        if let projects {
+            projects.tap()
+            sleep(2)
+            inBar(app, "projects, light", ["Add project", "Sort: "])
         }
+        if let tasks = tab(app, "Tasks") {
+            tasks.tap()
+            sleep(2)
+            inBar(app, "tasks, light", ["New task"])
+        } else {
+            print("UI-NOTE duo \(label): no Tasks tab, so the Tasks bar is not checked")
+        }
+        let back = tab(app, "Agents")
+        XCTAssertNotNil(back, "\(label): no Agents tab to return to")
+        back?.tap()
     }
 
     // An element that is not on screen has no frame to read (reading it fails the test), so it is noted as absent.
@@ -113,28 +136,6 @@ final class DuoTabsUITests: XCTestCase {
                     XCTAssertFalse(strip.exists, "\(label): the bar's strip layout is on with a bottom tab bar")
                 }
                 inBar(app, label, ["Add agent", "Sort: "])
-                if !dark {
-                    // Projects shares the bar code; its tab is a button in the strip (27.2) or the bottom bar (27.0).
-                    let tab = app.buttons["Projects"].firstMatch
-                    XCTAssertTrue(tab.exists, "\(label): no Projects tab to open")
-                    if tab.exists {
-                        tab.tap()
-                        sleep(2)
-                        inBar(app, "projects, light", ["Add project"])
-                    }
-                    // Tasks is earned, so its tab may be absent; it is checked whenever it is there.
-                    let tasks = app.buttons["Tasks"].firstMatch
-                    if tasks.exists {
-                        tasks.tap()
-                        sleep(2)
-                        inBar(app, "tasks, light", ["New task"])
-                    } else {
-                        print("UI-NOTE duo \(label): no Tasks tab, so the Tasks bar is not checked")
-                    }
-                    let back = app.buttons["Agents"].firstMatch
-                    XCTAssertTrue(back.exists, "\(label): no Agents tab to return to")
-                    if back.exists { back.tap(); sleep(1) }
-                }
 
                 for name in ["Agents", "Projects", "Settings"] {
                     XCTAssertTrue(found.contains { $0.0 == name }, "\(label): the \(name) tab was not found (\(found))")
@@ -162,6 +163,8 @@ final class DuoTabsUITests: XCTestCase {
                 // Stacked down the strip, not side by side: their centres within 2 points of each other across.
                 XCTAssertLessThanOrEqual(spread, 2, "\(label): the tabs are not in one column (\(found))")
             }
+            // Last, so the checks above read the list as launched.
+            if !dark && (expect == "side" || expect == "bottom") { otherBars(app, label) }
             app.terminate()
         }
     }

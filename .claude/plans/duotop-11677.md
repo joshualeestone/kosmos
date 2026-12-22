@@ -122,3 +122,14 @@ check removed) runs once on a throwaway branch and must fail.
 - The pre-iOS 26 branch is commented as the compile-time fallback it is.
 - The return tap to Agents is guarded like the other tab taps.
 - Not changed: the fixed sleeps after tab taps and the rotation. inBar's own settle wait covers the bar checks.
+
+## Review round 7 (opus)
+
+- The test finds each tab the way its tab helper does (not a navigation bar's button, the rightmost of that name), so a
+  page's own button with a tab's name is never tapped.
+- The Projects and Tasks bar checks run last, after the list checks, so those read the list as launched. Projects' sort
+  is checked as well as its +.
+- Kept, as a call: the phone arm stays its own job and pays for a second 27.2 build, so its failure is its own red line
+  and its own shots. Folding it into the 27.2 Duo job would save that build; it is reversible if hosted minutes press.
+- Known gap: whether the sample launch earns the Tasks tab is not known, so CI may check the bar on two of the three
+  screens; the run prints a UI-NOTE line when Tasks is not there.
