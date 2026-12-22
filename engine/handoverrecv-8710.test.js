@@ -1083,7 +1083,7 @@ test('kosmos#8764: the leaving member is escrowd\'s record\'s, and the packing k
   }
 });
 
-test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered, or names an object outside the hand-over, is refused before anything is fetched', async (t) => {
+test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered, or names an object outside the hand-over, is refused before any chunk is fetched', async (t) => {
   hr.allowHttpForTests(true);
   const bf = require('./backupformat');
   const b = await bucket();
@@ -1091,20 +1091,32 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
   // Re-seal the stored manifest after `edit` with the packing key, and record its new hash as the coordinator would: the
   // signature, the recorded hash and the packing key all pass, so only the manifest's own content can refuse it.
   const reseal = (c, root, edit) => {
+    // The case's edit gets the hand-over's own id and prefix, for keys shaped like this hand-over's.
     const kp = hr.readKey(c.rec.id, root);
     const ctx = snap.handoverContext(ORG, c.rec.id);
     const v = b.stored.get(c.rec.manifest.key);
     const m = bf.openManifest(kp.sk, c.sender.publicKey, ctx, v.body);
     assert.ok(m && Array.isArray(m.files) && m.objects, 'the stored manifest opens with the one-time key');
-    edit(m);
+    edit(m, c);
     v.body = bf.sealManifest(kp.pk, c.sender.privateKey, ctx, m);
     c.rec.manifest = Object.assign({}, c.rec.manifest, { sha256: sha256b(v.body), size: v.body.length });
   };
   const cases = [
-    ['a file names a chunk the pack does not hold', (m) => { const f = m.files.find((x) => x && Array.isArray(x.chunks) && x.chunks.length); f.chunks = f.chunks.concat('c-not-held'); },
-      /names parts it does not hold/, null],
-    ['an object outside this hand-over', (m) => { const n = Object.keys(m.objects)[0]; m.objects[n] = `handover/${ORG}/hother/c1`; },
-      /names files outside this hand-over/, `handover/${ORG}/hother/c1`],
+    ['a file names a chunk the pack does not hold', (m) => {
+      const f = m.files.find((x) => x && Array.isArray(x.chunks) && x.chunks.length);
+      assert.ok(f, 'the pack holds a chunked file to spoil');
+      f.chunks = f.chunks.concat('c-not-held');
+    }, /names parts it does not hold/, null],
+    // Review 1: one variant per half of the rule, each passing the other halves. Another hand-over's prefix of the same
+    // length (so the rest is a plain name): only startsWith catches it.
+    ['an object under another hand-over', (m, c) => { const n = Object.keys(m.objects)[0]; m.objects[n] = c.prefix.replace(c.rec.id, 'h' + 'z'.repeat(c.rec.id.length - 1)) + 'c1'; },
+      /names files outside this hand-over/, (c) => c.prefix.replace(c.rec.id, 'h' + 'z'.repeat(c.rec.id.length - 1)) + 'c1'],
+    // This hand-over's prefix, then a path out of it: only the plain-name test catches it.
+    ['an object below this hand-over\'s folder', (m, c) => { const n = Object.keys(m.objects)[0]; m.objects[n] = c.prefix + 'sub/c1'; },
+      /names files outside this hand-over/, (c) => c.prefix + 'sub/c1'],
+    // Not text at all: only the type test catches it.
+    ['an object that is not a name', (m) => { const n = Object.keys(m.objects)[0]; m.objects[n] = 7; },
+      /names files outside this hand-over/, null],
     // CONTROL: the same re-seal with nothing changed is received, so a refusal above is the content's, not the re-seal's.
     ['control: re-sealed unchanged', () => {}, null, null],
   ];
@@ -1124,7 +1136,7 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
     assert.match(r.because || '', why, label);
     // Only the manifest was read: the refusal comes before any chunk is fetched.
     assert.deepEqual(b.gets.slice(gets), [c.rec.manifest.key], label + ': nothing but the manifest fetched');
-    if (outside) assert.equal(b.gets.includes(outside), false, label + ': the outside object is never asked for');
+    if (outside) assert.equal(b.gets.includes(outside(c)), false, label + ': the outside object is never asked for');
     assert.equal(c.calls.filter(([x, body]) => x === hr.DONE_ROUTE && body.ok === false).length, 1, label + ': ended as failed');
     assert.equal(worlds.readRegistry(base).worlds.some((x) => /^Handed over/.test(x.name) && !x.hiddenAt), false, label + ': no Kosmos on the list');
   }
