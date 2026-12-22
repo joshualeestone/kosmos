@@ -116,7 +116,7 @@ test('#5297: the board runs instructionreread.passOnce on a timer with the idle 
   const fn = SRC.slice(r, SRC.indexOf('function instructionRereadOwe', a));
   assert.match(fn, /ir\.passOnce\(\{\s*\.\.\.instructionRereadReaders\(\),/, 'the pass does not use the shared readers');
   assert.match(SRC, /const rideReaders = \(\) => \(\{\s*\.\.\.instructionRereadReaders\(\),/, 'a ride is not checked with the pass\'s readers');
-  assert.match(SRC, /chat\.setRereadTell\(\{[\s\S]{0,400}?ir\.rideNote\(rideReaders\(\), session\)[\s\S]{0,300}?ir\.rideTold\(rideReaders\(\), ride, v\)/, 'a ride is not checked and settled with the shared readers');
+  assert.match(SRC, /chat\.setRereadTell\(\{[\s\S]{0,400}?ir\.rideNote\(\{ \.\.\.rideReaders\(\), read: \(\) => owed \}, session\)[\s\S]{0,300}?ir\.rideTold\(rideReaders\(\), ride, v\)/, 'a ride is not checked and settled with the shared readers');
   assert.match(fn, /isIdle:\s*\(c\)\s*=>\s*require\('\.\/engine\/agentnudge'\)\.nudgeableCard\(c\)/, 'the pass is not given the idle-card gate');
   assert.match(fn, /seenIdle:\s*INSTRUCTION_REREAD_IDLE_SEEN/);
   assert.match(fn, /allowed:\s*\(\)\s*=>\s*require\('\.\/engine\/agentnudge'\)\.nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\),/, 'live execution and the brake do not gate the line');

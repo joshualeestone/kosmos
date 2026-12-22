@@ -36889,8 +36889,9 @@ function start(port = PORT) {
       chat.setRereadTell({
         owed: (session) => {
           const ir = require('./engine/instructionreread');
-          if (!Object.keys(ir.readOwed()).length) return null;   // the usual case: one small read, nothing owed
-          return ir.rideNote(rideReaders(), session);
+          const owed = ir.readOwed();   // one small read per line; the usual case is nothing owed
+          if (!owed[session]) return null;
+          return ir.rideNote({ ...rideReaders(), read: () => owed }, session);
         },
         told: (ride, v) => {
           const ir = require('./engine/instructionreread');
