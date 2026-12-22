@@ -22,6 +22,9 @@ Card: kosmos#11098 item (3) (Mona Lisa's open list, issuecomment-7967649470). De
 - web.connect-confirm.test.js: the entry's gate run with each answer: asks off a cloud computer, not on one, not when
   nothing is to install.
 - web.accounts-add.test.js: the acct-add gate run the same way (review 1 found this second entry still asking).
+- docs/browser-checks/render-cloud-claude-11098.js (gated.txt): the real page over file://, stamped cloud and (CONTROL)
+  Mac, runs both entries with the POSTing workers replaced by recorders: cloud starts both unconfirmed, Mac asks at
+  both. Red on cloud when both gates are reverted.
 - Perturbations, each red: the server always requiring the confirm; never requiring it; the page always asking; the
   page asking only on a cloud computer; the acct-add button always asking.
 
