@@ -412,7 +412,10 @@ fun NativeSignInScreen(
 
     LaunchedEffect(screen) {
         if (screen != NativeSignIn.Screen.Email || reviewAsked) return@LaunchedEffect
-        if (SignInNetwork.offForTests) { SignInNetwork.reviewDoorSkips.incrementAndGet(); return@LaunchedEffect }
+        if (SignInNetwork.offForTests) {
+            SignInNetwork.reviewDoorSkips.incrementAndGet()
+            return@LaunchedEffect
+        }
         reviewAsked = true
         SignInNetwork.reviewDoorAsks.incrementAndGet()
         var open: Boolean? = null

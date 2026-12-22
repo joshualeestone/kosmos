@@ -19,7 +19,7 @@ import org.robolectric.Shadows.shadowOf
 /** kosmos#11310: what the old "Open my Kosmos" hand-off left behind on a phone, and that nothing answers its link. */
 @RunWith(RobolectricTestRunner::class)
 class OldHandoffNonceTest {
-    @get:Rule val offline = SignInOfflineRule()   // kosmos#11726: any test that starts MainActivity
+    @get:Rule val offline = SignInOfflineRule()   // kosmos#11726: MainActivityTestsGoOfflineTest asks every file that starts MainActivity for it
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val prefs = app.getSharedPreferences("kosmos", Context.MODE_PRIVATE)   // the old app's file, spelled out
 
