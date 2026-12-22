@@ -195,10 +195,19 @@ manual=()
 while IFS= read -r line; do manual+=("$line"); done < "$out/build-settings"
 [ -z "${KOSMOS_IOS_PROFILE:-}" ] || echo "== signing by hand: Apple Distribution, profiles '$KOSMOS_IOS_PROFILE' and '$KOSMOS_IOS_NOTICE_PROFILE' (extension)"
 
+# kosmos#11677: the archive to be signed must be built against the iOS 27.1 SDK or later, or the iPhone Duo keeps the app
+# in a narrower window. Run on a taken archive as soon as it is unpacked, and on every archive just before the export.
+archive_sdk_or_stop() {
+  local sdk
+  sdk=$(plutil -extract DTSDKName raw "$archive/Products/Applications/Kosmos.app/Info.plist" 2>/dev/null) || sdk=""
+  "$here/archive-sdk-ok.sh" "$sdk" || { echo "archive.sh: refused, the archive was built against '${sdk:-an SDK it does not name}'; build it with the ios-archive workflow (Xcode 27.2), or with Xcode 27.1 or later here" >&2; exit 1; }
+}
+
 # The version App Store Connect will see: the archive's own when it is already built, else the project's one value.
 if [ -n "$from" ]; then
   echo "== take $from"
   version=$("$here/adopt-archive.sh" "$from" "$out" "$team" "$bundle" "$build")
+  archive_sdk_or_stop
 else
   version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = \(.*\);$/\1/p' "$ios/Kosmos.xcodeproj/project.pbxproj" | sort -u)
 fi
@@ -221,10 +230,7 @@ if [ -z "$from" ]; then
     CURRENT_PROJECT_VERSION="$build" ${manual[@]+"${manual[@]}"} "${auth[@]}" archive
 fi
 
-# kosmos#11677: the archive about to be signed, whichever route made it (compiled here, or taken from the hosted Mac),
-# must be built against the iOS 27.1 SDK or later, or the iPhone Duo keeps it in a narrower window.
-sdk=$(plutil -extract DTSDKName raw "$archive/Products/Applications/Kosmos.app/Info.plist" 2>/dev/null) || sdk=""
-"$here/archive-sdk-ok.sh" "$sdk" || { echo "archive.sh: refused, the archive was built against '${sdk:-an SDK it does not name}'; build it with the ios-archive workflow (Xcode 27.2), or with Xcode 27.1 or later here" >&2; exit 1; }
+archive_sdk_or_stop   # whichever route made it (kosmos#11677)
 
 echo "== export"
 xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
