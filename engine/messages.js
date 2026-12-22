@@ -4846,12 +4846,12 @@ function blockBody(sessionName) {
     'From a room or from a person, a message with no such line is',
     'not waiting on you.',
     'A colleague\'s direct message carries the line whether or not it needs an',
-    /* kosmos#11672: a task line can end with the same words since #11665 (`kosmos task message --no-reply`). One
-       parenthesis, not a paragraph: pm's brief has about 110 characters under the #8735 ceiling. */
+    /* kosmos#11672: a task line can end with the same words since #11665 (`kosmos task message --no-reply`). Kept to a
+       few words: pm's brief sits just under the ceiling in engine/create.brief-size-8735.test.js. */
     'answer, unless its sender marked it "FYI, no reply requested": that one',
-    '(or a task line ending with those words) carries no command and expects',
-    'no answer, though you can still answer it',
-    'with msg --in-reply-to when something needs saying. Otherwise, answer it',
+    '(or a task line ending so) carries no command and expects no answer,',
+    'though you can still answer it with msg --in-reply-to or in the task',
+    'when something needs saying. Otherwise, answer it',
     'when you have something to add. To send one that needs no answer, put',
     '--no-reply before the name:',
     '',
