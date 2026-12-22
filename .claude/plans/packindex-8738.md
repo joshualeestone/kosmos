@@ -10,10 +10,19 @@ once those merge.
   sealed to this pack's member key (`staleIndex` otherwise). A backup's epoch and lock rules move into
   `backupEntryProblem`, asked only of a backup. Unchanged: the bucket check, one key per chunk, one owner.
 - `handoversend`: after a failed try, `keepIndex` writes `send-<id>.index.json` (owner-only, `writeSecret` 0600): the
-  part key, the company, the try's naming key, the bucket, and every chunk stored by this try and the index it was
-  given. The next try of the same part and company reads it in `packAfterTie`: the same naming key (so the same
-  content gets the same chunk names), the entries, the bucket. Dropped on success (`dropSend`), on a final failure, on
-  `staleIndex`, when a manifest grant was answered (the record is `packed`), on a changed part, and by both sweeps.
+  part key, the company, the member key id, when the first try wrote it (`born`, unchanged by later tries), the try's
+  naming key, the bucket, and every chunk stored by this try and the index it was given, each with its sealed size.
+  The next try of the same part, company and member key, within a day of `born`, reads it in `packAfterTie`: the same
+  naming key (so the same content gets the same chunk names), the entries, the bucket. An index that fails any of
+  those is removed as it is read.
+- Before a try uses an index, `stillStored` asks the coordinator for one presigned HEAD per reused object
+  (`POST /v1/mac/org/handover/have`, the relay half, built separately) and sends a whole HEAD request to each (never a
+  range request: a range answers 206 for a missing name). 200 with the sealed size: kept. 404: dropped and uploaded
+  again. Anything else (no route on an older coordinator, a refusal, a 403, another length, no answer): no index at
+  all, and the try packs whole. So the board half is safe to ship before the relay half: until the route exists,
+  every try packs whole, as today.
+- Dropped on success (`dropSend`), on a final failure, on `staleIndex` (and not offered again in this run even if the
+  file could not be removed), when a manifest grant was answered (the record is `packed`), and by both sweeps.
 
 ## Rejected
 
@@ -31,9 +40,18 @@ once those merge.
 - Perturbations (each red): no keepIndex, no org check, no drop on final, no drop on manifest, mode not 0600, the old
   blanket refusal in the snapshot.
 
+## Tests
+
+- handoversend-8710 also: every reused object is HEADed; gone is uploaded again, both present kept, all gone keeps the
+  naming key with no index, another length / a 403 / no route packs whole and removes the index; an index for another
+  part (seal_pub or agent list), another member key, or older than a day is removed; a stale index is not offered
+  again in the run. Perturbations, each red: no HEAD check, a 404 kept, no length check, a 403 accepted, no part-key
+  check, no member-key check, no age check, the stale flag ignored.
+
 ## Weakest premise
 
-That an object an earlier try stored is still in the store at the next try. Nothing on the coordinator deletes a
-hand-over's objects while it is `packing`, but nothing promises it; a missing one makes the receiver refuse the pack
-(a chunk with no stored object) and the hand-over ends failed, not retried whole. Would change it: a coordinator rule
-that removes objects during `packing`.
+That an object the HEAD check saw is still there when the successor reads it. The check runs at the start of the try,
+and a store's lifecycle rule removes a hand-over's objects after some days (7 on the drill bucket), so an index is
+used for at most a day after its first try. Between the HEAD and the receiver's read, only that lifecycle rule could
+remove an object, and a day is well inside it. Would change it: a store whose lifecycle is shorter than a day, or a
+coordinator rule that removes objects while a hand-over packs.
