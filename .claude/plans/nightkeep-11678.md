@@ -35,6 +35,19 @@ The navigation bar followed the same way on both. The address step and its typed
 On Android 14 the bar's own colour changed with the mode (248 to 13 and back), which is the colour branch. In the chat
 fixture a long-press menu open during a switch stayed open and redrew dark, with the typed draft kept. No crash.
 
+A switch made while the app was in the background (Home, switch, open again), on 0df9e10ecd, signed out, both
+directions on Android 14 and 15: the app came back as the same activity (a hot start) and the bars were right (status
+bar 248 to 13 and back, its icons with it). No crash.
+
+## The wiring test starts MainActivity created only
+
+The first form of the wiring test resumed MainActivity (`setup()`). On this branch's full suite that left 13 later
+Compose tests (ChatTableLinks, GifPreviewKept, RoomBoxLine, RoomGoneRow, RoomOlderAutoLoad) unable to go idle, twice in
+a row, while main at e4eba8dedc passed its whole suite uncached (1178, 0 failed). Created only, as OldHandoffNonceTest
+does, the full suite passed twice in a row (1183, 0 failed), and the test still fails with the manifest's uiMode
+removed (a new activity) or the NightBars call removed (the icons stay dark). What the resumed activity left running
+was not traced; the created form needs no answer to it.
+
 ## Decisions
 
 - **Handle `uiMode` in place** on MainActivity and on the four themed debug fixtures, and **set the bars again** on
