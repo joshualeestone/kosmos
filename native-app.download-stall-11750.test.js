@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#11750: WebKit sometimes gives a download its place and then never says it finished or failed (measured 12-22:
  * the second of three refused saves in the download selftest, 6 runs of 48), so the person saw nothing at all. The app
- * now watches each download it gives a place: one still holding it after downloadStallSeconds with no byte written, no
+ * now watches each download it gives a place in Downloads: one still holding it after downloadStallSeconds with no byte written, no
  * file there, and a folder this app cannot create a file in, is treated as failed through WebKit's own failure path,
  * then cancelled.
  *
@@ -64,7 +64,7 @@ test('#11750: the watch acts only on a download still at that place, with nothin
     'a download that has written something, or whose folder can be written, is acted on');
   // Failed first, through the delegate's own path (another place offered for a refused folder), then marked and cancelled.
   const failAt = fail.indexOf('self.download(download, didFailWithError: stalledDownloadError(folderErrno: refusal), resumeData: nil)');
-  const markAt = fail.indexOf('self.downloadsStalled.add(download)');
+  const markAt = fail.indexOf('self.downloadsStalled.setObject(dest as NSURL, forKey: download)');
   const cancelAt = fail.indexOf('download.cancel {');
   assert.ok(failAt > 0 && markAt > failAt && cancelAt > markAt, 'the order is: fail it the usual way, mark it, cancel it');
   assert.match(SRC, /static let downloadStallSeconds: TimeInterval = 10\n/);
@@ -79,6 +79,14 @@ test('#11750: the self-test\'s expected total counts the seven stall rows', () =
 test('#11750: WebKit\'s own answer to that cancel is not said a second time', () => {
   const fail = body('@objc(download:didFailWithError:resumeData:)');
   const first = fail.split('\n').find((l) => /^\s+(let|if|guard|downloads|tell)/.test(l));
-  assert.match(first, /^\s+if downloadsStalled\.contains\(download\) \{ downloadsStalled\.remove\(download\); downloadsTold\.remove\(download\); return \}$/,
+  assert.match(first, /^\s+if downloadsStalled\.object\(forKey: download\) != nil \{ downloadsStalled\.removeObject\(forKey: download\); downloadsTold\.remove\(download\); return \}$/,
     'the stalled check is not the first thing the failure path does');
+});
+
+test('#11750: a stalled download that finishes after all is put back in flight, so it is still marked and bounced', () => {
+  const fin = body('func downloadDidFinish(_ download: WKDownload)');
+  const back = fin.indexOf('downloadsInFlight[ObjectIdentifier(download)] = place as URL');
+  const guardAt = fin.indexOf('guard let dest = downloadsInFlight.removeValue(forKey: ObjectIdentifier(download)) else { return }');
+  assert.ok(back > 0 && guardAt > back, 'a stalled download that finishes returns before the mark');
+  assert.match(SRC, /private let downloadsStalled = NSMapTable<WKDownload, NSURL>\.weakToStrongObjects\(\)/, 'the stalled table holds its downloads strongly');
 });
