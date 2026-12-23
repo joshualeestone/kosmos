@@ -1,4 +1,5 @@
 import Foundation
+import Security   // kosmos#11785: the keychain status names the widget's numbers are checked against
 
 // kosmos#11095: the Home Screen widget's team, run on a Mac. The app's writer (Kosmos/WidgetSnapshot.swift) and the
 // widget's reader (KosmosWidget/TeamWidgetLogic.swift) are compiled together, so a change to one side that the other
@@ -168,6 +169,32 @@ check(kept.ops == ["load", "save"], "a save that fails does not reload the widge
 kept.ops = []
 WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
 check(kept.ops.isEmpty, "and is not tried again until the team changes (\(kept.ops))")
+
+// kosmos#11785: a signed-out or refused board calls forget() on every read; the store hears it once.
+WidgetSnapshot.publish(agents: teamA, waiting: 0); kept.saves = true; WidgetSnapshot.publish(agents: teamB, waiting: 1); settle()
+kept.ops = []
+WidgetSnapshot.forget(); settle()
+check(kept.ops == ["delete", "reload"] && WidgetSnapshot.knownEmpty, "a sign-out after a team was kept deletes it and reloads the widget (\(kept.ops))")
+kept.ops = []
+WidgetSnapshot.forget(); WidgetSnapshot.forget(); settle()
+check(kept.ops.isEmpty, "further sign-outs with nothing written since reach the store not at all (\(kept.ops))")
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+check(!WidgetSnapshot.knownEmpty && kept.ops == ["load", "save", "reload"], "a team written after them is kept as usual (\(kept.ops))")
+kept.ops = []
+WidgetSnapshot.forget(); settle()
+check(kept.ops == ["delete", "reload"], "CONTROL: a sign-out after that write reaches the store again (\(kept.ops))")
+
+// kosmos#11785: how a keychain read's status reads in the widget.
+check(TeamWidget.lockedStatuses == [errSecInteractionNotAllowed, errSecNotAvailable] && TeamWidget.readOK == errSecSuccess
+      && errSecItemNotFound == -25300, "the widget's status numbers are Security's own")
+let keptText = WidgetSnapshot.encode(WidgetSnapshot.payload(agents: teamA, waiting: 0, at: Date()))
+check(TeamWidget.shown(status: errSecNotAvailable, text: nil) == .locked, "a keychain not available for now reads as locked, not signed out")
+check(TeamWidget.shown(status: errSecInteractionNotAllowed, text: nil) == .locked, "a phone not unlocked since it started reads as locked")
+check(TeamWidget.shown(status: errSecItemNotFound, text: nil) == .signedOut, "CONTROL: nothing kept reads as signed out")
+check(TeamWidget.shown(status: errSecMissingEntitlement, text: nil) == .signedOut, "another failure reads as signed out")
+if case .team = TeamWidget.shown(status: errSecSuccess, text: keptText) { check(true, "a read that worked shows the team") }
+else { check(false, "a read that worked shows the team") }
+check(TeamWidget.shown(status: errSecNotAvailable, text: keptText) == .locked, "a locked status wins over any text")
 
 print(failures == 0 ? "VERDICT: PASS" : "VERDICT: FAIL (\(failures))")
 exit(failures == 0 ? 0 : 1)

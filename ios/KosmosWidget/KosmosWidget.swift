@@ -39,21 +39,13 @@ struct TeamProvider: TimelineProvider {
         completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(shown == .locked ? 5 * 60 : 30 * 60))))
     }
 
-    // What to show from the keychain: errSecInteractionNotAllowed (not unlocked since the phone started) reads as locked;
-    // nothing kept, and any other failure, as signed out.
+    // What to show from the team the app kept, in the keychain group the two share. How the read's status reads is
+    // TeamWidget.shown(status:text:) (kosmos#11785): a keychain that cannot be read for now is locked, asked again in five
+    // minutes; nothing kept, and any other failure, is signed out. A group that is not this team's (an unsigned build)
+    // is signed out too.
     static func read() -> TeamWidget.Shown {
-        switch kept() {
-        case .some(.some(let text)): return TeamWidget.shown(text)
-        case .some(.none): return .signedOut
-        case .none: return .locked
-        }
-    }
-
-    // The team the app kept, from the keychain group the two share: the text, .some(nil) when nothing is kept (or the
-    // group is not this team's, an unsigned build, or any other failure), nil before the first unlock.
-    static func kept() -> String?? {
         guard let group = Bundle.main.object(forInfoDictionaryKey: TeamWidget.sharedGroupKey) as? String,
-              TeamWidget.hasTeamPrefix(group) else { return .some(nil) }
+              TeamWidget.hasTeamPrefix(group) else { return .signedOut }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: TeamWidget.keychainService,
@@ -64,9 +56,8 @@ struct TeamProvider: TimelineProvider {
         ]
         var out: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &out)
-        if status == errSecInteractionNotAllowed { return nil }   // not unlocked since the phone started
-        guard status == errSecSuccess, let data = out as? Data else { return .some(nil) }   // nothing kept, or unreadable
-        return .some(String(data: data, encoding: .utf8))
+        let text = status == errSecSuccess ? (out as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil
+        return TeamWidget.shown(status: status, text: text)
     }
 }
 

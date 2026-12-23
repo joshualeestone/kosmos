@@ -38,6 +38,20 @@ enum TeamWidget {
         return team.agents.isEmpty ? .noAgents : .team(team)
     }
 
+    // How a keychain read's status reads (kosmos#11785). Locked, asked again in five minutes: not unlocked since the phone
+    // started (errSecInteractionNotAllowed, -25308) and a keychain not available for now (errSecNotAvailable, -25291),
+    // which before this read as signed out and said "Open Kosmos" for up to half an hour. Signed out: nothing kept
+    // (errSecItemNotFound, -25300) and any other failure. The numbers are Security's, written here so this file needs no
+    // Security import; ios/LogicTests/widget checks them against Security's own names.
+    static let lockedStatuses: Set<Int32> = [-25308, -25291]
+    static let readOK: Int32 = 0   // errSecSuccess
+
+    static func shown(status: Int32, text: String?) -> Shown {
+        if lockedStatuses.contains(status) { return .locked }
+        guard status == readOK else { return .signedOut }
+        return shown(text)
+    }
+
     // A status this build does not know is grey, never gold or green.
     static func status(_ s: String) -> Status {
         switch s {
