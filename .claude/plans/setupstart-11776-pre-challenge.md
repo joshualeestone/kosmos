@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: setupstart-11776
-diff_hash: 13817b9ff17e9a238a0d87d5726699196729fa9183a0cc70d18bc4efb2d44330
+diff_hash: fcdd187c5d97cb20ee04035c48b52e0f8fd7d4d5e1dbaffddc25443e3a0a1af0
 validation: local (engine/remote.test.js, server.test.js and the six other files that call setupStart: 779 tests, 777 pass, 2 skipped, 0 fail on 18bf91f9a4; remote.test.js + server.test.js 638 tests, 0 fail on 78c4815968); yarn test:pre-pr run before the PR; the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-23T17:57:00Z
