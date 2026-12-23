@@ -2729,7 +2729,10 @@ final class BoardClient: ObservableObject {
             signedOutNoSession = false
             set(.signedOut, gen)
         }
-        else if status == 403 { forgetToday(clearIcon: false); set(.kosmosPlusRefused, gen) }   // kosmos#9745 review 3: refused is not signed out
+        else if status == 403 {
+            forgetToday(clearIcon: false); set(.kosmosPlusRefused, gen)   // kosmos#9745 review 3: refused is not signed out
+            Self.teamShown?(nil, nil)   // kosmos#11095: but a refused phone's widget no longer shows the team
+        }
         else { set(.kosmosPlusDown, gen) }
     }
 

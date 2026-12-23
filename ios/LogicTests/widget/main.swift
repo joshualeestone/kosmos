@@ -95,6 +95,20 @@ for g in ["6563JLN5HF.io.kosmos.app.shared", "io.kosmos.app.shared", "6563jln5hf
 }
 check(TeamWidget.hasTeamPrefix("6563JLN5HF.io.kosmos.app.shared"), "CONTROL: a signed build's group is usable")
 
+// A change only to an agent's line waits up to a minute; the count, a name or a state is written at once.
+let base = WidgetSnapshot.payload(agents: [agent("Ada", "working", task: "Invoices")], waiting: 0, at: Date(timeIntervalSince1970: 1_700_000_000))
+let lineOnly = WidgetSnapshot.payload(agents: [agent("Ada", "working", task: "Receipts")], waiting: 0, at: Date(timeIntervalSince1970: 1_700_000_030))
+check(WidgetSnapshot.onlyLines(lineOnly, since: base), "a line that changed 30 s later waits")
+check(!WidgetSnapshot.onlyLines(WidgetSnapshot.payload(agents: [agent("Ada", "working", task: "Receipts")], waiting: 0,
+                                                       at: Date(timeIntervalSince1970: 1_700_000_061)), since: base),
+      "CONTROL: a line that changed 61 s later is written")
+check(!WidgetSnapshot.onlyLines(WidgetSnapshot.payload(agents: [agent("Ada", "needs_you")], waiting: 1,
+                                                       at: Date(timeIntervalSince1970: 1_700_000_030)), since: base),
+      "CONTROL: a change of state or count is written at once")
+check(!WidgetSnapshot.onlyLines(WidgetSnapshot.payload(agents: [agent("Bo", "working", task: "Invoices")], waiting: 0,
+                                                       at: Date(timeIntervalSince1970: 1_700_000_030)), since: base),
+      "CONTROL: a different agent is written at once")
+
 // publish and forget, against an in-memory store: what reaches the store, in what order, and what is skipped.
 final class Kept { var text: String?; var ops: [String] = []; var saves = true }
 let kept = Kept()

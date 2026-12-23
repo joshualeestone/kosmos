@@ -22,7 +22,7 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   kept takes the kept team's time, so the 15 minutes count from what the widget shows. A save that fails is tried
   again only when the team changes or 15 minutes pass, not on every read. Whether the main-thread keychain work was
   what turned the UI tests red is a hypothesis; CI on this head is the measurement.
-- Forgotten on: a board forget with clearIcon (another account or computer), a Sign out
+- Forgotten on: a board forget with clearIcon (another account or computer), a refusal of this iPhone (403), a Sign out
   (`PushNotificationManager.take` calls `WidgetSnapshot.forget`), and a fresh install at its first launch (FreshInstall items; see the known gap below).
 - New target KosmosWidget (`<bundle>.widget`), embedded beside KosmosNotice, deployment 16.0,
   containerBackground on 17+. No App Group: a keychain group with the team prefix needs no portal capability.
@@ -52,6 +52,12 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   install's team on the same phone: names and count, no lines once it is an hour old. The widget has no way to
   tell; an App Group could, and that is a portal change this card avoids.
 - Names and the count show on a locked phone by choice; only the lines are private.
+- Written at once when the count, a name or a state changes; a change only to an agent's line at most once a minute
+  (WidgetSnapshot.onlyLines), so a busy board does not write and reload the widget on every 5 s read.
+- Accepted, Mona Lisa 12-22: the widget holds the whole shared keychain group, which also keeps `mac-session` (the
+  Notification Service Extension already holds the same group). The widget's code reads only `widget-team`. Weakest
+  premise: that the widget never gains code reading another account. The fix if it matters is a widget-only group
+  (`<team>.<bundle>.widget`) held by the app and the widget, with check-ipa-entitlements.sh taught it.
 - Accepted for v1: any keychain read error other than "locked" (a mis-signed build missing the shared group) reads as
   nothing kept, so the widget asks the person to open Kosmos. The store build cannot reach that state, because
   check-ipa-entitlements.sh refuses an app whose first keychain group is not the shared one; a TestFlight or ad hoc

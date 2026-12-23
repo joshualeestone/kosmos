@@ -69,6 +69,14 @@ enum WidgetSnapshot {
         kept.v == p.v && kept.waiting == p.waiting && kept.agents == p.agents && p.at >= kept.at && p.at - kept.at < refreshAfter
     }
 
+    // An agent's line follows its work and can change between any two reads; a change only there is written at most
+    // once every `lineRefreshAfter`. A change to the count, a name or a state is written at once.
+    static let lineRefreshAfter: TimeInterval = 60
+    static func onlyLines(_ p: Payload, since kept: Payload) -> Bool {
+        kept.v == p.v && kept.waiting == p.waiting && kept.agents.map { [$0.n, $0.s] } == p.agents.map { [$0.n, $0.s] }
+            && p.at >= kept.at && p.at - kept.at < lineRefreshAfter
+    }
+
     static func same(_ p: Payload, asKept text: String?) -> Bool {
         guard let text, let kept = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)) else { return false }
         return same(p, as: kept)
@@ -100,7 +108,7 @@ enum WidgetSnapshot {
         assert(Thread.isMainThread, "WidgetSnapshot.publish off the main thread")
         guard let agents else { forget(); return }
         let p = payload(agents: agents, waiting: waiting, at: Date())
-        if let last = lastWritten, same(p, as: last) { return }
+        if let last = lastWritten, same(p, as: last) || onlyLines(p, since: last) { return }
         let first = lastWritten == nil
         lastWritten = p
         writer.async {
