@@ -875,9 +875,29 @@ struct AgentRow: View {
                 // The largest text sizes: the status goes under the role, and nothing truncates it.
                 VStack(alignment: .leading, spacing: 2) { name; role; status }
             } else {
-                VStack(alignment: .leading, spacing: 2) { name; role }
-                Spacer(minLength: 8)
-                status.layoutPriority(1)
+                // kosmos#11800 (Josh 12-23, build 96 on the Duo): beside a Working pill the name shrank to "S..." or to
+                // "..." alone, because the pill keeps its whole width and the name gives way. The pill stays on the
+                // name's line only where the WHOLE name fits beside it; otherwise it goes under the role, as at the
+                // largest sizes. The role may still truncate on the one-line arm: its ideal width is counted as zero, so
+                // only the name and the pill decide which arm is chosen.
+                if !showsPill {
+                    // No pill (an unread count at most): as before, the name truncates and the count keeps the right.
+                    VStack(alignment: .leading, spacing: 2) { name; role }
+                    Spacer(minLength: 8)
+                    status.layoutPriority(1)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: 0) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                name.fixedSize(horizontal: true, vertical: false)
+                                role.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                            }
+                            Spacer(minLength: 8)
+                            status.layoutPriority(1)
+                        }
+                        VStack(alignment: .leading, spacing: 2) { name; role; status }
+                    }
+                }
             }
         }
         .frame(minHeight: 40)
