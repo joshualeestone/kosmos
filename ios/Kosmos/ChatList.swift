@@ -207,7 +207,7 @@ struct ChatList: UIViewRepresentable {
         var cell: ((String) -> AnyView)?
         var environment = EnvironmentValues()
         #if DEBUG
-        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE set to any value): what a width change did, for DuoPanesUITests to read.
+        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE set to any value): what a width change did. No test sets it now; kept for the next measurement.
         var sampleWidthTold: ((String) -> Void)?
         var sampleWidthEvents: [String] = []
         var sampleWidthWhyLast: String?
@@ -271,7 +271,8 @@ struct ChatList: UIViewRepresentable {
             #if DEBUG
             var n = 0   // Debug only: a Release build would warn of a count never read
             // The two tallest visible rows and their heights, read again for the same rows a second later.
-            let rows: [(id: String, h: Int)] = list.indexPathsForVisibleItems.compactMap { ip in
+            let noting = sampleWidthTold != nil   // the rows are read only when the notes are on
+            let rows: [(id: String, h: Int)] = !noting ? [] : list.indexPathsForVisibleItems.compactMap { ip in
                 guard let id = source.itemIdentifier(for: ip), let c = list.cellForItem(at: ip) else { return nil }
                 return (id, Int(c.bounds.height))
             }.sorted { $0.h > $1.h }.prefix(2).map { $0 }
@@ -290,14 +291,14 @@ struct ChatList: UIViewRepresentable {
             }
             #if DEBUG
             sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth)) \(rowsNote { before[$0] ?? -1 })")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
+            if noting { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
                 guard let self, let list else { return }
                 // -1: the row is no longer on screen.
                 let after = rowsNote { id in
                     self.source?.indexPath(for: id).flatMap { list.cellForItem(at: $0) }.map { Int($0.bounds.height) } ?? -1
                 }
                 self.sampleWidthNote("1s later \(after) list \(Int(list.bounds.width))")
-            }
+            } }
             #endif
         }
 
@@ -1523,7 +1524,7 @@ struct ChatList: UIViewRepresentable {
         co.sampleBounceTold = sampleBounceLand != nil ? sampleA11y : nil
         // Shares the sampleA11y result with the other sample switches: set KOSMOS_SAMPLE_WIDTHNOTE alone.
         co.sampleWidthTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil ? sampleA11y : nil
-        co.sampleWidthNote("make w\(Int(context.environment.paneWidth))")
+        co.sampleWidthNote("make env w\(Int(context.environment.paneWidth)) used w\(Int(co.environment.paneWidth))")
         #endif
         let reg = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak co] c, _, id in co?.configure(c, id) }
         co.source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { cv, ip, id in

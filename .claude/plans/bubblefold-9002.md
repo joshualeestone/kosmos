@@ -6,17 +6,13 @@ does not widen the bubbles. His strict XCTExpectFailure marks it. Item 2 is mine
 stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push only after #11771 merges.
 
 ## Finished looks like
-- This PR (measuring): one hosted run of ios-duo's phone job prints, at unfolded, folded and unfolded again, the chat's own
-  reading (two panes or not, its measured width, the screen's, the width it hands its bubbles), the width ChatList received
-  in its environment, whether it redrew and how many cells, and what the test's bubble check matched (count, widest label,
-  frame). From those lines the cause is one of: the chat never computed the folded width; the list received it and the
-  cells did not re-lay out; or the check measures something else. "Computed but not received" is not told apart here:
-  the chat sets the environment from the same bubbleWidth in the same pass, so the two values printed side by side can
-  only agree when the note fires.
-- Then, on this same branch before it leaves draft: the fix from the measured cause, with Pete's XCTExpectFailure removed so the check is
-  strict, and a control that shows the check can still go red. That fix also takes KOSMOS_SAMPLE_WIDTHNOTE off the fold
-  test, so the permanent check runs without the notes' extra update passes.
-- Josh sees it on the Duo (the card is needs-device already).
+- Done when the next ios-duo phone-job run on this head reads the long bubble wider folded than unfolded (by more than
+  20 pt) and back within its pane's share on the unfold, with the fold test's plain assertion green. Until that run,
+  the fix is reasoned from run 51421088194, not measured. If it stays red, the width notes come back on for one run
+  (KOSMOS_SAMPLE_WIDTHNOTE, now printing the environment's width and the width used side by side) before anything else
+  changes.
+- Then the result goes on #9002, and Josh sees it on the Duo (the card is needs-device already).
+- (Earlier, measuring only: the notes and test printouts below, merged into nothing; the PR stayed a draft.)
 
 ## Steps
 1. Debug-only width notes in ChatList (KOSMOS_SAMPLE_WIDTHNOTE, reported through sampleA11y): make, each environment width
@@ -62,6 +58,12 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   (340 is not above 340 + 20). The after arm is the next ios-duo run on this head.
 
 ## Not in this
+- A room's list through a fold. Its ChatList passes no paneWidth, so it still reads the width \.measuresPaneWidth()
+  sets in the environment (RoomView.swift), the same road that lagged for a chat. Nothing has measured a room through
+  a fold. Item 2 is chat bubbles; a follow-up card covers rooms.
+- Why the environment lags: not established. The chat's readers of \.paneWidth found by a search on 12-23 (ChatBubble,
+  BubbleText, the files and question bubble backgrounds, MessageTableView) are drawn from itemView, in the list's rows,
+  so they now get the input's width. A reader outside the rows would still see the lagging value; none was found.
 - (Superseded by the run above.) A first fix (hand ChatList the width directly) was dropped before any push on the
   review argument that the handed width and the environment value are the same expression in the same pass. Run
   51421088194 showed them arriving different, so the fix is back, measured this time.
