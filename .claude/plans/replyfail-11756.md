@@ -12,9 +12,10 @@ Waiting (`boxChanged`), the progress ask and its reading, and a card already cat
 - `boxChanged`, plain reply reading: latch `replyFailed` the moment the box changes to the last sent words
   (`Talk.replyFailed`, the same change rule as the ask's `failedSendCameBack`). A later edit cannot clear it.
 - The reading starts: `replyFrom = phase; replyFailed = false`.
-- The reading ends: `replyFailed ? .notSent : .waiting`. For Not sent, `listen()` is not called, so `startBox` keeps its
-  pre-send value and Cancel goes back to the draft from before the microphone opened.
-- `cancelSend()`: `rowsChanged(rows)` before opening the microphone, so a reply that came meanwhile is read (Not sent
+- The reading ends: `replyFailed ? .notSent : .waiting`. For Not sent, `listen()` is not called, so `startBox` is not
+  rebased onto the failed words, and Cancel puts the box back to `startBox`: the draft from before the send when the
+  reading started from waiting, the baseline of the later turn when it started from listening.
+- `cancelSend()`: clears `choseWait` (as `go()` does), then `rowsChanged(rows)` before opening the microphone, so a reply that came meanwhile is read (Not sent
   holds replies back; Send already re-read them, Cancel did not).
 
 Review round 1 found the first version (a check only at the end of the reading) let a later edit hide the failure, and
@@ -32,4 +33,5 @@ the other phases already rely on.
 ## Weakest premise
 That the box changing to exactly the last sent words during a reply reading only means a failed send came back. The same
 rule holds in waiting and in the ask. A person retyping exactly the words they just sent would also read as Not sent;
-Send or Cancel recovers. The state machine itself has no unit harness: the wiring in Talk.swift is checked by reading.
+Send or Cancel recovers. Review round 2 named one more route to that: Cancel restores a draft equal to the last send
+and a reply starts reading before the change arrives. Left as it is (same recovery). The state machine itself has no unit harness: the wiring in Talk.swift is checked by reading.
