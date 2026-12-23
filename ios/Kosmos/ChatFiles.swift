@@ -525,7 +525,10 @@ struct FileCard: View {
         .buttonStyle(.plain)
         .task(id: inlineGIF ? thumbnail : nil) {
             guard inlineGIF, let data = thumbnail else { gif = nil; return }
-            gif = await Task.detached(priority: .userInitiated) { GIFFrames.decode(data) }.value
+            let decoded = await Task.detached(priority: .userInitiated) { GIFFrames.decode(data) }.value
+            // A card that moved on (another picture, or off screen) while the frames were read keeps nothing of them.
+            guard !Task.isCancelled else { return }
+            gif = decoded
         }
         // kosmos#11014: a file the Mac no longer holds is not disabled (that would also take the message's own actions,
         // attached to its cards, from VoiceOver); its open is refused instead (openFile), and it is not called a button.
@@ -554,9 +557,8 @@ struct FileCard: View {
     // unless Reduce Motion is on, its name and size under it: the board's att-image card.
     private func gifRow(_ g: GIFFrames.Decoded) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            GIFPicture(image: reduceMotion ? g.still : g.animated)
-                .aspectRatio(g.aspect, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: CGFloat(Board.gifInlineMaxHeight))
+            GIFPicture(image: reduceMotion ? g.still : g.animated, aspect: g.aspect)
+                .frame(maxWidth: .infinity)
             HStack(spacing: 0) { words; Spacer(minLength: 0) }
                 .padding(.horizontal, 12).padding(.vertical, 8)
         }
@@ -623,17 +625,20 @@ struct FileCard: View {
     }
 }
 
-// kosmos#11478: a GIF's frames for its card, read with ImageIO off the main thread, no wider or taller than `side` pixels
-// and at most `maxFrames` of them, each frame held for its own time (Board.gifFrameSeconds, Board.gifTimeline). nil when
-// the bytes do not decode, so the card keeps its 64 pt picture.
+// kosmos#11478: a GIF's frames for its card, read with ImageIO off the main thread, at the size and count
+// Board.gifDecodePlan allows (one card's bitmaps within Board.gifFrameBudgetBytes), each frame held for its own time
+// (Board.gifFrameSeconds, Board.gifTimeline). nil when the bytes do not decode, so the card keeps its 64 pt picture.
 enum GIFFrames {
     struct Decoded: @unchecked Sendable { let animated: UIImage; let still: UIImage; let aspect: CGFloat }
-    static let maxFrames = 200
-    static let side = 720
     static func decode(_ data: Data) -> Decoded? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let n = min(CGImageSourceGetCount(src), maxFrames)
-        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side,
+        let first = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+        let plan = Board.gifDecodePlan(frames: CGImageSourceGetCount(src),
+                                       width: (first?[kCGImagePropertyPixelWidth] as? Int) ?? 0,
+                                       height: (first?[kCGImagePropertyPixelHeight] as? Int) ?? 0)
+        let n = plan.frames
+        guard n > 0 else { return nil }
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: plan.side,
                                      kCGImageSourceCreateThumbnailWithTransform: true]
         var frames: [UIImage] = []
         var seconds: [Double] = []
@@ -653,8 +658,16 @@ enum GIFFrames {
 }
 
 // kosmos#11478: the GIF itself; a UIImageView plays an animated UIImage on its own. Hidden from VoiceOver: the card says it.
+// It asks for the width it is offered and the height its shape needs there, no more than Board.gifInlineMaxHeight, so a
+// tall GIF fits inside that height (space at its sides, as the board's object-fit: contain) rather than running past it.
 struct GIFPicture: UIViewRepresentable {
     let image: UIImage
+    let aspect: CGFloat
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIImageView, context: Context) -> CGSize? {
+        let width = proposal.width ?? CGFloat(Board.gifInlineMaxHeight) * aspect
+        guard width.isFinite, width > 0, aspect > 0 else { return nil }
+        return CGSize(width: width, height: min(width / aspect, CGFloat(Board.gifInlineMaxHeight)))
+    }
     func makeUIView(context: Context) -> UIImageView {
         let v = UIImageView()
         v.contentMode = .scaleAspectFit

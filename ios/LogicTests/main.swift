@@ -1969,6 +1969,29 @@ do {
     check(!Board.drawsGIFInline(gifFile(gone: "removed"), picture: gifBytes), "a GIF the computer no longer holds is not drawn")
     check(!Board.drawsGIFInline(gifFile(kind: "other"), picture: gifBytes), "only an image attachment")
     check(!Board.drawsGIFInline(gifFile(size: 12 * 1024 * 1024 + 1), picture: gifBytes), "a GIF too large for a picture keeps the symbol")
+    // The phone keeps a GIF whole as the card's picture (BoardClient.loadThumbnail), else the 192 px still it always kept.
+    check(Board.keepsWholeGIF(gifFile(), data: gifBytes), "a GIF is kept whole, so its card can play it")
+    check(!Board.keepsWholeGIF(gifFile(), data: pngBytes) && !Board.keepsWholeGIF(img(4_300_000), data: pngBytes),
+          "CONTROL: a PNG, under a .gif name or a photo's own, is shrunk to the still as before")
+    let bigGIF = gifBytes + Data(count: Board.gifInlineMaxBytes)
+    check(!Board.keepsWholeGIF(gifFile(), data: bigGIF) && !Board.drawsGIFInline(gifFile(), picture: bigGIF),
+          "a GIF over 3 MB is shrunk to the still and keeps the card")
+    check(Board.keepsWholeGIF(gifFile(), data: gifBytes + Data(count: Board.gifInlineMaxBytes - gifBytes.count)),
+          "a GIF of exactly 3 MB is kept whole")
+    // One card's decoded frames stay within the budget.
+    let small = Board.gifDecodePlan(frames: 40, width: 480, height: 270)
+    check(small.side == 480 && small.frames == 40, "a typical GIF decodes at its own size, every frame")
+    let wide = Board.gifDecodePlan(frames: 10, width: 1920, height: 1080)
+    check(wide.side == 720 && wide.frames == 10, "a large GIF decodes at 720 px")
+    let heavy = Board.gifDecodePlan(frames: 100, width: 480, height: 480)
+    let heavyBytes = Double(heavy.side * heavy.side * 4) * Double(heavy.frames)
+    check(heavy.side < 480 && heavy.side >= 160 && heavy.frames == 100 && heavyBytes <= Double(Board.gifFrameBudgetBytes),
+          "many frames: decoded smaller, all of them, within the budget")
+    let huge = Board.gifDecodePlan(frames: 5000, width: 480, height: 480)
+    check(huge.side == 160 && huge.frames < 5000 && Double(160 * 160 * 4) * Double(huge.frames) <= Double(Board.gifFrameBudgetBytes),
+          "past what 160 px allows: fewer frames, still within the budget")
+    check(Board.gifDecodePlan(frames: 0, width: 10, height: 10).frames == 0 && Board.gifDecodePlan(frames: 3, width: 0, height: 10).frames == 0,
+          "no frames or no size: nothing to decode")
     check(Board.gifFrameSeconds(0) == 0.1 && Board.gifFrameSeconds(0.01) == 0.1 && Board.gifFrameSeconds(nil) == 0.1
           && Board.gifFrameSeconds(0.02) == 0.02 && Board.gifFrameSeconds(0.5) == 0.5 && Board.gifFrameSeconds(.nan) == 0.1,
           "a frame under 20 ms plays at 100 ms, as browsers play it; longer ones keep their time")
