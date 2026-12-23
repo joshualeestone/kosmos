@@ -69070,7 +69070,7 @@ let PLUS_SI_BOUGHT_LAST = null;   // the last list shown, re-shown when a re-rea
 /* kosmos#6314 (Josh 11:27 and 11:28): with exactly ONE bought address waiting, this computer takes it with no click
    (plusSiBoughtPick), and while the add panel is on screen the page re-reads by itself (plusSiBoughtAutoCheck). */
 let PLUS_SI_AUTO_TRIED = [];
-let PLUS_SI_NONE_SINCE = 0;     // when the none panel showed, moved on by each window focus (0: not shown)
+let PLUS_SI_NONE_SINCE = 0;     // when the none panel showed, moved on by each window focus or showing, and each press of the buy link (0: not shown)
 let PLUS_SI_AUTO_LAST = 0;      // when the page's own last re-read started (the tick backs off from it)
 let PLUS_SI_AUTO_BUSY = false;  // a quiet re-read is out: it never disables Check again, which would drop the focus on it
 let PLUS_SI_AUTO_READ = false;  // set by plusSiBoughtAutoCheck just before its click; the click handler takes and clears it
@@ -69080,7 +69080,7 @@ const PLUS_SI_AUTO_EVERY_MS = 10000, PLUS_SI_AUTO_SLOW_MS = 60000, PLUS_SI_AUTO_
 /* kosmos#11802 (Josh 12-23): a checkout on the website took him three minutes, past the fast two, and the app did not
    hear him come back (the Mac app's web view sent no focus), so for a minute after paying the panel still said Add this
    computer and each press opened the website again. After a press the page re-reads at the fast pace for ten minutes,
-   so a paid address is taken by itself within seconds, whether or not the return is seen. */
+   so a paid address is taken by itself within about 10 s of a read that finds it, while the window can be seen. */
 const PLUS_SI_AUTO_AFTER_BUY_MS = 10 * 60 * 1000;
 async function plusSiBoughtRead() {
   const ctl = new AbortController();
@@ -69297,7 +69297,8 @@ function plusSiBoughtAutoCheck(fromFocus) {
   if (window.__kosmosPlusAutoOff === true) return;   // test seam: a browser check times its own reads
   if (fromFocus === true && PLUS_SI_NONE_SINCE) PLUS_SI_NONE_SINCE = Date.now();   // coming back re-arms the 20 minutes
   if (document.visibilityState !== 'visible' || !PLUS_SI_NONE_SINCE || Date.now() - PLUS_SI_NONE_SINCE > PLUS_SI_AUTO_FOR_MS) return;
-  // The tick backs off (fast for the first minutes, then slow) so a waiting computer is not a steady load; focus never waits.
+  // The tick backs off (fast for the first minutes, and for PLUS_SI_AUTO_AFTER_BUY_MS after a press, then slow) so a waiting
+  // computer is not a steady load; focus never waits.
   const fast = Date.now() - PLUS_SI_NONE_SINCE < PLUS_SI_AUTO_FAST_FOR_MS
     || (PLUS_SI_BUY_AT > 0 && Date.now() - PLUS_SI_BUY_AT < PLUS_SI_AUTO_AFTER_BUY_MS);   // kosmos#11802
   const gap = fast ? PLUS_SI_AUTO_EVERY_MS : PLUS_SI_AUTO_SLOW_MS;

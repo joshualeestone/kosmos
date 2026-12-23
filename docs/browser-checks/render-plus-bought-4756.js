@@ -382,7 +382,11 @@ const visible = (page, sel) => page.evaluate((s) => {
         chk(JSON.stringify(regs) === '["paid"]', `[${key}] and took the one paid address with no pick`, JSON.stringify(regs));
       } else if (key === 'paid-by-visible') {
         chk(await visible(page, '#plus-si-bought-none') && asked === 1, `[${key}] all in use: the add panel shows, read once`, String(asked));
-        await page.evaluate(() => { window.__kosmosPlusAutoOff = false; document.dispatchEvent(new Event('visibilitychange')); });
+        // Synchronous, with the page's own tick held off on both sides and its last read just now, so only the listener can read.
+        await page.evaluate(() => {
+          PLUS_SI_AUTO_LAST = Date.now();
+          window.__kosmosPlusAutoOff = false; document.dispatchEvent(new Event('visibilitychange')); window.__kosmosPlusAutoOff = true;
+        });
         await page.waitForFunction(() => /Signed in\. Connecting this computer to Kosmos\+\./.test(document.getElementById('plus-signin-msg').textContent), null, { timeout: 8000 }).catch(() => {});
         chk(asked === 2, `[${key}] the window shown again checked again with no press and no focus`, String(asked));
         chk(JSON.stringify(regs) === '["paid"]', `[${key}] and took the one paid address`, JSON.stringify(regs));
