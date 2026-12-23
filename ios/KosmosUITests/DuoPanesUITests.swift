@@ -294,7 +294,8 @@ final class DuoPanesUITests: DuoPanesCase {
                 .map { (label: $0.label, frame: $0.frame) }
             let inPane = all.filter { $0.frame.width > 0 && $0.frame.minX >= pane.minX - 1 && $0.frame.maxX <= pane.maxX + 1 }
             let w = inPane.max { $0.frame.width < $1.frame.width }
-            print("UI-NOTE kosmos#9002 matched \(step): \(all.count) texts, \(inPane.count) in the pane \(pane), widest '\(w.map { String($0.label.prefix(24)) } ?? "none")' at \(w.map { "\($0.frame)" } ?? "none")")
+            let any = all.filter { $0.frame.width > 0 }.max { $0.frame.width < $1.frame.width }   // before the pane filter
+            print("UI-NOTE kosmos#9002 matched \(step): \(all.count) texts, \(inPane.count) in the pane \(pane), widest '\(w.map { String($0.label.prefix(24)) } ?? "none")' at \(w.map { "\($0.frame)" } ?? "none"); widest of all at \(any.map { "\($0.frame)" } ?? "none")")
         }
         sleep(3)
         let open = widest()
