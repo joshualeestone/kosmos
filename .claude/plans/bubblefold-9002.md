@@ -25,7 +25,7 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 3. Draft PR, Baron's ui-ready (ios-duo runs only with it; ChatList.swift is not in its paths, ChatView.swift and
    DuoPanesUITests.swift are), read the UI-NOTE lines.
 
-## Reading the run
+## Reading the run (the measuring run, before the fix; historical)
 - The notes change what they watch: each note sets the chat's sample state, which redraws the chat and runs ChatList's
   update again, so this run has update passes the failing run (#11771) never had. Pete's strict XCTExpectFailure is what
   shows it: if the fold check PASSES on this run (the wrapper goes red), the measurement changed the result. That is a
