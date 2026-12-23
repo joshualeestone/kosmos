@@ -30,20 +30,23 @@ test('#11750: the instrument is reading the app', () => {
   assert.ok(SRC.length > 40000, 'main.swift read back only ' + SRC.length + ' bytes');
 });
 
-test('#11750: every place given to a download is watched, the person\'s chosen place and Downloads alike', () => {
+test('#11750: the Downloads place is watched, and a place the person picked is not', () => {
   const decide = body('func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,');
   const handed = decide.match(/completionHandler\((there|dest)\)/g) || [];
   assert.deepEqual(handed.sort(), ['completionHandler(dest)', 'completionHandler(there)'], 'CONTROL: the two places handed to WebKit');
-  for (const v of ['there', 'dest']) {
-    assert.match(decide, new RegExp('completionHandler\\(' + v + '\\)\\n[^\\n]*tellPageDownload\\(download, "saving", name: ' + v
-      + '\\.lastPathComponent\\)\\n\\s+watchForStall\\(download, dest: ' + v + '\\)'), 'the place ' + v + ' is handed to WebKit unwatched');
-  }
+  assert.match(decide, /completionHandler\(dest\)\n[^\n]*tellPageDownload\(download, "saving", name: dest\.lastPathComponent\)\n\s+watchForStall\(download, dest: dest\)/,
+    'the Downloads place is handed to WebKit unwatched');
+  assert.equal((decide.match(/watchForStall\(/g) || []).length, 1, 'a place the person picked is watched too (a new file beside it is not theirs by their choice)');
 });
 
 test('#11750: the watch acts only on a download still at that place, with nothing written, in a refused folder, and fails it the usual way', () => {
   const watch = body('private func watchForStall(_ download: WKDownload, dest: URL)');
   assert.match(watch, /asyncAfter\(deadline: \.now\(\) \+ AppDelegate\.downloadStallSeconds\)/);
-  assert.match(watch, /self\.downloadsInFlight\[ObjectIdentifier\(download\)\] == dest else \{ return \}/, 'a finished, failed or replaced download is acted on');
+  assert.match(watch, /let key = ObjectIdentifier\(download\)\n/);
+  assert.match(watch, /guard let self, self\.downloadsInFlight\[key\] == dest else \{ return \}/, 'a finished, failed or replaced download is acted on');
+  assert.match(watch, /guard let download else \{[^}]*self\.downloadsInFlight\.removeValue\(forKey: key\)/, 'a download WebKit let go keeps its entry');
+  assert.match(watch, /DispatchQueue\.global\(qos: \.utility\)\.async \{ \[weak self, weak download\] in/, 'the folder check holds the download strongly');
+  assert.ok(!/\\\(f\)/.test(watch), 'a full path goes into the log');
   // The folder check runs off the main queue (macOS may be asking the person about the folder), then comes back.
   const off = watch.indexOf('DispatchQueue.global(qos: .utility).async {');
   const probeAt = watch.indexOf('let check = AppDelegate.folderWriteRefusal(dir)');

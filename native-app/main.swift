@@ -6043,7 +6043,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             logLine("#5167: saving a download where the person chose, as \(there.lastPathComponent)")
             completionHandler(there)
             tellPageDownload(download, "saving", name: there.lastPathComponent)
-            watchForStall(download, dest: there)
             return
         }
         let dest = downloadDestination(dir: dir, suggested: suggestedFilename) {
@@ -6062,7 +6061,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc(downloadDidFinish:)
     func downloadDidFinish(_ download: WKDownload) {
         downloadsTold.remove(download)
-        if downloadsStalled.contains(download) {   // kosmos#11750: not expected, since its folder could not be written
+        // kosmos#11750: not expected, since its folder could not be written. It was already said as failed and is no longer
+        // in flight, so the guard below returns: the file stays where it is, without the quarantine mark or the Dock bounce.
+        if downloadsStalled.contains(download) {
             downloadsStalled.remove(download)
             logLine("kosmos#11750: a download the stall watch treated as failed finished after all")
         }
@@ -6239,16 +6240,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     /// kosmos#11750: after that time, a download still in flight to `dest`, with no byte and no file there, in a folder
     /// this app cannot write to, is treated as failed through the same paths as WebKit's own failure, then cancelled.
+    /// Only Downloads is watched: a place the person picked is theirs to write to by their choice, which a new file
+    /// beside it would not share, and every stall seen was in Downloads.
     private func watchForStall(_ download: WKDownload, dest: URL) {
+        let key = ObjectIdentifier(download)
         DispatchQueue.main.asyncAfter(deadline: .now() + AppDelegate.downloadStallSeconds) { [weak self, weak download] in
-            guard let self, let download, self.downloadsInFlight[ObjectIdentifier(download)] == dest else { return }
+            guard let self, self.downloadsInFlight[key] == dest else { return }
+            guard let download else {
+                // WebKit let it go without a word, so nothing will ever answer for it; its entry would otherwise keep
+                // "a download is running" true for the rest of the session.
+                self.downloadsInFlight.removeValue(forKey: key)
+                logLine("kosmos#11750: a download was let go with no word that it finished or failed: \(dest.lastPathComponent)")
+                return
+            }
             let fileThere = (try? FileManager.default.attributesOfItem(atPath: dest.path)) != nil
             guard download.progress.completedUnitCount <= 0, !fileThere else { return }
             let dir = dest.deletingLastPathComponent()
-            DispatchQueue.global(qos: .utility).async {
+            DispatchQueue.global(qos: .utility).async { [weak self, weak download] in   // weak: the check can wait minutes
                 let check = AppDelegate.folderWriteRefusal(dir)
-                DispatchQueue.main.async { [weak self, weak download] in
-                    if let f = check.leftOver { logLine("kosmos#11750: could not remove the folder check file \(f)") }
+                DispatchQueue.main.async {
+                    if let f = check.leftOver { logLine("kosmos#11750: could not remove the folder check file \((f as NSString).lastPathComponent)") }
                     guard let self, let download else { return }
                     self.failIfStalled(download, dest: dest, refusal: check.refusal)
                 }
