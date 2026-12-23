@@ -310,8 +310,9 @@ final class DuoPanesUITests: DuoPanesCase {
         for (size, args, extra) in runs {
             let app = try launch("1", ["KOSMOS_SAMPLE_OPEN": "dana"].merging(extra) { $1 }, arguments: args)
             XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL, \(size): the list is not beside the chat")
+            // A list row, not a chat bubble: a bubble's label is "<name>, <time>: <words>", so it has a colon.
             func agentRow(_ name: String) -> XCUIElement {
-                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS ':')", name)).firstMatch
             }
             // The window is short sideways: drag the list (its pane is the window's left part) until the row can be read.
             func reveal(_ row: XCUIElement) {
