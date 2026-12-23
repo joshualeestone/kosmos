@@ -46,6 +46,19 @@ function parseStanding(answer) {
   return null;
 }
 
+/* kosmos#11775: the email of the account this computer is registered to, which the coordinator adds to the standing
+   answer (kosmos-relay standingemail-11775). null when absent (an older coordinator) or not an address. */
+function parseEmail(answer) {
+  let j = answer;
+  if (typeof answer === 'string') {
+    try { j = JSON.parse(answer); } catch { return null; }
+  }
+  if (!j || typeof j !== 'object' || typeof j.email !== 'string') return null;
+  const email = j.email.trim();
+  if (email.length < 3 || email.length > 320 || /\s/.test(email) || email.indexOf('@') < 1) return null;
+  return email;
+}
+
 /* Log a failure ONCE, not on every TTL refresh. The first failure is written to
    stderr (the log launchd keeps for the board); the same reason again is not; a
    success clears the latch so the next failure is written again. Swallowing it
@@ -104,8 +117,9 @@ function kosmosReport(updateModule) {
   return { version, update, abort };
 }
 
-/* fetchStanding() -- best effort, never throws. Resolves to the standing string or null. */
-async function fetchStanding() {
+/* fetchStandingAnswer() -- best effort, never throws. Resolves to { standing, email } (email null when the answer
+   carries none) or null. fetchStanding() below keeps the older contract: the standing string or null. */
+async function fetchStandingAnswer() {
   /* 🛑 SUITE GUARD FIRST, before any require(). Under node's test runner NEVER run
      the real bundled tunnel: a test that enrols a sandbox Mac and lets this run would
      otherwise send a request to the PAID production coordinator (login.kosmosplus.com)
@@ -156,11 +170,15 @@ async function fetchStanding() {
     const standing = parseStanding(r.data);
     if (standing === null) { logFailure('the answer carried no standing'); return null; }
     clearFailure();
-    return standing;
+    return { standing, email: parseEmail(r.data) };
   } catch (err) {
     logFailure(err && err.message);
     return null;
   }
 }
+async function fetchStanding() {
+  const a = await fetchStandingAnswer();
+  return a ? a.standing : null;
+}
 
-module.exports = { ROUTE, fetchStanding, parseStanding, kosmosReport, setCloudCheck, setAppLastSource };
+module.exports = { ROUTE, fetchStanding, fetchStandingAnswer, parseStanding, parseEmail, kosmosReport, setCloudCheck, setAppLastSource };
