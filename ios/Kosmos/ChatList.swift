@@ -64,6 +64,10 @@ struct ChatList: UIViewRepresentable {
     // kosmos#9002 item 2 (measuring; always nil in Release): the chat's own reading of its width (two panes, its measured width, the
     // width it hands its bubbles), noted with the width notes each time it changes. nil unless KOSMOS_SAMPLE_WIDTHNOTE is set.
     var sampleWidthWhy: String? = nil
+    // kosmos#9002 item 2: the width this chat hands its bubbles, as an input. The environment's \.paneWidth did not reach this
+    // list after a fold (ios-duo run 51421088194: the chat handed 874, the list read 449 in every update after it), and an input
+    // is read on every update. nil: the environment's, as before (a room's list).
+    var paneWidth: CGFloat? = nil
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
     #endif
@@ -1509,6 +1513,7 @@ struct ChatList: UIViewRepresentable {
         co.readTopTold = topRead
         co.landing = landing
         co.environment = context.environment
+        if let w = paneWidth { co.environment.paneWidth = w }   // kosmos#9002 item 2
         co.newest = newest
         co.dropped = dropped
         co.goToN = goTo?.n ?? 0
@@ -1570,6 +1575,7 @@ struct ChatList: UIViewRepresentable {
         co.landing = landing
         let wasWide = co.environment.paneWidth
         co.environment = context.environment
+        if let w = paneWidth { co.environment.paneWidth = w }   // kosmos#9002 item 2: the input, not the environment
         // kosmos#9002: once this list has shown in two panes, every width change redraws the drawn cells. A phone never shows two
         // panes, so its rotation keeps its drawn cells as it always did.
         if TwoPanes.shows(context.environment.horizontalSizeClass, context.environment.verticalSizeClass) {
@@ -1578,7 +1584,7 @@ struct ChatList: UIViewRepresentable {
         #if DEBUG
         if let why = sampleWidthWhy, why != co.sampleWidthWhyLast {
             co.sampleWidthWhyLast = why
-            co.sampleWidthNote("chat \(why) env w\(Int(co.environment.paneWidth))")
+            co.sampleWidthNote("chat \(why) env w\(Int(context.environment.paneWidth)) used w\(Int(co.environment.paneWidth))")
         }
         if abs(wasWide - co.environment.paneWidth) > 0.5 {
             co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.environment.paneWidth)) shown\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
