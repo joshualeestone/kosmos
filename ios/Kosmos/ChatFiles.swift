@@ -516,7 +516,8 @@ struct FileCard: View {
     // kosmos#11478: a GIF's frames (GIFFrames), from the shared cache or decoded once the file is here; until then its
     // still fills the same room, so the card does not change height when they come.
     @State private var frames: GIFFrames.Decoded?
-    private var gifKey: String? { gif.map { file.id + "#\($0.count)" } }
+    // Reduce Motion decodes the first frame only, kept apart from the moving one.
+    private var gifKey: String? { gif.map { file.id + "#\($0.count)" + (reduceMotion ? "#still" : "") } }
     private var gifShape: (width: Int, height: Int)? { Board.drawsGIFInline(file, picture: gif) ? gif.flatMap(Board.gifShape) : nil }
     // One line at the default sizes (the spec); two from xLarge up, so "Try again" is never cut off; three at the
     // accessibility sizes.
@@ -529,10 +530,11 @@ struct FileCard: View {
         }
         .buttonStyle(.plain)
         .task(id: gifShape == nil ? nil : gifKey) {
-            guard gifShape != nil, let key = gifKey, let data = gif else { frames = nil; return }
+            // Written only when it changes: this runs for every card, and most are not GIFs.
+            guard gifShape != nil, let key = gifKey, let data = gif else { if frames != nil { frames = nil }; return }
             if let kept = GIFFrames.cached(key) { frames = kept; return }
-            frames = nil
-            let decoded = await GIFFrames.decoder.decode(data, key: key)
+            if frames != nil { frames = nil }
+            let decoded = await GIFFrames.decoder.decode(data, key: key, stillOnly: reduceMotion)
             // A card that moved on (another picture, or off screen) while the frames were read keeps nothing of them.
             guard !Task.isCancelled else { return }
             frames = decoded
@@ -640,7 +642,7 @@ struct FileCard: View {
 // again (a reused cell) plays at once; the cache drops them under memory pressure. nil when the bytes do not decode or
 // the card stopped waiting, so the card shows its still.
 enum GIFFrames {
-    struct Decoded: @unchecked Sendable { let animated: UIImage; let still: UIImage; let aspect: CGFloat; let bytes: Int }
+    struct Decoded: @unchecked Sendable { let animated: UIImage; let still: UIImage; let bytes: Int }
     private final class Kept { let d: Decoded; init(_ d: Decoded) { self.d = d } }
     private static let cache: NSCache<NSString, Kept> = {
         let c = NSCache<NSString, Kept>()
@@ -649,20 +651,20 @@ enum GIFFrames {
     }()
     static func cached(_ key: String) -> Decoded? { cache.object(forKey: key as NSString)?.d }
     actor Decoder {
-        func decode(_ data: Data, key: String) -> Decoded? {
+        func decode(_ data: Data, key: String, stillOnly: Bool) -> Decoded? {
             if let kept = GIFFrames.cached(key) { return kept }
-            guard !Task.isCancelled, let d = GIFFrames.decode(data) else { return nil }
+            guard !Task.isCancelled, let d = GIFFrames.decode(data, stillOnly: stillOnly) else { return nil }
             GIFFrames.cache.setObject(Kept(d), forKey: key as NSString, cost: d.bytes)
             return d
         }
     }
     static let decoder = Decoder()
-    static func decode(_ data: Data) -> Decoded? {
+    static func decode(_ data: Data, stillOnly: Bool = false) -> Decoded? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let first = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
-        let plan = Board.gifDecodePlan(frames: CGImageSourceGetCount(src),
-                                       width: (first?[kCGImagePropertyPixelWidth] as? Int) ?? 0,
-                                       height: (first?[kCGImagePropertyPixelHeight] as? Int) ?? 0)
+        let head = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+        let plan = Board.gifDecodePlan(frames: stillOnly ? 1 : CGImageSourceGetCount(src),
+                                       width: (head?[kCGImagePropertyPixelWidth] as? Int) ?? 0,
+                                       height: (head?[kCGImagePropertyPixelHeight] as? Int) ?? 0)
         let n = plan.frames
         guard n > 0 else { return nil }
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: plan.side,
@@ -683,7 +685,7 @@ enum GIFFrames {
         guard let first = frames.first, first.size.width > 0, first.size.height > 0 else { return nil }
         let t = Board.gifTimeline(seconds)
         let animated = frames.count > 1 ? (UIImage.animatedImage(with: t.slots.map { frames[$0] }, duration: t.duration) ?? first) : first
-        return Decoded(animated: animated, still: first, aspect: first.size.width / first.size.height, bytes: bytes)
+        return Decoded(animated: animated, still: first, bytes: bytes)
     }
 }
 
