@@ -56,7 +56,7 @@ they stay on that Mac, end to end encrypted, and are not collected. The Google P
 | Purchases > **Purchase History** | Yes | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
 | User Content > **Other User Content** | Yes | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included. Kosmos Cloud: also the files a person attaches, their tasks, project notes and agent instructions, what they tell their agents about themselves (what they do, a note for their agents), and calendar entries an agent fetches through a plugin or connector the person added. The industry a person picks is kept by the Kosmos+ community service whatever their computer | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250`. Kosmos Cloud: the computer we host; ends with the account |
 | Contact Info > **Name** | Yes | Kosmos Cloud: what the person's agents call them, asked once during setup and changeable in Settings, Your Profile | App Functionality | The Kosmos Cloud computer we host (the board's profile); ends with the account |
-| User Content > **Emails or Text Messages** | Yes | Kosmos Cloud: the person's conversations with their agents and their project rooms, and mail an agent fetches through a plugin or connector the person added | App Functionality | The Kosmos Cloud computer we host (the board's conversations); ends with the account |
+| User Content > **Emails or Text Messages** | Yes | Kosmos Cloud: the person's conversations with their agents and their project rooms, and mail an agent fetches through a plugin or connector the person added. Also, on any computer, what the person types to the setup assistant on the board page this app shows, before they connect a model of their own: it goes through our coordinator to a model provider on Kosmos's account (UNSURE 9) | App Functionality | The Kosmos Cloud computer we host (the board's conversations); ends with the account |
 | User Content > **Photos or Videos** | Yes | Kosmos Cloud: a picture or video the person attaches or uses as a picture | App Functionality | The Kosmos Cloud computer we host; ends with the account |
 | User Content > **Audio Data** | Yes | Kosmos Cloud: a recording the person attaches | App Functionality | The Kosmos Cloud computer we host; ends with the account |
 | Search History > **Search History** | No | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. A GIF that is sent carries its words in the message, like any typed text. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`) | App Functionality | Not kept by our coordinator (kosmos-relay `coordinator/src/gifs.rs`); a sent GIF's words stay in the message |
@@ -167,14 +167,17 @@ no id for the person, so the row is not linked (Josh, 12-23: UNSURE 7). The pers
    Weakest point: Apple has no type for agent chat, so conversations are declared as Emails or Text Messages (Apple's
    closest; Play's equivalent is Messages: Other in-app messages). Other User Content would also be defensible; what
    matters is that they are declared.
-9. **The setup assistant (found 12-23 in review, kosmos#11677). For Josh.** The Google Play packet declares what a
-   person types to the setup assistant, on any board, which goes through our coordinator to a model provider before
-   the person connects a model. This label does not. The section below explains why the computer's own sends are not
-   this iPhone app's; whether typing to the assistant from the phone counts as the app collecting it is Josh's call.
-   Suggested: not declared here. The assistant runs on the Mac or Windows board (`engine/hostedguide.js`), and this
-   app's Swift has no setup assistant, so the phone never sends it. Weakest premise: that no board page shown in the
-   app's web view can open the assistant's bubble. If one can, declare it under Emails or Text Messages (already
-   ticked, so only that row's wording changes).
+9. **The setup assistant (found 12-23 in review, kosmos#11677). Measured: declared, no new answer to enter.** The
+   Google Play packet declares what a person types to the setup assistant on any board (Messages: Other in-app
+   messages): until they connect a model of their own, the board sends up to 8 turns and the screen's name through our
+   coordinator to a model provider on Kosmos's account (`engine/hostedguide.js`). Measured 12-23 from the served code
+   (origin/main `web/index.html`): this app shows the board's own page in its web view (the Today board and pages it
+   opens there, `ContentView.swift` `webBoard`), and the bubble is offered there too. `asbShows` has no phone, remote or
+   app rule, `/api/setup-guide/hosted` has no remote guard, and the page's only phone-width rule for it widens the
+   panel (the same scan finds the page's other phone-width hiding rules, so it could see one). So the app can collect
+   it, and it is declared in the Emails or Text Messages row above, whose answers (linked, App Functionality) were
+   already ticked: only that row's wording names it. Splinter, 12-23 10:36: not a question for Josh, since the answers
+   are the same either way.
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
 
@@ -223,7 +226,7 @@ Functionality** only.
 |---|---|---|
 | Search History > Search History | **No** | New |
 | Contact Info > Name | Yes | New (Kosmos Cloud) |
-| User Content > Emails or Text Messages | Yes | New (Kosmos Cloud) |
+| User Content > Emails or Text Messages | Yes | New (Kosmos Cloud, and the setup assistant on any computer) |
 | User Content > Photos or Videos | Yes | New (Kosmos Cloud) |
 | User Content > Audio Data | Yes | New (Kosmos Cloud) |
 | User Content > Other User Content | Yes | Already declared; unchanged answers |
