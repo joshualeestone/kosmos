@@ -181,6 +181,12 @@ enum Talk {
         return (afterProgress == .waiting || afterProgress == .listening) && !now.isEmpty && now == lastSent
     }
 
+    // kosmos#11756: during a reply reading, whether a failed send has come back. Once true it stays true for that reading,
+    // so typing after the words came back cannot hide it; the same change rule as the ask (failedSendCameBack).
+    static func replyFailed(_ already: Bool, from: Phase, box: String, lastSent: String) -> Bool {
+        already || failedSendCameBack(from, box: box, lastSent: lastSent)
+    }
+
     static func progressReturn(_ afterProgress: Phase, box: String, lastSent: String) -> Phase {
         let now = box.trimmingCharacters(in: .whitespacesAndNewlines)
         if afterProgress == .waiting, !now.isEmpty, now == lastSent { return .notSent }
