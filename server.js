@@ -30991,10 +30991,10 @@ const server = http.createServer(async (req, res) => {
           // kosmos#11043: and, before any pause, how near the room is to one (from half the limit), so a reader sees it coming.
           const b = n ? '' : require('./engine/roomloop').budgetNote(id);
           loopLine = n ? n + '\n' : b ? '[kosmos] ' + b + '.\n' : ''; } catch { loopLine = ''; }
-        /* kosmos#11751: with a saved zone that is not this computer's offset, one line above the rows says which zone their
-           times are in, so a notice never reads as an hour in the future. */
-        const zoneLine = lines.length ? messages.roomZoneLine(zone, Date.now()) : '';
-        res.end(shared + onHold + loopLine + pinnedBlock + head + filtered + (zoneLine ? zoneLine + '\n' : '') + lines.join('\n') + (lines.length ? '\n' : '') + reactedLine + claimedLine + coveredLine + agedLine);
+        /* kosmos#11751: with a saved zone that is not this computer's offset, one line says which zone this view's times
+           are in, above the first line that can show one (the hold, the loop line, the pins, the rows). */
+        const zoneLine = (lines.length || pinnedBlock || onHold || loopLine) ? messages.roomZoneLine(zone, Date.now()) : '';
+        res.end(shared + (zoneLine ? zoneLine + '\n' : '') + onHold + loopLine + pinnedBlock + head + filtered + lines.join('\n') + (lines.length ? '\n' : '') + reactedLine + claimedLine + coveredLine + agedLine);
         return;
       }
       if (jsonRows !== null) {   // kosmos#7032: a page (see the cursor note where n is read)

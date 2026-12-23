@@ -37,6 +37,7 @@ const { start, server } = require('./server');
 const projects = require('./engine/projects');
 const messages = require('./engine/messages');
 const store = require('./engine/store');
+const roompins = require('./engine/roompins');
 
 let base;
 test.before(async () => {
@@ -108,4 +109,16 @@ test('#11751 the room view: an empty room under a saved zone at another offset a
   const r = await roomText(p.id);
   assert.match(r.text, /Nothing has been said in this room yet\./, 'CONTROL: the room is empty');
   assert.doesNotMatch(r.text, NOTE);
+});
+
+test('#11751 the room view: a room with only a pin still says which zone, above the pinned block', async () => {
+  store.writeSettings({ timezone: 'America/New_York' });
+  const p = projects.create({ name: 'Zone Room Pinned' });
+  assert.equal(roompins.setPin(p.id, { id: 'm1175101', by: 'the person' }).ok, true, 'CONTROL: the pin was set');
+  const r = await roomText(p.id);
+  const lines = r.text.split('\n');
+  const pinned = lines.indexOf('Pinned in this room:');
+  assert.ok(pinned >= 0, 'CONTROL: the pinned block is in the view: ' + r.text);
+  const at = lines.findIndex((l) => NOTE.test(l));
+  assert.ok(at >= 0 && at < pinned, 'the line is above the pinned block: ' + r.text);
 });
