@@ -14,6 +14,9 @@
  *   M5  pressing it again unmutes: the board stores nobody, the row carries no notify, the button is unpressed.
  *   M6  the agent list shows a bell-slash after a muted agent's name, at once, after a reload, and not once unmuted.
  *   M7  a mute or unmute made from another device shows on the open chat's button at the next poll, with no reopen.
+ *   M8  muting quiets the alerts, not the count: a muted agent's row in the list still shows its unread count beside the
+ *       bell-slash (Baron, m17571). CONTROL: the same row unmuted shows its count, so the check can see a badge at all.
+ *       The replies are real: posted to POST /api/reply as the agent, with a token minted in the board's own store.
  *   no page errors.
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-agentmute-11485.js
@@ -39,9 +42,14 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
 (async () => {
   const roots = {};
   for (const k of ['DATA', 'WORKERS', 'LAUNCH', 'PROJECTS']) roots[k] = fs.mkdtempSync(path.join(os.tmpdir(), 'am-' + k.toLowerCase() + '-'));
+  // M8: before anything loads engine/store (test-support/fleet does, below), so the token minted here lands in the
+  // spawned board's own store (engine/sendertoken reads its files on every request).
+  process.env.AGENT_WORKFORCE_DATA = roots.DATA;
   fs.writeFileSync(roots.DATA + '/fake-panes', require('../../test-support/fleet').line({ session: 'ada-discord', claim: 'ada', title: '✳ idle' }) + '\n');
   fs.writeFileSync(roots.DATA + '/fake-sessions', 'ada-discord\n');
   fs.writeFileSync(roots.DATA + '/fake-screen', '❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle)\n');
+  const AGENT_TOKEN = require('../../engine/sendertoken').mint('ada').token;
+  if (!AGENT_TOKEN || !fs.existsSync(path.join(roots.DATA, 'Kosmos', 'sendertokens'))) throw new Error('M8: the agent token is not in the board\'s store');
   const srv = spawn('node', ['server.js'], {
     cwd: REPO,
     env: { ...process.env, PORT: String(PORT), AGENT_WORKFORCE_RELEASE_BASE: 'http://127.0.0.1:9/dist',
@@ -76,11 +84,33 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       // The bell-slash after the name in the agent list (and on cards): which agents' rows carry one.
       const marked = () => p.evaluate(() => [...document.querySelectorAll('.amuted')].filter((m) => m.offsetParent !== null)
         .map((m) => { const r = m.closest('[data-agent]'); return r ? r.dataset.agent : '?'; }));
+      // M8: the agent writes to the person (a real reply, counted unread by the board), and the list row's badge.
+      const agentSays = (text) => fetch('http://127.0.0.1:' + PORT + '/api/reply', { method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': AGENT_TOKEN },
+        body: JSON.stringify({ from_pane: '', text }) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
+      const rowBadge = () => p.evaluate(() => {
+        const rows = [...document.querySelectorAll('[data-agent="ada"]')].filter((r) => r.offsetParent !== null);
+        const b = rows.map((r) => r.querySelector('.dmbadge')).find((x) => x && x.offsetParent !== null);
+        const m = rows.some((r) => { const x = r.querySelector('.amuted'); return x && x.offsetParent !== null; });
+        return { badge: b ? b.textContent.trim() : null, muted: m };
+      });
+      const waitBadge = (want) => p.waitForFunction((w) => {
+        const rows = [...document.querySelectorAll('[data-agent="ada"]')].filter((r) => r.offsetParent !== null);
+        return rows.some((r) => { const b = r.querySelector('.dmbadge'); return b && b.offsetParent !== null && b.textContent.trim() === w; });
+      }, want, { timeout: 20000 }).catch(() => {});
       const openChat = async () => {
         await p.click('[data-tab="agents"]').catch(() => {});
         await p.click('.acard[data-agent="ada"]');
         await p.waitForSelector('#d-mute', { state: 'visible', timeout: 8000 });
       };
+
+      // M8 CONTROL: unmuted, one reply while no chat is open shows "1" on its row.
+      await p.click('[data-tab="agents"]').catch(() => {});
+      const said = await agentSays('one thing for you (' + scheme + ')');
+      check(said.status === 200 && !(said.json && said.json.kept === false), t('M8 CONTROL: the board kept the agent\'s reply'), JSON.stringify(said));
+      await waitBadge('1');
+      const before = await rowBadge();
+      check(before.badge === '1' && !before.muted, t('M8 CONTROL: unmuted, its row shows the unread count'), JSON.stringify(before));
 
       await openChat();
       const beside = await p.evaluate(() => { const c = document.getElementById('d-conv'), m = document.getElementById('d-mute'); return !!c && !!m && c.parentElement === m.parentElement; });
@@ -101,6 +131,13 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
 
       await p.reload({ waitUntil: 'networkidle' });
       await pastFirstRun(p);
+      // M8: muted, two replies while no chat is open: the row keeps the bell-slash AND shows "2".
+      await p.click('[data-tab="agents"]').catch(() => {});
+      for (const n of [1, 2]) await agentSays('muted news ' + n + ' (' + scheme + ')');
+      await waitBadge('2');
+      const after = await rowBadge();
+      check(after.badge === '2' && after.muted, t('M8: muted, its row still shows the unread count beside the bell-slash'), JSON.stringify(after));
+      await p.screenshot({ path: path.join(OUT, 'list-muted-unread-' + scheme + '.png') });
       await openChat();
       await p.waitForFunction(() => document.getElementById('d-mute').getAttribute('aria-pressed') === 'true', null, { timeout: 8000 }).catch(() => {});
       check((await pressed()) === 'true', t('M3: a reload keeps it'), String(await pressed()));
@@ -155,7 +192,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
     srv.kill();
   }
   console.log('shots: ' + OUT);
-  if (ran < 34) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
+  if (ran < 40) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
   if (failures) { console.log('agentmute: ' + failures + ' FAILED'); process.exit(1); }
   console.log('all checks passed');
 })();
