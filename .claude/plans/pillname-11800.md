@@ -9,10 +9,13 @@ The pill keeps its whole width, so on a narrow row the name column gives way fir
 
 ## Fix
 Only on rows with a pill (`showsPill`, the same test the status view draws it by):
-`ViewThatFits(in: .horizontal)` between
-1. the one-line row, with the name `fixedSize` and the role's ideal width counted as zero (so only the name and the
-   pill decide), and
-2. the stacked row (name, role, then the pill), which the row already uses at the accessibility text sizes.
+`ViewThatFits(in: .horizontal)`, for every row (with a pill or not), between
+1. the one-line row, the role's ideal width counted as zero; with a pill the name is `fixedSize` (its whole width
+   counts), without one the name's ideal width is counted as zero too, so that arm always fits and the name truncates
+   beside an unread count as before; and
+2. the stacked row (name, role, then the status), which the row already uses at the accessibility text sizes.
+One ViewThatFits for every row keeps the status view in place when the pill comes or goes on a row that stays on one
+line, so the pill's crossfade still plays there.
 
 When the stacked row is used, the unread bubble moves under the role with the pill, as it already does at the
 accessibility sizes. A row that switches between the one-line and stacked rows (or gains or loses its pill) changes
@@ -23,7 +26,9 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
 ## Proof
 - Debug-only reading on each row, as its accessibility value: "name unmeasured" until the probe has run; "name cut"
   when the name's line is drawn short of the whole name (a hidden copy at its ideal width, compared with the drawn
-  width) OR when the name's line overlaps the status (window frames); otherwise "name whole". Changes no layout; not in
+  width) OR when the name's line overlaps the status (frames within the row); otherwise "name whole". Each arm keeps
+  its own readings and only an arm on screen counts (its onAppear/onDisappear); a pill row stays unmeasured until the
+  status has been measured. Changes no layout; not in
   Release. At the accessibility sizes a wrapped name reads as cut; the test reads below those sizes.
 - `DuoTabsUITests.testWorkingRowKeepsTheWholeName`: Dana's chat open (two panes, list about 280 pt), Dana Working,
   at the default text size and at XXXL (largest below the accessibility sizes): "name whole" both times.
