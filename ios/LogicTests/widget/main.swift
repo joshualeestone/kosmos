@@ -150,6 +150,11 @@ WidgetSnapshot.publish(agents: teamA, waiting: 0); WidgetSnapshot.publish(agents
 check(kept.ops == ["load", "save", "reload"] && WidgetSnapshot.lastWritten?.agents == WidgetSnapshot.payload(agents: teamB, waiting: 1, at: Date()).agents,
       "a team that changes before the first read's check comes back is written, and the kept time does not overwrite it (\(kept.ops))")
 
+fresh(WidgetSnapshot.encode(old))
+WidgetSnapshot.publish(agents: teamA, waiting: 0); WidgetSnapshot.forget(); WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+check(kept.text != nil && WidgetSnapshot.lastWritten?.at != old.at,
+      "a sign-out between a first read and its check: the deleted team's time is not taken back (\(kept.ops))")
+
 fresh()
 kept.saves = false
 WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()

@@ -959,7 +959,8 @@ final class BoardClient: ObservableObject {
 
     // kosmos#11095: the Home Screen widget's hook, set by the app at launch (WidgetSnapshot.publish). A closure rather than
     // a call, so the logic tests that compile this file need not compile the widget's writer; nil there, and nothing is
-    // written. Called with the agents and the count on every read of the board, and with nil when they are forgotten.
+    // written. Called with the agents and the count on every read of the board, and with nil by forgetToday with clearIcon
+    // and by a 403 refusal (a forget that keeps the icon, as before the first unlock, keeps the widget's team too).
     static var teamShown: ((_ agents: [Board.Agent]?, _ waiting: Int?) -> Void)?
 
     // kosmos#9745 (Josh 12-02): the app icon's red number, the Dock's (counts.waiting); a push brings it while the app is
