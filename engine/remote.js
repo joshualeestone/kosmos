@@ -3808,6 +3808,20 @@ async function signinDeviceArgsNow(forVerify) {
   return { args: ['--device-key', DEVICE_KEY_FILE()], id };
 }
 
+/* kosmos#11773: this account's computers, as the coordinator's session answer lists them: `addresses` (its live
+   computers) and `waiting_labels` (the names of those still waiting to be allowed). The #1010 shortcut in register saves
+   the email only when this computer is one of them. Only strings in the shapes the coordinator sends are kept. */
+function ownComputers(data) {
+  const addrs = Array.isArray(data && data.addresses) ? data.addresses : [];
+  const labels = Array.isArray(data && data.waiting_labels) ? data.waiting_labels : [];
+  return {
+    addresses: addrs.filter((a) => typeof a === 'string' && /^[a-z0-9-]{3,32}\.[a-z0-9.-]{3,253}$/.test(a)),
+    labels: labels.filter((l) => typeof l === 'string' && /^[a-z0-9-]{3,32}$/.test(l)),
+  };
+}
+const isOwnComputer = (own, address) => !!own && typeof address === 'string' &&
+  (own.addresses.includes(address) || own.labels.includes(address.split('.')[0]));
+
 /** Take the tunnel's `stage` answer, stash any bearer material HERE, and return
     to the caller ONLY page-safe fields (never the session token, never the
     challenge value, never the enrol-only token) -- the stage always, plus on the
@@ -3823,9 +3837,10 @@ async function signinDeviceArgsNow(forVerify) {
     restarts sign-in rather than silently spending an earlier session. */
 function absorbSession(data, email) {
   const stage = data && typeof data.stage === 'string' ? data.stage : '';
-  // kosmos#11773: the email the code was checked for rides with every slot this sign-in holds (verify passes it; the
-  // phone step and the enrolment confirm carry it on), so register can save it once this computer is registered.
-  const who = typeof email === 'string' ? email : (signinSession && typeof signinSession.email === 'string' ? signinSession.email : '');
+  // kosmos#11773: the email the code was checked for rides with every slot this sign-in holds, so register can save it.
+  // Each caller passes the email it held BEFORE its await, never the slot as it is now (another sign-in may have
+  // replaced it meanwhile).
+  const who = typeof email === 'string' ? email : '';
   if (stage === 'session') {
     const token = data && typeof data.token === 'string' ? data.token : '';
     if (!token) { signinSession = null; return { ok: false, because: 'Kosmos+ sign-in did not return a usable session' }; }
@@ -3834,7 +3849,7 @@ function absorbSession(data, email) {
        account_address (a coordinator that predates it sends none, and the page falls back). Passed
        through only in its own shape: a lowercase label and a domain, nothing else. */
     const addr = typeof data.account_address === 'string' && /^[a-z0-9-]{3,32}\.[a-z0-9.-]{3,253}$/.test(data.account_address) ? data.account_address : '';
-    signinSession = { token, email: who, accountAddress: addr };
+    signinSession = { token, email: who, own: ownComputers(data) };
     return { ok: true, because: null, data: { stage: 'session', account_address: addr } };
   }
   if (stage === 'second') {
@@ -4074,7 +4089,7 @@ const macIdHere = () => currentMacIdBy(
   // A missing file is null; any other read failure throws, and the rule then answers no id (the tunnel errors too).
   (f) => { try { return fs.readFileSync(path.join(STATE_DIR(), f), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } },
   (f) => { try { return fs.statSync(path.join(STATE_DIR(), f)).mtimeMs; } catch { return null; } });
-function cancelledAfter(result, before, addressBefore, startedAt) {
+function cancelledAfter(result, before, addressBefore, startedAt, heldEmail) {
   // Failed after writing a new id: the same clean-up as an uncancelled failure,
   // so no tunnel can later run the new id on the old certificate.
   if (!(result && result.ok)) abandonChangedIdentity(before, addressBefore, startedAt);
@@ -4084,6 +4099,8 @@ function cancelledAfter(result, before, addressBefore, startedAt) {
   // that was on, on.
   if ((result && result.ok) || (enrolled() && macIdHere() !== before)) {
     try { write({ on: false }, { repair: true }); } catch { /* status says what happened */ }
+    // kosmos#11773: a register the coordinator accepted made this computer the signed-in account's, cancel or not.
+    if (result && result.ok && heldEmail) { try { write({ email: heldEmail }, { repair: true }); } catch { /* as above */ } }
     // kosmos#4743: told at the next standing poll, not here (inside the sign-in, like turnOnAfterSignin).
     // Set even if the switch was already off: one extra off check-in, which also tells a new identity.
     flipPending = true;
@@ -4123,7 +4140,8 @@ async function signinStart(email, deviceName) {
   // kosmos#5422: the id (a key's or the opaque one) becomes this computer's once the coordinator has taken a start with
   // it; not after a cancel or a Forget meanwhile (the Forget emptied the folder that held the key).
   if (r.ok && dev.id && epoch === signinEpoch && !forgetting) useDeviceId(dev.id);
-  // Does NOT persist the email here (kosmos#11773: signinRegister saves it once this computer is registered). The setup flow writes it because
+  // Does NOT persist the email here (kosmos#11773: signinRegister saves it once this
+  // computer is registered). The setup flow writes it because
   // setupComplete reads it back; sign-in carries the email explicitly through
   // verify, so nothing here needs it. Writing it would also make status()'s
   // not-enrolled "waiting for the code sent to <email>" sentence render during
@@ -4179,11 +4197,12 @@ async function signinSecond(code) {
     return { ok: false, because: 'the code is six digits' };
   }
   const epoch = signinEpoch;
+  const heldEmail = signinSession.email;   // kosmos#11773: before the await, as the challenge it answers
   const r = parseSaid(await setupRun(['signin', 'second', '--coordinator', COORDINATOR(),
     '--challenge', signinSession.challenge, '--code', String(code)]));
   if (epoch !== signinEpoch) return SIGNIN_CANCELLED;
   if (!r.ok) return r;
-  return absorbSession(r.data);
+  return absorbSession(r.data, heldEmail);
 }
 
 /** Enrol a second factor (#3149 increment 4), only after `verify` returned
@@ -4292,13 +4311,14 @@ async function signinConfirmEnrol(code) {
     return { ok: false, because: 'the code is six digits' };
   }
   const epoch = signinEpoch;
+  const heldEmail = signinSession.email;   // kosmos#11773: before the await, as the enrol token it spends
   const r = parseSaid(await setupRun(['signin', 'confirm-enrol', '--coordinator', COORDINATOR(),
     '--code', String(code)], signinSession.enrolToken));
   if (epoch !== signinEpoch) return SIGNIN_CANCELLED;
   if (!r.ok) return r;
   // The confirm answer is a session; absorbSession swaps the held enrol token for
   // the session token (fail-closed on a malformed shape), so register spends it.
-  return absorbSession(r.data);
+  return absorbSession(r.data, heldEmail);
 }
 
 /** Last step: register THIS computer with the session held here. The keypair is
@@ -4560,9 +4580,9 @@ async function signinRegister(name) {
       // kosmos#5786 (b): only when this call spent a real sign-in (the code steps). A Try again with Kosmos+ already on
       // (no session) does not mint a secret, so no local caller can re-open the browser by repeating it.
       const spentSignin = !!(signinSession && typeof signinSession.token === 'string');
-      // kosmos#11773: this sign-in's email names the account kept here only when the coordinator said the account's
-      // address is this computer's (the account-switch edge above keeps account A, and B's email must not be saved).
-      if (spentSignin && signinSession.email && signinSession.accountAddress === have) write({ email: signinSession.email }, { repair: true });
+      // kosmos#11773: the account-switch edge above keeps account A's enrolment, so this sign-in's email is saved only
+      // when the coordinator lists this computer among the signed-in account's own.
+      if (spentSignin && signinSession.email && isOwnComputer(signinSession.own, have)) write({ email: signinSession.email }, { repair: true });
       turnOnAfterSignin();
       ensure(localPort);
       signinSession = null;
@@ -4591,6 +4611,7 @@ async function signinRegister(name) {
   // waiting on the connector must not be followed by this turning Kosmos+ on.
   const epoch = signinEpoch;
   const token = signinSession.token;
+  const heldEmail = signinSession.email;   // kosmos#11773: the account this token is, read with it before any await
   const before = macIdHere();
   const addressBefore = address();
   const startedAt = Date.now();
@@ -4612,7 +4633,7 @@ async function signinRegister(name) {
   // A cancel after the coordinator accepted the register cannot undo it: the Mac is
   // registered and the next paint shows the switch OFF, which is the truth. What a
   // cancel must never do is let this switch it on.
-  if (epoch !== signinEpoch) return cancelledAfter(r, before, addressBefore, startedAt);
+  if (epoch !== signinEpoch) return cancelledAfter(r, before, addressBefore, startedAt, heldEmail);
   if (!r.ok) {
     abandonChangedIdentity(before, addressBefore, startedAt);
     return withKeyChange(r);
@@ -4621,7 +4642,7 @@ async function signinRegister(name) {
   acceptedKey = null;
   // kosmos#11773: the account this computer is now registered to is the one whose code was checked, so its email is
   // this computer's Kosmos+ email, as the new-account setup saves it (the admin key reads it from here).
-  if (signinSession && signinSession.email) write({ email: signinSession.email }, { repair: true });
+  if (heldEmail) write({ email: heldEmail }, { repair: true });
   signinSession = null;   // the token is spent; it must not linger in this process
   /* #3827 (Josh's live test: registered, then the relay never heard from this Mac): ensure() starts the
      tunnel only when switched ON, and nothing set it, so the pane showed "Turn on" and the wizard's
