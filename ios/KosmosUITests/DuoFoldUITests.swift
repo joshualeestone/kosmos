@@ -1,7 +1,7 @@
 import XCTest
 
 // kosmos#9002: the Duo checks CI runs (ios/tools/ui-sample.sh): the fold, and today's upright iPhone keeping its tabs as
-// it always did; kosmos#11766: the open chat's count beside the list. The rest of DuoPanesUITests are by hand on a Mac.
+// it always did; kosmos#11766: the open chat's count beside the list. DuoPanesUITests runs in ios-duo.yml (kosmos#11770).
 final class DuoFoldUITests: DuoPanesCase {
     // kosmos#11766 (Josh 12-23): beside the list, the agent whose chat is open shows no count for its replies, which he is
     // reading; another agent keeps its count, and the open one's needs-you still counts. The sample's Mac never takes the

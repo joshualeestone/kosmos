@@ -257,3 +257,37 @@ test('kosmos#9815: CONTROL, declarations are found in subfolders, after attribut
     'class GenUITests<T>: XCTest.XCTestCase {}\nlet q = """\nclass Kid: NSObject {}\n"""\n');
   assert.deepEqual(testClasses(d).sort(), ['AfterUITests', 'Base', 'GenUITests', 'Kid', 'NestedUITests']);
 });
+
+// kosmos#11770: the two classes ui-not-on-ci.txt says run in ios-duo.yml must be run there, or the line reads as covered.
+// Each needs an -only-testing of its own in a step with no continue-on-error:, and DuoPanesUITests' want= must be its
+// test count, so a test added to the class cannot leave the count short of it (or one taken out, unreachable).
+function duoProblems(y, panesTests) {
+  const out = [];
+  const steps = y.split(/\n(?=\s+- (?:name|uses):)/);
+  for (const cls of ['DuoTabsUITests', 'DuoPanesUITests']) {
+    const step = steps.find((s) => s.split('\n').some((l) => !/^\s*#/.test(l) && l.includes('-only-testing:') && l.includes(cls)) ||
+      (cls === 'DuoTabsUITests' && /only=KosmosUITests\/DuoTabsUITests/.test(s)));
+    if (!step) { out.push('ios-duo.yml runs no ' + cls); continue; }
+    if (/^\s+continue-on-error:/m.test(step)) out.push('the ' + cls + ' step has a continue-on-error:');
+    if (cls === 'DuoPanesUITests') {
+      const want = /^\s+want=(\d+);/m.exec(step);
+      if (!want) out.push('the DuoPanesUITests step has no want= count');
+      else if (Number(want[1]) !== panesTests) out.push('the DuoPanesUITests step wants ' + want[1] + ' of ' + panesTests + ' tests');
+    }
+  }
+  return out;
+}
+test('kosmos#11770: ios-duo.yml runs DuoTabsUITests and all of DuoPanesUITests, as ui-not-on-ci.txt says', () => {
+  const y = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios-duo.yml'), 'utf8');
+  const n = (fs.readFileSync(path.join(DIR, 'DuoPanesUITests.swift'), 'utf8').match(/^\s+func test\w*\(/gm) || []).length;
+  assert.ok(n > 0, 'CONTROL: no tests found in DuoPanesUITests.swift');
+  assert.deepEqual(duoProblems(y, n), []);
+  // CONTROL: each rule turns red on its own change to the real file.
+  assert.deepEqual(duoProblems(y.replace('-only-testing:KosmosUITests/DuoPanesUITests', '-only-testing:KosmosUITests/Nothing'), n),
+    ['ios-duo.yml runs no DuoPanesUITests']);
+  assert.deepEqual(duoProblems(y, n + 1), ['the DuoPanesUITests step wants ' + n + ' of ' + (n + 1) + ' tests']);
+  const L = y.split('\n'); const i = L.findIndex((l) => /^\s+- name: DuoPanesUITests/.test(l));
+  assert.ok(i > 0, 'CONTROL: the DuoPanesUITests step was not found by name');
+  const withCoe = [...L.slice(0, i + 1), L[i].replace(/- name:.*/, '  continue-on-error: true'), ...L.slice(i + 1)].join('\n');
+  assert.deepEqual(duoProblems(withCoe, n), ['the DuoPanesUITests step has a continue-on-error:']);
+});

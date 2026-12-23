@@ -26,6 +26,7 @@ on:
       - ".github/workflows/ios-duo.yml"
       - "ios/KosmosUITests/DuoTabsUITests.swift"
       - "ios/KosmosUITests/DuoPanesUITests.swift"
+      - "ios/KosmosUITests/UIKitListArm.swift"
       - "ios/Kosmos/ContentView.swift"
       - "ios/Kosmos/TwoPanes.swift"
       - "ios/Kosmos/AgentsView.swift"
@@ -145,14 +146,16 @@ jobs:
       # kosmos#11770: DuoPanesUITests (a fold keeps the open chat, its typed draft and the reader's place; 9 tests) had never
       # run on CI (ios/tools/ui-not-on-ci.txt said "not yet sized"). It needs a sideways phone with the regular-size stand-in
       # (KOSMOS_SAMPLE_REGULAR, a Debug build), which is this arm's simulator, not the Duo's (the hosted Duo does not rotate).
-      # Its own step and count, so a red here is its own line apart from DuoTabsUITests'.
+      # Its own step and count, so a red here is its own line apart from DuoTabsUITests'. Never sized before this, and its
+      # long-bubble test once timed out on a hosted Mac (iOS 26.5), so the step has its own time limit.
       - name: DuoPanesUITests on the iPhone simulator held sideways
-        # Also after a DuoTabsUITests red above, so each class is its own measurement; a failed build leaves no simulator named.
+        # Also after a DuoTabsUITests red above, so each class is its own measurement.
         if: ${{ !cancelled() && matrix.arm == 'phone' }}
+        timeout-minutes: 25
         run: |
           set -o pipefail
           sudo xcode-select -s /Applications/Xcode_27.2.app
-          [ -n "${DUO_UDID:-}" ] || { echo "::error::the step above did not name its simulator"; exit 1; }
+          [ -n "${DUO_UDID:-}" ] || { echo "::error::no simulator was named (the build or the DuoTabsUITests step failed before picking one)"; exit 1; }
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           want=9; rc=0
@@ -168,7 +171,6 @@ jobs:
         if: always()
         run: |
           [ -d "$RUNNER_TEMP/duo.xcresult" ] && ios/tools/export-design-shots.sh "$RUNNER_TEMP/duo.xcresult" "$RUNNER_TEMP/design-shots" || true
-          [ -d "$RUNNER_TEMP/panes.xcresult" ] && ios/tools/export-design-shots.sh "$RUNNER_TEMP/panes.xcresult" "$RUNNER_TEMP/design-shots" || true
 
       # Sample data only. A failed upload never turns the job red.
       - uses: actions/upload-artifact@v4

@@ -10,9 +10,16 @@ after a background and return. Measure before changing: run the existing checks 
 ## Change
 - `.github/workflows/ios-duo.yml`: the phone arm (an ordinary iPhone, held sideways, Xcode 27.2) gets a step of its own
   after DuoTabsUITests: `-only-testing:KosmosUITests/DuoPanesUITests`, TEST_RUNNER_KOSMOS_UI_PLUS=1, its own pass
-  count (want=9; a skip or an empty filter also exits 0), its own result bundle, and its design shots kept. The
+  count (want=9; a skip or an empty filter also exits 0), its own result bundle and a 25-minute step limit. The
   simulator id is handed on through GITHUB_ENV. It runs even after a DuoTabsUITests red (`!cancelled()`), so each
-  class is its own measurement. The workflow's paths gain DuoPanesUITests.swift.
+  class is its own measurement. The workflow's paths gain DuoPanesUITests.swift and UIKitListArm.swift.
+- No design shots from this step: export-design-shots.sh keeps only names that start with design-shot-, and
+  DuoPanesCase.shot() (shared with DuoFoldUITests) names them plainly. The step's log is the measurement.
+- `ios.ui-classes-on-ci-9815.test.js` gains a check, with controls, that ios-duo.yml runs DuoTabsUITests and
+  DuoPanesUITests in steps with no continue-on-error, and that the DuoPanes want= equals the class's test count.
+- Two stale comments now say the class runs in ios-duo.yml (DuoFoldUITests' header, and the long-bubble test's).
+- That long-bubble test timed out 3 of 3 on iOS 26.5 on 11-26; it now runs on iOS 27.2. If it times out again the
+  step is red for that reason, which the step log shows.
 - `ios/tools/ui-not-on-ci.txt`: the class moves from "never run, not yet sized" to a stated reason beside
   DuoTabsUITests (it runs in ios-duo.yml, not in ui-sample.sh), so ios.ui-classes-on-ci-9815.test.js still passes.
 

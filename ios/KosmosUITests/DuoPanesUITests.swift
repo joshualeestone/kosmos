@@ -264,8 +264,8 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertFalse(covered, "the tab bar covers the list's last row (\(last.frame))")
     }
 
-    // By hand, not in CI (kosmos#9002, 11-26): on CI's iPhone 17e with iOS 26.5 it timed out reading the screen at the
-    // first fold with this long chat open, 3 runs of 3; it passes on iOS 27 on both chat lists.
+    // On 11-26 (kosmos#9002), on CI's iPhone 17e with iOS 26.5, it timed out reading the screen at the first fold with this
+    // long chat open, 3 runs of 3. ios-duo.yml runs it on iOS 27.2 (kosmos#11770).
     // A long bubble follows its pane: bounded beside the list, wider when folded alone, bounded again on the unfold.
     func testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold() throws {
         let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied"])
