@@ -21,6 +21,8 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  setForgettingForTests: 'test seam (kosmos#11775): engine/remote.js keeps, in memory, that a Forget is under way; engine/remote-standingemail-11775.test.js sets it during a standing read to show the email is not saved then, without running a Forget against the test tunnel.',
+  fetchStanding: 'string form (kosmos#11775): engine/mac-standing.js fetchStanding is fetchStandingAnswer().standing, which the standing refresh in engine/remote.js reads; engine/mac-standing.test.js and engine/remote-unreadable-4308.test.js drive the signed read through it.',
   setWindowWait: 'test seam (kosmos#10812): engine/remove.js waits seconds before it ends what a closed window left running; engine/windowleft-10812.test.js stands in for the wait, so it takes none',
   windowLeftDone: 'test seam (kosmos#10812): engine/remove.js ends what a closed window left running after the stop has answered; engine/windowleft-10812.test.js waits on that work through this, to read what was ended',
   _bareForTest: 'test seam (kosmos#10451): engine/clipath.js asks a login shell in the background whether the bare kosmos runs the same file, and caches the answer; engine/clipath-bare-10451.test.js answers in its place and clears the cache, so no real shell starts',
