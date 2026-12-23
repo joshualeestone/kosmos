@@ -6245,14 +6245,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func watchForStall(_ download: WKDownload, dest: URL) {
         let key = ObjectIdentifier(download)
         DispatchQueue.main.asyncAfter(deadline: .now() + AppDelegate.downloadStallSeconds) { [weak self, weak download] in
-            guard let self, self.downloadsInFlight[key] == dest else { return }
-            guard let download else {
-                // WebKit let it go without a word, so nothing will ever answer for it; its entry would otherwise keep
-                // "a download is running" true for the rest of the session.
-                self.downloadsInFlight.removeValue(forKey: key)
-                logLine("kosmos#11750: a download was let go with no word that it finished or failed: \(dest.lastPathComponent)")
-                return
-            }
+            // A download that is gone reads as nil here, so another one later given the same address is never acted on.
+            guard let self, let download, self.downloadsInFlight[key] == dest else { return }
             let fileThere = (try? FileManager.default.attributesOfItem(atPath: dest.path)) != nil
             guard download.progress.completedUnitCount <= 0, !fileThere else { return }
             let dir = dest.deletingLastPathComponent()
