@@ -11,12 +11,13 @@ moves both; with no chat open no row is marked.
 
 ## Decided
 - The mark: the row background becomes a light blue tint of the card (`Palette.openRow`, light e9eefb, dark 1f2738) with
-  a 4 pt bar of `Palette.plusBlue` at the leading edge (`OpenRowMark`). The tint alone is 1.16:1 against an ordinary
-  row, too faint to carry the state; the bar is 6.4:1 (light) and 8.8:1 (dark) against the card, over the 3:1 for
+  a 4 pt bar of `Palette.plusBlue` at the leading edge (`OpenRowMark`), fading in and out in 0.2 s. The tint alone is
+  1.16:1 (light) and 1.18:1 (dark) against an ordinary row, too faint to carry the state; the bar is 6.4:1 (light) and 8.8:1 (dark) against the card, over the 3:1 for
   non-text marks. Text on the tint stays over AA (primary 15.6 / 13.7, secondary 7.1 / 6.6, the asked and danger words
   5.6 or more).
-- The mark follows `openAgent` (the list page's own state), so in one column, where the chat covers the list, nothing
-  changes for the person; after a close nothing is marked.
+- The mark follows `openAgent` (the list page's own state). In one column the tapped row is marked while the chat is
+  pushed over it, which shows during a back swipe and fades out once the chat has closed, as a system list's selection
+  does. After a close nothing is marked.
 - `.accessibilityAddTraits(.isSelected)` on the open row's button, so VoiceOver says selected and UI tests can read it.
 - Rejected: a checkmark or chevron (looks like navigation or a done state); bold name (too quiet, and the name is
   already semibold); the system selection colour (List selection needs an edit-mode style binding the list does not use).
@@ -25,6 +26,10 @@ moves both; with no chat open no row is marked.
 - Separate from item 1 (#11803): branched from main; it touches the list's ForEach and Palette, not AgentRow.
 
 ## Proof
+- The selected trait is set on the row's plain-style Button, whose label (AgentRow) is one accessibility element. That it
+  reaches the element XCUITest finds is not proven anywhere in the repo for this shape: the hosted run's isSelected
+  checks are the gate. If they fail, the trait moves into AgentRow (an `open:` parameter), after #11803 lands.
+- `testUnfoldedListTabsInTheTrailingStrip` (no chat open): no agent row (Dana, Farah, Cleo) is selected.
 - `DuoTabsUITests.testUnfoldedChatBoxInTheWindow` (Dana's chat open, Duo simulator, hosted ios-duo): Dana's row is
   selected and Farah's is not; tap Farah: Farah's row becomes selected and Dana's is not. Both directions are asserted,
   so a mark on every row or on none fails. No new test function, so ios-duo's count is unchanged.
