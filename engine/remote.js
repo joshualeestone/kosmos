@@ -1955,6 +1955,16 @@ async function setupStart(email) {
   if (typeof email !== 'string' || !email.includes('@')) {
     return { ok: false, because: 'that does not look like an email address' };
   }
+  // kosmos#11776: the email is saved below as soon as the coordinator accepts the start, before any code is
+  // checked, and the admin key reads it (#11773). On a computer already set up, another account's start would
+  // leave this computer's registration beside that account's email (setupComplete's ACCOUNT-SWITCH EDGE), so it
+  // is refused here, before a code is sent. The same account (a rename, or a reinstall's recognition) still starts.
+  // A computer set up with no saved email (#11775) cannot be told apart, so it starts as before.
+  { const b = busy(); if (b) return b; }
+  const saved = String(read().email || '').trim().toLowerCase();
+  if (enrolled() && saved && saved !== email.trim().toLowerCase()) {
+    return { ok: false, because: 'this computer is set up for another account. Remove this computer first to use another account' };
+  }
   const result = await setupRun(['setup', 'start', '--coordinator', COORDINATOR(), '--email', email]);
   if (result.ok) write({ email }, { repair: true });
   return result;
