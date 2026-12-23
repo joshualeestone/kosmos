@@ -125,6 +125,7 @@ render-dm-send-shows-now
 render-dm-sendjump-4639
 render-dm-sideways-3969
 render-dm-tapreact-718
+render-dmbadge-left-11757
 render-dmchoices-5406
 render-dmfile-gone-11014
 render-dockicon-10040
