@@ -2376,8 +2376,8 @@ async function companyComplete(name, acceptTerms, second) {
   if (alreadySetUpAs(name, false)) {
     // Review 10 (replacing reviews 5, 7 and 9): the board cannot tell which account owns the identity on this computer
     // (its saved email is written before anything is proven, and is empty after a reset), so recognising a reinstall
-    // changes nothing here: no email recorded (kosmos#11775 and #11784: the coordinator's standing answer, which
-    // names the account that owns this identity, later fills an empty one or replaces a different one), nothing switched on, exactly as the code
+    // changes nothing here: no email recorded (kosmos#11775 and #11784: the coordinator's standing
+    // answer, which names the account that owns this identity, later fills an empty one or replaces a different one), nothing switched on, exactly as the code
     // path. A reset reinstall is switched on in Settings; another account's computer is not taken over by its name.
     if (companySetup === c) companySetup = null;
     return alreadySetUpAs(name);

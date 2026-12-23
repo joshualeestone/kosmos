@@ -34,5 +34,7 @@ account is always a new id, which the guard after the standing fetch already cat
   one while a setup is open does not change the email its code is sent with.
 
 ## Weakest premise
-That the email the coordinator answers is the one the admin key should name, including after an account changes its
-own email. The coordinator is the source of the account, so I think it is.
+That the email the signed standing answer names is the one the admin key should name. The board saves it as sent and
+does not check it further; it rests on the coordinator answering its own record for the signing computer's account.
+An account's email does not change there (no statement in coordinator/src sets `accounts.email`; read from kosmos-relay
+main), so the answer cannot drift from the account it names.
