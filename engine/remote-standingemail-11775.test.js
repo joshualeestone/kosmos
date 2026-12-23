@@ -29,7 +29,13 @@ function enroll(id) {
 function writeSettings(o) { fs.mkdirSync(path.dirname(remote.FILE), { recursive: true }); fs.writeFileSync(remote.FILE, JSON.stringify(o) + '\n'); }
 const savedEmail = () => remote.read().email;
 const stale = { on: true, standing: 'good', standing_at: 1 };
-const refresh = (fetcher) => remote.refreshStandingIfStale({ now: 10 ** 12, ttlMs: 60000, fetcher });
+let asked = 0;
+// Every refresh here must really ask: a refresh that returned early would pass the "nothing saved" cases untested.
+const refresh = async (fetcher) => {
+  const before = asked;
+  await remote.refreshStandingIfStale({ now: 10 ** 12, ttlMs: 60000, fetcher: async () => { asked++; return fetcher(); } });
+  assert.equal(asked, before + 1, 'the refresh did not ask');
+};
 
 test('parseEmail: the answer\'s email, trimmed; null when absent or not an address', () => {
   assert.equal(standing.parseEmail({ standing: 'good', email: ' her@example.com ' }), 'her@example.com');

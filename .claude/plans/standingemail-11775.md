@@ -26,7 +26,10 @@ which round 1 showed is only safe if a saved email is never replaced (below).
   run that (a rename). A refresh in between would send the wrong email with the code. No in-memory flag marks that
   step, so the only safe rule is to fill an empty email. Left uncovered: a computer holding a stale different email
   (#11773's name-match edges, or a rename's email step abandoned on an enrolled computer, which predates this), whose
-  way out stays Remove this computer and sign in again.
+  way out stays Remove this computer and sign in again. One more narrow route (review round 4): an answer for the old
+  account fills an empty email while a company or code-path setup for another account is out, and that setup then
+  fails after writing its identity. Not guarded: registerInFlight has no test seam, and round 2 removed a guard for
+  being untested.
 - Skipping the save while a sign-in or company setup is under way (round 1's suggestion). Both write their own email
   when they finish, after any fill here, so the skip guarded nothing, and a stale session (a page closed without
   Cancel) would have blocked the repair until a restart. Round 2 found it untested; it was removed.
@@ -34,12 +37,14 @@ which round 1 showed is only safe if a saved email is never replaced (below).
 - Changing `fetchStanding()` to return an object: its callers and tests rely on the string.
 
 ## Tests
-- engine/remote-standingemail-11775.test.js (7): parseEmail (control and bidi characters too); empty saved; a saved
-  email never replaced; spaces-only counts as none; no email / string fetcher change nothing; identity changed
-  meanwhile; unenrolled meanwhile. Removing the save call fails 2.
+- engine/remote-standingemail-11775.test.js (8): parseEmail (control, format, private-use and surrogate characters
+  too); empty saved; a saved email never replaced; spaces-only counts as none; no email / string fetcher change nothing;
+  identity changed meanwhile; unenrolled meanwhile; an unwritable settings file tries no email save and prints no
+  failure line. Each refresh test asserts its fetcher ran. Removing the save call fails 2; removing the enrolment arm
+  fails 1; removing the write check fails 1.
 - engine/mac-standing.test.js (+2): fetchStandingAnswer through the fake tunnel; the default refresh (no injected
   fetcher) saves the email. Reverting the default fetcher to fetchStanding fails 1.
-- mac-standing, remote-standing-refresh, remote-unreadable-4308, remote-kosmosplus with the new file: 70/70.
+- mac-standing, remote-standing-refresh, remote-unreadable-4308, remote-kosmosplus with the new file: 71/71.
 
 ## Timing
 The email arrives with the next standing refresh: within a minute with remote access on, up to 12 hours with it off
