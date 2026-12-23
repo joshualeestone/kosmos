@@ -31,8 +31,8 @@ const remote = require('./remote');
 test.after(() => {
   remote.resetForTests();
   // kosmos#11792: Windows can keep the spawned kosmos-tunnel.exe locked for a moment after it exits, so a single
-  // rm met EPERM now and then. Retry as win32apply and win32anchor do; a lock past about a second still fails,
-  // because that would mean a connector really left running.
+  // rm met EPERM now and then. Retry as win32apply and win32anchor do (the waits grow by 100 ms, about 5.5 s in
+  // all); a lock past that still fails, since it may mean a connector really left running.
   fs.rmSync(SANDBOX, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
