@@ -868,6 +868,8 @@ struct AgentRow: View {
     // VoiceOver says "Waiting" either (Josh ruled the word off the row).
     private var quietBlocked: Bool { agent.state == "blocked" && Board.pill(agent) == nil }
     private var large: Bool { typeSize.isAccessibilitySize }
+    // Whether the row shows a state pill: the same test the status view draws it by.
+    private var showsPill: Bool { (stale && !quietBlocked) || Board.pill(agent) != nil }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -891,7 +893,15 @@ struct AgentRow: View {
                              + (stale ? ["not updating"] : [])).compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the chat")
+        #if DEBUG
+        // kosmos#11800: for UI tests only, whether the name is drawn whole (DuoTabsUITests reads it).
+        .accessibilityValue(nameCut ? "name cut" : "name whole")
+        #endif
     }
+
+    #if DEBUG
+    @State private var nameCut = false
+    #endif
 
     private var size: CGFloat { large ? 48 : 40 }
 
@@ -904,6 +914,9 @@ struct AgentRow: View {
     private var name: some View {
         HStack(spacing: 4) {
             Text(agent.name).font(.callout.weight(.semibold)).foregroundColor(Palette.primary).lineLimit(large ? nil : 1)
+                #if DEBUG
+                .modifier(NameCutProbe(name: agent.name, cut: $nameCut))
+                #endif
             if starred { StarredStar(burst: starBurst, reach: 0.6).font(.caption2).accessibilityHidden(true) }
             if muted { Image(systemName: "bell.slash").font(.caption2).foregroundColor(Palette.secondary).accessibilityHidden(true) }
         }
@@ -924,7 +937,7 @@ struct AgentRow: View {
     @ViewBuilder private var status: some View {
         HStack(spacing: 6) {
             ZStack(alignment: large ? .leading : .trailing) {
-                if (stale && !quietBlocked) || Board.pill(agent) != nil {
+                if showsPill {
                     StatusPill(word: word, pill: stale ? .cantTell : Board.pill(agent) ?? .cantTell, wraps: large)
                         .id(word)
                         .transition(.opacity)
@@ -949,6 +962,28 @@ struct OpenRowMark: View {
         .animation(.easeInOut(duration: 0.2), value: open)
     }
 }
+
+#if DEBUG
+// kosmos#11800, Debug builds only: whether a name's line is drawn narrower than the whole name. The overlay is a hidden copy
+// at its ideal width, so it changes no layout; the row reports the result as its accessibility value for UI tests.
+private struct NameCutProbe: ViewModifier {
+    let name: String
+    @Binding var cut: Bool
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .leading) {
+            GeometryReader { drawn in
+                Text(name).font(.callout.weight(.semibold)).lineLimit(1).fixedSize().hidden()
+                    .background(GeometryReader { whole in
+                        Color.clear
+                            .onAppear { cut = whole.size.width > drawn.size.width + 0.5 }
+                            .onChange(of: whole.size.width) { cut = $0 > drawn.size.width + 0.5 }
+                            .onChange(of: drawn.size.width) { cut = whole.size.width > $0 + 0.5 }
+                    })
+            }
+        }
+    }
+}
+#endif
 
 // kosmos#7342 (Mona Lisa): the tab bar badge's look, the system red with white bold numerals, a capsule 20 pt tall and at
 // least 20 wide, its padding growing with the digits. The row's VoiceOver label says the count (Board.noticeWords).
