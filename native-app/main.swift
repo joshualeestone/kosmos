@@ -6228,7 +6228,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     /// kosmos#11750: the downloads the stall watch has already treated as failed, with the place each was given, so
     /// WebKit's own answer to the cancel is not said a second time, and one that finishes after all is still marked.
-    /// Weak keys, as saveElsewhereChoices: an entry goes with its download, so a later one at that address never has it.
+    /// Weak keys, as saveElsewhereChoices: a later download at that address never matches an entry (its place can stay
+    /// in the table until it next resizes, a few bytes).
     private let downloadsStalled = NSMapTable<WKDownload, NSURL>.weakToStrongObjects()
     /// kosmos#11750: how long a download may hold its place with no byte written and no file there. Measured 12-22: WebKit
     /// gave the second of three refused saves its place and then never said it finished or failed (6 runs of 48), so the
@@ -6273,7 +6274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard self.downloadsInFlight[ObjectIdentifier(download)] == dest else { return }
         let fileThere = (try? FileManager.default.attributesOfItem(atPath: dest.path)) != nil
         guard downloadLooksStalled(bytes: download.progress.completedUnitCount, fileThere: fileThere, folderRefusal: refusal) else { return }
-        logLine("kosmos#11750: a download held its place \(Int(AppDelegate.downloadStallSeconds))s with nothing written, in a folder this app cannot create a file in, so it is treated as failed")
+        logLine("kosmos#11750: a download held its place at least \(Int(AppDelegate.downloadStallSeconds))s with nothing written, in a folder this app cannot create a file in, so it is treated as failed")
         self.download(download, didFailWithError: stalledDownloadError(folderErrno: refusal), resumeData: nil)
         self.downloadsStalled.setObject(dest as NSURL, forKey: download)   // after: if WebKit answers the cancel below, that is not said again
         download.cancel { _ in }
@@ -11850,7 +11851,9 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
         fr(!downloadRefusedByMacOS(fail(NSError(domain: NSPOSIXErrorDomain, code: 17))), "File exists", "#5167: CONTROL: nor a taken name")
         fr(!downloadRefusedByMacOS(fail(nil)) && !downloadRefusedByMacOS(fail(NSError(domain: "SomeOtherDomain", code: 1))), "no POSIX reason", "#5167: CONTROL: nor a failure with no system reason, or a 1 that is not the system's")
         // kosmos#11750: a download that wrote nothing and left no file is stalled; one that wrote or left anything is not.
-        fr(downloadLooksStalled(bytes: 0, fileThere: false, folderRefusal: EPERM), "0 bytes, no file, refused", "#11750: a download with nothing written and no file, in a refused folder, is stalled")
+        let refusing: [Int32] = [EPERM, EACCES, EROFS, ENOSPC, EDQUOT]
+        fr(refusing.allSatisfy { downloadLooksStalled(bytes: 0, fileThere: false, folderRefusal: $0) } && folderRefusalErrnos == Set(refusing),
+           "0 bytes, no file, each refusal", "#11750: a download with nothing written and no file is stalled in a folder refused for each of the five reasons (EACCES is the one measured)")
         fr(!downloadLooksStalled(bytes: 1, fileThere: false, folderRefusal: EPERM), "1 byte", "#11750: CONTROL: one that has written a byte is not")
         fr(!downloadLooksStalled(bytes: 0, fileThere: true, folderRefusal: EPERM), "a file there", "#11750: CONTROL: nor one that has made its file")
         fr(!downloadLooksStalled(bytes: 0, fileThere: false, folderRefusal: nil), "writable folder", "#11750: CONTROL: nor one whose folder can be written (a slow first byte)")
