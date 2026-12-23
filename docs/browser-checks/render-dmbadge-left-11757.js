@@ -129,8 +129,9 @@ const check = (cond, n, why) => { ran++; if (cond) console.log('PASS  ' + n); el
       await agentSays();
       await waitRead();
       const o = await seen();
-      check(o.chatOnScreen && o.current === 'ada' && o.badge === null && o.total === '0',
-        t('O: with ada\'s chat on screen her replies are read, no badge and Messages 0'), JSON.stringify(o));
+      const oUnread = await serverUnread();
+      check(oUnread === 0 && o.chatOnScreen && o.current === 'ada' && o.badge === null && o.total === '0',
+        t('O: with ada\'s chat on screen her replies are read (server 0), no badge and Messages 0'), JSON.stringify({ ...o, server: oUnread }));
 
       // T: back to the board by the Agents tab, one reply.
       await p.click('[data-tab="agents"]');
@@ -150,8 +151,9 @@ const check = (cond, n, why) => { ran++; if (cond) console.log('PASS  ' + n); el
       await p.waitForSelector('#panel-detail', { state: 'hidden', timeout: 8000 });
       await agentSays();
       const bb = await settle('1');
-      check(!bb.chatOnScreen && bb.current === 'ada' && bb.badge === '1' && bb.total === '1',
-        t('B: left by the back button (#detail-back), her reply shows "1" on the card and Messages 1'), JSON.stringify(bb));
+      const bUnread = await serverUnread();
+      check(bUnread === 1 && !bb.chatOnScreen && bb.current === 'ada' && bb.badge === '1' && bb.total === '1',
+        t('B: left by the back button (#detail-back), her reply shows "1" on the card and Messages 1'), JSON.stringify({ ...bb, server: bUnread }));
 
       // R: opening the chat again still reads it.
       await openChat();

@@ -26801,15 +26801,24 @@ function staleBadge(a) {
    corner badge.) Mirrors the project p.unread
    precedent: `a.dmUnread` is the count from the engine (server withDmUnread,
    Angel #2881), null when unknown -> no badge; and the agent you are READING now
-   (CURRENT) is suppressed here exactly as the open project shows 0, so the badge
-   does not flicker back on the poll between opening the thread and the /seen
-   clear landing. Same red-bubble shape as .membadge. */
+   (CURRENT, with its chat on screen) is suppressed here exactly as the open project
+   shows 0. Same red-bubble shape as .membadge. */
+/* kosmos#11757: a poll asked before an agent's read was answered can carry the count from before it. While that chat
+   was on screen the badge hid it anyway; once the chat is left it would show a count already read until the next poll.
+   So in such an answer that agent's count is 0. A reply that really arrived in that window shows on the next poll. */
+function dmSeenStale(agents, askedAt) {
+  if (!Array.isArray(agents) || typeof DM_SEEN_LANDED === 'undefined' || !DM_SEEN_LANDED.size) return;
+  for (const a of agents) {
+    if (!a || a.sessionName == null) continue;
+    const landed = DM_SEEN_LANDED.get(a.sessionName);
+    if (landed !== undefined && !(askedAt > landed) && Number(a.dmUnread) > 0) a.dmUnread = 0;
+  }
+}
 function dmBadge(a) {
   const n = Number(a && a.dmUnread);
   if (!Number.isFinite(n) || n <= 0) return '';
-  /* kosmos#11757: hidden for the open agent only while its chat is on screen, the poll's own test before paintTalk
-     (which is what clears the count). CURRENT stays set after the chat is left, so on its own it hid the count of
-     the last agent opened. Read here, not through a helper, because tests lift this function alone. */
+  /* kosmos#11757: CURRENT stays set after the chat is left, so it is "being read" only with #panel-detail shown.
+     Inline, not a helper, because tests lift this function alone. */
   if (CURRENT && a && CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)) return '';
   const s = n > 99 ? '99+' : String(n);
   return '<span class="dmbadge" aria-label="' + s + ' unread ' + (n === 1 ? 'message' : 'messages') + '">' + s + '</span>';
@@ -30849,6 +30858,7 @@ async function tick() {
     const askedAt = early && typeof early.at === 'number' ? early.at : pollStartAt;
     if (typeof boardPollLanded === 'function' && !boardPollLanded(pollSeq, askedAt, Date.now())) return;   // #10059: older than what is on screen
     LAST = data.agents;
+    if (typeof dmSeenStale === 'function') dmSeenStale(LAST, askedAt);
     // kosmos#10059: the first poll's answer may be the one asked for at start-up (early), sent before this poll.
     if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = askedAt;
     /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
@@ -31335,12 +31345,11 @@ async function tick() {
        contributes 0, never a guess. Hidden at zero, the same grammar as the
        attention tiles above. */
     const dmTotal = data.agents.filter((a) => !(a && a.isGuide === true)).reduce((n, a) => {
-      /* Exclude the agent whose thread is open (CURRENT), the SAME suppression the
-         per-agent badge applies (dmBadge), so the tally and the badges agree on
+      /* Exclude the agent whose thread is open (CURRENT, with its chat on screen, kosmos#11757), the SAME
+         suppression the per-agent badge applies (dmBadge), so the tally and the badges agree on
          the thread you are reading. Explicit here, not left to rely on paintTalk
          having zeroed that agent's dmUnread earlier in this same tick -- two
          derivations of the one "unread" fact must not drift on execution order. */
-      /* kosmos#11757: only while that chat is on screen, as dmBadge: CURRENT stays set after the chat is left. */
       if (CURRENT && a && CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)) return n;
       const v = Number(a && a.dmUnread);
       return n + (Number.isFinite(v) && v > 0 ? v : 0);
@@ -47667,6 +47676,9 @@ let LAST = [];
  */
 let LAST_AT = 0;
 let LAST_ASKED_AT = 0;   // kosmos#10059: when the board poll whose answer is in LAST was sent (boardReadingStale)
+/* kosmos#11757: per agent, when its last read (POST /seen) was answered; Infinity while one is on its way. A board
+   poll asked before then can carry the count from before the read, so the poll zeroes it (dmSeenStale). */
+const DM_SEEN_LANDED = new Map();
 let LAST_POLL_SEQ = 0;   // kosmos#10059: that poll's number (tick.seq), so a poll that went unanswered in between shows
 let BOARD_SHAKY_AT = 0;  // kosmos#10059: when the board poll last let its reading go stale while polling; 0 = steady
 const ROOM_SPOKE_AT = new Map();
@@ -51255,9 +51267,11 @@ async function paintTalk(sessionName, agentName) {
     dmRec.dmUnread = 0;
     if (MAC_NOTICE.seen instanceof Map && MAC_NOTICE.seen.has(sessionName)) MAC_NOTICE.seen.set(sessionName, 0);   // #9827: the notice record clears too
     if (!dmHidden) dmRec.openAckDue = false;
+    if (typeof DM_SEEN_LANDED !== 'undefined') DM_SEEN_LANDED.set(sessionName, Infinity);   // kosmos#11757: a read on its way
     fetch('/api/agent/' + encodeURIComponent(sessionName) + '/seen' + (dmHidden ? '?hidden=1' : ''), { method: 'POST' })
       .then((r) => r.text())
-      .catch(() => { /* the next open tells it again */ });
+      .then(() => { if (typeof DM_SEEN_LANDED !== 'undefined') DM_SEEN_LANDED.set(sessionName, Date.now()); })
+      .catch(() => { if (typeof DM_SEEN_LANDED !== 'undefined') DM_SEEN_LANDED.delete(sessionName); /* the next open tells it again */ });
   }
   // The INSTR_LOAD/CONVO_LOAD pattern: two fetches for the SAME agent (A, B, A
   // quickly) pass the sessionName guard both times, and the older answer must
@@ -80568,9 +80582,10 @@ function ringNewAgentMessages(agents) {
   let burst = false;
   for (const a of (agents || [])) {
     if (!a || a.sessionName == null) continue;
-    /* The open agent's thread never rings -- the same exclusion dmTotal/dmBadge apply --
-       so opening an agent (which zeroes its unread) is not heard as a new message. It is
-       excluded from the baseline too, so switching AWAY from it seeds silently rather than
+    /* The last agent opened (CURRENT) never rings, on CURRENT alone (unlike dmBadge and dmTotal, kosmos#11757):
+       the Mac notice rings for exactly the agent this leaves out (#9827, pinned in native-app.macnotice-9827.test.js),
+       so moving one without the other sounds twice. Opening an agent (which zeroes its unread) is not heard as a new
+       message. It is excluded from the baseline too, so switching AWAY from it seeds silently rather than
        ringing its accumulated count, mirroring the PJ_CURRENT handling in ringNewMessages. */
     if (CURRENT && CURRENT.sessionName === a.sessionName) continue;
     const raw = a.dmUnread;
