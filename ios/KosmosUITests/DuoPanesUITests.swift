@@ -2,7 +2,8 @@ import XCTest
 
 // kosmos#9002: on an unfolded iPhone Duo (both size classes regular) the Agents list and the open chat are side by side, and
 // a fold or an unfold keeps the chat and the words typed into it. Sample agents, with KOSMOS_SAMPLE_REGULAR standing in for
-// Duo (this Mac's Xcode has no Duo simulator). Sideways, for a width two panes need. Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1.
+// Duo. Sideways, for a width two panes need. Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1. It runs in ios-duo.yml's
+// iPhone-held-sideways job (kosmos#11770), not on the Duo simulator, which does not rotate.
 class DuoPanesCase: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
     override func tearDown() { XCUIDevice.shared.orientation = .portrait; super.tearDown() }

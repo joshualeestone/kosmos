@@ -258,7 +258,8 @@ test('kosmos#9815: CONTROL, declarations are found in subfolders, after attribut
   assert.deepEqual(testClasses(d).sort(), ['AfterUITests', 'Base', 'GenUITests', 'Kid', 'NestedUITests']);
 });
 
-// kosmos#11770: the two classes ui-not-on-ci.txt says run in ios-duo.yml must be run there, or the line reads as covered.
+// kosmos#11770: DuoTabsUITests and DuoPanesUITests, which ui-not-on-ci.txt says run in ios-duo.yml (named here, not read
+// from that file), must be run there, or those lines read as covered.
 // The lines that make each one run and count are pinned word for word (a step found by its name must hold each of them,
 // once, outside a comment), as are the job's if: and the step conditions, and the job has no continue-on-error:. The
 // DuoPanesUITests want= must also be the class's test count, so a test added to it cannot leave the count short.
