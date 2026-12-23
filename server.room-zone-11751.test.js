@@ -1,4 +1,5 @@
 'use strict';
+process.env.TZ = 'Etc/GMT+6';   // before anything reads a date: a fixed UTC-6, so no region's laws decide an arm
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#11751 (feedback, Windows 0.8.72): a room listing showed a Kosmos notice about an hour later than the
@@ -6,12 +7,12 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * computer's, and the lines never said so. With a saved zone at another offset, one line above the rows now names the
  * zone and how far it is from this computer's clock; with no saved zone, or one at this computer's offset, nothing.
  *
- * The board process runs in America/Chicago here (set before anything reads a date), so the arms do not depend on the
- * zone of the machine running the test.
+ * The board process runs at a fixed UTC-6 here (Etc/GMT+6, set before anything reads a date), and the room-view arms
+ * save fixed zones too, so no arm depends on the machine's zone or on a region's daylight-saving laws.
+ * Unit arms that name a region read it at a fixed instant.
  *
  *   node --test server.room-zone-11751.test.js
  */
-process.env.TZ = 'America/Chicago';
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -51,11 +52,12 @@ async function roomText(id) {
   return { code: res.status, text: await res.text() };
 }
 const NOTE = /\[kosmos\] Times below are in /;
-// A December instant: no daylight saving in either American zone, so New York is exactly one hour ahead of Chicago.
+// A December instant: no daylight saving in the American zones, so New York is exactly one hour ahead of UTC-6.
 const DEC = Date.parse('2026-12-22T18:00:00Z');
 
-test('CONTROL: the board process is in Chicago time, as this file sets', () => {
+test('CONTROL: the board process is at a fixed UTC-6, as this file sets', () => {
   assert.equal(new Date(DEC).getTimezoneOffset(), 360);
+  assert.equal(new Date(Date.parse('2026-07-01T15:00:00Z')).getTimezoneOffset(), 360, 'no daylight saving in summer either');
 });
 
 test('#11751 roomZoneLine: names the saved zone and how far it is from this computer, or says nothing', () => {
@@ -66,19 +68,20 @@ test('#11751 roomZoneLine: names the saved zone and how far it is from this comp
   assert.equal(messages.roomZoneLine('Asia/Kolkata', DEC),
     '[kosmos] Times below are in Asia/Kolkata, the time zone saved in Settings, 11 hours 30 minutes ahead of this computer\'s clock.');
   assert.equal(messages.roomZoneLine('America/Chicago', DEC), '', 'this computer\'s own zone');
-  // A fixed zone, not another region's: a region's rules change with its laws and with each machine's tz data
-  // (America/Winnipeg read an hour off Chicago in December on the Linux CI runner).
+  // A fixed zone: America/Winnipeg read an hour ahead of UTC-6 in December on the Linux CI runner, cause not found.
   assert.equal(messages.roomZoneLine('Etc/GMT+6', DEC), '', 'another name at the same offset now');
   assert.equal(messages.roomZoneLine(null, DEC), '', 'no saved zone');
   assert.equal(messages.roomZoneLine('Not/AZone', DEC), '', 'an unknown zone falls back to this computer\'s, as roomClock does');
 });
 
 test('#11751 roomZoneLine: daylight saving is read at the instant asked about', () => {
-  // In July New York and Chicago are both on daylight time, still one hour apart; Phoenix keeps standard time all
-  // year, so it reads 2 hours behind Chicago in July and 1 in December.
-  assert.match(messages.roomZoneLine('America/New_York', Date.parse('2026-07-01T15:00:00Z')), /, 1 hour ahead of /);
-  assert.match(messages.roomZoneLine('America/Phoenix', Date.parse('2026-07-01T15:00:00Z')), /, 2 hours behind /);
-  assert.match(messages.roomZoneLine('America/Phoenix', DEC), /, 1 hour behind /);
+  // This computer is a fixed UTC-6 (a Windows computer with daylight saving off, kosmos#11751): a saved New York reads
+  // 2 hours ahead in July, on daylight time, and 1 in December.
+  assert.match(messages.roomZoneLine('America/New_York', Date.parse('2026-07-01T15:00:00Z')), /, 2 hours ahead of /);
+  assert.match(messages.roomZoneLine('America/New_York', DEC), /, 1 hour ahead of /);
+  // And a saved Chicago, on daylight time in July, reads 1 hour ahead of a clock kept on standard time; none in December.
+  assert.match(messages.roomZoneLine('America/Chicago', Date.parse('2026-07-01T15:00:00Z')), /America\/Chicago, [^,]*, 1 hour ahead of /);
+  assert.equal(messages.roomZoneLine('America/Chicago', DEC), '');
 });
 
 test('#11751 the room view: a notice under a saved zone an hour east has the line above it; none without one', async () => {
@@ -91,22 +94,22 @@ test('#11751 the room view: a notice under a saved zone an hour east has the lin
   assert.match(r.text, /\[kosmos\] clocktest \(automated notice\): one/, 'CONTROL: the notice is in the view: ' + r.text);
   assert.doesNotMatch(r.text, NOTE, 'no saved zone: the times are this computer\'s, nothing to say');
 
-  store.writeSettings({ timezone: 'America/Chicago' });
+  store.writeSettings({ timezone: 'Etc/GMT+6' });
   r = await roomText(p.id);
   assert.doesNotMatch(r.text, NOTE, 'a saved zone at this computer\'s offset: nothing to say');
 
-  store.writeSettings({ timezone: 'America/New_York' });
+  store.writeSettings({ timezone: 'Etc/GMT+5' });   // a fixed UTC-5
   r = await roomText(p.id);
   const lines = r.text.split('\n');
   const at = lines.findIndex((l) => NOTE.test(l));
   const row = lines.findIndex((l) => l.includes('clocktest (automated notice): one'));
   assert.ok(at >= 0, 'the line is missing under a saved zone an hour east: ' + r.text);
   assert.ok(at < row, 'the line is above the rows: ' + r.text);
-  assert.match(lines[at], /America\/New_York, the time zone saved in Settings, 1 hour ahead of this computer's clock\.$/);
+  assert.match(lines[at], /Etc\/GMT\+5, the time zone saved in Settings, 1 hour ahead of this computer's clock\.$/);
 });
 
 test('#11751 the room view: an empty room under a saved zone at another offset adds no line', async () => {
-  store.writeSettings({ timezone: 'America/New_York' });
+  store.writeSettings({ timezone: 'Etc/GMT+5' });   // a fixed UTC-5
   const p = projects.create({ name: 'Zone Room Empty' });
   const r = await roomText(p.id);
   assert.match(r.text, /Nothing has been said in this room yet\./, 'CONTROL: the room is empty');
@@ -114,7 +117,7 @@ test('#11751 the room view: an empty room under a saved zone at another offset a
 });
 
 test('#11751 the room view: a room with only a pin still says which zone, above the pinned block', async () => {
-  store.writeSettings({ timezone: 'America/New_York' });
+  store.writeSettings({ timezone: 'Etc/GMT+5' });   // a fixed UTC-5
   const p = projects.create({ name: 'Zone Room Pinned' });
   assert.equal(roompins.setPin(p.id, { id: 'm1175101', by: 'the person' }).ok, true, 'CONTROL: the pin was set');
   const r = await roomText(p.id);
