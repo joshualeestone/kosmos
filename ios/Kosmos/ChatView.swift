@@ -1334,9 +1334,9 @@ struct ChatView: View {
         #endif
     }
 
-    // kosmos#7354: this agent's unread replies as the last read of the list has them. While the chat is open and any are
-    // unread, the board's own read cursor is moved (server.js dmSeen), so the count on its avatar clears everywhere; only
-    // then, as the board sends it only when dmUnread is above 0.
+    // kosmos#7354: while the chat is open and the list given (the read about to be shown, else the client's) has unread
+    // replies from this agent, the board's own read cursor is moved (server.js dmSeen), so the count on its avatar clears
+    // everywhere; only then, as the board sends it only when dmUnread is above 0.
     private func markDmSeen(in agents: [Board.Agent]? = nil) {
         let row = (agents ?? client.agents).first { $0.session == agent.session }
         // kosmos#8024: a needs-you to acknowledge counts too; a question usually comes with no unread reply.
