@@ -26815,14 +26815,16 @@ function dmBadge(a) {
 /* kosmos#11757: a poll asked before an agent's read was answered can carry the count from before it. While that chat
    was on screen the badge hid it anyway; once the chat is left it would show a count already read until the next poll.
    So in such an answer that agent's count is 0. A reply that really arrived in that window shows on the next poll.
-   A poll asked after the mark retires it, since every later poll is asked later still. */
+   A poll asked after the mark retires it, since every later poll is asked later still. A mark further ahead of now
+   than any read waits means this computer's clock went back (a correction, a wake): it is dropped, never trusted. */
 function dmSeenStale(agents, askedAt) {
   if (!Array.isArray(agents) || typeof DM_SEEN_LANDED === 'undefined' || !DM_SEEN_LANDED.size) return;
+  const now = Date.now(), wait = typeof DM_SEEN_WAIT_MS === 'number' ? DM_SEEN_WAIT_MS : 15000;
   for (const a of agents) {
     if (!a || a.sessionName == null) continue;
     const landed = DM_SEEN_LANDED.get(a.sessionName);
     if (landed === undefined) continue;
-    if (askedAt > landed) DM_SEEN_LANDED.delete(a.sessionName);
+    if (askedAt > landed || landed - now > wait) DM_SEEN_LANDED.delete(a.sessionName);
     else if (Number(a.dmUnread) > 0) a.dmUnread = 0;
   }
 }

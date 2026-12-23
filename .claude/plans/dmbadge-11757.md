@@ -42,7 +42,9 @@ records per agent when its read was answered, and `dmSeenStale` zeroes that agen
 then, right after `LAST = data.agents` and before any reader (the Mac notice included). A reply that really arrived
 in that window shows on the next poll. Round 2: while a read is on its way the mark is 15 s ahead (DM_SEEN_WAIT_MS),
 not forever, so a read that never answers stops hiding a real count; only that read's own answer replaces its mark,
-so an older read cannot shorten a newer one's wait; a poll asked after the mark retires it.
+so an older read cannot shorten a newer one's wait; a poll asked after the mark retires it. Round 5: a mark further ahead of now
+than the wait means the clock went back after the read, so it is dropped rather than hiding a real count until the
+clock catches up.
 
 ## Checks
 - web.dm-badge-2863.test.js: new arms (left chat shows the count; no panel in the page shows it; control: chat on
