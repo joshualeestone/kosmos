@@ -11,10 +11,11 @@ final class DuoFoldUITests: DuoPanesCase {
         let app = try launch("tap")
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
         XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
-        // A row of the list: its whole label, in the left pane (the chat's own elements may name the agent too).
+        // A row of the list: its whole label, left of the open chat's pane (whichever chat is open; the chat's own elements may
+        // name the agent too).
         func listRow(_ name: String) -> String? {
-            let edge = box(app).frame.minX
-            return app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).allElementsBoundByIndex
+            let edge = chatPane(app).minX
+            return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).allElementsBoundByIndex
                 .first { $0.frame.width > 0 && $0.frame.maxX <= edge }?.label
         }
         XCTAssertTrue(holds(10) { listRow("Cleo")?.contains("3 notifications") == true },
@@ -35,7 +36,8 @@ final class DuoFoldUITests: DuoPanesCase {
         shot(app, "Cleo open, Dana counted again")
     }
 
-    // kosmos#11766 CONTROL: one column (the standard iPhone) shows the list's counts as before once the chat is closed.
+    // kosmos#11766: one column (the standard iPhone) counts the reply again once the chat is closed, so closing it takes
+    // its mark away.
     func testOneColumnShowsTheCountAfterBack() throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         XCUIDevice.shared.orientation = .portrait
