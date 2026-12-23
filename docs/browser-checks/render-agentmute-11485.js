@@ -111,6 +111,20 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       await waitBadge('1');
       const before = await rowBadge();
       check(before.badge === '1' && !before.muted, t('M8 CONTROL: unmuted, its row shows the unread count'), JSON.stringify(before));
+      // M8: muted (through the board's own PUT, so the chat is never opened: the board hides the badge of the last agent
+      // opened, whatever its mute, kosmos#11757), two more replies: the row keeps the bell-slash AND shows "3".
+      const notifyPut = (nf) => p.evaluate((v) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'ada', notify: v }) }).then((r) => r.status), nf);
+      check((await notifyPut('muted')) === 200, t('M8 CONTROL: the board took the mute'), 'refused');
+      await p.waitForFunction(() => [...document.querySelectorAll('[data-agent="ada"] .amuted')].some((m) => m.offsetParent !== null), null, { timeout: 20000 }).catch(() => {});
+      const kept = [];
+      for (const n of [1, 2]) kept.push((await agentSays('muted news ' + n + ' (' + scheme + ')')).status);
+      await waitBadge('3');
+      const after = await rowBadge();
+      check(after.badge === '3' && after.muted, t('M8: muted, its row still shows the unread count beside the bell-slash'), JSON.stringify({ after, replies: kept }));
+      await p.screenshot({ path: path.join(OUT, 'list-muted-unread-' + scheme + '.png') });
+      check((await notifyPut('all')) === 200, t('M8: unmuted again, so M1 starts with nobody muted'), 'refused');
+      await p.waitForFunction(() => ![...document.querySelectorAll('[data-agent="ada"] .amuted')].some((m) => m.offsetParent !== null), null, { timeout: 20000 }).catch(() => {});
 
       await openChat();
       const beside = await p.evaluate(() => { const c = document.getElementById('d-conv'), m = document.getElementById('d-mute'); return !!c && !!m && c.parentElement === m.parentElement; });
@@ -131,13 +145,6 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
 
       await p.reload({ waitUntil: 'networkidle' });
       await pastFirstRun(p);
-      // M8: muted, two replies while no chat is open: the row keeps the bell-slash AND shows "2".
-      await p.click('[data-tab="agents"]').catch(() => {});
-      for (const n of [1, 2]) await agentSays('muted news ' + n + ' (' + scheme + ')');
-      await waitBadge('2');
-      const after = await rowBadge();
-      check(after.badge === '2' && after.muted, t('M8: muted, its row still shows the unread count beside the bell-slash'), JSON.stringify(after));
-      await p.screenshot({ path: path.join(OUT, 'list-muted-unread-' + scheme + '.png') });
       await openChat();
       await p.waitForFunction(() => document.getElementById('d-mute').getAttribute('aria-pressed') === 'true', null, { timeout: 8000 }).catch(() => {});
       check((await pressed()) === 'true', t('M3: a reload keeps it'), String(await pressed()));
@@ -192,7 +199,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
     srv.kill();
   }
   console.log('shots: ' + OUT);
-  if (ran < 40) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
+  if (ran < 44) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
   if (failures) { console.log('agentmute: ' + failures + ' FAILED'); process.exit(1); }
   console.log('all checks passed');
 })();
