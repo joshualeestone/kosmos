@@ -1,6 +1,6 @@
 # kosmos#11775: computers signed in before #11773 save their Kosmos+ email from the coordinator
 
-Stacked on #11777 (signinemail-11773, Renet), for its `saveEmail` and `forgetting`. Rebased onto main once that merges.
+Built on #11773 (Renet, merged as #11777) for its `saveEmail` and `forgetting`; based on main after it.
 Relay half: kosmos-relay branch standingemail-11775 (`/v1/mac/standing` answers with the account's `email`).
 
 ## Why
@@ -17,26 +17,27 @@ email, so its company admin is never offered an admin key. The computer is set u
   write itself worked (`fedSetStanding` now returns `write`'s answer): an unwritable settings file refreshes every poll,
   and each would otherwise print saveEmail's failure line.
 
-Renet's conditions (m18280): no save after a Forget has started (the guard's `forgetting`); and no race with a setup,
-which round 1 showed is only safe if a saved email is never replaced (below).
+Renet's conditions (m18280): no save after a Forget has started (the guard's `forgetting`); and no race with a setup or
+sign-in, which is why a saved email is never replaced (below).
 
 ## Rejected
-- Replacing a different saved email (the card's "or hold a different one"). Review round 1: setupStart writes the
-  typed email before its code is checked and setupComplete sends it back with the code, and an enrolled computer can
-  run that (a rename). A refresh in between would send the wrong email with the code. No in-memory flag marks that
-  step, so the only safe rule is to fill an empty email. Left uncovered: a computer holding a stale different email
-  (#11773's name-match edges, or a rename's email step abandoned on an enrolled computer, which predates this), whose
-  way out stays Remove this computer and sign in again. One more narrow route (reviews 4 and 6): once an empty email
-  has been filled with account A's, a later company setup for account B that fails after writing its identity leaves
-  the computer enrolled as B holding A's email (companyComplete writes an email only when it succeeds), and the admin
-  key route reads it. Before this change that field stayed empty. Not fixed here: clearing the email where the
-  identity changes would also wipe the typed email setupComplete needs for a retry, and the case needs a failed
-  company setup on a computer already signed in to another account. Its way out is the same.
+- Replacing a different saved email (the card's "or hold a different one"). Round 1 rejected it because setupStart
+  wrote the typed email before its code was checked; #11776 (now on main) stopped that on an enrolled computer, so
+  that reason is gone (review round 9). It stays rejected for a narrower one: every other writer saves an email it has
+  just proven (a setup's code, a sign-in, a company setup), and an answer asked before one of them finished could name
+  the account as it was. The guard after the fetch catches an identity change, not a change of account on the same
+  identity, and I have not measured whether a rename or a re-enrolment keeps mac_id. Filling an empty email cannot
+  undo a proven one. Left uncovered: a computer holding a stale different email (#11773's name-match edges), whose way
+  out stays Remove this computer and sign in again. One more narrow route (reviews 4 and 6): once an empty email has
+  been filled with account A's, a later company setup for account B that fails after writing its identity leaves the
+  computer enrolled as B holding A's email (companyComplete writes an email only when it succeeds). Follow-up on the
+  card: replace a different email when no setup, sign-in or register is under way, once whether those keep mac_id is
+  measured.
 - Skipping the save while a sign-in or company setup is under way (round 1's suggestion). Both write their own email
   when they finish, after any fill here, so the skip guarded nothing, and a stale session (a page closed without
   Cancel) would have blocked the repair until a restart. Round 2 found it untested; it was removed.
 - A new coordinator route for the email: the computer already polls standing with its own key.
-- Changing `fetchStanding()` to return an object: its callers and tests rely on the string.
+- Changing `fetchStanding()` to return an object: its tests rely on the string (no production code calls it now; engine.reachable.test.js excuses it).
 
 ## Tests
 - engine/remote-standingemail-11775.test.js (9): parseEmail (control, format, private-use and surrogate characters
@@ -53,5 +54,7 @@ The email arrives with the next standing refresh: within a minute with remote ac
 (OFF_STANDING_TTL_MS). An admin on such a computer may wait that long for the admin key offer.
 
 ## Weakest premise
+That an answer asked before a rename or re-enrolment finished could name the old account on the same mac_id: reasoned,
+not measured. If those always change mac_id, replacing a different email would be safe and close both residuals.
 The `forgetting` arm is tested by setting the flag directly (a test-only setter), not by running a Forget. saveEmail's failure line still says "signed in"; it is #11773's line and
 is left to that branch. The unreadable-file arm of saveAccountEmail is untested too.
