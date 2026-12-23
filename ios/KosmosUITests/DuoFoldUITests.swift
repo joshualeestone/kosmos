@@ -1,7 +1,8 @@
 import XCTest
 
-// kosmos#9002: the Duo checks CI runs (ios/tools/ui-sample.sh): the fold, and today's upright iPhone keeping its tabs as
-// it always did; kosmos#11766: the open chat's count beside the list. The rest of DuoPanesUITests are by hand on a Mac.
+// kosmos#9002: the Duo checks CI runs (ios/tools/ui-sample.sh): the fold, the list filling its pane sideways, and today's
+// upright iPhone keeping its tabs as it always did; kosmos#11766: the open chat's count beside the list. The rest of
+// DuoPanesUITests are by hand on a Mac.
 final class DuoFoldUITests: DuoPanesCase {
     // kosmos#11766 (Josh 12-23): beside the list, the agent whose chat is open shows no count for its replies, which he is
     // reading; another agent keeps its count, and the open one's needs-you still counts. The sample's Mac never takes the
@@ -82,6 +83,53 @@ final class DuoFoldUITests: DuoPanesCase {
         let chat = labelled(app, "label == %@", "Message Cleo")
         XCTAssertTrue(holds(10) { self.pastMiddle(app, chat) && self.tabsShow(app) }, "a chat three pages deep is not beside the list with the tabs")
         shot(app, "three deep")
+    }
+
+    // kosmos#9002 (Josh 12-23 02:25): unfolded and sideways, the agent list's card stopped about 70% across its pane, with an
+    // empty band between it and the chat. Upright it fills, and upright is two panes too on the device (with the tab bar along
+    // the bottom; the hosted simulator's upright Duo is one column and is not representative), so the fix must leave upright
+    // alone: only sideways is there a strip. The working theory: the Duo's strip (a trailing safe area, about
+    // 84 points) reaches the LEFT pane's inset-grouped list, which does not touch that edge. An iPhone held sideways has a
+    // safe area on BOTH sides (the camera's and its twin), so the same leak would show here as Cleo's row stopping about
+    // 79 points short of the chat (59 of safe area plus the list's own margin; about 20 when right). A pass before any fix
+    // means this stand-in does not leak, not that the Duo is right.
+    // Measured against the chat's pane (the divider), not the list's own bar, which would shrink with a narrowed list.
+    // Three launches: as the phone is; with a stand-in strip handed down to the list's pane (KOSMOS_SAMPLE_STRIP, 84 points
+    // as on the Duo) and the fix off, the CONTROL that the stand-in narrows the list as Josh saw; and the stand-in with the fix.
+    func testSidewaysTheListFillsItsPane() throws {
+        let strip = ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_STRIP": "84"]
+        for (name, env, wantShort) in [("as the phone is", ["KOSMOS_SAMPLE_OPEN": "dana"], false),
+                                       ("stand-in strip, fix off", strip.merging(["KOSMOS_SAMPLE_STRIP_NOFIX": "1"]) { $1 }, true),
+                                       ("stand-in strip", strip, false)] {
+            let app = try launch("1", env)
+            XCTAssertTrue(box(app).waitForExistence(timeout: 30), "\(name): Dana's chat did not open")
+            XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: \(name): the list is not beside the chat")
+            sleep(2)
+            shot(app, "sideways, " + name)
+            XCTAssertGreaterThan(app.frame.width, app.frame.height, "CONTROL: \(name): the window is not sideways (\(app.frame))")
+            let chat = chatPane(app)
+            // Logged only: the row check below is what places Cleo in the left pane.
+            let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 }
+            // The agent row is one element labelled "Cleo, <role>, ..." (AgentsView's AgentRow); its cell is the card when
+            // the list reports cells, else the row element itself.
+            let named = NSPredicate(format: "label BEGINSWITH 'Cleo,'")
+            let inList: (CGRect) -> Bool = { $0.width > 0 && $0.maxX <= chat.minX + 1 }
+            var cleo = app.cells.containing(named).allElementsBoundByIndex.map(\.frame).filter(inList)
+            let byCell = !cleo.isEmpty
+            if !byCell { cleo = app.descendants(matching: .any).matching(named).allElementsBoundByIndex.map(\.frame).filter(inList) }
+            let edge = cleo.map(\.maxX).max() ?? 0
+            // Only the stand-in launches carry it; reading the value of an element that is not there would fail the test.
+            let g = app.descendants(matching: .any)["duo-inset-guard"]
+            let chain = g.exists ? ((g.value as? String) ?? "none") : "none"
+            print("UI-NOTE duo-fill \(name): window \(app.frame), bars \(bars), chat bar \(chat), Cleo's row \(cleo) (by \(byCell ? "cell" : "row element")), lists \(app.collectionViews.allElementsBoundByIndex.map(\.frame)), stand-in chain: \(chain)")
+            XCTAssertFalse(cleo.isEmpty, "CONTROL: \(name): Cleo's row is not in the list's pane")
+            if wantShort {
+                XCTAssertGreaterThan(chat.minX - edge, 60, "CONTROL: \(name): the stand-in strip did not narrow the list (row ends at x \(edge), chat at x \(chat.minX)), so the fix's arm shows nothing: read the UI-NOTE stand-in chain for where the stand-in landed (a misplaced stand-in, not a broken fix)")
+            } else {
+                XCTAssertLessThanOrEqual(chat.minX - edge, 30, "\(name): Cleo's row ends at x \(edge), \(chat.minX - edge) points short of the chat at x \(chat.minX)")
+            }
+            app.terminate()
+        }
     }
 
     // An upright phone, as it always was: no tabs in a room or its page, the tabs back with the list.
