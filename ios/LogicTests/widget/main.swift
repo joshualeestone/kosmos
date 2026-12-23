@@ -36,6 +36,12 @@ let many = (0..<20).map { agent("A\($0)", "working") }
 check(WidgetSnapshot.payload(agents: many, waiting: 0, at: Date()).agents.count == WidgetSnapshot.maxAgents, "at most \(WidgetSnapshot.maxAgents) agents are kept")
 check(WidgetSnapshot.payload(agents: Array(many.prefix(3)), waiting: 0, at: Date()).agents.count == 3, "CONTROL: fewer are all kept")
 
+check(WidgetSnapshot.linesKept == TeamWidget.shownInMedium, "lines are kept for exactly the rows the medium widget shows")
+let five = WidgetSnapshot.payload(agents: (0..<5).map { agent("W\($0)", "working", task: "Task \($0)") }, waiting: 0, at: Date())
+check(five.agents.prefix(3).allSatisfy { !$0.l.isEmpty } && five.agents.dropFirst(3).allSatisfy { $0.l.isEmpty },
+      "an agent past the shown rows is kept without its line (\(five.agents.map(\.l)))")
+check(five.agents.count == 5 && five.agents.map(\.n) == ["W0", "W1", "W2", "W3", "W4"], "CONTROL: every agent is still kept, by name, in order")
+
 // The line under the name.
 check(WidgetSnapshot.line(agent("A", "working", task: "Matching invoices")) == "Matching invoices", "a working agent says what it is working on")
 check(WidgetSnapshot.line(agent("A", "needs_you", reason: "Approve the close?")) == "Approve the close?", "an agent waiting says why")

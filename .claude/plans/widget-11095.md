@@ -52,6 +52,8 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   install's team on the same phone: names and count, no lines once it is an hour old. The widget has no way to
   tell; an App Group could, and that is a portal change this card avoids.
 - Names and the count show on a locked phone by choice; only the lines are private.
+- Lines are kept only for the rows the medium widget shows (WidgetSnapshot.linesKept == TeamWidget.shownInMedium,
+  checked in ios/LogicTests/widget); agents past them are kept by name and state only. A failed save is logged.
 - Written at once when the count, a name or a state changes; a change only to an agent's line at most once a minute
   (WidgetSnapshot.onlyLines), so a busy board does not write and reload the widget on every 5 s read.
 - Accepted, Mona Lisa 12-22: the widget holds the whole shared keychain group, which also keeps `mac-session` (the
