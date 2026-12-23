@@ -40,20 +40,29 @@ test('#11750: every place given to a download is watched, the person\'s chosen p
   }
 });
 
-test('#11750: the watch acts only on a download still at that place, with nothing written, and fails it the usual way', () => {
+test('#11750: the watch acts only on a download still at that place, with nothing written, in a refused folder, and fails it the usual way', () => {
   const watch = body('private func watchForStall(_ download: WKDownload, dest: URL)');
   assert.match(watch, /asyncAfter\(deadline: \.now\(\) \+ AppDelegate\.downloadStallSeconds\)/);
   assert.match(watch, /self\.downloadsInFlight\[ObjectIdentifier\(download\)\] == dest else \{ return \}/, 'a finished, failed or replaced download is acted on');
-  assert.match(watch, /downloadLooksStalled\(bytes: download\.progress\.completedUnitCount, fileThere: fileThere, folderRefusal: refusal\) else \{ return \}/,
-    'a download that has written something, or whose folder can be written, is acted on');
-  assert.match(watch, /let refusal = self\.folderWriteRefusal\(dest\.deletingLastPathComponent\(\)\)/, 'the folder is not tried by creating a file');
-  const probe = body('private func folderWriteRefusal(_ dir: URL) -> Int32?');
+  // The folder check runs off the main queue (macOS may be asking the person about the folder), then comes back.
+  const off = watch.indexOf('DispatchQueue.global(qos: .utility).async {');
+  const probeAt = watch.indexOf('let check = AppDelegate.folderWriteRefusal(dir)');
+  const back = watch.indexOf('DispatchQueue.main.async {');
+  const decide = watch.indexOf('self.failIfStalled(download, dest: dest, refusal: check.refusal)');
+  assert.ok(off > 0 && probeAt > off && back > probeAt && decide > back, 'the folder check is not off the main queue, or its answer is not taken back to it');
+  const probe = body('static func folderWriteRefusal(_ dir: URL) -> (refusal: Int32?, leftOver: String?)');
   assert.match(probe, /open\(probe, O_WRONLY \| O_CREAT \| O_EXCL, 0o600\)/, 'the folder is checked some other way than an open');
-  assert.match(probe, /close\(fd\); unlink\(probe\); return nil/, 'the probe file is left behind');
+  assert.match(probe, /close\(fd\)\n\s+return \(nil, unlink\(probe\) == 0 \? nil : probe\)/, 'the probe file is not removed, or a leftover is not reported');
+  assert.match(watch, /if let f = check\.leftOver \{ logLine\(/, 'a leftover check file is not said in the log');
+  // Back on the main queue, everything is read again before acting.
+  const fail = body('private func failIfStalled(_ download: WKDownload, dest: URL, refusal: Int32?)');
+  assert.match(fail, /guard self\.downloadsInFlight\[ObjectIdentifier\(download\)\] == dest else \{ return \}/, 'a download that finished or failed during the check is acted on');
+  assert.match(fail, /downloadLooksStalled\(bytes: download\.progress\.completedUnitCount, fileThere: fileThere, folderRefusal: refusal\) else \{ return \}/,
+    'a download that has written something, or whose folder can be written, is acted on');
   // Failed first, through the delegate's own path (another place offered for a refused folder), then marked and cancelled.
-  const failAt = watch.indexOf('self.download(download, didFailWithError: stalledDownloadError(folderErrno: refusal), resumeData: nil)');
-  const markAt = watch.indexOf('self.downloadsStalled.add(download)');
-  const cancelAt = watch.indexOf('download.cancel {');
+  const failAt = fail.indexOf('self.download(download, didFailWithError: stalledDownloadError(folderErrno: refusal), resumeData: nil)');
+  const markAt = fail.indexOf('self.downloadsStalled.add(download)');
+  const cancelAt = fail.indexOf('download.cancel {');
   assert.ok(failAt > 0 && markAt > failAt && cancelAt > markAt, 'the order is: fail it the usual way, mark it, cancel it');
   assert.match(SRC, /static let downloadStallSeconds: TimeInterval = 10\n/);
 });

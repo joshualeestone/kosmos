@@ -17,6 +17,10 @@ run. Everything the person sees comes from those two, so nothing was said.
   at open, and access(2) does not ask it (review 1). The errno from that open goes under the failure, in the shape
   WebKit gives when it cannot create the file, so a refused Downloads offers another place and EPERM can lead to the
   restart offer (#9093), as a WebKit failure does.
+- The folder check runs off the main queue (review 2): while macOS asks the person about the folder, the open can wait
+  for their answer, and on the main queue the window would hang meanwhile. Back on the main queue, the download is
+  read again (still at that place, still nothing written) before it is failed. A check file that cannot be removed is
+  said in the log.
 - Pure parts with mode-selftest rows: `downloadLooksStalled(bytes:fileThere:folderRefusal:)`,
   `stalledDownloadError(folderErrno:)`.
 
