@@ -8,18 +8,17 @@ a row that shows a state pill draws the agent's whole name. Rows without a pill 
 The pill keeps its whole width, so on a narrow row the name column gives way first ("S...", "..."). Josh, build 96.
 
 ## Fix
-Only on rows with a pill (`showsPill`, the same test the status view draws it by):
 `ViewThatFits(in: .horizontal)`, for every row (with a pill or not), between
 1. the one-line row, the role's ideal width counted as zero; with a pill the name is `fixedSize` (its whole width
    counts), without one the name's ideal width is counted as zero too, so that arm always fits and the name truncates
-   beside an unread count as before; and
+   beside an unread count as before (the same 32 pt gap: 12 + Spacer(minLength: 8) + 12); and
 2. the stacked row (name, role, then the status), which the row already uses at the accessibility text sizes.
 One ViewThatFits for every row keeps the status view in place when the pill comes or goes on a row that stays on one
 line, so the pill's crossfade still plays there.
 
 When the stacked row is used, the unread bubble moves under the role with the pill, as it already does at the
-accessibility sizes. A row that switches between the one-line and stacked rows (or gains or loses its pill) changes
-height without the pill's crossfade.
+accessibility sizes. A row that switches between the one-line and stacked rows changes height without the pill's
+crossfade.
 
 Rejected: shrinking the pill to its dots (loses the word the board shows); a fixed name width (wrong at every type size).
 
@@ -30,9 +29,11 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
   its own readings and only an arm on screen counts (its onAppear/onDisappear); a pill row stays unmeasured until the
   status has been measured. Changes no layout; not in
   Release. At the accessibility sizes a wrapped name reads as cut; the test reads below those sizes.
-- `DuoTabsUITests.testWorkingRowKeepsTheWholeName`: Dana's chat open (two panes, list about 280 pt), Dana Working,
-  at the default text size and at XXXL (largest below the accessibility sizes): "name whole" both times.
-  Per-run control: Farah (idle, no pill) must read "name whole" through the same value (so "unmeasured" fails).
+- `DuoTabsUITests.testWorkingRowKeepsTheWholeName`: Dana's chat open (two panes, list 280 to 360 pt), Dana Working.
+  Default text and XXXL (largest below the accessibility sizes): Dana and Farah (idle, no pill, the per-run control)
+  read "name whole". With KOSMOS_SAMPLE_LONGNAMES (Debug sample only): Dana's long name puts her row in the stacked
+  layout, and Farah's very long name, with no pill, reads "name cut, one line" (the reading can say cut, and rows
+  without a pill still truncate). The reading names the layout on screen.
 - Arm control: branch `pillname-11800-control` is this branch's tests and probe with the layout fix taken out, and must
   fail on Dana ("name cut"), at XXXL at least. Both arms run on hosted ios-duo (no simulator on the fleet Mac); the run
   ids go in the PR body.
