@@ -26803,6 +26803,15 @@ function staleBadge(a) {
    Angel #2881), null when unknown -> no badge; and the agent you are READING now
    (CURRENT, with its chat on screen) is suppressed here exactly as the open project
    shows 0. Same red-bubble shape as .membadge. */
+function dmBadge(a) {
+  const n = Number(a && a.dmUnread);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  /* kosmos#11757: CURRENT stays set after the chat is left, so it is "being read" only with #panel-detail shown.
+     Inline, not a helper, because tests lift this function alone. */
+  if (CURRENT && a && CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)) return '';
+  const s = n > 99 ? '99+' : String(n);
+  return '<span class="dmbadge" aria-label="' + s + ' unread ' + (n === 1 ? 'message' : 'messages') + '">' + s + '</span>';
+}
 /* kosmos#11757: a poll asked before an agent's read was answered can carry the count from before it. While that chat
    was on screen the badge hid it anyway; once the chat is left it would show a count already read until the next poll.
    So in such an answer that agent's count is 0. A reply that really arrived in that window shows on the next poll.
@@ -26816,15 +26825,6 @@ function dmSeenStale(agents, askedAt) {
     if (askedAt > landed) DM_SEEN_LANDED.delete(a.sessionName);
     else if (Number(a.dmUnread) > 0) a.dmUnread = 0;
   }
-}
-function dmBadge(a) {
-  const n = Number(a && a.dmUnread);
-  if (!Number.isFinite(n) || n <= 0) return '';
-  /* kosmos#11757: CURRENT stays set after the chat is left, so it is "being read" only with #panel-detail shown.
-     Inline, not a helper, because tests lift this function alone. */
-  if (CURRENT && a && CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)) return '';
-  const s = n > 99 ? '99+' : String(n);
-  return '<span class="dmbadge" aria-label="' + s + ' unread ' + (n === 1 ? 'message' : 'messages') + '">' + s + '</span>';
 }
 /* messages-filter (Josh 2026-09-19): an agent "has messages" when it carries 1+ unread DMs
    (a.dmUnread > 0) -- the same signal the #st-dm "Messages" pill totals. Independent of
