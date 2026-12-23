@@ -708,7 +708,8 @@ let fedLiveRefreshInFlight = false;
    last-known standing (no flicker) and the 403 backstop remains the hard gate. */
 async function fetchStanding() {
   // Lives in engine/mac-standing.js. Lazy require breaks the remote<->mac-standing cycle.
-  try { return await require('./mac-standing').fetchStanding(); } catch { return null; }
+  // kosmos#11775: the whole answer, so the account's email rides along with the standing.
+  try { return await require('./mac-standing').fetchStandingAnswer(); } catch { return null; }
 }
 /* Lazily refresh the cached standing when it is older than `ttlMs`. NON-BLOCKING by
    contract: callers do NOT await it; the poll serves the cached value and this updates
@@ -773,10 +774,13 @@ async function refreshStandingIfStale(opts) {
   // and it must not be written onto another (#3827).
   const idBefore = macIdHere();
   try {
-    const standing = await fetcher();
+    const got = await fetcher();
     if (forgetting || !enrolled() || macIdHere() !== idBefore) return;
+    // A fetcher answers the standing string, or (kosmos#11775) { standing, email }.
+    const standing = got && typeof got === 'object' ? got.standing : got;
     if (typeof standing === 'string') {
       fedSetStanding(standing);             // a definite answer: update the value + reset the clock
+      if (got && typeof got === 'object') saveAccountEmail(got.email);
     } else {
       // could not determine: KEEP the last-known value, back the retry off to the next TTL; while OFF,
       // stamped so the retry lands OFF_RETRY_MS from now rather than a whole OFF_STANDING_TTL_MS (#4731).
@@ -3868,6 +3872,17 @@ function saveRegisteredEmail(result, before, heldEmail) {
   if (!heldEmail) return;
   if (!((result && result.ok) || (enrolled() && macIdHere() !== before))) return;
   saveEmail(heldEmail);
+}
+/* kosmos#11775: a computer that signed in before #11773 holds no email, so its admin is never offered an admin key.
+   The coordinator's standing answer names the email of the account this computer is registered to; save it when the
+   settings hold none or a different one. The caller has already checked, after the answer came, that no Forget has
+   started and that this computer is still enrolled under the identity that asked. */
+function saveAccountEmail(email) {
+  if (typeof email !== 'string' || !email) return;
+  const now = read();
+  if (now.ok !== true) return;
+  if (String(now.email || '').trim().toLowerCase() === email.toLowerCase()) return;
+  saveEmail(email);
 }
 function saveEmail(email) {
   let wrote;
