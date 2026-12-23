@@ -31,6 +31,16 @@ instead of "Open Kosmos" for up to half an hour. Each is a rule in ios/LogicTest
 That errSecNotAvailable is in practice transient for a widget extension. Apple documents it as "no keychain is
 available", which on iOS is not expected to persist; if it did, the widget would ask every five minutes instead of 30.
 
+Also accepted, from review:
+- The locked note says "once this phone is unlocked". For errSecNotAvailable on a phone already unlocked those words are
+  slightly off, but still truer than "Open Kosmos" to someone signed in, and the five-minute retry clears it. New copy
+  would be a separate call for Josh, not this card.
+- A failed delete's main-queue hop is not tied to the forget() that queued it, so a late one can clear the flag after a
+  later forget whose delete worked. That only costs one more delete of an item already gone: only forget() sets the
+  flag, and every save is queued by a publish() that clears it first, so no team is ever left behind behind a true flag.
+- The two one-shot forgets (a fresh install at launch, an account switch) are not retried if their delete fails; the
+  first is followed by a signed-out board that forgets on every read, the second by the new account's first write.
+
 ## Checks
 - `ios/LogicTests/run-widget.sh`: VERDICT PASS, 88 ok. Against copies with a fix removed: both fixes gone FAIL (5); no
   retry after a failed delete FAIL (2); the flag cleared only after a save FAIL (3).
