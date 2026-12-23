@@ -13,7 +13,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  *   - a LAPSE (good -> not) turns the UI off within ~one TTL (the 403 is the hard gate);
  *   - a fetch that CANNOT determine standing (offline/auth/not-wired-yet) keeps the
  *     last-known value -- no flicker -- and backs the retry off to the next TTL.
- * The actual coordinator fetch is isolated in fetchStanding() (pending ICK's mechanism);
+ * The actual coordinator fetch is isolated in fetchStandingAnswer() (kosmos#11775);
  * this suite drives the refresh with an injected fetcher, the seam the real one plugs into.
  */
 
