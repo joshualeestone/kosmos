@@ -62,11 +62,11 @@ test('CONTROL: the board process is at a fixed UTC-6, as this file sets', () => 
 
 test('#11751 roomZoneLine: names the saved zone and how far it is from this computer, or says nothing', () => {
   assert.equal(messages.roomZoneLine('America/New_York', DEC),
-    '[kosmos] Times in this view are in America/New_York, the time zone saved in Settings, 1 hour ahead of this computer\'s clock.');
+    '[kosmos] Times in this view are in America/New_York, the time zone saved in Settings, 1 hour ahead of this computer\'s clock now.');
   assert.equal(messages.roomZoneLine('America/Denver', DEC),
-    '[kosmos] Times in this view are in America/Denver, the time zone saved in Settings, 1 hour behind this computer\'s clock.');
+    '[kosmos] Times in this view are in America/Denver, the time zone saved in Settings, 1 hour behind this computer\'s clock now.');
   assert.equal(messages.roomZoneLine('Asia/Kolkata', DEC),
-    '[kosmos] Times in this view are in Asia/Kolkata, the time zone saved in Settings, 11 hours 30 minutes ahead of this computer\'s clock.');
+    '[kosmos] Times in this view are in Asia/Kolkata, the time zone saved in Settings, 11 hours 30 minutes ahead of this computer\'s clock now.');
   assert.equal(messages.roomZoneLine('America/Chicago', DEC), '', 'this computer\'s own zone');
   // A fixed zone: America/Winnipeg read an hour ahead of UTC-6 in December on the Linux CI runner, cause not found.
   assert.equal(messages.roomZoneLine('Etc/GMT+6', DEC), '', 'another name at the same offset now');
@@ -105,7 +105,7 @@ test('#11751 the room view: a notice under a saved zone an hour east has the lin
   const row = lines.findIndex((l) => l.includes('clocktest (automated notice): one'));
   assert.ok(at >= 0, 'the line is missing under a saved zone an hour east: ' + r.text);
   assert.ok(at < row, 'the line is above the rows: ' + r.text);
-  assert.match(lines[at], /Etc\/GMT\+5, the time zone saved in Settings, 1 hour ahead of this computer's clock\.$/);
+  assert.match(lines[at], /Etc\/GMT\+5, the time zone saved in Settings, 1 hour ahead of this computer's clock now\.$/);
 });
 
 test('#11751 the room view: an empty room under a saved zone at another offset adds no line', async () => {
