@@ -193,3 +193,19 @@ test('kosmos#11786: signed out, a key kept under another email cannot be set asi
   assert.deepEqual([r.status, r.json.ok], [409, false]);
   assert.ok(fs.existsSync(recordFile()), 'a key was set aside on an unproven email');
 });
+
+test('kosmos#11786: an approval with the account\'s own key passes the gate (CONTROL for the refusal), the address in another case', async (t) => {
+  const ha = require('./engine/handoverapprove');
+  const was = ha.approve;
+  let signed = 0;
+  ha.approve = async () => { signed += 1; return { ok: true, because: 'approved' }; };
+  t.after(() => { ha.approve = was; done(); });
+  enroll();
+  keep(REC);
+  signIn('Ada@Example.com ');
+  const r = await call('POST', '/api/org/handovers', SCREEN, { approve: { id: 'ho_1', from: 'a', to: 'b', agents: ['x'] } });
+  assert.deepEqual([r.status, r.json.ok, signed], [200, true, 1]);
+  signIn('bo@example.com');
+  const no = await call('POST', '/api/org/handovers', SCREEN, { approve: { id: 'ho_1', from: 'a', to: 'b', agents: ['x'] } });
+  assert.deepEqual([no.status, signed], [409, 1], 'another email\'s key signed');
+});
