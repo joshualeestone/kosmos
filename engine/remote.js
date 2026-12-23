@@ -3821,23 +3821,26 @@ async function signinDeviceArgsNow(forVerify) {
     (signinEnrol's own answer does not route through here) -- a
     person who hits an error state
     restarts sign-in rather than silently spending an earlier session. */
-function absorbSession(data) {
+function absorbSession(data, email) {
   const stage = data && typeof data.stage === 'string' ? data.stage : '';
+  // kosmos#11773: the email the code was checked for rides with every slot this sign-in holds (verify passes it; the
+  // phone step and the enrolment confirm carry it on), so register can save it once this computer is registered.
+  const who = typeof email === 'string' ? email : (signinSession && typeof signinSession.email === 'string' ? signinSession.email : '');
   if (stage === 'session') {
     const token = data && typeof data.token === 'string' ? data.token : '';
     if (!token) { signinSession = null; return { ok: false, because: 'Kosmos+ sign-in did not return a usable session' }; }
-    signinSession = { token };
     /* #3796 addendum 8: when the account already has an address, the name step asks for nothing and
        says "This computer will connect as <address>". The coordinator's sign-in answer carries it as
        account_address (a coordinator that predates it sends none, and the page falls back). Passed
        through only in its own shape: a lowercase label and a domain, nothing else. */
     const addr = typeof data.account_address === 'string' && /^[a-z0-9-]{3,32}\.[a-z0-9.-]{3,253}$/.test(data.account_address) ? data.account_address : '';
+    signinSession = { token, email: who, accountAddress: addr };
     return { ok: true, because: null, data: { stage: 'session', account_address: addr } };
   }
   if (stage === 'second') {
     const challenge = data && typeof data.challenge === 'string' ? data.challenge : '';
     if (!challenge) { signinSession = null; return { ok: false, because: 'Kosmos+ sign-in did not return a phone challenge' }; }
-    signinSession = { challenge };
+    signinSession = { challenge, email: who };
     /* #3796 (Josh's live test): the step must name the account's ONE factor. The coordinator
        says which (open_challenge: "second" is the account's kind, "sent_to" the masked phone
        tail for sms); pass exactly those through, and only in the shapes it sends, so the page
@@ -3855,7 +3858,7 @@ function absorbSession(data) {
     // only what it renders: whether SMS is on, and the "why an authenticator" copy.
     const enrolToken = data && typeof data.token === 'string' ? data.token : '';
     if (!enrolToken) { signinSession = null; return { ok: false, because: 'Kosmos+ sign-in did not return an enrolment token' }; }
-    signinSession = { enrolToken };
+    signinSession = { enrolToken, email: who };
     return { ok: true, because: null, data: {
       stage: 'enrol_second_factor',
       sms_available: data.sms_available === true,
@@ -4120,7 +4123,7 @@ async function signinStart(email, deviceName) {
   // kosmos#5422: the id (a key's or the opaque one) becomes this computer's once the coordinator has taken a start with
   // it; not after a cancel or a Forget meanwhile (the Forget emptied the folder that held the key).
   if (r.ok && dev.id && epoch === signinEpoch && !forgetting) useDeviceId(dev.id);
-  // Deliberately does NOT persist the email. The setup flow writes it because
+  // Does NOT persist the email here (kosmos#11773: signinRegister saves it once this computer is registered). The setup flow writes it because
   // setupComplete reads it back; sign-in carries the email explicitly through
   // verify, so nothing here needs it. Writing it would also make status()'s
   // not-enrolled "waiting for the code sent to <email>" sentence render during
@@ -4162,7 +4165,7 @@ async function signinVerify(email, code, deviceName) {
   // kosmos#5422: a verify the coordinator took is a sign-in as the key's id, even when its start was never recorded
   // (the start's answer was lost, or the board restarted while the person fetched the code).
   if (dev.id) useDeviceId(dev.id);
-  return absorbSession(r.data);
+  return absorbSession(r.data, email);
 }
 
 /** Step three (only after `verify` returned `stage: "second"`): the phone code,
@@ -4557,6 +4560,9 @@ async function signinRegister(name) {
       // kosmos#5786 (b): only when this call spent a real sign-in (the code steps). A Try again with Kosmos+ already on
       // (no session) does not mint a secret, so no local caller can re-open the browser by repeating it.
       const spentSignin = !!(signinSession && typeof signinSession.token === 'string');
+      // kosmos#11773: this sign-in's email names the account kept here only when the coordinator said the account's
+      // address is this computer's (the account-switch edge above keeps account A, and B's email must not be saved).
+      if (spentSignin && signinSession.email && signinSession.accountAddress === have) write({ email: signinSession.email }, { repair: true });
       turnOnAfterSignin();
       ensure(localPort);
       signinSession = null;
@@ -4613,6 +4619,9 @@ async function signinRegister(name) {
   }
   lastOffered = null;   // kosmos#6596 step 8: a registration that went through ends any offer and acceptance
   acceptedKey = null;
+  // kosmos#11773: the account this computer is now registered to is the one whose code was checked, so its email is
+  // this computer's Kosmos+ email, as the new-account setup saves it (the admin key reads it from here).
+  if (signinSession && signinSession.email) write({ email: signinSession.email }, { repair: true });
   signinSession = null;   // the token is spent; it must not linger in this process
   /* #3827 (Josh's live test: registered, then the relay never heard from this Mac): ensure() starts the
      tunnel only when switched ON, and nothing set it, so the pane showed "Turn on" and the wizard's
