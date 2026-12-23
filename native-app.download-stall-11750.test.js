@@ -43,8 +43,8 @@ test('#11750: the watch acts only on a download still at that place, with nothin
   const watch = body('private func watchForStall(_ download: WKDownload, dest: URL)');
   assert.match(watch, /asyncAfter\(deadline: \.now\(\) \+ AppDelegate\.downloadStallSeconds\)/);
   assert.match(watch, /let key = ObjectIdentifier\(download\)\n/);
-  assert.match(watch, /guard let self, self\.downloadsInFlight\[key\] == dest else \{ return \}/, 'a finished, failed or replaced download is acted on');
-  assert.match(watch, /guard let download else \{[^}]*self\.downloadsInFlight\.removeValue\(forKey: key\)/, 'a download WebKit let go keeps its entry');
+  assert.match(watch, /guard let self, let download, self\.downloadsInFlight\[key\] == dest else \{ return \}/, 'a finished, failed or replaced download is acted on');
+  assert.ok(!/downloadsInFlight\.removeValue/.test(watch), 'the watch drops an entry by its address, which a later download can share');
   assert.match(watch, /DispatchQueue\.global\(qos: \.utility\)\.async \{ \[weak self, weak download\] in/, 'the folder check holds the download strongly');
   assert.ok(!/\\\(f\)/.test(watch), 'a full path goes into the log');
   // The folder check runs off the main queue (macOS may be asking the person about the folder), then comes back.

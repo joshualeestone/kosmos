@@ -22,9 +22,7 @@ run. Everything the person sees comes from those two, so nothing was said.
 - The folder check runs off the main queue (review 2): while macOS asks the person about the folder, the open can wait
   for their answer, and on the main queue the window would hang meanwhile. Back on the main queue, the download is
   read again (still at that place, still nothing written) before it is failed. A check file that cannot be removed is
-  said in the log, by its name only. The check holds the download weakly. A download WebKit has let go when the watch
-  looks (none seen) has its entry removed and is logged, so "a download is running" does not stay true; nothing can
-  be said to the page for it.
+  said in the log, by its name only. The check holds the download weakly.
 - Pure parts with mode-selftest rows: `downloadLooksStalled(bytes:fileThere:folderRefusal:)`,
   `stalledDownloadError(folderErrno:)`.
 
@@ -36,6 +34,9 @@ run. Everything the person sees comes from those two, so nothing was said.
 - Acting on a stall in a folder that can be written (review 1): a server slow to send its first byte would be failed
   with a reason that is not true. A stall there stays silent, as before; none has been seen.
 - Looking again after the first byte: a download that writes and then stops is not this card, and is not covered.
+- A download WebKit lets go without a word (none seen): not covered. Clearing its entry by address (review 3) was
+  taken out (review 4), because a later download can be given the same address and place, and its entry would be
+  cleared instead.
 - Side effect, accepted: a stalled-looking download in a writable Downloads makes the app create and remove one hidden
   file there, which a sync client or folder action can notice.
 
