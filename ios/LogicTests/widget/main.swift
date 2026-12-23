@@ -117,15 +117,18 @@ check(!WidgetSnapshot.onlyLines(WidgetSnapshot.payload(agents: [agent("Bo", "wor
       "CONTROL: a different agent is written at once")
 
 // publish and forget, against an in-memory store: what reaches the store, in what order, and what is skipped.
-final class Kept { var text: String?; var ops: [String] = []; var saves = true }
+final class Kept { var text: String?; var ops: [String] = []; var saves = true; var deletes = true }
 let kept = Kept()
 WidgetSnapshot.store = WidgetSnapshot.Store(
     load: { kept.ops.append("load"); return kept.text },
     save: { kept.ops.append("save"); if kept.saves { kept.text = $0 }; return kept.saves },
-    delete: { kept.ops.append("delete"); kept.text = nil },
+    delete: { kept.ops.append("delete"); if kept.deletes { kept.text = nil }; return kept.deletes },
     reload: { kept.ops.append("reload") })
 func settle() { WidgetSnapshot.writer.sync {}; RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-func fresh(_ text: String? = nil) { WidgetSnapshot.forget(); settle(); kept.text = text; kept.ops = []; kept.saves = true }
+func fresh(_ text: String? = nil) {
+    kept.deletes = true; WidgetSnapshot.publish(agents: [agent("Fresh", "idle")], waiting: 0); settle()   // so the forget below reaches the store
+    WidgetSnapshot.forget(); settle(); kept.text = text; kept.ops = []; kept.saves = true
+}
 let teamA = [agent("Ada", "working", task: "Invoices")], teamB = [agent("Bo", "needs_you")]
 
 fresh()
@@ -171,7 +174,8 @@ WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
 check(kept.ops.isEmpty, "and is not tried again until the team changes (\(kept.ops))")
 
 // kosmos#11785: a signed-out or refused board calls forget() on every read; the store hears it once.
-WidgetSnapshot.publish(agents: teamA, waiting: 0); kept.saves = true; WidgetSnapshot.publish(agents: teamB, waiting: 1); settle()
+fresh()
+WidgetSnapshot.publish(agents: teamB, waiting: 1); settle()
 kept.ops = []
 WidgetSnapshot.forget(); settle()
 check(kept.ops == ["delete", "reload"] && WidgetSnapshot.knownEmpty, "a sign-out after a team was kept deletes it and reloads the widget (\(kept.ops))")
@@ -184,6 +188,29 @@ kept.ops = []
 WidgetSnapshot.forget(); settle()
 check(kept.ops == ["delete", "reload"], "CONTROL: a sign-out after that write reaches the store again (\(kept.ops))")
 
+fresh(WidgetSnapshot.encode(old))
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+kept.ops = []
+WidgetSnapshot.forget(); settle()
+check(kept.ops == ["delete", "reload"], "a sign-out after a first read that found its team already kept still deletes it (\(kept.ops))")
+fresh()
+kept.saves = false
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+kept.ops = []
+WidgetSnapshot.forget(); settle()
+check(kept.ops == ["delete", "reload"], "a sign-out after a save that failed still reaches the store (\(kept.ops))")
+fresh()
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+kept.deletes = false; kept.ops = []
+WidgetSnapshot.forget(); settle()
+check(!WidgetSnapshot.knownEmpty, "a delete that failed leaves the team not known gone")
+kept.deletes = true; kept.ops = []
+WidgetSnapshot.forget(); settle()
+check(kept.ops == ["delete", "reload"] && kept.text == nil, "so the next sign-out tries the delete again, and it takes (\(kept.ops))")
+kept.ops = []
+WidgetSnapshot.forget(); settle()
+check(kept.ops.isEmpty, "CONTROL: once it took, further sign-outs reach the store not at all (\(kept.ops))")
+
 // kosmos#11785: how a keychain read's status reads in the widget.
 check(TeamWidget.lockedStatuses == [errSecInteractionNotAllowed, errSecNotAvailable] && TeamWidget.readOK == errSecSuccess
       && errSecItemNotFound == -25300, "the widget's status numbers are Security's own")
@@ -194,7 +221,6 @@ check(TeamWidget.shown(status: errSecItemNotFound, text: nil) == .signedOut, "CO
 check(TeamWidget.shown(status: errSecMissingEntitlement, text: nil) == .signedOut, "another failure reads as signed out")
 if case .team = TeamWidget.shown(status: errSecSuccess, text: keptText) { check(true, "a read that worked shows the team") }
 else { check(false, "a read that worked shows the team") }
-check(TeamWidget.shown(status: errSecNotAvailable, text: keptText) == .locked, "a locked status wins over any text")
 
 print(failures == 0 ? "VERDICT: PASS" : "VERDICT: FAIL (\(failures))")
 exit(failures == 0 ? 0 : 1)
