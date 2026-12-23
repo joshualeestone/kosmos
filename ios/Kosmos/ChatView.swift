@@ -19,9 +19,12 @@ struct ChatView: View {
     @TwoPanes private var twoPanes   // kosmos#9002
     private var bubbleWidth: CGFloat { twoPanes ? contentWidth : UIScreen.main.bounds.width }
     // Debug only (kosmos#9002 item 2, measuring): what this chat read for its bubbles' width, for ChatList's width notes.
+    #if DEBUG
+    private static let sampleWidthNoteOn = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil   // read once
+    #endif
     private var sampleWidthWhy: String? {
         #if DEBUG
-        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil else { return nil }
+        guard Self.sampleWidthNoteOn else { return nil }
         return "two\(twoPanes ? 1 : 0) cw\(Int(contentWidth)) screen\(Int(UIScreen.main.bounds.width)) bw\(Int(bubbleWidth))"
         #else
         return nil
@@ -418,6 +421,7 @@ struct ChatView: View {
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this chat
         .messageLinksHost()   // kosmos#10605: the one Links sheet of this chat
         .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
+        // (The list's rows take this width from ChatList's paneWidth input, not from here: run 51421088194 saw this value lag a fold.)
         .background(GeometryReader { g in
             Color.clear.onAppear { contentWidth = g.size.width; chatHeight.value = g.size.height }.onChange(of: g.size.width) { contentWidth = $0 }
                 .onChange(of: g.size.height) { chatHeight.value = $0 }   // kosmos#11129: the pinned strip's cap
