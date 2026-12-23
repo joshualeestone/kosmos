@@ -65,7 +65,7 @@ struct ChatList: UIViewRepresentable {
     // width it hands its bubbles), noted with the width notes each time it changes. nil unless KOSMOS_SAMPLE_WIDTHNOTE is set.
     var sampleWidthWhy: String? = nil
     // kosmos#9002 item 2: the width this chat hands its bubbles, as an input. The environment's \.paneWidth did not reach this
-    // list after a fold (ios-duo run 51421088194: the chat handed 874, the list read 449 in every update after it), and an input
+    // list after a fold (ios-duo run 51421088194: the chat handed 874, the list read 449 in each noted update after it), and an input
     // is read on every update. nil: the environment's, as before (a room's list).
     var paneWidth: CGFloat? = nil
     // kosmos#9002 item 2: whether the chat shows two panes, as an input for the same reason (the redraw on a width change
