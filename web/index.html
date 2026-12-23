@@ -30861,9 +30861,9 @@ async function tick() {
     const askedAt = early && typeof early.at === 'number' ? early.at : pollStartAt;
     if (typeof boardPollLanded === 'function' && !boardPollLanded(pollSeq, askedAt, Date.now())) return;   // #10059: older than what is on screen
     LAST = data.agents;
-    if (typeof dmSeenStale === 'function') dmSeenStale(LAST, askedAt);
     // kosmos#10059: the first poll's answer may be the one asked for at start-up (early), sent before this poll.
     if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = askedAt;
+    if (typeof dmSeenStale === 'function') dmSeenStale(LAST, askedAt);
     /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
        tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */

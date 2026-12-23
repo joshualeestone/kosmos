@@ -30,9 +30,12 @@ const SCRIPT = page.scriptOf(PAGE);
    evaluate it (with CURRENT injected, since the reduce suppresses the open
    agent), so the test guards the real reduce rather than a paraphrase. */
 const m = SCRIPT.match(/const dmTotal = (data\.agents(?:\.filter\(\(a\) => !\(a && a\.isGuide === true\)\))?\.reduce\([\s\S]*?\}, 0\));/);
-const sumOf = (agents, current = null) => {
+/* kosmos#11757: "the open agent" is CURRENT with its chat on screen (#panel-detail shown), so a document is injected
+   too; by default the chat is on screen. */
+const panelDoc = (hidden) => ({ getElementById: (id) => (id === 'panel-detail' ? { hidden } : null) });
+const sumOf = (agents, current = null, doc = panelDoc(false)) => {
   assert.ok(m, 'the dmTotal reduce is gone from tick()');
-  return new Function('agents', 'CURRENT', 'return ' + m[1].replace('data.agents', 'agents') + ';')(agents, current);
+  return new Function('agents', 'CURRENT', 'document', 'return ' + m[1].replace('data.agents', 'agents') + ';')(agents, current, doc);
 };
 
 test('the tally sums unread across the fleet, and null/negative contribute 0', () => {
@@ -49,6 +52,7 @@ test('the agent whose thread is open (CURRENT) is excluded, so the tally agrees 
   const agents = [{ ...mara, dmUnread: 5 }, { ...bo, dmUnread: 3 }];
   assert.equal(sumOf(agents, mara), 3, 'the open agent (mara) unread was counted, disagreeing with its own suppressed badge');
   assert.equal(sumOf(agents, null), 8, 'control: with no thread open, both agents count');
+  assert.equal(sumOf(agents, mara, panelDoc(true)), 8, 'kosmos#11757: the last agent opened, her chat left, was not counted');
 });
 
 test('the Messages tile is wired: set from the sum, hidden at zero', () => {
