@@ -130,7 +130,7 @@ test('the board and the phone both fire on a due ack, not only on unread replies
   assert.ok(page.includes('if (!dmHidden) dmRec.openAckDue = false;'), 'zeroed, or every poll while the chat is open re-fires');
   assert.ok(page.includes("(dmHidden ? '?hidden=1' : '')"), 'a tab in the background says so');
   const chat = fs.readFileSync(path.join(__dirname, '..', 'ios', 'Kosmos', 'ChatView.swift'), 'utf8');
-  assert.ok(chat.includes('guard visible, unreadHere > 0 || ackDue, !seenInFlight else { return }'));
+  assert.ok(chat.includes('guard visible, (row?.dmUnread ?? 0) > 0 || ackDue, !seenInFlight else { return }'));   // kosmos#11766: the list given
 });
 
 test('kosmos#8036: a permission wait that passes unopened leaves one line and an ack; one opened first leaves neither', async () => {
