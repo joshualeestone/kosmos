@@ -3885,7 +3885,9 @@ function saveAccountEmail(email) {
   if (typeof email !== 'string' || !email) return;
   const now = read();
   if (now.ok !== true) return;
-  if (String(now.email || '').trim().toLowerCase() === email.toLowerCase()) return;
+  // ASCII-only fold, as the coordinator's normalize_email and engine/adminkey.js do.
+  const fold = (e) => String(e || '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+  if (fold(now.email) === fold(email)) return;
   saveEmail(email);
 }
 function saveEmail(email) {
