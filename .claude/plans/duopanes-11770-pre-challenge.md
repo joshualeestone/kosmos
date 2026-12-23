@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: duopanes-11770
-diff_hash: 60388f5624f2713e545cb1849756b5eec9a2b8199a4f124d5375954628efeb7a
+diff_hash: 1d5f430a5a40a2a079175d42693c05ed22f63443a3d3bdd07d2c7fa5027e72dc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-23T13:45:42Z
-iterations: 8
-converged: true
+timestamp: 2026-12-23T14:18:06Z
+iterations: 9
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** Yes (iteration 8 raised NITs only; it is also the 8-round cap, and it was a whole-branch review)
-**Total findings:** 37 (0 BLOCKERs, 15 WARNINGs, 0 CONVENTIONs, 22 NITs)
-**Fixed:** 15 WARNINGs and 12 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 9
+**Converged:** No. Iteration 8 converged (NITs only, whole branch). Iteration 9 reviewed one later commit and raised 3 WARNINGs. Under the standing 8-round rule they are listed on PR #11771, not fixed.
+**Total findings:** 42 (0 BLOCKERs, 18 WARNINGs, 0 CONVENTIONs, 24 NITs)
+**Fixed:** 15 WARNINGs and 12 NITs | **Listed on the PR, not fixed (8-round rule):** 3 WARNINGs | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -83,6 +83,16 @@ converged: true
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
 **Converged** — no new actionable findings.
+
+#### Iteration 9
+**Reviewer model:** sonnet (whole branch, focused on commit 5ba4149a83, the strict XCTExpectFailure). Iteration 8 was sonnet too; the prompt said opus by mistake.
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/KosmosUITests/DuoPanesUITests.swift:287 — no > 0 control on folded.text, so an empty pane would be absorbed by the expected failure --> LISTED on PR #11771 (8-round rule), for Angel's fix PR
+- [WARNING] ios/KosmosUITests/DuoPanesUITests.swift:286 — "turns red the day the fix lands" holds only if the fix PR runs ios-duo (ChatList.swift is not in its paths) --> LISTED on PR #11771
+- [WARNING] ios/KosmosUITests/DuoPanesUITests.swift:287 — continueAfterFailure=false; not yet measured that the test continues past a matched expected failure --> LISTED on PR #11771, this head's run measures it
+- [NIT] plan does not mention the known item 2 failure inside a green run
+- [NIT] strict mode goes red wherever the bug does not reproduce
 
 ### Final Ledger
 
