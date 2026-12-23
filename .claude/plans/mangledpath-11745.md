@@ -37,14 +37,15 @@ The Mac CLI (install/kosmos) is not changed: Git Bash is Windows only, and a Mac
 
 ## Tests
 
-- tools.windows-kosmos-cli-body-file-5946.test.js: two mangled paths get the hint (post and feedback write);
-  six controls (missing.txt, forward-slash and backslash drive paths, bare `C:`, `D:\`, `notes:2.txt`) keep today's
-  words with no hint.
-- tools.windows-kosmos-cli-reply-file-6726.test.js: reply --file of a mangled path names the cause; three other
-  no-drive refusals do not.
-- tools.windows-kosmos-cli-570.test.js: task built and task review --file of a mangled path get the sentence; a missing
-  temp path does not.
-- Perturbation: with `shellAteSeparators` returning false both new tests fail (run 12-22).
+Seven #11745 tests, each with a control that keeps today's words (no hint):
+- tools.windows-kosmos-cli-body-file-5946.test.js: `--body-file` (post, feedback write); six non-matching shapes.
+- tools.windows-kosmos-cli-reply-file-6726.test.js: `reply --file` (offers only C:/...), and `task check --file`;
+  drive-relative paths with a separator.
+- tools.windows-kosmos-cli-570.test.js: `task built --file` and `task review --file`; `kosmos fingerprint` (one file,
+  a compare, and a mangled path with a malformed value, which gets no hint) and `agent instructions-add --from`;
+  triage `--cards` (the control pins the exact old text).
+- tools.windows-kosmos-cli-newrole-4474.test.js: `agent create --new-role --from`.
+- Perturbation, re-run 12-22 after review 7: with `shellAteSeparators` returning false, all seven fail.
 
 ## Weakest premise
 

@@ -109,3 +109,18 @@ test('#4474 Windows role-draft --to never replaces an existing file', async () =
   assert.match(h.lines.err.join('\n'), /already exists, and it may hold another role/);
   assert.equal(wrote, false, 'an existing role file was replaced');
 });
+
+test('#11745: create --new-role --from a missing path Git Bash stripped of its backslashes says so; another missing path keeps today\'s words', async () => {
+  // A real missing file throws with code ENOENT (the harness's own reader throws a bare Error).
+  const missingReader = (f) => { const e = new Error('ENOENT: no such file, open ' + f); e.code = 'ENOENT'; throw e; };
+  const h = harness({ answer: MADE });
+  h.io.readFile = missingReader;
+  assert.equal(await cli.main(['agent', 'create', 'Ann', '--new-role', 'Writer', '--from', 'C:Usersmerole11745.md'], h.io), 2);
+  assert.match(h.lines.err.join('\n'), /could not read C:Usersmerole11745\.md\..*role-draft.*\. The path has no folder separators: in Git Bash/);
+  const c = harness({ answer: MADE });
+  c.io.readFile = missingReader;
+  assert.equal(await cli.main(['agent', 'create', 'Ann', '--new-role', 'Writer', '--from', 'C:\\missing11745.md'], c.io), 2);
+  assert.match(c.lines.err.join('\n'), /could not read C:\\missing11745\.md.*role-draft/);
+  assert.doesNotMatch(c.lines.err.join('\n'), /no folder separators/);
+  assert.equal(h.sent.length + c.sent.length, 0);
+});
