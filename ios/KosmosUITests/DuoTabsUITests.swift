@@ -237,11 +237,17 @@ final class DuoTabsUITests: XCTestCase {
             func agentRow(_ name: String) -> XCUIElement {
                 app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
             }
-            // The reading is set after layout: wait until the row has been measured (or 10 s).
+            // The reading is set after layout: wait until it is measured and the same twice 0.5 s apart (or 10 s).
             func measured(_ row: XCUIElement) -> String {
                 let until = Date().addingTimeInterval(10)
-                while Date() < until && (row.value as? String) == "name unmeasured" { usleep(200_000) }
-                return row.value as? String ?? "no value"
+                var last = row.value as? String ?? "no value"
+                while Date() < until {
+                    usleep(500_000)
+                    let now = row.value as? String ?? "no value"
+                    if now == last && now != "name unmeasured" { return now }
+                    last = now
+                }
+                return last
             }
             // Dana first, before any scrolling.
             let dana = agentRow(size == "long" ? "Dana Montgomery-Hale," : "Dana,")
@@ -256,15 +262,14 @@ final class DuoTabsUITests: XCTestCase {
             let danaReading = measured(dana)
             print("UI-NOTE duo working row, \(size): Dana \(dana.frame) value \(danaReading), label \(dana.label)")
             if size == "long" {
-                // The name may still truncate in the stacked row if it is wider than the row itself; the point here is
-                // that the pill moved off the name's line.
-                XCTAssertTrue(danaReading.hasSuffix(", stacked"), "long: Dana's long name and her pill share a line (\(danaReading))")
+                XCTAssertEqual(danaReading, "name whole, stacked", "long: Dana's long name should be whole, with her pill under the role")
             } else {
                 XCTAssertTrue(danaReading.hasPrefix("name whole"), "\(size): Dana's name is cut or under her Working pill (\(danaReading), row \(dana.frame.width) wide)")
             }
             // Then Farah. At XXXL the rows above may push her below the window; the list scrolls to her.
             let farah = agentRow(size == "long" ? "Farah Abernathy-Castellanos of the Accounts Office," : "Farah,")
-            let x = dana.frame.midX, h = app.windows.firstMatch.frame.height
+            let window = app.windows.firstMatch.frame
+            let x = dana.frame.midX - window.minX, h = window.height
             let top = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
             for _ in 0..<4 where !(farah.exists && farah.isHittable) {
                 top.withOffset(CGVector(dx: x, dy: h * 0.7)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: x, dy: h * 0.35)))
