@@ -402,11 +402,15 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: unfolded, the list is not beside the chat")
         UIKitListArm.assertDrawn(app)
         func widest() -> (text: CGFloat, pane: CGFloat) { let p = chatPane(app); return (widestMessage(app, in: p), p.width) }
-        // kosmos#9002 item 2 (measuring): what widestMessage matched, so a width is known to be a bubble's words.
+        // kosmos#9002 item 2 (measuring): what widestMessage matched, with its pane filter, so a width is known to be a
+        // bubble's words. Each element's label and frame are read once.
         func matched(_ step: String) {
+            let pane = chatPane(app)
             let all = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'")).allElementsBoundByIndex
-            let w = all.filter { $0.frame.width > 0 }.max { $0.frame.width < $1.frame.width }
-            print("UI-NOTE kosmos#9002 matched \(step): \(all.count) texts, widest '\(w.map { String($0.label.prefix(24)) } ?? "none")' at \(w.map { "\($0.frame)" } ?? "none")")
+                .map { (label: $0.label, frame: $0.frame) }
+            let inPane = all.filter { $0.frame.width > 0 && $0.frame.minX >= pane.minX - 1 && $0.frame.maxX <= pane.maxX + 1 }
+            let w = inPane.max { $0.frame.width < $1.frame.width }
+            print("UI-NOTE kosmos#9002 matched \(step): \(all.count) texts, \(inPane.count) in the pane \(pane), widest '\(w.map { String($0.label.prefix(24)) } ?? "none")' at \(w.map { "\($0.frame)" } ?? "none")")
         }
         sleep(3)
         let open = widest()
@@ -434,6 +438,7 @@ final class DuoPanesUITests: DuoPanesCase {
         sleep(3)
         let again = widest()
         widthNote("unfolded again")
+        matched("unfolded again")
         XCTAssertGreaterThan(again.text, 0, "CONTROL: no messages drawn after the unfold")
         XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the bubbles kept the whole screen's width")
         shot(app, "long bubbles unfolded again")
