@@ -203,7 +203,7 @@ import UIKit
         dictation?.stop()
         setBox(startBox)   // review 2: the spoken words go; a draft typed before the microphone opened stays
         heardAt = nil
-        phase = .listening
+        phase = .listening; choseWait = false   // a press is the person ready, as go() takes it
         rowsChanged(rows)   // kosmos#11756: a reply that came meanwhile is read first
         if phase == .listening { listen() }
     }
@@ -385,8 +385,7 @@ import UIKit
         if phase == .reading {
             // Review 1 and 2: anything that arrived during the reading first; only with nothing to say, the person's turn
             // (so the microphone is not opened and closed again at once).
-            // kosmos#11756: a send that failed during the reading is Not sent; listen() is then not called, so startBox
-            // keeps its value from before the send.
+            // kosmos#11756: a send that failed during the reading is Not sent, and the microphone stays closed.
             phase = replyFailed ? .notSent : .waiting
             replyFailed = false
             rowsChanged(rows)
