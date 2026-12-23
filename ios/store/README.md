@@ -19,8 +19,8 @@ These are listed roughly in the order they would stop a submission.
    last row of Settings, "Delete Account" with the open-outside icon, opens the Kosmos+ website's deletion page in
    Safari, which confirms with an emailed code and deletes the account. Nothing is deleted inside the app. The App
    Review notes in `listing.md` say where it is. Shipped in build 89, the 1.0 release.
-2. **The App Privacy answers** in `privacy-label.md` are yours to submit. Five
-   items are marked UNSURE there. Purchase History is declared, matching the
+2. **The App Privacy answers** in `privacy-label.md` are yours to submit. The
+   items marked UNSURE there are the open questions. Purchase History is declared, matching the
    Google Play draft, even though nothing is bought in the app.
 3. **Approve and Deny on a notification are hidden (kosmos #3870, merged in
    #3974).** They were registered but did nothing, so the first submission
