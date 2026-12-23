@@ -53,7 +53,7 @@ How the Search History words travel (`/giphy`, 1.1, kosmos#10648, #11478). The p
 person's computer (their own Mac, or the Kosmos Cloud computer we host for them), which sends them on to our
 coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
 `coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so; the words travel in the request body, which
-nothing logs, and its access log keeps only the path, `access_log.rs`). A GIF that is sent puts its words in the
+nothing logs, and its access log never records the query string or the body, `access_log.rs`). A GIF that is sent puts its words in the
 message text (`engine/gifs.js` `messageText`), which is kept wherever messages are. GIPHY receives the words from our server, with
 no id for the person (the row is linked anyway: see UNSURE 7). The person's computer fetches the picture from GIPHY's media host and passes it to the phone
 (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
