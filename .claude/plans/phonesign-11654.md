@@ -1,6 +1,6 @@
 # phonesign-11654: the phone remote shows that Presenting is on
 
-Card: kosmos#11654. Stacks on PR #11653 (presenting-11643, head 23a9985d40); rebased onto main once that merges.
+Card: kosmos#11654. Built on PR #11653 (presenting-11643), which has merged; the branch is rebased onto main.
 
 ## Why
 
