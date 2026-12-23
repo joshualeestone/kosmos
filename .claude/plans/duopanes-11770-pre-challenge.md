@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: duopanes-11770
-diff_hash: 1d5f430a5a40a2a079175d42693c05ed22f63443a3d3bdd07d2c7fa5027e72dc
+diff_hash: 2ef797d409045b77e5cf5903de0dd7f39ac932d9dc28e2bd67b40f2bd606f011
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-23T14:18:06Z
-iterations: 9
+timestamp: 2026-12-23T14:50:47Z
+iterations: 10
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
-**Converged:** No. Iteration 8 converged (NITs only, whole branch). Iteration 9 reviewed one later commit and raised 3 WARNINGs. Under the standing 8-round rule they are listed on PR #11771, not fixed.
-**Total findings:** 42 (0 BLOCKERs, 18 WARNINGs, 0 CONVENTIONs, 24 NITs)
-**Fixed:** 15 WARNINGs and 12 NITs | **Listed on the PR, not fixed (8-round rule):** 3 WARNINGs | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 10
+**Converged:** No. Iteration 8 converged (NITs only, whole branch). Iterations 9 and 10 each reviewed one later commit (the strict XCTExpectFailure, then the move from a fold clock to the tap control) and raised 3 and 1 WARNINGs. Under the standing 8-round rule those are listed on PR #11771, not fixed.
+**Total findings:** 47 (0 BLOCKERs, 19 WARNINGs, 0 CONVENTIONs, 28 NITs)
+**Fixed:** 15 WARNINGs and 12 NITs | **Listed on the PR, not fixed (8-round rule):** 4 WARNINGs | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -93,6 +93,16 @@ converged: false
 - [WARNING] ios/KosmosUITests/DuoPanesUITests.swift:287 — continueAfterFailure=false; not yet measured that the test continues past a matched expected failure --> LISTED on PR #11771, this head's run measures it
 - [NIT] plan does not mention the known item 2 failure inside a green run
 - [NIT] strict mode goes red wherever the bug does not reproduce
+
+#### Iteration 10
+**Reviewer model:** opus (whole branch, focused on commit 7a35c48974, four fold tests moved from fold:<seconds> to the tap control, after a rebase onto main d4abd2b2cb)
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] .claude/plans/duopanes-11770.md:1 — the plan does not mention the tap move or the strict expected failure --> LISTED on PR #11771 (8-round rule)
+- [NIT] DuoPanesUITests.swift:135 — fold timeouts still sized for the clock (holds 50 to 70)
+- [NIT] DuoPanesUITests.swift:59 — holds comment still names a timer
+- [NIT] TwoPanes.swift:84 — fold:<seconds> mode now has no caller (follow-up)
+- [NIT] ui-not-on-ci.txt:466 — TaskPageView.swift is also outside the paths
 
 ### Final Ledger
 
