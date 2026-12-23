@@ -1804,7 +1804,10 @@ final class BoardClient: ObservableObject {
             if let small {
                 thumbnails[a.id] = small; thumbnailFailed[a.id] = nil
                 // kosmos#11478: a GIF is also kept whole, so its card can play it inline (FileCard, gifPictures).
-                if Board.keepsWholeGIF(a, data: data) { keepGIFPicture(data, for: a.id) }
+                if Board.keepsWholeGIF(a, data: data) {
+                    keepGIFPicture(data, for: a.id)
+                    if let shape = Board.gifShape(data), gifShapes[a.id] != shape { gifShapes[a.id] = shape }
+                }
             }
         }
         // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again (thumbnailAskAgain).
@@ -1843,18 +1846,21 @@ final class BoardClient: ObservableObject {
     }
 
     // kosmos#11478: a GIF's whole file (Board.keepsWholeGIF), for its card to play inline; its 192 px still stays in
-    // `thumbnails`. The newest gifPictureCap are kept (at most 8 x 3 MB), and they stay through a memory warning and a
-    // chat closing: letting go of a GIF on screen would shrink its card under the reader, and rooms and the task page
-    // share them. Its decoded frames are the large part, and those are in GIFFrames' cache, which the system empties
-    // under pressure. One past the cap goes, and is fetched again when its card is drawn again.
+    // `thumbnails`. The newest are kept, no more than gifPictureCap of them and gifPictureMaxBytes in all, through a
+    // memory warning and a chat closing (rooms and the task page share them). One past the caps goes, and is fetched
+    // again when its card is drawn again; its shape stays in gifShapes, so its card keeps its room meanwhile and shows
+    // its still. Decoded frames are held by the card on screen and in GIFFrames' cache.
     @Published private(set) var gifPictures: [String: Data] = [:]
+    @Published private(set) var gifShapes: [String: Board.GIFShape] = [:]
     private var gifPictureOrder: [String] = []
     static let gifPictureCap = 8
+    static let gifPictureMaxBytes = 24 * 1024 * 1024
     private func keepGIFPicture(_ data: Data, for id: String) {
         gifPictures[id] = data
         gifPictureOrder.removeAll { $0 == id }
         gifPictureOrder.append(id)
-        while gifPictureOrder.count > Self.gifPictureCap {
+        while gifPictureOrder.count > 1, gifPictureOrder.count > Self.gifPictureCap
+                || gifPictureOrder.reduce(0, { $0 + (gifPictures[$1]?.count ?? 0) }) > Self.gifPictureMaxBytes {
             let oldest = gifPictureOrder.removeFirst()
             gifPictures[oldest] = nil
             thumbnailAsked.remove(oldest)
@@ -2059,6 +2065,7 @@ final class BoardClient: ObservableObject {
         thumbnailFailed = [:]
         thumbnailGaveUpAt = [:]
         gifPictures = [:]
+        gifShapes = [:]
         gifPictureOrder = []
         previewImages = [:]
         previewImageAsked = []

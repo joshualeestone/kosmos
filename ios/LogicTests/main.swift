@@ -1962,22 +1962,22 @@ do {
         a.gone = gone
         return a
     }
-    check(Board.drawsGIFInline(gifFile(), picture: gifBytes), "a GIF with its picture here draws inline")
-    check(!Board.drawsGIFInline(gifFile(), picture: pngBytes), "CONTROL: a PNG's bytes under a .gif name keep the card")
-    check(!Board.drawsGIFInline(img(4_300_000), picture: pngBytes), "CONTROL: a photo keeps its 64 pt picture")
-    check(!Board.drawsGIFInline(gifFile(), picture: nil), "no picture fetched yet: the card, until it comes")
-    check(!Board.drawsGIFInline(gifFile(gone: "removed"), picture: gifBytes), "a GIF the computer no longer holds is not drawn")
-    check(!Board.drawsGIFInline(gifFile(kind: "other"), picture: gifBytes), "only an image attachment")
-    check(!Board.drawsGIFInline(gifFile(size: 12 * 1024 * 1024 + 1), picture: gifBytes), "a GIF too large for a picture keeps the symbol")
+    let shape = Board.gifShape(gifBytes)
+    check(shape == Board.GIFShape(width: 256, height: 256) && Board.drawsGIFInline(gifFile(), shape: shape), "a GIF whose shape is known draws inline")
+    check(Board.gifShape(pngBytes) == nil && !Board.drawsGIFInline(gifFile(), shape: Board.gifShape(pngBytes)),
+          "CONTROL: a PNG's bytes under a .gif name have no GIF shape and keep the card")
+    check(!Board.drawsGIFInline(img(4_300_000), shape: nil), "CONTROL: a photo keeps its 64 pt picture")
+    check(!Board.drawsGIFInline(gifFile(gone: "removed"), shape: shape), "a GIF the computer no longer holds is not drawn")
+    check(!Board.drawsGIFInline(gifFile(kind: "other"), shape: shape), "only an image attachment")
+    check(!Board.drawsGIFInline(gifFile(size: 12 * 1024 * 1024 + 1), shape: shape), "a GIF too large for a picture keeps the symbol")
     // The phone keeps a GIF whole as the card's picture (BoardClient.loadThumbnail), else the 192 px still it always kept.
     check(Board.keepsWholeGIF(gifFile(), data: gifBytes), "a GIF is kept whole, so its card can play it")
     check(!Board.keepsWholeGIF(gifFile(), data: pngBytes) && !Board.keepsWholeGIF(img(4_300_000), data: pngBytes),
           "CONTROL: a PNG, under a .gif name or a photo's own, is shrunk to the still as before")
     let bigGIF = gifBytes + Data(count: Board.gifInlineMaxBytes)
-    check(!Board.keepsWholeGIF(gifFile(), data: bigGIF) && !Board.drawsGIFInline(gifFile(), picture: bigGIF),
-          "a GIF over 3 MB is shrunk to the still and keeps the card")
+    check(!Board.keepsWholeGIF(gifFile(), data: bigGIF), "a GIF over 5 MB (more than the computer fetches) is shrunk to the still")
     check(Board.keepsWholeGIF(gifFile(), data: gifBytes + Data(count: Board.gifInlineMaxBytes - gifBytes.count)),
-          "a GIF of exactly 3 MB is kept whole")
+          "a GIF of exactly 5 MB is kept whole")
     // One card's decoded frames stay within the budget.
     let small = Board.gifDecodePlan(frames: 40, width: 480, height: 270)
     check(small.side == 480 && small.frames == 40, "a typical GIF decodes at its own size, every frame")
@@ -2004,7 +2004,7 @@ do {
           "past the slot cap the counts scale down in proportion: the long hold stays long, every frame kept, the total time kept")
     let hold = Board.gifTimeline(Array(repeating: 0.07, count: 60) + [3.0])
     check(hold.slots.filter { $0 == 60 }.count >= 290 && hold.slots.count <= 2000, "a 3 s end hold after many 70 ms frames stays about 3 s")
-    check(Board.gifShape(Data("GIF89a".utf8) + Data([0xE0, 0x01, 0x0E, 0x01])).map { [$0.width, $0.height] } == [480, 270],
+    check(Board.gifShape(Data("GIF89a".utf8) + Data([0xE0, 0x01, 0x0E, 0x01])) == Board.GIFShape(width: 480, height: 270),
           "a GIF's canvas is read from its header, little-endian")
     check(Board.gifShape(pngBytes) == nil && Board.gifShape(Data("GIF89a".utf8) + Data([0, 0, 1, 0])) == nil && Board.gifShape(Data("GIF8".utf8)) == nil,
           "CONTROL: not a GIF, an empty canvas, or a cut header has no shape")
@@ -4819,13 +4819,13 @@ section("native board loop: connecting")
                                       url: "/api/attachment/4444444444444444444444aa", preview: "/api/attachment/4444444444444444444444aa/preview")
         w.attachmentAnswer = (200, "image/gif", gifFile2)
         await c.loadThumbnail(gifAtt)
-        check(c.gifPictures[gifAtt.id] == gifFile2 && c.thumbnails[gifAtt.id] != nil && Board.drawsGIFInline(gifAtt, picture: c.gifPictures[gifAtt.id]),
-              "a GIF's whole file is kept beside its still, and its card draws it inline")
+        check(c.gifPictures[gifAtt.id] == gifFile2 && c.thumbnails[gifAtt.id] != nil && c.gifShapes[gifAtt.id] == Board.GIFShape(width: 48, height: 32)
+              && Board.drawsGIFInline(gifAtt, shape: c.gifShapes[gifAtt.id]), "a GIF's whole file and shape are kept beside its still, and its card draws it inline")
         let pngAtt = Board.Attachment(id: "4444444444444444444444bb", name: "p.png", type: "image/png", size: big.count, kind: "image",
                                       url: "/api/attachment/4444444444444444444444bb", preview: "/api/attachment/4444444444444444444444bb/preview")
         w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(pngAtt)
-        check(c.gifPictures[pngAtt.id] == nil && c.thumbnails[pngAtt.id] != nil, "CONTROL: a PNG keeps only its still")
+        check(c.gifPictures[pngAtt.id] == nil && c.gifShapes[pngAtt.id] == nil && c.thumbnails[pngAtt.id] != nil, "CONTROL: a PNG keeps only its still")
         c.dropPreviewImages()
         check(c.gifPictures[gifAtt.id] == gifFile2, "a memory warning keeps the GIF files (its card would shrink under the reader)")
         w.attachmentAnswer = (200, "image/gif", gifFile2)
@@ -4834,7 +4834,8 @@ section("native board loop: connecting")
             await c.loadThumbnail(Board.Attachment(id: id, name: "g.gif", type: "image/gif", size: gifFile2.count, kind: "image",
                                                    url: "/api/attachment/" + id, preview: "/api/attachment/" + id + "/preview"))
         }
-        check(c.gifPictures.count == BoardClient.gifPictureCap && c.gifPictures[gifAtt.id] == nil, "past the cap the oldest GIF file goes")
+        check(c.gifPictures.count == BoardClient.gifPictureCap && c.gifPictures[gifAtt.id] == nil && c.gifShapes[gifAtt.id] != nil,
+              "past the cap the oldest GIF file goes, and its shape stays so its card keeps its room")
         await c.loadThumbnail(gifAtt)
         check(c.gifPictures[gifAtt.id] == gifFile2, "a GIF that went is fetched again when its card is drawn again")
         // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again for a while.

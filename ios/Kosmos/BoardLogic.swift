@@ -3134,26 +3134,27 @@ enum Board {
     // a message carries draws on its card at the bubble's width, animating, as the board's `att att-image` card does
     // (web/index.html), though no taller than gifInlineMaxHeight (the board allows 24rem); every other file keeps its
     // 64 pt picture. An image's preview is the file itself (engine/attachments.js previewFile); the phone keeps a GIF of
-    // up to gifInlineMaxBytes, on a canvas of up to gifMaxCanvasPixels, whole beside its 192 px still
-    // (keepsWholeGIF, BoardClient.gifPictures), so the file's own bytes decide.
+    // up to gifInlineMaxBytes (the most the computer fetches for a GIF, engine/unfurl.js IMAGE_MAX), on a canvas of up
+    // to gifMaxCanvasPixels, whole beside its 192 px still (keepsWholeGIF, BoardClient.gifPictures), so the file's own
+    // bytes decide. Its shape (gifShape) is kept apart (BoardClient.gifShapes), so the card keeps its room.
+    struct GIFShape: Equatable { let width: Int; let height: Int }
     static let gifInlineMaxHeight: Double = 240
-    static let gifInlineMaxBytes = 3 * 1024 * 1024
+    static let gifInlineMaxBytes = 5 * 1024 * 1024
     static let gifMaxCanvasPixels = 4096 * 4096
     static func keepsWholeGIF(_ a: Attachment, data: Data) -> Bool {
         guard a.kind == "image", data.count <= gifInlineMaxBytes, let s = gifShape(data) else { return false }
         return s.width * s.height <= gifMaxCanvasPixels
     }
-    static func drawsGIFInline(_ a: Attachment, picture: Data?) -> Bool {
-        guard a.gone == nil, hasThumbnail(a), let picture else { return false }
-        return keepsWholeGIF(a, data: picture)
+    static func drawsGIFInline(_ a: Attachment, shape: GIFShape?) -> Bool {
+        a.gone == nil && a.kind == "image" && hasThumbnail(a) && shape != nil
     }
     // A GIF's canvas from its header (GIF87a or GIF89a, then the width and height, little-endian), read without decoding
     // it, so the card can keep the picture's room before its frames are ready. nil for anything else or an empty canvas.
-    static func gifShape(_ data: Data) -> (width: Int, height: Int)? {
+    static func gifShape(_ data: Data) -> GIFShape? {
         let b = [UInt8](data.prefix(10))
         guard b.count == 10, imageExtension(data) == "gif" else { return nil }
         let w = Int(b[6]) | Int(b[7]) << 8, h = Int(b[8]) | Int(b[9]) << 8
-        return w > 0 && h > 0 ? (w, h) : nil
+        return w > 0 && h > 0 ? GIFShape(width: w, height: h) : nil
     }
 
     // How a GIF's frames are decoded for its card: at most `maxSide` px on the longer side, and all its frames, unless
