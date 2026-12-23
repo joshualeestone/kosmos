@@ -6,16 +6,18 @@ list must still show the red unread number beside the bell-slash.
 
 ## Finished means
 docs/browser-checks/render-agentmute-11485.js asserts, in light and dark, that a muted agent with real unread replies
-shows its count on its row beside the bell-slash, with a control that the same row shows a count unmuted; the check
+shows its count on its card beside the bell-slash (read off the same element), with a control that it shows a count
+unmuted; the check
 goes red if the page hides a muted agent's count.
 
 ## Design
 - Real replies: POST /api/reply as the agent, with a sender token minted into the throwaway board's own store
   (AGENT_WORKFORCE_DATA set before engine/store loads).
-- CONTROL: unmuted, one reply, row shows "1".
-- M8: mute through PUT /api/agent-notify (never by opening the chat), two more replies, row shows "3" with the
+- Each scheme starts from zero unread (POST /api/agent/ada/seen), so the dark scheme does not lean on the light one.
+- CONTROL: unmuted, one reply, kept by the board, card shows "1".
+- M8: mute through PUT /api/agent-notify (never by opening the chat), two more replies, both kept, card shows "3" with the
   bell-slash; then unmute through the same PUT, so M1 still starts with nobody muted.
-- Run floor raised 34 -> 44 (five new checks per scheme).
+- Run floor raised 34 -> 46 (six new checks per scheme).
 
 ## Rejected
 - Muting from the chat's button, as the first draft did: the board hides the badge of the last agent opened, whatever
@@ -27,5 +29,5 @@ That PUT /api/agent-notify and the chat button store the same state. M2 and M7 a
 the same place (/api/agent-notify GET and the row's notify field).
 
 ## Tests
-44 checks pass light and dark. Perturbation: dmBadge made to return nothing for a muted agent turned only M8 red, in
+46 checks pass light and dark. Perturbation: dmBadge made to return nothing for a muted agent turned only M8 red, in
 both schemes; the page was restored after.
