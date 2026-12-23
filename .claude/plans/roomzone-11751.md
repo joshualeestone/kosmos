@@ -26,11 +26,13 @@ saved zone is captured silently, once, from whichever browser opened the page fi
 - Re-saving the zone from the browser on every page load: a phone remote or another computer opening the page would
   then move the zone the other way.
 
-## Weakest premise (review 1)
-That the reporter's case was a saved zone. A Windows computer with "Adjust for daylight saving time automatically"
-off, in a zone with daylight saving now, may read an hour ahead with no saved zone at all; there is no Windows machine
-here to measure that, and this change does not cover it. In that case this line could also be wrong, since "this computer's clock" is the board
-process's own offset; the card says the Windows case is unmeasured and stays open for it.
+## Weakest premise
+That the reporter's case was a saved zone. Homer measured the Windows case on 0.8.72 (card, 12-22): with no saved zone,
+Node follows Windows' daylight saving switch, so the room clock matches the computer's clock either way. The case that
+reads an hour off is a saved zone with daylight saving off (a saved America/Chicago reads 13:00 against a 12:00 clock in
+summer), and this line catches it, because it compares offsets at the moment of listing, not zone names (measured with
+this engine on a fixed UTC-6 clock). The card closes when PROD serves this. Left as is: the offsets are compared at the
+moment of listing, so in winter an old summer notice on such a computer still reads an hour off with no line.
 
 ## Checks
 - `server.room-zone-11751.test.js` (new): the board process at a fixed UTC-6 (Etc/GMT+6) and the view arms' saved zones

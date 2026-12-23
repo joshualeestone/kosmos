@@ -677,14 +677,15 @@ function roomClock(at, timezone) {
 /* kosmos#11751: the room's text view shows times in the saved zone (Settings), which is captured once from whichever
    browser opened the page first and never revisited, so it can differ from this computer's clock with nothing on the
    line to say so: a notice then reads an hour in the future. When `zone` is set and its offset from UTC at `now` is not
-   this computer's, this is one line saying which zone the times are in and how far it is from this computer's clock;
-   '' otherwise (no zone, an unknown one, or the same offset). Never throws. */
+   this computer's, roomZoneLine is one line saying which zone the times are in and how far it is from this computer's
+   clock. */
 function zoneOffsetMinutes(zone, at) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric',
     month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map((x) => [x.type, x.value]));
-  const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+  const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour) % 24, Number(parts.minute));
   return Math.round((asUtc - Math.floor(at.getTime() / 60000) * 60000) / 60000);
 }
+// '' when there is nothing to say (no zone, an unknown one, or the same offset now). Never throws.
 function roomZoneLine(zone, now) {
   if (!zone || !validTimeZone(zone)) return '';
   try {
