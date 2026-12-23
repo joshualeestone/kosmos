@@ -74,9 +74,14 @@ enum WidgetSnapshot {
         return same(p, as: kept)
     }
 
-    // The team this launch last wrote, so an unchanged board is not read back from the keychain on every poll. Nil at
-    // launch (the first read compares with the kept item) and after forget(), which is the one place this app deletes it.
+    // The team this launch last handed to the keychain, so an unchanged board costs one comparison on the main thread and
+    // nothing more. Nil at launch and after forget(). Read and written on the main thread only.
     private static var lastWritten: Payload?
+
+    // The keychain and the widget reload, kept off the main thread: the board is read every 5 s, and a keychain call
+    // there waits on the system's keychain service, which kept a busy phone's taps and keyboard waiting (#11660's UI-test
+    // reds, 12-22). One serial queue, so a sign-out's delete never lands before a write that was asked for earlier.
+    private static let keychain = DispatchQueue(label: "io.kosmos.app.widget-team", qos: .utility)
 
     // The app's hook (BoardClient.teamShown, set at launch): nil agents is a sign-out or another account or computer, and
     // the widget forgets the team. Written, and the widget reloaded, only when what it shows changed.
@@ -85,21 +90,23 @@ enum WidgetSnapshot {
         guard let agents else { forget(); return }
         let p = payload(agents: agents, waiting: waiting, at: Date())
         if let last = lastWritten, same(p, as: last) { return }
-        if lastWritten == nil, let text = SessionKeychain.widgetTeam.load(),
-           let kept = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)), same(p, as: kept) {
-            lastWritten = kept
-            return
-        }
-        guard let text = encode(p), SessionKeychain.widgetTeam.save(text) else { return }
+        let first = lastWritten == nil
         lastWritten = p
-        reload()
+        keychain.async {
+            // The first read of a launch: a team the widget already shows (kept from the last launch) is not written again.
+            if first, same(p, asKept: SessionKeychain.widgetTeam.load()) { return }
+            guard let text = encode(p), SessionKeychain.widgetTeam.save(text) else { return }
+            reload()
+        }
     }
 
     static func forget() {
         assert(Thread.isMainThread, "WidgetSnapshot.forget off the main thread")
         lastWritten = nil
-        SessionKeychain.widgetTeam.delete()
-        reload()
+        keychain.async {
+            SessionKeychain.widgetTeam.delete()
+            reload()
+        }
     }
 
     private static func reload() {
