@@ -34,9 +34,11 @@ and no send in flight, so in a background tab the count stays hidden while unrea
 ## The read that has not landed (round 1)
 Hiding the count for CURRENT also covered a poll asked before the read (POST /seen) was answered: it carries the count
 from before. Once the chat is left, nothing hid it, so a count already read showed for one poll. `DM_SEEN_LANDED`
-records per agent when its read was answered (Infinity while on its way), and `dmSeenStale` zeroes that agent's count
-in any answer asked before then, right after `LAST = data.agents` and before any reader (the Mac notice included).
-A reply that really arrived in that window shows on the next poll.
+records per agent when its read was answered, and `dmSeenStale` zeroes that agent's count in any answer asked before
+then, right after `LAST = data.agents` and before any reader (the Mac notice included). A reply that really arrived
+in that window shows on the next poll. Round 2: while a read is on its way the mark is 15 s ahead (DM_SEEN_WAIT_MS),
+not forever, so a read that never answers stops hiding a real count; only that read's own answer replaces its mark,
+so an older read cannot shorten a newer one's wait; a poll asked after the mark retires it.
 
 ## Checks
 - web.dm-badge-2863.test.js: new arms (left chat shows the count; no panel in the page shows it; control: chat on
