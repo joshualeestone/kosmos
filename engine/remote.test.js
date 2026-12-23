@@ -2395,11 +2395,15 @@ for (const step of ['phone step', 'enrolment confirm']) {
       assert.equal((await remote.signinEnrol('totp')).ok, true);
     }
     const verb = step === 'phone step' ? 'second' : 'confirm-enrol';
-    const out = step === 'phone step' ? remote.signinSecond('232323') : remote.signinConfirmEnrol('232323');
+    const order = [];
+    const out = (step === 'phone step' ? remote.signinSecond('232323') : remote.signinConfirmEnrol('232323'))
+      .then((v) => { order.push('step'); return v; });
     await until(() => recorded().some((c) => c[0] === 'signin' && c[1] === verb), 'the ' + step + ' to be out');
     const other = await remote.signinVerify('theirs11773@example.com', '111111');
+    order.push('other');
     assert.equal(other.ok, true, 'premise: the other tab\'s verify was taken while the ' + step + ' was out: ' + other.because);
     const done = await out;
+    assert.deepEqual(order, ['other', 'step'], 'premise: the other tab answered while the ' + step + ' was still out');
     assert.equal(done.ok, true, done.because);
     const reg = await remote.signinRegister('mine');
     assert.equal(reg.ok, true, reg.because);
@@ -2447,6 +2451,32 @@ test('kosmos#11773: a Forget that lands during a register and is kept leaves the
     delete process.env.FAKE_TUNNEL_MODE;
     delete process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS;
   }
+});
+
+test('kosmos#11773: after a register that left no whole identity, the status names no code', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  remote.setOn(true);
+  await remote.signinStart('status11773@example.com');
+  await remote.signinVerify('status11773@example.com', '111111');
+  assert.equal((await remote.signinRegister('first')).ok, true, 'fixture: signed in');
+  assert.equal(remote.read().email, 'status11773@example.com', 'premise: the email is saved');
+  // A rename whose certificate step fails: a new id, no certificate, so this computer is not set up and the switch is on.
+  process.env.FAKE_TUNNEL_MODE = 'write-then-fail';
+  try {
+    await remote.signinStart('status11773@example.com');
+    await remote.signinVerify('status11773@example.com', '111111');
+    assert.equal((await remote.signinRegister('second')).ok, false, 'premise: the rename failed');
+  } finally { delete process.env.FAKE_TUNNEL_MODE; }
+  assert.equal(remote.enrolled(), false, 'premise: no whole identity');
+  assert.equal(remote.read().on, true, 'premise: the switch is still on');
+  assert.equal(remote.status().because, 'waiting for the sign-in in Settings', 'the status said a code was sent when none was');
+});
+
+test('kosmos#11773: CONTROL: the email-code setup still says where the code went', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  assert.equal((await remote.setupStart('code11773@example.com')).ok, true);
+  remote.setOn(true);
+  assert.equal(remote.status().because, 'waiting for the code sent to code11773@example.com');
 });
 
 test('a device name reaches the binary when valid, and is dropped (never surfaced) when malformed', async () => {
