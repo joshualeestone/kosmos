@@ -274,7 +274,7 @@ const DUO_STEPS = {
   'DuoTabsUITests on the': {
     ifs: [],
     lines: [
-      'only=KosmosUITests/DuoTabsUITests; want=3',   // kosmos#11800: testWorkingRowKeepsTheWholeName
+      'only=KosmosUITests/DuoTabsUITests; want=2',
       'if [ "$ARM" = phone ]; then expect=phone; only=KosmosUITests/DuoTabsUITests/testPhoneSidewaysKeepsTheBar; want=1; fi',
       '-only-testing:"$only" -resultBundlePath "$RUNNER_TEMP/duo.xcresult" > "$RUNNER_TEMP/duo.log" 2>&1 || rc=$?',
       'n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"',

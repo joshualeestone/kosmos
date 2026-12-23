@@ -8,10 +8,11 @@ class DuoPanesCase: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
     override func tearDown() { XCUIDevice.shared.orientation = .portrait; super.tearDown() }
 
-    func launch(_ regular: String?, _ env: [String: String] = ["KOSMOS_SAMPLE_OPEN": "dana"]) throws -> XCUIApplication {
+    func launch(_ regular: String?, _ env: [String: String] = ["KOSMOS_SAMPLE_OPEN": "dana"], arguments: [String] = []) throws -> XCUIApplication {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
+        app.launchArguments += arguments
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1"].merging(env) { $1 }
         if let regular { app.launchEnvironment["KOSMOS_SAMPLE_REGULAR"] = regular }
         app.launch()
@@ -288,6 +289,80 @@ final class DuoPanesUITests: DuoPanesCase {
         let limit = pane.width * bubbleShare
         print("UI-NOTE kosmos#9002 bound \(Int(limit))")
         XCTAssertLessThanOrEqual(widest, limit, "a bubble's text is wider than its pane's share")
+    }
+
+    // kosmos#11800 (Josh 12-23, build 96): beside a Working pill the agent's name shrank to "S..." or "...". The list beside
+    // Dana's open chat, and Dana is Working in the sample. Each row reports, in Debug builds only, whether its name is drawn
+    // whole (not truncated and not under the pill) and which layout it is in (AgentRow's nameReading; "name unmeasured"
+    // until measured, which fails here too).
+    //   default and XXXL text: Dana's short name reads whole; Farah (idle, no pill) reads whole too, the per-run control.
+    //   KOSMOS_SAMPLE_LONGNAMES: Dana's long name cannot share a line with her pill, so her row must be stacked (the pill
+    //   under the role); Farah's name is too long for any row, and with no pill it truncates as before: "name cut", the
+    //   check that the reading can say cut.
+    func testAWorkingRowKeepsTheWholeName() throws {
+        var defaultHeight: CGFloat?
+        let runs: [(String, [String], [String: String])] = [
+            ("default", [], [:]),
+            ("xxxl", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"], [:]),
+            ("long", [], ["KOSMOS_SAMPLE_LONGNAMES": "1"]),
+        ]
+        for (size, args, extra) in runs {
+            let app = try launch("1", ["KOSMOS_SAMPLE_OPEN": "dana"].merging(extra) { $1 }, arguments: args)
+            XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL, \(size): the list is not beside the chat")
+            func agentRow(_ name: String) -> XCUIElement {
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            }
+            // The window is short sideways: drag the list (its pane is the window's left part) until the row can be read.
+            func reveal(_ row: XCUIElement) {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
+                for _ in 0..<5 where !(row.exists && row.isHittable) { from.press(forDuration: 0.05, thenDragTo: to) }
+                for _ in 0..<5 where !(row.exists && row.isHittable) { to.press(forDuration: 0.05, thenDragTo: from) }
+            }
+            // The reading is set after layout: wait until it is measured and the same twice 0.5 s apart (or 10 s).
+            func measured(_ row: XCUIElement) -> String {
+                let until = Date().addingTimeInterval(10)
+                var last = row.value as? String ?? "no value"
+                while Date() < until {
+                    usleep(500_000)
+                    let now = row.value as? String ?? "no value"
+                    if now == last && now != "name unmeasured" { return now }
+                    last = now
+                }
+                return last
+            }
+            let dana = agentRow(size == "long" ? "Dana Montgomery-Hale," : "Dana,")
+            reveal(dana)
+            XCTAssertTrue(dana.waitForExistence(timeout: 10) && dana.isHittable, "\(size): Dana's row cannot be read in the list beside the chat")
+            XCTAssertLessThanOrEqual(dana.frame.width, 360, "\(size): the list is not the narrow pane beside the chat (row \(dana.frame.width) wide)")
+            if size == "default" { defaultHeight = dana.frame.height }
+            // The larger size must have taken: Dana's row is taller than at the default size.
+            if size == "xxxl", let d = defaultHeight {
+                XCTAssertGreaterThan(dana.frame.height, d + 4, "xxxl: the text size did not change (row \(dana.frame.height) tall, \(d) at the default)")
+            }
+            XCTAssertTrue(dana.label.contains("Working"), "\(size): Dana's row does not say Working, so this is not the case under test (\(dana.label))")
+            let danaReading = measured(dana)
+            print("UI-NOTE kosmos#11800 working row, \(size): Dana \(dana.frame) value \(danaReading), label \(dana.label)")
+            shot(app, "working row " + size)
+            if size == "long" {
+                XCTAssertEqual(danaReading, "name whole, stacked", "long: Dana's long name should be whole, with her pill under the role")
+            } else if size == "default" {
+                // Her short name and the pill fit on one line, so the row must not stack (it would if the role's width counted).
+                XCTAssertEqual(danaReading, "name whole, one line", "default: Dana's name is cut or under her Working pill, or her row stacked (\(danaReading), row \(dana.frame.width) wide)")
+            } else {
+                XCTAssertTrue(danaReading.hasPrefix("name whole"), "\(size): Dana's name is cut or under her Working pill (\(danaReading), row \(dana.frame.width) wide)")
+            }
+            let farah = agentRow(size == "long" ? "Farah Abernathy-Castellanos of the Accounts Office," : "Farah,")
+            reveal(farah)
+            XCTAssertTrue(farah.waitForExistence(timeout: 10) && farah.isHittable, "\(size): Farah's row cannot be read in the list beside the chat")
+            let farahReading = measured(farah)
+            print("UI-NOTE kosmos#11800 working row, \(size): Farah value \(farahReading)")
+            if size == "long" {
+                XCTAssertEqual(farahReading, "name cut, one line", "long: Farah's name (no pill, longer than the row) should truncate on one line")
+            } else {
+                XCTAssertEqual(farahReading, "name whole, one line", "\(size): CONTROL, Farah's row (no pill) does not read whole on one line")
+            }
+            app.terminate()
+        }
     }
 
     // The tab bar floats over the list: its last row can still be read above it.
