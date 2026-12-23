@@ -23,12 +23,21 @@ Save the email in `signinRegister`, once the computer is registered, from the em
 - The #1010 shortcut (already set up at this name) KEEPS the enrolment already here, which may be another account's
   (its documented account-switch edge). It saves the email only when the coordinator's session answer lists this
   computer among the signed-in account's own: its address in `addresses` (the account's live computers) or its name in
-  `waiting_labels` (those waiting to be allowed). This is what heals a computer signed in before this change, on its
-  next sign-in of the same account. `account_address` cannot be the signal: the coordinator leaves it out exactly when
+  `waiting_labels` (those waiting to be allowed). `account_address` cannot be the signal: the coordinator leaves it out exactly when
   the account's name is held by one of its own live computers, which is this case (relay signin.rs
   `owned_address_while_binding`).
 - Nothing is saved at start or verify, so the comment's concern (no email from an abandoned sign-in, no stale status
   sentence) still holds.
+
+## Known limit: computers signed in before this change are NOT healed
+
+The page hides the sign-in card once a computer is set up (web/index.html paintPlus: enrolled means the connected view,
+and plusGateSignIn opens the wizard only when not enrolled), so an already set-up computer never reaches the shortcut
+above. And no coordinator route a computer can call returns its account's email (the /v1/mac/ routes on relay main were
+read; none carries one). So such a computer keeps "Finish signing in to Kosmos+ on this computer first" until it is
+removed (Settings, Remove this computer) and signed in again, which runs a full register and saves the email. The heal
+needs the coordinator to say it: kosmos#11775 proposes the account's email in the /v1/mac/standing answer this
+computer already polls. The shortcut save stays: it covers a Try again at the same name while a sign-in is held.
 
 ## Rejected
 
