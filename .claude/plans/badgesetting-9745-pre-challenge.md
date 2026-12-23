@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: badgesetting-9745
-diff_hash: 58004775c1b710f19e2319d531609c3ba608f149e713153bbe0e3a4f64c537f4
+diff_hash: 274ff1822c590a7c24030f2c766cca6c5a2c7108119753e3a31144c4f72841cc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T03:22:03Z
+timestamp: 2026-12-23T20:22:01Z
 iterations: 2
 converged: true
 ---
@@ -40,3 +40,10 @@ Two conflicts, both resolved by keeping both sides:
 - engine/status.js waitingTotal: main added kosmos#10146's missedForYou; this branch drops projectsUnread. Now needsYou + messages + heldForYou + missedForYou.
 - ios/Kosmos/BoardClient.swift sample: main's Board.sampleHeld line, this branch's waiting 6 (the two sample lines differed only in that count, checked).
 engine/missedtell-10146.test.js updated for the combined count (7 -> 5, control 4 -> 2). On the new base: the 18 test files naming the icon count green, iOS LogicTests 3151/3151, settings 87/87.
+
+### Rebased 2026-12-23 onto main b7e7a4e942 (Renet Tilley, at Baron's request; Ice Cream Kitty owns the branch)
+Two conflicts, both comment or sample text from this branch against code main added, resolved by keeping both sides:
+- ios/Kosmos/BoardLogic.swift noticeCount: main's kosmos#11766 `open:` parameter and its comment, with this branch's comment wording (rows add up to the Mac's number less held tasks).
+- ios/Kosmos/BoardClient.swift sample: main's sampleMissed(sampleHeld(...)) tasks line, this branch's waiting 6 (the two sample lines differed only in that count, checked by the resolution script).
+range-diff: every commit's own changes are unchanged; the differences are main's context lines and an Agent trailer the commit hook adds on rebase. On the new base: all 34 iOS LogicTests runners green, the 15 test files naming the icon count 344 pass / 0 fail.
+
