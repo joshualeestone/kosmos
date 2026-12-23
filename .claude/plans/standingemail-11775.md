@@ -9,12 +9,11 @@ email, so its company admin is never offered an admin key. The computer is set u
 
 ## Change
 - engine/mac-standing.js: `parseEmail(answer)` reads `email` (trimmed; null when absent, not an address, or holding
-  whitespace, control or direction-changing characters). `fetchStandingAnswer()` resolves `{ standing, email }`;
+  whitespace, control (Cc) or format (Cf) characters). `fetchStandingAnswer()` resolves `{ standing, email }`;
   `fetchStanding()` keeps its string contract on top of it.
 - engine/remote.js: the default fetcher is `fetchStandingAnswer`. `refreshStandingIfStale` accepts a string or
   `{ standing, email }`. After the existing guard (no Forget started, still enrolled, same identity as when it asked),
-  `saveAccountEmail(email)` saves it through `saveEmail` only when the settings hold no email, and not while a sign-in
-  or a company setup is under way.
+  `saveAccountEmail(email)` saves it through `saveEmail` only when the settings hold no email.
 
 Renet's conditions (m18280): no save after a Forget has started (the guard's `forgetting`); and no race with a setup,
 which round 1 showed is only safe if a saved email is never replaced (below).
@@ -24,7 +23,11 @@ which round 1 showed is only safe if a saved email is never replaced (below).
   typed email before its code is checked and setupComplete sends it back with the code, and an enrolled computer can
   run that (a rename). A refresh in between would send the wrong email with the code. No in-memory flag marks that
   step, so the only safe rule is to fill an empty email. Left uncovered: a computer holding a stale different email
-  (#11773's name-match edges), whose way out stays Remove this computer and sign in again.
+  (#11773's name-match edges, or a rename's email step abandoned on an enrolled computer, which predates this), whose
+  way out stays Remove this computer and sign in again.
+- Skipping the save while a sign-in or company setup is under way (round 1's suggestion). Both write their own email
+  when they finish, after any fill here, so the skip guarded nothing, and a stale session (a page closed without
+  Cancel) would have blocked the repair until a restart. Round 2 found it untested; it was removed.
 - A new coordinator route for the email: the computer already polls standing with its own key.
 - Changing `fetchStanding()` to return an object: its callers and tests rely on the string.
 
@@ -36,8 +39,12 @@ which round 1 showed is only safe if a saved email is never replaced (below).
   fetcher) saves the email. Reverting the default fetcher to fetchStanding fails 1.
 - mac-standing, remote-standing-refresh, remote-unreadable-4308, remote-kosmosplus with the new file: 70/70.
 
+## Timing
+The email arrives with the next standing refresh: within a minute with remote access on, up to 12 hours with it off
+(OFF_STANDING_TTL_MS). An admin on such a computer may wait that long for the admin key offer.
+
 ## Weakest premise
 The `forgetting` arm of the guard has no test of its own. Starting a real Forget inside an injected fetcher would run
 forgetNow against this sandbox's tunnel state, which I did not want to point at a real tunnel. It is the same guard
 line the identity and enrolment tests reach. saveEmail's failure line still says "signed in"; it is #11773's line and
-is left to that branch.
+is left to that branch. If the write keeps failing (a full disk), that line repeats on every refresh.
