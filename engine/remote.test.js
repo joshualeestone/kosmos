@@ -830,6 +830,14 @@ test('kosmos#11776 review 2: a Forget drops an email held from a start before it
   fs.writeFileSync(remote.FILE, JSON.stringify({ ...JSON.parse(fs.readFileSync(remote.FILE, 'utf8')), email: '' }));
   assert.match((await remote.setupComplete('123456', 'his')).because, /start with the email step/,
     'an email held from before the Forget was used after it');
+  // Review 3: a Sign out drops it the same way.
+  await remote.setupStart('her@example.com');
+  assert.equal((await remote.setupComplete('123456', 'hers')).ok, true);
+  assert.equal((await remote.setupStart('him@example.com')).ok, true);
+  remote.signinCancel();
+  fs.writeFileSync(remote.FILE, JSON.stringify({ ...JSON.parse(fs.readFileSync(remote.FILE, 'utf8')), email: '' }));
+  assert.match((await remote.setupComplete('123456', 'his')).because, /start with the email step/,
+    'an email held from before a Sign out was used after it');
 });
 
 test('turning the switch off actually kills the running child, and says off', async () => {
