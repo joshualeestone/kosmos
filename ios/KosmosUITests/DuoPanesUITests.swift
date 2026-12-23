@@ -327,19 +327,19 @@ final class DuoPanesUITests: DuoPanesCase {
         func widest() -> (text: CGFloat, pane: CGFloat) { let p = chatPane(app); return (widestMessage(app, in: p), p.width) }
         // kosmos#9002 item 2 (measuring): what widestMessage matched, with its pane filter, so a width is known to be a
         // bubble's words. Each element's label and frame are read once.
-        func matched(_ step: String) {
+        func matched(_ step: String, checked: CGFloat) {
             let pane = chatPane(app)
             let all = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'")).allElementsBoundByIndex
                 .map { (label: $0.label, frame: $0.frame) }
             let inPane = all.filter { $0.frame.width > 0 && $0.frame.minX >= pane.minX - 1 && $0.frame.maxX <= pane.maxX + 1 }
             let w = inPane.max { $0.frame.width < $1.frame.width }
             let any = all.filter { $0.frame.width > 0 }.max { $0.frame.width < $1.frame.width }   // before the pane filter
-            print("UI-NOTE kosmos#9002 matched \(step): \(all.count) texts, \(inPane.count) in the pane \(pane), widest '\(w.map { String($0.label.prefix(24)) } ?? "none")' at \(w.map { "\($0.frame)" } ?? "none"); widest of all at \(any.map { "\($0.frame)" } ?? "none")")
+            print("UI-NOTE kosmos#9002 matched \(step): \(all.count) texts, \(inPane.count) in the pane \(pane), widest '\(w.map { String($0.label.prefix(24)) } ?? "none")' at \(w.map { "\($0.frame)" } ?? "none"); widest of all at \(any.map { "\($0.frame)" } ?? "none"); the check read \(checked)")
         }
         sleep(3)
         let open = widest()
         widthNote("unfolded")
-        matched("unfolded")
+        matched("unfolded", checked: open.text)
         XCTAssertGreaterThan(open.text, 0, "CONTROL: no messages drawn in the chat's pane")
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the chat's pane was not measured apart from the list")
         XCTAssertLessThanOrEqual(open.text, open.pane * bubbleShare, "unfolded, a bubble's text is wider than its pane's share")
@@ -348,7 +348,7 @@ final class DuoPanesUITests: DuoPanesCase {
         sleep(3)
         let folded = widest()
         widthNote("folded")
-        matched("folded")
+        matched("folded", checked: folded.text)
         print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
         // Not strict: the bug shows on some runs and not others with the same code (340 of 874 folded on 12-23 in run
         // 51421088194; 652 of 874 in #10079's job 159032963888, a tree that had passed twice before), so a strict mark failed
@@ -362,7 +362,7 @@ final class DuoPanesUITests: DuoPanesCase {
         sleep(3)
         let again = widest()
         widthNote("unfolded again")
-        matched("unfolded again")
+        matched("unfolded again", checked: again.text)
         XCTAssertGreaterThan(again.text, 0, "CONTROL: no messages drawn after the unfold")
         XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the bubbles kept the whole screen's width")
         shot(app, "long bubbles unfolded again")
