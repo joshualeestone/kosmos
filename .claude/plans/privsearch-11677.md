@@ -31,3 +31,14 @@ matching the Google Play answer. Josh can also answer "do not declare"; then thi
   insert landed in the wrong array), the test failed "the manifest and the label declare different data types".
 - plutil -lint on the manifest: OK.
 - The 50-character limit: kosmos-relay coordinator/src/gifs.rs MAX_QUERY_CHARS = 50 (origin/main 02068bb34c).
+
+## Josh's answers (12-23 10:13, via Splinter 10:20)
+- UNSURE 7: Search History declared NOT linked. The label's table gains a "Linked to the person" column (only Search
+  History is No); the manifest says Linked false; the 7352 test reads the column and matches the manifest to it
+  (a flipped answer fails it: control run).
+- UNSURE 8: Kosmos Cloud people's data declared, matching the Play packet's NEW rows: Name, Emails or Text Messages
+  (conversations, fetched mail), Photos or Videos, Audio Data; Other User Content widened (files, profile, calendar).
+  Manifest declares the same eleven types.
+- The label ends with the exact App Store Connect answers for whoever submits 1.1.
+- Weakest point: Apple has no type for agent chat; Emails or Text Messages is the closest (Other User Content also
+  defensible).
