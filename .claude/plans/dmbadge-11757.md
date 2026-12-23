@@ -1,0 +1,37 @@
+# dmbadge-11757: the last agent opened shows its unread count again once its chat is left
+
+Card: kosmos#11757. Owner: Mona Lisa.
+
+## Finished looks like
+Open an agent's chat, go back to the board, the agent replies: its card and list row show the red count, the org
+node says it, and the Messages total includes it. While the chat is on screen, nothing changes: no badge for the agent
+being read.
+
+## The change
+`CURRENT` stays set after the chat is left (only the remove flow clears it), so "the agent being read" now means
+`CURRENT` AND `#panel-detail` on screen, the same test the poll uses before `paintTalk` (which is what clears the
+count and fires /seen). Applied at the three places that decide it for what a person sees or hears:
+- `dmBadge` (card, list row, org node badge)
+- `paintOrg`'s `dmAria` (the org node's spoken count; the browser check pins it equal to the badge)
+- `tick`'s `dmTotal` (the Messages total, which its own comment says must agree with the badges)
+
+The expression is inline at each site, not a helper: `dmBadge` is lifted alone by five test files, and a helper would
+break those isolated lifts (web/index.html helper-delegation lesson).
+
+## Rejected
+- Clearing `CURRENT` on leaving the chat: refreshAvatar, the mute paint, drafts, rename following and more read it.
+  The card's author recommended the narrower fix for the same reason.
+- Moving `ringNewAgentMessages` (the page's new-message pop) too. The Mac notice rings for exactly the agent the page
+  leaves out (#9827, pinned by native-app.macnotice-9827.test.js), so moving the pop alone sounds twice for one
+  message. Whether the pop should sound for the last agent opened is a separate question; noted on the card.
+
+## Weakest premise
+That `#panel-detail` hidden means "not reading". In the consolidated layout the board rail sits beside the projects
+panel, but `showTab('detail')` turns consolidated off, so the chat and the board rows are never both on screen.
+
+## Checks
+- web.dm-badge-2863.test.js: new arms (left chat shows the count; no panel in the page shows it; control: chat on
+  screen hides it) and a source pin that all three sites read the panel. Control: the leave-chat case on main's
+  dmBadge answers HIDDEN, on this branch shown.
+- render-dm-badges-2863.js: the suppression arm now reads ada with the chat shown (hidden) and hidden (shown).
+- Every test file that lifts dmBadge, paintOrg, tick or ringNewAgentMessages.

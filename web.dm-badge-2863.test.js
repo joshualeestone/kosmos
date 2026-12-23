@@ -33,10 +33,12 @@ const SCRIPT = page.scriptOf(PAGE);
 const board = fleet.install([fleet.agent('mara', { state: 'working' }), fleet.agent('bo', { state: 'idle' })]);
 const [mara, bo] = board.agents;
 
-/* dmBadge reads only the module global CURRENT (and builtins), so it lifts and
-   evaluates in isolation with CURRENT supplied. */
+/* dmBadge reads the module global CURRENT and, for the open agent, whether the chat panel is on screen
+   (kosmos#11757), so it lifts and evaluates in isolation with both supplied. */
 const dmBadgeSrc = page.lift(SCRIPT, 'dmBadge');
-const makeDmBadge = (current) => new Function('CURRENT', dmBadgeSrc + '\nreturn dmBadge;')(current);
+const panelDoc = (hidden) => ({ getElementById: (id) => (id === 'panel-detail' ? { hidden } : null) });
+const makeDmBadge = (current, doc = panelDoc(false)) =>
+  new Function('CURRENT', 'document', dmBadgeSrc + '\nreturn dmBadge;')(current, doc);
 const withUnread = (agentCard, n) => { const a = { ...agentCard }; a.dmUnread = n; return a; };
 
 test('dmBadge shows the count for unread, nothing for none/unknown', () => {
@@ -52,6 +54,14 @@ test('dmBadge is suppressed for the agent being read (CURRENT), like the open pr
   const fn = makeDmBadge(mara);
   assert.equal(fn(withUnread(mara, 5)), '', 'the agent being read still showed a badge');
   assert.match(fn(withUnread(bo, 5)), /dmbadge/, 'a different agent wrongly lost its badge');
+});
+
+test('kosmos#11757: the last agent opened shows its count again once its chat is left', () => {
+  assert.equal(makeDmBadge(mara, panelDoc(false))(withUnread(mara, 2)), '', 'CONTROL: the open chat on screen still hid its count');
+  assert.match(makeDmBadge(mara, panelDoc(true))(withUnread(mara, 2)), /class="dmbadge"[^>]*>2<\/span>/,
+    'back on the board (the chat panel hidden), the last agent opened showed no count');
+  assert.match(makeDmBadge(mara, { getElementById: () => null })(withUnread(mara, 2)), /dmbadge/,
+    'with no chat panel in the page, the count was hidden');
 });
 
 test('both the running AND the offline card render the DM badge (a stopped agent that DM you still shows it)', () => {
@@ -114,4 +124,19 @@ test('the DM badge CSS is the red bubble, absolute, with a dark twin and the mem
      offset now targets the plain .membadge (the near-full number) directly. */
   assert.match(PAGE, /\.agauge:has\(\.dmbadge\) \.membadge \{ top: 24px; \}/,
     'the memory number badge is not dropped below the DM bubble on co-occurrence');
+});
+
+/* kosmos#11757: three places decide "the agent being read" for the unread count a person sees or hears: the badge,
+   the org node's spoken count and the Messages total. Each must read it as that chat being on screen, not as CURRENT
+   alone, or they disagree once the chat is left. The new-message sound (ringNewAgentMessages) is left on CURRENT on
+   purpose: the Mac notice rings for exactly the agent it leaves out (#9827), so moving one alone sounds twice. */
+test('kosmos#11757: every unread site reads "being read" as the chat panel on screen', () => {
+  const onScreen = "CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)";
+  for (const fn of ['dmBadge', 'paintOrg', 'tick']) {
+    const body = page.lift(SCRIPT, fn);
+    assert.ok(body.includes(onScreen), fn + ' does not ask whether the chat is on screen');
+    const bare = body.split(onScreen).join('').match(/CURRENT\.sessionName === a\.sessionName\)/g);
+    assert.equal(bare, null, fn + ' still suppresses on CURRENT alone somewhere');
+  }
+  assert.ok(!page.lift(SCRIPT, 'card').includes(onScreen), 'CONTROL: a function that does not decide it does not match');
 });
