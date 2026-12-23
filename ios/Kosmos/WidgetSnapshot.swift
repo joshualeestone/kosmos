@@ -74,14 +74,25 @@ enum WidgetSnapshot {
         return same(p, as: kept)
     }
 
-    // The team this launch last handed to the keychain, so an unchanged board costs one comparison on the main thread and
-    // nothing more. Nil at launch and after forget(). Read and written on the main thread only.
-    private static var lastWritten: Payload?
+    // The team this launch last gave the store, so an unchanged board costs one comparison here and nothing more. Nil at
+    // launch and after forget(). Main thread only. Set before the save is tried, so a save that fails is tried again only
+    // when the team changes or refreshAfter passes.
+    private(set) static var lastWritten: Payload?
 
-    // The keychain and the widget reload, kept off the main thread: the board is read every 5 s, and a keychain call
-    // there waits on the system's keychain service, which kept a busy phone's taps and keyboard waiting (#11660's UI-test
-    // reds, 12-22). One serial queue, so a sign-out's delete never lands before a write that was asked for earlier.
-    private static let keychain = DispatchQueue(label: "io.kosmos.app.widget-team", qos: .utility)
+    // Where the team is kept, and how the widget is told: the keychain item and WidgetKit in the app, an in-memory copy
+    // in ios/LogicTests/widget, which runs publish and forget against it. Read on the writer queue only.
+    struct Store {
+        var load: () -> String?
+        var save: (String) -> Bool
+        var delete: () -> Void
+        var reload: () -> Void
+    }
+    static var store = Store(load: { SessionKeychain.widgetTeam.load() }, save: { SessionKeychain.widgetTeam.save($0) },
+                             delete: { SessionKeychain.widgetTeam.delete() }, reload: reloadWidget)
+
+    // The store's work runs here, off the main thread, which reads the board every 5 s. One serial queue: a write and
+    // a later forget land in the order they were asked for.
+    static let writer = DispatchQueue(label: "io.kosmos.app.widget-team", qos: .utility)
 
     // The app's hook (BoardClient.teamShown, set at launch): nil agents is a sign-out or another account or computer, and
     // the widget forgets the team. Written, and the widget reloaded, only when what it shows changed.
@@ -92,24 +103,29 @@ enum WidgetSnapshot {
         if let last = lastWritten, same(p, as: last) { return }
         let first = lastWritten == nil
         lastWritten = p
-        keychain.async {
-            // The first read of a launch: a team the widget already shows (kept from the last launch) is not written again.
-            if first, same(p, asKept: SessionKeychain.widgetTeam.load()) { return }
-            guard let text = encode(p), SessionKeychain.widgetTeam.save(text) else { return }
-            reload()
+        writer.async {
+            // The first read of a launch: a team the store already keeps is not written again, and its own time stays
+            // the one refreshAfter counts from.
+            if first, let text = store.load(), let kept = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)),
+               same(p, as: kept) {
+                DispatchQueue.main.async { if lastWritten == p { lastWritten = kept } }
+                return
+            }
+            guard let text = encode(p), store.save(text) else { return }
+            store.reload()
         }
     }
 
     static func forget() {
         assert(Thread.isMainThread, "WidgetSnapshot.forget off the main thread")
         lastWritten = nil
-        keychain.async {
-            SessionKeychain.widgetTeam.delete()
-            reload()
+        writer.async {
+            store.delete()
+            store.reload()
         }
     }
 
-    private static func reload() {
+    private static func reloadWidget() {
         #if canImport(WidgetKit) && canImport(UIKit)
         WidgetCenter.shared.reloadTimelines(ofKind: kind)
         #endif
