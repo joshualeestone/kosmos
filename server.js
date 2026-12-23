@@ -16645,8 +16645,8 @@ const server = http.createServer(async (req, res) => {
         const name = String(body.name || '').trim();
         if (!code) { sendJson(res, 400, { error: 'type the code from the email' }); return; }
         /* The engine's order and its second argument, read from source this
-           time: setupComplete(code, name), the email already held by the
-           settings the start step wrote. */
+           time: setupComplete(code, name), the email the start step saved
+           (or, on a computer already set up, held until this enrols: #11776). */
         const got = await remote.setupComplete(code, name);
         // kosmos#6596 step 8: a refusal that named a changed key carries it, for the page to offer Accept.
         if (!got.ok) { sendJson(res, 400, { error: got.because, ...(got.keyChanged ? { keyChanged: got.keyChanged } : {}) }); return; }
