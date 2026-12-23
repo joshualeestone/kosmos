@@ -47,7 +47,9 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   the same expression, but they did not arrive as the same value.
 
 ## The fix (this branch, after the run)
-- ChatList takes `paneWidth: CGFloat?` as an input; ChatView passes `bubbleWidth`. The coordinator puts it into the
+- ChatList takes `paneWidth: CGFloat?` as an input; ChatView passes `bubbleWidth`. It also takes `twoPanes`, which turns
+  on the redraw on a width change, so that gate does not hang on the environment's size classes either (a chat opened
+  folded, then unfolded). The coordinator puts it into the
   environment it keeps (so the redraw check, the cells' \.paneWidth and the notes all read it). nil keeps the
   environment's (a room's list, which passes none).
 - DuoPanesUITests: Pete's XCTExpectFailure is removed, so "folded, wider than unfolded by 20" is a plain assertion, and
@@ -60,16 +62,20 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 ## Not in this
 - A room's list through a fold. Its ChatList passes no paneWidth, so it still reads the width \.measuresPaneWidth()
   sets in the environment (RoomView.swift), the same road that lagged for a chat. Nothing has measured a room through
-  a fold. Item 2 is chat bubbles; a follow-up card covers rooms.
+  a fold. Item 2 is chat bubbles; the rooms card is filed when this PR opens and named on #9002.
 - Why the environment lags: not established. The chat's readers of \.paneWidth found by a search on 12-23 (ChatBubble,
   BubbleText, the files and question bubble backgrounds, MessageTableView) are drawn from itemView, in the list's rows,
   so they now get the input's width. A reader outside the rows would still see the lagging value; none was found.
 - (Superseded by the run above.) A first fix (hand ChatList the width directly) was dropped before any push on the
   review argument that the handed width and the environment value are the same expression in the same pass. Run
   51421088194 showed them arriving different, so the fix is back, measured this time.
-- Release builds: every addition is Debug only or nil in Release.
+- The measuring notes in Release: they are Debug only or nil there. The fix itself (the two inputs) is in Release and
+  changes shipped behaviour: that is its point.
 - Booting a simulator on the fleet Mac (never): hosted Macs only.
 
 ## Weakest premise
-- That the notes separate the three causes. If the chat computes the folded width, the list receives it and redraws, and
-  the check still reads 340 on a bubble, the cause is the hosted cell's layout, which these notes name but do not explain.
+- That the inputs fix the fold. The run shows the input carried 874 while the environment carried 449, and the fix
+  reads the input; it has not been run yet. If the after run still reads 340 folded, the cause is past the width (the
+  hosted cell's layout), and the notes go back on for one run, as "Finished looks like" says.
+- That a phone is unchanged. On a phone both inputs equal what the environment already gave (the screen's width, no two
+  panes), so its redraw gate and its cells' width do not move; no phone run has checked it yet.
