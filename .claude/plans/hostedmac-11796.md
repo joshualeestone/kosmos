@@ -9,7 +9,7 @@ macrestart-8988 "#8988 MODE" (its CONTROL arm reads no error there). Seen on #11
 
 ## Change
 - Skip each of the two when `RUNNER_ENVIRONMENT=github-hosted`, with the reason in the skip text.
-- Only those two: #8988 RACE passes on the hosted Mac and keeps its own SKIP_MODE.
+- #8988 RACE skips on the same condition: it has no control and reads only an absence with the instrument MODE's CONTROL shows is blind there (review round 1).
 - Unset (our own computers) and `self-hosted` (the fleet runners) still run them; the same key as tools/queued-heavy.sh (#10262).
 
 ## Rejected
@@ -18,4 +18,4 @@ macrestart-8988 "#8988 MODE" (its CONTROL arm reads no error there). Seen on #11
 - Skipping when CI is set: would also skip the self-hosted runners, the machines these tests are about.
 
 ## Proof
-Three arms on this computer (unset / github-hosted / self-hosted): 3 pass / 2 skipped with reasons + RACE pass / 3 pass.
+Three arms on this computer (unset / github-hosted / self-hosted): 3 pass / 3 skipped with reasons / 3 pass.
