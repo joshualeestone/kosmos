@@ -17125,9 +17125,10 @@ const server = http.createServer(async (req, res) => {
      null too for a key made for another email than the signed-in account's. */
   /* The Kosmos+ email of the account this computer is signed in to, or '' when it is not signed in. Review 2 of #7892:
      the new-account setup writes the settings email at the email step, before its code is checked (the in-app sign-in
-     writes it at register, kosmos#11773; the standing refresh fills an empty one, kosmos#11775), so it names the
-     account only once this computer has finished signing in (remote.enrolled). kosmos#11786: the admin key and
-     hand-overs routes both read it here, so they cannot disagree about whose key is kept. */
+     writes it at register, kosmos#11773; the standing refresh fills an empty one, kosmos#11775, or replaces one
+     naming another account, kosmos#11784), so it names the account only once this computer has finished signing in
+     (remote.enrolled). kosmos#11786: the admin key and hand-overs routes both read it here, so they cannot disagree
+     about whose key is kept. */
   const signedInEmail = () => (remote.enrolled() === true ? ((remote.read() || {}).email || '') : '');
   if (pathname === '/api/org/adminkey' && (req.method === 'GET' || req.method === 'POST')) {
     const adminKeyHere = () => {
