@@ -1,4 +1,5 @@
 // Browser-check-surface: d-mute mutebtn
+// Browser-check-functions: dmBadge mutedMark
 'use strict';
 /* kosmos#11485 (Josh, 2026-12-18: "It would be cool if I could mute particular agents so I didn't get notifications
  * from them"): the mute button in an agent's chat header, on the shipped page against a real, sandboxed board with one
@@ -85,12 +86,12 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       // The bell-slash after the name in the agent list (and on cards): which agents' rows carry one.
       const marked = () => p.evaluate(() => [...document.querySelectorAll('.amuted')].filter((m) => m.offsetParent !== null)
         .map((m) => { const r = m.closest('[data-agent]'); return r ? r.dataset.agent : '?'; }));
-      // M8: the agent writes to the person (a real reply, counted unread by the board), and the list row's badge.
+      // M8: the agent writes to the person (a real reply, counted unread by the board), and its card's badge.
       const agentSays = (text) => fetch('http://127.0.0.1:' + PORT + '/api/reply', { method: 'POST',
         headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': AGENT_TOKEN },
         body: JSON.stringify({ from_pane: '', text }) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
       // The badge and the bell-slash are read off the SAME element (a card or a list row), so "beside" means beside.
-      const rowBadge = () => p.evaluate(() => {
+      const cardBadge = () => p.evaluate(() => {
         const vis = (x) => !!x && x.offsetParent !== null;
         const rows = [...document.querySelectorAll('[data-agent="ada"]')].filter(vis);
         const r = rows.find((x) => vis(x.querySelector('.dmbadge')));
@@ -111,14 +112,14 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       await p.click('[data-tab="agents"]').catch(() => {});
       await p.evaluate(() => fetch('/api/agent/ada/seen', { method: 'POST' }).then((r) => r.text()));
       await p.waitForFunction(() => ![...document.querySelectorAll('[data-agent="ada"] .dmbadge')].some((b) => b.offsetParent !== null), null, { timeout: 20000 }).catch(() => {});
-      // M8 CONTROL: unmuted, one reply while no chat is open shows "1" on its row.
+      // M8 CONTROL: unmuted, one reply while no chat is open shows "1" on its card.
       const said = await agentSays('one thing for you (' + scheme + ')');
       check(said.status === 200 && said.json && said.json.kept === true, t('M8 CONTROL: the board kept the agent\'s reply'), JSON.stringify(said));
       await waitBadge('1');
-      const before = await rowBadge();
-      check(before.badge === '1' && !before.muted, t('M8 CONTROL: unmuted, its row shows the unread count'), JSON.stringify(before));
+      const before = await cardBadge();
+      check(before.badge === '1' && !before.muted, t('M8 CONTROL: unmuted, its card shows the unread count'), JSON.stringify(before));
       // M8: muted (through the board's own PUT, so the chat is never opened: the board hides the badge of the last agent
-      // opened, whatever its mute, kosmos#11757), two more replies: the row keeps the bell-slash AND shows "3".
+      // opened, whatever its mute, kosmos#11757), two more replies: the card keeps the bell-slash AND shows "3".
       const notifyPut = (nf) => p.evaluate((v) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: 'ada', notify: v }) }).then((r) => r.status), nf);
       check((await notifyPut('muted')) === 200, t('M8: the board took the mute'), 'refused');
@@ -127,9 +128,9 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       for (const n of [1, 2]) { const r = await agentSays('muted news ' + n + ' (' + scheme + ')'); kept.push(r.status === 200 && !!r.json && r.json.kept === true); }
       check(kept.every(Boolean), t('M8: the board kept both of the muted agent\'s replies'), JSON.stringify(kept));
       await waitBadge('3');
-      const after = await rowBadge();
-      check(after.badge === '3' && after.muted, t('M8: muted, its row still shows the unread count beside the bell-slash'), JSON.stringify({ after, replies: kept }));
-      await p.screenshot({ path: path.join(OUT, 'list-muted-unread-' + scheme + '.png') });
+      const after = await cardBadge();
+      check(after.badge === '3' && after.muted, t('M8: muted, its card still shows the unread count beside the bell-slash'), JSON.stringify({ after, replies: kept }));
+      await p.screenshot({ path: path.join(OUT, 'card-muted-unread-' + scheme + '.png') });
       check((await notifyPut('all')) === 200, t('M8: unmuted again, so M1 starts with nobody muted'), 'refused');
       await p.waitForFunction(() => ![...document.querySelectorAll('[data-agent="ada"] .amuted')].some((m) => m.offsetParent !== null), null, { timeout: 20000 }).catch(() => {});
 

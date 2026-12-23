@@ -18,6 +18,8 @@ goes red if the page hides a muted agent's count.
 - M8: mute through PUT /api/agent-notify (never by opening the chat), two more replies, both kept, card shows "3" with the
   bell-slash; then unmute through the same PUT, so M1 still starts with nobody muted.
 - Run floor raised 34 -> 46 (six new checks per scheme).
+- `// Browser-check-functions: dmBadge mutedMark`, so a PR that edits either function runs this check (probed against
+  tools/bc-pr-select.js: a one-line change inside dmBadge selects it, one inside refreshAvatar does not).
 
 ## Rejected
 - Muting from the chat's button, as the first draft did: the board hides the badge of the last agent opened, whatever
