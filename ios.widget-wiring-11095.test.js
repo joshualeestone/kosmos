@@ -52,3 +52,8 @@ test('#11095: a first launch after an install that cleared the old session forge
   pinned(read('KosmosApp.swift'), /if FreshInstall\.outcome == \.cleared \{ WidgetSnapshot\.forget\(\) \}/,
     'the init forgets the widget\'s team when FreshInstall cleared');
 });
+
+test('#11095: a phone Kosmos+ refuses (403) forgets the widget\'s team', () => {
+  pinned(body(read('BoardClient.swift'), 'kosmosPlusFailed'), /^\s*Self\.teamShown\?\(nil, nil\)/m,
+    'kosmosPlusFailed clears the widget\'s team on a refusal');
+});
