@@ -30,7 +30,7 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
   status has been measured. Changes no layout; not in
   Release. At the accessibility sizes a wrapped name reads as cut; the test reads below those sizes.
 - `DuoPanesUITests.testAWorkingRowKeepsTheWholeName` (ios-duo's iPhone-held-sideways job, with the regular-size
-  stand-in): Dana's chat open beside the list (list about 350 pt), Dana Working. It was first written into
+  stand-in): Dana's chat open beside the list (TwoPanes: 280 to 360 pt), Dana Working. It was first written into
   DuoTabsUITests, but the hosted Duo simulator upright is one column (a 386 pt window, run 51437286640: "first row
   absent" with a chat open), so the list is not there to read; moved before any run. DuoPanes' count goes 9 to 10;
   DuoTabs stays at 2. Each row is dragged into view first (the sideways window is short).
@@ -38,11 +38,18 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
   read "name whole". With KOSMOS_SAMPLE_LONGNAMES (Debug sample only): Dana's long name puts her row in the stacked
   layout, and Farah's very long name, with no pill, reads "name cut, one line" (the reading can say cut, and rows
   without a pill still truncate). The reading names the layout on screen.
-- Arm control: branch `pillname-11800-control` is rebuilt from this branch's final commit with only the layout change
-  in AgentRow taken out (the probe, the sample and the test kept). It must fail on Dana in the default or XXXL run with
-  "Dana's name is cut or under her Working pill (name cut, ...)"; a red job for any other reason (the long-names run
-  fails without the fix whatever the probe says) does not count. Both arms run on hosted ios-duo (no simulator on the
+- Arm control: one commit on this branch puts main's AgentRow layout back (the probe, the sample and the test kept),
+  is pushed for one ios-duo run, then reverted. It must fail on Dana with a reading of "name cut" in some run. The
+  long-names run is the one sure to separate the arms (main's layout has no stacked arm, so Dana Montgomery-Hale beside
+  her pill reads "name cut, one line"); the default and XXXL runs may pass on main's layout, since "Dana" is short
+  (weakest premise: build 96's "S..." came from longer names than the sample's). A red job for any other reason does
+  not count. Both arms run on hosted ios-duo (no simulator on the
   fleet Mac); the run ids go in the PR body.
+
+## Also decided
+- A stale list shows the grey pill on every row, so every long-named row stacks while stale and goes back to one line
+  on reconnect. That keeps every name whole, which is the point; the height change is the cost. Reversible in a commit
+  if design prefers truncation while stale.
 
 ## Not here
 Item 2 of #11800 (an "on" mark for the open agent in two panes) is a separate change.
