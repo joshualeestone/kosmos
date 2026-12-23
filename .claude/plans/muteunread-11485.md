@@ -1,0 +1,31 @@
+# #11485 follow-up: a muted agent's row keeps its unread count (browser check M8)
+
+## Why
+Baron (m17571) asked for an assertion that muting an agent quiets its alerts, not its count: the row in the agent
+list must still show the red unread number beside the bell-slash.
+
+## Finished means
+docs/browser-checks/render-agentmute-11485.js asserts, in light and dark, that a muted agent with real unread replies
+shows its count on its row beside the bell-slash, with a control that the same row shows a count unmuted; the check
+goes red if the page hides a muted agent's count.
+
+## Design
+- Real replies: POST /api/reply as the agent, with a sender token minted into the throwaway board's own store
+  (AGENT_WORKFORCE_DATA set before engine/store loads).
+- CONTROL: unmuted, one reply, row shows "1".
+- M8: mute through PUT /api/agent-notify (never by opening the chat), two more replies, row shows "3" with the
+  bell-slash; then unmute through the same PUT, so M1 still starts with nobody muted.
+- Run floor raised 34 -> 44 (five new checks per scheme).
+
+## Rejected
+- Muting from the chat's button, as the first draft did: the board hides the badge of the last agent opened, whatever
+  its mute (kosmos#11757, filed from this work), so M8 failed for a reason unrelated to mute.
+- Seeding unread with chat.appendMessage directly: the reply route is what a real agent uses.
+
+## Weakest premise
+That PUT /api/agent-notify and the chat button store the same state. M2 and M7 already assert both paths land in
+the same place (/api/agent-notify GET and the row's notify field).
+
+## Tests
+44 checks pass light and dark. Perturbation: dmBadge made to return nothing for a muted agent turned only M8 red, in
+both schemes; the page was restored after.
