@@ -124,7 +124,8 @@ final class DuoTabsUITests: XCTestCase {
             keep(app, "list-" + (dark ? "dark" : "light"))   // first, so a failing check still leaves the picture
             note(app, label)
             let found = tabs(app)
-            // kosmos#11800 item 2: with no chat open, no agent's row is marked.
+            // kosmos#11800 item 2: with no chat open, no agent's row is marked. This catches a mark on every row; that the
+            // mark shows at all is checked in DuoPanesUITests (the phone job), where a chat opens beside the list.
             let agentRows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana,' OR label BEGINSWITH 'Farah,' OR label BEGINSWITH 'Cleo,'"))
                 .allElementsBoundByIndex
             XCTAssertFalse(agentRows.isEmpty, "\(label): CONTROL, no agent rows found to check for a mark")

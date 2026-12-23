@@ -54,7 +54,9 @@ class DuoPanesCase: XCTestCase {
     func shot(_ app: XCUIApplication, _ name: String) {
         // The app's own picture of a sideways window is cut off, so the whole screen.
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        a.name = name; a.lifetime = .keepAlways; add(a)
+        // Named as a design shot (kosmos#11800), so ios-duo.yml keeps it on a green run too. No dot in the name: the
+        // result bundle takes everything after the first dot as the file's extension.
+        a.name = "design-shot-panes-" + name.replacingOccurrences(of: ".", with: "_"); a.lifetime = .keepAlways; add(a)
     }
     // Polled, since the fold (a timer, or the test's own tap) takes effect a moment later: true as soon as it holds, false at the end of the wait.
     func holds(_ seconds: TimeInterval, _ what: () -> Bool) -> Bool {
@@ -143,7 +145,10 @@ final class DuoPanesUITests: DuoPanesCase {
         shot(app, "unfolded again")
         // kosmos#11800 item 2 (Josh 12-23): the open agent's row is marked in the list beside the chat (selected), the
         // others are not, and the mark moves to the row tapped next. Rows are dragged into view first (the window is short).
-        func agentRow(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch }
+        // A list row, not a chat bubble: a bubble's label is "<name>, <time>: <words>", so it has a colon.
+        func agentRow(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS ':')", name + ",")).firstMatch
+        }
         func reveal(_ row: XCUIElement) {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
             for _ in 0..<5 where !(row.exists && row.isHittable) { from.press(forDuration: 0.05, thenDragTo: to) }
@@ -159,7 +164,11 @@ final class DuoPanesUITests: DuoPanesCase {
         farah.tap()
         let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: farah)
         XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "tapping Farah did not mark her row")
-        XCTAssertTrue(holds(5) { self.beside(app) == false || !self.box(app).exists }, "CONTROL: Dana's chat is still the one shown after tapping Farah")
+        let farahBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Farah'")).firstMatch
+        XCTAssertTrue(farahBox.waitForExistence(timeout: 10) && farahBox.frame.minX > app.frame.width * 0.25, "CONTROL: Farah's chat did not open in the chat's pane (box \(farahBox.frame))")
+        XCTAssertFalse(box(app).exists, "CONTROL: Dana's chat is still shown after tapping Farah")
+        reveal(dana)
+        XCTAssertTrue(dana.exists, "Dana's row cannot be found again after Farah's chat opened")
         XCTAssertFalse(dana.isSelected, "Dana's row is still marked after Farah's chat opened")
         shot(app, "mark moved to Farah")
     }

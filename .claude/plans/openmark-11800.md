@@ -12,7 +12,7 @@ moves both; with no chat open no row is marked.
 ## Decided
 - The mark: the row background becomes a light blue tint of the card (`Palette.openRow`, light e9eefb, dark 1f2738) with
   a 4 pt bar of `Palette.plusBlue` at the leading edge (`OpenRowMark`), fading in and out in 0.2 s. The tint alone is
-  1.16:1 (light) and 1.18:1 (dark) against an ordinary row, too faint to carry the state; the bar is 6.4:1 (light) and 8.8:1 (dark) against the card, over the 3:1 for
+  1.16:1 (light) and 1.18:1 (dark) against an ordinary row, too faint to carry the state; the bar is 6.4:1 (light) and 8.8:1 (dark) against the card and 5.5:1 / 6.8:1 against the tint beside it, over the 3:1 for
   non-text marks. Text on the tint stays over AA (primary 15.6 / 13.7, secondary 7.1 / 6.6, the asked and danger words
   5.6 or more).
 - The mark follows `openAgent` (the list page's own state). In one column the tapped row is marked while the chat is
@@ -37,4 +37,7 @@ moves both; with no chat open no row is marked.
   with no list under an open chat: moved before any run.)
 - `DuoTabsUITests.testUnfoldedListTabsInTheTrailingStrip` (one column, no chat open): no agent row (Dana, Farah, Cleo) is
   selected, after a control that the rows were found at all.
-- Shots: "unfolded again" (Dana marked) and "mark moved to Farah" from the phone job's kept pictures.
+- Shots: "unfolded again" (Dana marked) and "mark moved to Farah". DuoPanes shots are design shots now
+  ("design-shot-panes-<name>") and ios-duo.yml exports them on a green run too; the same two-line change is on
+  pillname-11800 (#11803), identical, so the two merge cleanly.
+- Not checked by any test: in an inset-grouped list the first and last rows' corners round the bar's ends.

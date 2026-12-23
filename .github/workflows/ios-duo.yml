@@ -198,6 +198,8 @@ jobs:
         if: always()
         run: |
           [ -d "$RUNNER_TEMP/duo.xcresult" ] && ios/tools/export-design-shots.sh "$RUNNER_TEMP/duo.xcresult" "$RUNNER_TEMP/design-shots" || true
+          # kosmos#11800: the phone job's DuoPanesUITests shots too, on a green run as well as a red one.
+          [ -d "$RUNNER_TEMP/panes.xcresult" ] && ios/tools/export-design-shots.sh "$RUNNER_TEMP/panes.xcresult" "$RUNNER_TEMP/design-shots" || true
 
       # Sample data only. A failed upload never turns the job red.
       - uses: actions/upload-artifact@v4
