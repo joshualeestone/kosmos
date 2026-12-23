@@ -348,7 +348,11 @@ async function modeOfAttached(f, session, untilInMode = false) {
 const SKIP_MODE = SKIP || (process.platform !== 'darwin' && 'script(1) takes different arguments here');
 const fresh = (f, name) => assert.equal(f.tx('new-session', '-d', '-s', name, '/bin/sleep 120').status, 0);
 
-test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pane', { skip: SKIP_MODE }, async () => {
+/* kosmos#11796: on a GitHub-hosted Mac (CI with KOSMOS_CI_RUNNER off) the CONTROL arm reads no error from a failing hook,
+   so this arm could prove nothing there. Only MODE: RACE passes there and keeps running. Unset or self-hosted runs it. */
+const SKIP_MODE_CONTROL = SKIP_MODE || (process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+  && 'the CONTROL arm cannot see a failing hook command on a GitHub-hosted Mac (kosmos#11796)');
+test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pane', { skip: SKIP_MODE_CONTROL }, async () => {
   const f = fixture();
   try {
     const one = f.start();
