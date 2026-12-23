@@ -1799,11 +1799,13 @@ final class BoardClient: ObservableObject {
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
         if ok, isImage {
-            // kosmos#11478: a GIF (up to Board.gifInlineMaxBytes) is kept whole, so its card can play it inline (FileCard);
-            // anything else is the 192 px still as before.
-            let small = Board.keepsWholeGIF(a, data: data) ? data : await Self.shrinker.small(data)
+            let small = await Self.shrinker.small(data)
             guard epoch == chatEpoch else { return }
-            if let small { thumbnails[a.id] = small; thumbnailFailed[a.id] = nil }
+            if let small {
+                thumbnails[a.id] = small; thumbnailFailed[a.id] = nil
+                // kosmos#11478: a GIF is also kept whole, so its card can play it inline (FileCard, gifPictures).
+                if Board.keepsWholeGIF(a, data: data) { keepGIFPicture(data, for: a.id) }
+            }
         }
         // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again (thumbnailAskAgain).
         // A 404, a picture the phone cannot draw (an SVG, say), or one that arrived and could not be shrunk, is not: it
@@ -1838,6 +1840,29 @@ final class BoardClient: ObservableObject {
         if !previewImages.isEmpty { previewImages = [:] }   // no redraw for nothing
         previewImageAsked = []
         previewImageOrder = []
+        releaseGIFPictures()
+    }
+
+    // kosmos#11478: a GIF's whole file (Board.keepsWholeGIF), for its card to play inline; its 192 px still stays in
+    // `thumbnails`. The newest gifPictureCap are kept, all go when a chat closes and on a memory warning (with the
+    // preview pictures above); one that went is fetched again when its card is drawn again.
+    @Published private(set) var gifPictures: [String: Data] = [:]
+    private var gifPictureOrder: [String] = []
+    static let gifPictureCap = 8
+    private func keepGIFPicture(_ data: Data, for id: String) {
+        gifPictures[id] = data
+        gifPictureOrder.removeAll { $0 == id }
+        gifPictureOrder.append(id)
+        while gifPictureOrder.count > Self.gifPictureCap {
+            let oldest = gifPictureOrder.removeFirst()
+            gifPictures[oldest] = nil
+            thumbnailAsked.remove(oldest)
+        }
+    }
+    private func releaseGIFPictures() {
+        for id in gifPictureOrder { thumbnailAsked.remove(id) }
+        gifPictureOrder = []
+        if !gifPictures.isEmpty { gifPictures = [:] }
     }
     private func keepPreviewImage(_ image: CGImage, at path: String) {
         previewImages[path] = image
@@ -2036,6 +2061,8 @@ final class BoardClient: ObservableObject {
         thumbnailAsked = []
         thumbnailFailed = [:]
         thumbnailGaveUpAt = [:]
+        gifPictures = [:]
+        gifPictureOrder = []
         previewImages = [:]
         previewImageAsked = []
         previewImageOrder = []

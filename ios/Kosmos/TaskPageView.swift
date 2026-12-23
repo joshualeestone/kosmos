@@ -1215,7 +1215,7 @@ struct TaskPageView: View {
             if !row.files.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(row.files.enumerated()), id: \.offset) { _, f in
-                        FileCard(file: f, thumbnail: client.thumbnails[f.id], state: fileStates[f.id] ?? .ready,
+                        FileCard(file: f, thumbnail: client.thumbnails[f.id], gif: client.gifPictures[f.id], state: fileStates[f.id] ?? .ready,
                                  waiting: fileStates.values.contains(.loading) && fileStates[f.id] != .loading, open: { openFile(f) })
                     }
                 }

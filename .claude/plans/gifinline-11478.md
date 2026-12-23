@@ -13,17 +13,22 @@ every attachment with a 64 pt square from `UIImage(data:)`, which keeps the firs
 
 ## The change (iPhone only)
 
-- `BoardClient.swift` `loadThumbnail`: a GIF up to 3 MB (`Board.keepsWholeGIF`) is kept whole as the card's picture,
-  not shrunk to the 192 px still (a still is one frame, and that is what the card showed).
-- `BoardLogic.swift`: `drawsGIFInline` (an image attachment with a picture, present, whose kept picture is a whole GIF),
-  `gifDecodePlan` (720 px at most, one card's bitmaps within 24 MB: smaller, then fewer frames), `gifFrameSeconds` (a frame under 20 ms plays at 100 ms, as browsers do), `gifTimeline` (each frame repeated so
-  `UIImage.animatedImage`'s even pace keeps each frame's time; past a cap each frame once, total time kept),
-  `gifInlineMaxHeight` (240 pt).
-- `ChatFiles.swift`: `GIFFrames.decode` (ImageIO, off the main thread, at most 720 px and 200 frames), `GIFPicture` (a
-  UIImageView), and `FileCard` draws a GIF on top at the bubble's width with its name and size under it; the first frame
-  only with Reduce Motion on. Every other file is drawn as before. Chat, rooms and the task page share FileCard.
-- LogicTests: the inline decision with controls (a PNG under a .gif name, a photo, no picture yet, a file gone, too
-  large), frame times, and the timeline.
+- `BoardClient.swift`: `loadThumbnail` still keeps the 192 px still for every picture, and for a GIF (`Board.keepsWholeGIF`:
+  up to 3 MB, a canvas up to 4096 x 4096) also its whole file, in `gifPictures`: the newest 8, all let go when a chat
+  closes and on a memory warning (with the preview pictures), fetched again when the card is drawn again.
+- `BoardLogic.swift`: `keepsWholeGIF`, `drawsGIFInline`, `gifShape` (the canvas from the header, so the card keeps the
+  picture's room before its frames are ready), `gifDecodePlan` (720 px at most; one card's bitmaps within 24 MB:
+  smaller, then fewer frames), `gifFrameSeconds` (a frame under 20 ms plays at 100 ms, as browsers do), `gifTimeline`
+  (each frame repeated so `UIImage.animatedImage`'s even pace keeps each frame's time; past 2000 slots scaled in
+  proportion), `gifInlineMaxHeight` (240 pt; the board allows 24rem).
+- `ChatFiles.swift`: `GIFFrames` (one decoder actor, one GIF at a time off the main thread, stopping when the card stops
+  waiting; a shared NSCache of decoded frames, 48 MB, so a reused cell plays at once), `GIFPicture` (a UIImageView that
+  takes the offered width and its shape's height, no more than 240 pt), and `FileCard` draws a GIF on top at the
+  bubble's width, its still in the same room until the frames are ready, its name and size under it; the first frame
+  only with Reduce Motion on. Every other file is drawn as before. Chat, rooms and the task page pass `gifPictures`.
+- LogicTests: the inline decision with controls (a PNG under a .gif name, a photo, no file yet, a file gone, over 3 MB,
+  a vast canvas), the header shape, the decode plan, frame times, the timeline, and `loadThumbnail` keeping a GIF whole
+  beside its still (a PNG control), letting it go on a memory warning and fetching it again.
 
 ## Rejected
 

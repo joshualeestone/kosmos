@@ -16,6 +16,7 @@ struct FilesBubble: View {
     let text: String
     let files: [Board.Attachment]
     let thumbnails: [String: Data]
+    var gifs: [String: Data] = [:]   // kosmos#11478: BoardClient.gifPictures
     let states: [String: FileCardState]
     let widthShare: CGFloat
     let open: (Board.Attachment) -> Void
@@ -50,7 +51,7 @@ struct FilesBubble: View {
             }
             // By position as well as id: a row that names one file twice still draws two cards.
             ForEach(Array(files.enumerated()), id: \.offset) { i, f in
-                FileCard(file: f, thumbnail: thumbnails[f.id], state: states[f.id] ?? .ready,
+                FileCard(file: f, thumbnail: thumbnails[f.id], gif: gifs[f.id], state: states[f.id] ?? .ready,
                          waiting: busy && states[f.id] != .loading, open: { open(f) })
                     .accessibilityActions {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, a in Button(a.name, action: a.run) }
@@ -504,15 +505,19 @@ struct MarkCanvas: UIViewRepresentable {
 struct FileCard: View {
     let file: Board.Attachment
     let thumbnail: Data?
+    // kosmos#11478: the GIF's whole file (BoardClient.gifPictures), when it is one and is here.
+    var gif: Data? = nil
     let state: FileCardState
     // Another card's file is on its way.
     let waiting: Bool
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    // kosmos#11478: a GIF's frames, decoded once its picture is here (GIFFrames.decode); drawn inline when they are.
-    @State private var gif: GIFFrames.Decoded?
-    private var inlineGIF: Bool { Board.drawsGIFInline(file, picture: thumbnail) }
+    // kosmos#11478: a GIF's frames (GIFFrames), from the shared cache or decoded once the file is here; until then its
+    // still fills the same room, so the card does not change height when they come.
+    @State private var frames: GIFFrames.Decoded?
+    private var gifKey: String? { gif.map { file.id + "#\($0.count)" } }
+    private var gifShape: (width: Int, height: Int)? { Board.drawsGIFInline(file, picture: gif) ? gif.flatMap(Board.gifShape) : nil }
     // One line at the default sizes (the spec); two from xLarge up, so "Try again" is never cut off; three at the
     // accessibility sizes.
     private var lines: Int { typeSize.isAccessibilitySize ? 3 : typeSize >= .xLarge ? 2 : 1 }
@@ -520,15 +525,17 @@ struct FileCard: View {
     // kosmos#11211: the row and the spoken words are apart from `body`: in one expression, Swift 6.4.4 gives up on its types.
     var body: some View {
         Button(action: open) {
-            if inlineGIF, let gif { gifRow(gif) } else { row }
+            if let shape = gifShape { gifRow(shape) } else { row }
         }
         .buttonStyle(.plain)
-        .task(id: inlineGIF ? thumbnail : nil) {
-            guard inlineGIF, let data = thumbnail else { gif = nil; return }
-            let decoded = await Task.detached(priority: .userInitiated) { GIFFrames.decode(data) }.value
+        .task(id: gifShape == nil ? nil : gifKey) {
+            guard gifShape != nil, let key = gifKey, let data = gif else { frames = nil; return }
+            if let kept = GIFFrames.cached(key) { frames = kept; return }
+            frames = nil
+            let decoded = await GIFFrames.decoder.decode(data, key: key)
             // A card that moved on (another picture, or off screen) while the frames were read keeps nothing of them.
             guard !Task.isCancelled else { return }
-            gif = decoded
+            frames = decoded
         }
         // kosmos#11014: a file the Mac no longer holds is not disabled (that would also take the message's own actions,
         // attached to its cards, from VoiceOver); its open is refused instead (openFile), and it is not called a button.
@@ -555,9 +562,11 @@ struct FileCard: View {
 
     // kosmos#11478: a GIF on top at the bubble's width (its own shape, no taller than Board.gifInlineMaxHeight), moving
     // unless Reduce Motion is on, its name and size under it: the board's att-image card.
-    private func gifRow(_ g: GIFFrames.Decoded) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            GIFPicture(image: reduceMotion ? g.still : g.animated, aspect: g.aspect)
+    private func gifRow(_ shape: (width: Int, height: Int)) -> some View {
+        let still = thumbnail.flatMap { UIImage(data: $0) }
+        let shown = frames.map { reduceMotion ? $0.still : $0.animated } ?? still
+        return VStack(alignment: .leading, spacing: 0) {
+            GIFPicture(image: shown, aspect: CGFloat(shape.width) / CGFloat(shape.height))
                 .frame(maxWidth: .infinity)
             HStack(spacing: 0) { words; Spacer(minLength: 0) }
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -625,11 +634,29 @@ struct FileCard: View {
     }
 }
 
-// kosmos#11478: a GIF's frames for its card, read with ImageIO off the main thread, at the size and count
-// Board.gifDecodePlan allows (one card's bitmaps within Board.gifFrameBudgetBytes), each frame held for its own time
-// (Board.gifFrameSeconds, Board.gifTimeline). nil when the bytes do not decode, so the card keeps its 64 pt picture.
+// kosmos#11478: a GIF's frames for its card, read with ImageIO by one decoder (one GIF at a time, off the main thread),
+// at the size and count Board.gifDecodePlan allows (one card's bitmaps within Board.gifFrameBudgetBytes), each frame
+// held for its own time (Board.gifFrameSeconds, Board.gifTimeline). Kept in a shared cache by file, so a card drawn
+// again (a reused cell) plays at once; the cache drops them under memory pressure. nil when the bytes do not decode or
+// the card stopped waiting, so the card shows its still.
 enum GIFFrames {
-    struct Decoded: @unchecked Sendable { let animated: UIImage; let still: UIImage; let aspect: CGFloat }
+    struct Decoded: @unchecked Sendable { let animated: UIImage; let still: UIImage; let aspect: CGFloat; let bytes: Int }
+    private final class Kept { let d: Decoded; init(_ d: Decoded) { self.d = d } }
+    private static let cache: NSCache<NSString, Kept> = {
+        let c = NSCache<NSString, Kept>()
+        c.totalCostLimit = 2 * Board.gifFrameBudgetBytes
+        return c
+    }()
+    static func cached(_ key: String) -> Decoded? { cache.object(forKey: key as NSString)?.d }
+    actor Decoder {
+        func decode(_ data: Data, key: String) -> Decoded? {
+            if let kept = GIFFrames.cached(key) { return kept }
+            guard !Task.isCancelled, let d = GIFFrames.decode(data) else { return nil }
+            GIFFrames.cache.setObject(Kept(d), forKey: key as NSString, cost: d.bytes)
+            return d
+        }
+    }
+    static let decoder = Decoder()
     static func decode(_ data: Data) -> Decoded? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let first = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
@@ -642,8 +669,11 @@ enum GIFFrames {
                                      kCGImageSourceCreateThumbnailWithTransform: true]
         var frames: [UIImage] = []
         var seconds: [Double] = []
+        var bytes = 0
         for i in 0..<n {
+            if Task.isCancelled { return nil }
             guard let cg = CGImageSourceCreateThumbnailAtIndex(src, i, opts as CFDictionary) else { continue }
+            bytes += cg.bytesPerRow * cg.height
             let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any]
             let g = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let raw = (g?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (g?[kCGImagePropertyGIFDelayTime] as? Double)
@@ -653,7 +683,7 @@ enum GIFFrames {
         guard let first = frames.first, first.size.width > 0, first.size.height > 0 else { return nil }
         let t = Board.gifTimeline(seconds)
         let animated = frames.count > 1 ? (UIImage.animatedImage(with: t.slots.map { frames[$0] }, duration: t.duration) ?? first) : first
-        return Decoded(animated: animated, still: first, aspect: first.size.width / first.size.height)
+        return Decoded(animated: animated, still: first, aspect: first.size.width / first.size.height, bytes: bytes)
     }
 }
 
@@ -661,12 +691,14 @@ enum GIFFrames {
 // It asks for the width it is offered and the height its shape needs there, no more than Board.gifInlineMaxHeight, so a
 // tall GIF fits inside that height (space at its sides, as the board's object-fit: contain) rather than running past it.
 struct GIFPicture: UIViewRepresentable {
-    let image: UIImage
+    let image: UIImage?
     let aspect: CGFloat
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIImageView, context: Context) -> CGSize? {
-        let width = proposal.width ?? CGFloat(Board.gifInlineMaxHeight) * aspect
-        guard width.isFinite, width > 0, aspect > 0 else { return nil }
-        return CGSize(width: width, height: min(width / aspect, CGFloat(Board.gifInlineMaxHeight)))
+        let cap = CGFloat(Board.gifInlineMaxHeight)
+        let shape = aspect.isFinite && aspect > 0 ? aspect : 1
+        var width = proposal.width ?? cap * shape
+        if !width.isFinite || width <= 0 { width = cap * shape }
+        return CGSize(width: width, height: min(width / shape, cap))
     }
     func makeUIView(context: Context) -> UIImageView {
         let v = UIImageView()

@@ -1464,7 +1464,7 @@ struct ChatView: View {
                     // Heard in the files bubble's own label, so not a second time here.
                     if let head, !headsHidden.contains(row.id) { ReplyHeadLine(head: head).accessibilityHidden(true) }
                     FilesBubble(text: Board.wordsShown(row.text, files: row.attachments), files: row.attachments,
-                                thumbnails: client.thumbnails, states: fileStates, widthShare: widthShare, open: { openFile($0, among: row.attachments) }, mine: mine,
+                                thumbnails: client.thumbnails, gifs: client.gifPictures, states: fileStates, widthShare: widthShare, open: { openFile($0, among: row.attachments) }, mine: mine,
                                 faded: false,
                                 spoken: filesSpoken(row, head: head, mine: mine),
                                 actions: (row.answerable(by: agent.session) ? replyActionList(row) : [])
