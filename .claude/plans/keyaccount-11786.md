@@ -24,17 +24,31 @@ it shows `error` and offers "Set this key aside" from `aside` whenever no key is
   that address as an admin. Hidden, as for another company's key.
 - Setting it aside automatically: setting aside is the person's act from the screen everywhere else.
 
+## Also changed
+- `/api/org/handovers` uses the key only when it is not another email's (`adminkey.otherAccount`, the same check), so
+  the hand-overs block does not list or approve with a key the admin key block calls another account's: B cannot
+  approve as A from this computer.
+- One check, `adminkey.otherAccount(kept, email)`: a blank or missing email is not signed in (false), as make() reads
+  it, so a whitespace email never hides a working key.
+
 ## Not changed
-- `signingOpts` (hand-over approvals) still signs with a kept key for this company whatever its email. Whether that key
-  can approve is decided by the admin list escrowd keeps, not by this screen.
+- `make()` still refuses with `already` while such a key is kept; setting it aside comes first.
 
 ## Weakest premise
 That a saved email differing from the key's adminId means the key is another account's. Since #11784 the saved email
 is corrected from the coordinator's standing answer; before that change reaches a computer, a wrong saved email with a
-right key would show this line wrongly. Setting aside keeps the key (moved, not deleted), so that case is recoverable.
+right key would show this line wrongly. Setting aside keeps the key on disk (moved, not deleted),
+but nothing on the screen brings a set-aside key back.
+A second case: someone signs this computer into another Kosmos+ account on purpose while the first account's key is on
+the company's admin list. The screen then offers to set aside a key that still works for that first account, and its
+entry stays on the admin list until an admin removes it. Setting it aside is still the person's choice, and the line
+tells them it is another email's key; the key on disk is kept.
 
 ## Tests
-server.adminkey-11786.test.js (6): the account's own key shows with the address in another case and spaces (control);
+server.adminkey-11786.test.js (8): the account's own key shows with the address in another case and spaces (control);
 another email hides the key with the no-make line and offers set-aside; set-aside is refused for the own key and works
-for the other; not signed in shows the key as before; the member and with-helper lines; adminIdOf. Mutants: showing the
-key anyway fails 2; leaving otherAccount out of asideable fails 3; comparing without the signed-in check fails 1.
+for the other; not signed in shows the key as before; the member and with-helper lines; adminIdOf; a blank email
+shows the key; the hand-overs block refuses another email's key (control: the own key lists). Mutants: showing the
+key anyway fails 2; leaving otherAccount out of asideable fails 3; dropping the hand-overs gate fails 1.
+server.adminday-10826.test.js and engine/adminkey-7892.test.js: their loops over the stuck lines now include
+otherAccount (member line promises no key; no-make line promises no key).

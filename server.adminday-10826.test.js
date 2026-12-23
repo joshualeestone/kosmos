@@ -113,7 +113,7 @@ test('#10826 item 3: setting a stuck key aside on a member\'s computer promises 
 });
 
 test('#10826 item 3: withoutMake words the stuck lines for a member, and a build with no helper still wins', () => {
-  for (const k of ['otherOrg', 'unreadable', 'keyGone', 'aside']) {
+  for (const k of ['otherOrg', 'unreadable', 'keyGone', 'otherAccount', 'aside']) {
     assert.equal(ak.withoutMake(ak.SAY[k], true, false), ak.SAY[k + 'Member'], k);
     assert.ok(!/make a new one|make one for your company/.test(ak.SAY[k + 'Member']), k + ' still promises a key');
     assert.equal(ak.withoutMake(ak.SAY[k], true), ak.SAY[k], 'admin is the default: ' + k);
