@@ -223,6 +223,13 @@ final class DuoTabsUITests: XCTestCase {
             }
             let dana = agentRow("Dana"), farah = agentRow("Farah")
             XCTAssertTrue(dana.waitForExistence(timeout: 10), "\(size): no row for Dana in the list beside the chat")
+            XCTAssertLessThanOrEqual(dana.frame.width, 360, "\(size): the list is not the narrow pane beside the chat (row \(dana.frame.width) wide)")
+            // At XXXL the rows above may push Farah below the window; the list scrolls to her.
+            let x = dana.frame.midX, h = app.windows.firstMatch.frame.height
+            let top = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            for _ in 0..<4 where !farah.isHittable {
+                top.withOffset(CGVector(dx: x, dy: h * 0.7)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: x, dy: h * 0.35)))
+            }
             XCTAssertTrue(farah.waitForExistence(timeout: 10), "\(size): no row for Farah in the list beside the chat")
             print("UI-NOTE duo working row, \(size): Dana \(dana.frame) value \(String(describing: dana.value)), label \(dana.label); Farah value \(String(describing: farah.value))")
             XCTAssertTrue(dana.label.contains("Working"), "\(size): Dana's row does not say Working, so this is not the case under test (\(dana.label))")
