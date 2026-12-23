@@ -894,14 +894,17 @@ func downloadRefusedCode(_ error: Error) -> Int32? {
 /// kosmos#11750: PURE, for --kosmos-app-mode-selftest. A download given its place in a folder this app cannot create a file in,
 /// that has written no byte and left no file there by the time the watch looks, is stalled: WebKit has stopped without
 /// saying it finished or failed. A folder that can be written is never judged stalled, so a server that is slow to send
-/// its first byte is not failed for it. `folderRefusal` is the errno from trying to create a file in the folder, any
-/// errno (a refusal, a full disk, a read-only volume): each means WebKit cannot create the file there either.
+/// its first byte is not failed for it. `folderRefusal` is the errno from trying to create a file in the folder. Only
+/// the errnos that say the folder will not take a file count (refused, read-only, full); any other (out of file
+/// descriptors, interrupted, a slow volume) says nothing about the folder, so the download is left alone.
+let folderRefusalErrnos: Set<Int32> = [EPERM, EACCES, EROFS, ENOSPC, EDQUOT]
 func downloadLooksStalled(bytes: Int64, fileThere: Bool, folderRefusal: Int32?) -> Bool {
-    bytes <= 0 && !fileThere && (folderRefusal ?? 0) > 0
+    guard let e = folderRefusal else { return false }
+    return bytes <= 0 && !fileThere && folderRefusalErrnos.contains(e)
 }
 /// kosmos#11750: PURE, for --kosmos-app-mode-selftest. The failure a stalled download is treated as, in the shape WebKit
 /// gives when it cannot create the file, with the folder's own reason under it (`folderErrno`, from trying to create a
-/// file there), so the same paths run as for WebKit's own failure. No reason: WebKit's words alone.
+/// file there), so the same paths run as for WebKit's own failure.
 func stalledDownloadError(folderErrno: Int32?) -> NSError {
     var info: [String: Any] = [NSLocalizedDescriptionKey: "Cannot create file"]
     if let e = folderErrno, e > 0 { info[NSUnderlyingErrorKey] = NSError(domain: NSPOSIXErrorDomain, code: Int(e)) }
@@ -6063,7 +6066,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func downloadDidFinish(_ download: WKDownload) {
         downloadsTold.remove(download)
         // kosmos#11750: not expected, since its folder could not take a new file. It was already said as failed; it is put
-        // back in flight so the file is still marked as downloaded and bounced like any other.
+        // back in flight so the file is still marked as downloaded and bounced. Its page record went with the failure, so
+        // it is not listed as saved and the page is not told.
         if let place = downloadsStalled.object(forKey: download) {
             downloadsStalled.removeObject(forKey: download)
             logLine("kosmos#11750: a download the stall watch treated as failed finished after all: \((place as URL).lastPathComponent)")
@@ -11854,9 +11858,7 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
         let stalledRefused = stalledDownloadError(folderErrno: EACCES)
         fr(downloadFailureWords(stalledRefused) == "Cannot create file: Permission denied" && downloadRefusedByMacOS(stalledRefused),
            downloadFailureWords(stalledRefused), "#11750: a stall in a folder macOS refuses reads as that refusal, so another place is offered")
-        let stalledOpen = stalledDownloadError(folderErrno: nil)
-        fr(downloadFailureWords(stalledOpen) == "Cannot create file" && !downloadRefusedByMacOS(stalledOpen),
-           downloadFailureWords(stalledOpen), "#11750: CONTROL: a stall in a folder that can be written is a plain failure")
+        fr(!downloadLooksStalled(bytes: 0, fileThere: false, folderRefusal: EMFILE), "EMFILE", "#11750: CONTROL: nor one whose folder check failed for a reason that says nothing about the folder")
         // #9093: a window whose app was replaced on disk is told to restart.
         let a = ExecutableID(dev: 1, ino: 10), b = ExecutableID(dev: 1, ino: 11)
         fr(!replacedSinceLaunch(launched: a, now: a), "same file", "#9093: CONTROL: the same file is not a replacement")
@@ -12068,7 +12070,7 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
     pin(String(localLoadRules(board: ownBoard).contains(#"127\\.0\\.0\\.1:16180/"#)), "true", "window rules: and it is this board's port that is named")
     pin(ruleCount(localLoadRules(board: nil)), "4 rules, 0 let through", "window rules: with no board nothing local is let through")
     pin(ruleCount(localLoadRules(board: (host: "localhost", port: 16180))), "4 rules, 0 let through", "window rules: a board address that is not plain 127.0.0.1 is not let through")
-    let expected = 375   // kosmos#11750: +7 (4 stall rows incl. 3 controls, 3 stall-error rows incl. a control); kosmos#10448: +11 (homeComputerScript: 3 told rows, 8 untold incl. the quote-ending and service-name refusals); kosmos#10049: +28 (14 host rows incl. 6 controls, 6 local-load rows incl. 2 controls, 4 click rows, 4 window-rule rows); kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
+    let expected = 375   // kosmos#11750: +7 (5 stall rows incl. 4 controls, 2 stall-error rows); kosmos#10448: +11 (homeComputerScript: 3 told rows, 8 untold incl. the quote-ending and service-name refusals); kosmos#10049: +28 (14 host rows incl. 6 controls, 6 local-load rows incl. 2 controls, 4 click rows, 4 window-rule rows); kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
     if ran != expected {
         print("\nmode-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)

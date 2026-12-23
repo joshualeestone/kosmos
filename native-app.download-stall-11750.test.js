@@ -46,7 +46,7 @@ test('#11750: the watch acts only on a download still at that place, with nothin
   assert.match(watch, /guard let self, let download, self\.downloadsInFlight\[key\] == dest else \{ return \}/, 'a finished, failed or replaced download is acted on');
   assert.ok(!/downloadsInFlight\.removeValue/.test(watch), 'the watch drops an entry by its address, which a later download can share');
   assert.match(watch, /DispatchQueue\.global\(qos: \.utility\)\.async \{ \[weak self, weak download\] in/, 'the folder check holds the download strongly');
-  assert.ok(!/\\\(f\)/.test(watch), 'a full path goes into the log');
+  assert.match(watch, /if let f = check\.leftOver \{ logLine\("[^"\n]*\\\(\(f as NSString\)\.lastPathComponent\)"\) \}/, 'a leftover check file is logged by more than its name');
   // The folder check runs off the main queue (macOS may be asking the person about the folder), then comes back.
   const off = watch.indexOf('DispatchQueue.global(qos: .utility).async {');
   const probeAt = watch.indexOf('let check = AppDelegate.folderWriteRefusal(dir)');

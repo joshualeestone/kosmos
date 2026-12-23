@@ -18,13 +18,15 @@ run. Everything the person sees comes from those two, so nothing was said.
 - The folder is tried by creating (then removing) a uniquely named file there, not by access(2): macOS privacy refuses
   at open, and access(2) does not ask it (review 1). The errno from that open goes under the failure, in the shape
   WebKit gives when it cannot create the file, so a refused Downloads offers another place and EPERM can lead to the
-  restart offer (#9093), as a WebKit failure does.
+  restart offer (#9093), as a WebKit failure does. Only EPERM, EACCES, EROFS, ENOSPC and EDQUOT count as the folder
+  not taking a file (review 6); any other errno from the check (EMFILE, EINTR, EIO) leaves the download alone.
 - The folder check runs off the main queue (review 2): while macOS asks the person about the folder, the open can wait
   for their answer, and on the main queue the window would hang meanwhile. Back on the main queue, the download is
   read again (still at that place, still nothing written) before it is failed. A check file that cannot be removed is
   said in the log, by its name only. The check holds the download weakly.
 - A stalled download that finishes after all (only if the folder check was wrong) is put back in flight, so it is
-  marked as downloaded and bounced like any other (review 5). The person was already told it failed; that stands.
+  marked as downloaded and bounced (review 5). The person was already told it failed; that stands, and it is not listed
+  as saved.
 - Pure parts with mode-selftest rows: `downloadLooksStalled(bytes:fileThere:folderRefusal:)`,
   `stalledDownloadError(folderErrno:)`.
 
