@@ -34,9 +34,11 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
   read "name whole". With KOSMOS_SAMPLE_LONGNAMES (Debug sample only): Dana's long name puts her row in the stacked
   layout, and Farah's very long name, with no pill, reads "name cut, one line" (the reading can say cut, and rows
   without a pill still truncate). The reading names the layout on screen.
-- Arm control: branch `pillname-11800-control` is this branch's tests and probe with the layout fix taken out, and must
-  fail on Dana ("name cut"), at XXXL at least. Both arms run on hosted ios-duo (no simulator on the fleet Mac); the run
-  ids go in the PR body.
+- Arm control: branch `pillname-11800-control` is rebuilt from this branch's final commit with only the layout change
+  in AgentRow taken out (the probe, the sample and the test kept). It must fail on Dana in the default or XXXL run with
+  "Dana's name is cut or under her Working pill (name cut, ...)"; a red job for any other reason (the long-names run
+  fails without the fix whatever the probe says) does not count. Both arms run on hosted ios-duo (no simulator on the
+  fleet Mac); the run ids go in the PR body.
 
 ## Not here
 Item 2 of #11800 (an "on" mark for the open agent in two panes) is a separate change.

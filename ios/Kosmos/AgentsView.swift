@@ -873,9 +873,9 @@ struct AgentRow: View {
             avatar
             if large {
                 // The largest text sizes: the status goes under the role, and nothing truncates it.
-                VStack(alignment: .leading, spacing: 2) { name(arm: 1); role; status(arm: 1) }
+                VStack(alignment: .leading, spacing: 2) { name(arm: 2); role; status(arm: 2) }
                     #if DEBUG
-                    .background(ArmShown(shown: $armShown[1]))
+                    .background(ArmShown(shown: $armShown[2]))
                     #endif
             } else {
                 // kosmos#11800 (Josh 12-23, build 96): the pill never squeezes the name. With a pill the name's whole
@@ -924,15 +924,15 @@ struct AgentRow: View {
     }
 
     #if DEBUG
-    // kosmos#11800, Debug only. Arm 0 is the one-line row, arm 1 the stacked one; each keeps its own readings, and only
-    // an arm on screen counts.
+    // kosmos#11800, Debug only. Arm 0 is the one-line row, arm 1 the stacked one, arm 2 the accessibility sizes' row; each
+    // keeps its own readings, and only an arm on screen counts.
     static let probeSpace = "kosmos.agentRow"
-    @State private var armShown = [false, false]
-    @State private var armTruncated: [Bool?] = [nil, nil]
-    @State private var armNameFrame: [CGRect?] = [nil, nil]
-    @State private var armStatusFrame: [CGRect?] = [nil, nil]
+    @State private var armShown = [false, false, false]
+    @State private var armTruncated: [Bool?] = [nil, nil, nil]
+    @State private var armNameFrame: [CGRect?] = [nil, nil, nil]
+    @State private var armStatusFrame: [CGRect?] = [nil, nil, nil]
     private var nameReading: String {
-        let shown = [0, 1].filter { armShown[$0] }
+        let shown = [0, 1, 2].filter { armShown[$0] }
         guard !shown.isEmpty else { return "name unmeasured" }
         var cut = false
         for arm in shown {
@@ -942,7 +942,7 @@ struct AgentRow: View {
             cut = cut || truncated || overlaps
         }
         // The arm is named too, so the UI test can see which layout it read (a stacked arm on screen wins).
-        return (cut ? "name cut" : "name whole") + (armShown[1] ? ", stacked" : ", one line")
+        return (cut ? "name cut" : "name whole") + (armShown[0] && !armShown[1] && !armShown[2] ? ", one line" : ", stacked")
     }
     #endif
 
@@ -983,7 +983,7 @@ struct AgentRow: View {
     // right of the pill (6 pt) or alone. A list not updating shows none, as it showed no avatar count.
     @ViewBuilder private func status(arm: Int) -> some View {
         HStack(spacing: 6) {
-            ZStack(alignment: large || arm == 1 ? .leading : .trailing) {
+            ZStack(alignment: arm == 0 ? .trailing : .leading) {
                 if showsPill {
                     StatusPill(word: word, pill: stale ? .cantTell : Board.pill(agent) ?? .cantTell, wraps: large)
                         .id(word)
