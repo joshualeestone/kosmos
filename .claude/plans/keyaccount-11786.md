@@ -27,8 +27,11 @@ it shows `error` and offers "Set this key aside" from `aside` whenever no key is
 ## Also changed
 - `/api/org/handovers` uses the key only when it is not another email's (`adminkey.otherAccount`, the same check), so
   the hand-overs block does not list or approve with a key the admin key block calls another account's: B cannot
-  approve as A from this computer. An approval from a stale page says why ("made for another Kosmos+ email"), not
-  that there is no key.
+  approve as A from this computer. An approval sent anyway is refused with its own line ("made for another Kosmos+
+  email", not "no key"); on the page that line is not seen, because the page reads again after a refusal and the block
+  is then hidden (no key). The admin key block says why on its next read (cached up to a minute). Making the hand-overs
+  block keep its line visible is a page change left out of this server-only card.
+- server.js: one `signedInEmail()` read by both routes, so they cannot disagree about whose key is kept.
 - One check, `adminkey.otherAccount(kept, email)`: a blank or missing email is not signed in (false), as make() reads
   it, so a whitespace email never hides a working key.
 
@@ -65,6 +68,5 @@ shows the key; the hand-overs block lists nothing with another email's key and r
 address in another case and signed out both still list hand-overs; signed out, set-aside of another email's key is
 refused. Mutants, measured (a perl edit of server.js, `node --test server.adminkey-11786.test.js`, restored from a copy):
 showing the key anyway fails 2; leaving otherAccount out of asideable fails 3; dropping the hand-overs gate fails 1.
-- server.js: one `signedInEmail()` read by both routes, so they cannot disagree about whose key is kept.
 server.adminday-10826.test.js and engine/adminkey-7892.test.js: their loops over the stuck lines now include
 otherAccount (member line promises no key; no-make line promises no key).
