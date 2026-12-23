@@ -20,7 +20,7 @@ These are listed roughly in the order they would stop a submission.
    Safari, which confirms with an emailed code and deletes the account. Nothing is deleted inside the app. The App
    Review notes in `listing.md` say where it is. Shipped in build 89, the 1.0 release.
 2. **The App Privacy answers** in `privacy-label.md` are yours to submit. The
-   open questions are its UNSURE items 1, 2, 3, 4 (its first half), 7 and 8 (6 is a note with its answer given). Purchase History is declared, matching the
+   open questions are its UNSURE items 1, 2, 3, 4 (its first half), 7 and 8 (6 is a note with its answer given). Before 1.1 is submitted, App Store Connect needs the Search History row (`privacy-label.md`, the note at its top), because the 1.1 build's privacy manifest declares it. Purchase History is declared, matching the
    Google Play draft, even though nothing is bought in the app.
 3. **Approve and Deny on a notification are hidden (kosmos #3870, merged in
    #3974).** They were registered but did nothing, so the first submission
