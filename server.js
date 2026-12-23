@@ -30992,9 +30992,10 @@ const server = http.createServer(async (req, res) => {
           const b = n ? '' : require('./engine/roomloop').budgetNote(id);
           loopLine = n ? n + '\n' : b ? '[kosmos] ' + b + '.\n' : ''; } catch { loopLine = ''; }
         /* kosmos#11751: with a saved zone that is not this computer's offset, one line says which zone this view's times
-           are in, above the first line that can show one (the hold, the loop line, the pins, the rows). */
+           are in, when the view has a hold, a loop line, pins or rows. Below the hold and loop lines, which stay first
+           (#5800), and above the pins and rows. */
         const zoneLine = (lines.length || pinnedBlock || onHold || loopLine) ? messages.roomZoneLine(zone, Date.now()) : '';
-        res.end(shared + (zoneLine ? zoneLine + '\n' : '') + onHold + loopLine + pinnedBlock + head + filtered + lines.join('\n') + (lines.length ? '\n' : '') + reactedLine + claimedLine + coveredLine + agedLine);
+        res.end(shared + onHold + loopLine + (zoneLine ? zoneLine + '\n' : '') + pinnedBlock + head + filtered + lines.join('\n') + (lines.length ? '\n' : '') + reactedLine + claimedLine + coveredLine + agedLine);
         return;
       }
       if (jsonRows !== null) {   // kosmos#7032: a page (see the cursor note where n is read)

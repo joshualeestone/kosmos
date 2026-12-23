@@ -15,8 +15,9 @@ saved zone is captured silently, once, from whichever browser opened the page fi
 - `messages.roomZoneLine(zone, now)`: when a zone is saved, known, and at another offset from UTC than this computer
   at `now`, one line: "[kosmos] Times below are in <zone>, the time zone saved in Settings, <N hours M minutes>
   ahead of / behind this computer's clock." Otherwise ''.
-- The room route's text view puts it above the first line that can show a time (the hold, the loop line, the pins,
-  the rows), and only when one of those is there.
+- The room route's text view shows it when the view has a hold, a loop line, pins or rows: below the hold and loop
+  lines, which stay first (#5800, review 3), and above the pins and rows. So the hold's own "lift by" time sits above
+  the line that names its zone; the hold being first matters more to an agent about to post.
 - The times themselves are unchanged: they stay in the saved zone, the person's own, as #1668 and #1895 chose.
 
 ## Rejected
@@ -32,9 +33,12 @@ here to measure that, and this change does not cover it. In that case this line 
 process's own offset; the card says the Windows case is unmeasured and stays open for it.
 
 ## Checks
-- `server.room-zone-11751.test.js` (new): the line's words for an hour ahead, behind, and a half-hour zone; none for
-  this computer's zone, another name at the same offset, no zone or an unknown one; daylight saving read at the instant;
-  the room view with no saved zone, the same zone, New York (line above the rows), and an empty room. The board
-  process is pinned to America/Chicago. **Control:** against main, the three new cases fail and the control and
-  empty-room cases pass.
-- Every `server.room*` and `cli.room*` test (34 files, 271 tests) passes.
+- `server.room-zone-11751.test.js` (new): the board process at a fixed UTC-6 (Etc/GMT+6) and the view arms' saved zones
+  fixed too (Etc/GMT+5, Etc/GMT+6), so no arm runs on a region's laws at the current time (review 3: America/Winnipeg
+  read an hour ahead of UTC-6 in December on the Linux runner, cause not found). Unit arms name regions only at fixed
+  instants: New York an hour ahead and Denver behind in December, a half-hour zone, a saved Chicago an hour ahead of a
+  standard-time clock in July (the Windows case with daylight saving off) and none in December. View arms: no zone,
+  the same offset, an hour east (line above the rows), an empty room, a pins-only room.
+- `server.room-held-5800.test.js`: one arm added. With a fixed zone an hour east of the run's own saved, the hold
+  stays the first line and the zone line is present. **Control:** with the zone line put first, the arm fails.
+- Every `server.room*` and `cli.room*` test plus the held and pin server tests pass.

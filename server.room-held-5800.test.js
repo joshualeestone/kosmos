@@ -229,6 +229,19 @@ test('#5800 route: the JSON and the text view carry the hold, and a reopen clear
   assert.match(first, /^\[kosmos\] This room is at its limit for agent posts: it kept going back and forth without a result\. A post from you now will most likely be refused\. Your person can lift the hold now by posting here or reopening the room; otherwise it should lift by \d\d:\d\d\. Do not send your post another way meanwhile\. Once one of your posts has been held, one summary can still go through: a post of 400 characters or more that settles the thread\.$/,
     'the hold line is not the first line of the text view: ' + t.text.slice(0, 400));
   assert.doesNotMatch(first, /bring you in/, 'the agents\' line reused the sentence written to the person');
+  /* kosmos#11751: a saved zone at another offset from this computer adds its line, and the hold stays first. The zone is
+     a fixed one an hour east of whatever zone this run is in. */
+  const east = -new Date().getTimezoneOffset() / 60;
+  if (Number.isInteger(east)) {
+    const to = east + 1 <= 14 ? east + 1 : east - 1;
+    const zoneStore = require('./engine/store');
+    zoneStore.writeSettings({ timezone: 'Etc/GMT' + (to === 0 ? '' : (to > 0 ? '-' : '+') + Math.abs(to)) });
+    try {
+      const z = (await room(p.id, true)).text;
+      assert.match(z, /^\[kosmos\] Times below are in Etc\/GMT/m, 'CONTROL: the zone line is in the view: ' + z.slice(0, 400));
+      assert.match(z.split('\n')[0], /^\[kosmos\] This room is at its limit for agent posts/, '#11751: the zone line moved the hold off the first line: ' + z.slice(0, 400));
+    } finally { zoneStore.writeSettings({ timezone: null }); }
+  }
   assert.ok(first.includes('a post of ' + require('./engine/messages').CLOSING_POST_MIN + ' characters or more'), '#6925: the held line states a length other than the engine\'s own');
 
   const r = await fetch(base + '/api/project/' + encodeURIComponent(p.id) + '/room/reopen', { method: 'POST' });
