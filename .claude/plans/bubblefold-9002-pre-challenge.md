@@ -2,124 +2,117 @@
 pre_challenge: true
 method: challenge-loop
 branch: bubblefold-9002
-diff_hash: ea6ac5ca5aaed1856147882301224a74fff0c37e878d5dc5e9ed49d6ca174544
+diff_hash: d810692e54f0ecebacc317a11cac0e7fab809c9cfa0facd9eec7b199a8435a8f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-23T19:36:51Z
+timestamp: 2026-12-23T21:00:25Z
 iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
+This run reviews the fix (commit 3a0cf06bde and the loop's fixes after it) on top of the earlier measuring commits.
+It replaces the measuring-phase proof (6 iterations, converged, 12-23 morning).
+
 **Iterations:** 6
-**Converged:** Yes (iteration 6 raised only NITs)
-**Total findings:** 10 actionable (0 BLOCKERs, 10 WARNINGs, 0 CONVENTIONs), 19 NITs
-**Fixed:** 9 | **Deferred:** 1 | **Asked (awaiting user):** 0
+**Converged:** Yes
+**Total findings:** 9 actionable (0 BLOCKERs, 8 WARNINGs, 1 CONVENTION), plus 4 duplicate WARNINGs and 21 NITs
+**Fixed:** 6 | **Deferred:** 3 | **Asked (awaiting user):** 0
 
-The change is measurement only (Debug-only width notes in ChatList and ChatView, printouts in DuoPanesUITests) for
-kosmos#9002 item 2. Each fix was compiled with xcodebuild build-for-testing (generic iOS Simulator destination, no
-simulator booted) and validated with the pre-PR helper.
-
-Origin note: the Origin column was classified by `git blame -w` on the cited line at the parent of each round's fix
-commit, run once after convergence rather than at each round. Line citations from reviewers can be off by a few lines,
-so the SELF counts are a signal, not a metric.
+Baseline 6.0: validation passed (hash e409bf53f313), subdir audit rc 0. Every iteration's fixes were built with
+xcodebuild build-for-testing for a generic iOS Simulator destination (no simulator booted), all succeeded, and every
+6g validation passed with audit rc 0. 6j: clean entry for hash d810692e54f0, skipped; audit rc 0.
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
-**Self-generated:** 0 of the above (no loop commit existed yet)
-- [WARNING] DuoPanesUITests.swift:290 - matched() skipped widestMessage's pane filter --> FIXED (0f7c8a3f6b)
-- [WARNING] ChatList.swift:215 / ChatView.swift:882 - the notes redraw the chat, adding update passes the failing run never had; the plan did not say how to read that --> FIXED (0f7c8a3f6b, plan "Reading the run")
-- [WARNING] plan:34 - the 12-note ring can drop early notes; the plan did not say so --> FIXED (0f7c8a3f6b)
-- [NIT] DuoPanesUITests.swift:318 - no matched() at "unfolded again" --> fixed (0f7c8a3f6b)
-- [NIT] ChatList.swift:206 - comment said =1, code checks presence --> fixed (0f7c8a3f6b)
-- [NIT] ChatList.swift:1507 - notes reach RoomView's list too
-- [NIT] DuoPanesUITests.swift:291 - label and frame re-resolved separately --> fixed (0f7c8a3f6b)
+**Self-generated:** 0 of the above (ITER_COMMITS empty)
+- [WARNING] ios/Kosmos/RoomView.swift:1419 - a room's list still reads the width from the environment, the road that lagged --> DEFERRED: item 2 is chat bubbles; rooms scoped out in the plan, filed as #11791 (iteration 5)
+- [WARNING] ios/KosmosUITests/DuoPanesUITests.swift:294 - the fix is reasoned, not measured; the after run must gate --> FIXED (c91622abce): the plan's "Finished looks like" makes the after run the gate
+- [WARNING] ios/Kosmos/ChatList.swift:1578 - other readers of the environment in the chat may lag --> FIXED (c91622abce): readers searched and named in the plan; all drawn in the list's rows
+- [NIT] ChatList.swift:269 - debug row reads and 1s timer run with the notes off --> fixed (c91622abce)
+- [NIT] ChatList.swift:1526 - make note prints the environment, not the width used --> fixed (c91622abce)
+- [NIT] ChatList.swift:210 - comment names a test that no longer sets the switch --> fixed (c91622abce)
+- [NIT] plan:8 - opening section still the measuring premise --> fixed (c91622abce)
 
 #### Iteration 2
 **Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
-- [WARNING] ChatList.swift:282 - widest cell width always equals the list width, so it cannot show a re-layout --> FIXED (983cf906b7, cells' height instead)
-- [NIT] plan:33 - the RoomView sentence was false (RoomView passes no sampleA11y) --> deleted (983cf906b7)
-- [NIT] DuoPanesUITests.swift:294 - print the widest before the pane filter too --> done (983cf906b7)
-- [NIT] DuoPanesUITests.swift:280 - the fix must take the variable off the strict check --> recorded in the plan (983cf906b7)
+- [WARNING] ios/Kosmos/ChatList.swift:1582 - the redraw gate (hasShownTwoPanes) still reads size classes from the environment; a chat opened folded then unfolded may never redraw --> FIXED (8a5652899a): twoPanes passed in as an input too
+- [WARNING] plan:69 - "every addition is Debug only" false since the fix --> FIXED (8a5652899a)
+- [NIT] plan weakest premise outdated --> fixed (8a5652899a)
+- [NIT] plan: rooms card has no number --> fixed in iteration 5 (#11791)
+- [NIT] ChatList.swift:293 - redraw note built with notes off --> fixed (8a5652899a)
+- [NIT] instrumentation left in --> the plan says it comes out after the green run
 
 #### Iteration 3
 **Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
-**Self-generated:** 2 of the above (ChatList.swift:281, DuoPanesUITests.swift:290; both code lines, fixed normally)
-- [WARNING] ChatList.swift:281 - record the width the hosted cell read --> DEFERRED: the test's matched() prints each bubble's drawn text frame, which is the width the bubble used; a cell-side environment read adds nothing the frame does not show
-- [WARNING] DuoPanesUITests.swift:290 - matched() duplicates widestMessage and never shows the value the check read --> FIXED (880d505f66, prints `the check read` beside its own widest)
-- [WARNING] plan:28 - no merge condition for a red measuring run --> FIXED (880d505f66)
-- [NIT] ChatList.swift:1509 - shared sampleA11y sink --> comment added (880d505f66)
-- [NIT] ChatList.swift:266 - early return writes no note
-- [NIT] ChatList.swift:1510 - make note unconditional
+**New findings:** 0 BLOCKERs, 1 WARNING (1 more a duplicate), 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings (confirmed resolved):** 1 (the after-run gate, iteration 1)
+- [WARNING] .github/workflows/ios-duo.yml:23 - ChatList.swift is not in ios-duo's paths, so a ChatList-only change that undoes the fix runs nothing --> DEFERRED: the workflow leaves ChatList out on purpose (hosted-minute budget, it changes most weeks); ChatView.swift, which passes the inputs, is in the paths; the trade is written into the plan (0123b182d6)
+- [NIT] ChatList.swift:71 - say the size-class check stays for rooms --> fixed (0123b182d6)
+- [NIT] ChatList.swift:288 - rowsNote captures source strongly (Debug, notes on only)
+- [NIT] ChatList.swift:1530 - make note built with notes off (trivial)
 
 #### Iteration 4
 **Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
-**Self-generated:** 1 of the above (ChatList.swift:270, a code line, fixed normally)
-- [WARNING] ChatList.swift:270 - a sum over visible cells moves when the visible set changes --> FIXED (fec0530453, the two tallest rows followed by id)
-- [NIT] ChatList.swift:1574 - "two" meant two things --> renamed to "shown" (fec0530453)
-- [NIT] ChatList.swift:64 - comment overstated when the value is nil --> fixed (fec0530453)
-- [NIT] DuoPanesUITests.swift:292 - matched repeats widestMessage's filter (re-raise of iteration 3, now printed beside `checked`)
+**New findings:** 0 BLOCKERs, 1 WARNING, 1 CONVENTION, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] plan:28 - "Reading the run" reads as current --> FIXED (049b80e9a2): marked historical
+- [CONVENTION] plan file name has no timestamp; commit 3a0cf06bde uses "branch: msg" --> DEFERRED: the plan file predates this run and is referenced by name from the PR and #9002; renaming it or rewriting history for format only is not worth breaking those references
+- [NIT] DuoPanesUITests.swift:295 - take the folded shot before the assertion --> fixed (049b80e9a2)
+- [NIT] ChatList.swift:72 - comment wording ("passes it" vs "passes true") --> fixed (049b80e9a2)
+- [NIT] instrumentation left in (repeat)
 
 #### Iteration 5
 **Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**New findings:** 0 BLOCKERs, 1 WARNING (2 more duplicates), 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
-- [WARNING] DuoPanesUITests.swift:280 - a green measuring run could merge with the notes on --> FIXED (3499ed0c30, the PR stays a draft and merges only after the fix takes the notes off)
-- [WARNING] ChatList.swift:1579 - the chat note cannot separate "computed but not received" --> FIXED (3499ed0c30, the plan now names three causes and says why that one is not told apart)
-- [NIT] ChatList.swift:64 - "Debug only" on a property that exists in Release --> fixed (3499ed0c30)
-- [NIT] DuoPanesUITests.swift:290 - matched copies the filter (re-raise)
-- [NIT] ChatList.swift:209 - a running note count would show drops
-- [NIT] ChatList.swift:288 - hosted subview width
+**Duplicates of prior findings (confirmed resolved):** 2 (after-run gate; rooms, now filed as #11791)
+- [WARNING] ios/Kosmos/ChatView.swift:420 - the environment setter stays; say the rows take the input --> FIXED (af437434f8): comment at the setter
+- [NIT] ChatList.swift:67 - "every update" vs "each noted update" --> fixed (af437434f8)
+- [NIT] ChatView.swift:21 - read the switch once --> fixed (af437434f8, static let)
+- [NIT] instrumentation removal not planned --> fixed (af437434f8, the plan says after the green run)
+- [NIT] shared sampleA11y result (documented)
 
 #### Iteration 6
 **Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**New findings:** 0 BLOCKERs, 0 WARNINGs (1 duplicate: the after-run gate), 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [NIT] ChatList.swift:267 - the measuring work runs in Debug even with the variable off, then is dropped
-- [NIT] DuoPanesUITests.swift:315 - if the strict expected failure fires, "unfolded again" may not print
 **Converged** - no new actionable findings.
+- [NIT] ChatList.swift:71 - twoPanes comment could be plainer
+- [NIT] ChatList.swift:271 - record the instrumentation removal on #9002
+- [NIT] DuoPanesUITests.swift:283 - no check for a chat opened folded then unfolded (the twoPanes input's case)
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | WARNING | DuoPanesUITests.swift:290 | BRANCH | matched() skips the pane filter | FIXED | 0f7c8a3f6b |
-| 2 | 1 | WARNING | ChatList.swift:215 | BRANCH | notes add update passes, plan silent | FIXED | 0f7c8a3f6b |
-| 3 | 1 | WARNING | plan:34 | BRANCH | 12-note ring drops early notes | FIXED | 0f7c8a3f6b |
-| 4 | 2 | WARNING | ChatList.swift:282 | BRANCH | cell width always equals list width | FIXED | 983cf906b7 |
-| 5 | 3 | WARNING | ChatList.swift:281 | SELF | width the hosted cell read | DEFERRED | matched() prints the drawn text frame |
-| 6 | 3 | WARNING | DuoPanesUITests.swift:290 | SELF | matched() vs the value the check read | FIXED | 880d505f66 |
-| 7 | 3 | WARNING | plan:28 | BRANCH | no merge condition for a red run | FIXED | 880d505f66 |
-| 8 | 4 | WARNING | ChatList.swift:270 | SELF | sum over a changing visible set | FIXED | fec0530453 |
-| 9 | 5 | WARNING | DuoPanesUITests.swift:280 | BRANCH | green measuring run could merge | FIXED | 3499ed0c30 |
-| 10 | 5 | WARNING | ChatList.swift:1579 | BRANCH | chat note cannot split two causes | FIXED | 3499ed0c30 |
-| 11 | 1 | NIT->fixed | DuoPanesUITests.swift:318 | BRANCH | matched at unfolded again | FIXED | 0f7c8a3f6b |
-| 12 | 2 | NIT->fixed | plan:33 | SELF | false RoomView sentence | FIXED | 983cf906b7 (deleted) |
+| 1 | 1 | WARNING | RoomView.swift:1419 | BRANCH | room list on the lagging road | DEFERRED | scoped out; #11791 |
+| 2 | 1 | WARNING | DuoPanesUITests.swift:294 | BRANCH | fix not yet measured | FIXED | c91622abce (plan gate) |
+| 3 | 1 | WARNING | ChatList.swift:1578 | BRANCH | other environment readers | FIXED | c91622abce |
+| 4 | 2 | WARNING | ChatList.swift:1582 | BRANCH | redraw gate on environment size classes | FIXED | 8a5652899a |
+| 5 | 2 | WARNING | plan:69 | BRANCH | Release claim false | FIXED | 8a5652899a |
+| 6 | 3 | WARNING | ios-duo.yml:23 | BRANCH | ChatList not in paths | DEFERRED | workflow's stated trade, in plan |
+| 7 | 4 | WARNING | plan:28 | BRANCH | measuring section reads current | FIXED | 049b80e9a2 |
+| 8 | 4 | CONVENTION | plan name, commit format | BRANCH | naming | DEFERRED | referenced by name |
+| 9 | 5 | WARNING | ChatView.swift:420 | BRANCH | setter comment | FIXED | af437434f8 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - None.
 
-### NITs (non-blocking, not acted on)
-- [NIT] ChatList.swift:1507 - notes would reach any list given a sampleA11y (iteration 1)
-- [NIT] ChatList.swift:266 - the early return writes no note (iteration 3)
-- [NIT] ChatList.swift:1510 - the make note is recorded unconditionally (iteration 3)
-- [NIT] DuoPanesUITests.swift:290 - matched copies widestMessage's filter rather than sharing it; mitigated by printing `the check read` (iterations 3, 4, 5)
-- [NIT] ChatList.swift:209 - a running note count would show how many dropped (iteration 5)
-- [NIT] ChatList.swift:288 - no hosted subview width in the redraw note (iteration 5)
-- [NIT] ChatList.swift:267 - Debug builds do the measuring work with the variable off (iteration 6)
-- [NIT] DuoPanesUITests.swift:315 - a fired expected failure may stop the "unfolded again" print (iteration 6)
+### Not proven here
+- The fix has not run. The gate is the next ios-duo phone-job run on this head: the long bubble wider folded than
+  unfolded by more than 20 pt, and back within its pane's share on the unfold. The before arm is run 51421088194
+  (340 of 511 unfolded, 340 of 874 folded), which this plain assertion fails.
 
 ### Strengths (across all iterations)
-- Every addition compiles the same in Debug and Release; Release sees only a nil default (iterations 1 to 6)
-- No feedback loop: notes are dispatched async and deduplicated on change (iterations 1 to 6)
-- Pete's strict XCTExpectFailure is kept, so measuring cannot turn the known failure green (iterations 1, 5)
-- The plan names its weakest premise, the observer effect, and the dropped fix (iterations 1, 3, 6)
-- Same-row height comparison by id, not a sum over whatever is visible (iterations 5, 6)
+- The input overrides the coordinator's stored environment in makeUIView and updateUIView, so the redraw check, each cell's paneWidth and the notes read one value (1, 2, 3, 5, 6)
+- Both inputs default to the old behaviour, so a room's list is unchanged (2, 3, 6)
+- The expected-failure wrapper becomes a plain assertion with a recorded failing before value; the unfold bound still guards the other direction (1, 3, 4, 6)
+- The plan names what is measured, what is reasoned, and what is out (all)
