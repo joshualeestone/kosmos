@@ -520,7 +520,8 @@ struct FileCard: View {
     // still fills the same room, so the card does not change height when they come.
     @State private var frames: GIFFrames.Decoded?
     // Reduce Motion decodes the first frame only, kept apart from the moving one.
-    private var gifKey: String? { gif.map { file.id + "#\($0.count)" + (reduceMotion ? "#still" : "") } }
+    // Keyed by the file and its shape, not its bytes, so a card whose file went keeps playing from the cache.
+    private var gifKey: String? { gifShape.map { "\(file.id)#\($0.width)x\($0.height)" + (reduceMotion ? "#still" : "") } }
     private var inlineShape: Board.GIFShape? { Board.drawsGIFInline(file, shape: gifShape) ? gifShape : nil }
     // One line at the default sizes (the spec); two from xLarge up, so "Try again" is never cut off; three at the
     // accessibility sizes.
@@ -534,8 +535,9 @@ struct FileCard: View {
         .buttonStyle(.plain)
         .task(id: inlineShape == nil ? nil : gifKey) {
             // Written only when it changes: this runs for every card, and most are not GIFs.
-            guard inlineShape != nil, let key = gifKey, let data = gif else { if frames != nil { frames = nil }; return }
+            guard inlineShape != nil, let key = gifKey else { if frames != nil { frames = nil }; return }
             if let kept = GIFFrames.cached(key) { frames = kept; return }
+            guard let data = gif else { return }   // its file went: the still shows until the card asks for it again
             if frames != nil { frames = nil }
             let decoded = await GIFFrames.decoder.decode(data, key: key, stillOnly: reduceMotion)
             // A card that moved on (another picture, or off screen) while the frames were read keeps nothing of them.
