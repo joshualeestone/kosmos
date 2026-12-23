@@ -41,6 +41,8 @@ import UIKit
     private var current: AVSpeechUtterance?
     private var afterProgress: Talk.Phase = .listening   // kosmos#11730: the turn "How is it going?" was pressed in
     private var progressSeq = 0                          // a newer ask, or a new Talk, drops an older answer
+    private var replyFrom: Talk.Phase = .waiting         // kosmos#11756: the turn a reply reading started in
+    private var replyFailed = false                      // kosmos#11756: a failed send came back during that reading
 
     override init() {
         super.init()
@@ -127,7 +129,11 @@ import UIKit
             if !now.isEmpty && now == lastSent { phase = .notSent }
         case .askingProgress, .reading:
             // Review 6: the same failure during the ask or its reading is remembered now, so a later edit cannot hide it.
-            guard phase == .askingProgress || progressReading || progressNote != nil else { break }
+            guard phase == .askingProgress || progressReading || progressNote != nil else {
+                // kosmos#11756: a reply reading. Kept the moment the words come back, so a later edit cannot hide it.
+                replyFailed = Talk.replyFailed(replyFailed, from: replyFrom, box: text, lastSent: lastSent)
+                break
+            }
             if Talk.failedSendCameBack(afterProgress, box: text, lastSent: lastSent) { afterProgress = .notSent }
         case .tapToAnswer:
             // Review 7: a send that fails while a card is up comes back Not sent once the card is answered.
@@ -185,6 +191,7 @@ import UIKit
             let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
             guard idle else { return }
             read.insert(id)
+            replyFrom = phase; replyFailed = false
             speak(text, then: .reading)
         }
     }
@@ -197,7 +204,8 @@ import UIKit
         setBox(startBox)   // review 2: the spoken words go; a draft typed before the microphone opened stays
         heardAt = nil
         phase = .listening
-        listen()
+        rowsChanged(rows)   // kosmos#11756: a reply that came meanwhile is read first
+        if phase == .listening { listen() }
     }
     func sendNow() { if isCounting || phase == .notSent { go() } }
     // Stop the reading: a reply goes on to the person's turn (its own end does that); a permission line just stops and
@@ -377,9 +385,10 @@ import UIKit
         if phase == .reading {
             // Review 1 and 2: anything that arrived during the reading first; only with nothing to say, the person's turn
             // (so the microphone is not opened and closed again at once).
-            // kosmos#11756: a send that failed during the reading put its words back: Not sent, as in every other phase,
-            // and startBox is not rebased onto them, so Cancel drops them and keeps a typed draft.
-            phase = Talk.progressReturn(.waiting, box: box(), lastSent: lastSent)
+            // kosmos#11756: a send that failed during the reading is Not sent; listen() is then not called, so startBox
+            // keeps its value from before the send.
+            phase = replyFailed ? .notSent : .waiting
+            replyFailed = false
             rowsChanged(rows)
             if phase == .waiting && !choseWait { listen() }   // review 4: never over a VoiceOver announcement
         } else {
