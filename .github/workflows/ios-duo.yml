@@ -8,6 +8,8 @@
 # and once more on an ordinary iPhone simulator, built with 27.2 and held sideways (KOSMOS_DUO_EXPECT=phone): its bar must
 # keep the heading and the trailing sort and +, since a phone in landscape once read as the Duo's strip. It is its own job,
 # at the cost of a second 27.2 build, so a phone failure is its own red line and its own shots, apart from the Duo's.
+# That phone job then runs DuoPanesUITests too, as a step of its own (kosmos#11770): a fold keeps the open chat, its draft
+# and the reader's place, on the regular-size stand-in.
 # ADVISORY like ios.yml: nothing here blocks a merge. Sample data only: no account, no real messages, no secret.
 name: ios-duo
 
@@ -23,6 +25,7 @@ on:
     paths:
       - ".github/workflows/ios-duo.yml"
       - "ios/KosmosUITests/DuoTabsUITests.swift"
+      - "ios/KosmosUITests/DuoPanesUITests.swift"
       - "ios/Kosmos/ContentView.swift"
       - "ios/Kosmos/TwoPanes.swift"
       - "ios/Kosmos/AgentsView.swift"
@@ -115,6 +118,7 @@ jobs:
           ')"
           [ -n "$pick" ] || { echo "::error::no $ARM simulator on iOS 27.2 on this image"; exit 1; }
           udid="$pick"
+          echo "DUO_UDID=$udid" >> "$GITHUB_ENV"   # the phone arm's DuoPanesUITests step below runs on the same simulator
           xcrun simctl boot "$udid" || true   # already booted is not a failure; bootstatus below decides
           xcrun simctl bootstatus "$udid" -b > /dev/null || { echo "::error::the $ARM simulator did not finish booting"; exit 1; }
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
@@ -138,10 +142,33 @@ jobs:
           fi
           [ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
 
+      # kosmos#11770: DuoPanesUITests (a fold keeps the open chat, its typed draft and the reader's place; 9 tests) had never
+      # run on CI (ios/tools/ui-not-on-ci.txt said "not yet sized"). It needs a sideways phone with the regular-size stand-in
+      # (KOSMOS_SAMPLE_REGULAR, a Debug build), which is this arm's simulator, not the Duo's (the hosted Duo does not rotate).
+      # Its own step and count, so a red here is its own line apart from DuoTabsUITests'.
+      - name: DuoPanesUITests on the iPhone simulator held sideways
+        # Also after a DuoTabsUITests red above, so each class is its own measurement; a failed build leaves no simulator named.
+        if: ${{ !cancelled() && matrix.arm == 'phone' }}
+        run: |
+          set -o pipefail
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          [ -n "${DUO_UDID:-}" ] || { echo "::error::the step above did not name its simulator"; exit 1; }
+          run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
+          [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
+          want=9; rc=0
+          TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test-without-building -xctestrun "$run" -destination "id=$DUO_UDID" \
+            -only-testing:KosmosUITests/DuoPanesUITests -resultBundlePath "$RUNNER_TEMP/panes.xcresult" > "$RUNNER_TEMP/panes.log" 2>&1 || rc=$?
+          grep -E 'UI-NOTE|Test Case .*(passed|failed|skipped)|error:' "$RUNNER_TEMP/panes.log" || true
+          # Every test must have run: a skip (KOSMOS_UI_PLUS not reaching the test) or a filter matching nothing also exits 0.
+          n="$(grep -c -E "Test Case .*DuoPanesUITests.* passed" "$RUNNER_TEMP/panes.log" || true)"
+          echo "passed: $n of $want"
+          [ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] || { tail -60 "$RUNNER_TEMP/panes.log"; exit 1; }
+
       - name: Keep the design shots
         if: always()
         run: |
           [ -d "$RUNNER_TEMP/duo.xcresult" ] && ios/tools/export-design-shots.sh "$RUNNER_TEMP/duo.xcresult" "$RUNNER_TEMP/design-shots" || true
+          [ -d "$RUNNER_TEMP/panes.xcresult" ] && ios/tools/export-design-shots.sh "$RUNNER_TEMP/panes.xcresult" "$RUNNER_TEMP/design-shots" || true
 
       # Sample data only. A failed upload never turns the job red.
       - uses: actions/upload-artifact@v4

@@ -18,11 +18,11 @@ DotsRefreshUITests: pull to refresh with a real drag, run by hand (ios.yml, the 
   comment, kosmos#8078); its decisions run in CI as logic tests.
 DuoTabsUITests: not in ui-sample.sh: it needs the iPhone Duo simulator and runs in .github/workflows/ios-duo.yml
   (kosmos#11677), twice, with the app built by two Xcodes.
+DuoPanesUITests: not in ui-sample.sh: it runs in .github/workflows/ios-duo.yml's iPhone-held-sideways job, with
+  the regular-size stand-in (kosmos#11770).
 #
 # Never run on CI and not yet sized or run (kosmos#9815). No reason was ever written for these; each joins a
 # ui-sample.sh half once a run on a Mac shows it passes and how long it takes, since both halves are near their limit.
-DuoPanesUITests: not yet sized. Its base class's header says this Mac's Xcode has no Duo simulator, but it runs with
-  a regular-size stand-in (as DuoFoldUITests does on CI).
 ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI sets, so that is no reason to keep
   it off.
 BoardHandoffUITests: not yet sized.
