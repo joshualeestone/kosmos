@@ -8,8 +8,9 @@
 # and once more on an ordinary iPhone simulator, built with 27.2 and held sideways (KOSMOS_DUO_EXPECT=phone): its bar must
 # keep the heading and the trailing sort and +, since a phone in landscape once read as the Duo's strip. It is its own job,
 # at the cost of a second 27.2 build, so a phone failure is its own red line and its own shots, apart from the Duo's.
-# That phone job then runs DuoPanesUITests too, as a step of its own (kosmos#11770): a fold keeps the open chat, its draft
-# and the reader's place, on the regular-size stand-in.
+# That phone job then runs DuoPanesUITests too, as a step of its own (kosmos#11770): its 9 checks of the two-pane layout
+# and of what a fold keeps (the open chat, its draft, the reader's place, a project's and a task's page), on the
+# regular-size stand-in.
 # ADVISORY like ios.yml: nothing here blocks a merge. Sample data only: no account, no real messages, no secret.
 name: ios-duo
 
@@ -76,6 +77,7 @@ jobs:
           persist-credentials: false
 
       - name: Build for testing with Xcode ${{ matrix.xcode }}
+        id: build
         env:
           XCODE: ${{ matrix.xcode }}
         run: |
@@ -147,20 +149,20 @@ jobs:
           fi
           [ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
 
-      # kosmos#11770: DuoPanesUITests (a fold keeps the open chat, its typed draft and the reader's place; 9 tests) had never
+      # kosmos#11770: DuoPanesUITests (9 tests: the two-pane layout, and what a fold keeps) had never
       # run on CI (ios/tools/ui-not-on-ci.txt said "not yet sized"). It needs a sideways phone with the regular-size stand-in
       # (KOSMOS_SAMPLE_REGULAR, a Debug build), which is this arm's simulator, not the Duo's (the hosted Duo does not rotate).
       # Its own step and count, so a red here is its own line apart from DuoTabsUITests'. Never sized before this, and its
       # long-bubble test once timed out on a hosted Mac (iOS 26.5), so the step has its own time limit.
       - name: DuoPanesUITests on the iPhone simulator held sideways
         id: panes
-        # Also after a DuoTabsUITests red above, so each class is its own measurement.
-        if: ${{ !cancelled() && matrix.arm == 'phone' }}
+        # Also after a DuoTabsUITests red above, so each class is its own measurement; not after a failed build.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.arm == 'phone' }}
         timeout-minutes: 25
         run: |
           set -o pipefail
           sudo xcode-select -s /Applications/Xcode_27.2.app
-          [ -n "${DUO_UDID:-}" ] || { echo "::error::no simulator was named (the build failed, or the DuoTabsUITests step stopped before its simulator booted)"; exit 1; }
+          [ -n "${DUO_UDID:-}" ] || { echo "::error::no simulator was named (the DuoTabsUITests step stopped before its simulator booted)"; exit 1; }
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           want=9; rc=0

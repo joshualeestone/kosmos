@@ -260,9 +260,9 @@ test('kosmos#9815: CONTROL, declarations are found in subfolders, after attribut
 
 // kosmos#11770: DuoTabsUITests and DuoPanesUITests, which ui-not-on-ci.txt says run in ios-duo.yml (named here, not read
 // from that file), must be run there, or those lines read as covered.
-// The lines that make each one run and count are pinned word for word (a step found by its name must hold each of them
-// as a whole line, once, outside a comment), the job keeps all three matrix rows with no exclude:, as are the job's if: and the step conditions, and the job has no continue-on-error:. The
-// DuoPanesUITests want= must also be the class's test count, so a test added to it cannot leave the count short.
+// A step found by its name must hold each pinned line whole, once, outside a comment. The job's if: and each step's if:
+// are pinned too; the job keeps its three matrix rows, with no exclude: and no continue-on-error:. DuoPanesUITests has
+// one want=, its test count, so a test added to the class cannot leave the count short.
 const JOB_IF = [
   "    if: >-",
   "      github.event.pull_request.head.repo.full_name == github.repository &&",
@@ -282,7 +282,7 @@ const DUO_STEPS = {
     ],
   },
   'DuoPanesUITests on the': {
-    ifs: ["if: ${{ !cancelled() && matrix.arm == 'phone' }}"],
+    ifs: ["if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.arm == 'phone' }}"],
     lines: [
       '-only-testing:KosmosUITests/DuoPanesUITests -resultBundlePath "$RUNNER_TEMP/panes.xcresult" > "$RUNNER_TEMP/panes.log" 2>&1 || rc=$?',
       'n="$(grep -c -E "Test Case .*DuoPanesUITests.* passed" "$RUNNER_TEMP/panes.log" || true)"',
@@ -307,9 +307,9 @@ function duoProblems(y, panesTests) {
     for (const line of want.lines) if (live.filter((l) => l === line).length !== 1) out.push('the "' + name + '" step lacks: ' + line);
   }
   const panes = steps.find((st) => st.trimStart().startsWith('- name: DuoPanesUITests on the')) || '';
-  const n = /^\s+want=(\d+);/m.exec(panes);
-  if (!n) out.push('the DuoPanesUITests step has no want= count');
-  else if (Number(n[1]) !== panesTests) out.push('the DuoPanesUITests step wants ' + n[1] + ' of ' + panesTests + ' tests');
+  const wants = panes.split('\n').filter((l) => !/^\s*#/.test(l) && /\bwant=/.test(l)).map((l) => l.trim());
+  if (wants.length !== 1) out.push('the DuoPanesUITests step sets want= ' + wants.length + ' times');
+  else if (wants[0] !== 'want=' + panesTests + '; rc=0') out.push('the DuoPanesUITests step wants ' + wants[0] + ' of ' + panesTests + ' tests');
   return out;
 }
 test('kosmos#11770: ios-duo.yml runs DuoTabsUITests and all of DuoPanesUITests, as ui-not-on-ci.txt says', () => {
@@ -332,7 +332,9 @@ test('kosmos#11770: ios-duo.yml runs DuoTabsUITests and all of DuoPanesUITests, 
     assert.ok(i > 0, 'CONTROL: no step ' + stepName); return [...L.slice(0, i + 1), L[i].replace(/- name:.*/, '  ' + line), ...L.slice(i + 1)].join('\n'); };
   assert.deepEqual(duoProblems(add('DuoTabsUITests on the', 'if: false'), n), ['the "DuoTabsUITests on the" step has the if: ["if: false"]']);
   assert.deepEqual(duoProblems(add('DuoPanesUITests on the', 'continue-on-error: true'), n), ['the "DuoPanesUITests on the" step has a continue-on-error:']);
-  assert.deepEqual(duoProblems(y, n + 1), ['the DuoPanesUITests step wants ' + n + ' of ' + (n + 1) + ' tests']);
+  assert.deepEqual(duoProblems(y, n + 1), ['the DuoPanesUITests step wants want=' + n + '; rc=0 of ' + (n + 1) + ' tests']);
+  assert.deepEqual(duoProblems(once('want=' + n + '; rc=0', 'want=' + n + '; rc=0\n          want=$n'), n),
+    ['the DuoPanesUITests step sets want= 2 times']);
   for (const row of DUO_ROWS) assert.deepEqual(duoProblems(once('          - ' + row + '\n', ''), n), ['the duo job has no row ' + row]);
   assert.deepEqual(duoProblems(once('        include:\n', '        exclude:\n          - { arm: phone }\n        include:\n'), n),
     ["the duo job's matrix has an exclude:"]);
