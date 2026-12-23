@@ -62,7 +62,7 @@ struct ChatList: UIViewRepresentable {
     // setting, which a chat's end pull needs (writing false broke EndPullUITests' short-chat pull on #9983's CI, 12-05).
     var bouncesWhenShort: Bool = false
     // Debug only (kosmos#9002 item 2, measuring): the chat's own reading of its width (two panes, its measured width, the
-    // width it hands its bubbles), noted with the width notes each time it changes. nil outside a Debug sample run.
+    // width it hands its bubbles), noted with the width notes each time it changes. nil unless KOSMOS_SAMPLE_WIDTHNOTE is set.
     var sampleWidthWhy: String? = nil
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
@@ -266,8 +266,15 @@ struct ChatList: UIViewRepresentable {
             guard let source, let list else { return }
             #if DEBUG
             var n = 0   // Debug only: a Release build would warn of a count never read
-            // The visible cells' total height, read again a second later (the plan says why height, not width).
-            let tall0 = Int(list.visibleCells.reduce(0) { $0 + $1.bounds.height })
+            // The two tallest visible rows and their heights, read again for the same rows a second later.
+            let rows: [(id: String, h: Int)] = list.indexPathsForVisibleItems.compactMap { ip in
+                guard let id = source.itemIdentifier(for: ip), let c = list.cellForItem(at: ip) else { return nil }
+                return (id, Int(c.bounds.height))
+            }.sorted { $0.h > $1.h }.prefix(2).map { $0 }
+            func rowsNote(_ h: (String) -> Int) -> String {
+                rows.map { "row\(source.indexPath(for: $0.id)?.item ?? -1) h\(h($0.id))" }.joined(separator: " ")
+            }
+            let before = Dictionary(rows.map { ($0.id, $0.h) }, uniquingKeysWith: { a, _ in a })
             #endif
             for ip in list.indexPathsForVisibleItems {
                 if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) {
@@ -278,11 +285,14 @@ struct ChatList: UIViewRepresentable {
                 }
             }
             #if DEBUG
-            sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth)) cells tall \(tall0)")
+            sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth)) \(rowsNote { before[$0] ?? -1 })")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
                 guard let self, let list else { return }
-                let tall = Int(list.visibleCells.reduce(0) { $0 + $1.bounds.height })
-                self.sampleWidthNote("1s later cells \(list.visibleCells.count) tall \(tall) list \(Int(list.bounds.width))")
+                // -1: the row is no longer on screen.
+                let after = rowsNote { id in
+                    self.source?.indexPath(for: id).flatMap { list.cellForItem(at: $0) }.map { Int($0.bounds.height) } ?? -1
+                }
+                self.sampleWidthNote("1s later \(after) list \(Int(list.bounds.width))")
             }
             #endif
         }
@@ -1571,7 +1581,7 @@ struct ChatList: UIViewRepresentable {
             co.sampleWidthNote("chat \(why) env w\(Int(co.environment.paneWidth))")
         }
         if abs(wasWide - co.environment.paneWidth) > 0.5 {
-            co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.environment.paneWidth)) two\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
+            co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.environment.paneWidth)) shown\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
         }
         #endif
         if co.hasShownTwoPanes, abs(wasWide - co.environment.paneWidth) > 0.5 {

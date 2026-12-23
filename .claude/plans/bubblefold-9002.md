@@ -18,9 +18,10 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 
 ## Steps
 1. Debug-only width notes in ChatList (KOSMOS_SAMPLE_WIDTHNOTE, reported through sampleA11y): make, each environment width
-   change, each redraw, and a second later the cells' total height and the list's width. Done (95c26630d0; the height,
-   not the cell width, since a cell is always the list's width).
-2. The chat's own reading handed to ChatList as a Debug-only string (sampleWidthWhy; nil outside a sample run), noted with
+   change, each redraw with the two tallest rows' heights, and a second later the same two rows' heights and the list's
+   width. Done (95c26630d0). Height, not cell width, since a cell is always the list's width; the same rows, not a sum
+   over whatever is on screen, since the fold changes which rows are visible.
+2. The chat's own reading handed to ChatList as a Debug-only string (sampleWidthWhy; nil unless KOSMOS_SAMPLE_WIDTHNOTE is set), noted with
    the environment width it arrived with; the test prints what widestMessage matched. The redraw count is Debug only.
    Done (412ff10df2).
 3. Draft PR, Baron's ui-ready (ios-duo runs only with it; ChatList.swift is not in its paths, ChatView.swift and
