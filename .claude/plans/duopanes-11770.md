@@ -15,8 +15,8 @@ after a background and return. Measure before changing: run the existing checks 
   class is its own measurement. The workflow's paths gain DuoPanesUITests.swift and the low-churn files its tests lean on (UIKitListArm.swift,
   BarMenu.swift, PaneWidth.swift). Not ChatList.swift (53 commits to main in 30 days) or TaskPageView.swift (40): each
   path starts all three jobs, Duo arms included, and ChatView.swift (170) already starts it for most chat changes.
-- The phone job's limit goes from 60 to 90 minutes, so the build and DuoTabsUITests cannot use up DuoPanesUITests'
-  25; the two Duo jobs keep 60.
+- The phone job's limit goes from 60 to 90 minutes, leaving room for DuoPanesUITests' 25 after the build and
+  DuoTabsUITests; the two Duo jobs keep 60.
 - Its log: a step after it (on the phone arm, when the DuoPanesUITests step itself failed, timed out or was cancelled)
   prints the test lines and the log's tail, since a timeout ends
   the test step before it prints; and the log and the result bundle are uploaded as an artifact on the same
@@ -25,7 +25,8 @@ after a background and return. Measure before changing: run the existing checks 
 - `ios.ui-classes-on-ci-9815.test.js` gains a check, with controls, that ios-duo.yml runs DuoTabsUITests and
   DuoPanesUITests: the lines that make each run and count are pinned word for word in their steps, as are the job's
   if: and each step's if:; no continue-on-error: on the job or those steps; the 27.2 phone row stays; and the DuoPanes
-  want= equals the class's test count. A control takes out each pinned line on its own and expects exactly that red.
+  want= equals the class's test count. All three matrix rows stay, with no exclude:. A control takes out each pinned
+  line on its own and expects exactly that red.
 - The simulator id is written to GITHUB_ENV only once the simulator has booted.
 - Two stale comments now say the class runs in ios-duo.yml (DuoFoldUITests' header, and the long-bubble test's).
 - That long-bubble test timed out 3 of 3 on iOS 26.5 on 11-26; it now runs on iOS 27.2. If it times out again the

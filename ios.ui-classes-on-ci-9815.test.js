@@ -260,8 +260,8 @@ test('kosmos#9815: CONTROL, declarations are found in subfolders, after attribut
 
 // kosmos#11770: DuoTabsUITests and DuoPanesUITests, which ui-not-on-ci.txt says run in ios-duo.yml (named here, not read
 // from that file), must be run there, or those lines read as covered.
-// The lines that make each one run and count are pinned word for word (a step found by its name must hold each of them,
-// once, outside a comment), as are the job's if: and the step conditions, and the job has no continue-on-error:. The
+// The lines that make each one run and count are pinned word for word (a step found by its name must hold each of them
+// as a whole line, once, outside a comment), the job keeps all three matrix rows with no exclude:, as are the job's if: and the step conditions, and the job has no continue-on-error:. The
 // DuoPanesUITests want= must also be the class's test count, so a test added to it cannot leave the count short.
 const JOB_IF = [
   "    if: >-",
@@ -269,11 +269,13 @@ const JOB_IF = [
   "      contains(github.event.pull_request.labels.*.name, 'ui-ready') &&",
   "      (github.event.action != 'labeled' || github.event.label.name == 'ui-ready')",
 ].join('\n');
+const DUO_ROWS = ['{ xcode: "27.0", arm: duo }', '{ xcode: "27.2", arm: duo }', '{ xcode: "27.2", arm: phone }'];
 const DUO_STEPS = {
   'DuoTabsUITests on the': {
     ifs: [],
     lines: [
       'only=KosmosUITests/DuoTabsUITests; want=2',
+      'if [ "$ARM" = phone ]; then expect=phone; only=KosmosUITests/DuoTabsUITests/testPhoneSidewaysKeepsTheBar; want=1; fi',
       '-only-testing:"$only" -resultBundlePath "$RUNNER_TEMP/duo.xcresult" > "$RUNNER_TEMP/duo.log" 2>&1 || rc=$?',
       'n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"',
       '[ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }',
@@ -292,7 +294,8 @@ function duoProblems(y, panesTests) {
   const out = [];
   if (!y.includes(JOB_IF + '\n')) out.push('the duo job\'s if: is not the ui-ready one');
   if (/^    continue-on-error:/m.test(y)) out.push('the duo job has a continue-on-error:');
-  if (!/^\s+- \{ xcode: "27\.2", arm: phone \}\s*$/m.test(y)) out.push('the duo job has no Xcode 27.2 phone row');
+  for (const row of DUO_ROWS) if (!new RegExp('^\\s+- ' + row.replace(/[{}.]/g, '\\$&') + '\\s*$', 'm').test(y)) out.push('the duo job has no row ' + row);
+  if (/^\s+exclude:/m.test(y)) out.push('the duo job\'s matrix has an exclude:');
   const steps = y.split(/\n(?=\s+- (?:name|uses):)/);
   for (const [name, want] of Object.entries(DUO_STEPS)) {
     const step = steps.find((st) => st.trimStart().startsWith('- name: ' + name));
@@ -301,7 +304,7 @@ function duoProblems(y, panesTests) {
     const ifs = live.filter((l) => l.startsWith('if:'));
     if (JSON.stringify(ifs) !== JSON.stringify(want.ifs)) out.push('the "' + name + '" step has the if: ' + JSON.stringify(ifs));
     if (live.some((l) => l.startsWith('continue-on-error:'))) out.push('the "' + name + '" step has a continue-on-error:');
-    for (const line of want.lines) if (live.filter((l) => l.includes(line)).length !== 1) out.push('the "' + name + '" step lacks: ' + line);
+    for (const line of want.lines) if (live.filter((l) => l === line).length !== 1) out.push('the "' + name + '" step lacks: ' + line);
   }
   const panes = steps.find((st) => st.trimStart().startsWith('- name: DuoPanesUITests on the')) || '';
   const n = /^\s+want=(\d+);/m.exec(panes);
@@ -330,7 +333,12 @@ test('kosmos#11770: ios-duo.yml runs DuoTabsUITests and all of DuoPanesUITests, 
   assert.deepEqual(duoProblems(add('DuoTabsUITests on the', 'if: false'), n), ['the "DuoTabsUITests on the" step has the if: ["if: false"]']);
   assert.deepEqual(duoProblems(add('DuoPanesUITests on the', 'continue-on-error: true'), n), ['the "DuoPanesUITests on the" step has a continue-on-error:']);
   assert.deepEqual(duoProblems(y, n + 1), ['the DuoPanesUITests step wants ' + n + ' of ' + (n + 1) + ' tests']);
-  assert.deepEqual(duoProblems(once('          - { xcode: "27.2", arm: phone }\n', ''), n), ['the duo job has no Xcode 27.2 phone row']);
+  for (const row of DUO_ROWS) assert.deepEqual(duoProblems(once('          - ' + row + '\n', ''), n), ['the duo job has no row ' + row]);
+  assert.deepEqual(duoProblems(once('        include:\n', '        exclude:\n          - { arm: phone }\n        include:\n'), n),
+    ["the duo job's matrix has an exclude:"]);
+  // A pinned line kept but made harmless (its verdict always true) is red too: the match is the whole line.
+  const verdict = DUO_STEPS['DuoPanesUITests on the'].lines[2];
+  assert.deepEqual(duoProblems(once(verdict, verdict + ' || true'), n), ['the "DuoPanesUITests on the" step lacks: ' + verdict]);
   const jobLimit = /^    timeout-minutes:.*\n/m.exec(y);
   assert.ok(jobLimit, 'CONTROL: the duo job has no timeout-minutes: line');
   assert.deepEqual(duoProblems(once(jobLimit[0], jobLimit[0] + '    continue-on-error: true\n'), n), ['the duo job has a continue-on-error:']);
