@@ -68502,7 +68502,7 @@ function plusSiClear() {
   if (typeof PLUS_SI_REGISTERING !== 'undefined') PLUS_SI_REGISTERING = false;
   if (typeof PLUS_SI_RETRY !== 'undefined') PLUS_SI_RETRY = '';
   /* kosmos#4756: the bought-address list belongs to the sign-in that read it. */
-  if (typeof PLUS_SI_SESSION !== 'undefined') { PLUS_SI_BOUGHT_SEQ += 1; PLUS_SI_SESSION = null; PLUS_SI_BOUGHT_LAST = null; PLUS_SI_PICKED = false; PLUS_SI_RETRY_FROM_LIST = false; PLUS_SI_REFUSED = []; PLUS_SI_UNREAD = false; PLUS_SI_FIRST_FREE = false; PLUS_SI_NOT_FREE = false; PLUS_SI_AUTO_TRIED = []; PLUS_SI_NONE_SINCE = 0; PLUS_SI_AUTO_READ = false; PLUS_SI_AUTO_BUSY = false; PLUS_SI_AUTO_LAST = 0; }
+  if (typeof PLUS_SI_SESSION !== 'undefined') { PLUS_SI_BOUGHT_SEQ += 1; if (typeof PLUS_SI_BUY_AT !== 'undefined') PLUS_SI_BUY_AT = 0; PLUS_SI_SESSION = null; PLUS_SI_BOUGHT_LAST = null; PLUS_SI_PICKED = false; PLUS_SI_RETRY_FROM_LIST = false; PLUS_SI_REFUSED = []; PLUS_SI_UNREAD = false; PLUS_SI_FIRST_FREE = false; PLUS_SI_NOT_FREE = false; PLUS_SI_AUTO_TRIED = []; PLUS_SI_NONE_SINCE = 0; PLUS_SI_AUTO_READ = false; PLUS_SI_AUTO_BUSY = false; PLUS_SI_AUTO_LAST = 0; }
   const bought = document.getElementById('plus-si-bought'); if (bought) bought.hidden = true;
 }
 function plusSiEnter(e) {
@@ -69074,8 +69074,14 @@ let PLUS_SI_NONE_SINCE = 0;     // when the none panel showed, moved on by each 
 let PLUS_SI_AUTO_LAST = 0;      // when the page's own last re-read started (the tick backs off from it)
 let PLUS_SI_AUTO_BUSY = false;  // a quiet re-read is out: it never disables Check again, which would drop the focus on it
 let PLUS_SI_AUTO_READ = false;  // set by plusSiBoughtAutoCheck just before its click; the click handler takes and clears it
+let PLUS_SI_BUY_AT = 0;         // kosmos#11802: when Add this computer last sent the person to the website (0: not this sign-in)
 
 const PLUS_SI_AUTO_EVERY_MS = 10000, PLUS_SI_AUTO_SLOW_MS = 60000, PLUS_SI_AUTO_FAST_FOR_MS = 2 * 60 * 1000, PLUS_SI_AUTO_FOR_MS = 20 * 60 * 1000;
+/* kosmos#11802 (Josh 12-23): a checkout on the website took him three minutes, past the fast two, and the app did not
+   hear him come back (the Mac app's web view sent no focus), so for a minute after paying the panel still said Add this
+   computer and each press opened the website again. After a press the page re-reads at the fast pace for ten minutes,
+   so a paid address is taken by itself within seconds, whether or not the return is seen. */
+const PLUS_SI_AUTO_AFTER_BUY_MS = 10 * 60 * 1000;
 async function plusSiBoughtRead() {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), PLUS_ASK_TIMEOUT_MS);
@@ -69292,7 +69298,9 @@ function plusSiBoughtAutoCheck(fromFocus) {
   if (fromFocus === true && PLUS_SI_NONE_SINCE) PLUS_SI_NONE_SINCE = Date.now();   // coming back re-arms the 20 minutes
   if (document.visibilityState !== 'visible' || !PLUS_SI_NONE_SINCE || Date.now() - PLUS_SI_NONE_SINCE > PLUS_SI_AUTO_FOR_MS) return;
   // The tick backs off (fast for the first minutes, then slow) so a waiting computer is not a steady load; focus never waits.
-  const gap = Date.now() - PLUS_SI_NONE_SINCE < PLUS_SI_AUTO_FAST_FOR_MS ? PLUS_SI_AUTO_EVERY_MS : PLUS_SI_AUTO_SLOW_MS;
+  const fast = Date.now() - PLUS_SI_NONE_SINCE < PLUS_SI_AUTO_FAST_FOR_MS
+    || (PLUS_SI_BUY_AT > 0 && Date.now() - PLUS_SI_BUY_AT < PLUS_SI_AUTO_AFTER_BUY_MS);   // kosmos#11802
+  const gap = fast ? PLUS_SI_AUTO_EVERY_MS : PLUS_SI_AUTO_SLOW_MS;
   if (fromFocus !== true && Date.now() - PLUS_SI_AUTO_LAST < gap - 500) return;
   PLUS_SI_AUTO_LAST = Date.now();
   PLUS_SI_AUTO_READ = true;
@@ -69301,7 +69309,12 @@ function plusSiBoughtAutoCheck(fromFocus) {
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('focus', () => plusSiBoughtAutoCheck(true));
+  // kosmos#11802: the window shown again counts as coming back too (a web view can send this and no focus).
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') plusSiBoughtAutoCheck(true); });
   setInterval(plusSiBoughtAutoCheck, PLUS_SI_AUTO_EVERY_MS);
+  // kosmos#11802: a press of Add this computer (or Finish on the website) keeps the 20 minutes and the fast pace going.
+  const buyLink = document.getElementById('plus-si-bought-buy');
+  if (buyLink) buyLink.addEventListener('click', () => { PLUS_SI_BUY_AT = Date.now(); if (PLUS_SI_NONE_SINCE) PLUS_SI_NONE_SINCE = Date.now(); });
 }
 
 /* The last step: name this computer -> signin-register, which returns the address.

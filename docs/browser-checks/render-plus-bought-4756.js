@@ -60,6 +60,17 @@ const SCENARIOS = {
     { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use')] },
     { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use'), row('paid', 'free')] },
   ], auto: null },
+  // kosmos#11802: the same, but the window is shown again with no focus (a web view can send only that).
+  'paid-by-visible': { lists: [
+    { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use')] },
+    { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use'), row('paid', 'free')] },
+  ], auto: null },
+  // kosmos#11802 (Josh 12-23): a checkout longer than the fast two minutes. After a press of Add this computer the page's
+  // own tick keeps the fast pace for ten minutes, so the paid address is taken with no focus and no press.
+  'paid-after-press': { lists: [
+    { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use')] },
+    { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use'), row('paid', 'free')] },
+  ], auto: null },
   // kosmos#6314: ONE free address is taken with no click; that register fails offline: Try again on it, and it is
   // never taken by itself a second time.
   'auto-offline': { offline: 'spare', lists: [{ ok: true, live: true, this_name: '', buy_url: BUY, addresses: [row('first', 'in_use'), row('spare', 'free')] }], auto: null },
@@ -369,6 +380,34 @@ const visible = (page, sel) => page.evaluate((s) => {
         await page.waitForFunction(() => /Signed in\. Connecting this computer to Kosmos\+\./.test(document.getElementById('plus-signin-msg').textContent), null, { timeout: 8000 }).catch(() => {});
         chk(asked === 2, `[${key}] coming back to the window checked again with no press`, String(asked));
         chk(JSON.stringify(regs) === '["paid"]', `[${key}] and took the one paid address with no pick`, JSON.stringify(regs));
+      } else if (key === 'paid-by-visible') {
+        chk(await visible(page, '#plus-si-bought-none') && asked === 1, `[${key}] all in use: the add panel shows, read once`, String(asked));
+        await page.evaluate(() => { window.__kosmosPlusAutoOff = false; document.dispatchEvent(new Event('visibilitychange')); });
+        await page.waitForFunction(() => /Signed in\. Connecting this computer to Kosmos\+\./.test(document.getElementById('plus-signin-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+        chk(asked === 2, `[${key}] the window shown again checked again with no press and no focus`, String(asked));
+        chk(JSON.stringify(regs) === '["paid"]', `[${key}] and took the one paid address`, JSON.stringify(regs));
+      } else if (key === 'paid-after-press') {
+        chk(await visible(page, '#plus-si-bought-none') && asked === 1, `[${key}] all in use: the add panel shows, read once`, String(asked));
+        // The page's own tick, five minutes after the panel showed (past the fast two) and 15 s after its last read.
+        const tick = () => page.evaluate(() => {
+          PLUS_SI_NONE_SINCE = Date.now() - 5 * 60 * 1000; PLUS_SI_AUTO_LAST = Date.now() - 15000;
+          window.__kosmosPlusAutoOff = false; plusSiBoughtAutoCheck(); window.__kosmosPlusAutoOff = true;
+        });
+        // CONTROL: no press, and a press eleven minutes ago: the slow pace (60 s) holds, so no read.
+        await tick(); await page.waitForTimeout(700);
+        chk(asked === 1, `[${key}] CONTROL: with no press the tick waits for the slow pace`, String(asked));
+        await page.evaluate(() => { PLUS_SI_BUY_AT = Date.now() - 11 * 60 * 1000; });
+        await tick(); await page.waitForTimeout(700);
+        chk(asked === 1, `[${key}] CONTROL: a press more than ten minutes ago does not keep the fast pace`, String(asked));
+        // The press itself (the website it opens is not loaded here).
+        await page.evaluate(() => {
+          document.addEventListener('click', (e) => { if (e.target && e.target.id === 'plus-si-bought-buy') e.preventDefault(); }, true);
+          document.getElementById('plus-si-bought-buy').click();
+        });
+        await tick();
+        await page.waitForFunction(() => /Signed in\. Connecting this computer to Kosmos\+\./.test(document.getElementById('plus-signin-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+        chk(asked === 2, `[${key}] after a press the tick reads at the fast pace`, String(asked));
+        chk(JSON.stringify(regs) === '["paid"]', `[${key}] and takes the one paid address with no press`, JSON.stringify(regs));
       } else if (key === 'refused-then-freed') {
         // kosmos#6314: the one free address is taken with no click; refused, it is not taken by itself again.
         await page.waitForSelector('#plus-si-bought-none', { state: 'visible', timeout: 8000 }).catch(() => {});
