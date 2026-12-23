@@ -3876,15 +3876,16 @@ function saveRegisteredEmail(result, before, heldEmail) {
   saveEmail(heldEmail);
 }
 /* kosmos#11775: a computer that signed in before #11773 holds no email, so its admin is never offered an admin key.
-   The coordinator's standing answer names the email of the account this computer is registered to; it is saved only
-   when the settings hold none; a saved email is never replaced (the reasons are in the plan,
-   .claude/plans/standingemail-11775.md). The caller has already checked, after the answer came, that no Forget is
-   under way and that this computer is still enrolled under the identity that asked. */
+   The coordinator's standing answer names the email of the account this computer is registered to; it is saved when
+   the settings hold none, and (kosmos#11784) in place of a different one, so a computer left holding another
+   account's email is corrected. The same address in another case is left as it is. The caller has already checked,
+   after the answer came, that no Forget is under way and that this computer is still enrolled under the identity that
+   asked. */
 function saveAccountEmail(email) {
   if (typeof email !== 'string' || !email) return;
   const now = read();
   if (now.ok !== true) return;
-  if (String(now.email || '').trim()) return;
+  if (String(now.email || '').trim().toLowerCase() === email.toLowerCase()) return;
   saveEmail(email);
 }
 function saveEmail(email) {

@@ -55,11 +55,18 @@ test('a computer with no saved email saves the one the standing answer names', a
   assert.equal(remote.kosmosPlus(), true, 'the standing itself is still saved');
 });
 
-test('a saved email is never replaced', async () => {
+test('kosmos#11784: a different saved email is replaced by the one the answer names', async () => {
   enroll();
-  writeSettings({ ...stale, email: 'typed@example.com' });
+  writeSettings({ ...stale, email: 'other@example.com' });
   await refresh(async () => ({ standing: 'good', email: 'her@example.com' }));
-  assert.equal(savedEmail(), 'typed@example.com');
+  assert.equal(savedEmail(), 'her@example.com');
+});
+
+test('kosmos#11784: the same address in another case, or with spaces around it, is left as it is', async () => {
+  enroll();
+  writeSettings({ ...stale, email: ' Her@Example.com ' });
+  await refresh(async () => ({ standing: 'good', email: 'her@example.com' }));
+  assert.equal(savedEmail(), ' Her@Example.com ');
 });
 
 test('a saved email that is only spaces counts as none', async () => {
