@@ -14,8 +14,9 @@
  *   M5  pressing it again unmutes: the board stores nobody, the row carries no notify, the button is unpressed.
  *   M6  the agent list shows a bell-slash after a muted agent's name, at once, after a reload, and not once unmuted.
  *   M7  a mute or unmute made from another device shows on the open chat's button at the next poll, with no reopen.
- *   M8  muting quiets the alerts, not the count: a muted agent's row in the list still shows its unread count beside the
- *       bell-slash (Baron, m17571). CONTROL: the same row unmuted shows its count, so the check can see a badge at all.
+ *   M8  muting quiets the alerts, not the count: a muted agent's card on the board still shows its unread count beside the
+ *       bell-slash, on the same element (Baron, m17571). CONTROL: unmuted, it shows its count, so the check can see a badge
+ *       at all. Each scheme starts from zero unread, and the board must keep every reply before a count is read.
  *       The replies are real: posted to POST /api/reply as the agent, with a token minted in the board's own store.
  *   no page errors.
  *
@@ -88,11 +89,13 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       const agentSays = (text) => fetch('http://127.0.0.1:' + PORT + '/api/reply', { method: 'POST',
         headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': AGENT_TOKEN },
         body: JSON.stringify({ from_pane: '', text }) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
+      // The badge and the bell-slash are read off the SAME element (a card or a list row), so "beside" means beside.
       const rowBadge = () => p.evaluate(() => {
-        const rows = [...document.querySelectorAll('[data-agent="ada"]')].filter((r) => r.offsetParent !== null);
-        const b = rows.map((r) => r.querySelector('.dmbadge')).find((x) => x && x.offsetParent !== null);
-        const m = rows.some((r) => { const x = r.querySelector('.amuted'); return x && x.offsetParent !== null; });
-        return { badge: b ? b.textContent.trim() : null, muted: m };
+        const vis = (x) => !!x && x.offsetParent !== null;
+        const rows = [...document.querySelectorAll('[data-agent="ada"]')].filter(vis);
+        const r = rows.find((x) => vis(x.querySelector('.dmbadge')));
+        return r ? { badge: r.querySelector('.dmbadge').textContent.trim(), muted: vis(r.querySelector('.amuted')), on: r.className.split(' ')[0] }
+          : { badge: null, muted: rows.some((x) => vis(x.querySelector('.amuted'))), on: null };
       });
       const waitBadge = (want) => p.waitForFunction((w) => {
         const rows = [...document.querySelectorAll('[data-agent="ada"]')].filter((r) => r.offsetParent !== null);
@@ -104,10 +107,13 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
         await p.waitForSelector('#d-mute', { state: 'visible', timeout: 8000 });
       };
 
-      // M8 CONTROL: unmuted, one reply while no chat is open shows "1" on its row.
+      // M8 starts from zero unread in each scheme (the light scheme's replies are read by its M1, but say so, not lean on it).
       await p.click('[data-tab="agents"]').catch(() => {});
+      await p.evaluate(() => fetch('/api/agent/ada/seen', { method: 'POST' }).then((r) => r.text()));
+      await p.waitForFunction(() => ![...document.querySelectorAll('[data-agent="ada"] .dmbadge')].some((b) => b.offsetParent !== null), null, { timeout: 20000 }).catch(() => {});
+      // M8 CONTROL: unmuted, one reply while no chat is open shows "1" on its row.
       const said = await agentSays('one thing for you (' + scheme + ')');
-      check(said.status === 200 && !(said.json && said.json.kept === false), t('M8 CONTROL: the board kept the agent\'s reply'), JSON.stringify(said));
+      check(said.status === 200 && said.json && said.json.kept === true, t('M8 CONTROL: the board kept the agent\'s reply'), JSON.stringify(said));
       await waitBadge('1');
       const before = await rowBadge();
       check(before.badge === '1' && !before.muted, t('M8 CONTROL: unmuted, its row shows the unread count'), JSON.stringify(before));
@@ -115,10 +121,11 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       // opened, whatever its mute, kosmos#11757), two more replies: the row keeps the bell-slash AND shows "3".
       const notifyPut = (nf) => p.evaluate((v) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: 'ada', notify: v }) }).then((r) => r.status), nf);
-      check((await notifyPut('muted')) === 200, t('M8 CONTROL: the board took the mute'), 'refused');
+      check((await notifyPut('muted')) === 200, t('M8: the board took the mute'), 'refused');
       await p.waitForFunction(() => [...document.querySelectorAll('[data-agent="ada"] .amuted')].some((m) => m.offsetParent !== null), null, { timeout: 20000 }).catch(() => {});
       const kept = [];
-      for (const n of [1, 2]) kept.push((await agentSays('muted news ' + n + ' (' + scheme + ')')).status);
+      for (const n of [1, 2]) { const r = await agentSays('muted news ' + n + ' (' + scheme + ')'); kept.push(r.status === 200 && !!r.json && r.json.kept === true); }
+      check(kept.every(Boolean), t('M8: the board kept both of the muted agent\'s replies'), JSON.stringify(kept));
       await waitBadge('3');
       const after = await rowBadge();
       check(after.badge === '3' && after.muted, t('M8: muted, its row still shows the unread count beside the bell-slash'), JSON.stringify({ after, replies: kept }));
@@ -199,7 +206,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
     srv.kill();
   }
   console.log('shots: ' + OUT);
-  if (ran < 44) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
+  if (ran < 46) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
   if (failures) { console.log('agentmute: ' + failures + ' FAILED'); process.exit(1); }
   console.log('all checks passed');
 })();
