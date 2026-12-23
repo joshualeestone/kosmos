@@ -46,6 +46,15 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - That refutes the review argument that dropped the first fix (below): the handed width and the environment value are
   the same expression, but they did not arrive as the same value.
 
+## After run 51437286640 (head 57b97d2a01, 12-23)
+- Phone job, 27.2: still red, 340 of 511 unfolded and 340 of 874 folded, so the handed width did not move the bubbles.
+  The fix's premise (the environment's stale width was what the redraw read) is not shown wrong by this alone, but it
+  did not change the outcome, so the redraw path is now the suspect, not the width's source.
+- Duo 27.0 arm: testUnfoldedListTabsInTheTrailingStrip failed with "Application has not loaded" after 292 s, a launch
+  timeout in a test this branch does not touch; Duo 27.2 passed.
+- As "Finished looks like" says: the width notes are back on the fold test for one run (the same widthNote calls the
+  measuring run used, from 95c26630d0), with the plain check kept. Nothing else changes until that run is read.
+
 ## The fix (this branch, after the run)
 - ChatList takes `paneWidth: CGFloat?` as an input; ChatView passes `bubbleWidth`. It also takes `twoPanes`, which turns
   on the redraw on a width change, so that gate does not hang on the environment's size classes either (a chat opened
