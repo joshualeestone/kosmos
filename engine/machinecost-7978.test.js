@@ -379,7 +379,11 @@ test('REAL: launchctl answers on this computer and its pids parse', { skip: proc
   assert.ok(pids instanceof Set && pids.size > 0, 'the real list has its header and at least one running job, or the rule above would blank this feature on every Mac');
 });
 
-test('REAL: on this computer, a parentless node is named by its environment and a parentless shell by its folder', { skip: process.platform !== 'darwin' }, async () => {
+/* kosmos#11796: measured on our own computers. A GitHub-hosted Mac (CI with KOSMOS_CI_RUNNER off) does not hide a parentless
+   shell's environment the same way, so there it would assert a fact about a different machine. Unset or self-hosted runs it. */
+const SKIP_HIDDEN_ENV = process.platform !== 'darwin' || (process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+  && 'measured on our own computers; a GitHub-hosted Mac shows a parentless shell\'s environment differently (kosmos#11796)');
+test('REAL: on this computer, a parentless node is named by its environment and a parentless shell by its folder', { skip: SKIP_HIDDEN_ENV }, async () => {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'mc-real-7978-')));
   const start = (cmd) => Number(spawnSync('/bin/sh', ['-c', `${cmd} >/dev/null 2>&1 & echo $!`], { cwd: dir, encoding: 'utf8', timeout: 5000, env: { ...process.env, KOSMOS_AGENT_SESSION: 'real-7978' } }).stdout.trim());
   const node = start(`'${process.execPath}' -e 'setTimeout(()=>{},60000)'`);
