@@ -12,9 +12,11 @@ after a background and return. Measure before changing: run the existing checks 
   after DuoTabsUITests: `-only-testing:KosmosUITests/DuoPanesUITests`, TEST_RUNNER_KOSMOS_UI_PLUS=1, its own pass
   count (want=9; a skip or an empty filter also exits 0), its own result bundle and a 25-minute step limit. The
   simulator id is handed on through GITHUB_ENV. It runs even after a DuoTabsUITests red (`!cancelled()`), so each
-  class is its own measurement. The workflow's paths gain DuoPanesUITests.swift and the files its tests lean on (UIKitListArm.swift, BarMenu.swift,
-  ChatList.swift, PaneWidth.swift, TaskPageView.swift).
-- Its log: a step after it (always, on the phone arm) prints the test lines and the log's tail, since a timeout ends
+  class is its own measurement. The workflow's paths gain DuoPanesUITests.swift and the low-churn files its tests lean on (UIKitListArm.swift,
+  BarMenu.swift, PaneWidth.swift). Not ChatList.swift (53 commits to main in 30 days) or TaskPageView.swift (40): each
+  path starts all three jobs, Duo arms included, and ChatView.swift (170) already starts it for most chat changes.
+- The job's limit goes from 60 to 90 minutes, so the build and DuoTabsUITests cannot use up DuoPanesUITests' 25.
+- Its log: a step after it (on the phone arm, when the job did not pass) prints the test lines and the log's tail, since a timeout ends
   the test step before it prints; and when the job did not pass, the log and the result bundle are uploaded as an
   artifact, so a red run keeps its screenshots. Not through export-design-shots.sh: it keeps only names that start
   with design-shot-, and DuoPanesCase.shot() (shared with DuoFoldUITests) names them plainly.
@@ -24,6 +26,8 @@ after a background and return. Measure before changing: run the existing checks 
 - Two stale comments now say the class runs in ios-duo.yml (DuoFoldUITests' header, and the long-bubble test's).
 - That long-bubble test timed out 3 of 3 on iOS 26.5 on 11-26; it now runs on iOS 27.2. If it times out again the
   step is red for that reason, which the step log shows.
+- The reader's-place test opens the 260-message sample, which keeps ChatOpensAtNewest and NewMessages off CI. ChatSearch
+  and ChatDrag run the same sample on CI today, so it is expected to fit; a red there may be that size, not a fold bug.
 - `ios/tools/ui-not-on-ci.txt`: the class moves from "never run, not yet sized" to a stated reason beside
   DuoTabsUITests (it runs in ios-duo.yml, not in ui-sample.sh), so ios.ui-classes-on-ci-9815.test.js still passes.
 

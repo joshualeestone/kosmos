@@ -299,8 +299,9 @@ test('kosmos#11770: ios-duo.yml runs DuoTabsUITests and all of DuoPanesUITests, 
   assert.deepEqual(duoProblems(once(PANES_RED, '|| { tail -60 "$RUNNER_TEMP/panes.log"; }'), n),
     ['the DuoPanesUITests step does not end red when it fails']);
   assert.deepEqual(duoProblems(once('          - { xcode: "27.2", arm: phone }\n', ''), n), ['the duo job has no Xcode 27.2 phone row']);
-  assert.deepEqual(duoProblems(once('    timeout-minutes: 60\n', '    timeout-minutes: 60\n    continue-on-error: true\n'), n),
-    ['the duo job has a continue-on-error:']);
+  const jobLimit = /^    timeout-minutes:.*\n/m.exec(y);
+  assert.ok(jobLimit, 'CONTROL: the duo job has no timeout-minutes: line');
+  assert.deepEqual(duoProblems(once(jobLimit[0], jobLimit[0] + '    continue-on-error: true\n'), n), ['the duo job has a continue-on-error:']);
   const L = y.split('\n'); const i = L.findIndex((l) => /^\s+- name: DuoPanesUITests on/.test(l));
   assert.ok(i > 0, 'CONTROL: the DuoPanesUITests step was not found by name');
   const withCoe = [...L.slice(0, i + 1), L[i].replace(/- name:.*/, '  continue-on-error: true'), ...L.slice(i + 1)].join('\n');
