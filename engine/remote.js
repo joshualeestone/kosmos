@@ -3877,10 +3877,10 @@ function saveRegisteredEmail(result, before, heldEmail) {
 }
 /* kosmos#11775: a computer that signed in before #11773 holds no email, so its admin is never offered an admin key.
    The coordinator's standing answer names the email of the account this computer is registered to; it is saved only
-   when the settings hold none. A saved email is never replaced: the email step of a setup writes the address the
-   person typed before its code is checked (setupStart), and setupComplete sends it back with that code. The caller
-   has already checked, after the answer came, that no Forget is under way and that this computer is still enrolled
-   under the identity that asked. */
+   when the settings hold none. A saved email is never replaced: every other writer saves an email it has just proven
+   (a setup's code, a sign-in, a company setup), and an answer asked before one of them finished could name the
+   account as it was. Filling an empty email cannot undo one of those. The caller has already checked, after the
+   answer came, that no Forget is under way and that this computer is still enrolled under the identity that asked. */
 function saveAccountEmail(email) {
   if (typeof email !== 'string' || !email) return;
   const now = read();
