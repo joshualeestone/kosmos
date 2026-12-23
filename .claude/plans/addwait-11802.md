@@ -17,6 +17,7 @@
 - `plusSiBoughtAutoCheck`: the fast pace also holds for ten minutes after a press (`PLUS_SI_AUTO_AFTER_BUY_MS`).
 - A `visibilitychange` to visible re-reads like a window focus.
 - Sign-out clears `PLUS_SI_BUY_AT` with the rest of the sign-in's state.
+- A list with free addresses clears it, beside the panel's own clock, so a later add panel starts its pace afresh.
 
 ## Tests (docs/browser-checks/render-plus-bought-4756.js)
 - `paid-by-visible`: the window shown again, no focus: re-read and the paid address taken.

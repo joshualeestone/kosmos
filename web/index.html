@@ -69080,7 +69080,7 @@ const PLUS_SI_AUTO_EVERY_MS = 10000, PLUS_SI_AUTO_SLOW_MS = 60000, PLUS_SI_AUTO_
 /* kosmos#11802 (Josh 12-23): a checkout on the website took him three minutes, past the fast two, and the app did not
    hear him come back (the Mac app's web view sent no focus), so for a minute after paying the panel still said Add this
    computer and each press opened the website again. After a press the page re-reads at the fast pace for ten minutes,
-   so a paid address is taken by itself within about 10 s of a read that finds it, while the window can be seen. */
+   so a paid address is taken by itself within about 10 s of the payment, while the window can be seen. */
 const PLUS_SI_AUTO_AFTER_BUY_MS = 10 * 60 * 1000;
 async function plusSiBoughtRead() {
   const ctl = new AbortController();

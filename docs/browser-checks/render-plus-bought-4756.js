@@ -60,7 +60,7 @@ const SCENARIOS = {
     { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use')] },
     { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use'), row('paid', 'free')] },
   ], auto: null },
-  // kosmos#11802: the same, but the window is shown again with no focus (a web view can send only that).
+  // kosmos#11802: the same, but the window is shown again with no focus (a web view may send this and no focus).
   'paid-by-visible': { lists: [
     { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use')] },
     { ok: true, live: true, this_name: '', buy_url: BUY, price: '$20/month', addresses: [row('first', 'in_use'), row('paid', 'free')] },
