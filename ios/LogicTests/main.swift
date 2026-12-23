@@ -1966,7 +1966,7 @@ do {
     check(shape == Board.GIFShape(width: 256, height: 256) && Board.drawsGIFInline(gifFile(), shape: shape), "a GIF whose shape is known draws inline")
     check(Board.gifShape(pngBytes) == nil && !Board.drawsGIFInline(gifFile(), shape: Board.gifShape(pngBytes)),
           "CONTROL: a PNG's bytes under a .gif name have no GIF shape and keep the card")
-    check(!Board.drawsGIFInline(img(4_300_000), shape: nil), "CONTROL: a photo keeps its 64 pt picture")
+    check(!Board.drawsGIFInline(img(4_300_000), shape: nil), "CONTROL: a photo has no GIF shape (gifShapes holds GIFs only), so it keeps its 64 pt picture")
     check(!Board.drawsGIFInline(gifFile(gone: "removed"), shape: shape), "a GIF the computer no longer holds is not drawn")
     check(!Board.drawsGIFInline(gifFile(kind: "other"), shape: shape), "only an image attachment")
     check(!Board.drawsGIFInline(gifFile(size: 12 * 1024 * 1024 + 1), shape: shape), "a GIF too large for a picture keeps the symbol")
@@ -4854,9 +4854,9 @@ section("native board loop: connecting")
                                                    url: "/api/attachment/" + id, preview: "/api/attachment/" + id + "/preview"))
         }
         await c.loadThumbnail(gifAtt)
-        let late = Board.Attachment(id: "777777777777777777777700", name: "g.gif", type: "image/gif", size: gifFile2.count, kind: "image",
+        let lateGIF = Board.Attachment(id: "777777777777777777777700", name: "g.gif", type: "image/gif", size: gifFile2.count, kind: "image",
                                     url: "/api/attachment/777777777777777777777700", preview: "/api/attachment/777777777777777777777700/preview")
-        await c.loadThumbnail(late)
+        await c.loadThumbnail(lateGIF)
         check(c.gifPictures[gifAtt.id] != nil && c.gifPictures["666666666666666666666600"] == nil,
               "a GIF drawn again stays; the oldest one not drawn again goes")
         // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again for a while.
