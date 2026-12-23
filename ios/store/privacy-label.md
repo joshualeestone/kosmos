@@ -88,8 +88,8 @@ no id for the person (the row is linked anyway: see UNSURE 7). The person's comp
 - **Talk mode and dictation (1.1, kosmos#11644, re-checked 12-22 for kosmos#11677).** Talk mode works only where the
   phone can turn speech into words on the phone itself (`Talk.swift` refuses to start otherwise). Plain dictation
   uses Apple's speech recognition, which can be Apple's servers when the phone has no on-device model; that is
-  Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
-  where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 8). Neither sends
+  Apple's service, not ours or a partner's. Either way only words are produced, never a recording: dictation puts them in the message box, Talk mode
+  sends them after its countdown, and a sent message goes where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 8). Neither sends
   audio to us.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
@@ -143,8 +143,8 @@ no id for the person (the row is linked anyway: see UNSURE 7). The person's comp
 7. **GIF search words as Search History (1.1, kosmos#11677). Built, waiting on Josh.** Our coordinator keeps none of
    them; GIPHY, a partner, receives them, and the cautious reading of Apple's rules counts that as collected. The Google Play packet already
    declares them (In-app search history, shared with GIPHY, processed ephemerally, `docs/play-listing.md`). The row
-   above and `PrivacyInfo.xcprivacy` declare Search History, linked, App Functionality: the cautious answer
-   (Splinter's pick, 12-22), because right after the search the person's computer fetches the chosen picture from
+   above and `PrivacyInfo.xcprivacy` declare Search History, linked, App Functionality. That is a cautious choice
+   made against the row's own facts, since GIPHY gets no id for the person (Splinter's pick, 12-22). The reason: right after the search the person's computer fetches the chosen picture from
    GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time to
    the search. The other answer is not linked (GIPHY gets no id for the person). If Josh picks it, three things
    change: the manifest entry's `NSPrivacyCollectedDataTypeLinked` becomes false, the "linked: yes" line above the
