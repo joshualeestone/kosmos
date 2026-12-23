@@ -785,42 +785,51 @@ test('#1010: a reinstall whose state survived is recognised, not re-enrolled, an
   );
 });
 
-test('kosmos#11776: on a computer set up for one account, another account\'s email step is refused and the email stays', async () => {
+test('kosmos#11776: on a computer already set up, a start saves no email; only a real enrolment with its code does', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
   await remote.setupStart('her@example.com');
+  assert.equal(remote.read().email, 'her@example.com', 'a first start on a fresh computer saved no email');
   assert.equal((await remote.setupComplete('123456', 'hers')).ok, true);
   assert.equal(remote.enrolled(), true);
-  fs.rmSync(RECORD, { force: true });
+  // Another account's start on her computer: its code is asked for, its email is not saved.
   const other = await remote.setupStart('him@example.com');
-  assert.equal(other.ok, false, 'another account started on a set-up computer');
-  assert.match(other.because, /Remove this computer first to use another account/);
-  assert.equal(remote.read().email, 'her@example.com', 'another account\'s email was saved on a set-up computer');
-  assert.ok(!recorded().some((c) => c[0] === 'setup' && c[1] === 'start'), 'a code was asked for another account: ' + JSON.stringify(recorded()));
-  // CONTROL: the same account (any case) still starts, so a rename or a reinstall's recognition is not blocked.
-  const same = await remote.setupStart(' her@example.com ');
-  assert.equal(same.ok, true, same.because);
-  assert.ok(recorded().some((c) => c[0] === 'setup' && c[1] === 'start'), 'the same account\'s start never reached the binary');
-  assert.equal(remote.read().email, 'her@example.com', 'the same account\'s start on a set-up computer changed the saved email');
-  // #11775 (a computer signed in from the app keeps no email) and an unreadable file: a start there proves nothing
-  // about whose computer this is, so nothing is saved; a reinstall's recognition saves nothing either.
+  assert.equal(other.ok, true, other.because);
+  assert.equal(remote.read().email, 'her@example.com', 'another account\'s start saved its email on a set-up computer');
+  // Its code at the computer's own name is the reinstall recognition (ACCOUNT-SWITCH EDGE): still hers, nothing saved.
+  assert.equal((await remote.setupComplete('123456', 'hers')).alreadySetUp, true);
+  assert.equal(remote.read().email, 'her@example.com', 'a recognised reinstall saved the other account\'s email');
+  // #11775 (a computer signed in from the app keeps no email) and an unreadable file: nothing is saved by a start.
   fs.writeFileSync(remote.FILE, JSON.stringify({ ...JSON.parse(fs.readFileSync(remote.FILE, 'utf8')), email: '' }));
   assert.equal(remote.read().email || '', '');
   assert.equal((await remote.setupStart('him@example.com')).ok, true);
   assert.equal(remote.read().email || '', '', 'a start on a set-up computer with no saved email saved its email');
-  const recognised = await remote.setupComplete('123456', 'hers');
-  assert.equal(recognised.alreadySetUp, true);
-  assert.equal(remote.read().email || '', '', 'a recognised reinstall saved an unproven email');
   fs.writeFileSync(remote.FILE, '{ not json');
   assert.equal(remote.read().ok, false);
   assert.equal((await remote.setupStart('him@example.com')).ok, true);
   assert.equal(remote.read().ok, false, 'a start on a set-up computer repaired an unreadable file with its email');
-  // A real enrolment with that email's code (a new name) makes it this computer's account: saved then.
+  // A failed second start keeps the first one's held email (review 2): its code still finishes.
   fs.unlinkSync(remote.FILE);
-  assert.equal((await remote.setupStart('him@example.com')).ok, true);
+  assert.equal((await remote.setupStart(' him@example.com ')).ok, true);
+  assert.equal((await remote.setupStart('down@example.com')).ok, false);
+  // A real enrolment with that email's code (a new name) makes it this computer's account: saved then, trimmed.
   const enrolledAgain = await remote.setupComplete('123456', 'his');
   assert.equal(enrolledAgain.ok, true, enrolledAgain.because);
   assert.ok(!enrolledAgain.alreadySetUp);
   assert.equal(remote.read().email, 'him@example.com', 'a real enrolment did not save its email');
+  assert.ok(recorded().some((c) => c[0] === 'setup' && c[1] === 'complete' && c.includes('him@example.com') && c.includes('his')),
+    'the enrolment did not use the held email: ' + JSON.stringify(recorded()));
+});
+
+test('kosmos#11776 review 2: a Forget drops an email held from a start before it', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  await remote.setupStart('her@example.com');
+  assert.equal((await remote.setupComplete('123456', 'hers')).ok, true);
+  assert.equal((await remote.setupStart('him@example.com')).ok, true);
+  await remote.forget({ anyway: true });
+  assert.equal(remote.enrolled(), false);
+  fs.writeFileSync(remote.FILE, JSON.stringify({ ...JSON.parse(fs.readFileSync(remote.FILE, 'utf8')), email: '' }));
+  assert.match((await remote.setupComplete('123456', 'his')).because, /start with the email step/,
+    'an email held from before the Forget was used after it');
 });
 
 test('turning the switch off actually kills the running child, and says off', async () => {

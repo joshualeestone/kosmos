@@ -1777,6 +1777,7 @@ async function forget({ anyway = false } = {}) {
   lastOffered = null;
   signinEpoch += 1;
   signinSession = null;
+  setupStartedEmail = null;   // kosmos#11776 review 2: nor a held email from a start before the Forget
   companySetup = null;   // kosmos#5628 review 1: a forgotten Mac keeps no half-made company setup (nor its secret)
   stopVouch();   // kosmos#5786 (b): nor an open-browser secret
   lastVouched = null;
@@ -1951,10 +1952,12 @@ async function certNow(now = performance.now()) {
 function resetCertNowForTests() { certNowAt = null; certNowRun = null; }
 
 /** The email step: ask the coordinator to send the code. */
-/* kosmos#11776: the email a start asked a code for on a computer ALREADY set up. It is not saved there: the saved
-   email is what the admin key reads (#11773), and on a set-up computer a start proves nothing about whose computer
-   this is (the saved email can be empty, #11775, or the file unreadable). setupComplete saves it only after a real
-   enrolment with that email's code; a recognised reinstall saves nothing, as companyComplete (review 10). */
+/* kosmos#11776: the email a start asked a code for on a computer ALREADY set up (or while a sign-in is out). It is
+   not saved there: the saved email is what the admin key reads (#11773), and a start proves nothing about whose
+   computer this is (the saved email can be empty, #11775, stale after a Forget, or the file unreadable).
+   setupComplete saves the email it used only after a real enrolment with that email's code; a recognised reinstall
+   saves nothing, as companyComplete (review 10). No refusal here (review 2): a stale saved email after a Forget
+   would refuse the computer's real owner. */
 let setupStartedEmail = null;
 async function setupStart(email) {
   if (typeof email !== 'string' || !email.includes('@')) {
@@ -1962,17 +1965,11 @@ async function setupStart(email) {
   }
   email = email.trim();
   { const b = busy(); if (b) return b; }
-  // A saved email that is another account's says so before any code is sent.
-  const saved = String(read().email || '').trim().toLowerCase();
-  if (enrolled() && saved && saved !== email.toLowerCase()) {
-    return { ok: false, because: 'this computer is set up for another account. Remove this computer first to use another account' };
-  }
-  setupStartedEmail = null;
   const result = await setupRun(['setup', 'start', '--coordinator', COORDINATOR(), '--email', email]);
   if (result.ok) {
-    // Asked again AFTER the wait: a sign-in that finished meanwhile has set this computer up.
-    if (enrolled()) setupStartedEmail = email;
-    else write({ email }, { repair: true });
+    // Asked AFTER the wait (review 1): a sign-in that finished, or is still out, meanwhile.
+    if (enrolled() || busy()) setupStartedEmail = email;
+    else { setupStartedEmail = null; write({ email }, { repair: true }); }
   }
   return result;
 }
@@ -2024,11 +2021,11 @@ async function setupComplete(code, name) {
     '--name', name,
     '--state-dir', STATE_DIR(),
   ], null, name);
-  // #11776: the coordinator took this email's code and registered this computer: now it is that account's.
-  // (A recognised reinstall returned above and saved nothing.)
-  if (pending && result.ok && setupStartedEmail === pending) {
-    setupStartedEmail = null;
-    write({ email: pending }, { repair: true });
+  // #11776: the coordinator took this email's code and registered this computer: now it is that account's, whatever
+  // another start saved meanwhile (review 2). A recognised reinstall returned above and saved nothing.
+  if (result.ok) {
+    if (setupStartedEmail === pending) setupStartedEmail = null;
+    write({ email }, { repair: true });
   }
   return result;
 }
