@@ -7,19 +7,25 @@ import UIKit
 // on the phone itself: one report per launch, sent to the person's own computer on the chat diagnostic's road
 // (engine/chatdiags.js, list "layout"), read by an agent there.
 //
-// It sends only on a phone (never an iPad) whose window is wider than tall with the list beside something, which is the
-// Duo unfolded and sideways: every other iPhone is one column sideways. Otherwise it does nothing, and it never changes
+// It sends only on a phone whose window is wider than tall, regular in both size classes (the app's own two-pane rule,
+// TwoPanes) and with the list beside something, which is the Duo unfolded and sideways: every other iPhone is compact
+// sideways, and an iPad runs this iPhone app as a phone only in a window that is not both regular and sideways at once
+// with a pane beside. It waits for the list's rows, and it never changes
 // the layout. The report is numbers only: frames, insets and margins, and a fixed word for each kind of controller
 // (nav, tab, split, host, other). No name, no text, no id from the board.
 struct LayoutProbe: UIViewControllerRepresentable {
     @ObservedObject var client: BoardClient
 
     func makeUIViewController(context: Context) -> Probe { Probe(client: client) }
-    func updateUIViewController(_ vc: Probe, context: Context) { vc.client = client }
+    // A change of the client (a computer admitted, rows arriving) is a fresh chance if the report has not been kept yet.
+    func updateUIViewController(_ vc: Probe, context: Context) { vc.client = client; vc.look() }
 
     static let heading = "Kosmos iPhone layout diagnostic (kosmos#9002)"
-    // One report a launch: the first that holds.
+    // One report a launch: kept once the board says so. A failed send (no computer yet, a refusal) may try again, at most
+    // three times a launch and 30 seconds apart.
     @MainActor static var sent = false
+    @MainActor static var tries = 0
+    @MainActor static var lastTry = Date.distantPast
 
     final class Probe: UIViewController {
         var client: BoardClient
@@ -34,22 +40,27 @@ struct LayoutProbe: UIViewControllerRepresentable {
         private func qualifies() -> (UINavigationController, UIWindow)? {
             guard UIDevice.current.userInterfaceIdiom == .phone, let nav = navigationController, let w = nav.view.window else { return nil }
             let size = w.bounds.size
-            guard size.width > size.height else { return nil }
+            guard size.width > size.height, w.traitCollection.horizontalSizeClass == .regular,
+                  w.traitCollection.verticalSizeClass == .regular else { return nil }
             // Beside something: the list's pane is narrower than the window by more than a divider.
             guard nav.view.convert(nav.view.bounds, to: nil).width < size.width - 40 else { return nil }
+            // The rows are what is measured: none yet (the list still reaching its computer) is not a report.
+            guard LayoutProbe.scrollViews(in: nav.view).contains(where: { (($0 as? UICollectionView)?.visibleCells.count ?? ($0 as? UITableView)?.visibleCells.count ?? 0) > 0 }) else { return nil }
             return (nav, w)
         }
 
-        private func look() {
-            guard !LayoutProbe.sent, !pending, qualifies() != nil else { return }
+        func look() {
+            guard !LayoutProbe.sent, !pending, LayoutProbe.tries < 3, Date().timeIntervalSince(LayoutProbe.lastTry) > 30,
+                  qualifies() != nil else { return }
             pending = true
             // Measured once the layout has settled (a fold or a turn passes through several sizes).
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 guard let self else { return }
                 self.pending = false
-                guard !LayoutProbe.sent, let held = self.qualifies() else { return }
-                LayoutProbe.sent = true
+                guard !LayoutProbe.sent, LayoutProbe.tries < 3, let held = self.qualifies() else { return }
+                LayoutProbe.tries += 1
+                LayoutProbe.lastTry = Date()
                 self.send(LayoutProbe.report(nav: held.0, window: held.1))
             }
         }
@@ -63,14 +74,17 @@ struct LayoutProbe: UIViewControllerRepresentable {
             ChatView.trace("layout: sending the sideways report")
             Task { @MainActor in
                 #if DEBUG
-                // The sample board has no computer: the report goes to the log instead (DuoFoldUITests reads it).
+                // The sample board has no computer: the report goes to the app's log instead, for a person reading it.
                 if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_OPEN"] != nil {
                     NSLog("%@", "KOSMOS-LAYOUT " + report.replacingOccurrences(of: "\n", with: " | "))
+                    LayoutProbe.sent = true
                     return
                 }
                 #endif
                 let answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) }
-                ChatView.trace(Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0) == .sent ? "layout: report kept" : "layout: report not kept")
+                let kept = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0) == .sent
+                if kept { LayoutProbe.sent = true }
+                ChatView.trace(kept ? "layout: report kept" : "layout: report not kept")
             }
         }
     }
