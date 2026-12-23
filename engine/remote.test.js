@@ -204,6 +204,9 @@ if (args[0] === 'signin') {
     if (code === '252525') { console.log(JSON.stringify({ stage: 'second', challenge: 'ch_fake_125', second: 'carrier-pigeon', sent_to: '<b>555-0100</b>' })); process.exit(0); }
     // #3796 addendum 8: a session for an account that already owns an address, and one with a bad address shape.
     if (code === '262626') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-owned', account_address: 'josh0925-150pm.kosmosplus.com' })); process.exit(0); }
+    // kosmos#11773: a session whose account owns hers.kosmos.invalid, and one whose account owns another address.
+    if (code === '282828') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-hers', account_address: 'hers.kosmos.invalid' })); process.exit(0); }
+    if (code === '292929') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-other', account_address: 'someone-else.kosmos.invalid' })); process.exit(0); }
     if (code === '272727') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-odd', account_address: 'javascript:alert(1)' })); process.exit(0); }
     if (code === '333333') { console.log(JSON.stringify({ stage: 'enrol_second_factor', enrol: true, token: 'kst1.enrol-fake', sms_available: true, why_authenticator: 'stronger than sms' })); process.exit(0); }
     if (code === '777777') { console.log(JSON.stringify({ stage: 'enrol_second_factor', enrol: true, sms_available: true })); process.exit(0); }  // enrol stage with NO token -> engine guard
@@ -2316,6 +2319,55 @@ test('#1010: a survived state at the same name is recognised, not re-registered'
   assert.equal(again.data.alreadySetUp, true, 'a re-sign-in re-registered instead of being recognised');
   assert.ok(!recorded().some((c) => c[0] === 'signin' && c[1] === 'register'),
     'the guard let a re-sign-in re-register: ' + JSON.stringify(recorded()));
+});
+
+/* kosmos#11773: a computer signed in to an existing account saves that account's email once it is registered, as the
+   new-account setup does, so the admin key (server.js /api/org/adminkey, which reads it from here) can be offered. */
+test('kosmos#11773: a sign-in saves the email whose code was checked, once registered and not before', async () => {
+  await remote.signinStart('admin11773@example.com');
+  assert.equal(remote.read().email, '', 'CONTROL: the email step saves nothing (kept from before this card)');
+  await remote.signinVerify('admin11773@example.com', '111111');
+  assert.equal(remote.read().email, '', 'a verified code saved the email before this computer was registered');
+  const taken = await remote.signinRegister('taken');
+  assert.equal(taken.ok, false);
+  assert.equal(remote.read().email, '', 'a refused register saved the email');
+  const done = await remote.signinRegister('mine');
+  assert.equal(done.ok, true, done.because);
+  assert.equal(remote.read().email, 'admin11773@example.com', 'a registered sign-in left this computer with no Kosmos+ email');
+});
+
+test('kosmos#11773: the email rides through the phone step to register', async () => {
+  await remote.signinStart('phone11773@example.com');
+  const v = await remote.signinVerify('phone11773@example.com', '222222');
+  assert.equal(v.data.stage, 'second', 'premise: this account has a phone step');
+  const s = await remote.signinSecond('123456');
+  assert.equal(s.ok, true, s.because);
+  const done = await remote.signinRegister('phoned');
+  assert.equal(done.ok, true, done.because);
+  assert.equal(remote.read().email, 'phone11773@example.com', 'the phone step dropped the email');
+});
+
+test('kosmos#11773: a re-sign-in recognised at this name saves the email only for the account kept here', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  remote.setOn(true);
+  await remote.signinStart('first11773@example.com');
+  await remote.signinVerify('first11773@example.com', '111111');
+  assert.equal((await remote.signinRegister('hers')).ok, true);
+  // As a computer signed in before this card was built: its settings hold no email.
+  const s = JSON.parse(fs.readFileSync(remote.FILE, 'utf8')); s.email = ''; fs.writeFileSync(remote.FILE, JSON.stringify(s));
+  assert.equal(remote.read().email, '', 'premise: the email was cleared');
+  // Another account signs in and picks the same name: the shortcut keeps the first account, so its email stays unsaved.
+  await remote.signinStart('other11773@example.com');
+  await remote.signinVerify('other11773@example.com', '292929');
+  const other = await remote.signinRegister('hers');
+  assert.equal(other.data.alreadySetUp, true, 'premise: recognised, not re-registered');
+  assert.equal(remote.read().email, '', 'another account\'s email was saved for the account kept here');
+  // The account whose address this computer holds signs in again: now its email is saved.
+  await remote.signinStart('first11773@example.com');
+  await remote.signinVerify('first11773@example.com', '282828');
+  const again = await remote.signinRegister('hers');
+  assert.equal(again.data.alreadySetUp, true, 'premise: recognised, not re-registered');
+  assert.equal(remote.read().email, 'first11773@example.com', 'a re-sign-in of the account kept here did not save its email');
 });
 
 test('a device name reaches the binary when valid, and is dropped (never surfaced) when malformed', async () => {
