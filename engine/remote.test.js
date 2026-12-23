@@ -2401,8 +2401,8 @@ test('kosmos#11773: a second tab\'s late verify does not put its email on the re
     await remote.signinVerify('tab-a11773@example.com', '111111');
     // Tab B's verify is already out when tab A presses register; it answers while A's register is still running.
     const late = remote.signinVerify('tab-b11773@example.com', '313131');
-    await new Promise((r) => setTimeout(r, 300));   // B's verify is past its own checks and waiting on its answer
-    assert.ok(recorded().some((c) => c[0] === 'signin' && c[1] === 'verify' && c.includes('tab-b11773@example.com')), 'premise: B\'s verify is out');
+    // B's verify is past its own checks and waiting on its answer before A's register starts.
+    await until(() => recorded().some((c) => c[0] === 'signin' && c[1] === 'verify' && c.includes('tab-b11773@example.com')), 'B\'s verify to be out');
     const reg = remote.signinRegister('tabbed');
     const b = await late;
     assert.equal(b.ok, true, 'premise: the late verify was taken: ' + b.because);
@@ -2419,7 +2419,7 @@ test('kosmos#11773: a Sign out after the coordinator took the register still sav
     await remote.signinStart('cancel11773@example.com');
     await remote.signinVerify('cancel11773@example.com', '111111');
     const reg = remote.signinRegister('cancelled');
-    await new Promise((r) => setTimeout(r, 300));
+    await registerSent();
     remote.signinCancel();
     const done = await reg;
     assert.equal(done.because, 'the sign-in was cancelled', 'premise: the cancel was seen after the register was out');
