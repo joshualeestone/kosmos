@@ -126,7 +126,7 @@ WidgetSnapshot.store = WidgetSnapshot.Store(
     reload: { kept.ops.append("reload") })
 func settle() { WidgetSnapshot.writer.sync {}; RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 func fresh(_ text: String? = nil) {
-    kept.deletes = true; WidgetSnapshot.publish(agents: [agent("Fresh", "idle")], waiting: 0); settle()   // so the forget below reaches the store
+    kept.deletes = true; kept.saves = true; WidgetSnapshot.publish(agents: [agent("Fresh", "idle")], waiting: 0); settle()   // so the forget below reaches the store
     WidgetSnapshot.forget(); settle(); kept.text = text; kept.ops = []; kept.saves = true
 }
 let teamA = [agent("Ada", "working", task: "Invoices")], teamB = [agent("Bo", "needs_you")]
@@ -203,7 +203,8 @@ fresh()
 WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
 kept.deletes = false; kept.ops = []
 WidgetSnapshot.forget(); settle()
-check(!WidgetSnapshot.knownEmpty, "a delete that failed leaves the team not known gone")
+check(kept.ops == ["delete", "reload"] && kept.text != nil && !WidgetSnapshot.knownEmpty,
+      "a delete that failed is tried, the team stays, and it is not known gone (\(kept.ops))")
 kept.deletes = true; kept.ops = []
 WidgetSnapshot.forget(); settle()
 check(kept.ops == ["delete", "reload"] && kept.text == nil, "so the next sign-out tries the delete again, and it takes (\(kept.ops))")
