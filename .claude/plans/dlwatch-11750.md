@@ -8,8 +8,10 @@ download to Downloads as denied2.txt"), and then neither `downloadDidFinish` nor
 run. Everything the person sees comes from those two, so nothing was said.
 
 ## Call (Splinter, 12-22 18:52: "build the watchdog; it is reversible, so it is your call")
-- `watchForStall(download, dest:)`, armed right after each place is handed to WebKit (Downloads, and a place the person
-  chose). After `downloadStallSeconds` (10 s), a download still in flight to that place, with
+- `watchForStall(download, dest:)`, armed right after Downloads is handed to WebKit. A place the person picked in the
+  Save panel is not watched (review 3): macOS lets the app write the one file they chose, which a new file beside it
+  would not share, so the folder check could call it refused while WebKit can write it. Every stall seen was in
+  Downloads. After `downloadStallSeconds` (10 s), a download still in flight to that place, with
   `progress.completedUnitCount` at 0, no file at the place, AND a folder the app cannot create a file in, is failed
   through the delegate's own `didFailWithError`, then marked and cancelled. If WebKit answers the cancel, that answer
   is ignored once.
@@ -20,7 +22,9 @@ run. Everything the person sees comes from those two, so nothing was said.
 - The folder check runs off the main queue (review 2): while macOS asks the person about the folder, the open can wait
   for their answer, and on the main queue the window would hang meanwhile. Back on the main queue, the download is
   read again (still at that place, still nothing written) before it is failed. A check file that cannot be removed is
-  said in the log.
+  said in the log, by its name only. The check holds the download weakly. A download WebKit has let go when the watch
+  looks (none seen) has its entry removed and is logged, so "a download is running" does not stay true; nothing can
+  be said to the page for it.
 - Pure parts with mode-selftest rows: `downloadLooksStalled(bytes:fileThere:folderRefusal:)`,
   `stalledDownloadError(folderErrno:)`.
 
@@ -32,6 +36,8 @@ run. Everything the person sees comes from those two, so nothing was said.
 - Acting on a stall in a folder that can be written (review 1): a server slow to send its first byte would be failed
   with a reason that is not true. A stall there stays silent, as before; none has been seen.
 - Looking again after the first byte: a download that writes and then stops is not this card, and is not covered.
+- Side effect, accepted: a stalled-looking download in a writable Downloads makes the app create and remove one hidden
+  file there, which a sync client or folder action can notice.
 
 ## Weakest premise
 That a refused folder is what every real stall has in common. The measured stalls (6 of 48 selftest runs) were all in
@@ -42,10 +48,10 @@ open may be what asks it. **What would change my mind:** a stall seen in a folde
 would need another sign than the folder.
 
 ## Checks
-- `native-app.download-stall-11750.test.js` (new): both places handed to WebKit are watched; the watch acts only on a
+- `native-app.download-stall-11750.test.js` (new): the Downloads place is watched and a picked place is not; the watch acts only on a
   download still at that place with nothing written; it fails it through `didFailWithError`, then marks, then cancels;
-  the stalled check is the first thing `didFailWithError` does. **Control:** against main's app source, 3 of its 4 fail
-  (the instrument check passes).
+  the stalled check is the first thing `didFailWithError` does. **Control:** against main's app source, every test but the
+  instrument check fails.
 - Mode selftest rows for the two pure functions, with controls (a byte written, a file there, a writable folder), and
   an EPERM row for the restart route.
 - All native-app source tests (308) pass, run from the repo folder (four of them open native-app/main.swift by a
