@@ -2163,7 +2163,7 @@ struct RoomView: View {
                            pin: Board.roomPinPostOk(row.id) ? { pinPost(row) } : nil,   // kosmos#11129: only a post the server has numbered
                            flashing: flashed == row.id,
                            mentionNames: row.mentioned.compactMap { store.names[$0] },
-                           thumbnails: client.thumbnails, fileStates: fileStates, openFile: openFile,
+                           thumbnails: client.thumbnails, gifs: client.gifPictures, fileStates: fileStates, openFile: openFile,
                            previewImage: row.preview?.image.flatMap { client.previewImages[$0] })
                     .modifier(ArchivedBubble(on: archiveShown != nil))
                     .padding(.top, first ? 6 : 0)
@@ -3006,7 +3006,7 @@ struct RoomBubble: View {
             if !row.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(row.attachments.enumerated()), id: \.offset) { _, f in
-                        FileCard(file: f, thumbnail: thumbnails[f.id], state: fileStates[f.id] ?? .ready,
+                        FileCard(file: f, thumbnail: thumbnails[f.id], gif: gifs[f.id], state: fileStates[f.id] ?? .ready,
                                  waiting: fileStates.values.contains(.loading) && fileStates[f.id] != .loading, open: { openFile(f, row.attachments) })
                     }
                 }
@@ -3049,6 +3049,7 @@ struct RoomBubble: View {
     // kosmos#7062: the post's files as the chat's cards (ChatFiles.swift), inside the bubble under its words, as the
     // board draws pjAttachmentCards after the post's body.
     var thumbnails: [String: Data] = [:]
+    var gifs: [String: Data] = [:]   // kosmos#11478: BoardClient.gifPictures
     var fileStates: [String: FileCardState] = [:]
     var openFile: (Board.Attachment, [Board.Attachment]) -> Void = { _, _ in }   // kosmos#11267: the file and its post's files
     // kosmos#7864 slice 2: the picture of the post's link preview, once the client has it through the Mac.

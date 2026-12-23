@@ -1999,8 +1999,17 @@ do {
     check(tl.slots == [0, 1, 1, 1, 2] && abs(tl.duration - 0.5) < 0.0001, "each frame held for its own time at one even pace")
     let even = Board.gifTimeline([0.1, 0.1])
     check(even.slots == [0, 1] && abs(even.duration - 0.2) < 0.0001, "even frames are listed once each")
-    let long = Board.gifTimeline([0.01, 10.0])
-    check(long.slots == [0, 1] && abs(long.duration - 10.01) < 0.0001, "past the slot cap every frame is listed once, the total time kept")
+    let long = Board.gifTimeline([0.01, 10.0], maxSlots: 600)
+    check(long.slots.count == 600 && long.slots.filter { $0 == 0 }.count == 1 && abs(long.duration - 10.01) < 0.0001,
+          "past the slot cap the counts scale down in proportion: the long hold stays long, every frame kept, the total time kept")
+    let hold = Board.gifTimeline(Array(repeating: 0.07, count: 60) + [3.0])
+    check(hold.slots.filter { $0 == 60 }.count >= 290 && hold.slots.count <= 2000, "a 3 s end hold after many 70 ms frames stays about 3 s")
+    check(Board.gifShape(Data("GIF89a".utf8) + Data([0xE0, 0x01, 0x0E, 0x01])).map { [$0.width, $0.height] } == [480, 270],
+          "a GIF's canvas is read from its header, little-endian")
+    check(Board.gifShape(pngBytes) == nil && Board.gifShape(Data("GIF89a".utf8) + Data([0, 0, 1, 0])) == nil && Board.gifShape(Data("GIF8".utf8)) == nil,
+          "CONTROL: not a GIF, an empty canvas, or a cut header has no shape")
+    let vast = Data("GIF89a".utf8) + Data([0xFF, 0xFF, 0xFF, 0xFF])
+    check(!Board.keepsWholeGIF(gifFile(), data: vast), "a GIF on a canvas past 4096 x 4096 is not kept whole")
     check(Board.gifTimeline([]).slots.isEmpty, "no frames, no timeline")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")
     let cjk = Board.savedName(String(repeating: "報", count: 100) + ".pdf")
@@ -4795,6 +4804,33 @@ section("native board loop: connecting")
         w.attachmentAnswer = (200, "image/png", big)
         await c.loadThumbnail(flaky)
         check(c.thumbnails[flaky.id] != nil, "a picture that failed with a 5xx is asked again")
+        // kosmos#11478: a GIF's file is kept whole for its card to play, beside the still; a PNG is not (the control).
+        let gifFile2: Data = {
+            let ctx = CGContext(data: nil, width: 48, height: 32, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 48, height: 32))
+            let out = NSMutableData()
+            let dest = CGImageDestinationCreateWithData(out, "com.compuserve.gif" as CFString, 2, nil)!
+            CGImageDestinationAddImage(dest, ctx.makeImage()!, nil); CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+            _ = CGImageDestinationFinalize(dest)
+            return out as Data
+        }()
+        let gifAtt = Board.Attachment(id: "4444444444444444444444aa", name: "giphy-yes.gif", type: "image/gif", size: gifFile2.count, kind: "image",
+                                      url: "/api/attachment/4444444444444444444444aa", preview: "/api/attachment/4444444444444444444444aa/preview")
+        w.attachmentAnswer = (200, "image/gif", gifFile2)
+        await c.loadThumbnail(gifAtt)
+        check(c.gifPictures[gifAtt.id] == gifFile2 && c.thumbnails[gifAtt.id] != nil && Board.drawsGIFInline(gifAtt, picture: c.gifPictures[gifAtt.id]),
+              "a GIF's whole file is kept beside its still, and its card draws it inline")
+        let pngAtt = Board.Attachment(id: "4444444444444444444444bb", name: "p.png", type: "image/png", size: big.count, kind: "image",
+                                      url: "/api/attachment/4444444444444444444444bb", preview: "/api/attachment/4444444444444444444444bb/preview")
+        w.attachmentAnswer = (200, "image/png", big)
+        await c.loadThumbnail(pngAtt)
+        check(c.gifPictures[pngAtt.id] == nil && c.thumbnails[pngAtt.id] != nil, "CONTROL: a PNG keeps only its still")
+        c.dropPreviewImages()
+        check(c.gifPictures.isEmpty, "a memory warning lets the GIF files go")
+        w.attachmentAnswer = (200, "image/gif", gifFile2)
+        await c.loadThumbnail(gifAtt)
+        check(c.gifPictures[gifAtt.id] == gifFile2, "a GIF that went is fetched again when its card is drawn again")
         // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again for a while.
         // The client's poll is stopped for these checks (it keeps the Mac it holds), so only the test moves the clock.
         c.stop()
