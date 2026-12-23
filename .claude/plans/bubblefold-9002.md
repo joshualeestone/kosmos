@@ -60,6 +60,10 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   (340 is not above 340 + 20). The after arm is the next ios-duo run on this head.
 
 ## Not in this
+- ios-duo on a ChatList-only change. The fix's logic is in ChatList.swift, which ios-duo's paths leave out on purpose
+  (it changes most weeks, and every path starts all three hosted jobs). ChatView.swift, which hands the two inputs in,
+  is in the paths. Kept: a later ChatList-only change that undoes the fix is seen on the next ready pull request that
+  touches a listed path, the same trade the workflow already states for ChatList.
 - A room's list through a fold. Its ChatList passes no paneWidth, so it still reads the width \.measuresPaneWidth()
   sets in the environment (RoomView.swift), the same road that lagged for a chat. Nothing has measured a room through
   a fold. Item 2 is chat bubbles; the rooms card is filed when this PR opens and named on #9002.
