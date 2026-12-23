@@ -1459,7 +1459,9 @@ function status() {
       return {
         state: 'connecting',
         address: null,
-        because: settings.email
+        // kosmos#11773: a code is waiting only while this computer holds no identity yet. A saved email outlives a
+        // register (a sign-in now saves one too), so after a register that failed or was abandoned it names no code.
+        because: settings.email && !macIdHere()
           ? 'waiting for the code sent to ' + settings.email
           : 'waiting for the sign-in in Settings',
       };

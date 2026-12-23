@@ -31,6 +31,11 @@ Save the email in `signinRegister`, once the computer is registered, from the em
   finished Forget clears the email, and a kept one leaves this identity, which is that account's.
 - A completed Forget clears the email (a forgotten computer keeps none), so "waiting for the code sent to <email>" does
   not name the forgotten account after Remove this computer. A failed save is logged.
+- The not-set-up status says "waiting for the code sent to <email>" only while this computer holds no identity yet; a
+  saved email now outlives a register, so after one that failed it says "waiting for the sign-in in Settings".
+- Left alone on purpose: a Sign out that lands after the coordinator took a COMPANY setup finish keeps an email an
+  earlier sign-in saved (the finish saves its own only on success). Narrow, the switch is off after it, and the fix
+  touches the setup path shared with the older email-code setup; noted on the card.
 - Nothing is saved at start or verify, so the comment's concern (no email from an abandoned sign-in, no stale status
   sentence) still holds.
 
