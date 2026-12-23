@@ -21,8 +21,10 @@ after a background and return. Measure before changing: run the existing checks 
   artifact, so a red run keeps its screenshots. Not through export-design-shots.sh: it keeps only names that start
   with design-shot-, and DuoPanesCase.shot() (shared with DuoFoldUITests) names them plainly.
 - `ios.ui-classes-on-ci-9815.test.js` gains a check, with controls, that ios-duo.yml runs DuoTabsUITests and
-  DuoPanesUITests in steps with no continue-on-error, that the DuoPanes step keeps its one if:, its exit 1 on a red and
-  a want= equal to the class's test count, and that the job keeps its 27.2 phone row and has no continue-on-error.
+  DuoPanesUITests: the lines that make each run and count are pinned word for word in their steps, as are the job's
+  if: and each step's if:; no continue-on-error: on the job or those steps; the 27.2 phone row stays; and the DuoPanes
+  want= equals the class's test count. A control takes out each pinned line on its own and expects exactly that red.
+- The simulator id is written to GITHUB_ENV only once the simulator has booted.
 - Two stale comments now say the class runs in ios-duo.yml (DuoFoldUITests' header, and the long-bubble test's).
 - That long-bubble test timed out 3 of 3 on iOS 26.5 on 11-26; it now runs on iOS 27.2. If it times out again the
   step is red for that reason, which the step log shows.

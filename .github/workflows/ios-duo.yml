@@ -122,9 +122,9 @@ jobs:
           ')"
           [ -n "$pick" ] || { echo "::error::no $ARM simulator on iOS 27.2 on this image"; exit 1; }
           udid="$pick"
-          echo "DUO_UDID=$udid" >> "$GITHUB_ENV"   # the phone arm's DuoPanesUITests step below runs on the same simulator
           xcrun simctl boot "$udid" || true   # already booted is not a failure; bootstatus below decides
           xcrun simctl bootstatus "$udid" -b > /dev/null || { echo "::error::the $ARM simulator did not finish booting"; exit 1; }
+          echo "DUO_UDID=$udid" >> "$GITHUB_ENV"   # once booted: the phone arm's DuoPanesUITests step below runs on it
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           expect=side; [ "$XCODE" != "27.0" ] || expect=bottom
@@ -158,7 +158,7 @@ jobs:
         run: |
           set -o pipefail
           sudo xcode-select -s /Applications/Xcode_27.2.app
-          [ -n "${DUO_UDID:-}" ] || { echo "::error::no simulator was named (the build or the DuoTabsUITests step failed before picking one)"; exit 1; }
+          [ -n "${DUO_UDID:-}" ] || { echo "::error::no simulator was named (the build failed, or the DuoTabsUITests step stopped before its simulator booted)"; exit 1; }
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           want=9; rc=0
