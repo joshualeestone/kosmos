@@ -66,7 +66,9 @@ test('#11751 roomZoneLine: names the saved zone and how far it is from this comp
   assert.equal(messages.roomZoneLine('Asia/Kolkata', DEC),
     '[kosmos] Times below are in Asia/Kolkata, the time zone saved in Settings, 11 hours 30 minutes ahead of this computer\'s clock.');
   assert.equal(messages.roomZoneLine('America/Chicago', DEC), '', 'this computer\'s own zone');
-  assert.equal(messages.roomZoneLine('America/Winnipeg', DEC), '', 'another name at the same offset now');
+  // A fixed zone, not another region's: a region's rules change with its laws and with each machine's tz data
+  // (America/Winnipeg read an hour off Chicago in December on the Linux CI runner).
+  assert.equal(messages.roomZoneLine('Etc/GMT+6', DEC), '', 'another name at the same offset now');
   assert.equal(messages.roomZoneLine(null, DEC), '', 'no saved zone');
   assert.equal(messages.roomZoneLine('Not/AZone', DEC), '', 'an unknown zone falls back to this computer\'s, as roomClock does');
 });
