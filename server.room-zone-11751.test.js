@@ -1,0 +1,111 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#11751 (feedback, Windows 0.8.72): a room listing showed a Kosmos notice about an hour later than the
+ * computer's clock. The text view (`kosmos room`) shows times in the zone saved in Settings, which can differ from this
+ * computer's, and the lines never said so. With a saved zone at another offset, one line above the rows now names the
+ * zone and how far it is from this computer's clock; with no saved zone, or one at this computer's offset, nothing.
+ *
+ * The board process runs in America/Chicago here (set before anything reads a date), so the arms do not depend on the
+ * zone of the machine running the test.
+ *
+ *   node --test server.room-zone-11751.test.js
+ */
+process.env.TZ = 'America/Chicago';
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-room-zone-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { start, server } = require('./server');
+const projects = require('./engine/projects');
+const messages = require('./engine/messages');
+const store = require('./engine/store');
+
+let base;
+test.before(async () => {
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => { try { server.closeAllConnections(); server.close(); } catch { /* best effort */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+
+async function roomText(id) {
+  const res = await fetch(base + '/api/project/' + encodeURIComponent(id) + '/room?as=text');
+  return { code: res.status, text: await res.text() };
+}
+const NOTE = /\[kosmos\] Times below are in /;
+// A December instant: no daylight saving in either American zone, so New York is exactly one hour ahead of Chicago.
+const DEC = Date.parse('2026-12-22T18:00:00Z');
+
+test('CONTROL: the board process is in Chicago time, as this file sets', () => {
+  assert.equal(new Date(DEC).getTimezoneOffset(), 360);
+});
+
+test('#11751 roomZoneLine: names the saved zone and how far it is from this computer, or says nothing', () => {
+  assert.equal(messages.roomZoneLine('America/New_York', DEC),
+    '[kosmos] Times below are in America/New_York, the time zone saved in Settings, 1 hour ahead of this computer\'s clock.');
+  assert.equal(messages.roomZoneLine('America/Denver', DEC),
+    '[kosmos] Times below are in America/Denver, the time zone saved in Settings, 1 hour behind this computer\'s clock.');
+  assert.equal(messages.roomZoneLine('Asia/Kolkata', DEC),
+    '[kosmos] Times below are in Asia/Kolkata, the time zone saved in Settings, 11 hours 30 minutes ahead of this computer\'s clock.');
+  assert.equal(messages.roomZoneLine('America/Chicago', DEC), '', 'this computer\'s own zone');
+  assert.equal(messages.roomZoneLine('America/Winnipeg', DEC), '', 'another name at the same offset now');
+  assert.equal(messages.roomZoneLine(null, DEC), '', 'no saved zone');
+  assert.equal(messages.roomZoneLine('Not/AZone', DEC), '', 'an unknown zone falls back to this computer\'s, as roomClock does');
+});
+
+test('#11751 roomZoneLine: daylight saving is read at the instant asked about', () => {
+  // In July New York and Chicago are both on daylight time, still one hour apart; Phoenix keeps standard time all
+  // year, so it reads 2 hours behind Chicago in July and 1 in December.
+  assert.match(messages.roomZoneLine('America/New_York', Date.parse('2026-07-01T15:00:00Z')), /, 1 hour ahead of /);
+  assert.match(messages.roomZoneLine('America/Phoenix', Date.parse('2026-07-01T15:00:00Z')), /, 2 hours behind /);
+  assert.match(messages.roomZoneLine('America/Phoenix', DEC), /, 1 hour behind /);
+});
+
+test('#11751 the room view: a notice under a saved zone an hour east has the line above it; none without one', async () => {
+  const p = projects.create({ name: 'Zone Room' });
+  assert.ok(messages.roomNote(p.id, 'clocktest (automated notice): one'), 'CONTROL: the notice was written');
+
+  store.writeSettings({ timezone: null });
+  let r = await roomText(p.id);
+  assert.equal(r.code, 200, r.text);
+  assert.match(r.text, /\[kosmos\] clocktest \(automated notice\): one/, 'CONTROL: the notice is in the view: ' + r.text);
+  assert.doesNotMatch(r.text, NOTE, 'no saved zone: the times are this computer\'s, nothing to say');
+
+  store.writeSettings({ timezone: 'America/Chicago' });
+  r = await roomText(p.id);
+  assert.doesNotMatch(r.text, NOTE, 'a saved zone at this computer\'s offset: nothing to say');
+
+  store.writeSettings({ timezone: 'America/New_York' });
+  r = await roomText(p.id);
+  const lines = r.text.split('\n');
+  const at = lines.findIndex((l) => NOTE.test(l));
+  const row = lines.findIndex((l) => l.includes('clocktest (automated notice): one'));
+  assert.ok(at >= 0, 'the line is missing under a saved zone an hour east: ' + r.text);
+  assert.ok(at < row, 'the line is above the rows: ' + r.text);
+  assert.match(lines[at], /America\/New_York, the time zone saved in Settings, 1 hour ahead of this computer's clock\.$/);
+});
+
+test('#11751 the room view: an empty room under a saved zone at another offset adds no line', async () => {
+  store.writeSettings({ timezone: 'America/New_York' });
+  const p = projects.create({ name: 'Zone Room Empty' });
+  const r = await roomText(p.id);
+  assert.match(r.text, /Nothing has been said in this room yet\./, 'CONTROL: the room is empty');
+  assert.doesNotMatch(r.text, NOTE);
+});
