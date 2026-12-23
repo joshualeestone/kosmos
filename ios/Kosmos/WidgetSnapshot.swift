@@ -90,6 +90,10 @@ enum WidgetSnapshot {
     private(set) static var lastWritten: Payload?
     // Counts forget()s, so a first read's check that comes back after one never sets lastWritten. Main thread only.
     private static var forgets = 0
+    // kosmos#11785: true once forget() has asked the store to forget and nothing has been written since, so a signed-out
+    // (401) or refused (403) board, which calls forget() on every read, deletes the item and reloads the widget once, not
+    // every 5 s. False at launch, so the first forget() of a launch always reaches the store. Main thread only.
+    private(set) static var knownEmpty = false
 
     // Where the team is kept, and how the widget is told: the keychain item and WidgetKit in the app, an in-memory copy
     // in ios/LogicTests/widget, which runs publish and forget against it. Read on the writer queue only.
@@ -115,6 +119,7 @@ enum WidgetSnapshot {
         if let last = lastWritten, same(p, as: last) || onlyLines(p, since: last) { return }
         let first = lastWritten == nil, asked = forgets
         lastWritten = p
+        knownEmpty = false   // a team is about to be kept (or is kept already), so the next forget() must reach the store
         writer.async {
             // The first read of a launch: a team the store already keeps is not written again, and its own time stays
             // the one refreshAfter counts from.
@@ -132,6 +137,8 @@ enum WidgetSnapshot {
         assert(Thread.isMainThread, "WidgetSnapshot.forget off the main thread")
         lastWritten = nil
         forgets += 1
+        if knownEmpty { return }
+        knownEmpty = true
         writer.async {
             store.delete()
             store.reload()
