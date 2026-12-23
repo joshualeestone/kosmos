@@ -765,7 +765,7 @@ final class BoardClient: ObservableObject {
             // tab shows its number in shots too.
             let rawSample = #"{"counts":{"waiting":9,"projectsUnread":3},"agents":[{"sessionName":"cleo","name":"Cleo","role":"Project manager","state":"needs_you","dmUnread":2,"stateReportedBy":"agent","cardWord":"Question","cardTone":"asked","context":{"percent":45},"needsReason":"question","stateProjectName":"Spring catalogue","waitingSince":""# + iso(3) + #""},{"sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working","context":{"percent":72}},{"sessionName":"eli","name":"Eli","role":"Researcher","state":"needs_you","awaitingApproval":true,"cardWord":"Needs permission","cardTone":"needs_you","context":{"percent":88},"needsReason":"permission","stateProjectName":"Market study","waitingSince":""# + iso(12) + #""},{"sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"idle","cardWord":"Idle","cardTone":"quiet","context":{"percent":20}},{"sessionName":"hana","name":"Hana","role":"Support","state":"auth_failed","stuckError":{"stuck":true,"state":"auth_failed"},"cardWord":"Sign-in Issue","cardTone":"needs_you","needsReason":"stuck_auth"},{"sessionName":"ivy","name":"Ivy","role":"Editor","state":"restarting","cardWord":"Switching to Opus","cardTone":"quiet"},{"sessionName":"gus","name":"Gus","role":"Social media","state":"stopped","running":false,"cardWord":"Not running","cardTone":"needs_you","needsReason":"other"}]}"#
             sampleAgentsJSON = rawSample
-            let sample = sampleWithDanaAsSet(rawSample)
+            let sample = sampleWithDanaAsSet(Self.sampleLongNames(rawSample))
             // kosmos#7532 (Mona Lisa): in the order the person chose, as a real read gives it (Board.agentOrder below).
             agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(sample.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars)
             agents = Self.sampleMuted(agents)
@@ -2166,6 +2166,15 @@ final class BoardClient: ObservableObject {
         return rows.map { a in var a = a; if muted.contains(a.session) { a.muted = true }; return a }
     }
     private var sampleDanaPickedUp = false
+    /// kosmos#11800: KOSMOS_SAMPLE_LONGNAMES=1 gives Dana (Working) a name too long to share a line with her pill, and
+    /// Farah (idle, no pill) one too long for the row, for DuoTabsUITests.testWorkingRowKeepsTheWholeName.
+    private static func sampleLongNames(_ json: String) -> String {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_LONGNAMES"] == "1" else { return json }
+        return json
+            .replacingOccurrences(of: #""sessionName":"dana","name":"Dana""#, with: #""sessionName":"dana","name":"Dana Montgomery-Hale""#)
+            .replacingOccurrences(of: #""sessionName":"farah","name":"Farah""#,
+                                  with: #""sessionName":"farah","name":"Farah Abernathy-Castellanos of the Accounts Office""#)
+    }
     private func sampleWithDanaAsSet(_ json: String) -> String {
         guard Self.sampleSendWorks, !sampleDanaPickedUp else { return json }
         return json.replacingOccurrences(of: #""name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working""#,
