@@ -27,7 +27,7 @@ it shows `error` and offers "Set this key aside" from `aside` whenever no key is
 ## Also changed
 - `/api/org/handovers` uses the key only when it is not another email's (`adminkey.otherAccount`, the same check), so
   the hand-overs block does not list or approve with a key the admin key block calls another account's: B cannot
-  approve as A from this computer. An approval sent anyway is refused with its own line ("made for another Kosmos+
+  approve as A from this computer while it is signed in to B (see Known limit for signed out). An approval sent anyway is refused with its own line ("made for another Kosmos+
   email", not "no key"); on the page that line is not seen, because the page reads again after a refusal and the block
   is then hidden (no key). The admin key block says why on its next read (cached up to a minute). Making the hand-overs
   block keep its line visible is a page change left out of this server-only card.
@@ -47,10 +47,13 @@ only fire on a computer that holds the wrong key or was signed in to another acc
 computers whose saved email was wrong before the key was made, which today show the wrong key as theirs.
 
 ## Known limit
-A signed-in computer whose saved email is empty, or whose settings cannot be read, has nothing to compare: the kept key
-shows and approves as before (fail open, as before this change). #11775 fills an empty email from the coordinator.
+A computer that is signed out, or signed in with an empty saved email or settings that cannot be read, has nothing to
+compare: the kept key shows and approves as before (fail open, as before this change; Touch ID or the computer's
+password still gates each signature). #11775 fills an empty email from the coordinator.
 
 ## Weakest premise
+(An account's email changing is not a third case: no statement in kosmos-relay coordinator/src sets `accounts.email`,
+read from relay main for kosmos#11784, so an account keeps the email its key was named for.)
 That a saved email differing from the key's adminId means the key is another account's. Since #11784 the saved email
 is corrected from the coordinator's standing answer; before that change reaches a computer, a wrong saved email with a
 right key would show this line wrongly. Setting aside keeps the key on disk (moved, not deleted),
@@ -61,12 +64,12 @@ entry stays on the admin list until an admin removes it. Setting it aside is sti
 tells them it is another email's key; the key on disk is kept.
 
 ## Tests
-server.adminkey-11786.test.js (10): the account's own key shows with the address in another case and spaces (control);
+server.adminkey-11786.test.js (11): the account's own key shows with the address in another case and spaces (control);
 another email hides the key with the no-make line and offers set-aside; set-aside is refused for the own key and works
 for the other; not signed in shows the key as before; the member and with-helper lines; adminIdOf; a blank email
 shows the key; the hand-overs block lists nothing with another email's key and refuses its approval with its own line (control: the own key lists). The own key with the
 address in another case and signed out both still list hand-overs; signed out, set-aside of another email's key is
-refused. Mutants, measured (a perl edit of server.js, `node --test server.adminkey-11786.test.js`, restored from a copy):
+refused; an approval with the own key (another case) reaches the signer, another email's does not. Mutants, measured (a perl edit of server.js, `node --test server.adminkey-11786.test.js`, restored from a copy):
 showing the key anyway fails 2; leaving otherAccount out of asideable fails 3; dropping the hand-overs gate fails 1.
 server.adminday-10826.test.js and engine/adminkey-7892.test.js: their loops over the stuck lines now include
 otherAccount (member line promises no key; no-make line promises no key).

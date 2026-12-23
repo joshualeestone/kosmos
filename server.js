@@ -17124,7 +17124,7 @@ const server = http.createServer(async (req, res) => {
       const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
       // The record's coordinator role does not decide who may approve: the admin list escrowd keeps is seeded apart from
       // it. kosmos#10826 item 3: it does decide who is OFFERED a key, so an ordinary member is not asked to make one (and
-      // not told to finish signing in for it). A key already kept here is shown whatever the role, so none is hidden.
+      // not told to finish signing in for it). A key already kept here is shown whatever the role (kosmos#11786: unless it is another email's).
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
       const admin = !!rec && rec.role === 'admin';
       return { org, admin, email: signedInEmail() };
