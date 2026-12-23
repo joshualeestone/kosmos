@@ -20,7 +20,7 @@
  *  - on the phone remote (html.kremote), whose header hides the account menu, the mark is hidden too;
  *  - kosmos#11654: there a sign says Presenting is on instead of the mark: shown while on, plain text that reads
  *    "Presenting is on" (" is on" visually hidden; no role, no aria-label), never focusable and not a button or link,
- *    gone again once it is off; a phone held sideways shows it too; a Kosmos+ remote at a computer's width, a narrow
+ *    gone again once it is off; a phone held sideways shows it too (Chromium only); a Kosmos+ remote at a computer's width, a narrow
  *    remote with no touch and a local board keep the mark and never show the sign (the controls), so exactly one shows;
  *  - the page throws nothing.
  * What the screen shows is read from text nodes' .data and innerText: textContent and innerHTML give the real text
