@@ -10,35 +10,40 @@ run. Everything the person sees comes from those two, so nothing was said.
 ## Call (Splinter, 12-22 18:52: "build the watchdog; it is reversible, so it is your call")
 - `watchForStall(download, dest:)`, armed right after each place is handed to WebKit (Downloads, and a place the person
   chose). After `downloadStallSeconds` (10 s), a download still in flight to that place, with
-  `progress.completedUnitCount` at 0 and no file at the place, is failed through the delegate's own
-  `didFailWithError`, then marked and cancelled. WebKit's own answer to the cancel is then ignored once.
-- The failure has the shape WebKit gives when it cannot create the file (NSURLErrorCannotCreateFile, "Cannot create
-  file"), with the folder's own access(2) reason under it when the folder cannot be written. So a refused Downloads
-  offers another place, as a WebKit failure does; a folder that can be written gives the plain failure.
-- Pure parts with mode-selftest rows: `downloadLooksStalled(bytes:fileThere:)`, `stalledDownloadError(folderErrno:)`.
+  `progress.completedUnitCount` at 0, no file at the place, AND a folder the app cannot create a file in, is failed
+  through the delegate's own `didFailWithError`, then marked and cancelled. If WebKit answers the cancel, that answer
+  is ignored once.
+- The folder is tried by creating (then removing) a uniquely named file there, not by access(2): macOS privacy refuses
+  at open, and access(2) does not ask it (review 1). The errno from that open goes under the failure, in the shape
+  WebKit gives when it cannot create the file, so a refused Downloads offers another place and EPERM can lead to the
+  restart offer (#9093), as a WebKit failure does.
+- Pure parts with mode-selftest rows: `downloadLooksStalled(bytes:fileThere:folderRefusal:)`,
+  `stalledDownloadError(folderErrno:)`.
 
 ## Rejected
 - Finding WebKit's cause first: it is inside WebKit, the misses are 1 in 8, and the person needs a message either way.
 - Cancelling without failing: the person would still see nothing.
 - A longer wait: the selftest waits 15 s for each refusal to be said, and a person waiting on a click that did nothing
   reads 10 s as broken already.
+- Acting on a stall in a folder that can be written (review 1): a server slow to send its first byte would be failed
+  with a reason that is not true. A stall there stays silent, as before; none has been seen.
+- Looking again after the first byte: a download that writes and then stops is not this card, and is not covered.
 
-## Weakest premise: is 10 s too short for a slow download?
-The watch only fires when nothing at all has been written and there is no file at the place. WebKit calls
-`decideDestinationUsing` after the answer's headers have arrived, so a slow server has already answered. What is left
-is the first bytes of the body, plus the file WebKit makes at the place. A download that receives any byte, or whose
-file exists, is never touched, however slow it is. The case it could misjudge: a server that sends headers, then holds
-the body for over 10 s before its first byte (a folder zip that builds before it streams, over a slow Kosmos+ tunnel).
-The board's folder zip streams as it builds, so its first bytes come at once. Not measured on a slow tunnel. **What
-would change my mind:** a download seen failed by this watch while its server was still preparing the body; then the
-watch should also require that the folder cannot be written.
+## Weakest premise
+That a refused folder is what every real stall has in common. The measured stalls (6 of 48 selftest runs) were all in
+a folder refused with chmod (EACCES). That the open refuses the same way under a macOS privacy refusal (EPERM) is
+reasoned, not measured: privacy is checked when a file is opened, so the open should see it, but there is no privacy
+refusal on this computer to try it against. If the person has not yet answered macOS's question about Downloads, the
+open may be what asks it. **What would change my mind:** a stall seen in a folder the app can write to; then the watch
+would need another sign than the folder.
 
 ## Checks
 - `native-app.download-stall-11750.test.js` (new): both places handed to WebKit are watched; the watch acts only on a
   download still at that place with nothing written; it fails it through `didFailWithError`, then marks, then cancels;
   the stalled check is the first thing `didFailWithError` does. **Control:** against main's app source, 3 of its 4 fail
   (the instrument check passes).
-- Mode selftest rows for the two pure functions, with controls (a byte written, a file there, a writable folder).
+- Mode selftest rows for the two pure functions, with controls (a byte written, a file there, a writable folder), and
+  an EPERM row for the restart route.
 - All native-app source tests (308) pass, run from the repo folder (four of them open native-app/main.swift by a
   relative path).
 - The download selftest, built from this branch, through the heavy slot: see the card.
