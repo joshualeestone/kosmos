@@ -62,7 +62,7 @@ android {
         applicationId "io.kosmos.app"
         minSdk 24
         targetSdk 36
-        versionCode 6
+        versionCode 7
         versionName "0.2.1"
         // kosmos#8046 native push: empty unless KOSMOS_FIREBASE_CONFIG is set (see firebaseSettings above).
         // Written as Java string literals, so a quote or backslash in the file cannot break the generated class.
