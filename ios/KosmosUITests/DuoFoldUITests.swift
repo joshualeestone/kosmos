@@ -86,18 +86,17 @@ final class DuoFoldUITests: DuoPanesCase {
     }
 
     // kosmos#9002 (Josh 12-23 02:25): unfolded and sideways, the agent list's card stopped about 70% across its pane, with an
-    // empty band between it and the chat. Upright it fills, and upright is two panes too on the device (with the tab bar along
-    // the bottom; the hosted simulator's upright Duo is one column and is not representative), so the fix must leave upright
-    // alone: only sideways is there a strip. The working theory: the Duo's strip (a trailing safe area, about
-    // 84 points) reaches the LEFT pane's inset-grouped list, which does not touch that edge. An iPhone held sideways has a
-    // safe area on BOTH sides (the camera's and its twin), so the same leak would show here as Cleo's row stopping about
-    // 79 points short of the chat (59 of safe area plus the list's own margin; about 20 when right). A pass before any fix
-    // means this stand-in does not leak, not that the Duo is right.
-    // Measured against the chat's pane (the divider), not the list's own bar, which would shrink with a narrowed list.
-    // Three launches: as the phone is; with a stand-in strip handed down to the list's pane (KOSMOS_SAMPLE_STRIP, 84 points
-    // as on the Duo) and the fix off, the CONTROL that the stand-in narrows the list as Josh saw; and the stand-in with the fix.
+    // empty band between it and the chat; its bar's buttons moved far less. Upright it fills, and upright is two panes too on
+    // the device (with the tab bar along the bottom; the hosted simulator's upright Duo is one column and is not
+    // representative), so the fix must leave upright alone: only sideways is there a strip. The strip reaches the list as a
+    // trailing scroll-content margin (TwoPanes.swift, ListPaneMargins), which CI's iPhone does not have, so three launches:
+    // as the phone is (the gap is the list's own margin, 16.3 points on CI's iPhone); a stand-in strip (KOSMOS_SAMPLE_STRIP,
+    // the Duo's 84 points, set around both panes as the tab sets it) with the fix off, the CONTROL that the stand-in pushes
+    // the rows back as Josh saw; and the stand-in with the fix, which must give back the first launch's gap exactly.
+    // Measured against the chat's pane (the divider), not the list's own bar.
     func testSidewaysTheListFillsItsPane() throws {
         let strip = ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_STRIP": "84"]
+        var plainGap: CGFloat?
         for (name, env, wantShort) in [("as the phone is", ["KOSMOS_SAMPLE_OPEN": "dana"], false),
                                        ("stand-in strip, fix off", strip.merging(["KOSMOS_SAMPLE_STRIP_NOFIX": "1"]) { $1 }, true),
                                        ("stand-in strip", strip, false)] {
@@ -117,16 +116,19 @@ final class DuoFoldUITests: DuoPanesCase {
             var cleo = app.cells.containing(named).allElementsBoundByIndex.map(\.frame).filter(inList)
             let byCell = !cleo.isEmpty
             if !byCell { cleo = app.descendants(matching: .any).matching(named).allElementsBoundByIndex.map(\.frame).filter(inList) }
-            let edge = cleo.map(\.maxX).max() ?? 0
-            // Only the stand-in launches carry it; reading the value of an element that is not there would fail the test.
-            let g = app.descendants(matching: .any)["duo-inset-guard"]
-            let chain = g.exists ? ((g.value as? String) ?? "none") : "none"
-            print("UI-NOTE duo-fill \(name): window \(app.frame), bars \(bars), chat bar \(chat), Cleo's row \(cleo) (by \(byCell ? "cell" : "row element")), lists \(app.collectionViews.allElementsBoundByIndex.map(\.frame)), stand-in chain: \(chain)")
+            let edge = cleo.map(\.maxX).max() ?? 0, gap = chat.minX - edge
+            // Short, so the CI log (which cuts a line at 200 characters) keeps the numbers.
+            print("UI-NOTE duo-fill \(name): gap \(gap), row \(cleo.first.map { "\($0.minX)-\($0.maxX)" } ?? "none"), chat x \(chat.minX), pane bar \(bars.first.map { "\($0.minX)-\($0.maxX)" } ?? "none")")
             XCTAssertFalse(cleo.isEmpty, "CONTROL: \(name): Cleo's row is not in the list's pane")
             if wantShort {
-                XCTAssertGreaterThan(chat.minX - edge, 60, "CONTROL: \(name): the stand-in strip did not narrow the list (row ends at x \(edge), chat at x \(chat.minX)), so the fix's arm shows nothing: read the UI-NOTE stand-in chain for where the stand-in landed (a misplaced stand-in, not a broken fix)")
+                XCTAssertGreaterThan(gap, 60, "CONTROL: \(name): the stand-in strip did not push the rows back (row ends at x \(edge), chat at x \(chat.minX)), so the fix's launch shows nothing")
             } else {
-                XCTAssertLessThanOrEqual(chat.minX - edge, 30, "\(name): Cleo's row ends at x \(edge), \(chat.minX - edge) points short of the chat at x \(chat.minX)")
+                XCTAssertTrue(gap >= 8 && gap <= 30, "\(name): Cleo's row ends at x \(edge), \(gap) points short of the chat at x \(chat.minX) (the list's own margin is 8 to 30)")
+                if let plainGap {
+                    XCTAssertEqual(gap, plainGap, accuracy: 1, "\(name): the fix gives a gap of \(gap), not the \(plainGap) the phone has with no strip")
+                } else {
+                    plainGap = gap
+                }
             }
             app.terminate()
         }

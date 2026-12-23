@@ -34,3 +34,15 @@ control and must not move. Duo only; the standard iPhone stays.
 - CI cannot make the strip. DEBUG KOSMOS_SAMPLE_STRIP=84 hands an inset down from the pane's PARENT controller (so the
   cancel needs the same negative inset as the device); KOSMOS_SAMPLE_STRIP_NOFIX=1 is the control (must narrow the list).
 - Weakest premise: the device's inset arrives as a safe-area inset on that navigation controller. Only the device shows it.
+
+## The fix, rebuilt (06:55, from run 51320370895)
+- The first fix's premise was wrong, shown by its own CONTROL: the logged chain put the stand-in's 84 pt on the tab's
+  full-width hosting controller, and the list pane's navigation controller read right 0 (UIKit hands insets down only to a
+  view touching that edge). Re-read, the picture agrees: card about 84 pt short, bar buttons only about 22 more than usual.
+- New reading: the strip reaches every list in the tab as a trailing scroll-content margin (moves rows, not bars).
+- Fix: ListPaneMargins, the list pane only: contentMargins(.trailing, 0, for: .scrollContent), the margin a list has when
+  nothing sets one (iOS 17+). The guard is removed.
+- Stand-in: SampleStrip sets that margin (84) around both panes, as the tab would; the control leaves the reset off.
+- Test pins "no change without a strip": arm 1 gap 16.3 on CI's iPhone (8 to 30 allowed), arm 3 must equal arm 1 within 1 pt,
+  arm 2 (control) more than 60.
+- Weakest premise: the device's strip arrives as that margin. Only the device can show it.
