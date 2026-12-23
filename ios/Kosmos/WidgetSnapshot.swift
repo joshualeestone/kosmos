@@ -86,6 +86,8 @@ enum WidgetSnapshot {
     // launch and after forget(). Main thread only. Set before the save is tried, so a save that fails is tried again only
     // when the team changes or refreshAfter passes.
     private(set) static var lastWritten: Payload?
+    // Counts forget()s, so a first read's check that comes back after one never sets lastWritten. Main thread only.
+    private static var forgets = 0
 
     // Where the team is kept, and how the widget is told: the keychain item and WidgetKit in the app, an in-memory copy
     // in ios/LogicTests/widget, which runs publish and forget against it. Read on the writer queue only.
@@ -109,14 +111,14 @@ enum WidgetSnapshot {
         guard let agents else { forget(); return }
         let p = payload(agents: agents, waiting: waiting, at: Date())
         if let last = lastWritten, same(p, as: last) || onlyLines(p, since: last) { return }
-        let first = lastWritten == nil
+        let first = lastWritten == nil, asked = forgets
         lastWritten = p
         writer.async {
             // The first read of a launch: a team the store already keeps is not written again, and its own time stays
             // the one refreshAfter counts from.
             if first, let text = store.load(), let kept = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)),
                same(p, as: kept) {
-                DispatchQueue.main.async { if lastWritten == p { lastWritten = kept } }
+                DispatchQueue.main.async { if forgets == asked, lastWritten == p { lastWritten = kept } }
                 return
             }
             guard let text = encode(p), store.save(text) else { return }
@@ -127,6 +129,7 @@ enum WidgetSnapshot {
     static func forget() {
         assert(Thread.isMainThread, "WidgetSnapshot.forget off the main thread")
         lastWritten = nil
+        forgets += 1
         writer.async {
             store.delete()
             store.reload()
