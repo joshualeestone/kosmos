@@ -894,8 +894,9 @@ struct AgentRow: View {
                             }
                             status.layoutPriority(1)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)   // full width with or without a role: the whole row taps
                         VStack(alignment: .leading, spacing: 2) { name; role; status }
-                            .frame(maxWidth: .infinity, alignment: .leading)   // the whole row stays the tap target
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -931,6 +932,7 @@ struct AgentRow: View {
     #endif
 
     private var size: CGFloat { large ? 48 : 40 }
+    private static let nameFont = Font.callout.weight(.semibold)
 
     private var avatar: some View {
         // kosmos#7342 (Josh 10-28, Mona Lisa): the count moved off the avatar's corner to the row's right (NoticeBubble).
@@ -940,9 +942,9 @@ struct AgentRow: View {
 
     private var name: some View {
         HStack(spacing: 4) {
-            Text(agent.name).font(.callout.weight(.semibold)).foregroundColor(Palette.primary).lineLimit(large ? nil : 1)
+            Text(agent.name).font(Self.nameFont).foregroundColor(Palette.primary).lineLimit(large ? nil : 1)
                 #if DEBUG
-                .modifier(NameCutProbe(name: agent.name, truncated: $nameTruncated))
+                .modifier(NameCutProbe(name: agent.name, font: Self.nameFont, truncated: $nameTruncated))
                 #endif
             if starred { StarredStar(burst: starBurst, reach: 0.6).font(.caption2).accessibilityHidden(true) }
             if muted { Image(systemName: "bell.slash").font(.caption2).foregroundColor(Palette.secondary).accessibilityHidden(true) }
@@ -988,11 +990,12 @@ struct AgentRow: View {
 // and this reads a wrapped name as cut; the UI test reads it at sizes below those.
 private struct NameCutProbe: ViewModifier {
     let name: String
+    let font: Font
     @Binding var truncated: Bool?
     func body(content: Content) -> some View {
         content.overlay(alignment: .leading) {
             GeometryReader { drawn in
-                Text(name).font(.callout.weight(.semibold)).lineLimit(1).fixedSize().hidden()
+                Text(name).font(font).lineLimit(1).fixedSize().hidden()
                     .background(GeometryReader { whole in
                         Color.clear
                             .onAppear { truncated = whole.size.width > drawn.size.width + 0.5 }
