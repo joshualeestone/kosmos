@@ -13,6 +13,7 @@ import XCTest
 //                             (the arm built with an older Xcode: the control that shows the strip check can tell the two)
 //                             =phone runs only testPhoneSidewaysKeepsTheBar, on an ordinary iPhone simulator
 //   KOSMOS_DUO_ARM=<name>     names the shots, so the arms' pictures do not collide
+// kosmos#11800: testWorkingRowKeepsTheWholeName reads, with a chat open, that a Working agent's name is drawn whole.
 final class DuoTabsUITests: XCTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var expect: String { env["KOSMOS_DUO_EXPECT"] ?? "" }
@@ -228,27 +229,34 @@ final class DuoTabsUITests: XCTestCase {
             func agentRow(_ name: String) -> XCUIElement {
                 app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
             }
-            let dana = agentRow("Dana"), farah = agentRow("Farah")
+            // The reading is set after layout: wait until the row has been measured (or 10 s).
+            func measured(_ row: XCUIElement) -> String? {
+                let until = Date().addingTimeInterval(10)
+                while Date() < until && (row.value as? String) == "name unmeasured" { usleep(200_000) }
+                return row.value as? String
+            }
+            // Dana first, before any scrolling.
+            let dana = agentRow("Dana")
             XCTAssertTrue(dana.waitForExistence(timeout: 10), "\(size): no row for Dana in the list beside the chat")
             XCTAssertLessThanOrEqual(dana.frame.width, 360, "\(size): the list is not the narrow pane beside the chat (row \(dana.frame.width) wide)")
             // The larger size must have taken: Dana's row is taller than at the default size.
             if let d = defaultHeight { XCTAssertGreaterThan(dana.frame.height, d + 4, "\(size): the text size did not change (row \(dana.frame.height) tall, \(d) at the default)") }
             else { defaultHeight = dana.frame.height }
-            // At XXXL the rows above may push Farah below the window; the list scrolls to her.
+            XCTAssertTrue(dana.label.contains("Working"), "\(size): Dana's row does not say Working, so this is not the case under test (\(dana.label))")
+            let danaReading = measured(dana)
+            print("UI-NOTE duo working row, \(size): Dana \(dana.frame) value \(String(describing: danaReading)), label \(dana.label)")
+            XCTAssertEqual(danaReading, "name whole", "\(size): Dana's name is cut or under her Working pill (row \(dana.frame.width) wide)")
+            // Then the control. At XXXL the rows above may push Farah below the window; the list scrolls to her.
+            let farah = agentRow("Farah")
             let x = dana.frame.midX, h = app.windows.firstMatch.frame.height
             let top = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-            for _ in 0..<4 where !farah.isHittable {
+            for _ in 0..<4 where !(farah.exists && farah.isHittable) {
                 top.withOffset(CGVector(dx: x, dy: h * 0.7)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: x, dy: h * 0.35)))
             }
-            XCTAssertTrue(dana.isHittable, "\(size): Dana's row scrolled away while finding Farah's")
-            // The reading is set after layout: wait until both rows have been measured (or 10 s).
-            let settle = Date().addingTimeInterval(10)
-            while Date() < settle && [dana, farah].contains(where: { ($0.value as? String) == "name unmeasured" }) { usleep(200_000) }
             XCTAssertTrue(farah.waitForExistence(timeout: 10), "\(size): no row for Farah in the list beside the chat")
-            print("UI-NOTE duo working row, \(size): Dana \(dana.frame) value \(String(describing: dana.value)), label \(dana.label); Farah value \(String(describing: farah.value))")
-            XCTAssertTrue(dana.label.contains("Working"), "\(size): Dana's row does not say Working, so this is not the case under test (\(dana.label))")
-            XCTAssertEqual(farah.value as? String, "name whole", "\(size): CONTROL, Farah's row (no pill) does not read whole")
-            XCTAssertEqual(dana.value as? String, "name whole", "\(size): Dana's name is cut or under her Working pill (row \(dana.frame.width) wide)")
+            let farahReading = measured(farah)
+            print("UI-NOTE duo working row, \(size): Farah value \(String(describing: farahReading))")
+            XCTAssertEqual(farahReading, "name whole", "\(size): CONTROL, Farah's row (no pill) does not read whole")
             app.terminate()
         }
     }

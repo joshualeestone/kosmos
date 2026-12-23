@@ -14,6 +14,10 @@ Only on rows with a pill (`showsPill`, the same test the status view draws it by
    pill decide), and
 2. the stacked row (name, role, then the pill), which the row already uses at the accessibility text sizes.
 
+When the stacked row is used, the unread bubble moves under the role with the pill, as it already does at the
+accessibility sizes. A row that switches between the one-line and stacked rows (or gains or loses its pill) changes
+height without the pill's crossfade.
+
 Rejected: shrinking the pill to its dots (loses the word the board shows); a fixed name width (wrong at every type size).
 
 ## Proof
