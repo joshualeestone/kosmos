@@ -3132,12 +3132,38 @@ enum Board {
 
     // kosmos#11478 (Josh 12-23 15:32, on 1.1: "We definitely can't roll this version live until that's corrected"): a GIF
     // a message carries draws on its card at the bubble's width, animating, as the board's `att att-image` card does
-    // (web/index.html); every other file keeps its 64 pt picture. `picture` is the card's fetched preview, which for an
-    // image is the file itself (engine/attachments.js previewFile), so its own bytes decide.
+    // (web/index.html), though no taller than gifInlineMaxHeight (the board allows 24rem); every other file keeps its
+    // 64 pt picture. An image's preview is the file itself (engine/attachments.js previewFile), and the phone keeps a GIF
+    // of up to gifInlineMaxBytes whole as the card's picture (keepsWholeGIF, BoardClient.loadThumbnail), so the
+    // picture's own bytes decide.
     static let gifInlineMaxHeight: Double = 240
+    static let gifInlineMaxBytes = 3 * 1024 * 1024
+    static func keepsWholeGIF(_ a: Attachment, data: Data) -> Bool {
+        a.kind == "image" && data.count <= gifInlineMaxBytes && imageExtension(data) == "gif"
+    }
     static func drawsGIFInline(_ a: Attachment, picture: Data?) -> Bool {
-        guard a.gone == nil, a.kind == "image", hasThumbnail(a), let picture else { return false }
-        return imageExtension(picture) == "gif"
+        guard a.gone == nil, hasThumbnail(a), let picture else { return false }
+        return keepsWholeGIF(a, data: picture)
+    }
+
+    // How a GIF's frames are decoded for its card: at most `maxSide` px on the longer side, and all its frames, unless
+    // that would hold more than `budget` bytes of bitmaps (4 a pixel); then smaller, down to `minSide`, and then fewer
+    // frames (it loops sooner). One card's frames stay within the budget whatever the file.
+    static let gifFrameBudgetBytes = 24 * 1024 * 1024
+    static func gifDecodePlan(frames: Int, width: Int, height: Int, maxSide: Int = 720, minSide: Int = 160,
+                              budget: Int = gifFrameBudgetBytes) -> (side: Int, frames: Int) {
+        guard frames > 0, width > 0, height > 0 else { return (0, 0) }
+        let longest = max(width, height)
+        func bytes(_ side: Int) -> Double {
+            let s = Double(min(side, longest)) / Double(longest)
+            return max(1, (Double(width) * s).rounded()) * max(1, (Double(height) * s).rounded()) * 4
+        }
+        var side = min(maxSide, longest)
+        if bytes(side) * Double(frames) > Double(budget) {
+            let fit = Double(longest) * (Double(budget) / (Double(frames) * Double(width) * Double(height) * 4)).squareRoot()
+            side = max(min(minSide, longest), min(side, Int(fit)))
+        }
+        return (side, min(frames, max(1, Int(Double(budget) / bytes(side)))))
     }
 
     // A frame's time as browsers play it: a delay under 20 ms (often 0, from tools meaning "as fast as you can") plays
@@ -3149,7 +3175,7 @@ enum Board {
 
     // UIImage.animatedImage plays its images at one even pace, so each frame is listed as many times as its own time
     // needs, in steps of the frames' common 10 ms divisor. `slots` holds frame indexes in play order; past `maxSlots`
-    // every frame is listed once and the whole run keeps its total time.
+    // every frame is listed once, so the run keeps its total time but each frame then plays for the same share of it.
     static func gifTimeline(_ seconds: [Double], maxSlots: Int = 600) -> (slots: [Int], duration: Double) {
         guard !seconds.isEmpty else { return ([], 0) }
         let ticks = seconds.map { max(1, Int(($0 * 100).rounded())) }

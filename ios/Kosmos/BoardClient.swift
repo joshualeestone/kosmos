@@ -1799,7 +1799,9 @@ final class BoardClient: ObservableObject {
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
         if ok, isImage {
-            let small = await Self.shrinker.small(data)
+            // kosmos#11478: a GIF (up to Board.gifInlineMaxBytes) is kept whole, so its card can play it inline (FileCard);
+            // anything else is the 192 px still as before.
+            let small = Board.keepsWholeGIF(a, data: data) ? data : await Self.shrinker.small(data)
             guard epoch == chatEpoch else { return }
             if let small { thumbnails[a.id] = small; thumbnailFailed[a.id] = nil }
         }

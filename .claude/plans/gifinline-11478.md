@@ -13,8 +13,10 @@ every attachment with a 64 pt square from `UIImage(data:)`, which keeps the firs
 
 ## The change (iPhone only)
 
-- `BoardLogic.swift`: `drawsGIFInline` (an image attachment with a picture, present, whose fetched preview bytes are a
-  GIF), `gifFrameSeconds` (a frame under 20 ms plays at 100 ms, as browsers do), `gifTimeline` (each frame repeated so
+- `BoardClient.swift` `loadThumbnail`: a GIF up to 3 MB (`Board.keepsWholeGIF`) is kept whole as the card's picture,
+  not shrunk to the 192 px still (a still is one frame, and that is what the card showed).
+- `BoardLogic.swift`: `drawsGIFInline` (an image attachment with a picture, present, whose kept picture is a whole GIF),
+  `gifDecodePlan` (720 px at most, one card's bitmaps within 24 MB: smaller, then fewer frames), `gifFrameSeconds` (a frame under 20 ms plays at 100 ms, as browsers do), `gifTimeline` (each frame repeated so
   `UIImage.animatedImage`'s even pace keeps each frame's time; past a cap each frame once, total time kept),
   `gifInlineMaxHeight` (240 pt).
 - `ChatFiles.swift`: `GIFFrames.decode` (ImageIO, off the main thread, at most 720 px and 200 frames), `GIFPicture` (a
