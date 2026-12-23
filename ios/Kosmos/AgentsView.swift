@@ -618,7 +618,7 @@ struct AgentsView: View {
                     }
                     .buttonStyle(.plain)
                     // kosmos#11800 item 2 (Josh 12-23): the agent whose chat is open is marked in the list, which shows beside
-                    // the chat in two panes; tapping another row moves the mark. VoiceOver says selected.
+                    // the chat in two panes; tapping another row moves the mark. The selected trait is for VoiceOver and the UI tests.
                     .accessibilityAddTraits(openAgent?.session == agent.session ? .isSelected : [])
                     // kosmos#7034: star or unstar from the row: a swipe to the right (VoiceOver offers it as an action), or a long press.
                     .swipeActions(edge: .leading, allowsFullSwipe: true) { starButton(agent, swiped: true) }
