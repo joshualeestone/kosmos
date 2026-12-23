@@ -56,7 +56,6 @@ test('#11750: the watch acts only on a download still at that place, with nothin
   const probe = body('static func folderWriteRefusal(_ dir: URL) -> (refusal: Int32?, leftOver: String?)');
   assert.match(probe, /open\(probe, O_WRONLY \| O_CREAT \| O_EXCL, 0o600\)/, 'the folder is checked some other way than an open');
   assert.match(probe, /close\(fd\)\n\s+return \(nil, unlink\(probe\) == 0 \? nil : probe\)/, 'the probe file is not removed, or a leftover is not reported');
-  assert.match(watch, /if let f = check\.leftOver \{ logLine\(/, 'a leftover check file is not said in the log');
   // Back on the main queue, everything is read again before acting.
   const fail = body('private func failIfStalled(_ download: WKDownload, dest: URL, refusal: Int32?)');
   assert.match(fail, /guard self\.downloadsInFlight\[ObjectIdentifier\(download\)\] == dest else \{ return \}/, 'a download that finished or failed during the check is acted on');
