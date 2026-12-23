@@ -26,6 +26,10 @@ Save the email in `signinRegister`, once the computer is registered, from the em
   `waiting_labels` (those waiting to be allowed). `account_address` cannot be the signal: the coordinator leaves it out exactly when
   the account's name is held by one of its own live computers, which is this case (relay signin.rs
   `owned_address_while_binding`).
+- A register that failed or was cancelled after writing a whole new identity saves the email too (that identity is this
+  account's); one that set nothing up saves none; nothing is saved while a Forget runs.
+- A completed Forget clears the email (a forgotten computer keeps none), so "waiting for the code sent to <email>" does
+  not name the forgotten account after Remove this computer. A failed save is logged.
 - Nothing is saved at start or verify, so the comment's concern (no email from an abandoned sign-in, no stale status
   sentence) still holds.
 
@@ -54,8 +58,6 @@ one the #1010 shortcut itself trusts to call this computer "already set up"). Tw
 enrolment removed on the web whose name a live computer of the signing-in account has since taken, and a coordinator
 changed without a Forget (a waiting label carries no domain). Either would save the account's email beside an
 enrolment that is not its own.
-- A register that failed or was cancelled after writing a whole new identity saves the email too (that identity is this
-  account's); one that set nothing up saves none; nothing is saved while a Forget runs.
 
 ## Tests (engine/remote.test.js)
 
@@ -66,5 +68,8 @@ enrolment that is not its own.
   to be allowed) saves its email.
 - a second tab's verify that answers while a register is out does not put its email on that register.
 - a Sign out after the coordinator took the register still saves the email.
+- a second tab's verify landing while the phone step or the enrolment confirm is out does not lend its email.
+- a register killed after writing a whole identity saves the email; one that wrote no certificate saves none.
+- a Forget clears the email.
 - Mutations: each guard (register's early read, the own-computer check, waiting_labels, the challenge and enrol slots,
   the confirm-enrol carry, the cancel save) goes red when removed.

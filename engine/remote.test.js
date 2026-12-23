@@ -227,6 +227,7 @@ if (args[0] === 'signin') {
   }
   if (verb === 'second') {
     if (flag('--code') === '000000') { process.stderr.write('the coordinator said no (401): that code is not right\\n'); process.exit(1); }
+    if (flag('--code') === '232323') { const until = Date.now() + 1500; while (Date.now() < until) { /* kosmos#11773: answer late */ } }
     console.log(JSON.stringify({ stage: 'session', token: 'kst1.second-fake' }));
     process.exit(0);
   }
@@ -267,6 +268,7 @@ if (args[0] === 'signin') {
     const token = fs.readFileSync(0, 'utf8').trim();
     if (!token) { process.stderr.write('no token on stdin\\n'); process.exit(1); }
     if (flag('--code') === '000000') { process.stderr.write('the coordinator said no (401): that code is not right\\n'); process.exit(1); }
+    if (flag('--code') === '232323') { const until = Date.now() + 1500; while (Date.now() < until) { /* kosmos#11773: answer late */ } }
     // On confirm the coordinator issues the person's FIRST session.
     console.log(JSON.stringify({ stage: 'session', token: 'kst1.enrol-session-fake' }));
     process.exit(0);
@@ -2454,6 +2456,41 @@ test('kosmos#11773: a register that failed after writing a whole identity saves 
     delete process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS;
     await remote.forget();
   }
+});
+
+/* kosmos#11773: another tab's verify that answers while this sign-in's phone step or enrolment confirm is out replaces
+   the held slot; the step that was out must carry ITS OWN email on, not the slot's at the moment it answers. */
+for (const step of ['phone step', 'enrolment confirm']) {
+  test('kosmos#11773: a second tab\'s verify landing during the ' + step + ' does not lend its email', async () => {
+    await remote.signinStart('mine11773@example.com');
+    if (step === 'phone step') {
+      assert.equal((await remote.signinVerify('mine11773@example.com', '222222')).data.stage, 'second', 'premise: a phone step');
+    } else {
+      assert.equal((await remote.signinVerify('mine11773@example.com', '333333')).data.stage, 'enrol_second_factor', 'premise: an enrolment');
+      assert.equal((await remote.signinEnrol('totp')).ok, true);
+    }
+    const verb = step === 'phone step' ? 'second' : 'confirm-enrol';
+    const out = step === 'phone step' ? remote.signinSecond('232323') : remote.signinConfirmEnrol('232323');
+    await until(() => recorded().some((c) => c[0] === 'signin' && c[1] === verb), 'the ' + step + ' to be out');
+    const other = await remote.signinVerify('theirs11773@example.com', '111111');
+    assert.equal(other.ok, true, 'premise: the other tab\'s verify was taken while the ' + step + ' was out: ' + other.because);
+    const done = await out;
+    assert.equal(done.ok, true, done.because);
+    const reg = await remote.signinRegister('mine');
+    assert.equal(reg.ok, true, reg.because);
+    assert.equal(remote.read().email, 'mine11773@example.com', 'the ' + step + ' carried the other tab\'s email');
+  });
+}
+
+test('kosmos#11773: a Forget clears the email a sign-in saved', async () => {
+  await remote.signinStart('forget11773@example.com');
+  await remote.signinVerify('forget11773@example.com', '111111');
+  assert.equal((await remote.signinRegister('forgotten')).ok, true);
+  assert.equal(remote.read().email, 'forget11773@example.com', 'premise: the sign-in saved the email');
+  const f = await remote.forget();
+  assert.equal(f.ok, true, f.because);
+  assert.equal(remote.enrolled(), false, 'premise: the Forget completed');
+  assert.equal(remote.read().email, '', 'a forgotten computer kept the account\'s email');
 });
 
 test('a device name reaches the binary when valid, and is dropped (never surfaced) when malformed', async () => {
