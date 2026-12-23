@@ -222,9 +222,10 @@ need the owner's yes.
 
 `KosmosWidget` shows the person's team on the Home Screen, small and medium: how many things wait for them, and each
 agent with a dot (gold waiting on you, green working, grey otherwise). It never asks the computer anything. The app
-writes the team on every read of the board (`WidgetSnapshot.publish`, set as `BoardClient.teamShown` at launch) into
-the shared keychain group, as `SessionKeychain.widgetTeam`, and reloads the widget when it changed; a sign-out, another
-account or computer, and a fresh install forget it. A tap opens Kosmos; nothing is answered from the widget.
+hands the team to `WidgetSnapshot.publish` (set as `BoardClient.teamShown` at launch) on every read of the board; it is
+kept in the shared keychain group, as `SessionKeychain.widgetTeam`, off the main thread, and the widget reloaded, only when
+it changed. A sign-out, another account or computer, Kosmos+ ending the session (401) or refusing this iPhone (403), and a
+fresh install forget it. A tap opens Kosmos; nothing is answered from the widget.
 
 - The keychain group is the one the notice uses, so the widget needs no App Group and no capability in the portal.
 - `LogicTests/run-widget.sh` compiles the app's writer with the widget's reader (`KosmosWidget/TeamWidgetLogic.swift`)

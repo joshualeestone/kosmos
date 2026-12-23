@@ -20,8 +20,15 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   keychain load, save, delete and the widget reload run on one serial utility queue (WidgetSnapshot.writer), through an
   injectable Store that ios/LogicTests/widget runs publish and forget against. A first read that finds the same team
   kept takes the kept team's time, so the 15 minutes count from what the widget shows. A save that fails is tried
-  again only when the team changes or 15 minutes pass, not on every read. Whether the main-thread keychain work was
-  what turned the UI tests red is a hypothesis; CI on this head is the measurement.
+  again only when the team changes or 15 minutes pass, not on every read.
+  Measured after, 12-22 22:40: that work cannot have turned the UI tests red. The sample-board UI tests
+  (KOSMOS_SAMPLE_AGENTS=1) fill the board in start() and never reach refresh(), the only caller of publish. The
+  branch's tests ran at 0.95x main's time over the same 42 tests (no systemic slowness from the embedded widget), and
+  other branches' red runs in the same week failed one different UI test each (DesignShots, AIPolicies, Marketplace,
+  RoomList). Read: the reds are the suite's flakiness, with this branch unlucky (2 of 5 runs, about 1 in 20 by
+  chance). The move stays because a real phone does read the board every 5 s.
+- Accepted: a board read already in flight at a Sign out can write the old team back for one run-loop turn, until
+  BoardClient.forget's forgetToday clears it. Weakest premise: that the forget follows within that turn.
 - Forgotten on: a board forget with clearIcon (another account or computer), a refusal of this iPhone (403), a Sign out
   (`PushNotificationManager.take` calls `WidgetSnapshot.forget`), and a fresh install at its first launch (FreshInstall items; see the known gap below).
 - New target KosmosWidget (`<bundle>.widget`), embedded beside KosmosNotice, deployment 16.0,
