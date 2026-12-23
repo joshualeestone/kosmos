@@ -266,6 +266,8 @@ struct ChatList: UIViewRepresentable {
             guard let source, let list else { return }
             #if DEBUG
             var n = 0   // Debug only: a Release build would warn of a count never read
+            // The visible cells' total height, read again a second later (the plan says why height, not width).
+            let tall0 = Int(list.visibleCells.reduce(0) { $0 + $1.bounds.height })
             #endif
             for ip in list.indexPathsForVisibleItems {
                 if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) {
@@ -276,11 +278,11 @@ struct ChatList: UIViewRepresentable {
                 }
             }
             #if DEBUG
-            sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth))")
+            sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth)) cells tall \(tall0)")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
                 guard let self, let list else { return }
-                let w = list.visibleCells.map { Int($0.bounds.width) }.max() ?? 0
-                self.sampleWidthNote("1s later cells \(list.visibleCells.count) widest cell \(w) list \(Int(list.bounds.width))")
+                let tall = Int(list.visibleCells.reduce(0) { $0 + $1.bounds.height })
+                self.sampleWidthNote("1s later cells \(list.visibleCells.count) tall \(tall) list \(Int(list.bounds.width))")
             }
             #endif
         }

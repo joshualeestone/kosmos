@@ -12,12 +12,14 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   frame). From those lines the cause is one of: the chat never computed the folded width; it computed it and the list did
   not receive it; the list received it and the cells did not re-lay out; or the check measures something else.
 - Then (a follow-up commit or PR): the fix from the measured cause, with Pete's XCTExpectFailure removed so the check is
-  strict, and a control that shows the check can still go red.
+  strict, and a control that shows the check can still go red. That fix also takes KOSMOS_SAMPLE_WIDTHNOTE off the fold
+  test, so the permanent check runs without the notes' extra update passes.
 - Josh sees it on the Duo (the card is needs-device already).
 
 ## Steps
 1. Debug-only width notes in ChatList (KOSMOS_SAMPLE_WIDTHNOTE, reported through sampleA11y): make, each environment width
-   change, each redraw, cell and list width a second later. Done (95c26630d0).
+   change, each redraw, and a second later the cells' total height and the list's width. Done (95c26630d0; the height,
+   not the cell width, since a cell is always the list's width).
 2. The chat's own reading handed to ChatList as a Debug-only string (sampleWidthWhy; nil outside a sample run), noted with
    the environment width it arrived with; the test prints what widestMessage matched. The redraw count is Debug only.
    Done (412ff10df2).
@@ -32,7 +34,6 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - The label holds the last 12 notes. A fold can produce several widths in a row, so a step's early notes (make, the
   first chat reading) can be gone by the time it is read, even at the first step; the test prints the label at each of
   its three steps.
-- A room's list (RoomView) gets the notes too when the variable is set; no test sets it with a room open.
 
 ## Not in this
 - A fix. One was built (hand ChatList the width directly, redraw after the list's width changes) and dropped before any
