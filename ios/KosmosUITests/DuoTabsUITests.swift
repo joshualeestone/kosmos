@@ -220,6 +220,7 @@ final class DuoTabsUITests: XCTestCase {
     // sizes, where a short name like Dana's is cut beside the pill without the fix. Farah (idle, no pill) must read whole
     // through the same value at both sizes.
     func testWorkingRowKeepsTheWholeName() throws {
+        var defaultHeight: CGFloat?
         for (size, args) in [("default", [String]()), ("xxxl", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])] {
             let app = try launch(dark: false, open: true, arguments: args)
             keep(app, "panes-working-row-" + size)
@@ -230,12 +231,19 @@ final class DuoTabsUITests: XCTestCase {
             let dana = agentRow("Dana"), farah = agentRow("Farah")
             XCTAssertTrue(dana.waitForExistence(timeout: 10), "\(size): no row for Dana in the list beside the chat")
             XCTAssertLessThanOrEqual(dana.frame.width, 360, "\(size): the list is not the narrow pane beside the chat (row \(dana.frame.width) wide)")
+            // The larger size must have taken: Dana's row is taller than at the default size.
+            if let d = defaultHeight { XCTAssertGreaterThan(dana.frame.height, d + 4, "\(size): the text size did not change (row \(dana.frame.height) tall, \(d) at the default)") }
+            else { defaultHeight = dana.frame.height }
             // At XXXL the rows above may push Farah below the window; the list scrolls to her.
             let x = dana.frame.midX, h = app.windows.firstMatch.frame.height
             let top = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
             for _ in 0..<4 where !farah.isHittable {
                 top.withOffset(CGVector(dx: x, dy: h * 0.7)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: x, dy: h * 0.35)))
             }
+            XCTAssertTrue(dana.isHittable, "\(size): Dana's row scrolled away while finding Farah's")
+            // The reading is set after layout: wait until both rows have been measured (or 10 s).
+            let settle = Date().addingTimeInterval(10)
+            while Date() < settle && [dana, farah].contains(where: { ($0.value as? String) == "name unmeasured" }) { usleep(200_000) }
             XCTAssertTrue(farah.waitForExistence(timeout: 10), "\(size): no row for Farah in the list beside the chat")
             print("UI-NOTE duo working row, \(size): Dana \(dana.frame) value \(String(describing: dana.value)), label \(dana.label); Farah value \(String(describing: farah.value))")
             XCTAssertTrue(dana.label.contains("Working"), "\(size): Dana's row does not say Working, so this is not the case under test (\(dana.label))")
