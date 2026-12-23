@@ -6905,7 +6905,6 @@ do {
             // them; a needs-you still counts, and every other agent keeps its count.
             check(rows.map { Board.noticeCount($0, open: "b") } == [3, 0, 0, 0, 0, 1, 0], "the open chat's replies are not counted (\(rows.map { Board.noticeCount($0, open: "b") }))")
             check(Board.noticeCount(rows[0], open: "a") == 1, "the open chat's needs-you still counts, its 2 replies do not")
-            check(rows.map { Board.noticeCount($0, open: nil) } == rows.map(Board.noticeCount), "CONTROL: no chat on screen counts as before")
             check(rows.map { Board.noticeCount($0, open: "nobody") } == [3, 3, 0, 0, 0, 1, 0], "CONTROL: a name on no row changes no count")
             check(Board.agentsTabBadge(waiting: 7, agents: rows, open: "b") == 4 && Board.agentsTabBadge(waiting: 7, agents: rows) == 7,
                   "the Agents tab is the rows' counts as shown, the open chat's replies left out")

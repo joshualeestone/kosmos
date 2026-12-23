@@ -515,6 +515,7 @@ struct ChatView: View {
         .onChange(of: agent.session) { s in
             failedSeen = Board.failedPendingIDs(pending); failedSeenFor = s; resetPin()   // kosmos#11129
             giphyWords = nil; giphySession = UUID()   // kosmos#11478: a preview belongs to the agent it was opened for
+            if visible { client.chatShown(screenID, session: s) }   // kosmos#11766
         }
         #if DEBUG
         // KOSMOS_SAMPLE_INFO=profile|ai|files with KOSMOS_SAMPLE_OPEN: the sample agent's page, open, for the design shots.

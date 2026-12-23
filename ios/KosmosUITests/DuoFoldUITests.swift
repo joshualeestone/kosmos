@@ -36,8 +36,8 @@ final class DuoFoldUITests: DuoPanesCase {
         shot(app, "Cleo open, Dana counted again")
     }
 
-    // kosmos#11766: one column (the standard iPhone) counts the reply again once the chat is closed, so closing it takes
-    // its mark away.
+    // kosmos#11766: one column (the standard iPhone) counts Dana's reply again after Back; this fails if closing the chat
+    // leaves it in client.chatsShown.
     func testOneColumnShowsTheCountAfterBack() throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         XCUIDevice.shared.orientation = .portrait
