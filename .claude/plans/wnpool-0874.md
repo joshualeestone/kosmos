@@ -1,10 +1,10 @@
-# wnpool-0874: record prod 0.8.73 (Mac and Windows) in the What's New pool
+# wnpool-0874: record prod 0.8.73 (Mac, Linux, Windows) in the What's New pool
 
 ## Why
 0.8.73 is served on prod for Mac, Linux and Windows (promote 13:48:38 CST 12-23, site commit 37c188b; Windows
-kosmos-0.8.73-win-x64.zip and the kosmos-win-x64.zip alias both 641d117a77ee). The pool still says lastProd 0.8.72, so
-the next build would offer the 0.8.73 lines again, and the 0.8.74 cut's step 1b-ii stops while prod is newer than the
-pool records.
+kosmos-0.8.73-win-x64.zip and the kosmos-win-x64.zip alias both 641d117a77ee). The pool on main still says lastProd 0.8.72:
+an offline build would offer the 0.8.73 lines again, and the 0.8.74 cut's step 1b-ii stops while prod is newer than
+the pool records.
 
 ## Change
 Only `release/whats-new-pool.json`, written by `node tools/whats-new-pool.js build 0.8.74`:
