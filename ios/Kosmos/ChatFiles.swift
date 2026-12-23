@@ -543,8 +543,12 @@ struct FileCard: View {
             guard !Task.isCancelled else { return }
             frames = decoded
         }
-        // Off screen the card lets its frames go (a lazy stack keeps a card's state); the cache gives them back.
+        // Off screen the card lets its frames go (a lazy stack keeps a card's state); the cache gives them back. Under
+        // memory pressure the cards on screen let theirs go too and show their still (the cache empties itself).
         .onDisappear { if frames != nil { frames = nil } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            if frames != nil { frames = nil }
+        }
         // kosmos#11014: a file the Mac no longer holds is not disabled (that would also take the message's own actions,
         // attached to its cards, from VoiceOver); its open is refused instead (openFile), and it is not called a button.
         .disabled(state == .loading || waiting)
