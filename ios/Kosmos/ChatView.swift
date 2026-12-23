@@ -18,6 +18,15 @@ struct ChatView: View {
     @State private var contentWidth: CGFloat = UIScreen.main.bounds.width
     @TwoPanes private var twoPanes   // kosmos#9002
     private var bubbleWidth: CGFloat { twoPanes ? contentWidth : UIScreen.main.bounds.width }
+    // Debug only (kosmos#9002 item 2, measuring): what this chat read for its bubbles' width, for ChatList's width notes.
+    private var sampleWidthWhy: String? {
+        #if DEBUG
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil else { return nil }
+        return "two\(twoPanes ? 1 : 0) cw\(Int(contentWidth)) screen\(Int(UIScreen.main.bounds.width)) bw\(Int(bubbleWidth))"
+        #else
+        return nil
+        #endif
+    }
     // kosmos#8246: the failed sends already seen here, so only a send that fails while the chat is open buzzes.
     @State private var failedSeen: Set<String> = []
     @State private var failedSeenFor = ""   // the agent `failedSeen` was read for: another agent's set never counts as new
@@ -881,7 +890,7 @@ struct ChatView: View {
             #if DEBUG
             sampleA11yResult = result
             #endif
-        }, sampleBounceLand: sampleBounceLand)
+        }, sampleBounceLand: sampleBounceLand, sampleWidthWhy: sampleWidthWhy)
         .kosmosTopFade(ground: Palette.chatGround)
         // kosmos#7420 (build 79, review 1): the report's size and keyboard numbers, measured on this list as the lazy list measures
         // its own, so a capture from here never reads "0x0" or "keyboard 0" with the keyboard up.
