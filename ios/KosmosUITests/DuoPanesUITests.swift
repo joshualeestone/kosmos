@@ -226,7 +226,7 @@ final class DuoPanesUITests: DuoPanesCase {
         shot(app, "answer")
     }
 
-    // A long message's bubble is sized to its pane, not the screen, on both chat lists (run on the UIKit arm too).
+    // A long message's bubble is sized to its pane, not the screen.
     func testALongBubbleIsSizedToItsPane() throws {
         let app = try launch("1", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied"])
         XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
