@@ -108,5 +108,5 @@ test('kosmos#10448: the rule\'s rows are in the self-test the bundle build runs,
   // The tally the build checks counts these rows: every row function adds one, and the expected total names this card.
   const rows = (st.match(/^    tell\("/gm) || []).length;
   assert.equal(rows, 11, 'the number of rows changed; the expected total below must move with it');
-  assert.match(st, /let expected = 368   \/\/ kosmos#10448: \+11 /, 'the self-test\'s expected total was not raised for this card\'s rows, so the bundle build would fail');
+  assert.match(st, /let expected = 375   \/\/ kosmos#11750: \+7 [^\n]*kosmos#10448: \+11 /, 'the self-test\'s expected total was not raised for this card\'s rows, so the bundle build would fail');
 });
