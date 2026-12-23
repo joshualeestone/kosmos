@@ -29,8 +29,12 @@ moves both; with no chat open no row is marked.
 - The selected trait is set on the row's plain-style Button, whose label (AgentRow) is one accessibility element. That it
   reaches the element XCUITest finds is not proven anywhere in the repo for this shape: the hosted run's isSelected
   checks are the gate. If they fail, the trait moves into AgentRow (an `open:` parameter), after #11803 lands.
-- `testUnfoldedListTabsInTheTrailingStrip` (no chat open): no agent row (Dana, Farah, Cleo) is selected.
-- `DuoTabsUITests.testUnfoldedChatBoxInTheWindow` (Dana's chat open, Duo simulator, hosted ios-duo): Dana's row is
-  selected and Farah's is not; tap Farah: Farah's row becomes selected and Dana's is not. Both directions are asserted,
-  so a mark on every row or on none fails. No new test function, so ios-duo's count is unchanged.
-- Shots: chat-light (Dana marked) and chat-mark-moved (Farah marked) from the run's kept pictures.
+- The two-pane checks run in `DuoPanesUITests.testTheListIsBesideTheChatAndAFoldKeepsTheChatAndTheDraft` (ios-duo's
+  iPhone-held-sideways job, regular-size stand-in), at its end, after the unfold: Dana's row is selected; Farah's is not;
+  tap Farah: Farah's row becomes selected, Dana's chat is no longer the one shown, and Dana's row is not selected. Both
+  directions are asserted, so a mark on every row or on none fails. No new test function, so the count is unchanged.
+  (First written into DuoTabsUITests' chat test, but the hosted Duo simulator upright is one column, a 386 pt window
+  with no list under an open chat: moved before any run.)
+- `DuoTabsUITests.testUnfoldedListTabsInTheTrailingStrip` (one column, no chat open): no agent row (Dana, Farah, Cleo) is
+  selected, after a control that the rows were found at all.
+- Shots: "unfolded again" (Dana marked) and "mark moved to Farah" from the phone job's kept pictures.

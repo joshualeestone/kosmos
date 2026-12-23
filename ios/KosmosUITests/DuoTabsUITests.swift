@@ -125,9 +125,10 @@ final class DuoTabsUITests: XCTestCase {
             note(app, label)
             let found = tabs(app)
             // kosmos#11800 item 2: with no chat open, no agent's row is marked.
-            let marked = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana,' OR label BEGINSWITH 'Farah,' OR label BEGINSWITH 'Cleo,'"))
-                .allElementsBoundByIndex.filter(\.isSelected).map(\.label)
-            XCTAssertEqual(marked, [], "\(label): a row is marked though no chat is open")
+            let agentRows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana,' OR label BEGINSWITH 'Farah,' OR label BEGINSWITH 'Cleo,'"))
+                .allElementsBoundByIndex
+            XCTAssertFalse(agentRows.isEmpty, "\(label): CONTROL, no agent rows found to check for a mark")
+            XCTAssertEqual(agentRows.filter(\.isSelected).map(\.label), [], "\(label): a row is marked though no chat is open")
             // Josh 2026-12-22 10:52: sort and + stay in the top bar on both arms, never in the strip under the clock. The
             // 27.0 arm is the control (its bar keeps them already); on the 27.2 arm the old placement put them at y 180
             // and 232, under a bar ending at y 82 (run 51118423528).
@@ -208,18 +209,5 @@ final class DuoTabsUITests: XCTestCase {
         let b = box(app).frame, w = app.windows.firstMatch.frame
         XCTAssertTrue(w.contains(b), "chat: the message box \(b) runs outside the window \(w)")
         XCTAssertTrue(box(app).isHittable, "chat: the message box is not hittable")
-        // kosmos#11800 item 2: the open agent's row is marked in the list beside the chat (selected), the others are not,
-        // and the mark moves to the row tapped next.
-        func agentRow(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch }
-        let dana = agentRow("Dana"), farah = agentRow("Farah")
-        XCTAssertTrue(dana.waitForExistence(timeout: 10), "chat: Dana's row is not in the list beside the chat")
-        XCTAssertTrue(farah.waitForExistence(timeout: 10), "chat: Farah's row is not in the list beside the chat")
-        XCTAssertTrue(dana.isSelected, "chat: Dana's chat is open but her row is not marked")
-        XCTAssertFalse(farah.isSelected, "chat: Farah's row is marked though her chat is not open")
-        farah.tap()
-        let moved = NSPredicate(format: "isSelected == true")
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: farah)], timeout: 10), .completed, "chat: tapping Farah did not mark her row")
-        XCTAssertFalse(dana.isSelected, "chat: Dana's row is still marked after Farah's chat opened")
-        keep(app, "chat-mark-moved")
     }
 }
