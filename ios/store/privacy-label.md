@@ -171,7 +171,10 @@ no id for the person, so the row is not linked (Josh, 12-23: UNSURE 7). The pers
    person types to the setup assistant, on any board, which goes through our coordinator to a model provider before
    the person connects a model. This label does not. The section below explains why the computer's own sends are not
    this iPhone app's; whether typing to the assistant from the phone counts as the app collecting it is Josh's call.
-   Suggested: declare it under Emails or Text Messages (already ticked, so only its wording changes).
+   Suggested: not declared here. The assistant runs on the Mac or Windows board (`engine/hostedguide.js`), and this
+   app's Swift has no setup assistant, so the phone never sends it. Weakest premise: that no board page shown in the
+   app's web view can open the assistant's bubble. If one can, declare it under Emails or Text Messages (already
+   ticked, so only that row's wording changes).
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
 
