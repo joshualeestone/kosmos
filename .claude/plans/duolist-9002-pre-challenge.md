@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: duolist-9002
-diff_hash: 0842dcb4ea3b632427004fce0889dfe570d5f850b28682d7d48e964ba35bea81
+diff_hash: f46590249113a91bb4b8f8d30d258fada7f4a62c62007b2bf2582ee86629c339
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-23T11:24:58Z
-iterations: 7
+timestamp: 2026-12-23T12:57:34Z
+iterations: 10
 converged: true
 ---
 
@@ -38,6 +38,20 @@ the fleet Mac). The device is the real proof (card needs-device).
 ### Iteration 7 (sonnet, the rebase resolution over #11768)
 - Squashed and rebased on 868a2dec60; both conflicts were the header comment and the count. No findings: 5 methods, count 5
   (2 + 2 + 1), nothing lost or doubled, no runtime interference with #11766's checks.
+
+### Iteration 8 (opus, the margin rebuild)
+- BLOCKER: contentMargins(.trailing, 0) replaces the inset-grouped list's own 16 pt inset (breaks upright and iPad).
+  Not pushed. The approach was dropped for a device measurement (Splinter 06:53).
+
+### Probe round 1 (sonnet, LayoutProbe, a new design: no layout change)
+- No blocker. WARNINGs taken: the one shot spent before rows or a computer (now visible rows, kept only on the board's ok,
+  3 tries 30 s apart, a look on client change); a narrow pane as the two-pane proxy (now the size-class rule too).
+  NITs taken: stale comment; iPad covered by the size-class rule. Noted: shares chatdiags' 20 slots (short-lived).
+
+### Probe round 2 (opus, the round 1 fixes)
+- No blocker. WARNINGs taken: a try with no computer admitted (now needs admittedAddress or Debug's sample board); a
+  second send during a slow first (inFlight flag); UIKit read inside a SwiftUI update (look deferred). NITs taken: the
+  rebuilt probe's wait re-checks the 30 s gap (mayTry in both guards); the idle retry is commented. Converged.
 
 ### Outstanding questions
 None. Weakest premise (stated in the code and plan): the device's inset reaches the pane as a safe-area inset.
