@@ -3860,10 +3860,10 @@ const isOwnComputer = (own, address) => !!own && typeof address === 'string' &&
   (own.addresses.includes(address) || own.labels.includes(address.split('.')[0]));
 /* kosmos#11773: after a register this sign-in sent, this computer holds an identity that register made when the
    program said so, or (a register that failed or was cancelled after writing) when a new identity is enrolled here.
-   Either way it is the account whose token was spent, so that account's email is saved; never during a Forget, which
-   is emptying this computer. */
+   Either way it is the account whose token was spent, so that account's email is saved. Also when a Forget is what
+   cancelled it: a Forget that finishes clears the email anyway, and one that is kept leaves this identity here. */
 function saveRegisteredEmail(result, before, heldEmail) {
-  if (!heldEmail || forgetting) return;
+  if (!heldEmail) return;
   if (!((result && result.ok) || (enrolled() && macIdHere() !== before))) return;
   saveEmail(heldEmail);
 }
