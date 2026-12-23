@@ -211,4 +211,25 @@ final class DuoTabsUITests: XCTestCase {
         XCTAssertTrue(w.contains(b), "chat: the message box \(b) runs outside the window \(w)")
         XCTAssertTrue(box(app).isHittable, "chat: the message box is not hittable")
     }
+
+    // kosmos#11800 (Josh 12-23, build 96): beside a Working pill the agent's name shrank to "S..." or "...". With Dana's chat
+    // open the list is the narrow pane, and Dana is Working in the sample. Each row reports, in Debug builds only, whether
+    // its name is drawn whole (AgentRow's NameCutProbe). CONTROL: Farah, idle and so with no pill, is read through the same value,
+    // so a probe that never reports cannot pass.
+    func testWorkingRowKeepsTheWholeName() throws {
+        let app = try launch(dark: false, open: true)
+        keep(app, "panes-working-row")
+        guard expect == "side" || expect == "bottom" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_DUO_EXPECT=side or =bottom") }
+        func agentRow(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+        }
+        let dana = agentRow("Dana"), farah = agentRow("Farah")
+        XCTAssertTrue(dana.waitForExistence(timeout: 10), "no row for Dana in the list beside the chat")
+        XCTAssertTrue(farah.waitForExistence(timeout: 10), "no row for Farah in the list beside the chat")
+        let pane = dana.frame.width
+        print("UI-NOTE duo working row: Dana \(dana.frame) value \(String(describing: dana.value)), label \(dana.label); Farah value \(String(describing: farah.value))")
+        XCTAssertTrue(dana.label.contains("Working"), "Dana's row does not say Working, so this is not the case under test (\(dana.label))")
+        XCTAssertEqual(farah.value as? String, "name whole", "CONTROL: the row's name measure did not report on Farah's row")
+        XCTAssertEqual(dana.value as? String, "name whole", "Dana's name is cut beside her Working pill (row \(pane) wide)")
+    }
 }
