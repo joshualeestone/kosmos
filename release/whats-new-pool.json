@@ -6349,7 +6349,7 @@
     },
     {
       "title": "Presenting hides more",
-      "line": "Presenting now also hides sign-in and join codes and invitations, and your phone shows when it is on.",
+      "line": "Presenting now also hides sign-in codes, join codes and invitations, and the board on your phone shows when it is on.",
       "icon": "spark",
       "rank": 2,
       "since": "0.8.73",
