@@ -1952,7 +1952,8 @@ async function certNow(now = performance.now()) {
 function resetCertNowForTests() { certNowAt = null; certNowRun = null; }
 
 /** The email step: ask the coordinator to send the code. */
-/* kosmos#11776: the email a start asked a code for on a computer ALREADY set up (or while a sign-in is out). It is
+/* kosmos#11776: the email a start asked a code for on a computer ALREADY set up (or one a sign-in began to set up
+   during the start's wait; a start made while one is already out is refused by busy()). It is
    not saved there: the saved email is what the admin key reads (#11773), and a start proves nothing about whose
    computer this is (the saved email can be empty, #11775, stale after a Forget, or the file unreadable).
    setupComplete saves the email it used only after a real enrolment with that email's code; a recognised reinstall
@@ -1971,7 +1972,8 @@ async function setupStart(email) {
     // Asked AFTER the wait (review 1): a sign-in that finished, or is still out, meanwhile. A Forget or Sign out
     // during the wait (review 3) leaves nothing held.
     if (epoch !== signinEpoch) {
-      if (enrolled() || busy()) return SIGNIN_CANCELLED;   // review 4: nothing kept, so not a success
+      // Review 4: nothing kept, so not a success (review 5: in the setup's own words).
+      if (enrolled() || busy()) return { ok: false, because: 'this computer was removed or signed out meanwhile; start again' };
       write({ email }, { repair: true });
     }
     else if (enrolled() || busy()) setupStartedEmail = email;
@@ -2032,7 +2034,8 @@ async function setupComplete(code, name) {
   // another start saved meanwhile (review 2). A recognised reinstall returned above and saved nothing. Review 3: a
   // register cancelled (Sign out) after it wrote the new identity is still set up for that account (cancelledAfter
   // keeps it, switched off), so it saves the email too.
-  // Review 4: not during a Forget, which retires the identity this would name.
+  // Review 4: not during a Forget, which retires the identity this would name. (forget() sets `forgetting` before it
+  // waits on this register and clears it only after the retire, so a new identity is always seen with it set.)
   if (!forgetting && (result.ok || (enrolled() && macIdHere() !== before))) {
     if (setupStartedEmail === pending) setupStartedEmail = null;
     write({ email }, { repair: true });
