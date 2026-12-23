@@ -278,20 +278,33 @@ function chk(ok, label, extra) {
       // ada open as CURRENT and a positive count, BOTH the visible badge AND the aria
       // "unread" phrase must be gone. If a future edit changes one suppression but not
       // the other, this reds (a node with a badge but no announcement, or vice versa).
+      // kosmos#11757: "being read" is ada's chat ON SCREEN (#panel-detail shown), not CURRENT alone. CURRENT stays
+      // set after the chat is left, so the second read (panel hidden, CURRENT still ada) must show BOTH again.
       const supp = await page.evaluate(() => {
         for (const a of (LAST || [])) { if (a.sessionName === 'ada') a.dmUnread = 3; }
+        const panel = document.getElementById('panel-detail');
+        const wasHidden = panel.hidden;
         CURRENT = (LAST || []).find((a) => a.sessionName === 'ada') || null;
-        ORG_HTML = null; paintOrg();
-        const node = document.querySelector('#orgmap .onode[data-agent="ada"]');
-        const res = {
-          hasBadge: !!(node && node.querySelector('.dmbadge')),
-          ariaUnread: /unread/.test((node && node.getAttribute('aria-label')) || ''),
+        const read = () => {
+          ORG_HTML = null; paintOrg();
+          const node = document.querySelector('#orgmap .onode[data-agent="ada"]');
+          return {
+            hasBadge: !!(node && node.querySelector('.dmbadge')),
+            ariaUnread: /unread/.test((node && node.getAttribute('aria-label')) || ''),
+          };
         };
+        panel.hidden = false;
+        const open = read();
+        panel.hidden = true;
+        const left = read();
+        panel.hidden = wasHidden;
         CURRENT = null; ORG_HTML = null; paintOrg();
-        return res;
+        return { open, left };
       });
-      chk(!supp.hasBadge && !supp.ariaUnread,
-        theme + ' org: the open (CURRENT) agent is suppressed in BOTH the badge and the aria (one suppression, pinned)', JSON.stringify(supp));
+      chk(!supp.open.hasBadge && !supp.open.ariaUnread,
+        theme + ' org: the open (CURRENT, chat on screen) agent is suppressed in BOTH the badge and the aria (one suppression, pinned)', JSON.stringify(supp));
+      chk(supp.left.hasBadge && supp.left.ariaUnread,
+        theme + ' org: kosmos#11757 after leaving the chat (CURRENT still set) BOTH the badge and the aria come back', JSON.stringify(supp));
 
       // ── CONSOLIDATED LIST: the badge must NOT be hidden by the catch-all ──
       // The consolidated rail applies `.lrow > :not(.lav)...:not(.dmbadge) { display:none }`.

@@ -26807,7 +26807,10 @@ function staleBadge(a) {
 function dmBadge(a) {
   const n = Number(a && a.dmUnread);
   if (!Number.isFinite(n) || n <= 0) return '';
-  if (CURRENT && a && CURRENT.sessionName === a.sessionName) return '';
+  /* kosmos#11757: hidden for the open agent only while its chat is on screen, the poll's own test before paintTalk
+     (which is what clears the count). CURRENT stays set after the chat is left, so on its own it hid the count of
+     the last agent opened. Read here, not through a helper, because tests lift this function alone. */
+  if (CURRENT && a && CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)) return '';
   const s = n > 99 ? '99+' : String(n);
   return '<span class="dmbadge" aria-label="' + s + ' unread ' + (n === 1 ? 'message' : 'messages') + '">' + s + '</span>';
 }
@@ -31337,7 +31340,8 @@ async function tick() {
          the thread you are reading. Explicit here, not left to rely on paintTalk
          having zeroed that agent's dmUnread earlier in this same tick -- two
          derivations of the one "unread" fact must not drift on execution order. */
-      if (CURRENT && a && CURRENT.sessionName === a.sessionName) return n;
+      /* kosmos#11757: only while that chat is on screen, as dmBadge: CURRENT stays set after the chat is left. */
+      if (CURRENT && a && CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)) return n;
       const v = Number(a && a.dmUnread);
       return n + (Number.isFinite(v) && v > 0 ? v : 0);
     }, 0);
@@ -46584,7 +46588,8 @@ function paintOrg() {
        and never the agent being read). Without this the org chart gives a screen
        reader no unread-DM signal, unlike the list row and grid card. */
     const dmN = Number(a.dmUnread);
-    const dmAria = (Number.isFinite(dmN) && dmN > 0 && !(CURRENT && CURRENT.sessionName === a.sessionName))
+    // kosmos#11757: the agent being read is the one whose chat is on screen, as dmBadge.
+    const dmAria = (Number.isFinite(dmN) && dmN > 0 && !(CURRENT && CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)))
       ? ', ' + (dmN > 99 ? '99+' : dmN) + ' unread ' + (dmN === 1 ? 'message' : 'messages')
       : '';
     /* #3946 item 15: a swarm's node is the same cluster as its grid card and list row (one component), filling
