@@ -112,3 +112,14 @@ test('when the standing itself cannot be written, the email save is not tried (n
   assert.equal(savedEmail() || '', '');
   assert.doesNotMatch(stderr, /could not save the Kosmos\+ email/);
 });
+
+test('a Forget under way when the answer comes saves nothing', async () => {
+  enroll();
+  writeSettings({ ...stale });
+  try {
+    await refresh(async () => { remote.setForgettingForTests(true); return { standing: 'good', email: 'her@example.com' }; });
+  } finally {
+    remote.setForgettingForTests(false);
+  }
+  assert.equal(savedEmail() || '', '');
+});

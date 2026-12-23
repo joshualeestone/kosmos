@@ -58,8 +58,7 @@ function parseEmail(answer) {
   const email = j.email.trim();
   if (email.length < 3 || email.length > 320 || email.indexOf('@') < 1 || email.endsWith('@')) return null;
   // Whitespace, control (Cc), format (Cf: zero-width, direction marks), private-use, unassigned and lone surrogate
-  // characters: it is shown in Settings and
-  // handed on to the admin key.
+  // characters: it is shown in Settings and handed on to the admin key.
   if (/[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}]/u.test(email)) return null;
   return email;
 }
