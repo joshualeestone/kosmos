@@ -1951,22 +1951,29 @@ async function certNow(now = performance.now()) {
 function resetCertNowForTests() { certNowAt = null; certNowRun = null; }
 
 /** The email step: ask the coordinator to send the code. */
+/* kosmos#11776: the email a start asked a code for on a computer ALREADY set up. It is not saved there: the saved
+   email is what the admin key reads (#11773), and on a set-up computer a start proves nothing about whose computer
+   this is (the saved email can be empty, #11775, or the file unreadable). setupComplete saves it only after a real
+   enrolment with that email's code; a recognised reinstall saves nothing, as companyComplete (review 10). */
+let setupStartedEmail = null;
 async function setupStart(email) {
   if (typeof email !== 'string' || !email.includes('@')) {
     return { ok: false, because: 'that does not look like an email address' };
   }
-  // kosmos#11776: the email is saved below as soon as the coordinator accepts the start, before any code is
-  // checked, and the admin key reads it (#11773). On a computer already set up, another account's start would
-  // leave this computer's registration beside that account's email (setupComplete's ACCOUNT-SWITCH EDGE), so it
-  // is refused here, before a code is sent. The same account (a rename, or a reinstall's recognition) still starts.
-  // A computer set up with no saved email (#11775) cannot be told apart, so it starts as before.
+  email = email.trim();
   { const b = busy(); if (b) return b; }
+  // A saved email that is another account's says so before any code is sent.
   const saved = String(read().email || '').trim().toLowerCase();
-  if (enrolled() && saved && saved !== email.trim().toLowerCase()) {
+  if (enrolled() && saved && saved !== email.toLowerCase()) {
     return { ok: false, because: 'this computer is set up for another account. Remove this computer first to use another account' };
   }
+  setupStartedEmail = null;
   const result = await setupRun(['setup', 'start', '--coordinator', COORDINATOR(), '--email', email]);
-  if (result.ok) write({ email }, { repair: true });
+  if (result.ok) {
+    // Asked again AFTER the wait: a sign-in that finished meanwhile has set this computer up.
+    if (enrolled()) setupStartedEmail = email;
+    else write({ email }, { repair: true });
+  }
   return result;
 }
 
@@ -1977,7 +1984,9 @@ async function setupComplete(code, name) {
   // register, so it takes the same guards.
   { const b = busy(); if (b) return b; }
   const settings = read();
-  if (!settings.email) return { ok: false, because: 'start with the email step' };
+  const pending = setupStartedEmail;   // #11776: a start on a set-up computer, saved only after a real enrolment
+  const email = pending || settings.email;
+  if (!email) return { ok: false, because: 'start with the email step' };
   // #1010: a reinstall whose state SURVIVED is already set up -- do not re-enrol.
   // install/setup.sh never removes Application Support, so mac_id / address /
   // tls.crt / tls.key survive an install-over-the-top and enrolled() reads true.
@@ -2007,14 +2016,21 @@ async function setupComplete(code, name) {
   if (typeof name !== 'string' || !NAME_RULE.test(name)) {
     return { ok: false, because: 'the name is 3 to 32 letters, digits or hyphens' };
   }
-  return runSetupComplete([
+  const result = await runSetupComplete([
     'setup', 'complete',
     '--coordinator', COORDINATOR(),
-    '--email', settings.email,
+    '--email', email,
     '--code', String(code),
     '--name', name,
     '--state-dir', STATE_DIR(),
   ], null, name);
+  // #11776: the coordinator took this email's code and registered this computer: now it is that account's.
+  // (A recognised reinstall returned above and saved nothing.)
+  if (pending && result.ok && setupStartedEmail === pending) {
+    setupStartedEmail = null;
+    write({ email: pending }, { repair: true });
+  }
+  return result;
 }
 
 /* #1010 (shared since kosmos#5628 review 1): a reinstall whose state survived, at the address this name maps to, is
@@ -4742,7 +4758,7 @@ module.exports = {
   standingQuietForTests: () => !standingRefreshInFlight && !flipPending,   // kosmos#4743: tests wait on it
   standingOutForTests: () => standingRefreshInFlight,   // kosmos#4743: a test waits out a refresh another left
   bumpSelfEpochForTests: () => { selfEpoch += 1; },
-  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companyOpenInFlight = false; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; stopChild(); },
+  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; setupStartedEmail = null; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companyOpenInFlight = false; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; stopChild(); },
   vouchTickForTests: () => vouchTick(),
   vouchSecretForTests: () => (vouchState ? vouchState.secret : null),
   vouchOpenedUrlForTests: () => vouchOpenedUrl,
