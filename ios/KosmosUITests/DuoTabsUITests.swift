@@ -20,9 +20,10 @@ final class DuoTabsUITests: XCTestCase {
 
     override func setUp() { super.setUp(); continueAfterFailure = true }
 
-    private func launch(dark: Bool, open: Bool) throws -> XCUIApplication {
+    private func launch(dark: Bool, open: Bool, arguments: [String] = []) throws -> XCUIApplication {
         guard env["KOSMOS_UI_DUO"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_DUO=1 (the ios-duo workflow does)") }
         let app = XCUIApplication()
+        app.launchArguments += arguments
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_THEME": dark ? "dark" : "light"]
         if open { app.launchEnvironment["KOSMOS_SAMPLE_OPEN"] = "dana" }
         app.launch()
@@ -214,22 +215,26 @@ final class DuoTabsUITests: XCTestCase {
 
     // kosmos#11800 (Josh 12-23, build 96): beside a Working pill the agent's name shrank to "S..." or "...". With Dana's chat
     // open the list is the narrow pane, and Dana is Working in the sample. Each row reports, in Debug builds only, whether
-    // its name is drawn whole (AgentRow's NameCutProbe). CONTROL: Farah, idle and so with no pill, is read through the same value,
-    // so a probe that never reports cannot pass.
+    // its name is drawn whole: not truncated and not under the pill (AgentRow's nameReading; "name unmeasured" until its
+    // probe has run, which fails here too). Read at the default text size and at the largest size below the accessibility
+    // sizes, where a short name like Dana's is cut beside the pill without the fix. Farah (idle, no pill) must read whole
+    // through the same value at both sizes.
     func testWorkingRowKeepsTheWholeName() throws {
-        let app = try launch(dark: false, open: true)
-        keep(app, "panes-working-row")
-        guard expect == "side" || expect == "bottom" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_DUO_EXPECT=side or =bottom") }
-        func agentRow(_ name: String) -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+        for (size, args) in [("default", [String]()), ("xxxl", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])] {
+            let app = try launch(dark: false, open: true, arguments: args)
+            keep(app, "panes-working-row-" + size)
+            guard expect == "side" || expect == "bottom" else { app.terminate(); throw XCTSkip("set TEST_RUNNER_KOSMOS_DUO_EXPECT=side or =bottom") }
+            func agentRow(_ name: String) -> XCUIElement {
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+            }
+            let dana = agentRow("Dana"), farah = agentRow("Farah")
+            XCTAssertTrue(dana.waitForExistence(timeout: 10), "\(size): no row for Dana in the list beside the chat")
+            XCTAssertTrue(farah.waitForExistence(timeout: 10), "\(size): no row for Farah in the list beside the chat")
+            print("UI-NOTE duo working row, \(size): Dana \(dana.frame) value \(String(describing: dana.value)), label \(dana.label); Farah value \(String(describing: farah.value))")
+            XCTAssertTrue(dana.label.contains("Working"), "\(size): Dana's row does not say Working, so this is not the case under test (\(dana.label))")
+            XCTAssertEqual(farah.value as? String, "name whole", "\(size): CONTROL, Farah's row (no pill) does not read whole")
+            XCTAssertEqual(dana.value as? String, "name whole", "\(size): Dana's name is cut or under her Working pill (row \(dana.frame.width) wide)")
+            app.terminate()
         }
-        let dana = agentRow("Dana"), farah = agentRow("Farah")
-        XCTAssertTrue(dana.waitForExistence(timeout: 10), "no row for Dana in the list beside the chat")
-        XCTAssertTrue(farah.waitForExistence(timeout: 10), "no row for Farah in the list beside the chat")
-        let pane = dana.frame.width
-        print("UI-NOTE duo working row: Dana \(dana.frame) value \(String(describing: dana.value)), label \(dana.label); Farah value \(String(describing: farah.value))")
-        XCTAssertTrue(dana.label.contains("Working"), "Dana's row does not say Working, so this is not the case under test (\(dana.label))")
-        XCTAssertEqual(farah.value as? String, "name whole", "CONTROL: the row's name measure did not report on Farah's row")
-        XCTAssertEqual(dana.value as? String, "name whole", "Dana's name is cut beside her Working pill (row \(pane) wide)")
     }
 }

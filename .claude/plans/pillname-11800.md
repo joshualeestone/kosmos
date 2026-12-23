@@ -17,12 +17,16 @@ Only on rows with a pill (`showsPill`, the same test the status view draws it by
 Rejected: shrinking the pill to its dots (loses the word the board shows); a fixed name width (wrong at every type size).
 
 ## Proof
-- Debug-only `NameCutProbe` on the name: a hidden copy at its ideal width compared with the drawn width, reported as
-  the row's accessibility value ("name cut" / "name whole"). Changes no layout; not in Release.
-- `DuoTabsUITests.testWorkingRowKeepsTheWholeName`: Dana's chat open (two panes), Dana Working: "name whole".
-  Per-run control: Farah (idle, no pill) must report through the same value.
-- Arm control: the first commit carries the probe and test WITHOUT the fix, and must fail on Dana ("name cut").
-  The second commit adds the fix and must pass. Both on hosted ios-duo (no simulator on the fleet Mac).
+- Debug-only reading on each row, as its accessibility value: "name unmeasured" until the probe has run; "name cut"
+  when the name's line is drawn short of the whole name (a hidden copy at its ideal width, compared with the drawn
+  width) OR when the name's line overlaps the status (window frames); otherwise "name whole". Changes no layout; not in
+  Release. At the accessibility sizes a wrapped name reads as cut; the test reads below those sizes.
+- `DuoTabsUITests.testWorkingRowKeepsTheWholeName`: Dana's chat open (two panes, list about 280 pt), Dana Working,
+  at the default text size and at XXXL (largest below the accessibility sizes): "name whole" both times.
+  Per-run control: Farah (idle, no pill) must read "name whole" through the same value (so "unmeasured" fails).
+- Arm control: branch `pillname-11800-control` is this branch's tests and probe with the layout fix taken out, and must
+  fail on Dana ("name cut"), at XXXL at least. Both arms run on hosted ios-duo (no simulator on the fleet Mac); the run
+  ids go in the PR body.
 
 ## Not here
 Item 2 of #11800 (an "on" mark for the open agent in two panes) is a separate change.
