@@ -6228,26 +6228,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     static let downloadStallSeconds: TimeInterval = 10
     /// kosmos#11750: the errno from creating (then removing) a file in `dir`, or nil when it can be created. An open is
     /// what macOS privacy checks; access(2) does not ask it, so a folder privacy refuses could read as writable there.
-    private func folderWriteRefusal(_ dir: URL) -> Int32? {
+    /// Run off the main queue: while macOS asks the person about the folder, the open can wait for their answer.
+    /// `leftOver` names the check file when it could not be removed again.
+    static func folderWriteRefusal(_ dir: URL) -> (refusal: Int32?, leftOver: String?) {
         let probe = dir.appendingPathComponent(".kosmos-write-check-\(UUID().uuidString)").path
         let fd = open(probe, O_WRONLY | O_CREAT | O_EXCL, 0o600)
-        if fd < 0 { return errno }
-        close(fd); unlink(probe); return nil
+        if fd < 0 { return (errno, nil) }
+        close(fd)
+        return (nil, unlink(probe) == 0 ? nil : probe)
     }
     /// kosmos#11750: after that time, a download still in flight to `dest`, with no byte and no file there, in a folder
-    /// this app cannot write to, is cancelled and treated as failed through the same paths as WebKit's own failure.
+    /// this app cannot write to, is treated as failed through the same paths as WebKit's own failure, then cancelled.
     private func watchForStall(_ download: WKDownload, dest: URL) {
         DispatchQueue.main.asyncAfter(deadline: .now() + AppDelegate.downloadStallSeconds) { [weak self, weak download] in
             guard let self, let download, self.downloadsInFlight[ObjectIdentifier(download)] == dest else { return }
             let fileThere = (try? FileManager.default.attributesOfItem(atPath: dest.path)) != nil
             guard download.progress.completedUnitCount <= 0, !fileThere else { return }
-            let refusal = self.folderWriteRefusal(dest.deletingLastPathComponent())
-            guard downloadLooksStalled(bytes: download.progress.completedUnitCount, fileThere: fileThere, folderRefusal: refusal) else { return }
-            logLine("kosmos#11750: a download held its place \(Int(AppDelegate.downloadStallSeconds))s with nothing written, in a folder this app cannot write to, so it is treated as failed")
-            self.download(download, didFailWithError: stalledDownloadError(folderErrno: refusal), resumeData: nil)
-            self.downloadsStalled.add(download)   // after: if WebKit answers the cancel below, that is not said again
-            download.cancel { _ in }
+            let dir = dest.deletingLastPathComponent()
+            DispatchQueue.global(qos: .utility).async {
+                let check = AppDelegate.folderWriteRefusal(dir)
+                DispatchQueue.main.async { [weak self, weak download] in
+                    if let f = check.leftOver { logLine("kosmos#11750: could not remove the folder check file \(f)") }
+                    guard let self, let download else { return }
+                    self.failIfStalled(download, dest: dest, refusal: check.refusal)
+                }
+            }
         }
+    }
+    /// kosmos#11750: the second half of the watch, back on the main queue after the folder check. Everything is read
+    /// again here, since the download may have finished, failed or written its first byte while the check ran.
+    private func failIfStalled(_ download: WKDownload, dest: URL, refusal: Int32?) {
+        guard self.downloadsInFlight[ObjectIdentifier(download)] == dest else { return }
+        let fileThere = (try? FileManager.default.attributesOfItem(atPath: dest.path)) != nil
+        guard downloadLooksStalled(bytes: download.progress.completedUnitCount, fileThere: fileThere, folderRefusal: refusal) else { return }
+        logLine("kosmos#11750: a download held its place \(Int(AppDelegate.downloadStallSeconds))s with nothing written, in a folder this app cannot write to, so it is treated as failed")
+        self.download(download, didFailWithError: stalledDownloadError(folderErrno: refusal), resumeData: nil)
+        self.downloadsStalled.add(download)   // after: if WebKit answers the cancel below, that is not said again
+        download.cancel { _ in }
     }
 
     @objc(download:didFailWithError:resumeData:)
