@@ -61,7 +61,8 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'ui-ready') &&
       (github.event.action != 'labeled' || github.event.label.name == 'ui-ready')
     runs-on: xcode-27   # a GitHub-hosted Mac carrying Xcode 27.0 to 27.2 and the iPhone Duo simulator (iOS 27.1, 27.2)
-    timeout-minutes: 90   # the phone job builds, runs DuoTabsUITests, then DuoPanesUITests with up to 25 of its own
+    # The phone job builds, runs DuoTabsUITests, then DuoPanesUITests with up to 25 of its own; the Duo jobs keep 60.
+    timeout-minutes: ${{ matrix.arm == 'phone' && 90 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -152,6 +153,7 @@ jobs:
       # Its own step and count, so a red here is its own line apart from DuoTabsUITests'. Never sized before this, and its
       # long-bubble test once timed out on a hosted Mac (iOS 26.5), so the step has its own time limit.
       - name: DuoPanesUITests on the iPhone simulator held sideways
+        id: panes
         # Also after a DuoTabsUITests red above, so each class is its own measurement.
         if: ${{ !cancelled() && matrix.arm == 'phone' }}
         timeout-minutes: 25
@@ -170,17 +172,17 @@ jobs:
           echo "passed: $n of $want"
           [ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] || { tail -60 "$RUNNER_TEMP/panes.log"; exit 1; }
 
-      # A timeout ends the step above before it prints anything, so when the job did not pass its log is printed here,
-      # and the log and the result bundle (its screenshots, too) are kept.
+      # When the step above did not pass, its log is printed here (a timeout ends it before it prints anything; after an
+      # ordinary red this repeats its tail), and the log and the result bundle (its screenshots, too) are kept.
       - name: DuoPanesUITests log
-        if: ${{ !success() && matrix.arm == 'phone' }}
+        if: ${{ always() && matrix.arm == 'phone' && (steps.panes.outcome == 'failure' || steps.panes.outcome == 'cancelled') }}
         run: |
           [ -f "$RUNNER_TEMP/panes.log" ] || { echo "no DuoPanesUITests log (the step did not start xcodebuild)"; exit 0; }
           grep -E 'UI-NOTE|Test Case .*(started|passed|failed|skipped)|error:' "$RUNNER_TEMP/panes.log" || true
           tail -40 "$RUNNER_TEMP/panes.log"
 
       - uses: actions/upload-artifact@v4
-        if: ${{ !success() && matrix.arm == 'phone' }}
+        if: ${{ always() && matrix.arm == 'phone' && (steps.panes.outcome == 'failure' || steps.panes.outcome == 'cancelled') }}
         continue-on-error: true
         with:
           name: duopanes-${{ github.run_id }}-${{ github.run_attempt }}

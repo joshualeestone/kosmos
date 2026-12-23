@@ -15,10 +15,12 @@ after a background and return. Measure before changing: run the existing checks 
   class is its own measurement. The workflow's paths gain DuoPanesUITests.swift and the low-churn files its tests lean on (UIKitListArm.swift,
   BarMenu.swift, PaneWidth.swift). Not ChatList.swift (53 commits to main in 30 days) or TaskPageView.swift (40): each
   path starts all three jobs, Duo arms included, and ChatView.swift (170) already starts it for most chat changes.
-- The job's limit goes from 60 to 90 minutes, so the build and DuoTabsUITests cannot use up DuoPanesUITests' 25.
-- Its log: a step after it (on the phone arm, when the job did not pass) prints the test lines and the log's tail, since a timeout ends
+- The phone job's limit goes from 60 to 90 minutes, so the build and DuoTabsUITests cannot use up DuoPanesUITests'
+  25; the two Duo jobs keep 60.
+- Its log: a step after it (on the phone arm, when the DuoPanesUITests step itself failed, timed out or was cancelled)
+  prints the test lines and the log's tail, since a timeout ends
   the test step before it prints; and when the job did not pass, the log and the result bundle are uploaded as an
-  artifact, so a red run keeps its screenshots. Not through export-design-shots.sh: it keeps only names that start
+  artifact on the same condition, so a red run keeps its screenshots. Not through export-design-shots.sh: it keeps only names that start
   with design-shot-, and DuoPanesCase.shot() (shared with DuoFoldUITests) names them plainly.
 - `ios.ui-classes-on-ci-9815.test.js` gains a check, with controls, that ios-duo.yml runs DuoTabsUITests and
   DuoPanesUITests: the lines that make each run and count are pinned word for word in their steps, as are the job's
