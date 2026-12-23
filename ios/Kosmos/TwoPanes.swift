@@ -30,8 +30,7 @@ struct ListAndOpen<ListPage: View, Open: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             if twoPanes {
-                // kosmos#9002: the Duo sideways gave this pane the strip's margin too (ListPaneMargins).
-                NavigationView { list().modifier(ListPaneMargins()) }
+                NavigationView { list() }
                     .navigationViewStyle(.stack)
                     .frame(width: min(360, max(280, width * 0.4)))
                 Divider().ignoresSafeArea()
@@ -55,50 +54,6 @@ struct ListAndOpen<ListPage: View, Open: View>: View {
         .background(GeometryReader { g in
             Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $0 }
         })
-        .modifier(SampleStrip())
-    }
-}
-
-// kosmos#9002 (Josh's Duo, 12-23 02:25): unfolded and sideways the tabs stand in a strip down the trailing edge, and the
-// list's pane, which does not reach that edge, drew its rows about 84 points (the strip's width) short of the divider while
-// its bar's buttons moved only about 22 (measured from his picture). Rows and not the bar: the strip's room reaches the
-// pane as a trailing margin on scrolling content, which a list takes wherever it sits, not as a safe-area inset (that would
-// move the bar too, and UIKit hands those down only to a view that touches the edge: run 51320370895's controller chain).
-// Upright the tabs are a bottom bar and the pane was right. The list pane sets its own trailing scroll-content margin back
-// to none, the margin a list has when nothing sets one: where nothing set one (upright, every iPhone, an iPad) nothing
-// changes; the row ends 16.3 points from the chat either way on CI's iPhone. iOS 17 and later (the modifier's own floor).
-// Weakest premise: that the Duo's strip arrives as that margin (the bar not moving with the rows says so); only the device
-// can show it.
-private struct ListPaneMargins: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *), !DuoStripStandIn.fixOff {
-            content.contentMargins(.trailing, 0, for: .scrollContent)
-        } else {
-            content
-        }
-    }
-}
-
-// DEBUG: a stand-in for the Duo's strip on a phone with none (KOSMOS_SAMPLE_STRIP=<points>): that margin, set around both
-// panes as the tab's strip sets it around the tab, so every list beneath takes it. KOSMOS_SAMPLE_STRIP_NOFIX=1 leaves the
-// list pane's reset off, the control. DuoFoldUITests.testSidewaysTheListFillsItsPane.
-enum DuoStripStandIn {
-    #if DEBUG
-    static let points = CGFloat(Double(ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_STRIP"] ?? "") ?? 0)
-    static let fixOff = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_STRIP_NOFIX"] == "1"
-    #else
-    static let points: CGFloat = 0
-    static let fixOff = false
-    #endif
-}
-
-private struct SampleStrip: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *), DuoStripStandIn.points > 0 {
-            content.contentMargins(.trailing, DuoStripStandIn.points, for: .scrollContent)
-        } else {
-            content
-        }
     }
 }
 

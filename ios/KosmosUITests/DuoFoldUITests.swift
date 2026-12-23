@@ -1,8 +1,7 @@
 import XCTest
 
-// kosmos#9002: the Duo checks CI runs (ios/tools/ui-sample.sh): the fold, the list filling its pane sideways, and today's
-// upright iPhone keeping its tabs as it always did; kosmos#11766: the open chat's count beside the list. The rest of
-// DuoPanesUITests are by hand on a Mac.
+// kosmos#9002: the Duo checks CI runs (ios/tools/ui-sample.sh): the fold, and today's upright iPhone keeping its tabs as
+// it always did; kosmos#11766: the open chat's count beside the list. The rest of DuoPanesUITests are by hand on a Mac.
 final class DuoFoldUITests: DuoPanesCase {
     // kosmos#11766 (Josh 12-23): beside the list, the agent whose chat is open shows no count for its replies, which he is
     // reading; another agent keeps its count, and the open one's needs-you still counts. The sample's Mac never takes the
@@ -83,55 +82,6 @@ final class DuoFoldUITests: DuoPanesCase {
         let chat = labelled(app, "label == %@", "Message Cleo")
         XCTAssertTrue(holds(10) { self.pastMiddle(app, chat) && self.tabsShow(app) }, "a chat three pages deep is not beside the list with the tabs")
         shot(app, "three deep")
-    }
-
-    // kosmos#9002 (Josh 12-23 02:25): unfolded and sideways, the agent list's card stopped about 70% across its pane, with an
-    // empty band between it and the chat; its bar's buttons moved far less. Upright it fills, and upright is two panes too on
-    // the device (with the tab bar along the bottom; the hosted simulator's upright Duo is one column and is not
-    // representative), so the fix must leave upright alone: only sideways is there a strip. The strip reaches the list as a
-    // trailing scroll-content margin (TwoPanes.swift, ListPaneMargins), which CI's iPhone does not have, so three launches:
-    // as the phone is (the gap is the list's own margin, 16.3 points on CI's iPhone); a stand-in strip (KOSMOS_SAMPLE_STRIP,
-    // the Duo's 84 points, set around both panes as the tab sets it) with the fix off, the CONTROL that the stand-in pushes
-    // the rows back as Josh saw; and the stand-in with the fix, which must give back the first launch's gap exactly.
-    // Measured against the chat's pane (the divider), not the list's own bar.
-    func testSidewaysTheListFillsItsPane() throws {
-        let strip = ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_STRIP": "84"]
-        var plainGap: CGFloat?
-        for (name, env, wantShort) in [("as the phone is", ["KOSMOS_SAMPLE_OPEN": "dana"], false),
-                                       ("stand-in strip, fix off", strip.merging(["KOSMOS_SAMPLE_STRIP_NOFIX": "1"]) { $1 }, true),
-                                       ("stand-in strip", strip, false)] {
-            let app = try launch("1", env)
-            XCTAssertTrue(box(app).waitForExistence(timeout: 30), "\(name): Dana's chat did not open")
-            XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: \(name): the list is not beside the chat")
-            sleep(2)
-            shot(app, "sideways, " + name)
-            XCTAssertGreaterThan(app.frame.width, app.frame.height, "CONTROL: \(name): the window is not sideways (\(app.frame))")
-            let chat = chatPane(app)
-            // Logged only: the row check below is what places Cleo in the left pane.
-            let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 }
-            // The agent row is one element labelled "Cleo, <role>, ..." (AgentsView's AgentRow); its cell is the card when
-            // the list reports cells, else the row element itself.
-            let named = NSPredicate(format: "label BEGINSWITH 'Cleo,'")
-            let inList: (CGRect) -> Bool = { $0.width > 0 && $0.maxX <= chat.minX + 1 }
-            var cleo = app.cells.containing(named).allElementsBoundByIndex.map(\.frame).filter(inList)
-            let byCell = !cleo.isEmpty
-            if !byCell { cleo = app.descendants(matching: .any).matching(named).allElementsBoundByIndex.map(\.frame).filter(inList) }
-            let edge = cleo.map(\.maxX).max() ?? 0, gap = chat.minX - edge
-            // Short, so the CI log (which cuts a line at 200 characters) keeps the numbers.
-            print("UI-NOTE duo-fill \(name): gap \(gap), row \(cleo.first.map { "\($0.minX)-\($0.maxX)" } ?? "none"), chat x \(chat.minX), pane bar \(bars.first.map { "\($0.minX)-\($0.maxX)" } ?? "none")")
-            XCTAssertFalse(cleo.isEmpty, "CONTROL: \(name): Cleo's row is not in the list's pane")
-            if wantShort {
-                XCTAssertGreaterThan(gap, 60, "CONTROL: \(name): the stand-in strip did not push the rows back (row ends at x \(edge), chat at x \(chat.minX)), so the fix's launch shows nothing")
-            } else {
-                XCTAssertTrue(gap >= 8 && gap <= 30, "\(name): Cleo's row ends at x \(edge), \(gap) points short of the chat at x \(chat.minX) (the list's own margin is 8 to 30)")
-                if let plainGap {
-                    XCTAssertEqual(gap, plainGap, accuracy: 1, "\(name): the fix gives a gap of \(gap), not the \(plainGap) the phone has with no strip")
-                } else {
-                    plainGap = gap
-                }
-            }
-            app.terminate()
-        }
     }
 
     // An upright phone, as it always was: no tabs in a room or its page, the tabs back with the list.

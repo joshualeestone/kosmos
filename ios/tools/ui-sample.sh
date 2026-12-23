@@ -192,9 +192,7 @@ classes="$classes ChatTallOpenUITests:3"
 # kosmos#9002: DuoFoldUITests, two panes, a fold with a project's room open, its page opened folded, then an unfold and a chat three pages deep, and an
 #   upright phone keeping its tabs out of a project's room, page and task (2 checks). kosmos#11766: beside the list, the open
 #   chat's replies are not counted on its row while another agent's are, and one column still counts them after Back (2 more).
-#   kosmos#9002: sideways the list's rows reaching the chat, as the phone is and with a stand-in for the Duo's strip (fix off
-#   as the control, then on) (1 more).
-classes="$classes DuoFoldUITests:5"
+classes="$classes DuoFoldUITests:4"
 # kosmos#9202: BoardGroundUITests, the board page over the tabs (Agents + asks, then opens it) on the board's own ground,
 #   never navy, read from the screenshot's pixels in the Close bar row and under the status bar; with a control that the
 #   pixel judge sees navy and each exact ground (2 checks). A fresh simulator is light, so CI sees light; dark is by hand

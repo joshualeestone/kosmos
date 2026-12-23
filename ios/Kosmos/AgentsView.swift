@@ -114,6 +114,8 @@ struct AgentsView: View {
     // The list, with its bar. ListAndOpen (kosmos#9002) shows the open chat over it or beside it.
     private var listPage: some View {
         content
+            // kosmos#9002: on the Duo unfolded and sideways, one report of where the list's pane and rows sit (LayoutProbe).
+            .background(LayoutProbe(client: client))
             // Train 1 review 3: a refusal that ran out of tries closes the chat HERE, in code, with its own line. The page
             // under it is released too, but that swap alone does not reliably pop the chat, and a close inferred later from
             // the phase could be the person's own. One column only: in two panes the chat stays beside the connection screen.
