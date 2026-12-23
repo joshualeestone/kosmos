@@ -18,6 +18,8 @@ enum WidgetSnapshot {
     static let kind = "KosmosTeam"   // the widget's kind (KosmosWidget/KosmosWidget.swift), whose timeline a change reloads
     static let maxAgents = 12
     static let maxLine = 60
+    // Only the medium widget shows lines, for its first rows (TeamWidget.shownInMedium); the rest are kept without one.
+    static let linesKept = 3
     // The widget says when the app last read the board ("As of"), so a team that has not changed is still written again
     // once it is this old, and the time it shows is never older than this while the app is reading.
     static let refreshAfter: TimeInterval = 15 * 60
@@ -52,7 +54,7 @@ enum WidgetSnapshot {
         let rows = agents.enumerated()
             .map { (i: $0.offset, row: Row(n: $0.element.name, s: status($0.element), l: line($0.element))) }
             .sorted { (rank[$0.row.s] ?? 3, $0.i) < (rank[$1.row.s] ?? 3, $1.i) }
-            .prefix(maxAgents).map(\.row)
+            .prefix(maxAgents).enumerated().map { $0.offset < linesKept ? $0.element.row : Row(n: $0.element.row.n, s: $0.element.row.s, l: "") }
         // The board's own count when it sent one; else the agents waiting on the person, as the widget would count them.
         let count = waiting ?? agents.filter { status($0) == "you" }.count
         return Payload(v: version, at: at.timeIntervalSince1970.rounded(), waiting: max(0, count), agents: Array(rows))
@@ -121,7 +123,7 @@ enum WidgetSnapshot {
                 DispatchQueue.main.async { if forgets == asked, lastWritten == p { lastWritten = kept } }
                 return
             }
-            guard let text = encode(p), store.save(text) else { return }
+            guard let text = encode(p), store.save(text) else { NSLog("[Widget] the team could not be kept"); return }
             store.reload()
         }
     }
