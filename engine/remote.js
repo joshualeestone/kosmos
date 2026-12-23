@@ -1965,10 +1965,13 @@ async function setupStart(email) {
   }
   email = email.trim();
   { const b = busy(); if (b) return b; }
+  const epoch = signinEpoch;
   const result = await setupRun(['setup', 'start', '--coordinator', COORDINATOR(), '--email', email]);
   if (result.ok) {
-    // Asked AFTER the wait (review 1): a sign-in that finished, or is still out, meanwhile.
-    if (enrolled() || busy()) setupStartedEmail = email;
+    // Asked AFTER the wait (review 1): a sign-in that finished, or is still out, meanwhile. A Forget or Sign out
+    // during the wait (review 3) leaves nothing held.
+    if (epoch !== signinEpoch) { if (!enrolled() && !busy()) write({ email }, { repair: true }); }
+    else if (enrolled() || busy()) setupStartedEmail = email;
     else { setupStartedEmail = null; write({ email }, { repair: true }); }
   }
   return result;
@@ -2013,6 +2016,7 @@ async function setupComplete(code, name) {
   if (typeof name !== 'string' || !NAME_RULE.test(name)) {
     return { ok: false, because: 'the name is 3 to 32 letters, digits or hyphens' };
   }
+  const before = macIdHere();
   const result = await runSetupComplete([
     'setup', 'complete',
     '--coordinator', COORDINATOR(),
@@ -2022,8 +2026,10 @@ async function setupComplete(code, name) {
     '--state-dir', STATE_DIR(),
   ], null, name);
   // #11776: the coordinator took this email's code and registered this computer: now it is that account's, whatever
-  // another start saved meanwhile (review 2). A recognised reinstall returned above and saved nothing.
-  if (result.ok) {
+  // another start saved meanwhile (review 2). A recognised reinstall returned above and saved nothing. Review 3: a
+  // register cancelled (Sign out) after it wrote the new identity is still set up for that account (cancelledAfter
+  // keeps it, switched off), so it saves the email too.
+  if (result.ok || (enrolled() && macIdHere() !== before)) {
     if (setupStartedEmail === pending) setupStartedEmail = null;
     write({ email }, { repair: true });
   }
@@ -4051,6 +4057,7 @@ function pushDeviceName(args, deviceName) {
 function signinCancel() {
   signinEpoch += 1;
   signinSession = null;
+  setupStartedEmail = null;   // kosmos#11776 review 3: as a Forget, no held email survives a Sign out
   companySetup = null;   // kosmos#5628 review 1: as the session: no secret is left behind a sign out
   stopVouch();   // kosmos#5786 (b): the same for the open-browser secret
   lastVouched = null;
