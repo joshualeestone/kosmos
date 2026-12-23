@@ -20,9 +20,16 @@ account is always a new id, which the guard after the standing fetch already cat
 - engine/remote.js `saveAccountEmail`: saves the answer's email when the saved one is empty or differs from it
   (trimmed, case-insensitive). The same address in another case is left as it is.
 - engine/remote-standingemail-11775.test.js: "a saved email is never replaced" becomes "a different saved email is
-  replaced"; a new case keeps the same address in another case with spaces around it. Reverting to fill-only fails 1.
+  replaced"; new cases keep the same address in another case with spaces around it, replace a look-alike with a
+  non-ASCII capital (the fold is ASCII-only, as the coordinator's), and leave a different saved email alone when the
+  answer has no email, the identity changed, or a Forget is under way. Reverting to fill-only fails 2; a full
+  Unicode lowercase fails 1.
+- engine/remote.js companyComplete and server.js /api/org/adminkey comments name the replacement.
 
 ## Not changed
+- An admin key already made under the wrong email is kept as it is: once a key is kept the screen offers none, and
+  setting one aside covers only an unreadable key, another company's, or a gone key. Correcting the email reaches only
+  keys not yet made. Follow-up on the card (set aside a kept key whose email is not the account's).
 - setupComplete reads the email a start held in memory first (#11776's `setupStartedEmail`), so replacing the saved
   one while a setup is open does not change the email its code is sent with.
 
