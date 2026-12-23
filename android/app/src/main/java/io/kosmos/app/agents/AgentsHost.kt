@@ -42,6 +42,7 @@ import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.chat.ChatHost
 import io.kosmos.app.chat.ChatMute
 import io.kosmos.app.chat.rememberChatPoller
+import io.kosmos.app.push.FirebasePush
 import io.kosmos.app.push.NotifyAskStore
 import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
@@ -214,9 +215,11 @@ fun AgentsHost(
  * by NotifyAskStore. Allow shows Android's own box, or the app's notification settings when there is no box to show
  * (PushLogic.allow); the settings also open after a box that settled nothing (PushLogic.afterAsk, afterAnswer).
  * Shared with the debug AgentsFixtureActivity, so the emulator check runs this code, not a copy.
+ * kosmos#11787: [pushConfigured] is whether this build can receive push; a build made without Firebase settings
+ * (-PkosmosNoPush) offers no ask, since allowing notifications there would bring none.
  */
 @Composable
-fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
+fun rememberNotifyAsk(agentsCurrent: Boolean, pushConfigured: Boolean = FirebasePush.configured()): NotifyAsk? {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val store = remember { NotifyAskStore(context) }
@@ -252,7 +255,8 @@ fun rememberNotifyAsk(agentsCurrent: Boolean): NotifyAsk? {
     }
     // Load-bearing order: the launcher and the effects above are registered on every composition, before this return,
     // so Android's answer still arrives after a recreation while the card is not offered. Keep the return below them.
-    if (!PushLogic.offersAsk(granted = granted, asked = asked, agentsCurrent = agentsCurrent, dismissed = dismissed)) return null
+    if (!PushLogic.offersAsk(granted = granted, asked = asked, agentsCurrent = agentsCurrent, dismissed = dismissed,
+            pushConfigured = pushConfigured)) return null
     return NotifyAsk(
         allow = allow@{
             // A second tap before the card leaves would launch a second request, which Android answers at once with a

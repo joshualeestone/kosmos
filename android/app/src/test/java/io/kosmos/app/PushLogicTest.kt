@@ -104,11 +104,28 @@ class PushLogicTest {
 
     /** kosmos#7222 on iOS: the ask is offered on the Agents screen with agents on it, once, never at sign-in. */
     @Test fun theNotificationAskIsOfferedOnlyWithAgentsOnScreenAndOnlyOnce() {
-        assertTrue(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = false))
-        assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = false, dismissed = false))
-        assertFalse(PushLogic.offersAsk(granted = false, asked = true, agentsCurrent = true, dismissed = false))
-        assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = true))
-        assertFalse(PushLogic.offersAsk(granted = true, asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = false, pushConfigured = true))
+        assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = false, dismissed = false, pushConfigured = true))
+        assertFalse(PushLogic.offersAsk(granted = false, asked = true, agentsCurrent = true, dismissed = false, pushConfigured = true))
+        assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = true, pushConfigured = true))
+        assertFalse(PushLogic.offersAsk(granted = true, asked = false, agentsCurrent = true, dismissed = false, pushConfigured = true))
+    }
+
+    /** kosmos#11787: a build without push (-PkosmosNoPush) never offers the ask; the control is the same state with push. */
+    @Test fun aBuildWithoutPushNeverOffersTheAsk() {
+        assertTrue("control: a build with push offers it", PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = false, pushConfigured = true))
+        assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = false, pushConfigured = false))
+        assertFalse("below 33 with the switch off too", PushLogic.offersAsk(PushLogic.granted(32, false, false), asked = false, agentsCurrent = true, dismissed = false, pushConfigured = false))
+    }
+
+    /** kosmos#11787: the Agents tab's ask takes the build's own answer; only the debug fixture overrides it. */
+    @Test fun theAgentsTabAskUsesWhetherTheBuildHasPush() {
+        val host = java.io.File("src/main/java/io/kosmos/app/agents/AgentsHost.kt").readText()
+        assertTrue(host.contains("fun rememberNotifyAsk(agentsCurrent: Boolean, pushConfigured: Boolean = FirebasePush.configured()): NotifyAsk? {"))
+        assertTrue(host.contains("pushConfigured = pushConfigured)) return null"))
+        val calls = Regex("rememberNotifyAsk\\(agentsCurrent = [^)]*\\)[^)]*\\)").findAll(host).map { it.value }.toList()
+        assertEquals("the Agents tab calls it once", 1, calls.size)
+        assertFalse("and leaves the build's answer in place", calls.single().contains("pushConfigured"))
     }
 
     /** kosmos#10105: Android asks from API 33 (POST_NOTIFICATIONS); below it notices are on from install. */
@@ -119,8 +136,8 @@ class PushLogicTest {
         assertFalse(PushLogic.granted(sdkInt = 33, permissionGranted = false, appSwitchOn = true))
         assertTrue(PushLogic.granted(sdkInt = 33, permissionGranted = true, appSwitchOn = true))
         // So with the app's switch on the ask is never offered below 33, and is offered from 33 until allowed.
-        assertFalse(PushLogic.offersAsk(PushLogic.granted(32, false, true), asked = false, agentsCurrent = true, dismissed = false))
-        assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false, true), asked = false, agentsCurrent = true, dismissed = false))
+        assertFalse(PushLogic.offersAsk(PushLogic.granted(32, false, true), asked = false, agentsCurrent = true, dismissed = false, pushConfigured = true))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(36, false, true), asked = false, agentsCurrent = true, dismissed = false, pushConfigured = true))
     }
 
     /** Raiden's review of #10129: the app's own switch off means no notices on any version, so the ask is offered. */
@@ -129,8 +146,8 @@ class PushLogicTest {
         assertFalse(PushLogic.granted(sdkInt = 24, permissionGranted = false, appSwitchOn = false))
         assertFalse("from 33, allowed but switched off", PushLogic.granted(sdkInt = 33, permissionGranted = true, appSwitchOn = false))
         assertFalse(PushLogic.granted(sdkInt = 36, permissionGranted = false, appSwitchOn = false))
-        assertTrue(PushLogic.offersAsk(PushLogic.granted(32, false, false), asked = false, agentsCurrent = true, dismissed = false))
-        assertTrue(PushLogic.offersAsk(PushLogic.granted(33, true, false), asked = false, agentsCurrent = true, dismissed = false))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(32, false, false), asked = false, agentsCurrent = true, dismissed = false, pushConfigured = true))
+        assertTrue(PushLogic.offersAsk(PushLogic.granted(33, true, false), asked = false, agentsCurrent = true, dismissed = false, pushConfigured = true))
     }
 
     /** A second tap on Turn on notifications within a second of the last is dropped; the first tap never is. */
