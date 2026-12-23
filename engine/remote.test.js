@@ -820,6 +820,28 @@ test('kosmos#11776: on a computer already set up, a start saves no email; only a
     'the enrolment did not use the held email: ' + JSON.stringify(recorded()));
 });
 
+test('kosmos#11776 review 4: a Sign out during the register of a held email, which still set the computer up, saves that email', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  await remote.setupStart('her@example.com');
+  assert.equal((await remote.setupComplete('123456', 'hers')).ok, true);
+  assert.equal((await remote.setupStart('him@example.com')).ok, true);
+  assert.equal(remote.read().email, 'her@example.com');
+  // The register writes a NEW identity (the fake always writes mac_id "fake", so the old one is set apart first).
+  fs.writeFileSync(nodePath.join(remote.stateDir(), 'mac_id'), 'mac-before');
+  process.env.FAKE_TUNNEL_MODE = 'slow-setup';
+  process.env.FAKE_REGISTER_MS = '800';
+  try {
+    const finishing = remote.setupComplete('123456', 'his');
+    await new Promise((r) => setTimeout(r, 200));
+    remote.signinCancel();
+    const got = await finishing;
+    assert.equal(got.ok, false, 'a cancelled register read as done');
+    assert.equal(remote.enrolled(), true, 'fixture: the cancelled register must leave the new identity');
+    assert.equal(remote.read().email, 'him@example.com', 'a computer set up for him by a cancelled register kept her email');
+    assert.equal(remote.read().on, false);
+  } finally { delete process.env.FAKE_TUNNEL_MODE; delete process.env.FAKE_REGISTER_MS; }
+});
+
 test('kosmos#11776 review 2: a Forget drops an email held from a start before it', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
   await remote.setupStart('her@example.com');
