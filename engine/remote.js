@@ -3877,10 +3877,9 @@ function saveRegisteredEmail(result, before, heldEmail) {
 }
 /* kosmos#11775: a computer that signed in before #11773 holds no email, so its admin is never offered an admin key.
    The coordinator's standing answer names the email of the account this computer is registered to; it is saved only
-   when the settings hold none. A saved email is never replaced: every other writer saves an email it has just proven
-   (a setup's code, a sign-in, a company setup), and an answer asked before one of them finished could name the
-   account as it was. Filling an empty email cannot undo one of those. The caller has already checked, after the
-   answer came, that no Forget is under way and that this computer is still enrolled under the identity that asked. */
+   when the settings hold none; a saved email is never replaced (the reasons are in the plan,
+   .claude/plans/standingemail-11775.md). The caller has already checked, after the answer came, that no Forget is
+   under way and that this computer is still enrolled under the identity that asked. */
 function saveAccountEmail(email) {
   if (typeof email !== 'string' || !email) return;
   const now = read();
@@ -3891,7 +3890,7 @@ function saveAccountEmail(email) {
 function saveEmail(email) {
   let wrote;
   try { wrote = write({ email }, { repair: true }); } catch (err) { wrote = { ok: false, because: String(err && err.message || err) }; }
-  if (!wrote.ok) process.stderr.write('remote: signed in, but could not save the Kosmos+ email: ' + wrote.because + '\n');
+  if (!wrote.ok) process.stderr.write('remote: could not save the Kosmos+ email: ' + wrote.because + '\n');
 }
 
 /** Take the tunnel's `stage` answer, stash any bearer material HERE, and return
