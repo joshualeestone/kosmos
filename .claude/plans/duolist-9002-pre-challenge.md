@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: duolist-9002
-diff_hash: 432d3110958c7acafdc45a4bd54fc34dca64e5d0aa905f5e7388d4c8773182ce
+diff_hash: 0842dcb4ea3b632427004fce0889dfe570d5f850b28682d7d48e964ba35bea81
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-23T09:21:37Z
-iterations: 6
+timestamp: 2026-12-23T11:24:58Z
+iterations: 7
 converged: true
 ---
 
@@ -34,6 +34,10 @@ the fleet Mac). The device is the real proof (card needs-device).
 ### Iteration 6 (opus)
 - No BLOCKER, no WARNING. [NIT] give the share back on leaving; plan stale. FIXED. [NIT] DEBUG-only accessibility element in
   the stand-in launches. ACCEPTED (test-only, the test reads it).
+
+### Iteration 7 (sonnet, the rebase resolution over #11768)
+- Squashed and rebased on 868a2dec60; both conflicts were the header comment and the count. No findings: 5 methods, count 5
+  (2 + 2 + 1), nothing lost or doubled, no runtime interference with #11766's checks.
 
 ### Outstanding questions
 None. Weakest premise (stated in the code and plan): the device's inset reaches the pane as a safe-area inset.
