@@ -1954,6 +1954,31 @@ do {
           "an image's picture is the whole image, so one over 12 MB (or of unknown size) draws the symbol")
     // kosmos#10095: a 4.1 MB phone screenshot drew the symbol at the old 3 MB limit; it draws its picture now.
     check(Board.hasThumbnail(img(4_300_000)), "a 4.1 MB phone screenshot draws its picture")
+    // kosmos#11478 (Josh 12-23): a GIF draws inline on its card, decided by its own bytes; every other file keeps its card.
+    let gifBytes = Data("GIF89a".utf8) + Data([0, 1, 0, 1])
+    let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
+    func gifFile(kind: String = "image", size: Int? = 426_000, preview: String? = "/api/attachment/x/preview", gone: String? = nil) -> Board.Attachment {
+        var a = Board.Attachment(id: "x", name: "giphy-yes.gif", type: "image/gif", size: size, kind: kind, url: "/api/attachment/x", preview: preview)
+        a.gone = gone
+        return a
+    }
+    check(Board.drawsGIFInline(gifFile(), picture: gifBytes), "a GIF with its picture here draws inline")
+    check(!Board.drawsGIFInline(gifFile(), picture: pngBytes), "CONTROL: a PNG's bytes under a .gif name keep the card")
+    check(!Board.drawsGIFInline(img(4_300_000), picture: pngBytes), "CONTROL: a photo keeps its 64 pt picture")
+    check(!Board.drawsGIFInline(gifFile(), picture: nil), "no picture fetched yet: the card, until it comes")
+    check(!Board.drawsGIFInline(gifFile(gone: "removed"), picture: gifBytes), "a GIF the computer no longer holds is not drawn")
+    check(!Board.drawsGIFInline(gifFile(kind: "other"), picture: gifBytes), "only an image attachment")
+    check(!Board.drawsGIFInline(gifFile(size: 12 * 1024 * 1024 + 1), picture: gifBytes), "a GIF too large for a picture keeps the symbol")
+    check(Board.gifFrameSeconds(0) == 0.1 && Board.gifFrameSeconds(0.01) == 0.1 && Board.gifFrameSeconds(nil) == 0.1
+          && Board.gifFrameSeconds(0.02) == 0.02 && Board.gifFrameSeconds(0.5) == 0.5 && Board.gifFrameSeconds(.nan) == 0.1,
+          "a frame under 20 ms plays at 100 ms, as browsers play it; longer ones keep their time")
+    let tl = Board.gifTimeline([0.1, 0.3, 0.1])
+    check(tl.slots == [0, 1, 1, 1, 2] && abs(tl.duration - 0.5) < 0.0001, "each frame held for its own time at one even pace")
+    let even = Board.gifTimeline([0.1, 0.1])
+    check(even.slots == [0, 1] && abs(even.duration - 0.2) < 0.0001, "even frames are listed once each")
+    let long = Board.gifTimeline([0.01, 10.0])
+    check(long.slots == [0, 1] && abs(long.duration - 10.01) < 0.0001, "past the slot cap every frame is listed once, the total time kept")
+    check(Board.gifTimeline([]).slots.isEmpty, "no frames, no timeline")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")
     let cjk = Board.savedName(String(repeating: "報", count: 100) + ".pdf")
     check(cjk.utf8.count <= 200 && cjk.hasSuffix(".pdf") && cjk.hasPrefix("報報"), "a long name in Japanese fits iOS's 255 bytes and keeps its extension")

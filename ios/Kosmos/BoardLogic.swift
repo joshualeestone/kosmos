@@ -3130,6 +3130,37 @@ enum Board {
         return a.kind == "image" && (a.size ?? Int.max) <= thumbnailMaxImageBytes
     }
 
+    // kosmos#11478 (Josh 12-23 15:32, on 1.1: "We definitely can't roll this version live until that's corrected"): a GIF
+    // a message carries draws on its card at the bubble's width, animating, as the board's `att att-image` card does
+    // (web/index.html); every other file keeps its 64 pt picture. `picture` is the card's fetched preview, which for an
+    // image is the file itself (engine/attachments.js previewFile), so its own bytes decide.
+    static let gifInlineMaxHeight: Double = 240
+    static func drawsGIFInline(_ a: Attachment, picture: Data?) -> Bool {
+        guard a.gone == nil, a.kind == "image", hasThumbnail(a), let picture else { return false }
+        return imageExtension(picture) == "gif"
+    }
+
+    // A frame's time as browsers play it: a delay under 20 ms (often 0, from tools meaning "as fast as you can") plays
+    // at 100 ms, so a GIF runs at the same speed here as on the board.
+    static func gifFrameSeconds(_ raw: Double?) -> Double {
+        guard let raw, raw.isFinite, raw >= 0.02 else { return 0.1 }
+        return raw
+    }
+
+    // UIImage.animatedImage plays its images at one even pace, so each frame is listed as many times as its own time
+    // needs, in steps of the frames' common 10 ms divisor. `slots` holds frame indexes in play order; past `maxSlots`
+    // every frame is listed once and the whole run keeps its total time.
+    static func gifTimeline(_ seconds: [Double], maxSlots: Int = 600) -> (slots: [Int], duration: Double) {
+        guard !seconds.isEmpty else { return ([], 0) }
+        let ticks = seconds.map { max(1, Int(($0 * 100).rounded())) }
+        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+        let step = ticks.reduce(0, gcd)
+        let total = Double(ticks.reduce(0, +)) / 100
+        let counts = ticks.map { $0 / step }
+        if counts.reduce(0, +) > maxSlots { return (Array(seconds.indices), total) }
+        return (counts.enumerated().flatMap { i, n in Array(repeating: i, count: n) }, total)
+    }
+
     // The symbol when there is no picture (Mona Lisa's spec, section 3).
     static func fileSymbol(_ a: Attachment) -> String {
         switch a.kind {
