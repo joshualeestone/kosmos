@@ -44,7 +44,7 @@ The match is by NAME: the session answer carries no computer id, so a name is th
 one the #1010 shortcut itself trusts to call this computer "already set up"). Two unlikely cases fool it: a local
 enrolment removed on the web whose name a live computer of the signing-in account has since taken, and a coordinator
 changed without a Forget (a waiting label carries no domain). Either would save the account's email beside an
-enrolment that is not its own, and the admin key made from it is still checked by escrowd against the company roster.
+enrolment that is not its own.
 - A register that failed or was cancelled after writing a whole new identity saves the email too (that identity is this
   account's); one that set nothing up saves none; nothing is saved while a Forget runs.
 
