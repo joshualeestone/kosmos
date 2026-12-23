@@ -128,7 +128,14 @@ struct SessionKeychain: SessionStore {
     }
 
     func delete() {
-        SecItemDelete(baseQuery as CFDictionary)
+        _ = remove()
+    }
+
+    /// delete(), saying whether the item is gone afterwards: deleted, or not there to delete (kosmos#11785). A phone not
+    /// unlocked since it started, or any other failure, is false.
+    func remove() -> Bool {
+        let status = SecItemDelete(baseQuery as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 
     /// Whether the item is there (kosmos#9471). Only the keychain's own "not found" is `absent`: a locked phone, or any other

@@ -92,7 +92,8 @@ enum WidgetSnapshot {
     private static var forgets = 0
     // kosmos#11785: true once forget() has asked the store to forget and nothing has been written since, so a signed-out
     // (401) or refused (403) board, which calls forget() on every read, deletes the item and reloads the widget once, not
-    // every 5 s. False at launch, so the first forget() of a launch always reaches the store. Main thread only.
+    // every 5 s. False at launch, so the first forget() of a launch always reaches the store, and false again after a
+    // delete that failed. Main thread only.
     private(set) static var knownEmpty = false
 
     // Where the team is kept, and how the widget is told: the keychain item and WidgetKit in the app, an in-memory copy
@@ -100,11 +101,11 @@ enum WidgetSnapshot {
     struct Store {
         var load: () -> String?
         var save: (String) -> Bool
-        var delete: () -> Void
+        var delete: () -> Bool   // whether the team is gone afterwards
         var reload: () -> Void
     }
     static var store = Store(load: { SessionKeychain.widgetTeam.load() }, save: { SessionKeychain.widgetTeam.save($0) },
-                             delete: { SessionKeychain.widgetTeam.delete() }, reload: reloadWidget)
+                             delete: { SessionKeychain.widgetTeam.remove() }, reload: reloadWidget)
 
     // The store's work runs here, off the main thread, which reads the board every 5 s. One serial queue: a write and
     // a later forget land in the order they were asked for.
@@ -140,7 +141,9 @@ enum WidgetSnapshot {
         if knownEmpty { return }
         knownEmpty = true
         writer.async {
-            store.delete()
+            // A delete that did not take (a phone not unlocked since it started) is tried again by the next forget(). At
+            // worst that is one more delete of an item already gone.
+            if !store.delete() { DispatchQueue.main.async { knownEmpty = false } }
             store.reload()
         }
     }

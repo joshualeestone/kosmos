@@ -15,7 +15,10 @@ instead of "Open Kosmos" for up to half an hour. Each is a rule in ios/LogicTest
 2. `ios/KosmosWidget/TeamWidgetLogic.swift`: `TeamWidget.shown(status:text:)` and `lockedStatuses`
    (errSecInteractionNotAllowed -25308, errSecNotAvailable -25291) as numbers, so the file still needs no Security.
    `KosmosWidget.swift`'s `read()` now passes the read's status and text to it; the String?? `kept()` is folded in.
-3. Tests in `ios/LogicTests/widget/main.swift` (which now imports Security to check the numbers against Security's
+3. A delete that fails (a phone not unlocked since it started) clears `knownEmpty` again, so the next forget() retries:
+   `SessionKeychain.remove()` is `delete()` returning whether the item is gone (`delete()` keeps its signature, which the
+   SessionStore protocol fixes), and the widget's store uses it.
+4. Tests in `ios/LogicTests/widget/main.swift` (which now imports Security to check the numbers against Security's
    names): the once-only forget with a control that a forget after a write reaches the store again, and each status.
 
 ## Rejected
@@ -29,6 +32,8 @@ That errSecNotAvailable is in practice transient for a widget extension. Apple d
 available", which on iOS is not expected to persist; if it did, the widget would ask every five minutes instead of 30.
 
 ## Checks
-- `ios/LogicTests/run-widget.sh`: VERDICT PASS, 84 ok. Against a copy with both fixes removed: FAIL (5), each a new rule.
+- `ios/LogicTests/run-widget.sh`: VERDICT PASS, 88 ok. Against copies with a fix removed: both fixes gone FAIL (5); no
+  retry after a failed delete FAIL (2); the flag cleared only after a save FAIL (3).
+- Every logic suite that compiles SessionKeychain.swift (18, run.sh included at 3456/3456): PASS.
 - `xcrun --sdk iphoneos swiftc -typecheck` of KosmosWidget.swift with TeamWidgetLogic.swift: clean; the same on a copy
   with a type error reports it (control). No simulator or Xcode test run (Josh may be using Kosmos).
