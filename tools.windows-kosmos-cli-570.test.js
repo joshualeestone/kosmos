@@ -1371,3 +1371,26 @@ test('#11745: task built --file and task review --file of a path Git Bash stripp
   assert.match(r2.err, /cannot find that file/);
   assert.doesNotMatch(r2.err, /no folder separators/);
 });
+
+test('#11745: kosmos fingerprint and agent instructions-add --from of a path Git Bash stripped of its backslashes say so; others do not', async () => {
+  const HINT = /The path has no folder separators: in Git Bash a backslash is removed before kosmos sees it/;
+  const fp = await run(['fingerprint', 'C:Usersmenosuch11745.pdf']);
+  assert.equal(fp.code, 2, fp.err);
+  assert.match(fp.err, HINT);
+  const fp2 = await run(['fingerprint', 'C:Usersmenosuch11745.pdf', 'sha256:' + 'a'.repeat(64)]);
+  assert.equal(fp2.code, 2, fp2.err);
+  assert.match(fp2.err, HINT);
+  const ia = await run(['agent', 'instructions-add', 'Some Agent', '--from', 'C:Usersmenosuch11745.md'], () => { throw new Error('nothing should be sent'); });
+  assert.equal(ia.code, 2, ia.err);
+  assert.match(ia.err, /We could not read C:Usersmenosuch11745\.md\. Write the addition to a file first\. /);
+  assert.match(ia.err, HINT);
+  // Controls: the same refusals for a missing path of another shape carry no hint.
+  const missing = path.join(os.tmpdir(), 'no-such-11745.md');
+  const fpc = await run(['fingerprint', missing]);
+  assert.equal(fpc.code, 2, fpc.err);
+  assert.doesNotMatch(fpc.err, /no folder separators/);
+  const iac = await run(['agent', 'instructions-add', 'Some Agent', '--from', missing], () => { throw new Error('nothing should be sent'); });
+  assert.equal(iac.code, 2, iac.err);
+  assert.match(iac.err, /We could not read/);
+  assert.doesNotMatch(iac.err, /no folder separators/);
+});

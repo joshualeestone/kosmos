@@ -19,8 +19,12 @@ drive", also true and also silent about the cause.
 - `takeFileArg`: the "starting with its drive ... is not one" refusal adds the same sentence for that shape.
 - `task built --file` ("cannot read that file") and `task review --file` ("cannot find that file", "cannot read that
   file") end with the same words as a sentence of their own (`shellAteSeparatorsLine`): review 3 found them, the other
-  three places a typed Windows path is refused for this cause.
+  places a typed Windows path is refused for this cause that review 3 found.
 - `task check --file`'s "needs a drive" refusal: the same, and like reply --file it then offers only `C:/...` (review 4).
+- Review 5, then a sweep of every refusal in the file that names a path the person typed: `agent create --new-role
+  --from`, `agent instructions-add --from`, the triage `--cards` file and `kosmos fingerprint` (one file or a compare)
+  end with the same sentence. `task review --file`'s second refusal ("cannot read that file ... Nothing was recorded")
+  does not: it runs only after the file was found, so the shell did not mangle that path.
 - Out of scope: `task ran --file`, `task wake --file` and `project who` send the path to the board, which refuses it in
   its own words; this card is about the command line's own refusals.
 - Nothing is read differently and nothing is sent differently: it is words on a refusal only.
