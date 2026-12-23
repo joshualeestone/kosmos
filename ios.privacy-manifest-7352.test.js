@@ -130,11 +130,13 @@ function labelRows() {
   // Review 4: Apple's own spellings where its words do not collapse to its constant.
   const PURPOSE_ODD = { "Developer's Advertising or Marketing": 'DevelopersAdvertising', 'Third-Party Advertising': 'ThirdPartyAdvertising', 'Other Purposes': 'Other' };
   const purposeOf = (w) => 'NSPrivacyCollectedDataTypePurpose' + (PURPOSE_ODD[w.trim()] || w.trim().replace(/['\s-]+/g, ''));
-  const TYPE_ODD = { 'Photos or Videos': 'PhotosorVideos' };
+  const TYPE_ODD = { 'Photos or Videos': 'PhotosorVideos', 'Emails or Text Messages': 'EmailsOrTextMessages' };
+  // kosmos#11677 (Josh 12-23): linking is per row, in its own "Linked to the person" column (Yes or No), read here.
   const rows = body.map((l) => {
     const cells = l.split('|').slice(1, -1).map((c) => c.trim());
     const name = (/^[^>]+> \*\*([^*]+)\*\*$/.exec(cells[0] || '') || [])[1];
-    return name ? { type: 'NSPrivacyCollectedDataType' + (TYPE_ODD[name] || name.replace(/[\s-]+/g, '')), purposes: (cells[2] || '').split(',').filter((x) => x.trim()).map(purposeOf).sort() } : null;
+    const linked = cells[1] === 'Yes' ? true : cells[1] === 'No' ? false : null;
+    return name ? { type: 'NSPrivacyCollectedDataType' + (TYPE_ODD[name] || name.replace(/[\s-]+/g, '')), linked, purposes: (cells[3] || '').split(',').filter((x) => x.trim()).map(purposeOf).sort() } : null;
   }).filter(Boolean);
   return { body: body.length, types: rows.map((r) => r.type), rows, header: lines[0] };
 }
@@ -202,9 +204,10 @@ test('kosmos#8654: the manifest declares exactly the data types the App Privacy 
   const { body, types: want } = labelRows();
   assert.ok(want.length >= 5, 'the label\'s data-type table was not read (' + want.length + ' rows)');
   assert.equal(want.length, body, 'a row of the label\'s data-type table was not read as "Category > **Type**" (' + want.length + ' of ' + body + ')');
-  assert.ok(md.includes('**linked to the person\'s identity: yes**, **used for tracking: no**'), 'the label no longer says every row is linked and not tracking; update this test with it');
-  // Review 3: the columns are pinned, so a row cannot carry its own linked or tracking answer unseen.
-  assert.equal(labelRows().header.replace(/\s+/g, ' '), '| Apple data type | What it is here | Purpose to tick | Where it is kept |', 'the label\'s data-type table changed its columns; read the new one here');
+  assert.ok(md.includes('For every row: **used for tracking: no**.'), 'the label no longer says no row is used for tracking; update this test with it');
+  // Review 3: the columns are pinned, so a row cannot carry its own tracking answer unseen; linking is its own column.
+  assert.equal(labelRows().header.replace(/\s+/g, ' '), '| Apple data type | Linked to the person | What it is here | Purpose to tick | Where it is kept |', 'the label\'s data-type table changed its columns; read the new one here');
+  for (const r of labelRows().rows) assert.ok(r.linked !== null, r.type + ': its Linked column is not Yes or No');
   // A row that speaks of linking or tracking is an exception to the sentence above that this test cannot read.
   const sec = md.slice(md.indexOf('## Data types to declare'), md.indexOf('\n## ', md.indexOf('## Data types to declare') + 1));
   const odd = sec.split('\n').filter((l) => l.startsWith('|')).slice(2).filter((l) => /\b(linked|tracking|track)\b/i.test(l));
@@ -216,9 +219,9 @@ test('kosmos#8654: the manifest declares exactly the data types the App Privacy 
   for (const g of got) {
     assert.ok(APPLE_TYPES.includes(g.NSPrivacyCollectedDataType), g.NSPrivacyCollectedDataType + ' is not a data type Apple defines');
     assert.deepEqual(Object.keys(g).sort(), ['NSPrivacyCollectedDataType', 'NSPrivacyCollectedDataTypeLinked', 'NSPrivacyCollectedDataTypePurposes', 'NSPrivacyCollectedDataTypeTracking'], g.NSPrivacyCollectedDataType + ' has a missing or misspelled key: ' + Object.keys(g).join(', '));
-    assert.equal(g.NSPrivacyCollectedDataTypeLinked, true, g.NSPrivacyCollectedDataType + ' is not marked linked to the person');
-    assert.equal(g.NSPrivacyCollectedDataTypeTracking, false, g.NSPrivacyCollectedDataType + ' is not marked as not used for tracking');
     const row = labelRows().rows.find((r) => r.type === g.NSPrivacyCollectedDataType);
+    assert.equal(g.NSPrivacyCollectedDataTypeLinked, row.linked, g.NSPrivacyCollectedDataType + '\'s Linked differs from the label\'s column');
+    assert.equal(g.NSPrivacyCollectedDataTypeTracking, false, g.NSPrivacyCollectedDataType + ' is not marked as not used for tracking');
     assert.deepEqual(g.NSPrivacyCollectedDataTypePurposes.slice().sort(), row.purposes, g.NSPrivacyCollectedDataType + '\'s purposes differ from the label\'s "Purpose to tick"');
   }
 });

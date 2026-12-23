@@ -3,8 +3,9 @@
 Published by Josh in App Store Connect on 2026-11-24, by hand (Apple takes these only on its website, so they cannot be read
 back here). What else has been entered is in `README.md`.
 
-**Not yet published (12-22, kosmos#11677):** the Search History row below. It waits on Josh's answer to UNSURE 7,
-and App Store Connect must be updated to match before the build carrying it is submitted.
+**Not yet published (decided by Josh 12-23 10:13, kosmos#11677):** the Search History row (not linked) and the four rows
+and one widened row for Kosmos Cloud people below. App Store Connect must be updated to match before the 1.1 build carrying
+them is submitted: the exact answers are in "Entering the 1.1 changes in App Store Connect" at the end.
 
 **Re-checked 2026-10-15 for #6262** (Mona Lisa), at origin/main 24e44896eb. The app's Swift sources still import
 Apple frameworks only (Foundation, LocalAuthentication, Network, Security, SwiftUI, UIKit, UserNotifications,
@@ -37,17 +38,28 @@ agent conversations.
 
 ## Data types to declare
 
-For every row: **linked to the person's identity: yes**, **used for tracking: no**.
+For every row: **used for tracking: no**. Whether a row is **linked to the person's identity** is its own column: every
+row is linked except Search History (Josh, 12-23).
 
-| Apple data type | What it is here | Purpose to tick | Where it is kept |
-|---|---|---|---|
-| Contact Info > **Email Address** | The Kosmos+ sign-in identity; sign-in codes are emailed to it through Resend | App Functionality | `accounts.email` (kosmos-relay `coordinator/src/db.rs:179`); Resend receives it (`delivery.rs:381-436`) |
-| Contact Info > **Phone Number** | Only if the person picks text-message two-factor sign-in (an authenticator app is the alternative); sent to Twilio Verify | App Functionality | `accounts.phone` (`db.rs:78,184`); Twilio (`second.rs:171-200`) |
-| Identifiers > **User ID** | The account id, and the name in the person's `<name>.kosmosplus.com` address | App Functionality | `accounts` (`db.rs:98`) |
-| Identifiers > **Device ID** | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
-| Purchases > **Purchase History** | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
-| User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
-| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. A GIF that is sent carries its words in the message, like any typed text. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`) | App Functionality | Not kept by our coordinator (kosmos-relay `coordinator/src/gifs.rs`); a sent GIF's words stay in the message |
+Rows marked **Kosmos Cloud** are collected only for a person whose Kosmos computer is the Kosmos Cloud computer we host:
+there the conversations, pictures, recordings and files are kept on that computer, for as long as the conversation
+exists (until the person deletes it or the account, which ends the computer at once). For a person on their own Mac
+they stay on that Mac, end to end encrypted, and are not collected. The Google Play packet declares the same rows
+(`docs/play-listing.md`, the NEW rows).
+
+| Apple data type | Linked to the person | What it is here | Purpose to tick | Where it is kept |
+|---|---|---|---|---|
+| Contact Info > **Email Address** | Yes | The Kosmos+ sign-in identity; sign-in codes are emailed to it through Resend | App Functionality | `accounts.email` (kosmos-relay `coordinator/src/db.rs:179`); Resend receives it (`delivery.rs:381-436`) |
+| Contact Info > **Phone Number** | Yes | Only if the person picks text-message two-factor sign-in (an authenticator app is the alternative); sent to Twilio Verify | App Functionality | `accounts.phone` (`db.rs:78,184`); Twilio (`second.rs:171-200`) |
+| Identifiers > **User ID** | Yes | The account id, and the name in the person's `<name>.kosmosplus.com` address | App Functionality | `accounts` (`db.rs:98`) |
+| Identifiers > **Device ID** | Yes | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
+| Purchases > **Purchase History** | Yes | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
+| User Content > **Other User Content** | Yes | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included. Kosmos Cloud: also the files a person attaches, what they tell their agents about themselves (what they do, a note for their agents, an industry), and calendar entries an agent fetches through a plugin or connector the person added | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
+| Contact Info > **Name** | Yes | Kosmos Cloud: what the person's agents call them, asked once during setup and changeable in Settings, Your Profile | App Functionality | The Kosmos Cloud computer we host (the board's profile); ends with the account |
+| User Content > **Emails or Text Messages** | Yes | Kosmos Cloud: the person's conversations with their agents and their project rooms, and mail an agent fetches through a plugin or connector the person added | App Functionality | The Kosmos Cloud computer we host (the board's conversations); ends with the account |
+| User Content > **Photos or Videos** | Yes | Kosmos Cloud: a picture or video the person attaches or uses as a picture | App Functionality | The Kosmos Cloud computer we host; ends with the account |
+| User Content > **Audio Data** | Yes | Kosmos Cloud: a recording the person attaches | App Functionality | The Kosmos Cloud computer we host; ends with the account |
+| Search History > **Search History** | No | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. A GIF that is sent carries its words in the message, like any typed text. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`) | App Functionality | Not kept by our coordinator (kosmos-relay `coordinator/src/gifs.rs`); a sent GIF's words stay in the message |
 
 How the Search History words travel (`/giphy`, 1.1, kosmos#10648, #11478). The phone sends the words to the
 person's computer (their own Mac, or the Kosmos Cloud computer we host for them), which sends them on to our
@@ -55,7 +67,7 @@ coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G 
 `coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so; the words travel in the request body, which
 nothing logs, and its access log never records the query string or the body, `access_log.rs`). A GIF that is sent puts its words in the
 message text (`engine/gifs.js` `messageText`), which is kept wherever messages are. GIPHY receives the words from our server, with
-no id for the person (the row is linked anyway: see UNSURE 7). The person's computer fetches the picture from GIPHY's media host and passes it to the phone
+no id for the person, so the row is not linked (Josh, 12-23: UNSURE 7). The person's computer fetches the picture from GIPHY's media host and passes it to the phone
 (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
 
 ## Not collected (and why), so the reviewer's questions have answers
@@ -140,21 +152,20 @@ no id for the person (the row is linked anyway: see UNSURE 7). The person's comp
    `creationDate` is a photo's date from the Photos library, not a file's. Xcode's
    privacy report itself was not run (it is a window in Xcode with no command-line form).
 6. Telemetry: see "UNSURE 6, for Josh" in the section on the computer's own reports, below.
-7. **GIF search words as Search History (1.1, kosmos#11677). Built, waiting on Josh.** Our coordinator keeps none of
-   them; GIPHY, a partner, receives them, and the cautious reading of Apple's rules counts that as collected. The Google Play packet already
-   declares them (In-app search history, shared with GIPHY, processed ephemerally, `docs/play-listing.md`). The row
-   above and `PrivacyInfo.xcprivacy` declare Search History, linked, App Functionality. That is a cautious choice
-   made against the row's own facts, since GIPHY gets no id for the person (Splinter's pick, 12-22). The reason: right after the search the person's computer fetches the chosen picture from
-   GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time to
-   the search. The other answer is not linked. If Josh picks it, three things
-   change: the manifest entry's `NSPrivacyCollectedDataTypeLinked` becomes false, the "linked: yes" line above the
-   table gets an exception, and `ios.privacy-manifest-7352.test.js` (which requires every entry to be linked and
-   refuses a table row that mentions linking) learns the exception.
-8. **Kosmos Cloud people (found 12-22, kosmos#11677; older than 1.1).** This label is written for a person whose
-   messages go to their own Mac. A Kosmos Cloud person's messages, files and recordings go to a computer we host,
-   which keeps them for as long as the conversation exists, and the Google Play packet declares those rows as
-   collected and not ephemeral (`docs/play-listing.md`, the paragraph after the sharing table). This label declares
-   neither. Josh's call whether the App Store answers follow the Play packet; it changes the public label, not code.
+7. **GIF search words as Search History (1.1, kosmos#11677). Decided by Josh, 12-23 10:13: not linked.** Our
+   coordinator keeps none of them; GIPHY, a partner, receives them with no id for the person. The cautious reading of
+   Apple's rules counts that as collected, so the row is declared, not linked, App Functionality, as the Google Play
+   packet already declares it (In-app search history, shared with GIPHY, processed ephemerally, `docs/play-listing.md`).
+   `PrivacyInfo.xcprivacy` says the same (`NSPrivacyCollectedDataTypeLinked` false), and
+   `ios.privacy-manifest-7352.test.js` reads the table's Linked column, so the two cannot drift apart. Rejected: linked,
+   on the ground that the person's computer fetches the chosen picture from GIPHY's media host soon after, from their
+   own address. That fetch carries no account, and GIPHY is not told who searched.
+8. **Kosmos Cloud people (found 12-22, kosmos#11677; older than 1.1). Decided by Josh, 12-23 10:13: declared.** A
+   Kosmos Cloud person's messages, files and recordings are kept on a computer we host for as long as the conversation
+   exists. The label now says so, in the rows marked Kosmos Cloud above, matching the Google Play packet's NEW rows.
+   Weakest point: Apple has no type for agent chat, so conversations are declared as Emails or Text Messages (Apple's
+   closest; Play's equivalent is Messages: Other in-app messages). Other User Content would also be defensible; what
+   matters is that they are declared.
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
 
@@ -189,3 +200,23 @@ Kosmos+ account, device approvals, iPhone notification tokens, notification
 records, server logs, and Resend, Twilio and Apple as processors, in line with
 the table above. Read again on 2026-12-22 (kosmos#11677): it also names GIF search, that the /giphy words go
 through our server to GIPHY, and that GIPHY sees our server, not the person.
+
+## Entering the 1.1 changes in App Store Connect (decided 12-23, kosmos#11677)
+
+Apple takes these only on its website (App Store Connect, the app, App Privacy, Edit), so whoever submits 1.1 enters
+them by hand before submitting, and then publishes the label. Every row: used for tracking **No**, purpose **App
+Functionality** only.
+
+| Data type to tick | Linked to the person | New or changed |
+|---|---|---|
+| Search History > Search History | **No** | New |
+| Contact Info > Name | Yes | New (Kosmos Cloud) |
+| User Content > Emails or Text Messages | Yes | New (Kosmos Cloud) |
+| User Content > Photos or Videos | Yes | New (Kosmos Cloud) |
+| User Content > Audio Data | Yes | New (Kosmos Cloud) |
+| User Content > Other User Content | Yes | Already declared; unchanged answers |
+
+Unchanged and still declared: Email Address, Phone Number, User ID, Device ID, Purchase History (all linked, App
+Functionality). Nothing is used for tracking. The privacy manifest in the build declares the same eleven types with
+the same Linked answers.
+
