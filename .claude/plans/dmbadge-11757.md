@@ -21,13 +21,22 @@ break those isolated lifts (web/index.html helper-delegation lesson).
 ## Rejected
 - Clearing `CURRENT` on leaving the chat: refreshAvatar, the mute paint, drafts, rename following and more read it.
   The card's author recommended the narrower fix for the same reason.
-- Moving `ringNewAgentMessages` (the page's new-message pop) too. The Mac notice rings for exactly the agent the page
+- Moving `ringNewAgentMessages` (the page's new-message pop) too. Its comment now says so. The Mac notice rings for exactly the agent the page
   leaves out (#9827, pinned by native-app.macnotice-9827.test.js), so moving the pop alone sounds twice for one
   message. Whether the pop should sound for the last agent opened is a separate question; noted on the card.
 
 ## Weakest premise
-That `#panel-detail` hidden means "not reading". In the consolidated layout the board rail sits beside the projects
-panel, but `showTab('detail')` turns consolidated off, so the chat and the board rows are never both on screen.
+That `#panel-detail` shown means "reading" and hidden means "not". Every tab change sets it (`PANELS.forEach` in
+showTab). Where the board's rows sit beside an open chat, the chat really is on screen, so hiding that agent's count
+there is still right. It is the panel half of the poll's gate before paintTalk; the poll also waits for a front tab
+and no send in flight, so in a background tab the count stays hidden while unread builds up, as on main.
+
+## The read that has not landed (round 1)
+Hiding the count for CURRENT also covered a poll asked before the read (POST /seen) was answered: it carries the count
+from before. Once the chat is left, nothing hid it, so a count already read showed for one poll. `DM_SEEN_LANDED`
+records per agent when its read was answered (Infinity while on its way), and `dmSeenStale` zeroes that agent's count
+in any answer asked before then, right after `LAST = data.agents` and before any reader (the Mac notice included).
+A reply that really arrived in that window shows on the next poll.
 
 ## Checks
 - web.dm-badge-2863.test.js: new arms (left chat shows the count; no panel in the page shows it; control: chat on

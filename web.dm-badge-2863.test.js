@@ -95,9 +95,7 @@ test('#2863: the list row and the org node wire the DM badge (source guard, no b
 });
 
 test('reading a thread clears the unread count via a GATED POST /api/agent/<name>/seen', () => {
-  const at = SCRIPT.indexOf('async function paintTalk');
-  assert.ok(at > -1, 'paintTalk moved');
-  const talk = SCRIPT.slice(at, at + 2600);
+  const talk = page.lift(SCRIPT, 'paintTalk');   // the whole function, not a fixed slice (kosmos#11757 grew it)
   assert.match(talk, /fetch\('\/api\/agent\/' \+ encodeURIComponent\(sessionName\) \+ '\/seen' \+ \(dmHidden \? '\?hidden=1' : ''\), \{ method: 'POST' \}\)/,
     'opening a thread does not advance the DM cursor, so the badge would never clear');
   assert.match(talk, /\.then\(\(r\) => r\.text\(\)\)/, 'the /seen response body is not read+dropped (the #39 networkidle rule)');
@@ -139,4 +137,35 @@ test('kosmos#11757: every unread site reads "being read" as the chat panel on sc
     assert.equal(bare, null, fn + ' still suppresses on CURRENT alone somewhere');
   }
   assert.ok(!page.lift(SCRIPT, 'card').includes(onScreen), 'CONTROL: a function that does not decide it does not match');
+});
+
+/* kosmos#11757: once the badge no longer hides the last agent opened, a poll asked before her read was answered could
+   paint the count from before the read. dmSeenStale zeroes it in such an answer, and only in such an answer. */
+test('kosmos#11757: a poll asked before the read landed shows no count; one asked after does', () => {
+  const run = (landed, askedAt, n) => {
+    const map = new Map(landed === undefined ? [] : [[mara.sessionName, landed]]);
+    const fn = new Function('DM_SEEN_LANDED', page.lift(SCRIPT, 'dmSeenStale') + '\nreturn dmSeenStale;')(map);
+    const agents = [withUnread(mara, n), withUnread(bo, n)];
+    fn(agents, askedAt);
+    return agents.map((a) => a.dmUnread);
+  };
+  assert.deepEqual(run(1000, 900, 2), [0, 2], 'a poll asked before the read landed still showed its count');
+  assert.deepEqual(run(Infinity, 5000, 2), [0, 2], 'a poll answered while the read was on its way showed its count');
+  assert.deepEqual(run(1000, 1001, 2), [2, 2], 'CONTROL: a poll asked after the read landed lost a real reply');
+  assert.deepEqual(run(undefined, 900, 2), [2, 2], 'CONTROL: an agent never read lost its count');
+  assert.deepEqual(run(1000, 900, null), [null, null], 'an unknown (null) count was turned into a number');
+});
+
+test('kosmos#11757: the poll corrects the answer right after storing it, before any reader, and the read records it', () => {
+  const tick = page.lift(SCRIPT, 'tick');
+  const store = tick.indexOf('LAST = data.agents;');
+  const fix = tick.indexOf('dmSeenStale(LAST, askedAt)');
+  const notice = tick.indexOf('macNoticeTell(data.agents');
+  assert.ok(store > -1 && fix > store && notice > fix, 'dmSeenStale must run after LAST = data.agents and before macNoticeTell');
+  assert.ok(!/dmUnread/.test(tick.slice(store, fix)), 'something reads dmUnread before the answer is corrected');
+  const talk = page.lift(SCRIPT, 'paintTalk');
+  const post = talk.indexOf("'/seen'");
+  assert.ok(post > -1 && talk.lastIndexOf('DM_SEEN_LANDED.set(sessionName, Infinity)', post) > -1, 'the read is not marked on its way before it is sent');
+  assert.match(talk, /\.then\(\(r\) => r\.text\(\)\)\s*\.then\(\(\) => \{ if \(typeof DM_SEEN_LANDED !== 'undefined'\) DM_SEEN_LANDED\.set\(sessionName, Date\.now\(\)\); \}\)/,
+    'the read does not record when it was answered');
 });
