@@ -892,9 +892,9 @@ struct AgentRow: View {
                                 name.fixedSize(horizontal: true, vertical: false)
                                 role.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)   // with or without a role, the pill sits at the right
                             status.layoutPriority(1)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)   // full width with or without a role: the whole row taps
                         VStack(alignment: .leading, spacing: 2) { name; role; status }
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
