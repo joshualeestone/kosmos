@@ -703,12 +703,11 @@ function askAfterFlip() {
 }
 const FED_LIVE_TTL_MS = 60 * 1000;   // mirrors STANDING_TTL_MS; a launch flag changes rarely, but a lapse/rollback should still reach a board within ~one TTL
 let fedLiveRefreshInFlight = false;
-/* The isolated coordinator read: the CURRENT standing string, or null when it could
-   not be determined. A null NEVER changes the cache, so a transient failure keeps the
+/* The isolated coordinator read: { standing, email } (kosmos#11775), or null when the standing
+   could not be determined. A null NEVER changes the cache, so a transient failure keeps the
    last-known standing (no flicker) and the 403 backstop remains the hard gate. */
-async function fetchStanding() {
+async function fetchStandingAnswer() {
   // Lives in engine/mac-standing.js. Lazy require breaks the remote<->mac-standing cycle.
-  // kosmos#11775: the whole answer, so the account's email rides along with the standing.
   try { return await require('./mac-standing').fetchStandingAnswer(); } catch { return null; }
 }
 /* Lazily refresh the cached standing when it is older than `ttlMs`. NON-BLOCKING by
@@ -746,7 +745,7 @@ async function refreshStandingIfStale(opts) {
   opts = opts || {};
   const ttl = typeof opts.ttlMs === 'number' ? opts.ttlMs : STANDING_TTL_MS;
   const now = typeof opts.now === 'number' ? opts.now : Date.now();
-  const fetcher = typeof opts.fetcher === 'function' ? opts.fetcher : fetchStanding;
+  const fetcher = typeof opts.fetcher === 'function' ? opts.fetcher : fetchStandingAnswer;
   if (standingRefreshInFlight) return;
   if (busy()) return;                        // not on a key being replaced or retired
   if (!enrolled()) {                        // no account on this board -> nothing to refresh,
@@ -3876,12 +3875,11 @@ function saveRegisteredEmail(result, before, heldEmail) {
 /* kosmos#11775: a computer that signed in before #11773 holds no email, so its admin is never offered an admin key.
    The coordinator's standing answer names the email of the account this computer is registered to; it is saved only
    when the settings hold none. A saved email is never replaced: the email step of a setup writes the address the
-   person typed before its code is checked (setupStart), and setupComplete sends it back with that code. Nor while a
-   sign-in or a company setup is under way. The caller has already checked, after the answer came, that no Forget has
-   started and that this computer is still enrolled under the identity that asked. */
+   person typed before its code is checked (setupStart), and setupComplete sends it back with that code. The caller
+   has already checked, after the answer came, that no Forget has started and that this computer is still enrolled
+   under the identity that asked. */
 function saveAccountEmail(email) {
   if (typeof email !== 'string' || !email) return;
-  if (signinSession || companySetup) return;
   const now = read();
   if (now.ok !== true) return;
   if (String(now.email || '').trim()) return;

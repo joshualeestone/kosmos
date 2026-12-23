@@ -35,7 +35,7 @@ test('parseEmail: the answer\'s email, trimmed; null when absent or not an addre
   assert.equal(standing.parseEmail({ standing: 'good', email: ' her@example.com ' }), 'her@example.com');
   assert.equal(standing.parseEmail(JSON.stringify({ standing: 'good', email: 'her@example.com' })), 'her@example.com');
   assert.equal(standing.parseEmail({ standing: 'good' }), null, 'an older coordinator sends none');
-  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 'her\u0000@example.com', 'her\u202e@example.com', 42, null]) {
+  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 'her\u0000@example.com', 'her\u202e@example.com', 'her\u0085@example.com', 'her\u200b@example.com', 'her\u061c@example.com', 42, null]) {
     assert.equal(standing.parseEmail({ standing: 'good', email: bad }), null, JSON.stringify(bad));
   }
   assert.equal(standing.parseEmail('not json'), null);
@@ -84,6 +84,7 @@ test('an answer about an identity that changed while it was out saves nothing', 
 test('an answer that arrives after the computer stopped being enrolled saves nothing', async () => {
   enroll();
   writeSettings({ ...stale });
-  await refresh(async () => { fs.rmSync(path.join(STATE, 'mac_id'), { force: true }); return { standing: 'good', email: 'her@example.com' }; });
+  // tls.crt, not mac_id: the identity stays the same, so only the enrolment arm of the guard can stop this.
+  await refresh(async () => { fs.rmSync(path.join(STATE, 'tls.crt'), { force: true }); return { standing: 'good', email: 'her@example.com' }; });
   assert.equal(savedEmail() || '', '');
 });
