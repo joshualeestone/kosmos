@@ -131,6 +131,11 @@ fresh(WidgetSnapshot.encode(old))
 WidgetSnapshot.publish(agents: teamB, waiting: 1); settle()
 check(kept.ops == ["load", "save", "reload"], "CONTROL: a first read whose team differs from the kept one writes it (\(kept.ops))")
 
+fresh(WidgetSnapshot.encode(old))
+WidgetSnapshot.publish(agents: teamA, waiting: 0); WidgetSnapshot.publish(agents: teamB, waiting: 1); settle()
+check(kept.ops == ["load", "save", "reload"] && WidgetSnapshot.lastWritten?.agents == WidgetSnapshot.payload(agents: teamB, waiting: 1, at: Date()).agents,
+      "a team that changes before the first read's check comes back is written, and the kept time does not overwrite it (\(kept.ops))")
+
 fresh()
 kept.saves = false
 WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
