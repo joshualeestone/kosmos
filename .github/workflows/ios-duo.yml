@@ -131,7 +131,7 @@ jobs:
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           expect=side; [ "$XCODE" != "27.0" ] || expect=bottom
-          only=KosmosUITests/DuoTabsUITests; want=3   # kosmos#11800 added testWorkingRowKeepsTheWholeName
+          only=KosmosUITests/DuoTabsUITests; want=3
           if [ "$ARM" = phone ]; then expect=phone; only=KosmosUITests/DuoTabsUITests/testPhoneSidewaysKeepsTheBar; want=1; fi
           rc=0   # bash -e: a failing test run must reach the summary below, not end the step here
           TEST_RUNNER_KOSMOS_UI_DUO=1 TEST_RUNNER_KOSMOS_DUO_EXPECT="$expect" TEST_RUNNER_KOSMOS_DUO_ARM="$ARM-xcode$XCODE" \
