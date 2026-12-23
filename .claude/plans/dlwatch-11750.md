@@ -23,6 +23,8 @@ run. Everything the person sees comes from those two, so nothing was said.
   for their answer, and on the main queue the window would hang meanwhile. Back on the main queue, the download is
   read again (still at that place, still nothing written) before it is failed. A check file that cannot be removed is
   said in the log, by its name only. The check holds the download weakly.
+- A stalled download that finishes after all (only if the folder check was wrong) is put back in flight, so it is
+  marked as downloaded and bounced like any other (review 5). The person was already told it failed; that stands.
 - Pure parts with mode-selftest rows: `downloadLooksStalled(bytes:fileThere:folderRefusal:)`,
   `stalledDownloadError(folderErrno:)`.
 
