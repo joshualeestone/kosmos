@@ -377,7 +377,9 @@ import UIKit
         if phase == .reading {
             // Review 1 and 2: anything that arrived during the reading first; only with nothing to say, the person's turn
             // (so the microphone is not opened and closed again at once).
-            phase = .waiting
+            // kosmos#11756: a send that failed during the reading put its words back: Not sent, as in every other phase,
+            // and startBox is not rebased onto them, so Cancel drops them and keeps a typed draft.
+            phase = Talk.progressReturn(.waiting, box: box(), lastSent: lastSent)
             rowsChanged(rows)
             if phase == .waiting && !choseWait { listen() }   // review 4: never over a VoiceOver announcement
         } else {
