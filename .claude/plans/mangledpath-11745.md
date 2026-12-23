@@ -25,6 +25,10 @@ drive", also true and also silent about the cause.
   --from`, `agent instructions-add --from`, the triage `--cards` file and `kosmos fingerprint` (one file or a compare)
   end with the same sentence. `task review --file`'s second refusal ("cannot read that file ... Nothing was recorded")
   does not: it runs only after the file was found, so the shell did not mangle that path.
+- Review 6: outside `--file`'s drive refusal the sentence is added only when the file is missing (ENOENT, or
+  fileprint's "missing (no such file)"), never for a folder, a permission error or a malformed value; and a refusal
+  that had no full stop gets one only with the hint, so every other refusal keeps its exact words (pinned for
+  `--cards` and `fingerprint`).
 - Out of scope: `task ran --file`, `task wake --file` and `project who` send the path to the board, which refuses it in
   its own words; this card is about the command line's own refusals.
 - Nothing is read differently and nothing is sent differently: it is words on a refusal only.
