@@ -27,6 +27,10 @@ on:
       - "ios/KosmosUITests/DuoTabsUITests.swift"
       - "ios/KosmosUITests/DuoPanesUITests.swift"
       - "ios/KosmosUITests/UIKitListArm.swift"
+      - "ios/KosmosUITests/BarMenu.swift"
+      - "ios/Kosmos/ChatList.swift"
+      - "ios/Kosmos/PaneWidth.swift"
+      - "ios/Kosmos/TaskPageView.swift"
       - "ios/Kosmos/ContentView.swift"
       - "ios/Kosmos/TwoPanes.swift"
       - "ios/Kosmos/AgentsView.swift"
@@ -166,6 +170,26 @@ jobs:
           n="$(grep -c -E "Test Case .*DuoPanesUITests.* passed" "$RUNNER_TEMP/panes.log" || true)"
           echo "passed: $n of $want"
           [ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] || { tail -60 "$RUNNER_TEMP/panes.log"; exit 1; }
+
+      # A timeout ends the step above before it prints anything, so its log is printed here, and the log and the result
+      # bundle (its screenshots, too) are kept whenever the step did not pass.
+      - name: DuoPanesUITests log
+        if: ${{ always() && matrix.arm == 'phone' }}
+        run: |
+          [ -f "$RUNNER_TEMP/panes.log" ] || { echo "no DuoPanesUITests log (the step did not start xcodebuild)"; exit 0; }
+          grep -E 'UI-NOTE|Test Case .*(started|passed|failed|skipped)|error:' "$RUNNER_TEMP/panes.log" || true
+          tail -40 "$RUNNER_TEMP/panes.log"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !success() && matrix.arm == 'phone' }}
+        continue-on-error: true
+        with:
+          name: duopanes-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/panes.log
+            ${{ runner.temp }}/panes.xcresult
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Keep the design shots
         if: always()
