@@ -99,9 +99,11 @@ object PushLogic {
      * Whether to offer the notification ask (iOS PushBridgeLogic.offersAsk, kosmos#7222): never at launch or sign-in,
      * where a refusal turned notices off for good, but on the Agents screen once a connected Mac's agents are on it,
      * and only until the person has been asked or said not now. Drawn by AgentsScreen's NotifyAsk (kosmos#10105).
+     * kosmos#11787: never in a build that cannot receive push ([pushConfigured] false, FirebasePush.configured): there,
+     * turning notifications on would bring nothing. Required, so no caller can leave it out.
      */
-    fun offersAsk(granted: Boolean, asked: Boolean, agentsCurrent: Boolean, dismissed: Boolean): Boolean =
-        !granted && !asked && agentsCurrent && !dismissed
+    fun offersAsk(granted: Boolean, asked: Boolean, agentsCurrent: Boolean, dismissed: Boolean, pushConfigured: Boolean): Boolean =
+        pushConfigured && !granted && !asked && agentsCurrent && !dismissed
 
     /**
      * Whether this Android version asks the person before a notification shows (POST_NOTIFICATIONS, API 33). Below

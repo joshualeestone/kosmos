@@ -43,7 +43,8 @@ class AgentsFixtureActivity : ComponentActivity() {
                     images = emptyMap(),
                     onOpen = {},
                     onRetry = {},
-                    notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(feed)),
+                    // kosmos#11787: true on purpose, so the ask can be checked in a debug build made without push.
+                    notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(feed), pushConfigured = true),
                 )
             }
         }
