@@ -2374,7 +2374,7 @@ test('kosmos#11773: a register that failed after writing a whole identity saves 
     assert.equal(remote.read().email, 'killed11773@example.com', 'a computer set up by this sign-in kept no email');
   } finally {
     delete process.env.FAKE_TUNNEL_MODE;
-    delete process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS; delete process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS;
+    delete process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS;
     await remote.forget();
   }
 });
