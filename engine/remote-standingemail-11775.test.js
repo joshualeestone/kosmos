@@ -35,7 +35,7 @@ test('parseEmail: the answer\'s email, trimmed; null when absent or not an addre
   assert.equal(standing.parseEmail({ standing: 'good', email: ' her@example.com ' }), 'her@example.com');
   assert.equal(standing.parseEmail(JSON.stringify({ standing: 'good', email: 'her@example.com' })), 'her@example.com');
   assert.equal(standing.parseEmail({ standing: 'good' }), null, 'an older coordinator sends none');
-  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 42, null]) {
+  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 'her\u0000@example.com', 'her\u202e@example.com', 42, null]) {
     assert.equal(standing.parseEmail({ standing: 'good', email: bad }), null, JSON.stringify(bad));
   }
   assert.equal(standing.parseEmail('not json'), null);
@@ -49,18 +49,18 @@ test('a computer with no saved email saves the one the standing answer names', a
   assert.equal(remote.kosmosPlus(), true, 'the standing itself is still saved');
 });
 
-test('a different saved email is replaced by the coordinator\'s', async () => {
+test('a saved email is never replaced: a setup\'s email step may have written it before its code is checked', async () => {
   enroll();
-  writeSettings({ ...stale, email: 'old@example.com' });
+  writeSettings({ ...stale, email: 'typed@example.com' });
   await refresh(async () => ({ standing: 'good', email: 'her@example.com' }));
-  assert.equal(savedEmail(), 'her@example.com');
+  assert.equal(savedEmail(), 'typed@example.com');
 });
 
-test('the same email in another case is left as it is', async () => {
+test('a saved email that is only spaces counts as none', async () => {
   enroll();
-  writeSettings({ ...stale, email: 'Her@Example.com' });
+  writeSettings({ ...stale, email: '   ' });
   await refresh(async () => ({ standing: 'good', email: 'her@example.com' }));
-  assert.equal(savedEmail(), 'Her@Example.com');
+  assert.equal(savedEmail(), 'her@example.com');
 });
 
 test('no email in the answer, or a string-only fetcher, changes nothing', async () => {

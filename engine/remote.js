@@ -3874,14 +3874,17 @@ function saveRegisteredEmail(result, before, heldEmail) {
   saveEmail(heldEmail);
 }
 /* kosmos#11775: a computer that signed in before #11773 holds no email, so its admin is never offered an admin key.
-   The coordinator's standing answer names the email of the account this computer is registered to; save it when the
-   settings hold none or a different one. The caller has already checked, after the answer came, that no Forget has
+   The coordinator's standing answer names the email of the account this computer is registered to; it is saved only
+   when the settings hold none. A saved email is never replaced: the email step of a setup writes the address the
+   person typed before its code is checked (setupStart), and setupComplete sends it back with that code. Nor while a
+   sign-in or a company setup is under way. The caller has already checked, after the answer came, that no Forget has
    started and that this computer is still enrolled under the identity that asked. */
 function saveAccountEmail(email) {
   if (typeof email !== 'string' || !email) return;
+  if (signinSession || companySetup) return;
   const now = read();
   if (now.ok !== true) return;
-  if (String(now.email || '').trim().toLowerCase() === email.toLowerCase()) return;
+  if (String(now.email || '').trim()) return;
   saveEmail(email);
 }
 function saveEmail(email) {

@@ -8,25 +8,36 @@ A computer that signed in to an existing account before #11773 holds no Kosmos+ 
 email, so its company admin is never offered an admin key. The computer is set up, so it never sees the sign-in card again.
 
 ## Change
-- engine/mac-standing.js: `parseEmail(answer)` reads `email` (trimmed; null when absent or not an address).
-  `fetchStandingAnswer()` resolves `{ standing, email }`; `fetchStanding()` keeps its string contract on top of it.
+- engine/mac-standing.js: `parseEmail(answer)` reads `email` (trimmed; null when absent, not an address, or holding
+  whitespace, control or direction-changing characters). `fetchStandingAnswer()` resolves `{ standing, email }`;
+  `fetchStanding()` keeps its string contract on top of it.
 - engine/remote.js: the default fetcher is `fetchStandingAnswer`. `refreshStandingIfStale` accepts a string or
   `{ standing, email }`. After the existing guard (no Forget started, still enrolled, same identity as when it asked),
-  `saveAccountEmail(email)` saves it through `saveEmail` when the settings hold none or a different one (case ignored).
+  `saveAccountEmail(email)` saves it through `saveEmail` only when the settings hold no email, and not while a sign-in
+  or a company setup is under way.
 
-Renet's conditions (m18280): no save after a Forget has started (the guard's `forgetting`), and a different email is
-replaced only while enrolled (the guard's `enrolled()`).
+Renet's conditions (m18280): no save after a Forget has started (the guard's `forgetting`); and no race with a setup,
+which round 1 showed is only safe if a saved email is never replaced (below).
 
 ## Rejected
+- Replacing a different saved email (the card's "or hold a different one"). Review round 1: setupStart writes the
+  typed email before its code is checked and setupComplete sends it back with the code, and an enrolled computer can
+  run that (a rename). A refresh in between would send the wrong email with the code. No in-memory flag marks that
+  step, so the only safe rule is to fill an empty email. Left uncovered: a computer holding a stale different email
+  (#11773's name-match edges), whose way out stays Remove this computer and sign in again.
 - A new coordinator route for the email: the computer already polls standing with its own key.
 - Changing `fetchStanding()` to return an object: its callers and tests rely on the string.
 
 ## Tests
-- engine/remote-standingemail-11775.test.js (7): parseEmail; empty saved; different replaced; same in another case kept;
-  no email / string fetcher change nothing; identity changed meanwhile; unenrolled meanwhile. Removing the save call
-  fails 2 of 7.
-- mac-standing, remote-standing-refresh, remote-unreadable-4308, remote-kosmosplus: 68/68 together with the new file.
+- engine/remote-standingemail-11775.test.js (7): parseEmail (control and bidi characters too); empty saved; a saved
+  email never replaced; spaces-only counts as none; no email / string fetcher change nothing; identity changed
+  meanwhile; unenrolled meanwhile. Removing the save call fails 2.
+- engine/mac-standing.test.js (+2): fetchStandingAnswer through the fake tunnel; the default refresh (no injected
+  fetcher) saves the email. Reverting the default fetcher to fetchStanding fails 1.
+- mac-standing, remote-standing-refresh, remote-unreadable-4308, remote-kosmosplus with the new file: 70/70.
 
 ## Weakest premise
-The `forgetting` arm of the guard has no test of its own here: driving a real Forget mid-fetch needs the tunnel
-fixtures. It is the same guard line the identity and enrolment tests reach.
+The `forgetting` arm of the guard has no test of its own. Starting a real Forget inside an injected fetcher would run
+forgetNow against this sandbox's tunnel state, which I did not want to point at a real tunnel. It is the same guard
+line the identity and enrolment tests reach. saveEmail's failure line still says "signed in"; it is #11773's line and
+is left to that branch.

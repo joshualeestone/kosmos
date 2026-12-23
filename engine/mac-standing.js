@@ -55,7 +55,9 @@ function parseEmail(answer) {
   }
   if (!j || typeof j !== 'object' || typeof j.email !== 'string') return null;
   const email = j.email.trim();
-  if (email.length < 3 || email.length > 320 || /\s/.test(email) || email.indexOf('@') < 1) return null;
+  if (email.length < 3 || email.length > 320 || email.indexOf('@') < 1) return null;
+  // Whitespace, control and direction-changing characters: this is shown in Settings and handed on to the admin key.
+  if (/[\s\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(email)) return null;
   return email;
 }
 
