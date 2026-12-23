@@ -259,30 +259,53 @@ test('kosmos#9815: CONTROL, declarations are found in subfolders, after attribut
 });
 
 // kosmos#11770: the two classes ui-not-on-ci.txt says run in ios-duo.yml must be run there, or the line reads as covered.
-// Each needs an -only-testing of its own in a step with no continue-on-error:, and DuoPanesUITests' want= must be its
-// test count, so a test added to the class cannot leave the count short of it (or one taken out, unreachable). Its step
-// must keep its one allowed if:, the phone row it runs on, and its exit 1 on a red; the job no continue-on-error:.
-const PANES_IF = "if: ${{ !cancelled() && matrix.arm == 'phone' }}";
-const PANES_RED = '|| { tail -60 "$RUNNER_TEMP/panes.log"; exit 1; }';
+// The lines that make each one run and count are pinned word for word (a step found by its name must hold each of them,
+// once, outside a comment), as are the job's if: and the step conditions, and the job has no continue-on-error:. The
+// DuoPanesUITests want= must also be the class's test count, so a test added to it cannot leave the count short.
+const JOB_IF = [
+  "    if: >-",
+  "      github.event.pull_request.head.repo.full_name == github.repository &&",
+  "      contains(github.event.pull_request.labels.*.name, 'ui-ready') &&",
+  "      (github.event.action != 'labeled' || github.event.label.name == 'ui-ready')",
+].join('\n');
+const DUO_STEPS = {
+  'DuoTabsUITests on the': {
+    ifs: [],
+    lines: [
+      'only=KosmosUITests/DuoTabsUITests; want=2',
+      '-only-testing:"$only" -resultBundlePath "$RUNNER_TEMP/duo.xcresult" > "$RUNNER_TEMP/duo.log" 2>&1 || rc=$?',
+      'n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"',
+      '[ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }',
+    ],
+  },
+  'DuoPanesUITests on the': {
+    ifs: ["if: ${{ !cancelled() && matrix.arm == 'phone' }}"],
+    lines: [
+      '-only-testing:KosmosUITests/DuoPanesUITests -resultBundlePath "$RUNNER_TEMP/panes.xcresult" > "$RUNNER_TEMP/panes.log" 2>&1 || rc=$?',
+      'n="$(grep -c -E "Test Case .*DuoPanesUITests.* passed" "$RUNNER_TEMP/panes.log" || true)"',
+      '[ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] || { tail -60 "$RUNNER_TEMP/panes.log"; exit 1; }',
+    ],
+  },
+};
 function duoProblems(y, panesTests) {
   const out = [];
-  const steps = y.split(/\n(?=\s+- (?:name|uses):)/);
+  if (!y.includes(JOB_IF + '\n')) out.push('the duo job\'s if: is not the ui-ready one');
   if (/^    continue-on-error:/m.test(y)) out.push('the duo job has a continue-on-error:');
   if (!/^\s+- \{ xcode: "27\.2", arm: phone \}\s*$/m.test(y)) out.push('the duo job has no Xcode 27.2 phone row');
-  for (const cls of ['DuoTabsUITests', 'DuoPanesUITests']) {
-    const step = steps.find((s) => s.split('\n').some((l) => !/^\s*#/.test(l) && l.includes('-only-testing:') && l.includes(cls)) ||
-      (cls === 'DuoTabsUITests' && /only=KosmosUITests\/DuoTabsUITests/.test(s)));
-    if (!step) { out.push('ios-duo.yml runs no ' + cls); continue; }
-    if (/^\s+continue-on-error:/m.test(step)) out.push('the ' + cls + ' step has a continue-on-error:');
-    if (cls === 'DuoPanesUITests') {
-      const ifs = step.split('\n').filter((l) => /^\s+if:/.test(l)).map((l) => l.trim());
-      if (ifs.length !== 1 || ifs[0] !== PANES_IF) out.push('the DuoPanesUITests step has an if: other than ' + PANES_IF);
-      if (!step.includes(PANES_RED)) out.push('the DuoPanesUITests step does not end red when it fails');
-      const want = /^\s+want=(\d+);/m.exec(step);
-      if (!want) out.push('the DuoPanesUITests step has no want= count');
-      else if (Number(want[1]) !== panesTests) out.push('the DuoPanesUITests step wants ' + want[1] + ' of ' + panesTests + ' tests');
-    }
+  const steps = y.split(/\n(?=\s+- (?:name|uses):)/);
+  for (const [name, want] of Object.entries(DUO_STEPS)) {
+    const step = steps.find((st) => st.trimStart().startsWith('- name: ' + name));
+    if (!step) { out.push('ios-duo.yml has no step "' + name + '"'); continue; }
+    const live = step.split('\n').filter((l) => !/^\s*#/.test(l)).map((l) => l.trim());
+    const ifs = live.filter((l) => l.startsWith('if:'));
+    if (JSON.stringify(ifs) !== JSON.stringify(want.ifs)) out.push('the "' + name + '" step has the if: ' + JSON.stringify(ifs));
+    if (live.some((l) => l.startsWith('continue-on-error:'))) out.push('the "' + name + '" step has a continue-on-error:');
+    for (const line of want.lines) if (live.filter((l) => l.includes(line)).length !== 1) out.push('the "' + name + '" step lacks: ' + line);
   }
+  const panes = steps.find((st) => st.trimStart().startsWith('- name: DuoPanesUITests on the')) || '';
+  const n = /^\s+want=(\d+);/m.exec(panes);
+  if (!n) out.push('the DuoPanesUITests step has no want= count');
+  else if (Number(n[1]) !== panesTests) out.push('the DuoPanesUITests step wants ' + n[1] + ' of ' + panesTests + ' tests');
   return out;
 }
 test('kosmos#11770: ios-duo.yml runs DuoTabsUITests and all of DuoPanesUITests, as ui-not-on-ci.txt says', () => {
@@ -290,20 +313,24 @@ test('kosmos#11770: ios-duo.yml runs DuoTabsUITests and all of DuoPanesUITests, 
   const n = (fs.readFileSync(path.join(DIR, 'DuoPanesUITests.swift'), 'utf8').match(/^\s+func test\w*\(/gm) || []).length;
   assert.ok(n > 0, 'CONTROL: no tests found in DuoPanesUITests.swift');
   assert.deepEqual(duoProblems(y, n), []);
-  // CONTROL: each rule turns red on its own change to the real file.
+  // CONTROL: every pinned line, taken out on its own, turns the check red, and only for that line.
   const once = (from, to) => { assert.equal(y.split(from).length, 2, 'CONTROL: ' + from + ' is not in ios-duo.yml once'); return y.replace(from, to); };
-  assert.deepEqual(duoProblems(once('-only-testing:KosmosUITests/DuoPanesUITests', '-only-testing:KosmosUITests/Nothing'), n),
-    ['ios-duo.yml runs no DuoPanesUITests']);
+  for (const [name, want] of Object.entries(DUO_STEPS)) {
+    for (const line of want.lines) {
+      assert.deepEqual(duoProblems(once(line, 'true'), n), ['the "' + name + '" step lacks: ' + line]);
+    }
+  }
+  assert.deepEqual(duoProblems(once(JOB_IF, '    if: true'), n), ['the duo job\'s if: is not the ui-ready one']);
+  assert.deepEqual(duoProblems(once(DUO_STEPS['DuoPanesUITests on the'].ifs[0], 'if: false'), n),
+    ['the "DuoPanesUITests on the" step has the if: ["if: false"]']);
+  const L = y.split('\n');
+  const add = (stepName, line) => { const i = L.findIndex((l) => l.trim().startsWith('- name: ' + stepName));
+    assert.ok(i > 0, 'CONTROL: no step ' + stepName); return [...L.slice(0, i + 1), L[i].replace(/- name:.*/, '  ' + line), ...L.slice(i + 1)].join('\n'); };
+  assert.deepEqual(duoProblems(add('DuoTabsUITests on the', 'if: false'), n), ['the "DuoTabsUITests on the" step has the if: ["if: false"]']);
+  assert.deepEqual(duoProblems(add('DuoPanesUITests on the', 'continue-on-error: true'), n), ['the "DuoPanesUITests on the" step has a continue-on-error:']);
   assert.deepEqual(duoProblems(y, n + 1), ['the DuoPanesUITests step wants ' + n + ' of ' + (n + 1) + ' tests']);
-  assert.deepEqual(duoProblems(once(PANES_IF, 'if: false'), n), ['the DuoPanesUITests step has an if: other than ' + PANES_IF]);
-  assert.deepEqual(duoProblems(once(PANES_RED, '|| { tail -60 "$RUNNER_TEMP/panes.log"; }'), n),
-    ['the DuoPanesUITests step does not end red when it fails']);
   assert.deepEqual(duoProblems(once('          - { xcode: "27.2", arm: phone }\n', ''), n), ['the duo job has no Xcode 27.2 phone row']);
   const jobLimit = /^    timeout-minutes:.*\n/m.exec(y);
   assert.ok(jobLimit, 'CONTROL: the duo job has no timeout-minutes: line');
   assert.deepEqual(duoProblems(once(jobLimit[0], jobLimit[0] + '    continue-on-error: true\n'), n), ['the duo job has a continue-on-error:']);
-  const L = y.split('\n'); const i = L.findIndex((l) => /^\s+- name: DuoPanesUITests on/.test(l));
-  assert.ok(i > 0, 'CONTROL: the DuoPanesUITests step was not found by name');
-  const withCoe = [...L.slice(0, i + 1), L[i].replace(/- name:.*/, '  continue-on-error: true'), ...L.slice(i + 1)].join('\n');
-  assert.deepEqual(duoProblems(withCoe, n), ['the DuoPanesUITests step has a continue-on-error:']);
 });
