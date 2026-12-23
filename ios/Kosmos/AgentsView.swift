@@ -624,7 +624,7 @@ struct AgentsView: View {
                     .swipeActions(edge: .leading, allowsFullSwipe: true) { starButton(agent, swiped: true) }
                     .contextMenu { starButton(agent, swiped: false) }
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-                    .listRowBackground(openAgent?.session == agent.session ? AnyView(OpenRowMark()) : AnyView(Palette.card))
+                    .listRowBackground(OpenRowMark(open: openAgent?.session == agent.session))
                     .listRowSeparatorTint(Palette.separator)
                     // The separator starts at the text: 16 + picture + 12 from the card edge (52 or 60 from the inset).
                     .alignmentGuide(.listRowSeparatorLeading) { _ in typeSize.isAccessibilitySize ? 60 : 52 }
@@ -936,14 +936,17 @@ struct AgentRow: View {
     }
 }
 
-// kosmos#11800 item 2: the open agent's row background, a blue tint with a 4 pt bar of plusBlue at the leading edge, so
-// the mark does not rest on the tint alone.
+// kosmos#11800 item 2: a row's background in the agent list: the card, or for the open agent's row a blue tint with a
+// 4 pt bar of plusBlue at the leading edge, so the mark does not rest on the tint alone. It fades in and out.
 struct OpenRowMark: View {
+    let open: Bool
     var body: some View {
         ZStack(alignment: .leading) {
-            Palette.openRow
-            Palette.plusBlue.frame(width: 4)
+            Palette.card
+            Palette.openRow.opacity(open ? 1 : 0)
+            Palette.plusBlue.frame(width: 4).opacity(open ? 1 : 0)
         }
+        .animation(.easeInOut(duration: 0.2), value: open)
     }
 }
 
