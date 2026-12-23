@@ -199,6 +199,18 @@ struct ChatList: UIViewRepresentable {
         var source: UICollectionViewDiffableDataSource<Int, String>?
         var cell: ((String) -> AnyView)?
         var environment = EnvironmentValues()
+        #if DEBUG
+        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE=1): what a width change did, for DuoPanesUITests to read.
+        var sampleWidthTold: ((String) -> Void)?
+        var sampleWidthEvents: [String] = []
+        func sampleWidthNote(_ e: String) {
+            guard let told = sampleWidthTold else { return }
+            sampleWidthEvents.append(e)
+            if sampleWidthEvents.count > 8 { sampleWidthEvents.removeFirst(sampleWidthEvents.count - 8) }
+            let line = "width " + sampleWidthEvents.joined(separator: "; ")
+            DispatchQueue.main.async { told(line) }   // never a state change inside a view update
+        }
+        #endif
         var told: ((Bool) -> Void)?
         weak var list: List?
         var ids: [String] = []
@@ -248,9 +260,18 @@ struct ChatList: UIViewRepresentable {
         var hasShownTwoPanes = false   // kosmos#9002: whether this list has ever been drawn beside another pane
         func redrawAtNewWidth() {
             guard let source, let list else { return }
+            var n = 0
             for ip in list.indexPathsForVisibleItems {
-                if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) { configure(c, id) }
+                if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) { configure(c, id); n += 1 }
             }
+            #if DEBUG
+            sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth))")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
+                guard let self, let list else { return }
+                let w = list.visibleCells.map { Int($0.bounds.width) }.max() ?? 0
+                self.sampleWidthNote("1s later cells \(list.visibleCells.count) widest cell \(w) list \(Int(list.bounds.width))")
+            }
+            #endif
         }
 
         func configure(_ c: UICollectionViewCell, _ id: String) {
@@ -1472,6 +1493,8 @@ struct ChatList: UIViewRepresentable {
         co.sampleGoToTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO"] != nil ? sampleA11y : nil
         co.sampleBounceLand = sampleBounceLand
         co.sampleBounceTold = sampleBounceLand != nil ? sampleA11y : nil
+        co.sampleWidthTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil ? sampleA11y : nil
+        co.sampleWidthNote("make w\(Int(context.environment.paneWidth))")
         #endif
         let reg = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak co] c, _, id in co?.configure(c, id) }
         co.source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { cv, ip, id in
@@ -1528,6 +1551,11 @@ struct ChatList: UIViewRepresentable {
         if TwoPanes.shows(context.environment.horizontalSizeClass, context.environment.verticalSizeClass) {
             co.hasShownTwoPanes = true
         }
+        #if DEBUG
+        if abs(wasWide - co.environment.paneWidth) > 0.5 {
+            co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.environment.paneWidth)) two\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
+        }
+        #endif
         if co.hasShownTwoPanes, abs(wasWide - co.environment.paneWidth) > 0.5 {
             co.redrawAtNewWidth()
         }
