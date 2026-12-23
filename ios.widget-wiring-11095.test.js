@@ -2,7 +2,8 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /* kosmos#11095: what ios/LogicTests cannot reach, read from the source: the three lines that hand the Home Screen widget
-   its team. Without the first the widget never gets one; without the other two it keeps the old account's team. Each
+   its team, and the ones that take it away. Without the first the widget never gets one; without the others it keeps the
+   old account's team. Each
    pattern is also run against the file with its line taken out, and must miss there, so the check can fail. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -40,4 +41,14 @@ test('#11095: a board read gives the widget its team', () => {
 test('#11095: forgetting the board (another account or computer, a 401) forgets the widget\'s team too', () => {
   pinned(body(read('BoardClient.swift'), 'forgetToday'), /if clearIcon \{ Self\.teamShown\?\(nil, nil\) \}/,
     'forgetToday clears the widget\'s team when it clears the icon');
+});
+
+test('#11095: a sign-out, or a session for another account, forgets the widget\'s team', () => {
+  pinned(body(read('PushNotificationManager.swift'), 'take'), /^\s*WidgetSnapshot\.forget\(\)/m,
+    'take() forgets the widget\'s team when the session changes');
+});
+
+test('#11095: a first launch after an install that cleared the old session forgets the old widget team', () => {
+  pinned(read('KosmosApp.swift'), /if FreshInstall\.outcome == \.cleared \{ WidgetSnapshot\.forget\(\) \}/,
+    'the init forgets the widget\'s team when FreshInstall cleared');
 });

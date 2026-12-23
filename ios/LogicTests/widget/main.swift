@@ -95,5 +95,49 @@ for g in ["6563JLN5HF.io.kosmos.app.shared", "io.kosmos.app.shared", "6563jln5hf
 }
 check(TeamWidget.hasTeamPrefix("6563JLN5HF.io.kosmos.app.shared"), "CONTROL: a signed build's group is usable")
 
+// publish and forget, against an in-memory store: what reaches the store, in what order, and what is skipped.
+final class Kept { var text: String?; var ops: [String] = []; var saves = true }
+let kept = Kept()
+WidgetSnapshot.store = WidgetSnapshot.Store(
+    load: { kept.ops.append("load"); return kept.text },
+    save: { kept.ops.append("save"); if kept.saves { kept.text = $0 }; return kept.saves },
+    delete: { kept.ops.append("delete"); kept.text = nil },
+    reload: { kept.ops.append("reload") })
+func settle() { WidgetSnapshot.writer.sync {}; RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+func fresh(_ text: String? = nil) { WidgetSnapshot.forget(); settle(); kept.text = text; kept.ops = []; kept.saves = true }
+let teamA = [agent("Ada", "working", task: "Invoices")], teamB = [agent("Bo", "needs_you")]
+
+fresh()
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+check(kept.ops == ["load", "save", "reload"], "a first read with nothing kept writes the team and reloads the widget (\(kept.ops))")
+kept.ops = []
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+check(kept.ops.isEmpty, "the same team again reaches the store not at all (\(kept.ops))")
+WidgetSnapshot.publish(agents: teamB, waiting: 1); settle()
+check(kept.ops == ["save", "reload"], "CONTROL: a changed team is written (\(kept.ops))")
+
+kept.ops = []
+WidgetSnapshot.publish(agents: teamA, waiting: 0); WidgetSnapshot.forget(); settle()
+check(kept.ops == ["save", "reload", "delete", "reload"] && kept.text == nil,
+      "a write then a sign-out land in that order, and nothing is left kept (\(kept.ops))")
+check(WidgetSnapshot.lastWritten == nil, "a sign-out forgets what this launch wrote, so the next read writes again")
+
+let old = WidgetSnapshot.payload(agents: teamA, waiting: 0, at: Date().addingTimeInterval(-600))
+fresh(WidgetSnapshot.encode(old))
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+check(kept.ops == ["load"], "a first read whose team is already kept writes nothing (\(kept.ops))")
+check(WidgetSnapshot.lastWritten?.at == old.at, "and the kept team's own time is what the next rewrite counts from")
+fresh(WidgetSnapshot.encode(old))
+WidgetSnapshot.publish(agents: teamB, waiting: 1); settle()
+check(kept.ops == ["load", "save", "reload"], "CONTROL: a first read whose team differs from the kept one writes it (\(kept.ops))")
+
+fresh()
+kept.saves = false
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+check(kept.ops == ["load", "save"], "a save that fails does not reload the widget (\(kept.ops))")
+kept.ops = []
+WidgetSnapshot.publish(agents: teamA, waiting: 0); settle()
+check(kept.ops.isEmpty, "and is not tried again until the team changes (\(kept.ops))")
+
 print(failures == 0 ? "VERDICT: PASS" : "VERDICT: FAIL (\(failures))")
 exit(failures == 0 ? 0 : 1)
