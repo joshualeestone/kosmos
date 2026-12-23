@@ -19,7 +19,8 @@ class DuoPanesCase: XCTestCase {
         return app
     }
     func box(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
+        // "Dana Montgomery-Hale" is Dana's name under KOSMOS_SAMPLE_LONGNAMES (kosmos#11800).
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana' OR label == 'Message Dana Montgomery-Hale'")).firstMatch
     }
     func row(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["Cleo"].firstMatch }
     // Beside: the message box starts right of the list's row. Judged by frames, never by isHittable: asking that of a row a

@@ -2167,7 +2167,7 @@ final class BoardClient: ObservableObject {
     }
     private var sampleDanaPickedUp = false
     /// kosmos#11800: KOSMOS_SAMPLE_LONGNAMES=1 gives Dana (Working) a name too long to share a line with her pill, and
-    /// Farah (idle, no pill) one too long for the row, for DuoTabsUITests.testWorkingRowKeepsTheWholeName. Not for use with
+    /// Farah (idle, no pill) one too long for the row, for DuoPanesUITests.testAWorkingRowKeepsTheWholeName. Not for use with
     /// KOSMOS_SAMPLE_SEND_WORKS or KOSMOS_SAMPLE_RETURN_FLIP, which find Dana by her short name.
     private static func sampleLongNames(_ json: String) -> String {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_LONGNAMES"] == "1" else { return json }

@@ -921,7 +921,7 @@ struct AgentRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the chat")
         #if DEBUG
-        // kosmos#11800: for UI tests only (DuoTabsUITests reads it); VoiceOver on a Debug build reads it too.
+        // kosmos#11800: for UI tests only (DuoPanesUITests reads it); VoiceOver on a Debug build reads it too.
         .accessibilityValue(nameReading)
         #endif
     }
