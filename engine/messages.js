@@ -674,6 +674,31 @@ function roomClock(at, timezone) {
   catch { return '--:--'; }
 }
 
+/* kosmos#11751: the room's text view shows times in the saved zone (Settings), which is captured once from whichever
+   browser opened the page first and never revisited, so it can differ from this computer's clock with nothing on the
+   line to say so: a notice then reads an hour in the future. When `zone` is set and its offset from UTC at `now` is not
+   this computer's, this is one line saying which zone the times are in and how far it is from this computer's clock;
+   '' otherwise (no zone, an unknown one, or the same offset). Never throws. */
+function zoneOffsetMinutes(zone, at) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric',
+    month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+  return Math.round((asUtc - Math.floor(at.getTime() / 60000) * 60000) / 60000);
+}
+function roomZoneLine(zone, now) {
+  if (!zone || !validTimeZone(zone)) return '';
+  try {
+    const at = new Date(Number.isFinite(now) ? now : Date.now());
+    const diff = zoneOffsetMinutes(zone, at) - -at.getTimezoneOffset();
+    if (!Number.isFinite(diff) || diff === 0) return '';
+    const h = Math.floor(Math.abs(diff) / 60);
+    const m = Math.abs(diff) % 60;
+    const size = [h ? h + (h === 1 ? ' hour' : ' hours') : '', m ? m + (m === 1 ? ' minute' : ' minutes') : ''].filter(Boolean).join(' ');
+    return '[kosmos] Times below are in ' + zone + ', the time zone saved in Settings, ' + size
+      + (diff > 0 ? ' ahead of' : ' behind') + ' this computer\'s clock.';
+  } catch { return ''; }
+}
+
 /* kosmos#9169 (#9166 item 3): the room's text view gave each line only a time of day, so lines from several days ran
    together and an evening line sat right above the next morning's. This is the day a row falls on, in the same zone
    roomClock uses (the stored one, else the machine's), as "Wed 25 Nov", with the year added when it is not the current
@@ -6269,7 +6294,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   react, reactionsFor, normalizeReactionEmoji, claimOf, claimMembers, claimAge, isClaimEmoji, freeClaim,
   messageIdOf, // #4631
   answeredIds, // kosmos#9422
-  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay, heldClocks, heldClock,
+  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay, roomZoneLine /* kosmos#11751 */, heldClocks, heldClock,
   START, END, blockBody,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,
