@@ -422,7 +422,7 @@ test('#11745: task check --file of a path Git Bash stripped of its backslashes n
   assert.equal(r.code, 2, r.err);
   assert.match(r.err, /Give the full path of the file for check 1 on this computer, starting with its drive \(C:\/\.\.\.\), so nothing was sent\. The path has no folder separators: in Git Bash a backslash is removed before kosmos sees it/);
   assert.doesNotMatch(r.err, /C:\\\.\.\./);
-  assert.equal(r.calls ? r.calls.length : replies(r).length, 0);
+  assert.equal(replies(r).length, 0);
   const c = await run(['task', 'check', 'p1', '3', '1', 'met', 'opened it', '--file', 'C:foo/shot.png'], kept, undefined, win);
   assert.equal(c.code, 2, c.err);
   assert.match(c.err, /starting with its drive \(C:\/\.\.\. or C:\\\.\.\.\), so nothing was sent\.$/m);

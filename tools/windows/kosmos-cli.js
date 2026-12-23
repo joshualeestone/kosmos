@@ -3582,7 +3582,7 @@ async function taskReview(ctx, args) {
     let fileprint;
     try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
     const fp = fileprint.fingerprint(whole);
-    if (!fileprint.isPrint(fp)) { ctx.err('Kosmos cannot read that file: ' + file + '. Nothing was recorded.' + shellAteSeparatorsLine(file)); return 1; }
+    if (!fileprint.isPrint(fp)) { ctx.err('Kosmos cannot read that file: ' + file + '. Nothing was recorded.'); return 1; }
     body.fingerprint = fp;
   }
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/review', body);
@@ -4311,7 +4311,7 @@ async function agentCreate(ctx, args) {
     }
     let text;
     try { text = ctx.readFile(args[4]); } catch (_) {
-      ctx.err('We could not read ' + args[4] + '. Write the role\'s text to a file first (kosmos agent role-draft --to role-<short-name>.md, then edit it).');
+      ctx.err('We could not read ' + args[4] + '. Write the role\'s text to a file first (kosmos agent role-draft --to role-<short-name>.md, then edit it).' + shellAteSeparatorsLine(args[4]));
       return 2;
     }
     why = args[5] || 'the person asked for it';
@@ -4443,7 +4443,7 @@ async function agentInstructionsAdd(ctx, args) {
   if (tooManyWords(ctx, 'agent instructions-add', 3, usage, words)) return 2;
   const file = words[2];
   let text;
-  try { text = ctx.readFile(file); } catch (_) { ctx.err('We could not read ' + file + '. Write the addition to a file first.'); return 2; }
+  try { text = ctx.readFile(file); } catch (_) { ctx.err('We could not read ' + file + '. Write the addition to a file first.' + shellAteSeparatorsLine(file)); return 2; }
   const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(name) + '/instruction-add', { text, from_pane: '', rule, more });
   if (!r.reached) return ctx.unreachable('hold that addition');
   const j = r.json || {};
@@ -5174,7 +5174,7 @@ async function feedbackTriage(ctx, args) {
     if (!/\S/.test(cardsText || '')) { ctx.err('Nothing was triaged: the card list piped in was empty, so every item would show as new. Leave out --cards, or pass the titles in a file: --cards <file>'); return 2; }
   }
   else if (o.cards) {
-    try { cardsText = fs.readFileSync(o.cards, 'utf8'); } catch { ctx.err('could not read cards file: ' + o.cards); return 2; }
+    try { cardsText = fs.readFileSync(o.cards, 'utf8'); } catch { ctx.err('could not read cards file: ' + o.cards + '.' + shellAteSeparatorsLine(o.cards)); return 2; }
     // kosmos#9803 review 1: an empty file (a failed redirect) is said plainly too, as an empty pipe is.
     if (!/\S/.test(cardsText)) { ctx.err('Nothing was triaged: the cards file ' + o.cards + ' is empty, so every item would show as new. Leave out --cards, or put the titles in it.'); return 2; }
   }
@@ -6023,12 +6023,12 @@ async function verbFingerprint(ctx, args) {
   try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
   if (args.length === 2) {   // #7213, as install/kosmos: compare like with like and say which kind
     const c = fileprint.compare(gitBashPath(ctx, args[0]), args[1]);
-    if (!c.ok) { ctx.err(args[0] + ': ' + c.words); return 2; }
+    if (!c.ok) { ctx.err(args[0] + ': ' + c.words + shellAteSeparatorsLine(args[0])); return 2; }
     ctx.out(args[0] + ' ' + c.words);
     return c.match ? 0 : 1;
   }
   const got = fileprint.fingerprint(gitBashPath(ctx, args[0]));
-  if (!fileprint.isPrint(got)) { ctx.err(args[0] + ': ' + got); return 2; }
+  if (!fileprint.isPrint(got)) { ctx.err(args[0] + ': ' + got + shellAteSeparatorsLine(args[0])); return 2; }
   ctx.out(got);
   return 0;
 }
