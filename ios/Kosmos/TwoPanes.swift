@@ -30,7 +30,8 @@ struct ListAndOpen<ListPage: View, Open: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             if twoPanes {
-                NavigationView { list() }
+                // kosmos#9002: the Duo sideways handed its strip's inset to this pane too (SpuriousInsetGuard).
+                NavigationView { list().background(SpuriousInsetGuard()) }
                     .navigationViewStyle(.stack)
                     .frame(width: min(360, max(280, width * 0.4)))
                 Divider().ignoresSafeArea()
@@ -54,6 +55,109 @@ struct ListAndOpen<ListPage: View, Open: View>: View {
         .background(GeometryReader { g in
             Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $0 }
         })
+    }
+}
+
+// kosmos#9002 (Josh's Duo, 12-23 02:25): unfolded and sideways the tabs stand in a strip down the trailing edge, and the
+// list's pane, which does not reach that edge, carried the strip's inset anyway (about 84 points: its card and its bar's
+// buttons both stopped short, measured from the picture), as a bottom tab bar's inset reaches every pane above it. Upright
+// the tabs are a bottom bar and the pane was right. This cancels, on the list pane's navigation controller, an inset on a
+// side where that pane does not touch the window's edge. Only an inset that should not be there is ever cancelled, so where
+// there is none (upright, every iPhone, an iPad) nothing changes.
+// Each pass works out what the pane is handed (its inset less this guard's own cancel) and sets the cancel to match, so it
+// acts on the first look and converges in one step. An inset of 0 cannot tell "cancelled exactly" from "nothing handed",
+// so it holds the cancel then, and looks again from nothing after the window changes size (a turn, a fold).
+// Weakest premise: that the strip's inset reaches this pane as a safe-area inset (the bar's buttons moving with the rows
+// says so); only the device can show it.
+struct SpuriousInsetGuard: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Guard { Guard() }
+    func updateUIViewController(_ c: Guard, context: Context) {}
+
+    final class Guard: UIViewController {
+        private var window: CGSize = .zero
+        private var appliedLeft: CGFloat = 0, appliedRight: CGFloat = 0
+        // DEBUG stand-in for the strip on a phone with none (KOSMOS_SAMPLE_STRIP=<points>), and its control with the
+        // cancelling off (KOSMOS_SAMPLE_STRIP_NOFIX=1): DuoFoldUITests.testSidewaysTheListFillsItsPane.
+        private var sample: CGFloat = 0
+        private var off = false
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+        }
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            #if DEBUG
+            let env = ProcessInfo.processInfo.environment
+            sample = CGFloat(Double(env["KOSMOS_SAMPLE_STRIP"] ?? "") ?? 0)
+            off = env["KOSMOS_SAMPLE_STRIP_NOFIX"] == "1"
+            #endif
+        }
+        override func didMove(toParent parent: UIViewController?) { super.didMove(toParent: parent); check() }
+        // Going away while the pane's controller lives on: give back its own share, so a guard made again starts clean.
+        override func willMove(toParent parent: UIViewController?) {
+            if parent == nil, let nav = navigationController, appliedLeft != 0 || appliedRight != 0 {
+                var a = nav.additionalSafeAreaInsets
+                a.left -= appliedLeft; a.right -= appliedRight
+                appliedLeft = 0; appliedRight = 0
+                nav.additionalSafeAreaInsets = a
+            }
+            super.willMove(toParent: parent)
+        }
+        override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); check() }
+        override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); check() }
+        override func viewSafeAreaInsetsDidChange() { super.viewSafeAreaInsetsDidChange(); check() }
+
+        private func check() {
+            guard let nav = navigationController, let w = nav.view.window else { return }
+            standIn(nav)
+            let mine = nav.additionalSafeAreaInsets
+            // The guard's own share of the controller's extra insets: only that is ever changed, so an inset someone else
+            // puts there (SwiftUI, UIKit) is left as it is.
+            var left = appliedLeft, right = appliedRight
+            // A turn or fold: clear the old cancel and look again (that change brings the next pass). The first look is not
+            // a turn, so a guard made again over a living pane does not drop its cancel.
+            let resized = window != .zero && w.bounds.size != window
+            window = w.bounds.size
+            if resized && (left != 0 || right != 0) {
+                left = 0; right = 0
+            } else if !off {
+                let f = nav.view.convert(nav.view.bounds, to: w), s = nav.view.safeAreaInsets
+                let atLeft = f.minX <= w.safeAreaInsets.left + 1
+                let atRight = f.maxX >= w.bounds.width - w.safeAreaInsets.right - 1
+                // The inset still handed on a side the pane does not touch (half a point or less is rounding) is added to the
+                // cancel; at 0 the cancel holds, since 0 cannot tell "cancelled exactly" from "nothing handed".
+                // Never more than a quarter of the window: if the cancel did not take, it stops there rather than chasing.
+                let most = -w.bounds.width / 4
+                if atRight { right = 0 } else if s.right > 0.5 { right = max(most, right - s.right) }
+                if atLeft { left = 0 } else if s.left > 0.5 { left = max(most, left - s.left) }
+            }
+            guard left != appliedLeft || right != appliedRight else { return }
+            var want = mine
+            want.left += left - appliedLeft
+            want.right += right - appliedRight
+            appliedLeft = left; appliedRight = right
+            #if DEBUG
+            NSLog("[Duo] list pane: cancelling an inset of %.0f left, %.0f right", -left, -right)
+            #endif
+            nav.additionalSafeAreaInsets = want
+        }
+
+        // DEBUG: the stand-in strip is handed down from ABOVE the pane's navigation controller, as the Duo's is, so cancelling
+        // it takes the same negative inset the device needs. The guard's own view carries the controller chain as its
+        // accessibility value, so the UI test can show where the stand-in landed.
+        private func standIn(_ nav: UINavigationController) {
+            #if DEBUG
+            guard sample > 0, let p = nav.parent else { return }
+            if p.additionalSafeAreaInsets.right != sample { p.additionalSafeAreaInsets.right = sample }
+            var chain: [String] = [], c: UIViewController? = nav
+            while let v = c { chain.append("\(type(of: v)) \(v.view.frame.integral) safe \(v.view.safeAreaInsets) extra \(v.additionalSafeAreaInsets)"); c = v.parent }
+            view.isAccessibilityElement = true
+            view.accessibilityIdentifier = "duo-inset-guard"
+            view.accessibilityValue = chain.joined(separator: " < ")
+            #endif
+        }
     }
 }
 
