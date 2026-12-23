@@ -891,6 +891,17 @@ func downloadRefusedCode(_ error: Error) -> Int32? {
     guard let u = under, u.domain == NSPOSIXErrorDomain, u.code == Int(EPERM) || u.code == Int(EACCES) else { return nil }
     return Int32(u.code)
 }
+/// kosmos#11750: PURE, for --kosmos-app-mode-selftest. A download given its place that has written no byte and left no
+/// file there by the time the watch looks is stalled: WebKit has stopped without saying it finished or failed.
+func downloadLooksStalled(bytes: Int64, fileThere: Bool) -> Bool { bytes <= 0 && !fileThere }
+/// kosmos#11750: PURE, for --kosmos-app-mode-selftest. The failure a stalled download is treated as, in the shape WebKit
+/// gives when it cannot create the file, with the folder's own reason under it (`folderErrno`, from access(2)), so
+/// the same paths run as for WebKit's own failure. No reason (the folder can be written): WebKit's words alone.
+func stalledDownloadError(folderErrno: Int32?) -> NSError {
+    var info: [String: Any] = [NSLocalizedDescriptionKey: "Cannot create file"]
+    if let e = folderErrno, e > 0 { info[NSUnderlyingErrorKey] = NSError(domain: NSPOSIXErrorDomain, code: Int(e)) }
+    return NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotCreateFile, userInfo: info)
+}
 /// #5167 (11-18): the words of the question asked when macOS refused a download (downloadRefusedByMacOS).
 let downloadRefusedTitle = "macOS did not let Kosmos save to Downloads"
 /// Review 7: the System Settings sentence is for EPERM only (macOS privacy refused it); EACCES is the folder's own
@@ -6028,6 +6039,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             logLine("#5167: saving a download where the person chose, as \(there.lastPathComponent)")
             completionHandler(there)
             tellPageDownload(download, "saving", name: there.lastPathComponent)
+            watchForStall(download, dest: there)
             return
         }
         let dest = downloadDestination(dir: dir, suggested: suggestedFilename) {
@@ -6038,6 +6050,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         logLine("#5167: saving a download to Downloads as \(dest.lastPathComponent)")
         completionHandler(dest)
         tellPageDownload(download, "saving", name: dest.lastPathComponent)
+        watchForStall(download, dest: dest)
     }
 
     /// #5167: a finished download bounces the Dock's Downloads stack, as Safari's do, so the person
@@ -6045,6 +6058,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc(downloadDidFinish:)
     func downloadDidFinish(_ download: WKDownload) {
         downloadsTold.remove(download)
+        downloadsStalled.remove(download)
         guard let dest = downloadsInFlight.removeValue(forKey: ObjectIdentifier(download)) else { return }
         logLine("#5167: download saved: \(dest.lastPathComponent)")
         if let info = downloadInfo[ObjectIdentifier(download)] {
@@ -6198,8 +6212,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         webView.evaluateJavaScript(Self.relaunchPageQuestion) { result, _ in once((result as? Bool) == false) }
     }
 
+    /// kosmos#11750: the downloads the stall watch has already treated as failed, so WebKit's own answer to the cancel is
+    /// not said a second time.
+    private let downloadsStalled = NSHashTable<WKDownload>.weakObjects()
+    /// kosmos#11750: how long a download may hold its place with no byte written and no file there. Measured 12-22: WebKit
+    /// gave the second of three refused saves its place and then never said it finished or failed (6 runs of 48), so the
+    /// person saw nothing at all.
+    static var downloadStallSeconds: TimeInterval = 10
+    /// kosmos#11750: after that time, a download still in flight to `dest` with no byte and no file there is cancelled and
+    /// treated as failed, through the same paths as WebKit's own failure. One that has written anything is left alone.
+    private func watchForStall(_ download: WKDownload, dest: URL) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppDelegate.downloadStallSeconds) { [weak self, weak download] in
+            guard let self, let download, self.downloadsInFlight[ObjectIdentifier(download)] == dest else { return }
+            let fileThere = (try? FileManager.default.attributesOfItem(atPath: dest.path)) != nil
+            guard downloadLooksStalled(bytes: download.progress.completedUnitCount, fileThere: fileThere) else { return }
+            let rc = access(dest.deletingLastPathComponent().path, W_OK)
+            let folderErrno: Int32? = rc == 0 ? nil : errno
+            logLine("kosmos#11750: a download held its place \(Int(AppDelegate.downloadStallSeconds))s with nothing written, so it is treated as failed")
+            self.download(download, didFailWithError: stalledDownloadError(folderErrno: folderErrno), resumeData: nil)
+            self.downloadsStalled.add(download)   // after: WebKit's own answer to the cancel below is not said again
+            download.cancel { _ in }
+        }
+    }
+
     @objc(download:didFailWithError:resumeData:)
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        // kosmos#11750: the stall watch already treated it as failed; this is WebKit answering its cancel.
+        if downloadsStalled.contains(download) { downloadsStalled.remove(download); downloadsTold.remove(download); return }
         let dest = downloadsInFlight.removeValue(forKey: ObjectIdentifier(download))
         // #5167 (11-18) review 2: the page the download began on, read before tellPageDownload forgets it.
         let begunOn = downloadInfo[ObjectIdentifier(download)]?.commits
@@ -11766,6 +11805,16 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
         fr(!downloadRefusedByMacOS(fail(NSError(domain: NSPOSIXErrorDomain, code: 28))), downloadFailureWords(fail(NSError(domain: NSPOSIXErrorDomain, code: 28))), "#5167: CONTROL: a full disk is not (another place would not help)")
         fr(!downloadRefusedByMacOS(fail(NSError(domain: NSPOSIXErrorDomain, code: 17))), "File exists", "#5167: CONTROL: nor a taken name")
         fr(!downloadRefusedByMacOS(fail(nil)) && !downloadRefusedByMacOS(fail(NSError(domain: "SomeOtherDomain", code: 1))), "no POSIX reason", "#5167: CONTROL: nor a failure with no system reason, or a 1 that is not the system's")
+        // kosmos#11750: a download that wrote nothing and left no file is stalled; one that wrote or left anything is not.
+        fr(downloadLooksStalled(bytes: 0, fileThere: false), "0 bytes, no file", "#11750: a download with nothing written and no file is stalled")
+        fr(!downloadLooksStalled(bytes: 1, fileThere: false), "1 byte", "#11750: CONTROL: one that has written a byte is not")
+        fr(!downloadLooksStalled(bytes: 0, fileThere: true), "a file there", "#11750: CONTROL: nor one that has made its file")
+        let stalledRefused = stalledDownloadError(folderErrno: EACCES)
+        fr(downloadFailureWords(stalledRefused) == "Cannot create file: Permission denied" && downloadRefusedByMacOS(stalledRefused),
+           downloadFailureWords(stalledRefused), "#11750: a stall in a folder macOS refuses reads as that refusal, so another place is offered")
+        let stalledOpen = stalledDownloadError(folderErrno: nil)
+        fr(downloadFailureWords(stalledOpen) == "Cannot create file" && !downloadRefusedByMacOS(stalledOpen),
+           downloadFailureWords(stalledOpen), "#11750: CONTROL: a stall in a folder that can be written is a plain failure")
         // #9093: a window whose app was replaced on disk is told to restart.
         let a = ExecutableID(dev: 1, ino: 10), b = ExecutableID(dev: 1, ino: 11)
         fr(!replacedSinceLaunch(launched: a, now: a), "same file", "#9093: CONTROL: the same file is not a replacement")
