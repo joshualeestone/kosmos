@@ -69260,7 +69260,7 @@ function plusSiBoughtPick(b, opts) {
   plusSiShow('plus-si-register');
   // #6314: with nothing to pick, this step is adding a computer, not signing in, so the heading says so.
   if (!free.length && !pending && !unread) { const t = document.getElementById('plus-si-title'); if (t) t.textContent = 'Add this computer to your account'; }
-  if (free.length) PLUS_SI_NONE_SINCE = 0;   // a list to pick from: the add panel's own clock starts again next time it shows
+  if (free.length) { PLUS_SI_NONE_SINCE = 0; PLUS_SI_BUY_AT = 0; }   // a list to pick from: the add panel's own clock (and #11802's press) start again next time it shows
   else if (!PLUS_SI_NONE_SINCE) PLUS_SI_NONE_SINCE = Date.now();
   const first = list.querySelector('button');
   // A person's read moves the focus to the panel's one job. The page's own read moves it only when the element that had
