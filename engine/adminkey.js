@@ -49,6 +49,8 @@ const SAY = {
   unreadable: 'The admin key saved on this computer could not be read. Set it aside to make a new one.',
   notSaved: 'A key was made, but it could not be saved on this computer, so it will not be used. Try again.',
   keyGone: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Set it aside to make a new one.',
+  // kosmos#11786: kept under an email that is not the Kosmos+ account this computer is signed in to.
+  otherAccount: 'This computer\'s admin key was made for another Kosmos+ email, not the account this computer is signed in to. Do not send its entry. Setting it aside takes it out of use here (it is kept, not deleted) so you can make one for your account.',
   // Slice 2: setAside() moves, never deletes, so a failure leaves whatever did not move where it was.
   asideFailed: 'The admin key could not be set aside. Nothing was deleted. Try again.',
   aside: 'The admin key is set aside. You can make a new one.',
@@ -57,11 +59,13 @@ const SAY = {
   otherOrgNoMake: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make admin keys.',
   unreadableNoMake: 'The admin key saved on this computer could not be read. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make admin keys.',
   keyGoneNoMake: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Setting it aside takes it out of use here. This Kosmos cannot make admin keys.',
+  otherAccountNoMake: 'This computer\'s admin key was made for another Kosmos+ email, not the account this computer is signed in to. Do not send its entry. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make admin keys.',
   // kosmos#10826 item 3: on a computer that is not an admin's, the same lines promise no new key either.
   asideMember: 'The admin key is set aside. Only your company\'s admins make admin keys.',
   otherOrgMember: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). Only your company\'s admins make admin keys.',
   unreadableMember: 'The admin key saved on this computer could not be read. Setting it aside takes it out of use here (it is kept, not deleted). Only your company\'s admins make admin keys.',
   keyGoneMember: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Setting it aside takes it out of use here. Only your company\'s admins make admin keys.',
+  otherAccountMember: 'This computer\'s admin key was made for another Kosmos+ email, not the account this computer is signed in to. Do not send its entry. Setting it aside takes it out of use here (it is kept, not deleted). Only your company\'s admins make admin keys.',
 };
 
 /* Slice 3: the same stuck-state line, said without the promise of a new key when this build cannot make one. Only the
@@ -70,11 +74,19 @@ function withoutMake(line, canMake, admin = true) {
   // kosmos#10826 item 3: a computer that is not an admin's is offered no key, so its lines promise none.
   if (canMake && !admin) {
     return line === SAY.otherOrg ? SAY.otherOrgMember : line === SAY.unreadable ? SAY.unreadableMember
-      : line === SAY.keyGone ? SAY.keyGoneMember : line === SAY.aside ? SAY.asideMember : line;
+      : line === SAY.keyGone ? SAY.keyGoneMember : line === SAY.otherAccount ? SAY.otherAccountMember
+        : line === SAY.aside ? SAY.asideMember : line;
   }
   if (canMake) return line;
   return line === SAY.otherOrg ? SAY.otherOrgNoMake : line === SAY.unreadable ? SAY.unreadableNoMake
-    : line === SAY.keyGone ? SAY.keyGoneNoMake : line === SAY.aside ? SAY.asideNoMake : line;
+    : line === SAY.keyGone ? SAY.keyGoneNoMake : line === SAY.otherAccount ? SAY.otherAccountNoMake
+      : line === SAY.aside ? SAY.asideNoMake : line;
+}
+
+/* The admin id an email makes, as kosmos-relay coordinator/src/util.rs normalize_email does: trim, then ASCII lowercase
+   only. make() names a key with it, and kosmos#11786 compares a kept key's adminId with it. */
+function adminIdOf(email) {
+  return String(email).trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
 function root(dataRoot) { return dataRoot || require('./store').ROOT; }   // store exposes ROOT, a string; there is no root()
@@ -141,8 +153,7 @@ let making = null;
 async function make({ org, email, appDir, dataRoot, presence = true, now = Date.now() } = {}) {
   if (typeof org !== 'string' || !SEED_ID.test(org) || org.startsWith('-')) throw new Error(SAY.badOrg);
   if (typeof email !== 'string' || !email.trim()) throw new Error(SAY.signIn);
-  // As kosmos-relay coordinator/src/util.rs normalize_email does: trim, then ASCII lowercase only.
-  email = email.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+  email = adminIdOf(email);
   if (!SEED_ID.test(email)) throw new Error(SAY.badEmail);
   if (making) throw new Error(SAY.busy);
   const have = read({ dataRoot });
@@ -219,4 +230,4 @@ function signingOpts(org, { dataRoot } = {}) {
   return { adminId: r.adminId, expectedKey: Buffer.from(r.key, 'hex'), keyFile: path.join(root(dataRoot), KEY_DIR, r.keyFile) };
 }
 
-module.exports = { SAY, SEED_ID, ASIDE_DIR, helperSaid, read, view, make, setAside, signingOpts, keyFilePresent, withoutMake };
+module.exports = { SAY, SEED_ID, ASIDE_DIR, helperSaid, read, view, make, setAside, signingOpts, keyFilePresent, withoutMake, adminIdOf };

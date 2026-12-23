@@ -17136,14 +17136,19 @@ const server = http.createServer(async (req, res) => {
       return Object.values(ak.SAY).includes(m) || m.startsWith('No admin key was made: ') ? m : 'No admin key was made: the admin key helper failed.';
     };
     // kosmos#7892 slice 2: what the screen may set aside. Only a key that cannot be used here (its record unreadable, it
-    // belongs to another company, or its file is gone); a working key for this company is never set aside from here.
-    const asideable = (error) => error === ak.SAY.unreadable || error === ak.SAY.otherOrg || error === ak.SAY.keyGone;
-    const stuck = (org) => {
+    // belongs to another company, its file is gone, or kosmos#11786 it was made for another email than this computer's
+    // signed-in account); a working key for this company is never set aside from here.
+    const asideable = (error) => error === ak.SAY.unreadable || error === ak.SAY.otherOrg || error === ak.SAY.keyGone
+      || error === ak.SAY.otherAccount;
+    // kosmos#11786: a key kept for this company under another email. Only once signed in (an email to compare).
+    const otherAccount = (kept, email) => !!email && ak.adminIdOf(email) !== kept.adminId;
+    const stuck = (org, email) => {
       if (!org) return null;
       let kept;
       try { kept = ak.read(); } catch (err) { return said(err); }
       if (!kept) return null;
-      return kept.org !== org ? ak.SAY.otherOrg : !ak.keyFilePresent(kept) ? ak.SAY.keyGone : null;
+      return kept.org !== org ? ak.SAY.otherOrg : !ak.keyFilePresent(kept) ? ak.SAY.keyGone
+        : otherAccount(kept, email) ? ak.SAY.otherAccount : null;
     };
     // Slice 2: a refusal is a 409 (the state forbids it) and a failure a 500; the body is the same either way.
     const refusalStatus = (m) => ([ak.SAY.already, ak.SAY.otherOrg, ak.SAY.busy, ak.SAY.signIn, ak.SAY.unreadable,
@@ -17156,14 +17161,15 @@ const server = http.createServer(async (req, res) => {
         try { kept = ak.read(); } catch (err) { unreadable = said(err); }
         // Review 6: a key whose file is gone is not shown, so its code and entry cannot be read out or sent.
         const gone = !!(kept && org && kept.org === org && !ak.keyFilePresent(kept));
-        const key = kept && org && kept.org === org && !gone ? ak.view(kept) : null;
+        const theirs = !!(kept && org && kept.org === org && !gone && otherAccount(kept, email));
+        const key = kept && org && kept.org === org && !gone && !theirs ? ak.view(kept) : null;
         const helper = canMake();
         const offer = !!org && admin && !kept && !unreadable && helper && !!email;
-        // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
-        // or a sign-in not finished (only where a key could otherwise be made, so an admin's computer only).
+        // What stands in the way, said in the company view only: a damaged record, a key kept for another company or
+        // another email (kosmos#11786), or a sign-in not finished (only where a key could otherwise be made, so an admin's computer only).
         const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
-          : gone ? ak.SAY.keyGone : !kept && helper && admin && !email ? ak.SAY.signIn : null;
-        // Slice 2: the three states only setting the key aside can clear, offered as such (asideable, below).
+          : gone ? ak.SAY.keyGone : theirs ? ak.SAY.otherAccount : !kept && helper && admin && !email ? ak.SAY.signIn : null;
+        // Slice 2: the states only setting the key aside can clear, offered as such (asideable, above).
         const aside = asideable(error);
         // kosmos#10826 item 3: `member` marks a company computer that is not an admin's, so the page does not ask it to make one.
         sendJson(res, 200, { offer, key, ...(error ? { error: ak.withoutMake(error, helper, admin) } : {}), ...(aside ? { aside: true } : {}), ...(org && !admin ? { member: true } : {}) });   // slice 3: no promise without kosmos-se
@@ -17180,7 +17186,7 @@ const server = http.createServer(async (req, res) => {
         const { org, admin, email } = here;
         if (body.setAside === true) {
           // Slice 2: only from a stuck state, read again here, never from what the page last saw.
-          const why = stuck(org);
+          const why = stuck(org, email);
           if (!asideable(why)) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
           try {
             // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
