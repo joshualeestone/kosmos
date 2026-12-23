@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: phonesign-11654
-diff_hash: 76c574e0e68e2abee24ddb0c31922788e66e493122e3997d66986f05a2b6da4e
+diff_hash: 04878b3c5dfea97474bf11dea514b71365ac8281a088209c803f0e62ace6d114
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T23:35:36Z
-iterations: 5
+timestamp: 2026-12-23T01:03:10Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
-**Converged:** Yes (iteration 5 found no BLOCKER, WARNING or CONVENTION)
-**Total findings:** 27 (1 BLOCKER, 5 WARNINGs, 0 CONVENTIONs, 21 NITs)
-**Fixed:** 6 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 8
+**Converged:** Yes (iteration 8 found no BLOCKER, WARNING or CONVENTION)
+**Total findings:** 39 (1 BLOCKER, 7 WARNINGs, 0 CONVENTIONs, 31 NITs)
+**Fixed:** 8 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 The branch is stacked on PR #11653 (presenting-11643). Reviewers reviewed this branch's own change
 (`origin/presenting-11643...HEAD`); the diff hash above is over `origin/main...HEAD`, as the gate computes it.
@@ -23,6 +23,10 @@ The branch is stacked on PR #11653 (presenting-11643). Reviewers reviewed this b
 After iteration 3 converged, the design review (Mona Lisa, on PR #11661) changed the sign from `role="img"` with an
 aria-label to plain text with a visually hidden " is on" (a40598dfc). That commit came after the proof, so the loop
 re-opened for iterations 4 and 5.
+
+On 12-22 the branch was rebased onto main (PR #11653 had merged), which moved the diff hash with no code
+change (the two commits after the proof, 34d3b062f9 and 3c61a23707, change no file). The merge pool refused the
+old hash, so the loop re-opened on the rebased branch for iterations 6 to 8, now reviewing `origin/main...HEAD`.
 
 ### Per-Iteration Breakdown
 
@@ -72,6 +76,36 @@ re-opened for iterations 4 and 5.
 - [NIT] web/index.html - VoiceOver on iPhone may read the .vh " is on" as a second item (unmeasured here; told to Mona)
 - [NIT] 8px right margin; [NIT] no click for "cannot be pressed" (both as iteration 3)
 
+#### Iteration 6 (rebased onto main)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] docs/browser-checks/README.md:698 - the check's README row said nothing about the sign, unlike its header --> FIXED (628c1f6473)
+- [NIT] web/index.html:1853 - the comment points at .presenting-mark, the look is in .presenting-sign (comment only; left, a web/ change needs a fresh check run)
+- [NIT] web/index.html:4483 - the sign sits 8px from the screen edge on the phone; a looks call for the shots
+- [NIT] .claude/plans/phonesign-11654.md:3 - "stacks on #11653" is stale --> FIXED (628c1f6473)
+
+#### Iteration 7
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above (the README row from iteration 6)
+- [WARNING] README row and check header - "shown sideways too" names no engine, and the sideways arm runs in Chromium only --> FIXED (a506ee5d9b; the claim now says Chromium only; the check re-run on this branch: all passed)
+- [NIT] web/index.html:4482 - the LOOK list leaves out fontFamily, border and margin
+- [NIT] web/index.html:14560 - no live announcement when the sign appears (known in the plan)
+- [NIT] render-presenting-11643.js - "cannot be pressed" is shown by tag, role and tabIndex, not a click
+
+#### Iteration 8
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [NIT] render-presenting-11643.js:294 - the loop comment names one control; there are three
+- [NIT] render-presenting-11643.js:298-331 - the new pages add no pageerror listener
+- [NIT] render-presenting-11643.js:340-343 - the sideways arm checks only the while-on state
+- [NIT] web/index.html:4482-4483 - the 8px right margin against the bar's 16px padding (a looks call)
+**Converged** - no new actionable findings.
+
+Validation after each of iterations 6 and 7 and on the final head: 4,950 then 4,985 tests, 0 failures, subdir audit clean.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -82,6 +116,8 @@ re-opened for iterations 4 and 5.
 | 4 | 2 | WARNING | render-presenting-11643.js | BRANCH | no narrow no-touch control | FIXED | 68755faf |
 | 5 | 2 | WARNING | render-presenting-11643.js | BRANCH | sideways phone unguarded | FIXED | 68755faf |
 | 6 | 4 | WARNING | web/index.html sign rule | BRANCH | look copied by hand, drift unguarded | FIXED | 7639155d |
+| 7 | 6 | WARNING | docs/browser-checks/README.md:698 | BRANCH | README row silent on the sign | FIXED | 628c1f64 |
+| 8 | 7 | WARNING | README row, check header | SELF | sideways claim names no engine (Chromium only) | FIXED | a506ee5d |
 
 Origin is recorded BRANCH throughout: the blame lookup was not run, which is the fail-safe value.
 
