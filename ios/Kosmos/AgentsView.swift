@@ -911,13 +911,23 @@ struct AgentRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the chat")
         #if DEBUG
-        // kosmos#11800: for UI tests only, whether the name is drawn whole (DuoTabsUITests reads it).
-        .accessibilityValue(nameCut ? "name cut" : "name whole")
+        // kosmos#11800: for UI tests only (DuoTabsUITests reads it); VoiceOver on a Debug build reads it too.
+        .accessibilityValue(nameReading)
         #endif
     }
 
     #if DEBUG
-    @State private var nameCut = false
+    // kosmos#11800, Debug only. Unmeasured until the probe has run, so a probe that never runs reads as neither answer.
+    @State private var nameTruncated: Bool?
+    @State private var nameFrame: CGRect?
+    @State private var statusFrame: CGRect?
+    // Cut when the name's line is drawn short of the whole name, or when the name's line (with its star) overlaps the
+    // status: a name kept at full width but running under the pill is cut too.
+    private var nameReading: String {
+        guard let truncated = nameTruncated, let n = nameFrame else { return "name unmeasured" }
+        let overlaps = statusFrame.map { $0.width > 0 && $0.intersects(n) } ?? false
+        return truncated || overlaps ? "name cut" : "name whole"
+    }
     #endif
 
     private var size: CGFloat { large ? 48 : 40 }
@@ -932,11 +942,14 @@ struct AgentRow: View {
         HStack(spacing: 4) {
             Text(agent.name).font(.callout.weight(.semibold)).foregroundColor(Palette.primary).lineLimit(large ? nil : 1)
                 #if DEBUG
-                .modifier(NameCutProbe(name: agent.name, cut: $nameCut))
+                .modifier(NameCutProbe(name: agent.name, truncated: $nameTruncated))
                 #endif
             if starred { StarredStar(burst: starBurst, reach: 0.6).font(.caption2).accessibilityHidden(true) }
             if muted { Image(systemName: "bell.slash").font(.caption2).foregroundColor(Palette.secondary).accessibilityHidden(true) }
         }
+        #if DEBUG
+        .background(FrameProbe(frame: $nameFrame))
+        #endif
     }
 
     @ViewBuilder private var role: some View {
@@ -963,26 +976,42 @@ struct AgentRow: View {
             .animation(.easeInOut(duration: 0.2), value: word)
             if !stale, let text = Board.noticeBubbleText(Board.noticeCount(agent, open: chatOnScreen)) { NoticeBubble(text: text) }
         }
+        #if DEBUG
+        .background(FrameProbe(frame: $statusFrame))
+        #endif
     }
 }
 
 #if DEBUG
-// kosmos#11800, Debug builds only: whether a name's line is drawn narrower than the whole name. The overlay is a hidden copy
-// at its ideal width, so it changes no layout; the row reports the result as its accessibility value for UI tests.
+// kosmos#11800, Debug builds only: whether a name's line is drawn narrower than the whole name on one line. The overlay is
+// a hidden copy at its ideal width, so it changes no layout. At the accessibility sizes the name wraps rather than truncates,
+// and this reads a wrapped name as cut; the UI test reads it at sizes below those.
 private struct NameCutProbe: ViewModifier {
     let name: String
-    @Binding var cut: Bool
+    @Binding var truncated: Bool?
     func body(content: Content) -> some View {
         content.overlay(alignment: .leading) {
             GeometryReader { drawn in
                 Text(name).font(.callout.weight(.semibold)).lineLimit(1).fixedSize().hidden()
                     .background(GeometryReader { whole in
                         Color.clear
-                            .onAppear { cut = whole.size.width > drawn.size.width + 0.5 }
-                            .onChange(of: whole.size.width) { cut = $0 > drawn.size.width + 0.5 }
-                            .onChange(of: drawn.size.width) { cut = whole.size.width > $0 + 0.5 }
+                            .onAppear { truncated = whole.size.width > drawn.size.width + 0.5 }
+                            .onChange(of: whole.size.width) { truncated = $0 > drawn.size.width + 0.5 }
+                            .onChange(of: drawn.size.width) { truncated = whole.size.width > $0 + 0.5 }
                     })
             }
+        }
+    }
+}
+
+// kosmos#11800, Debug builds only: a view's frame in window coordinates, for the row's overlap reading.
+private struct FrameProbe: View {
+    @Binding var frame: CGRect?
+    var body: some View {
+        GeometryReader { g in
+            Color.clear
+                .onAppear { frame = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { frame = $0 }
         }
     }
 }
