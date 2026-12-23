@@ -35,7 +35,7 @@ test('parseEmail: the answer\'s email, trimmed; null when absent or not an addre
   assert.equal(standing.parseEmail({ standing: 'good', email: ' her@example.com ' }), 'her@example.com');
   assert.equal(standing.parseEmail(JSON.stringify({ standing: 'good', email: 'her@example.com' })), 'her@example.com');
   assert.equal(standing.parseEmail({ standing: 'good' }), null, 'an older coordinator sends none');
-  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 'her\u0000@example.com', 'her\u202e@example.com', 'her\u0085@example.com', 'her\u200b@example.com', 'her\u061c@example.com', 42, null]) {
+  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 'her\u0000@example.com', 'her\u202e@example.com', 'her\u0085@example.com', 'her\u200b@example.com', 'her\u061c@example.com', 'her\ue000@example.com', 'her\ud800@example.com', 42, null]) {
     assert.equal(standing.parseEmail({ standing: 'good', email: bad }), null, JSON.stringify(bad));
   }
   assert.equal(standing.parseEmail('not json'), null);
@@ -87,4 +87,22 @@ test('an answer that arrives after the computer stopped being enrolled saves not
   // tls.crt, not mac_id: the identity stays the same, so only the enrolment arm of the guard can stop this.
   await refresh(async () => { fs.rmSync(path.join(STATE, 'tls.crt'), { force: true }); return { standing: 'good', email: 'her@example.com' }; });
   assert.equal(savedEmail() || '', '');
+});
+
+test('when the standing itself cannot be written, the email save is not tried (no failure line every poll)', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  enroll();
+  writeSettings({ ...stale });
+  const dir = path.dirname(remote.FILE);
+  const realWrite = process.stderr.write;
+  let stderr = '';
+  fs.chmodSync(dir, 0o500);
+  process.stderr.write = (chunk) => { stderr += String(chunk); return true; };
+  try {
+    await refresh(async () => ({ standing: 'good', email: 'her@example.com' }));
+  } finally {
+    process.stderr.write = realWrite;
+    fs.chmodSync(dir, 0o700);
+  }
+  assert.equal(savedEmail() || '', '');
+  assert.doesNotMatch(stderr, /could not save the Kosmos\+ email/);
 });

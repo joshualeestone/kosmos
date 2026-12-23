@@ -21,7 +21,8 @@
  * re-sign-in; a LAPSE is caught within a TTL too, but the fed-route 403 stays the
  * HARD gate -- this only keeps the UI honest.
  *
- * Best-effort by contract: fetchStanding() resolves to the current standing STRING,
+ * Best-effort by contract: fetchStanding() resolves to the current standing STRING
+ * (fetchStandingAnswer(), the refresh's source since kosmos#11775, to { standing, email }),
  * or null when it cannot be determined (not enrolled, the tunnel
  * failed, the coordinator refused, or an unreadable answer). A null NEVER changes
  * the cache upstream (remote.js keeps the last-known value), so a transient failure
@@ -56,9 +57,10 @@ function parseEmail(answer) {
   if (!j || typeof j !== 'object' || typeof j.email !== 'string') return null;
   const email = j.email.trim();
   if (email.length < 3 || email.length > 320 || email.indexOf('@') < 1) return null;
-  // Whitespace, control (Cc) and format (Cf: zero-width, direction marks) characters: it is shown in Settings and
+  // Whitespace, control (Cc), format (Cf: zero-width, direction marks), private-use, unassigned and lone surrogate
+  // characters: it is shown in Settings and
   // handed on to the admin key.
-  if (/[\s\p{Cc}\p{Cf}]/u.test(email)) return null;
+  if (/[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}]/u.test(email)) return null;
   return email;
 }
 

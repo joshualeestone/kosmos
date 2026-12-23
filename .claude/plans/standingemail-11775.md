@@ -9,11 +9,13 @@ email, so its company admin is never offered an admin key. The computer is set u
 
 ## Change
 - engine/mac-standing.js: `parseEmail(answer)` reads `email` (trimmed; null when absent, not an address, or holding
-  whitespace, control (Cc) or format (Cf) characters). `fetchStandingAnswer()` resolves `{ standing, email }`;
+  whitespace, control, format, private-use, unassigned or surrogate characters). `fetchStandingAnswer()` resolves `{ standing, email }`;
   `fetchStanding()` keeps its string contract on top of it.
 - engine/remote.js: the default fetcher is `fetchStandingAnswer`. `refreshStandingIfStale` accepts a string or
   `{ standing, email }`. After the existing guard (no Forget started, still enrolled, same identity as when it asked),
-  `saveAccountEmail(email)` saves it through `saveEmail` only when the settings hold no email.
+  `saveAccountEmail(email)` saves it through `saveEmail` only when the settings hold no email, and only once the standing
+  write itself worked (`fedSetStanding` now returns `write`'s answer): an unwritable settings file refreshes every poll,
+  and each would otherwise print saveEmail's failure line.
 
 Renet's conditions (m18280): no save after a Forget has started (the guard's `forgetting`); and no race with a setup,
 which round 1 showed is only safe if a saved email is never replaced (below).
@@ -47,4 +49,4 @@ The email arrives with the next standing refresh: within a minute with remote ac
 The `forgetting` arm of the guard has no test of its own. Starting a real Forget inside an injected fetcher would run
 forgetNow against this sandbox's tunnel state, which I did not want to point at a real tunnel. It is the same guard
 line the identity and enrolment tests reach. saveEmail's failure line still says "signed in"; it is #11773's line and
-is left to that branch. If the write keeps failing (a full disk), that line repeats on every refresh.
+is left to that branch. The unreadable-file arm of saveAccountEmail is untested too.
