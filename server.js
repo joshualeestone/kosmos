@@ -17112,6 +17112,12 @@ const server = http.createServer(async (req, res) => {
      POST makes the key through this app's kosmos-se, a presence key: signing with it asks for the person. Whether
      making it shows a prompt is not measured (#7892 gate 6). Slice 2: the GET also carries `error` (why no key is
      offered) and `aside` (the key may be set aside), and a POST of { setAside: true } sets it aside. */
+  /* The Kosmos+ email of the account this computer is signed in to, or '' when it is not signed in. Review 2 of #7892:
+     the new-account setup writes the settings email at the email step, before its code is checked (the in-app sign-in
+     writes it at register, kosmos#11773), so it names the account only once this computer has finished signing in
+     (remote.enrolled). kosmos#11786: the admin key and hand-overs routes both read it here, so they cannot disagree
+     about whose key is kept. */
+  const signedInEmail = () => (remote.enrolled() === true ? ((remote.read() || {}).email || '') : '');
   if (pathname === '/api/org/adminkey' && (req.method === 'GET' || req.method === 'POST')) {
     const adminKeyHere = () => {
       const oe = require('./engine/orgenroll');
@@ -17121,10 +17127,7 @@ const server = http.createServer(async (req, res) => {
       // not told to finish signing in for it). A key already kept here is shown whatever the role, so none is hidden.
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
       const admin = !!rec && rec.role === 'admin';
-      // Review 2: the new-account setup writes the settings email at the email step, before its code is checked (the
-      // in-app sign-in writes it at register, kosmos#11773), so it names the account only once this computer has
-      // finished signing in (remote.enrolled).
-      return { org, admin, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
+      return { org, admin, email: signedInEmail() };
     };
     const ak = require('./engine/adminkey');
     // Slice 3: whether this build can make a key at all; every line sent goes through ak.withoutMake with it.
@@ -17164,7 +17167,8 @@ const server = http.createServer(async (req, res) => {
         const helper = canMake();
         const offer = !!org && admin && !kept && !unreadable && helper && !!email;
         // What stands in the way, said in the company view only: a damaged record, a key kept for another
-        // company or another email (kosmos#11786), or a sign-in not finished (only where a key could otherwise be made, so an admin's computer only).
+        // company or another email (kosmos#11786), or a sign-in not finished (only where a key could otherwise be
+        // made, so an admin's computer only).
         const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
           : gone ? ak.SAY.keyGone : theirs ? ak.SAY.otherAccount : !kept && helper && admin && !email ? ak.SAY.signIn : null;
         // Slice 2: the states only setting the key aside can clear, offered as such (asideable, above).
@@ -17207,7 +17211,8 @@ const server = http.createServer(async (req, res) => {
   }
   /* kosmos#8710 slice 5b: the hand-overs in this computer's company that wait for an admin to approve them
      (engine/handoverapprove.js). The screen only, and only on a computer holding this company's admin key
-     (adminkey.signingOpts) made for the signed-in account's email (kosmos#11786): elsewhere the GET answers { key: false, list: [] } and asks Kosmos+ nothing.
+     (adminkey.signingOpts) made for the signed-in account's email (kosmos#11786): elsewhere the GET answers
+     { key: false, list: [] } and asks Kosmos+ nothing.
      GET: { key: true, list: [{ id, from, to, fromEmail, toEmail, agents, createdAt }] }, or { key: true, error } when
      Kosmos+ could not be asked. POST { approve: { id, from, to, agents } } signs exactly that hand-over, read again first,
      with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when approved and 409 when not
@@ -17220,9 +17225,8 @@ const server = http.createServer(async (req, res) => {
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
       const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
       // kosmos#11786: a key made for another email than the signed-in account's approves nothing here, as the admin key
-      // block says of it (the same email that block reads, once signed in).
-      const email = remote.enrolled() === true ? ((remote.read() || {}).email || '') : '';
-      const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, email);
+      // block says of it.
+      const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
       return { org, signing: theirs ? null : signing, theirs };
     };
     const shown = (e) => ({ id: e.id, from: e.from, to: e.to, fromEmail: e.fromEmail, toEmail: e.toEmail, agents: e.agents, createdAt: e.createdAt });
