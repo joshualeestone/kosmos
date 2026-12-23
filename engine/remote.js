@@ -1863,7 +1863,8 @@ async function forgetNow(anyway) {
      federation UI) true for the NEXT account that has not signed in yet -- a leak
      of a member-only feature to a non-member. A real sign-in re-caches the new
      account's standing; until then, unknown -> not a member. */
-  write({ ...r, on: false, standing: '', vouched: {}, allowed_from: {}, forget_kept: '' }, { repair: true });   // kosmos#5786 (b): a forgotten computer keeps no notes
+  // kosmos#5786 (b): a forgotten computer keeps no notes. kosmos#11773: nor the account's email, which a sign-in now saves.
+  write({ ...r, on: false, standing: '', vouched: {}, allowed_from: {}, forget_kept: '', email: '' }, { repair: true });
   // kosmos#5422: only now, after the repairs above put this process's ids back into remote.json (which keeps them, so
   // the old rows stay this computer's own), is what this process held let go.
   heldIdentity = null;
@@ -3828,7 +3829,12 @@ const isOwnComputer = (own, address) => !!own && typeof address === 'string' &&
 function saveRegisteredEmail(result, before, heldEmail) {
   if (!heldEmail || forgetting) return;
   if (!((result && result.ok) || (enrolled() && macIdHere() !== before))) return;
-  try { write({ email: heldEmail }, { repair: true }); } catch { /* status says what happened */ }
+  saveEmail(heldEmail);
+}
+function saveEmail(email) {
+  let wrote;
+  try { wrote = write({ email }, { repair: true }); } catch (err) { wrote = { ok: false, because: String(err && err.message || err) }; }
+  if (!wrote.ok) process.stderr.write('remote: signed in, but could not save the Kosmos+ email: ' + wrote.because + '\n');
 }
 
 /** Take the tunnel's `stage` answer, stash any bearer material HERE, and return
@@ -4590,7 +4596,7 @@ async function signinRegister(name) {
       const spentSignin = !!(signinSession && typeof signinSession.token === 'string');
       // kosmos#11773: the account-switch edge above keeps account A's enrolment, so this sign-in's email is saved only
       // when the coordinator lists this computer among the signed-in account's own.
-      if (spentSignin && signinSession.email && isOwnComputer(signinSession.own, have)) write({ email: signinSession.email }, { repair: true });
+      if (spentSignin && signinSession.email && isOwnComputer(signinSession.own, have)) saveEmail(signinSession.email);
       turnOnAfterSignin();
       ensure(localPort);
       signinSession = null;
@@ -4651,7 +4657,7 @@ async function signinRegister(name) {
   acceptedKey = null;
   // kosmos#11773: the account this computer is now registered to is the one whose code was checked, so its email is
   // this computer's Kosmos+ email, as the new-account setup saves it (the admin key reads it from here).
-  if (heldEmail) write({ email: heldEmail }, { repair: true });
+  if (heldEmail) saveEmail(heldEmail);
   signinSession = null;   // the token is spent; it must not linger in this process
   /* #3827 (Josh's live test: registered, then the relay never heard from this Mac): ensure() starts the
      tunnel only when switched ON, and nothing set it, so the pane showed "Turn on" and the wizard's
