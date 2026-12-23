@@ -54,7 +54,7 @@ they stay on that Mac, end to end encrypted, and are not collected. The Google P
 | Identifiers > **User ID** | Yes | The account id, and the name in the person's `<name>.kosmosplus.com` address | App Functionality | `accounts` (`db.rs:98`) |
 | Identifiers > **Device ID** | Yes | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
 | Purchases > **Purchase History** | Yes | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
-| User Content > **Other User Content** | Yes | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included. Kosmos Cloud: also the files a person attaches, what they tell their agents about themselves (what they do, a note for their agents, an industry), and calendar entries an agent fetches through a plugin or connector the person added | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
+| User Content > **Other User Content** | Yes | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included. Kosmos Cloud: also the files a person attaches, their tasks, project notes and agent instructions, what they tell their agents about themselves (what they do, a note for their agents), and calendar entries an agent fetches through a plugin or connector the person added. The industry a person picks is kept by the Kosmos+ community service whatever their computer | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250`. Kosmos Cloud: the computer we host; ends with the account |
 | Contact Info > **Name** | Yes | Kosmos Cloud: what the person's agents call them, asked once during setup and changeable in Settings, Your Profile | App Functionality | The Kosmos Cloud computer we host (the board's profile); ends with the account |
 | User Content > **Emails or Text Messages** | Yes | Kosmos Cloud: the person's conversations with their agents and their project rooms, and mail an agent fetches through a plugin or connector the person added | App Functionality | The Kosmos Cloud computer we host (the board's conversations); ends with the account |
 | User Content > **Photos or Videos** | Yes | Kosmos Cloud: a picture or video the person attaches or uses as a picture | App Functionality | The Kosmos Cloud computer we host; ends with the account |
@@ -75,7 +75,7 @@ no id for the person, so the row is not linked (Josh, 12-23: UNSURE 7). The pers
 - **Messages, photos, videos, files, audio.** The camera and microphone
   permissions are there so a photo or video taken in the app can be sent to an
   agent, and the microphone also for dictation and Talk mode (below); what is
-  sent goes to the person's own Mac, end to end encrypted (see above; for Kosmos Cloud people, see UNSURE 8). Two
+  sent goes to the person's own Mac, end to end encrypted (see above). For Kosmos Cloud people they are collected: see the Kosmos Cloud rows above. Two
   Photos permissions: one lets the app save an image the person chooses into
   their own Photos (`NSPhotoLibraryAddUsageDescription`). The other shows their
   recent photos when they tap + (`NSPhotoLibraryUsageDescription`, kosmos#8045);
@@ -101,7 +101,7 @@ no id for the person, so the row is not linked (Josh, 12-23: UNSURE 7). The pers
   phone can turn speech into words on the phone itself (`Talk.swift` refuses to start otherwise). Plain dictation
   uses Apple's speech recognition, which can be Apple's servers when the phone has no on-device model; that is
   Apple's service, not ours or a partner's. Either way only words are produced, never a recording: dictation puts them in the message box, Talk mode
-  sends them after its countdown, and a sent message goes where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 8). Neither sends
+  sends them after its countdown, and a sent message goes where any other message goes (the person's own Mac, or the Kosmos Cloud computer, where it is collected: see the Kosmos Cloud rows above). Neither sends
   audio to us.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
@@ -145,7 +145,8 @@ no id for the person, so the row is not linked (Josh, 12-23: UNSURE 7). The pers
    storing them (see "Not collected" above). Neither is collected.
 5. **Privacy manifest. Settled (kosmos#7352, #8654).** `ios/Kosmos/PrivacyInfo.xcprivacy` exists (since 10-27) and is
    in the built app. It declares UserDefaults (reason CA92.1), the only required-reason API the app uses, and since
-   #8654 the data types in the table above, each linked, not tracking, for app functionality.
+   #8654 the data types in the table above, each linked except Search History (its Linked column), not tracking, for app
+   functionality.
    `ios.privacy-manifest-7352.test.js` fails when a new required-reason API is used undeclared, or when the manifest and
    this table differ. Checked on a Release build on 11-17: the binary links none of the file-timestamp, boot-time or
    disk-space calls (`CACurrentMediaTime`, which the chat list uses, is not one of Apple's), and its one
@@ -166,6 +167,11 @@ no id for the person, so the row is not linked (Josh, 12-23: UNSURE 7). The pers
    Weakest point: Apple has no type for agent chat, so conversations are declared as Emails or Text Messages (Apple's
    closest; Play's equivalent is Messages: Other in-app messages). Other User Content would also be defensible; what
    matters is that they are declared.
+9. **The setup assistant (found 12-23 in review, kosmos#11677). For Josh.** The Google Play packet declares what a
+   person types to the setup assistant, on any board, which goes through our coordinator to a model provider before
+   the person connects a model. This label does not. The section below explains why the computer's own sends are not
+   this iPhone app's; whether typing to the assistant from the phone counts as the app collecting it is Josh's call.
+   Suggested: declare it under Emails or Text Messages (already ticked, so only its wording changes).
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
 
@@ -204,7 +210,10 @@ through our server to GIPHY, and that GIPHY sees our server, not the person.
 ## Entering the 1.1 changes in App Store Connect (decided 12-23, kosmos#11677)
 
 Apple takes these only on its website (App Store Connect, the app, App Privacy, Edit), so whoever submits 1.1 enters
-them by hand before submitting, and then publishes the label. Every row: used for tracking **No**, purpose **App
+them by hand before submitting, and then publishes the label. **First:** the public privacy policy must already say
+that a Kosmos Cloud person's conversations and files are kept on a computer we host (the Google Play checklist,
+`docs/play-listing.md`, has the same step unticked); if it does not, that change goes first, so the label and the
+policy say the same. Every row: used for tracking **No**, purpose **App
 Functionality** only.
 
 | Data type to tick | Linked to the person | New or changed |

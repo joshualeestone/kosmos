@@ -22,7 +22,7 @@ These are listed roughly in the order they would stop a submission.
 2. **The App Privacy answers** in `privacy-label.md` are yours to submit. The
    open questions are its UNSURE items 1, 2, 3 and 4 (its first half); 6 is a note with its answer given, and Josh
    decided 7 and 8 on 12-23. Before 1.1 is submitted, App Store Connect needs the 1.1 rows entered exactly as
-   `privacy-label.md`'s last section lists them (Search History not linked, four Kosmos Cloud rows), because the 1.1
+   `privacy-label.md`'s last section lists them (Search History not linked, four Kosmos Cloud rows and the widened Other User Content row), because the 1.1
    build's privacy manifest declares them. Purchase History is declared, matching the
    Google Play draft, even though nothing is bought in the app.
 3. **Approve and Deny on a notification are hidden (kosmos #3870, merged in

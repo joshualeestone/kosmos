@@ -8,8 +8,8 @@
   The extension (KosmosNotice) uses none, so it has no manifest; ios.privacy-manifest-7352.test.js fails if it starts
   to.
   kosmos#8654: the data the app collects is declared here too (NSPrivacyCollectedDataTypes), matching the App Privacy
-  answers in ios/store/privacy-label.md row for row: linked to the person, not used for tracking, for app
-  functionality. ios.privacy-manifest-7352.test.js fails when the two differ.
+  answers in ios/store/privacy-label.md row for row: linked to the person as its Linked column says (all but Search
+  History), not used for tracking, for app functionality. ios.privacy-manifest-7352.test.js fails when the two differ.
 -->
 <plist version="1.0">
 <dict>
