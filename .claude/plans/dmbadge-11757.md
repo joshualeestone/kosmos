@@ -35,3 +35,8 @@ panel, but `showTab('detail')` turns consolidated off, so the chat and the board
   dmBadge answers HIDDEN, on this branch shown.
 - render-dm-badges-2863.js: the suppression arm now reads ada with the chat shown (hidden) and hidden (shown).
 - Every test file that lifts dmBadge, paintOrg, tick or ringNewAgentMessages.
+- render-dmbadge-left-11757.js (new, a real board and real replies, Angel's suggested flow): no chat opened shows "1"
+  (control); the open chat reads them; left by the Agents tab and by #detail-back the card shows "1" and Messages 1;
+  reopening reads it. 12/12 on the branch; on main T and B fail in both schemes (no badge, Messages 0, server 1).
+  The back press is #detail-back's own click: at 1200px in this look neither back control is visible, and the round
+  #d-crumb-back presses #detail-back itself.
