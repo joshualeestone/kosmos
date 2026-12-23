@@ -61,6 +61,9 @@ struct ChatList: UIViewRepresentable {
     // puts the keyboard away in a short room too. Only true is ever written: false leaves the collection view's own
     // setting, which a chat's end pull needs (writing false broke EndPullUITests' short-chat pull on #9983's CI, 12-05).
     var bouncesWhenShort: Bool = false
+    // Debug only (kosmos#9002 item 2, measuring): the chat's own reading of its width (two panes, its measured width, the
+    // width it hands its bubbles), noted with the width notes each time it changes. nil outside a Debug sample run.
+    var sampleWidthWhy: String? = nil
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
     #endif
@@ -203,10 +206,11 @@ struct ChatList: UIViewRepresentable {
         // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE=1): what a width change did, for DuoPanesUITests to read.
         var sampleWidthTold: ((String) -> Void)?
         var sampleWidthEvents: [String] = []
+        var sampleWidthWhyLast: String?
         func sampleWidthNote(_ e: String) {
             guard let told = sampleWidthTold else { return }
             sampleWidthEvents.append(e)
-            if sampleWidthEvents.count > 8 { sampleWidthEvents.removeFirst(sampleWidthEvents.count - 8) }
+            if sampleWidthEvents.count > 12 { sampleWidthEvents.removeFirst(sampleWidthEvents.count - 12) }
             let line = "width " + sampleWidthEvents.joined(separator: "; ")
             DispatchQueue.main.async { told(line) }   // never a state change inside a view update
         }
@@ -260,9 +264,16 @@ struct ChatList: UIViewRepresentable {
         var hasShownTwoPanes = false   // kosmos#9002: whether this list has ever been drawn beside another pane
         func redrawAtNewWidth() {
             guard let source, let list else { return }
-            var n = 0
+            #if DEBUG
+            var n = 0   // Debug only: a Release build would warn of a count never read
+            #endif
             for ip in list.indexPathsForVisibleItems {
-                if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) { configure(c, id); n += 1 }
+                if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) {
+                    configure(c, id)
+                    #if DEBUG
+                    n += 1
+                    #endif
+                }
             }
             #if DEBUG
             sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth))")
@@ -1552,6 +1563,10 @@ struct ChatList: UIViewRepresentable {
             co.hasShownTwoPanes = true
         }
         #if DEBUG
+        if let why = sampleWidthWhy, why != co.sampleWidthWhyLast {
+            co.sampleWidthWhyLast = why
+            co.sampleWidthNote("chat \(why) env w\(Int(co.environment.paneWidth))")
+        }
         if abs(wasWide - co.environment.paneWidth) > 0.5 {
             co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.environment.paneWidth)) two\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
         }
