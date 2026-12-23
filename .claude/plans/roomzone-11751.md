@@ -15,7 +15,8 @@ saved zone is captured silently, once, from whichever browser opened the page fi
 - `messages.roomZoneLine(zone, now)`: when a zone is saved, known, and at another offset from UTC than this computer
   at `now`, one line: "[kosmos] Times below are in <zone>, the time zone saved in Settings, <N hours M minutes>
   ahead of / behind this computer's clock." Otherwise ''.
-- The room route's text view puts it above the rows, only when there are rows.
+- The room route's text view puts it above the first line that can show a time (the hold, the loop line, the pins,
+  the rows), and only when one of those is there.
 - The times themselves are unchanged: they stay in the saved zone, the person's own, as #1668 and #1895 chose.
 
 ## Rejected
@@ -24,10 +25,11 @@ saved zone is captured silently, once, from whichever browser opened the page fi
 - Re-saving the zone from the browser on every page load: a phone remote or another computer opening the page would
   then move the zone the other way.
 
-## Weakest premise
+## Weakest premise (review 1)
 That the reporter's case was a saved zone. A Windows computer with "Adjust for daylight saving time automatically"
 off, in a zone with daylight saving now, may read an hour ahead with no saved zone at all; there is no Windows machine
-here to measure that, and this change does not cover it.
+here to measure that, and this change does not cover it. In that case this line could also be wrong, since "this computer's clock" is the board
+process's own offset; the card says the Windows case is unmeasured and stays open for it.
 
 ## Checks
 - `server.room-zone-11751.test.js` (new): the line's words for an hour ahead, behind, and a half-hour zone; none for
