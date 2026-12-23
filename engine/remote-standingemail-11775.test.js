@@ -41,7 +41,7 @@ test('parseEmail: the answer\'s email, trimmed; null when absent or not an addre
   assert.equal(standing.parseEmail({ standing: 'good', email: ' her@example.com ' }), 'her@example.com');
   assert.equal(standing.parseEmail(JSON.stringify({ standing: 'good', email: 'her@example.com' })), 'her@example.com');
   assert.equal(standing.parseEmail({ standing: 'good' }), null, 'an older coordinator sends none');
-  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 'her\u0000@example.com', 'her\u202e@example.com', 'her\u0085@example.com', 'her\u200b@example.com', 'her\u061c@example.com', 'her\ue000@example.com', 'her\ud800@example.com', 'her@', 42, null]) {
+  for (const bad of ['', 'no-at-sign', '@example.com', 'two words@example.com', 'her\u0000@example.com', 'her\u202e@example.com', 'her\u0085@example.com', 'her\u200b@example.com', 'her\u061c@example.com', 'her\ue000@example.com', 'her\ud800@example.com', 'her@', 'a@', 'x'.repeat(310) + '@example.com', 42, null]) {
     assert.equal(standing.parseEmail({ standing: 'good', email: bad }), null, JSON.stringify(bad));
   }
   assert.equal(standing.parseEmail('not json'), null);
