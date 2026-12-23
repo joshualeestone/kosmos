@@ -17,6 +17,7 @@ struct FilesBubble: View {
     let files: [Board.Attachment]
     let thumbnails: [String: Data]
     var gifs: [String: Data] = [:]   // kosmos#11478: BoardClient.gifPictures
+    var gifShapes: [String: Board.GIFShape] = [:]   // kosmos#11478: BoardClient.gifShapes
     let states: [String: FileCardState]
     let widthShare: CGFloat
     let open: (Board.Attachment) -> Void
@@ -51,7 +52,7 @@ struct FilesBubble: View {
             }
             // By position as well as id: a row that names one file twice still draws two cards.
             ForEach(Array(files.enumerated()), id: \.offset) { i, f in
-                FileCard(file: f, thumbnail: thumbnails[f.id], gif: gifs[f.id], state: states[f.id] ?? .ready,
+                FileCard(file: f, thumbnail: thumbnails[f.id], gif: gifs[f.id], gifShape: gifShapes[f.id], state: states[f.id] ?? .ready,
                          waiting: busy && states[f.id] != .loading, open: { open(f) })
                     .accessibilityActions {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, a in Button(a.name, action: a.run) }
@@ -505,8 +506,10 @@ struct MarkCanvas: UIViewRepresentable {
 struct FileCard: View {
     let file: Board.Attachment
     let thumbnail: Data?
-    // kosmos#11478: the GIF's whole file (BoardClient.gifPictures), when it is one and is here.
+    // kosmos#11478: the GIF's whole file (BoardClient.gifPictures) when it is here, and its shape (BoardClient.gifShapes),
+    // kept after the file goes.
     var gif: Data? = nil
+    var gifShape: Board.GIFShape? = nil
     let state: FileCardState
     // Another card's file is on its way.
     let waiting: Bool
@@ -518,7 +521,7 @@ struct FileCard: View {
     @State private var frames: GIFFrames.Decoded?
     // Reduce Motion decodes the first frame only, kept apart from the moving one.
     private var gifKey: String? { gif.map { file.id + "#\($0.count)" + (reduceMotion ? "#still" : "") } }
-    private var gifShape: (width: Int, height: Int)? { Board.drawsGIFInline(file, picture: gif) ? gif.flatMap(Board.gifShape) : nil }
+    private var inlineShape: Board.GIFShape? { Board.drawsGIFInline(file, shape: gifShape) ? gifShape : nil }
     // One line at the default sizes (the spec); two from xLarge up, so "Try again" is never cut off; three at the
     // accessibility sizes.
     private var lines: Int { typeSize.isAccessibilitySize ? 3 : typeSize >= .xLarge ? 2 : 1 }
@@ -526,12 +529,12 @@ struct FileCard: View {
     // kosmos#11211: the row and the spoken words are apart from `body`: in one expression, Swift 6.4.4 gives up on its types.
     var body: some View {
         Button(action: open) {
-            if let shape = gifShape { gifRow(shape) } else { row }
+            if let shape = inlineShape { gifRow(shape) } else { row }
         }
         .buttonStyle(.plain)
-        .task(id: gifShape == nil ? nil : gifKey) {
+        .task(id: inlineShape == nil ? nil : gifKey) {
             // Written only when it changes: this runs for every card, and most are not GIFs.
-            guard gifShape != nil, let key = gifKey, let data = gif else { if frames != nil { frames = nil }; return }
+            guard inlineShape != nil, let key = gifKey, let data = gif else { if frames != nil { frames = nil }; return }
             if let kept = GIFFrames.cached(key) { frames = kept; return }
             if frames != nil { frames = nil }
             let decoded = await GIFFrames.decoder.decode(data, key: key, stillOnly: reduceMotion)
@@ -539,6 +542,8 @@ struct FileCard: View {
             guard !Task.isCancelled else { return }
             frames = decoded
         }
+        // Off screen the card lets its frames go (a lazy stack keeps a card's state); the cache gives them back.
+        .onDisappear { if frames != nil { frames = nil } }
         // kosmos#11014: a file the Mac no longer holds is not disabled (that would also take the message's own actions,
         // attached to its cards, from VoiceOver); its open is refused instead (openFile), and it is not called a button.
         .disabled(state == .loading || waiting)
@@ -564,7 +569,7 @@ struct FileCard: View {
 
     // kosmos#11478: a GIF on top at the bubble's width (its own shape, no taller than Board.gifInlineMaxHeight), moving
     // unless Reduce Motion is on, its name and size under it: the board's att-image card.
-    private func gifRow(_ shape: (width: Int, height: Int)) -> some View {
+    private func gifRow(_ shape: Board.GIFShape) -> some View {
         let still = thumbnail.flatMap { UIImage(data: $0) }
         let shown = frames.map { reduceMotion ? $0.still : $0.animated } ?? still
         return VStack(alignment: .leading, spacing: 0) {
