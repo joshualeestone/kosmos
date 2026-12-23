@@ -9,9 +9,11 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - This PR (measuring): one hosted run of ios-duo's phone job prints, at unfolded, folded and unfolded again, the chat's own
   reading (two panes or not, its measured width, the screen's, the width it hands its bubbles), the width ChatList received
   in its environment, whether it redrew and how many cells, and what the test's bubble check matched (count, widest label,
-  frame). From those lines the cause is one of: the chat never computed the folded width; it computed it and the list did
-  not receive it; the list received it and the cells did not re-lay out; or the check measures something else.
-- Then (a follow-up commit or PR): the fix from the measured cause, with Pete's XCTExpectFailure removed so the check is
+  frame). From those lines the cause is one of: the chat never computed the folded width; the list received it and the
+  cells did not re-lay out; or the check measures something else. "Computed but not received" is not told apart here:
+  the chat sets the environment from the same bubbleWidth in the same pass, so the two values printed side by side can
+  only agree when the note fires.
+- Then, on this same branch before it leaves draft: the fix from the measured cause, with Pete's XCTExpectFailure removed so the check is
   strict, and a control that shows the check can still go red. That fix also takes KOSMOS_SAMPLE_WIDTHNOTE off the fold
   test, so the permanent check runs without the notes' extra update passes.
 - Josh sees it on the Duo (the card is needs-device already).
@@ -32,7 +34,8 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   update again, so this run has update passes the failing run (#11771) never had. Pete's strict XCTExpectFailure is what
   shows it: if the fold check PASSES on this run (the wrapper goes red), the measurement changed the result. That is a
   finding about timing (a missed update), not a fix, and the notes printed beside it say which pass did it. This PR
-  does not merge red: the result goes on #9002, and the fix (or the notes coming off) comes first.
+  does not merge in its measuring state, red or green: it stays a draft, the result goes on #9002, and it merges only
+  once the fix has taken the notes off the fold test.
 - The label holds the last 12 notes. A fold can produce several widths in a row, so a step's early notes (make, the
   first chat reading) can be gone by the time it is read, even at the first step; the test prints the label at each of
   its three steps.
@@ -45,5 +48,5 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - Booting a simulator on the fleet Mac (never): hosted Macs only.
 
 ## Weakest premise
-- That the notes separate the four causes. If the chat computes the folded width, the list receives it and redraws, and
+- That the notes separate the three causes. If the chat computes the folded width, the list receives it and redraws, and
   the check still reads 340 on a bubble, the cause is the hosted cell's layout, which these notes name but do not explain.
