@@ -157,7 +157,7 @@ struct TodayView: View {
             if !m.working.isEmpty {
                 Section(header: header("Working now")) {
                     ForEach(m.working) { agent in
-                        Button { openAgent = agent } label: { AgentRow(agent: agent, picture: picture(agent), stale: stale) }
+                        Button { openAgent = agent } label: { AgentRow(agent: agent, picture: picture(agent), stale: stale, chatOnScreen: client.chatOnScreen) }
                             .buttonStyle(.plain)
                             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
                             .listRowBackground(Palette.card)

@@ -353,7 +353,7 @@ struct ContentView: View {
                             // kosmos#7342 (Mona Lisa's rule: every tab's number is the sum of what its own list shows): Agents
                             // shows its rows' bubbles added up; Today, like the Dock, keeps the full total.
                             .badge(which == .today && AppTabs.todayTab ? (board.waitingCount ?? 0)
-                                   : which == .agents && !AppTabs.todayTab ? Board.agentsTabBadge(waiting: board.waitingCount, agents: board.agents, stale: board.agentsListStale)
+                                   : which == .agents && !AppTabs.todayTab ? Board.agentsTabBadge(waiting: board.waitingCount, agents: board.agents, stale: board.agentsListStale, open: board.chatOnScreen)
                                    : which == .projects ? (board.projectsUnread ?? 0) : 0)
                             .tag(which)
                     }

@@ -6901,6 +6901,14 @@ do {
                   "the Agents tab is the sum of its rows' counts, not the Mac's total (292 was all project-room posts)")
             check(Board.agentsTabBadge(waiting: nil, agents: rowsA) == 0, "with the count switched off, no Agents badge")
             check(Board.agentsTabBadge(waiting: 292, agents: rowsA, stale: true) == 0, "review 1: a list shown as not updating shows no bubbles, so no tab badge")
+            // kosmos#11766 (Josh 12-23): the agent whose chat is on screen beside the list counts no replies, since he is reading
+            // them; a needs-you still counts, and every other agent keeps its count.
+            check(rows.map { Board.noticeCount($0, open: "b") } == [3, 0, 0, 0, 0, 1, 0], "the open chat's replies are not counted (\(rows.map { Board.noticeCount($0, open: "b") }))")
+            check(Board.noticeCount(rows[0], open: "a") == 1, "the open chat's needs-you still counts, its 2 replies do not")
+            check(rows.map { Board.noticeCount($0, open: nil) } == rows.map(Board.noticeCount), "CONTROL: no chat on screen counts as before")
+            check(rows.map { Board.noticeCount($0, open: "nobody") } == [3, 3, 0, 0, 0, 1, 0], "CONTROL: a name on no row changes no count")
+            check(Board.agentsTabBadge(waiting: 7, agents: rows, open: "b") == 4 && Board.agentsTabBadge(waiting: 7, agents: rows) == 7,
+                  "the Agents tab is the rows' counts as shown, the open chat's replies left out")
             let seen = Board.dmSeenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, session: "dana")
             check(seen?.httpMethod == "POST" && seen?.url?.path == "/api/agent/dana/seen", "opening the chat moves the board's read cursor (server.js dmSeen)")
             check(Board.dmSeenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, session: "../x") == nil, "CONTROL: a name the board would refuse is never sent")

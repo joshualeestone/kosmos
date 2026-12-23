@@ -1,8 +1,56 @@
 import XCTest
 
 // kosmos#9002: the Duo checks CI runs (ios/tools/ui-sample.sh): the fold, and today's upright iPhone keeping its tabs as
-// it always did. The rest of DuoPanesUITests are by hand on a Mac.
+// it always did; kosmos#11766: the open chat's count beside the list. The rest of DuoPanesUITests are by hand on a Mac.
 final class DuoFoldUITests: DuoPanesCase {
+    // kosmos#11766 (Josh 12-23): beside the list, the agent whose chat is open shows no count for its replies, which he is
+    // reading; another agent keeps its count, and the open one's needs-you still counts. The sample's Mac never takes the
+    // read cursor (there is no Mac), so Dana's 1 unread reply stays in the list read the whole time: only the phone leaving
+    // it out can pass this.
+    func testTheOpenChatsRepliesAreNotCountedBesideTheList() throws {
+        let app = try launch("tap")
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
+        XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
+        // A row of the list: its whole label, in the left pane (the chat's own elements may name the agent too).
+        func listRow(_ name: String) -> String? {
+            let edge = box(app).frame.minX
+            return app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).allElementsBoundByIndex
+                .first { $0.frame.width > 0 && $0.frame.maxX <= edge }?.label
+        }
+        XCTAssertTrue(holds(10) { listRow("Cleo")?.contains("3 notifications") == true },
+                      "CONTROL: another agent's count is not shown (Cleo's row reads \(listRow("Cleo") ?? "nothing"))")
+        XCTAssertTrue(stays(10) { listRow("Dana").map { !$0.contains("notification") } == true },
+                      "the open chat's reply is counted on its own row (Dana's row reads \(listRow("Dana") ?? "nothing"))")
+        shot(app, "Dana open, her row without a count")
+        // Another chat opened: Dana's reply counts again, and Cleo keeps the 1 for needing him without her 2 replies.
+        let cleo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cleo, '")).firstMatch
+        XCTAssertTrue(cleo.exists, "CONTROL: no Cleo row to open")
+        cleo.tap()
+        let cleoBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Cleo'")).firstMatch
+        XCTAssertTrue(cleoBox.waitForExistence(timeout: 15), "Cleo's chat did not open")
+        XCTAssertTrue(holds(10) { listRow("Dana")?.contains("1 notification") == true },
+                      "a chat no longer open still shows no count (Dana's row reads \(listRow("Dana") ?? "nothing"))")
+        XCTAssertTrue(holds(10) { listRow("Cleo")?.contains("1 notification") == true },
+                      "the open chat's needs-you is not counted, or its replies are (Cleo's row reads \(listRow("Cleo") ?? "nothing"))")
+        shot(app, "Cleo open, Dana counted again")
+    }
+
+    // kosmos#11766 CONTROL: one column (the standard iPhone) shows the list's counts as before once the chat is closed.
+    func testOneColumnShowsTheCountAfterBack() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"]
+        app.launch()
+        XCTAssertTrue(box(app).waitForExistence(timeout: 40), "Dana's chat did not open")
+        XCTAssertTrue(holds(5) { self.backShows(app) }, "CONTROL: an upright phone has no back button")
+        back(app)
+        let dana = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana, '")).firstMatch
+        XCTAssertTrue(dana.waitForExistence(timeout: 10), "CONTROL: no Dana row after Back")
+        XCTAssertTrue(holds(10) { dana.label.contains("1 notification") }, "after Back the list does not count Dana's reply (it reads \(dana.label))")
+        shot(app, "one column, after Back")
+    }
+
     // The page is opened while folded, then the phone unfolds: the list comes back beside it with the tabs.
     func testAPageOpenedFoldedHasTheTabsBackOnAnUnfold() throws {
         let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])

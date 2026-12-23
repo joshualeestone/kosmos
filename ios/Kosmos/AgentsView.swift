@@ -612,7 +612,7 @@ struct AgentsView: View {
                         // A picture the agent no longer has is not shown, whatever was fetched before.
                         AgentRow(agent: agent, picture: agent.hasAvatar ? client.pictures[agent.session].flatMap(UIImage.init(data:)) : nil, stale: stale,
                                  starred: client.isStarred(agent.session), starBurst: client.burst(for: agent.session),
-                                 muted: client.isMuted(agent.session))
+                                 muted: client.isMuted(agent.session), chatOnScreen: client.chatOnScreen)
                     }
                     .buttonStyle(.plain)
                     // kosmos#7034: star or unstar from the row: a swipe to the right (VoiceOver offers it as an action), or a long press.
@@ -852,6 +852,8 @@ struct AgentRow: View {
     var starBurst: BoardClient.StarBurst? = nil
     // kosmos#11485: the person muted its notifications, shown as a small bell-slash after the name (the desktop's mark).
     var muted = false
+    // kosmos#11766: the agent whose chat is on screen (beside this list on an unfolded Duo): its replies are not counted.
+    var chatOnScreen: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     // kosmos#7342: the pill's word (Issue on a red pill that would say Idle or Working); a list not updating keeps the plain
@@ -879,7 +881,7 @@ struct AgentRow: View {
         .accessibilityElement(children: .ignore)
         // A list shown as not current says so to VoiceOver too, not only by colour.
         .accessibilityLabel(([agent.name, starred ? "starred" : nil, muted ? "notifications muted" : nil, agent.role, quietBlocked ? nil : word, stale ? nil : Board.presenceWords(Board.presence(agent), word: word),
-                              stale ? nil : Board.noticeWords(Board.noticeCount(agent)),
+                              stale ? nil : Board.noticeWords(Board.noticeCount(agent, open: chatOnScreen)),
                               Board.memoryWords(agent.contextPercent, full: agent.contextFull)]
                              + (stale ? ["not updating"] : [])).compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
@@ -924,7 +926,7 @@ struct AgentRow: View {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: word)
-            if !stale, let text = Board.noticeBubbleText(Board.noticeCount(agent)) { NoticeBubble(text: text) }
+            if !stale, let text = Board.noticeBubbleText(Board.noticeCount(agent, open: chatOnScreen)) { NoticeBubble(text: text) }
         }
     }
 }

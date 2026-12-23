@@ -229,6 +229,9 @@ final class BoardClient: ObservableObject {
         didSet { if case .live = phase, heldAnyTries || heldGaveUp { heldRefusalTries = 0; heldOutageTries = 0; heldGaveUp = false } }
     }
     @Published private(set) var agents: [Board.Agent] = []
+    // kosmos#11766: the agent whose chat is on screen, set and cleared by the chat itself. Its unread replies are not counted
+    // on its row or the tab's badge (Board.noticeCount), since the person is looking at them.
+    @Published var chatOnScreen: String? = nil
     // kosmos#7342 review 1: whether the Agents list is shown as not updating (one rule for the list and its tab badge).
     // A list already read stays on screen while the app reconnects or the Mac does not answer, and a list from an
     // earlier read is not current until the first new read.

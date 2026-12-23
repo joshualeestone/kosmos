@@ -530,6 +530,7 @@ struct ChatView: View {
         .onAppear {
             failedSeen = Board.failedPendingIDs(pending); failedSeenFor = agent.session   // kosmos#8246
             visible = true
+            client.chatOnScreen = agent.session   // kosmos#11766
             // kosmos#7420 review 1 and 2: the record starts with this chat's first showing (a return from the info page keeps
             // what came before), and a list blank from its first draw is checked too, since no row ever leaves it.
             if !diagShownOnce {
@@ -562,9 +563,12 @@ struct ChatView: View {
         }
         // kosmos#7354: on every read of the list while the chat is open, unread replies are marked read again, as the board's
         // paintTalk does on each poll; so one that failed is sent again, and replies landing while it is open are read.
-        .onReceive(client.$agents) { _ in markDmSeen() }
+        // kosmos#11766: the list as published, which is the one about to be shown. $agents sends before the property changes,
+        // so reading client.agents here would see the read before.
+        .onReceive(client.$agents) { markDmSeen(in: $0) }
         .onDisappear {
             visible = false
+            if client.chatOnScreen == agent.session { client.chatOnScreen = nil }   // kosmos#11766: not a chat opened in its place
             // kosmos#8072: the closures hold this chat, so they go with it; coming back sets them again.
             endPull.cancelRead(); endPull.allowed = { false }; endPull.refresh = nil
             if !infoOpen { sendOpenCount() }
@@ -1330,11 +1334,11 @@ struct ChatView: View {
     // kosmos#7354: this agent's unread replies as the last read of the list has them. While the chat is open and any are
     // unread, the board's own read cursor is moved (server.js dmSeen), so the count on its avatar clears everywhere; only
     // then, as the board sends it only when dmUnread is above 0.
-    private var unreadHere: Int { client.agents.first { $0.session == agent.session }?.dmUnread ?? 0 }
-    private func markDmSeen() {
+    private func markDmSeen(in agents: [Board.Agent]? = nil) {
+        let row = (agents ?? client.agents).first { $0.session == agent.session }
         // kosmos#8024: a needs-you to acknowledge counts too; a question usually comes with no unread reply.
-        let ackDue = client.agents.first { $0.session == agent.session }?.openAckDue ?? false
-        guard visible, unreadHere > 0 || ackDue, !seenInFlight else { return }
+        let ackDue = row?.openAckDue ?? false
+        guard visible, (row?.dmUnread ?? 0) > 0 || ackDue, !seenInFlight else { return }
         seenInFlight = true
         let session = agent.session
         Task {
