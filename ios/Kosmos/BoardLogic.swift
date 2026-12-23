@@ -790,9 +790,12 @@ enum Board {
     // kosmos#7354 (Josh 10-27, Mona Lisa's design): the red count on an agent's avatar: one when it needs the person, plus
     // its unread replies; nothing for the guide, which the Mac leaves out of both. This is the Mac's waitingTotal (engine/status.js) agent by
     // agent, so the rows add up to the tab's number less the rooms' unread, which the Projects tab shows.
-    static func noticeCount(_ a: Agent) -> Int {
-        a.isGuide ? 0 : (a.needsYou ? 1 : 0) + max(0, a.dmUnread)   // the Mac counts nothing of the guide's (server.js countAgents)
+    // kosmos#11766: `open` is the agent whose chat is on screen (BoardClient.chatOnScreen). Its replies are being read, so they
+    // are not counted; a needs-you still is.
+    static func noticeCount(_ a: Agent, open: String?) -> Int {
+        a.isGuide ? 0 : (a.needsYou ? 1 : 0) + (a.session == open ? 0 : max(0, a.dmUnread))   // the Mac counts nothing of the guide's (server.js countAgents)
     }
+    static func noticeCount(_ a: Agent) -> Int { noticeCount(a, open: nil) }
     // The count to VoiceOver, which does not see the badge (Mona Lisa, #7342: "Dana, Working, 3 notifications").
     static func noticeWords(_ n: Int) -> String? { n > 0 ? (n == 1 ? "1 notification" : "\(n) notifications") : nil }
     // kosmos#7342 (Mona Lisa): the row's bubble shows the number in full to 99, then "99+" ("9+" hid exactly what Josh
@@ -802,9 +805,9 @@ enum Board {
     // waiting total also counts unread project-room posts, which the Projects tab shows; counted here too they could
     // never be found on this list (Josh: "292" with no row saying whose). nil (the person turned the count off) is none.
     // Review 1: none while the list is shown as not updating, since its rows then show no bubbles either.
-    static func agentsTabBadge(waiting: Int?, agents: [Agent], stale: Bool = false) -> Int {
+    static func agentsTabBadge(waiting: Int?, agents: [Agent], stale: Bool = false, open: String? = nil) -> Int {
         guard waiting != nil, !stale else { return 0 }
-        return agents.reduce(0) { $0 + noticeCount($1) }
+        return agents.reduce(0) { $0 + noticeCount($1, open: open) }
     }
 
     // kosmos#7354: POST /api/agent/<name>/seen, the person has this agent's DM open (server.js dmSeen, the board's

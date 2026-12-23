@@ -190,8 +190,9 @@ classes="$classes GuestMembersUITests:2"
 #   8 times since kosmos#9919: 20 took 338 s of the 420 s a test is given (PR #10317's run, 12-07).
 classes="$classes ChatTallOpenUITests:3"
 # kosmos#9002: DuoFoldUITests, two panes, a fold with a project's room open, its page opened folded, then an unfold and a chat three pages deep, and an
-#   upright phone keeping its tabs out of a project's room, page and task (2 checks).
-classes="$classes DuoFoldUITests:2"
+#   upright phone keeping its tabs out of a project's room, page and task (2 checks). kosmos#11766: beside the list, the open
+#   chat's replies are not counted on its row while another agent's are, and one column still counts them after Back (2 more).
+classes="$classes DuoFoldUITests:4"
 # kosmos#9202: BoardGroundUITests, the board page over the tabs (Agents + asks, then opens it) on the board's own ground,
 #   never navy, read from the screenshot's pixels in the Close bar row and under the status bar; with a control that the
 #   pixel judge sees navy and each exact ground (2 checks). A fresh simulator is light, so CI sees light; dark is by hand
