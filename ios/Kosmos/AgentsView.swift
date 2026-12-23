@@ -878,30 +878,14 @@ struct AgentRow: View {
                     .background(ArmShown(shown: $armShown[2]))
                     #endif
             } else {
-                // kosmos#11800 (Josh 12-23, build 96): the pill never squeezes the name. With a pill the name's whole
-                // width counts, so the pill goes under the role where the name and pill do not fit on one line; without
-                // one the name's ideal width is zero, so it truncates as before. One ViewThatFits for every row keeps the
-                // status's identity (and the pill's crossfade) while a row stays on one line.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 32) {   // the old gap: 12 + Spacer(minLength: 8) + 12
-                        VStack(alignment: .leading, spacing: 2) {
-                            name(arm: 0)
-                                .fixedSize(horizontal: showsPill, vertical: false)
-                                .frame(minWidth: showsPill ? nil : 0, idealWidth: showsPill ? nil : 0, alignment: .leading)
-                            role.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)   // with or without a role, the status sits at the right
-                        status(arm: 0).layoutPriority(1)
-                    }
+                // CONTROL ARM for kosmos#11800 (never merged): main's layout, the name giving way to the pill, with the
+                // probes kept so the test reads it. This arm must fail on Dana's name.
+                VStack(alignment: .leading, spacing: 2) { name(arm: 0); role }
+                Spacer(minLength: 8)
+                status(arm: 0).layoutPriority(1)
                     #if DEBUG
                     .background(ArmShown(shown: $armShown[0]))
                     #endif
-                    VStack(alignment: .leading, spacing: 2) { name(arm: 1); role; status(arm: 1) }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        #if DEBUG
-                        .background(ArmShown(shown: $armShown[1]))
-                        #endif
-                }
             }
         }
         #if DEBUG
