@@ -146,7 +146,7 @@ no id for the person (the row is linked anyway: see UNSURE 7). The person's comp
    above and `PrivacyInfo.xcprivacy` declare Search History, linked, App Functionality. That is a cautious choice
    made against the row's own facts, since GIPHY gets no id for the person (Splinter's pick, 12-22). The reason: right after the search the person's computer fetches the chosen picture from
    GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time to
-   the search. The other answer is not linked (GIPHY gets no id for the person). If Josh picks it, three things
+   the search. The other answer is not linked. If Josh picks it, three things
    change: the manifest entry's `NSPrivacyCollectedDataTypeLinked` becomes false, the "linked: yes" line above the
    table gets an exception, and `ios.privacy-manifest-7352.test.js` (which requires every entry to be linked and
    refuses a table row that mentions linking) learns the exception.
