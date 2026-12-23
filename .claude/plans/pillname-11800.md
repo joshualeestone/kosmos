@@ -29,7 +29,11 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
   its own readings and only an arm on screen counts (its onAppear/onDisappear); a pill row stays unmeasured until the
   status has been measured. Changes no layout; not in
   Release. At the accessibility sizes a wrapped name reads as cut; the test reads below those sizes.
-- `DuoTabsUITests.testWorkingRowKeepsTheWholeName`: Dana's chat open (two panes, list 280 to 360 pt), Dana Working.
+- `DuoPanesUITests.testAWorkingRowKeepsTheWholeName` (ios-duo's iPhone-held-sideways job, with the regular-size
+  stand-in): Dana's chat open beside the list (list about 350 pt), Dana Working. It was first written into
+  DuoTabsUITests, but the hosted Duo simulator upright is one column (a 386 pt window, run 51437286640: "first row
+  absent" with a chat open), so the list is not there to read; moved before any run. DuoPanes' count goes 9 to 10;
+  DuoTabs stays at 2. Each row is dragged into view first (the sideways window is short).
   Default text and XXXL (largest below the accessibility sizes): Dana and Farah (idle, no pill, the per-run control)
   read "name whole". With KOSMOS_SAMPLE_LONGNAMES (Debug sample only): Dana's long name puts her row in the stacked
   layout, and Farah's very long name, with no pill, reads "name cut, one line" (the reading can say cut, and rows
