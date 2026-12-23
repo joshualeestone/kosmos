@@ -26,10 +26,12 @@ which round 1 showed is only safe if a saved email is never replaced (below).
   run that (a rename). A refresh in between would send the wrong email with the code. No in-memory flag marks that
   step, so the only safe rule is to fill an empty email. Left uncovered: a computer holding a stale different email
   (#11773's name-match edges, or a rename's email step abandoned on an enrolled computer, which predates this), whose
-  way out stays Remove this computer and sign in again. One more narrow route (review round 4): an answer for the old
-  account fills an empty email while a company or code-path setup for another account is out, and that setup then
-  fails after writing its identity. Not guarded: registerInFlight has no test seam, and round 2 removed a guard for
-  being untested.
+  way out stays Remove this computer and sign in again. One more narrow route (reviews 4 and 6): once an empty email
+  has been filled with account A's, a later company setup for account B that fails after writing its identity leaves
+  the computer enrolled as B holding A's email (companyComplete writes an email only when it succeeds), and the admin
+  key route reads it. Before this change that field stayed empty. Not fixed here: clearing the email where the
+  identity changes would also wipe the typed email setupComplete needs for a retry, and the case needs a failed
+  company setup on a computer already signed in to another account. Its way out is the same.
 - Skipping the save while a sign-in or company setup is under way (round 1's suggestion). Both write their own email
   when they finish, after any fill here, so the skip guarded nothing, and a stale session (a page closed without
   Cancel) would have blocked the repair until a restart. Round 2 found it untested; it was removed.
@@ -47,7 +49,7 @@ which round 1 showed is only safe if a saved email is never replaced (below).
 - mac-standing, remote-standing-refresh, remote-unreadable-4308, remote-kosmosplus with the new file: 71/71.
 
 ## Timing
-The email arrives with the next standing refresh: within a minute with remote access on, up to 12 hours with it off
+The email arrives with the next standing refresh: within a minute with remote access on while a board tab polls (the background report runs every 10 minutes), up to 12 hours with it off
 (OFF_STANDING_TTL_MS). An admin on such a computer may wait that long for the admin key offer.
 
 ## Weakest premise

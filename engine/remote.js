@@ -2377,8 +2377,8 @@ async function companyComplete(name, acceptTerms, second) {
     // Review 10 (replacing reviews 5, 7 and 9): the board cannot tell which account owns the identity on this computer
     // (its saved email is written before anything is proven, and is empty after a reset), so recognising a reinstall
     // changes nothing here: no email recorded (kosmos#11775: an empty one is filled later from the coordinator's
-    // standing answer, which names the account that owns this identity), nothing switched on, exactly as the code path. A reset reinstall is switched
-    // on in Settings; another account's computer is not taken over by its name.
+    // standing answer, which names the account that owns this identity), nothing switched on, exactly as the code
+    // path. A reset reinstall is switched on in Settings; another account's computer is not taken over by its name.
     if (companySetup === c) companySetup = null;
     return alreadySetUpAs(name);
   }
@@ -3879,7 +3879,7 @@ function saveRegisteredEmail(result, before, heldEmail) {
    The coordinator's standing answer names the email of the account this computer is registered to; it is saved only
    when the settings hold none. A saved email is never replaced: the email step of a setup writes the address the
    person typed before its code is checked (setupStart), and setupComplete sends it back with that code. The caller
-   has already checked, after the answer came, that no Forget has started and that this computer is still enrolled
+   has already checked, after the answer came, that no Forget is under way and that this computer is still enrolled
    under the identity that asked. */
 function saveAccountEmail(email) {
   if (typeof email !== 'string' || !email) return;
