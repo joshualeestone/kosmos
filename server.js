@@ -17121,8 +17121,9 @@ const server = http.createServer(async (req, res) => {
       // not told to finish signing in for it). A key already kept here is shown whatever the role, so none is hidden.
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
       const admin = !!rec && rec.role === 'admin';
-      // Review 2: the settings email is written at the email step, before its code is checked, so it names the
-      // account only once this computer has finished signing in (remote.enrolled).
+      // Review 2: the new-account setup writes the settings email at the email step, before its code is checked (the
+      // in-app sign-in writes it at register, kosmos#11773), so it names the account only once this computer has
+      // finished signing in (remote.enrolled).
       return { org, admin, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
     };
     const ak = require('./engine/adminkey');

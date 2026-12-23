@@ -2351,6 +2351,34 @@ test('kosmos#11773: a Sign out after the coordinator took the register still sav
   } finally { delete process.env.FAKE_REGISTER_MS; }
 });
 
+test('kosmos#11773: a register that failed after writing a whole identity saves that account\'s email; one that wrote no identity saves none', async () => {
+  // Control: the identity was written without its certificate, so this computer is not set up and nothing is saved.
+  process.env.FAKE_TUNNEL_MODE = 'write-then-fail';
+  try {
+    await remote.signinStart('nocert11773@example.com');
+    await remote.signinVerify('nocert11773@example.com', '111111');
+    const r = await remote.signinRegister('nocert');
+    assert.equal(r.ok, false, 'premise: the register failed');
+    assert.equal(remote.enrolled(), false, 'premise: no whole identity was kept');
+    assert.equal(remote.read().email, '', 'a failed register that set nothing up saved an email');
+  } finally { delete process.env.FAKE_TUNNEL_MODE; }
+  remote.resetForTests();
+  process.env.FAKE_TUNNEL_MODE = 'write-then-hang';
+  process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '1500';
+  try {
+    await remote.signinStart('killed11773@example.com');
+    await remote.signinVerify('killed11773@example.com', '111111');
+    const r = await remote.signinRegister('killed');
+    assert.equal(r.ok, false, 'premise: the register was reported failed');
+    assert.equal(remote.enrolled(), true, 'premise: the killed register left a whole identity');
+    assert.equal(remote.read().email, 'killed11773@example.com', 'a computer set up by this sign-in kept no email');
+  } finally {
+    delete process.env.FAKE_TUNNEL_MODE;
+    delete process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS; delete process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS;
+    await remote.forget();
+  }
+});
+
 test('a device name reaches the binary when valid, and is dropped (never surfaced) when malformed', async () => {
   await remote.signinStart('her@example.com', 'My Laptop');
   const withName = recorded().find((c) => c[0] === 'signin' && c[1] === 'start');

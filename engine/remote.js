@@ -3821,6 +3821,15 @@ function ownComputers(data) {
 }
 const isOwnComputer = (own, address) => !!own && typeof address === 'string' &&
   (own.addresses.includes(address) || own.labels.includes(address.split('.')[0]));
+/* kosmos#11773: after a register this sign-in sent, this computer holds an identity that register made when the
+   program said so, or (a register that failed or was cancelled after writing) when a new identity is enrolled here.
+   Either way it is the account whose token was spent, so that account's email is saved; never during a Forget, which
+   is emptying this computer. */
+function saveRegisteredEmail(result, before, heldEmail) {
+  if (!heldEmail || forgetting) return;
+  if (!((result && result.ok) || (enrolled() && macIdHere() !== before))) return;
+  try { write({ email: heldEmail }, { repair: true }); } catch { /* status says what happened */ }
+}
 
 /** Take the tunnel's `stage` answer, stash any bearer material HERE, and return
     to the caller ONLY page-safe fields (never the session token, never the
@@ -4099,8 +4108,7 @@ function cancelledAfter(result, before, addressBefore, startedAt, heldEmail) {
   // that was on, on.
   if ((result && result.ok) || (enrolled() && macIdHere() !== before)) {
     try { write({ on: false }, { repair: true }); } catch { /* status says what happened */ }
-    // kosmos#11773: a register the coordinator accepted made this computer the signed-in account's, cancel or not.
-    if (result && result.ok && heldEmail) { try { write({ email: heldEmail }, { repair: true }); } catch { /* as above */ } }
+    saveRegisteredEmail(result, before, heldEmail);   // kosmos#11773
     // kosmos#4743: told at the next standing poll, not here (inside the sign-in, like turnOnAfterSignin).
     // Set even if the switch was already off: one extra off check-in, which also tells a new identity.
     flipPending = true;
@@ -4636,6 +4644,7 @@ async function signinRegister(name) {
   if (epoch !== signinEpoch) return cancelledAfter(r, before, addressBefore, startedAt, heldEmail);
   if (!r.ok) {
     abandonChangedIdentity(before, addressBefore, startedAt);
+    saveRegisteredEmail(r, before, heldEmail);   // kosmos#11773: a new identity kept after a failure is this account's
     return withKeyChange(r);
   }
   lastOffered = null;   // kosmos#6596 step 8: a registration that went through ends any offer and acceptance

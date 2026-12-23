@@ -40,6 +40,13 @@ Save the email in `signinRegister`, once the computer is registered, from the em
 
 That the session answer's `addresses` and `waiting_labels` name every computer of the account that this one could be.
 A refused device's session lists none (relay#217), so a refused computer saves nothing there, which is the safe side.
+The match is by NAME: the session answer carries no computer id, so a name is the strongest signal it offers (the same
+one the #1010 shortcut itself trusts to call this computer "already set up"). Two unlikely cases fool it: a local
+enrolment removed on the web whose name a live computer of the signing-in account has since taken, and a coordinator
+changed without a Forget (a waiting label carries no domain). Either would save the account's email beside an
+enrolment that is not its own, and the admin key made from it is still checked by escrowd against the company roster.
+- A register that failed or was cancelled after writing a whole new identity saves the email too (that identity is this
+  account's); one that set nothing up saves none; nothing is saved while a Forget runs.
 
 ## Tests (engine/remote.test.js)
 
