@@ -141,6 +141,27 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(holds(60) { self.beside(app) }, "the unfold never came, or Dana's chat is gone (box exists \(box(app).exists))")
         XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "unfolded again, the draft is gone")
         shot(app, "unfolded again")
+        // kosmos#11800 item 2 (Josh 12-23): the open agent's row is marked in the list beside the chat (selected), the
+        // others are not, and the mark moves to the row tapped next. Rows are dragged into view first (the window is short).
+        func agentRow(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch }
+        func reveal(_ row: XCUIElement) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
+            for _ in 0..<5 where !(row.exists && row.isHittable) { from.press(forDuration: 0.05, thenDragTo: to) }
+            for _ in 0..<5 where !(row.exists && row.isHittable) { to.press(forDuration: 0.05, thenDragTo: from) }
+        }
+        let dana = agentRow("Dana"), farah = agentRow("Farah")
+        reveal(dana)
+        XCTAssertTrue(dana.exists && dana.isHittable, "Dana's row cannot be read in the list beside her chat")
+        XCTAssertTrue(dana.isSelected, "Dana's chat is open but her row is not marked")
+        reveal(farah)
+        XCTAssertTrue(farah.exists && farah.isHittable, "Farah's row cannot be read in the list beside the chat")
+        XCTAssertFalse(farah.isSelected, "Farah's row is marked though her chat is not open")
+        farah.tap()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: farah)
+        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "tapping Farah did not mark her row")
+        XCTAssertTrue(holds(5) { self.beside(app) == false || !self.box(app).exists }, "CONTROL: Dana's chat is still the one shown after tapping Farah")
+        XCTAssertFalse(dana.isSelected, "Dana's row is still marked after Farah's chat opened")
+        shot(app, "mark moved to Farah")
     }
 
 
