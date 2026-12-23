@@ -69,7 +69,8 @@ struct ChatList: UIViewRepresentable {
     // is read on every update. nil: the environment's, as before (a room's list).
     var paneWidth: CGFloat? = nil
     // kosmos#9002 item 2: whether the chat shows two panes, as an input for the same reason (the redraw on a width change
-    // turns on once this is true). false: the environment's size classes decide, as before (a room's list).
+    // turns on once this is true). false: the environment's size classes decide, as before (a room's list); for a chat that
+    // passes it, the size-class check below decides nothing more, and it stays for rooms.
     var twoPanes: Bool = false
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
