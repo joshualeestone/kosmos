@@ -130,11 +130,18 @@ test('the DM badge CSS is the red bubble, absolute, with a dark twin and the mem
    purpose: the Mac notice rings for exactly the agent it leaves out (#9827), so moving one alone sounds twice. */
 test('kosmos#11757: every unread site reads "being read" as the chat panel on screen', () => {
   const onScreen = "CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)";
-  for (const fn of ['dmBadge', 'paintOrg', 'tick']) {
-    const body = page.lift(SCRIPT, fn);
-    assert.ok(body.includes(onScreen), fn + ' does not ask whether the chat is on screen (the three copies are compared as exact text: edit them together)');
+  // Only the part of each function that decides the unread count: the whole badge, the org node's dmAria, the
+  // Messages total's reducer. Elsewhere in tick a CURRENT-only check about something else is fine.
+  const part = (fn, from, to) => { const b = page.lift(SCRIPT, fn); const i = b.indexOf(from); return i < 0 ? '' : b.slice(i, b.indexOf(to, i)); };
+  const parts = {
+    dmBadge: page.lift(SCRIPT, 'dmBadge'),
+    'paintOrg dmAria': part('paintOrg', 'const dmAria', ': \'\';'),
+    'tick dmTotal': part('tick', 'const dmTotal', "document.getElementById('st-dm').textContent = String(dmTotal)"),
+  };
+  for (const [name, body] of Object.entries(parts)) {
+    assert.ok(body.includes(onScreen), name + ' does not ask whether the chat is on screen (the three copies are compared as exact text: edit them together)');
     const bare = body.split(onScreen).join('').match(/CURRENT\.sessionName === a\.sessionName\)/g);
-    assert.equal(bare, null, fn + ' still suppresses on CURRENT alone somewhere');
+    assert.equal(bare, null, name + ' still hides the count on CURRENT alone');
   }
   assert.ok(!page.lift(SCRIPT, 'card').includes(onScreen), 'CONTROL: a function that does not decide it does not match');
 });
@@ -151,8 +158,15 @@ test('kosmos#11757: a poll asked before the read landed shows no count; one aske
     return agents.map((a) => a.dmUnread);
   };
   assert.deepEqual(run(1000, 900, 2), [0, 2], 'a poll asked before the read landed still showed its count');
-  assert.deepEqual(run(1000, 900, 2), [0, 2], 'a poll asked before the read landed still showed its count');
-  assert.ok(map.has(mara.sessionName), 'an old poll retired the mark a later old poll still needs');
+  // Two old polls on ONE map: the first must not retire the mark the second still needs.
+  {
+    const one = new Map([[mara.sessionName, 1000]]);
+    const fn = new Function('DM_SEEN_LANDED', page.lift(SCRIPT, 'dmSeenStale') + '\nreturn dmSeenStale;')(one);
+    const first = [withUnread(mara, 2)], second = [withUnread(mara, 2)];
+    fn(first, 800); fn(second, 900);
+    assert.deepEqual([first[0].dmUnread, second[0].dmUnread], [0, 0], 'the second old poll showed a count the first left it to hide');
+    assert.ok(one.has(mara.sessionName), 'an old poll retired the mark');
+  }
   assert.deepEqual(run(20000, 5000, 2), [0, 2], 'a poll asked while the read was on its way showed its count');
   assert.deepEqual(run(20000, 20001, 2), [2, 2], 'a read that never answered kept hiding a real count past its wait');
   assert.deepEqual(run(1000, 1001, 2), [2, 2], 'CONTROL: a poll asked after the read landed lost a real reply');

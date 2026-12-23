@@ -32,6 +32,10 @@ there is still right. It is the panel half of the poll's gate before paintTalk; 
 and no send in flight, so in a background tab the count stays hidden while unread builds up, as on main.
 
 ## The read that has not landed (round 1)
+Known and accepted: the mark moves to "answered" when the browser hears the answer, a little after the server handled
+the read, and a refused read (a 500) counts as answered. A poll in that gap has a real count zeroed for one poll; the
+next poll shows it. Better that than a count already read flashing back.
+
 Hiding the count for CURRENT also covered a poll asked before the read (POST /seen) was answered: it carries the count
 from before. Once the chat is left, nothing hid it, so a count already read showed for one poll. `DM_SEEN_LANDED`
 records per agent when its read was answered, and `dmSeenStale` zeroes that agent's count in any answer asked before
