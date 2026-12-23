@@ -3148,6 +3148,14 @@ enum Board {
     static func drawsGIFInline(_ a: Attachment, shape: GIFShape?) -> Bool {
         a.gone == nil && a.kind == "image" && hasThumbnail(a) && shape != nil
     }
+    // A GIF card's frames are cached by the file and its shape (not its bytes, so a card whose file went still plays from
+    // the cache), and its decode is asked again when the file comes back: the task's id adds whether the file is here.
+    static func gifFramesKey(id: String, shape: GIFShape, still: Bool) -> String {
+        "\(id)#\(shape.width)x\(shape.height)" + (still ? "#still" : "")
+    }
+    static func gifFramesTask(id: String, shape: GIFShape?, hasFile: Bool, still: Bool) -> String? {
+        shape.map { gifFramesKey(id: id, shape: $0, still: still) + (hasFile ? "#file" : "#nofile") }
+    }
     // A GIF's canvas from its header (GIF87a or GIF89a, then the width and height, little-endian), read without decoding
     // it, so the card can keep the picture's room before its frames are ready. nil for anything else or an empty canvas.
     static func gifShape(_ data: Data) -> GIFShape? {

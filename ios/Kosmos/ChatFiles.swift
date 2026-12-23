@@ -520,8 +520,7 @@ struct FileCard: View {
     // still fills the same room, so the card does not change height when they come.
     @State private var frames: GIFFrames.Decoded?
     // Reduce Motion decodes the first frame only, kept apart from the moving one.
-    // Keyed by the file and its shape, not its bytes, so a card whose file went keeps playing from the cache.
-    private var gifKey: String? { gifShape.map { "\(file.id)#\($0.width)x\($0.height)" + (reduceMotion ? "#still" : "") } }
+    private var gifKey: String? { inlineShape.map { Board.gifFramesKey(id: file.id, shape: $0, still: reduceMotion) } }
     private var inlineShape: Board.GIFShape? { Board.drawsGIFInline(file, shape: gifShape) ? gifShape : nil }
     // One line at the default sizes (the spec); two from xLarge up, so "Try again" is never cut off; three at the
     // accessibility sizes.
@@ -533,7 +532,7 @@ struct FileCard: View {
             if let shape = inlineShape { gifRow(shape) } else { row }
         }
         .buttonStyle(.plain)
-        .task(id: inlineShape == nil ? nil : gifKey) {
+        .task(id: Board.gifFramesTask(id: file.id, shape: inlineShape, hasFile: gif != nil, still: reduceMotion)) {
             // Written only when it changes: this runs for every card, and most are not GIFs.
             guard inlineShape != nil, let key = gifKey else { if frames != nil { frames = nil }; return }
             if let kept = GIFFrames.cached(key) { frames = kept; return }
@@ -705,8 +704,9 @@ struct GIFPicture: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIImageView, context: Context) -> CGSize? {
         let cap = CGFloat(Board.gifInlineMaxHeight)
         let shape = aspect.isFinite && aspect > 0 ? aspect : 1
+        if proposal.width == 0 { return CGSize(width: 0, height: 0) }   // a parent asking how small it can be
         var width = proposal.width ?? cap * shape
-        if !width.isFinite || width <= 0 { width = cap * shape }
+        if !width.isFinite || width < 0 { width = cap * shape }
         return CGSize(width: width, height: min(width / shape, cap))
     }
     func makeUIView(context: Context) -> UIImageView {

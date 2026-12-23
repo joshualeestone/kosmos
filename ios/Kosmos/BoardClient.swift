@@ -1748,8 +1748,8 @@ final class BoardClient: ObservableObject {
 
     // MARK: Files (kosmos#7016 part 2)
 
-    // First-page pictures for file cards, by attachment id: drawn small (192 px) once, never the file itself (a GIF's whole file is kept apart, in gifPictures; an image's
-    // preview route answers with the whole image), nothing kept on disk. A picture that downloads and draws is fetched once
+    // First-page pictures for file cards, by attachment id: drawn small (192 px) once, never the file itself (an image's
+    // preview route answers with the whole image), nothing kept on disk; a GIF's whole file is kept apart, in gifPictures. A picture that downloads and draws is fetched once
     // per run; a passing failure is fetched again as below.
     @Published private(set) var thumbnails: [String: Data] = [:]
     private var thumbnailAsked: Set<String> = []
