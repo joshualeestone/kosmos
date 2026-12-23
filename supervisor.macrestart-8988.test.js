@@ -348,8 +348,10 @@ async function modeOfAttached(f, session, untilInMode = false) {
 const SKIP_MODE = SKIP || (process.platform !== 'darwin' && 'script(1) takes different arguments here');
 const fresh = (f, name) => assert.equal(f.tx('new-session', '-d', '-s', name, '/bin/sleep 120').status, 0);
 
-/* kosmos#11796: on a GitHub-hosted Mac (CI with KOSMOS_CI_RUNNER off) the CONTROL arm reads no error from a failing hook,
-   so this arm could prove nothing there. Only MODE: RACE passes there and keeps running. Unset or self-hosted runs it. */
+/* kosmos#11796: on a GitHub-hosted Mac (CI with KOSMOS_CI_RUNNER off) MODE's CONTROL arm reads no error from a failing
+   hook, so the instrument both arms read (modeOfAttached) cannot see one there. MODE skips; RACE, which has no control of
+   its own and only reads that the error is absent, skips too, since its pass there would prove nothing. Unset (our own
+   computers) or self-hosted (the fleet runners) runs both. */
 const SKIP_MODE_CONTROL = SKIP_MODE || (process.env.RUNNER_ENVIRONMENT === 'github-hosted'
   && 'the CONTROL arm cannot see a failing hook command on a GitHub-hosted Mac (kosmos#11796)');
 test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pane', { skip: SKIP_MODE_CONTROL }, async () => {
@@ -380,7 +382,7 @@ test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pan
   } finally { f.cleanup(); }
 });
 
-test('#8988 RACE: the agent\'s pane is closed while its hook is still running', { skip: SKIP_MODE }, async () => {
+test('#8988 RACE: the agent\'s pane is closed while its hook is still running', { skip: SKIP_MODE_CONTROL }, async () => {
   const f = fixture();
   let reader = null;
   try {
