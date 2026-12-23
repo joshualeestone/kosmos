@@ -1,6 +1,7 @@
 import SwiftUI
 import QuickLook   // kosmos#11267: MessageFilesViewer
 import PencilKit   // kosmos#10471: the Mark sheet
+import ImageIO     // kosmos#11478: a GIF's frames (GIFFrames)
 
 // kosmos#7016 (slice 3b, part 2): a file an agent sent, as a card inside its bubble that opens in Quick Look, built to
 // Mona Lisa's slice 3b spec, section 3, and the board's pjAttachmentCard. What a row's files are and how they are named
@@ -508,14 +509,24 @@ struct FileCard: View {
     let waiting: Bool
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // kosmos#11478: a GIF's frames, decoded once its picture is here (GIFFrames.decode); drawn inline when they are.
+    @State private var gif: GIFFrames.Decoded?
+    private var inlineGIF: Bool { Board.drawsGIFInline(file, picture: thumbnail) }
     // One line at the default sizes (the spec); two from xLarge up, so "Try again" is never cut off; three at the
     // accessibility sizes.
     private var lines: Int { typeSize.isAccessibilitySize ? 3 : typeSize >= .xLarge ? 2 : 1 }
 
     // kosmos#11211: the row and the spoken words are apart from `body`: in one expression, Swift 6.4.4 gives up on its types.
     var body: some View {
-        Button(action: open) { row }
+        Button(action: open) {
+            if inlineGIF, let gif { gifRow(gif) } else { row }
+        }
         .buttonStyle(.plain)
+        .task(id: inlineGIF ? thumbnail : nil) {
+            guard inlineGIF, let data = thumbnail else { gif = nil; return }
+            gif = await Task.detached(priority: .userInitiated) { GIFFrames.decode(data) }.value
+        }
         // kosmos#11014: a file the Mac no longer holds is not disabled (that would also take the message's own actions,
         // attached to its cards, from VoiceOver); its open is refused instead (openFile), and it is not called a button.
         .disabled(state == .loading || waiting)
@@ -531,14 +542,34 @@ struct FileCard: View {
         }
     }
 
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(file.name).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
+                .lineLimit(lines).truncationMode(.middle)
+            meta
+        }
+    }
+
+    // kosmos#11478: a GIF on top at the bubble's width (its own shape, no taller than Board.gifInlineMaxHeight), moving
+    // unless Reduce Motion is on, its name and size under it: the board's att-image card.
+    private func gifRow(_ g: GIFFrames.Decoded) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            GIFPicture(image: reduceMotion ? g.still : g.animated)
+                .aspectRatio(g.aspect, contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: CGFloat(Board.gifInlineMaxHeight))
+            HStack(spacing: 0) { words; Spacer(minLength: 0) }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+    }
+
     private var row: some View {
         HStack(spacing: 12) {
             picture
-            VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
-                    .lineLimit(lines).truncationMode(.middle)
-                meta
-            }
+            words
             Spacer(minLength: 0)
         }
         .padding(.trailing, 12)
@@ -590,6 +621,53 @@ struct FileCard: View {
             Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
         }
     }
+}
+
+// kosmos#11478: a GIF's frames for its card, read with ImageIO off the main thread, no wider or taller than `side` pixels
+// and at most `maxFrames` of them, each frame held for its own time (Board.gifFrameSeconds, Board.gifTimeline). nil when
+// the bytes do not decode, so the card keeps its 64 pt picture.
+enum GIFFrames {
+    struct Decoded: @unchecked Sendable { let animated: UIImage; let still: UIImage; let aspect: CGFloat }
+    static let maxFrames = 200
+    static let side = 720
+    static func decode(_ data: Data) -> Decoded? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let n = min(CGImageSourceGetCount(src), maxFrames)
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side,
+                                     kCGImageSourceCreateThumbnailWithTransform: true]
+        var frames: [UIImage] = []
+        var seconds: [Double] = []
+        for i in 0..<n {
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, i, opts as CFDictionary) else { continue }
+            let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any]
+            let g = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            let raw = (g?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (g?[kCGImagePropertyGIFDelayTime] as? Double)
+            frames.append(UIImage(cgImage: cg))
+            seconds.append(Board.gifFrameSeconds(raw))
+        }
+        guard let first = frames.first, first.size.width > 0, first.size.height > 0 else { return nil }
+        let t = Board.gifTimeline(seconds)
+        let animated = frames.count > 1 ? (UIImage.animatedImage(with: t.slots.map { frames[$0] }, duration: t.duration) ?? first) : first
+        return Decoded(animated: animated, still: first, aspect: first.size.width / first.size.height)
+    }
+}
+
+// kosmos#11478: the GIF itself; a UIImageView plays an animated UIImage on its own. Hidden from VoiceOver: the card says it.
+struct GIFPicture: UIViewRepresentable {
+    let image: UIImage
+    func makeUIView(context: Context) -> UIImageView {
+        let v = UIImageView()
+        v.contentMode = .scaleAspectFit
+        v.clipsToBounds = true
+        for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
+            v.setContentHuggingPriority(.defaultLow, for: axis)
+            v.setContentCompressionResistancePriority(.defaultLow, for: axis)
+        }
+        v.isAccessibilityElement = false
+        v.image = image
+        return v
+    }
+    func updateUIView(_ v: UIImageView, context: Context) { if v.image !== image { v.image = image } }
 }
 
 // kosmos#11267 (Josh 12-16): a message's files in one full-screen Quick Look, swiped left and right in the message's order,
