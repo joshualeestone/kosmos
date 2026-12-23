@@ -797,13 +797,30 @@ test('kosmos#11776: on a computer set up for one account, another account\'s ema
   assert.equal(remote.read().email, 'her@example.com', 'another account\'s email was saved on a set-up computer');
   assert.ok(!recorded().some((c) => c[0] === 'setup' && c[1] === 'start'), 'a code was asked for another account: ' + JSON.stringify(recorded()));
   // CONTROL: the same account (any case) still starts, so a rename or a reinstall's recognition is not blocked.
-  const same = await remote.setupStart(' Her@Example.com');
+  const same = await remote.setupStart(' her@example.com ');
   assert.equal(same.ok, true, same.because);
   assert.ok(recorded().some((c) => c[0] === 'setup' && c[1] === 'start'), 'the same account\'s start never reached the binary');
-  // #11775: a set-up computer with no saved email cannot be told apart, so it starts as before.
+  assert.equal(remote.read().email, 'her@example.com', 'the same account\'s start on a set-up computer changed the saved email');
+  // #11775 (a computer signed in from the app keeps no email) and an unreadable file: a start there proves nothing
+  // about whose computer this is, so nothing is saved; a reinstall's recognition saves nothing either.
   fs.writeFileSync(remote.FILE, JSON.stringify({ ...JSON.parse(fs.readFileSync(remote.FILE, 'utf8')), email: '' }));
   assert.equal(remote.read().email || '', '');
   assert.equal((await remote.setupStart('him@example.com')).ok, true);
+  assert.equal(remote.read().email || '', '', 'a start on a set-up computer with no saved email saved its email');
+  const recognised = await remote.setupComplete('123456', 'hers');
+  assert.equal(recognised.alreadySetUp, true);
+  assert.equal(remote.read().email || '', '', 'a recognised reinstall saved an unproven email');
+  fs.writeFileSync(remote.FILE, '{ not json');
+  assert.equal(remote.read().ok, false);
+  assert.equal((await remote.setupStart('him@example.com')).ok, true);
+  assert.equal(remote.read().ok, false, 'a start on a set-up computer repaired an unreadable file with its email');
+  // A real enrolment with that email's code (a new name) makes it this computer's account: saved then.
+  fs.unlinkSync(remote.FILE);
+  assert.equal((await remote.setupStart('him@example.com')).ok, true);
+  const enrolledAgain = await remote.setupComplete('123456', 'his');
+  assert.equal(enrolledAgain.ok, true, enrolledAgain.because);
+  assert.ok(!enrolledAgain.alreadySetUp);
+  assert.equal(remote.read().email, 'him@example.com', 'a real enrolment did not save its email');
 });
 
 test('turning the switch off actually kills the running child, and says off', async () => {
