@@ -46,3 +46,15 @@ control and must not move. Duo only; the standard iPhone stays.
 - Test pins "no change without a strip": arm 1 gap 16.3 on CI's iPhone (8 to 30 allowed), arm 3 must equal arm 1 within 1 pt,
   arm 2 (control) more than 60.
 - Weakest premise: the device's strip arrives as that margin. Only the device can show it.
+
+## Turned into a measurement (07:10, Splinter 06:53 yes)
+- Round 8 sank the margin rebuild (a 0 margin replaces the list's own 16 pt inset). Three readings wrong: measure on the device.
+- PR #11767 now carries no layout change at all. TwoPanes.swift, DuoFoldUITests.swift and ui-sample.sh are back to main.
+- LayoutProbe.swift: one report per launch, only on a phone with a sideways window and the list beside something (the Duo
+  unfolded sideways; every other iPhone is one column sideways, an iPad is not a phone). Numbers only: frames, insets,
+  margins, and a fixed word per controller kind. Sent on the chat diagnostic's road, list "layout", own heading.
+- engine/chatdiags.js accepts list "layout" with its own heading only; server.chatdiags-9634.test.js covers both crossings.
+- Finished looks like: merged, in the next TestFlight build after 96 and in a board release; one report from Josh's Duo
+  read from GET /api/phone/chat-diags; the fix then written against those numbers on a fresh PR.
+- Weakest premise: that the strip shows in UIKit's values at all. If none move, it is SwiftUI's own list layout.
+- CI cannot exercise the send (no two-pane phone on CI); it proves it compiles and that nothing else changed.

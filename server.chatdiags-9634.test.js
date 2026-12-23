@@ -55,6 +55,16 @@ test('#9634: none at first; a report is kept with the board\'s time and read bac
   assert.equal(body.note, chatdiags.NOTE, 'a list with reports carries the note too');
 });
 
+const layout = 'Kosmos iPhone layout diagnostic (kosmos#9002)\nwindow 0.0 0.0 1000.0x700.0 safe t24.0 l0.0 b20.0 r84.0';
+
+test('#9002: the unfolded phone\'s sideways layout report is kept under list layout', async () => {
+  const sent = { ...good(), list: 'layout', rebuilt: false, report: layout };
+  assert.deepEqual(await post(sent), { status: 200, body: { ok: true } });
+  const { at, ...rest } = (await get()).body.reports.at(-1);
+  assert.deepEqual(rest, sent);
+  assert.match(chatdiags.NOTE, /layout/);
+});
+
 test('#9634: the same id sent again (a retry) is answered ok and kept once', async () => {
   const sent = good();
   const before = (await get()).body.reports.length;
@@ -77,7 +87,10 @@ test('#9634: each refusal says why, and nothing is kept', async () => {
     [{ ...good(), report: 'Hello from my chat' }, 'report must be the app\'s chat diagnostic'],
     [{ ...good(), report: report + '\u0007' }, 'report holds a character it never carries'],
     [{ ...good(), report: report + 'x'.repeat(chatdiags.MAX_TEXT) }, 'report is too long'],
-    [{ ...good(), list: 'other' }, 'list must be lazy, uikit or room'],
+    [{ ...good(), list: 'other' }, 'list must be lazy, uikit, room or layout'],
+    // kosmos#9002: each heading only with its own list.
+    [{ ...good(), list: 'layout' }, 'report must be the app\'s chat diagnostic'],
+    [{ ...good(), report: layout }, 'report must be the app\'s chat diagnostic'],
     [{ ...good(), app: 'one point four' }, 'app must be a version'],
     [{ ...good(), ios: '' }, 'ios must be a version'],
     [{ ...good(), id: 'x' }, 'id must be the phone\'s id for this report'],
