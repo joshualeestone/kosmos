@@ -393,30 +393,12 @@ final class DuoPanesUITests: DuoPanesCase {
     // long chat open, 3 runs of 3. ios-duo.yml runs it on iOS 27.2 (kosmos#11770).
     // A long bubble follows its pane: bounded beside the list, wider when folded alone, bounded again on the unfold.
     func testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold() throws {
-        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied", "KOSMOS_SAMPLE_WIDTHNOTE": "1"])
-        // kosmos#9002 item 2 (measuring): what the chat list did with each width change, printed at each step.
-        func widthNote(_ step: String) {
-            let e = app.descendants(matching: .any).matching(identifier: "sample-a11y-scroll").firstMatch
-            print("UI-NOTE kosmos#9002 width note \(step): \(e.exists ? e.label : "none")")
-        }
+        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied"])
         XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: unfolded, the list is not beside the chat")
         UIKitListArm.assertDrawn(app)
         func widest() -> (text: CGFloat, pane: CGFloat) { let p = chatPane(app); return (widestMessage(app, in: p), p.width) }
-        // kosmos#9002 item 2 (measuring): what widestMessage matched, with its pane filter, so a width is known to be a
-        // bubble's words. Each element's label and frame are read once.
-        func matched(_ step: String, checked: CGFloat) {
-            let pane = chatPane(app)
-            let all = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'")).allElementsBoundByIndex
-                .map { (label: $0.label, frame: $0.frame) }
-            let inPane = all.filter { $0.frame.width > 0 && $0.frame.minX >= pane.minX - 1 && $0.frame.maxX <= pane.maxX + 1 }
-            let w = inPane.max { $0.frame.width < $1.frame.width }
-            let any = all.filter { $0.frame.width > 0 }.max { $0.frame.width < $1.frame.width }   // before the pane filter
-            print("UI-NOTE kosmos#9002 matched \(step): \(all.count) texts, \(inPane.count) in the pane \(pane), widest '\(w.map { String($0.label.prefix(24)) } ?? "none")' at \(w.map { "\($0.frame)" } ?? "none"); widest of all at \(any.map { "\($0.frame)" } ?? "none"); the check read \(checked)")
-        }
         sleep(3)
         let open = widest()
-        widthNote("unfolded")
-        matched("unfolded", checked: open.text)
         XCTAssertGreaterThan(open.text, 0, "CONTROL: no messages drawn in the chat's pane")
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the chat's pane was not measured apart from the list")
         XCTAssertLessThanOrEqual(open.text, open.pane * bubbleShare, "unfolded, a bubble's text is wider than its pane's share")
@@ -424,22 +406,14 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(holds(10) { self.alone(app) }, "CONTROL: folded, the chat is not alone")
         sleep(3)
         let folded = widest()
-        widthNote("folded")
-        matched("folded", checked: folded.text)
         print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
-        // Not strict: the bug shows on some runs and not others with the same code (340 of 874 folded on 12-23 in run
-        // 51421088194; 652 of 874 in #10079's job 159032963888, a tree that had passed twice before), so a strict mark failed
-        // whichever PR drew a run where the fold redrew (kosmos#9002). The fix removes this wrapper.
-        XCTExpectFailure("#9002 item 2: chat bubbles keep the narrow pane's width after a fold (ChatList redrawAtNewWidth)", strict: false) {
-            XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the bubbles kept the narrow pane's width")
-        }
+        // kosmos#9002 item 2: red before the fix (run 51421088194: 340 of 511 unfolded, still 340 of 874 folded).
+        XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the bubbles kept the narrow pane's width")
         shot(app, "long bubbles folded")
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(10) { self.beside(app) }, "CONTROL: unfolded again, the list is not beside the chat")
         sleep(3)
         let again = widest()
-        widthNote("unfolded again")
-        matched("unfolded again", checked: again.text)
         XCTAssertGreaterThan(again.text, 0, "CONTROL: no messages drawn after the unfold")
         XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the bubbles kept the whole screen's width")
         shot(app, "long bubbles unfolded again")

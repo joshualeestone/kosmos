@@ -1,4 +1,4 @@
-# bubblefold-9002: where a chat's bubble width stops on a fold (kosmos#9002 item 2, measuring)
+# bubblefold-9002: a chat's bubbles follow their pane on a fold (kosmos#9002 item 2: measured, then fixed)
 
 Pete's DuoPanesUITests.testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold (#11771, ios-duo's phone job, run
 51360994437) read the long bubble's words at 340 pt beside the list (chat pane 511) AND folded alone (window 874): a fold
@@ -40,10 +40,31 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   first chat reading) can be gone by the time it is read, even at the first step; the test prints the label at each of
   its three steps.
 
+## What the run read (ios-duo 51421088194, 12-23, phone job, 27.2)
+- Unfolded: `chat two1 cw449 screen874 bw449 env w449`. Folded: `chat two0 cw449 screen874 bw874 env w449`, then
+  `chat two0 cw750 screen874 bw874 env w449`. Bubble text 340 of 511 unfolded, still 340 of 874 folded.
+- Each of those notes is written inside one ChatList.updateUIView: `bw` is the chat's handed width carried in through an
+  input (sampleWidthWhy), `env` is the same update's context.environment.paneWidth. **So, in the same update, the input
+  carried 874 and the environment carried 449.** The cause is "computed but not received": the chat computes the folded
+  width, and the \.paneWidth it sets does not reach the list. Why the environment lags is not established.
+- That refutes the review argument that dropped the first fix (below): the handed width and the environment value are
+  the same expression, but they did not arrive as the same value.
+
+## The fix (this branch, after the run)
+- ChatList takes `paneWidth: CGFloat?` as an input; ChatView passes `bubbleWidth`. The coordinator puts it into the
+  environment it keeps (so the redraw check, the cells' \.paneWidth and the notes all read it). nil keeps the
+  environment's (a room's list, which passes none).
+- DuoPanesUITests: Pete's XCTExpectFailure is removed, so "folded, wider than unfolded by 20" is a plain assertion, and
+  KOSMOS_SAMPLE_WIDTHNOTE, widthNote and matched come off the fold test. The width notes stay in the app (Debug only,
+  off unless the switch is set) for the next measurement; the chat note now prints the environment's width and the width
+  used side by side.
+- Control: the before arm is run 51421088194 itself, without the fix: 340 folded, which this plain assertion fails
+  (340 is not above 340 + 20). The after arm is the next ios-duo run on this head.
+
 ## Not in this
-- A fix. One was built (hand ChatList the width directly, redraw after the list's width changes) and dropped before any
-  push: review showed the width handed in is the same expression, computed in the same pass, as the environment value, so
-  it could not change a fold under any explanation.
+- (Superseded by the run above.) A first fix (hand ChatList the width directly) was dropped before any push on the
+  review argument that the handed width and the environment value are the same expression in the same pass. Run
+  51421088194 showed them arriving different, so the fix is back, measured this time.
 - Release builds: every addition is Debug only or nil in Release.
 - Booting a simulator on the fleet Mac (never): hosted Macs only.
 

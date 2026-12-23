@@ -890,7 +890,7 @@ struct ChatView: View {
             #if DEBUG
             sampleA11yResult = result
             #endif
-        }, sampleBounceLand: sampleBounceLand, sampleWidthWhy: sampleWidthWhy)
+        }, sampleBounceLand: sampleBounceLand, sampleWidthWhy: sampleWidthWhy, paneWidth: bubbleWidth)
         .kosmosTopFade(ground: Palette.chatGround)
         // kosmos#7420 (build 79, review 1): the report's size and keyboard numbers, measured on this list as the lazy list measures
         // its own, so a capture from here never reads "0x0" or "keyboard 0" with the keyboard up.
