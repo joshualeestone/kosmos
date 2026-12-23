@@ -379,8 +379,11 @@ test('REAL: launchctl answers on this computer and its pids parse', { skip: proc
   assert.ok(pids instanceof Set && pids.size > 0, 'the real list has its header and at least one running job, or the rule above would blank this feature on every Mac');
 });
 
-/* kosmos#11796: measured on our own computers. A GitHub-hosted Mac (CI with KOSMOS_CI_RUNNER off) does not hide a parentless
-   shell's environment the same way, so there it would assert a fact about a different machine. Unset or self-hosted runs it. */
+/* kosmos#11796: measured on our own computers. On GitHub's macos-latest (CI with KOSMOS_CI_RUNNER off, or a fork's pull
+   request) a parentless shell's environment is not hidden (askEnv(shell) is not { hidden: true }), so the test would
+   assert a fact about a different machine. The whole test skips there, at a cost: the earlier checks (the node named by
+   its environment, no parent, the folder road) did pass there and are not run, and the readable-environment control
+   after it was never reached there. Unset (our own computers) or self-hosted (the fleet runners) runs it. */
 const SKIP_HIDDEN_ENV = process.platform !== 'darwin' || (process.env.RUNNER_ENVIRONMENT === 'github-hosted'
   && 'measured on our own computers; a GitHub-hosted Mac shows a parentless shell\'s environment differently (kosmos#11796)');
 test('REAL: on this computer, a parentless node is named by its environment and a parentless shell by its folder', { skip: SKIP_HIDDEN_ENV }, async () => {

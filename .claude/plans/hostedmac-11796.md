@@ -13,6 +13,9 @@ macrestart-8988 "#8988 MODE" (its CONTROL arm reads no error there). Seen on #11
 - Unset (our own computers) and `self-hosted` (the fleet runners) still run them; the same key as tools/queued-heavy.sh (#10262).
 
 ## Rejected
+- Skipping only the askEnv(shell) assertion in machinecost-7978 (review 2): the checks before it passed on the hosted Mac,
+  but the control after it never ran there, and this PR's CI runs on self-hosted Macs, so a narrower gate would ship
+  untested on the machine it is for. The whole-test skip is known to be clean there; its cost is written in the comment.
 - Measuring the hosted Mac's behaviour and asserting it: no hosted Mac to measure on from here, and asserting an unmeasured
   value would be a guess wearing a test's clothes.
 - Skipping when CI is set: would also skip the self-hosted runners, the machines these tests are about.
