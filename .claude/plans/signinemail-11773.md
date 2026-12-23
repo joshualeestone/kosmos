@@ -15,13 +15,18 @@ web, then signed in on their computer, is told "Finish signing in to Kosmos+ on 
 Save the email in `signinRegister`, once the computer is registered, from the email the code was checked for.
 
 - `absorbSession(data, email)`: the email `signinVerify` sent rides with every slot the sign-in holds (session token,
-  phone challenge, enrol-only token); the phone step and the enrolment confirm carry it on. The session slot also keeps
-  the coordinator's `account_address`.
-- Full register, on success: `write({ email })`, as `setupComplete` does.
-- The #1010 shortcut (already set up at this name): it KEEPS the enrolment already here, which may be another account's
-  (its documented account-switch edge). So it saves the email only when the coordinator said this sign-in's account owns
-  the address this computer holds (`accountAddress === have`). A computer signed in before this change heals on its next
-  sign-in of the same account.
+  phone challenge, enrol-only token). Each step reads the held email BEFORE its await and passes it on, so a second tab's
+  sign-in that lands meanwhile cannot lend its email to this one.
+- Full register, on success: saves the email read with the token before the register was sent, as `setupComplete`
+  does. A cancel (Sign out) that lands after the coordinator took the register saves it too, since the computer is
+  that account's either way.
+- The #1010 shortcut (already set up at this name) KEEPS the enrolment already here, which may be another account's
+  (its documented account-switch edge). It saves the email only when the coordinator's session answer lists this
+  computer among the signed-in account's own: its address in `addresses` (the account's live computers) or its name in
+  `waiting_labels` (those waiting to be allowed). This is what heals a computer signed in before this change, on its
+  next sign-in of the same account. `account_address` cannot be the signal: the coordinator leaves it out exactly when
+  the account's name is held by one of its own live computers, which is this case (relay signin.rs
+  `owned_address_while_binding`).
 - Nothing is saved at start or verify, so the comment's concern (no email from an abandoned sign-in, no stale status
   sentence) still holds.
 
@@ -33,16 +38,17 @@ Save the email in `signinRegister`, once the computer is registered, from the em
 
 ## Weakest premise
 
-That `account_address` from the verify answer identifies the account well enough for the shortcut. An account with no
-address yet (or a coordinator that predates the field) sends none, so the shortcut saves nothing; such a computer is
-not at the shortcut in the first place (the shortcut needs an address here at the same name), so the residual is a
-computer whose address the account owns but whose coordinator omitted the field, which then stays unsaved until a
-fresh register.
+That the session answer's `addresses` and `waiting_labels` name every computer of the account that this one could be.
+A refused device's session lists none (relay#217), so a refused computer saves nothing there, which is the safe side.
 
 ## Tests (engine/remote.test.js)
 
 - saved after register and not before (start, verify and a refused register save nothing); control: the email step
   saves nothing.
-- carried through the phone step.
-- the shortcut: another account at the same name saves nothing; the account that owns the address saves its email.
-- Mutations: each of the register write, the address check, the phone-step carry and the shortcut write goes red.
+- carried through the phone step, and through the in-app second-factor enrolment.
+- the shortcut: another account at the same name saves nothing; the account that lists this computer (live, or waiting
+  to be allowed) saves its email.
+- a second tab's verify that answers while a register is out does not put its email on that register.
+- a Sign out after the coordinator took the register still saves the email.
+- Mutations: each guard (register's early read, the own-computer check, waiting_labels, the challenge and enrol slots,
+  the confirm-enrol carry, the cancel save) goes red when removed.

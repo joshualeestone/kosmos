@@ -204,9 +204,13 @@ if (args[0] === 'signin') {
     if (code === '252525') { console.log(JSON.stringify({ stage: 'second', challenge: 'ch_fake_125', second: 'carrier-pigeon', sent_to: '<b>555-0100</b>' })); process.exit(0); }
     // #3796 addendum 8: a session for an account that already owns an address, and one with a bad address shape.
     if (code === '262626') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-owned', account_address: 'josh0925-150pm.kosmosplus.com' })); process.exit(0); }
-    // kosmos#11773: a session whose account owns hers.kosmos.invalid, and one whose account owns another address.
-    if (code === '282828') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-hers', account_address: 'hers.kosmos.invalid' })); process.exit(0); }
-    if (code === '292929') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-other', account_address: 'someone-else.kosmos.invalid' })); process.exit(0); }
+    // kosmos#11773: as the coordinator answers once the account's name is held by its own live computer: no
+    // account_address, the account's computers in addresses (and waiting_labels). One lists hers.kosmos.invalid, one
+    // lists only another computer, one lists hers as waiting to be allowed, and one answers late (a second tab).
+    if (code === '282828') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-hers', addresses: ['hers.kosmos.invalid'], waiting_labels: [] })); process.exit(0); }
+    if (code === '292929') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-other', addresses: ['someone-else.kosmos.invalid'], waiting_labels: ['hers-not'] })); process.exit(0); }
+    if (code === '323232') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-waiting', addresses: [], waiting_labels: ['hers'] })); process.exit(0); }
+    if (code === '313131') { const until = Date.now() + 1200; while (Date.now() < until) { /* answer late */ } console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-late' })); process.exit(0); }
     if (code === '272727') { console.log(JSON.stringify({ stage: 'session', token: 'kst1.session-odd', account_address: 'javascript:alert(1)' })); process.exit(0); }
     if (code === '333333') { console.log(JSON.stringify({ stage: 'enrol_second_factor', enrol: true, token: 'kst1.enrol-fake', sms_available: true, why_authenticator: 'stronger than sms' })); process.exit(0); }
     if (code === '777777') { console.log(JSON.stringify({ stage: 'enrol_second_factor', enrol: true, sms_available: true })); process.exit(0); }  // enrol stage with NO token -> engine guard
@@ -2368,6 +2372,60 @@ test('kosmos#11773: a re-sign-in recognised at this name saves the email only fo
   const again = await remote.signinRegister('hers');
   assert.equal(again.data.alreadySetUp, true, 'premise: recognised, not re-registered');
   assert.equal(remote.read().email, 'first11773@example.com', 'a re-sign-in of the account kept here did not save its email');
+  // The account lists this computer as one still waiting to be allowed (waiting_labels): it is still the account's own.
+  const s2 = JSON.parse(fs.readFileSync(remote.FILE, 'utf8')); s2.email = ''; fs.writeFileSync(remote.FILE, JSON.stringify(s2));
+  await remote.signinStart('first11773@example.com');
+  await remote.signinVerify('first11773@example.com', '323232');
+  const waiting = await remote.signinRegister('hers');
+  assert.equal(waiting.data.alreadySetUp, true, 'premise: recognised, not re-registered');
+  assert.equal(remote.read().email, 'first11773@example.com', 'a computer the account lists as waiting did not save its email');
+});
+
+test('kosmos#11773: the email rides through the in-app second-factor enrolment to register', async () => {
+  await remote.signinStart('enrol11773@example.com');
+  const v = await remote.signinVerify('enrol11773@example.com', '333333');
+  assert.equal(v.data.stage, 'enrol_second_factor', 'premise: this account enrols its second factor here');
+  assert.equal((await remote.signinEnrol('totp')).ok, true);
+  const c = await remote.signinConfirmEnrol('123456');
+  assert.equal(c.ok, true, c.because);
+  const done = await remote.signinRegister('enrolled');
+  assert.equal(done.ok, true, done.because);
+  assert.equal(remote.read().email, 'enrol11773@example.com', 'the enrolment steps dropped the email');
+});
+
+test('kosmos#11773: a second tab\'s late verify does not put its email on the register already out', async () => {
+  process.env.FAKE_TUNNEL_MODE = 'slow-signin';
+  process.env.FAKE_REGISTER_MS = '2500';
+  try {
+    await remote.signinStart('tab-a11773@example.com');
+    await remote.signinVerify('tab-a11773@example.com', '111111');
+    // Tab B's verify is already out when tab A presses register; it answers while A's register is still running.
+    const late = remote.signinVerify('tab-b11773@example.com', '313131');
+    await new Promise((r) => setTimeout(r, 300));   // B's verify is past its own checks and waiting on its answer
+    assert.ok(recorded().some((c) => c[0] === 'signin' && c[1] === 'verify' && c.includes('tab-b11773@example.com')), 'premise: B\'s verify is out');
+    const reg = remote.signinRegister('tabbed');
+    const b = await late;
+    assert.equal(b.ok, true, 'premise: the late verify was taken: ' + b.because);
+    const done = await reg;
+    assert.equal(done.ok, true, done.because);
+    assert.equal(remote.read().email, 'tab-a11773@example.com', 'the register saved the email of a sign-in that answered while it ran');
+  } finally { delete process.env.FAKE_REGISTER_MS; }
+});
+
+test('kosmos#11773: a Sign out after the coordinator took the register still saves that account\'s email', async () => {
+  process.env.FAKE_TUNNEL_MODE = 'slow-signin';
+  process.env.FAKE_REGISTER_MS = '1500';
+  try {
+    await remote.signinStart('cancel11773@example.com');
+    await remote.signinVerify('cancel11773@example.com', '111111');
+    const reg = remote.signinRegister('cancelled');
+    await new Promise((r) => setTimeout(r, 300));
+    remote.signinCancel();
+    const done = await reg;
+    assert.equal(done.because, 'the sign-in was cancelled', 'premise: the cancel was seen after the register was out');
+    assert.equal(remote.read().on, false, 'premise: the cancel left the switch off');
+    assert.equal(remote.read().email, 'cancel11773@example.com', 'a register the coordinator took left no email behind its cancel');
+  } finally { delete process.env.FAKE_REGISTER_MS; }
 });
 
 test('a device name reaches the binary when valid, and is dropped (never surfaced) when malformed', async () => {
