@@ -24,6 +24,16 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 3. Draft PR, Baron's ui-ready (ios-duo runs only with it; ChatList.swift is not in its paths, ChatView.swift and
    DuoPanesUITests.swift are), read the UI-NOTE lines.
 
+## Reading the run
+- The notes change what they watch: each note sets the chat's sample state, which redraws the chat and runs ChatList's
+  update again, so this run has update passes the failing run (#11771) never had. Pete's strict XCTExpectFailure is what
+  shows it: if the fold check PASSES on this run (the wrapper goes red), the measurement changed the result. That is a
+  finding about timing (a missed update), not a fix, and the notes printed beside it say which pass did it.
+- The label holds the last 12 notes. A fold can produce several widths in a row, so a step's early notes (make, the
+  first chat reading) can be gone by the time it is read, even at the first step; the test prints the label at each of
+  its three steps.
+- A room's list (RoomView) gets the notes too when the variable is set; no test sets it with a room open.
+
 ## Not in this
 - A fix. One was built (hand ChatList the width directly, redraw after the list's width changes) and dropped before any
   push: review showed the width handed in is the same expression, computed in the same pass, as the environment value, so
