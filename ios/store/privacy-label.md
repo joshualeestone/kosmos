@@ -47,13 +47,14 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 | Identifiers > **Device ID** | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
 | Purchases > **Purchase History** | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
 | User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
-| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`) | App Functionality | Not kept by us (kosmos-relay `coordinator/src/gifs.rs`) |
+| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. A GIF that is sent carries its words in the message, like any typed text. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`) | App Functionality | Not kept by our coordinator (kosmos-relay `coordinator/src/gifs.rs`); a sent GIF's words stay in the message |
 
 How the Search History words travel (`/giphy`, 1.1, kosmos#10648, #11478). The phone sends the words to the
 person's computer (their own Mac, or the Kosmos Cloud computer we host for them), which sends them on to our
 coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
-`coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so,
-and its access log keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, with
+`coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so; the words travel in the request body, which
+nothing logs, and its access log keeps only the path, `access_log.rs`). A GIF that is sent puts its words in the
+message text (`engine/gifs.js` `messageText`), which is kept wherever messages are. GIPHY receives the words from our server, with
 no id for the person (the row is linked anyway: see UNSURE 7). The person's computer fetches the picture from GIPHY's media host and passes it to the phone
 (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
 
@@ -139,8 +140,8 @@ no id for the person (the row is linked anyway: see UNSURE 7). The person's comp
    `creationDate` is a photo's date from the Photos library, not a file's. Xcode's
    privacy report itself was not run (it is a window in Xcode with no command-line form).
 6. Telemetry: see "UNSURE 6, for Josh" in the section on the computer's own reports, below.
-7. **GIF search words as Search History (1.1, kosmos#11677). Built, waiting on Josh.** We keep none of them; GIPHY,
-   a partner, receives them, and Apple counts what a partner collects as collected. The Google Play packet already
+7. **GIF search words as Search History (1.1, kosmos#11677). Built, waiting on Josh.** Our coordinator keeps none of
+   them; GIPHY, a partner, receives them, and the cautious reading of Apple's rules counts that as collected. The Google Play packet already
    declares them (In-app search history, shared with GIPHY, processed ephemerally, `docs/play-listing.md`). The row
    above and `PrivacyInfo.xcprivacy` declare Search History, linked, App Functionality: the cautious answer
    (Splinter's pick, 12-22), because right after the search the person's computer fetches the chosen picture from
@@ -186,4 +187,5 @@ The first draft of this file listed what installkosmos.com/privacy was missing.
 That was fixed under kosmos #3869: read on 2026-09-26, the page covers the
 Kosmos+ account, device approvals, iPhone notification tokens, notification
 records, server logs, and Resend, Twilio and Apple as processors, in line with
-the table above.
+the table above. Read again on 2026-12-22 (kosmos#11677): it also names GIF search, that the /giphy words go
+through our server to GIPHY, and that GIPHY sees our server, not the person.
