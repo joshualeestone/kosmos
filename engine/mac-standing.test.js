@@ -61,6 +61,22 @@ async function run(mode, fn) {
   }
 }
 
+test('kosmos#11775: fetchStandingAnswer reads the email from the signed answer; fetchStanding still answers the string', async () => {
+  enroll(true);
+  const r = await run('ok:{"standing":"good","email":"her@example.com"}', () => macStanding.fetchStandingAnswer());
+  assert.deepEqual(r.value, { standing: 'good', email: 'her@example.com' });
+  const s = await run('ok:{"standing":"good","email":"her@example.com"}', () => macStanding.fetchStanding());
+  assert.equal(s.value, 'good');
+  const old = await run('ok:{"standing":"good"}', () => macStanding.fetchStandingAnswer());
+  assert.deepEqual(old.value, { standing: 'good', email: null }, 'an older coordinator sends no email');
+});
+
+test('kosmos#11775: the default refresh saves the email the signed answer names', async () => {
+  enroll(true);   // settings with no email and no standing_at, so the refresh is due
+  await run('ok:{"standing":"good","email":"her@example.com"}', () => remote.refreshStandingIfStale({ now: 10 ** 12, ttlMs: 0 }));
+  assert.equal(remote.read().email, 'her@example.com');
+});
+
 test('parseStanding: standing string wins; kosmos_plus bool maps; else null; object or text', () => {
   assert.equal(macStanding.parseStanding({ standing: 'good', kosmos_plus: false }), 'good');
   assert.equal(macStanding.parseStanding('{"standing":"off"}'), 'off');
