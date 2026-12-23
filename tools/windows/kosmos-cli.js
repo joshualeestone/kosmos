@@ -554,8 +554,11 @@ function shellAteSeparators(file) {
   return typeof file === 'string' && /^[A-Za-z]:[^\\/]/.test(file) && !/[\\/]/.test(file);
 }
 const SHELL_ATE_SEPARATORS_HINT = 'the path has no folder separators: in Git Bash a backslash is removed before kosmos sees it, so write the path with forward slashes (C:/Users/...) or in single quotes';
-/* The same words as a sentence of their own, for a refusal that already ends in one (task built and task review --file). */
+/* The same words as a sentence of their own, for a refusal that already ends in one. Callers add it only when the file
+   is missing (ENOENT, or fileprint's 'missing (no such file)'): a folder, a permission error or a bad value is not this. */
 const shellAteSeparatorsLine = (file) => shellAteSeparators(file) ? ' ' + SHELL_ATE_SEPARATORS_HINT.charAt(0).toUpperCase() + SHELL_ATE_SEPARATORS_HINT.slice(1) + '.' : '';
+const FILEPRINT_MISSING = 'missing (no such file)';
+const missingLine = (e, file) => (e && e.code === 'ENOENT' ? shellAteSeparatorsLine(file) : '');
 
 /* The text of a --body-file. Returns { text } or { code } after saying why. `nothing` opens each refusal
    ("Nothing was posted"). */
@@ -3134,7 +3137,7 @@ async function taskBuilt(ctx, args) {
       let whole = null;
       try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), gitBashPath(ctx, file)); } catch (_) { whole = null; }
       const got = fileprint.fingerprint(typeof whole === 'string' ? whole : file);
-      if (!fileprint.isPrint(got)) { ctx.err('Kosmos cannot read that file: ' + file + '. Name the delivered file.' + shellAteSeparatorsLine(file)); return { code: 2 }; }
+      if (!fileprint.isPrint(got)) { ctx.err('Kosmos cannot read that file: ' + file + '. Name the delivered file.' + (got === FILEPRINT_MISSING ? shellAteSeparatorsLine(file) : '')); return { code: 2 }; }
       fingerprint = got;
       filePath = typeof fileprint.keptPath === 'function' && fileprint.keptPath(whole) ? whole : null;   // the board's own rule
       /* kosmos#8227 item 1: and not on a drive mapped to a network share, which `task files` would refuse to open anyway (a
@@ -3577,8 +3580,9 @@ async function taskReview(ctx, args) {
     try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), gitBashPath(ctx, file)); } catch (_) { whole = null; }
     if (typeof whole !== 'string') whole = file;   // as taskBuilt: an unresolvable path is read as typed, and refused below
     let st = null;
-    try { st = fs.statSync(whole); } catch { st = null; }
-    if (!st || !st.isFile()) { ctx.err('Kosmos cannot find that file: ' + file + '. Name the file you reviewed.' + shellAteSeparatorsLine(file)); return 2; }
+    let stErr = null;
+    try { st = fs.statSync(whole); } catch (e) { st = null; stErr = e; }
+    if (!st || !st.isFile()) { ctx.err('Kosmos cannot find that file: ' + file + '. Name the file you reviewed.' + missingLine(stErr, file)); return 2; }
     let fileprint;
     try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
     const fp = fileprint.fingerprint(whole);
@@ -4310,8 +4314,8 @@ async function agentCreate(ctx, args) {
       return 2;
     }
     let text;
-    try { text = ctx.readFile(args[4]); } catch (_) {
-      ctx.err('We could not read ' + args[4] + '. Write the role\'s text to a file first (kosmos agent role-draft --to role-<short-name>.md, then edit it).' + shellAteSeparatorsLine(args[4]));
+    try { text = ctx.readFile(args[4]); } catch (e) {
+      ctx.err('We could not read ' + args[4] + '. Write the role\'s text to a file first (kosmos agent role-draft --to role-<short-name>.md, then edit it).' + missingLine(e, args[4]));
       return 2;
     }
     why = args[5] || 'the person asked for it';
@@ -4443,7 +4447,7 @@ async function agentInstructionsAdd(ctx, args) {
   if (tooManyWords(ctx, 'agent instructions-add', 3, usage, words)) return 2;
   const file = words[2];
   let text;
-  try { text = ctx.readFile(file); } catch (_) { ctx.err('We could not read ' + file + '. Write the addition to a file first.' + shellAteSeparatorsLine(file)); return 2; }
+  try { text = ctx.readFile(file); } catch (e) { ctx.err('We could not read ' + file + '. Write the addition to a file first.' + missingLine(e, file)); return 2; }
   const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(name) + '/instruction-add', { text, from_pane: '', rule, more });
   if (!r.reached) return ctx.unreachable('hold that addition');
   const j = r.json || {};
@@ -5174,7 +5178,7 @@ async function feedbackTriage(ctx, args) {
     if (!/\S/.test(cardsText || '')) { ctx.err('Nothing was triaged: the card list piped in was empty, so every item would show as new. Leave out --cards, or pass the titles in a file: --cards <file>'); return 2; }
   }
   else if (o.cards) {
-    try { cardsText = fs.readFileSync(o.cards, 'utf8'); } catch { ctx.err('could not read cards file: ' + o.cards + '.' + shellAteSeparatorsLine(o.cards)); return 2; }
+    try { cardsText = fs.readFileSync(o.cards, 'utf8'); } catch (e) { const hint = missingLine(e, o.cards); ctx.err('could not read cards file: ' + o.cards + (hint ? '.' + hint : '')); return 2; }
     // kosmos#9803 review 1: an empty file (a failed redirect) is said plainly too, as an empty pipe is.
     if (!/\S/.test(cardsText)) { ctx.err('Nothing was triaged: the cards file ' + o.cards + ' is empty, so every item would show as new. Leave out --cards, or put the titles in it.'); return 2; }
   }
@@ -6023,12 +6027,12 @@ async function verbFingerprint(ctx, args) {
   try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
   if (args.length === 2) {   // #7213, as install/kosmos: compare like with like and say which kind
     const c = fileprint.compare(gitBashPath(ctx, args[0]), args[1]);
-    if (!c.ok) { ctx.err(args[0] + ': ' + c.words + shellAteSeparatorsLine(args[0])); return 2; }
+    if (!c.ok) { ctx.err(args[0] + ': ' + c.words + (c.words === FILEPRINT_MISSING && shellAteSeparators(args[0]) ? '.' + shellAteSeparatorsLine(args[0]) : '')); return 2; }
     ctx.out(args[0] + ' ' + c.words);
     return c.match ? 0 : 1;
   }
   const got = fileprint.fingerprint(gitBashPath(ctx, args[0]));
-  if (!fileprint.isPrint(got)) { ctx.err(args[0] + ': ' + got + shellAteSeparatorsLine(args[0])); return 2; }
+  if (!fileprint.isPrint(got)) { ctx.err(args[0] + ': ' + got + (got === FILEPRINT_MISSING && shellAteSeparators(args[0]) ? '.' + shellAteSeparatorsLine(args[0]) : '')); return 2; }
   ctx.out(got);
   return 0;
 }

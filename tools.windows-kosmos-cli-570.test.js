@@ -1384,13 +1384,30 @@ test('#11745: kosmos fingerprint and agent instructions-add --from of a path Git
   assert.equal(ia.code, 2, ia.err);
   assert.match(ia.err, /We could not read C:Usersmenosuch11745\.md\. Write the addition to a file first\. /);
   assert.match(ia.err, HINT);
-  // Controls: the same refusals for a missing path of another shape carry no hint.
+  assert.match(fp.err, /^C:Usersmenosuch11745\.pdf: missing \(no such file\)\. The path has no folder separators/m, 'the hint follows a full stop');
+  // A mangled first path with a malformed value: the value is what is wrong, so no hint.
+  const badHash = await run(['fingerprint', 'C:Usersmenosuch11745.pdf', 'notahash']);
+  assert.equal(badHash.code, 2, badHash.err);
+  assert.match(badHash.err, /not a sha256 or a fingerprint/);
+  assert.doesNotMatch(badHash.err, /no folder separators/);
+  // Controls: the same refusals for a missing path of another shape carry no hint, and keep today's exact words.
   const missing = path.join(os.tmpdir(), 'no-such-11745.md');
   const fpc = await run(['fingerprint', missing]);
   assert.equal(fpc.code, 2, fpc.err);
-  assert.doesNotMatch(fpc.err, /no folder separators/);
+  assert.equal(fpc.err.trim(), missing + ': missing (no such file)');
   const iac = await run(['agent', 'instructions-add', 'Some Agent', '--from', missing], () => { throw new Error('nothing should be sent'); });
   assert.equal(iac.code, 2, iac.err);
   assert.match(iac.err, /We could not read/);
   assert.doesNotMatch(iac.err, /no folder separators/);
+});
+
+test('#11745: triage --cards of a missing path Git Bash stripped of its backslashes says so; another missing path keeps today\'s exact words', async () => {
+  const hooks = { feedback: { reportsForTriage: () => ({ ok: true, reports: [], notes: [] }) } };
+  const r = await feedbackRun(['feedback', 'triage', '--cards', 'C:Usersmenosuch11745cards.txt'], () => ({ text: '', ended: true }), hooks);
+  assert.equal(r.code, 2, r.err);
+  assert.match(r.err, /could not read cards file: C:Usersmenosuch11745cards\.txt\. The path has no folder separators: in Git Bash/);
+  const missing = path.join(os.tmpdir(), 'no-such-11745-cards.txt');
+  const c = await feedbackRun(['feedback', 'triage', '--cards', missing], () => ({ text: '', ended: true }), hooks);
+  assert.equal(c.code, 2, c.err);
+  assert.equal(c.err.trim(), 'could not read cards file: ' + missing);
 });
