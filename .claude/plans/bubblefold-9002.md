@@ -66,10 +66,11 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   touches a listed path, the same trade the workflow already states for ChatList.
 - A room's list through a fold. Its ChatList passes no paneWidth, so it still reads the width \.measuresPaneWidth()
   sets in the environment (RoomView.swift), the same road that lagged for a chat. Nothing has measured a room through
-  a fold. Item 2 is chat bubbles; the rooms card is filed when this PR opens and named on #9002.
+  a fold. Item 2 is chat bubbles; rooms are #11791 (filed and claimed 12-23).
 - Why the environment lags: not established. The chat's readers of \.paneWidth found by a search on 12-23 (ChatBubble,
   BubbleText, the files and question bubble backgrounds, MessageTableView) are drawn from itemView, in the list's rows,
   so they now get the input's width. A reader outside the rows would still see the lagging value; none was found.
+- The width notes stay (Debug only, no test sets them) until the after run is green; they come out after that.
 - (Superseded by the run above.) A first fix (hand ChatList the width directly) was dropped before any push on the
   review argument that the handed width and the environment value are the same expression in the same pass. Run
   51421088194 showed them arriving different, so the fix is back, measured this time.
