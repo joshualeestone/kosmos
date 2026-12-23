@@ -127,6 +127,7 @@ struct ChatView: View {
     @State private var visible = false
     // kosmos#7354: a mark-read request is out, so the next read of the list does not send a second one.
     @State private var seenInFlight = false
+    @State private var screenID = UUID()   // kosmos#11766: this chat's own entry in client.chatsShown
     @State private var epoch = 0
     @State private var lastPendingCount = 0
     // kosmos#7016: a lasting choice pressed once (armed until a second press, another press, 15 s, or leaving the chat),
@@ -530,7 +531,7 @@ struct ChatView: View {
         .onAppear {
             failedSeen = Board.failedPendingIDs(pending); failedSeenFor = agent.session   // kosmos#8246
             visible = true
-            client.chatOnScreen = agent.session   // kosmos#11766
+            client.chatShown(screenID, session: agent.session)   // kosmos#11766
             // kosmos#7420 review 1 and 2: the record starts with this chat's first showing (a return from the info page keeps
             // what came before), and a list blank from its first draw is checked too, since no row ever leaves it.
             if !diagShownOnce {
@@ -568,7 +569,8 @@ struct ChatView: View {
         .onReceive(client.$agents) { markDmSeen(in: $0) }
         .onDisappear {
             visible = false
-            if client.chatOnScreen == agent.session { client.chatOnScreen = nil }   // kosmos#11766: not a chat opened in its place
+            // kosmos#11766: the info page over the chat hides it too, as `visible` above.
+            client.chatHidden(screenID)
             // kosmos#8072: the closures hold this chat, so they go with it; coming back sets them again.
             endPull.cancelRead(); endPull.allowed = { false }; endPull.refresh = nil
             if !infoOpen { sendOpenCount() }

@@ -15,8 +15,12 @@ its own list row, until he taps the agent again.
 ## Change
 - ChatView: markDmSeen takes the published list (`markDmSeen(in: $0)`), so the cursor moves on the read that brings the
   reply.
-- BoardClient.chatOnScreen: the session whose chat is on screen, set by the chat's onAppear and cleared by its
-  onDisappear (only if it is still its own, so a chat opened in its place is not cleared).
+- BoardClient.chatsShown: each chat on screen by its own id (a @State UUID per ChatView), added in its onAppear and
+  removed in its onDisappear; chatOnScreen is the newest one's session. By id, so the order SwiftUI runs one chat's
+  onDisappear and the next one's onAppear in (an agent switch beside the list, or the same agent's chat in two tabs)
+  never takes away the chat that is showing (review 1).
+- The info page pushed over the chat hides it, as `visible` already did (the cursor does not move then either), so the
+  count comes back while that page is up and goes again on return.
 - Board.noticeCount(_:open:) and agentsTabBadge(open:): the open agent's replies are not counted; its needs-you still is.
   The old one-argument noticeCount stays (the logic tests map over it).
 - AgentRow (Agents and Today) and the Agents tab badge pass chatOnScreen.
