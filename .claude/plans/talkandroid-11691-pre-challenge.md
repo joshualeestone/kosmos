@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: talkandroid-11691
-diff_hash: 62d169747b5faf68b3ed493c586ff61cb876dac97fb5650bc68e7e460213b373
+diff_hash: 92aac64fde70710cc1f609bdf550f9c4e646cf75feefb35307e3de4e1a0d5f8a
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-22T05:06:23Z
@@ -83,3 +83,6 @@ All BLOCKER and SHOULD-FIX findings fixed; NITs fixed except the four below.
 - `prepare()` starts the voice engine when an agent chat opens, so the first reply is not lost. The cost is one engine bound per open chat.
 - The audio focus request's result is not read. Speech plays either way and ducks others when granted.
 - The segmented-session extra uses the silence-length extra's name as its value, as the API 33 documentation describes. An engine that ignores it falls back to per-utterance results, which round 5's `gotSegment` keeps.
+
+## Rebase 2026-12-23T22:35:48Z
+Rebased onto origin/main (6dc01304c9), rebased clean, no line changed (the +/- lines of the diff compared equal); diff_hash restamped.
