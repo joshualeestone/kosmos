@@ -17,8 +17,8 @@ Save the email in `signinRegister`, once the computer is registered, from the em
 - `absorbSession(data, email)`: the email `signinVerify` sent rides with every slot the sign-in holds (session token,
   phone challenge, enrol-only token). Each step reads the held email BEFORE its await and passes it on, so a second tab's
   sign-in that lands meanwhile cannot lend its email to this one.
-- Full register, on success: saves the email read with the token before the register was sent, as `setupComplete`
-  does. A cancel (Sign out) that lands after the coordinator took the register saves it too, since the computer is
+- Full register, on success: saves the email read with the token before the register was sent, as the setup flow keeps
+  it (`setupStart`, the company setup finish). A cancel (Sign out) that lands after the coordinator took the register saves it too, since the computer is
   that account's either way.
 - The #1010 shortcut (already set up at this name) KEEPS the enrolment already here, which may be another account's
   (its documented account-switch edge). It saves the email only when the coordinator's session answer lists this
@@ -27,7 +27,8 @@ Save the email in `signinRegister`, once the computer is registered, from the em
   the account's name is held by one of its own live computers, which is this case (relay signin.rs
   `owned_address_while_binding`).
 - A register that failed or was cancelled after writing a whole new identity saves the email too (that identity is this
-  account's); one that set nothing up saves none; nothing is saved while a Forget runs.
+  account's); one that set nothing up saves none. A Forget that cancels it does not stop the save: a
+  finished Forget clears the email, and a kept one leaves this identity, which is that account's.
 - A completed Forget clears the email (a forgotten computer keeps none), so "waiting for the code sent to <email>" does
   not name the forgotten account after Remove this computer. A failed save is logged.
 - Nothing is saved at start or verify, so the comment's concern (no email from an abandoned sign-in, no stale status

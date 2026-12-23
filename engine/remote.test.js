@@ -2325,14 +2325,16 @@ test('kosmos#11773: a second tab\'s late verify does not put its email on the re
     await remote.signinStart('tab-a11773@example.com');
     await remote.signinVerify('tab-a11773@example.com', '111111');
     // Tab B's verify is already out when tab A presses register; it answers while A's register is still running.
-    const late = remote.signinVerify('tab-b11773@example.com', '313131');
+    const order = [];
+    const late = remote.signinVerify('tab-b11773@example.com', '313131').then((v) => { order.push('verify'); return v; });
     // B's verify is past its own checks and waiting on its answer before A's register starts.
     await until(() => recorded().some((c) => c[0] === 'signin' && c[1] === 'verify' && c.includes('tab-b11773@example.com')), 'B\'s verify to be out');
-    const reg = remote.signinRegister('tabbed');
+    const reg = remote.signinRegister('tabbed').then((v) => { order.push('register'); return v; });
     const b = await late;
     assert.equal(b.ok, true, 'premise: the late verify was taken: ' + b.because);
     const done = await reg;
     assert.equal(done.ok, true, done.because);
+    assert.deepEqual(order, ['verify', 'register'], 'premise: B\'s verify answered while A\'s register was still out');
     assert.equal(remote.read().email, 'tab-a11773@example.com', 'the register saved the email of a sign-in that answered while it ran');
   } finally { delete process.env.FAKE_REGISTER_MS; }
 });
@@ -2414,6 +2416,37 @@ test('kosmos#11773: a Forget clears the email a sign-in saved', async () => {
   assert.equal(f.ok, true, f.because);
   assert.equal(remote.enrolled(), false, 'premise: the Forget completed');
   assert.equal(remote.read().email, '', 'a forgotten computer kept the account\'s email');
+});
+
+test('kosmos#11773: a Forget that lands during a register and is kept leaves the new account\'s email, not the old', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  await remote.signinStart('old11773@example.com');
+  await remote.signinVerify('old11773@example.com', '111111');
+  assert.equal((await remote.signinRegister('olds')).ok, true, 'fixture: the first account registered');
+  assert.equal(remote.read().email, 'old11773@example.com', 'premise: the first account\'s email is saved');
+  fs.rmSync(RECORD, { force: true });
+  // The register writes this account's whole new identity and then hangs (its bound kills it); the retire hangs too.
+  process.env.FAKE_TUNNEL_MODE = 'write-then-hang hung-retire';
+  process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '1500';
+  try {
+    await remote.signinStart('new11773@example.com');
+    await remote.signinVerify('new11773@example.com', '111111');
+    const macBefore = fs.readFileSync(nodePath.join(remote.stateDir(), 'mac_id'), 'utf8');
+    const reg = remote.signinRegister('news');
+    await registerSent();
+    await until(() => { try { return fs.readFileSync(nodePath.join(remote.stateDir(), 'address'), 'utf8').startsWith('news.'); } catch { return false; } }, 'the register to write its identity');
+    const forgot = remote.forget();
+    const r = await reg;
+    assert.equal(r.because, 'the sign-in was cancelled', 'premise: the Forget cancelled the register');
+    const f = await forgot;
+    assert.equal(f.kept, true, 'premise: the retire got no answer, so the Forget was kept: ' + JSON.stringify(f));
+    assert.equal(remote.enrolled(), true, 'premise: the identity stayed');
+    assert.notEqual(fs.readFileSync(nodePath.join(remote.stateDir(), 'mac_id'), 'utf8'), macBefore, 'premise: it is the new identity');
+    assert.equal(remote.read().email, 'new11773@example.com', 'a kept Forget left the previous account\'s email beside this sign-in\'s registration');
+  } finally {
+    delete process.env.FAKE_TUNNEL_MODE;
+    delete process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS;
+  }
 });
 
 test('a device name reaches the binary when valid, and is dropped (never surfaced) when malformed', async () => {
