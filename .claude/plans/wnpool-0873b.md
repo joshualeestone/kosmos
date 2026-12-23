@@ -24,8 +24,8 @@ Three pending items added to the pool, `since` 0.8.73, then the build. Prod 0.8.
 - The room listing's time zone (#11753) and the Mac download message (#11755): true but small; three is enough.
 
 ## Weakest premise
-"your phone shows when it is on" means the phone remote (the board opened on a phone), which is where #11661 draws
-the sign. A person who only uses the iPhone app may read it as the app.
+#11661 draws the Presenting sign only on the board opened in a phone's browser, so the line says "the board on your
+phone" (round 1), not "your phone". A person who only uses the iPhone app may still look for it there.
 
 ## Checks
 - `whats-new-pool.js prod-check`: pool and prod agree on 0.8.72, Mac and Windows.
