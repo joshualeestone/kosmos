@@ -52,8 +52,6 @@ compare: the kept key shows and approves as before (fail open, as before this ch
 password still gates each signature). #11775 fills an empty email from the coordinator.
 
 ## Weakest premise
-(An account's email changing is not a third case: no statement in kosmos-relay coordinator/src sets `accounts.email`,
-read from relay main for kosmos#11784, so an account keeps the email its key was named for.)
 That a saved email differing from the key's adminId means the key is another account's. Since #11784 the saved email
 is corrected from the coordinator's standing answer; before that change reaches a computer, a wrong saved email with a
 right key would show this line wrongly. Setting aside keeps the key on disk (moved, not deleted),
@@ -62,6 +60,8 @@ A second case: someone signs this computer into another Kosmos+ account on purpo
 the company's admin list. The screen then offers to set aside a key that still works for that first account, and its
 entry stays on the admin list until an admin removes it. Setting it aside is still the person's choice, and the line
 tells them it is another email's key; the key on disk is kept.
+(An account's email changing is not a third case: no statement in kosmos-relay coordinator/src sets `accounts.email`,
+read from relay main for kosmos#11784, so an account keeps the email its key was named for.)
 
 ## Tests
 server.adminkey-11786.test.js (11): the account's own key shows with the address in another case and spaces (control);

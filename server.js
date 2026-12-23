@@ -17111,7 +17111,8 @@ const server = http.createServer(async (req, res) => {
      kosmos-se and no key is kept; key is the kept key for THIS company (its entry and the code to read aloud), else null.
      POST makes the key through this app's kosmos-se, a presence key: signing with it asks for the person. Whether
      making it shows a prompt is not measured (#7892 gate 6). Slice 2: the GET also carries `error` (why no key is
-     offered) and `aside` (the key may be set aside), and a POST of { setAside: true } sets it aside. */
+     offered) and `aside` (the key may be set aside), and a POST of { setAside: true } sets it aside. kosmos#11786: key is
+     null too for a key made for another email than the signed-in account's. */
   /* The Kosmos+ email of the account this computer is signed in to, or '' when it is not signed in. Review 2 of #7892:
      the new-account setup writes the settings email at the email step, before its code is checked (the in-app sign-in
      writes it at register, kosmos#11773), so it names the account only once this computer has finished signing in
