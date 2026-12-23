@@ -829,10 +829,10 @@ test('kosmos#11776 review 4: a Sign out during the register of a held email, whi
   // The register writes a NEW identity (the fake always writes mac_id "fake", so the old one is set apart first).
   fs.writeFileSync(nodePath.join(remote.stateDir(), 'mac_id'), 'mac-before');
   process.env.FAKE_TUNNEL_MODE = 'slow-setup';
-  process.env.FAKE_REGISTER_MS = '800';
+  process.env.FAKE_REGISTER_MS = '3000';   // review 5: as #4277; the cancel waits for the register, not a timer
   try {
     const finishing = remote.setupComplete('123456', 'his');
-    await new Promise((r) => setTimeout(r, 200));
+    await until(() => remote.busy(), 'the register to go out');
     remote.signinCancel();
     const got = await finishing;
     assert.equal(got.ok, false, 'a cancelled register read as done');
