@@ -1,0 +1,31 @@
+# openmark-11800: mark the open agent's row in the list (kosmos#11800 item 2)
+
+## Ask
+Josh, 12-23 on build 96, iPhone Duo two-pane: "It'd be nice also if we had an on state for which agent I've tapped on."
+Done when: the open agent's row is visibly marked in the list while its chat is shown beside it, and the mark moves when
+another row is tapped.
+
+## Finished looks like
+In two panes the open agent's row carries a mark nobody can miss; VoiceOver reads it as selected; tapping another row
+moves both; with no chat open no row is marked.
+
+## Decided
+- The mark: the row background becomes a light blue tint of the card (`Palette.openRow`, light e9eefb, dark 1f2738) with
+  a 4 pt bar of `Palette.plusBlue` at the leading edge (`OpenRowMark`). The tint alone is 1.16:1 against an ordinary
+  row, too faint to carry the state; the bar is 6.4:1 (light) and 8.8:1 (dark) against the card, over the 3:1 for
+  non-text marks. Text on the tint stays over AA (primary 15.6 / 13.7, secondary 7.1 / 6.6, the asked and danger words
+  5.6 or more).
+- The mark follows `openAgent` (the list page's own state), so in one column, where the chat covers the list, nothing
+  changes for the person; after a close nothing is marked.
+- `.accessibilityAddTraits(.isSelected)` on the open row's button, so VoiceOver says selected and UI tests can read it.
+- Rejected: a checkmark or chevron (looks like navigation or a done state); bold name (too quiet, and the name is
+  already semibold); the system selection colour (List selection needs an edit-mode style binding the list does not use).
+- Weakest premise: that the blue reads as "open" beside Kosmos's blue elsewhere (built cards, Plus). If design wants
+  another colour it is one pair in Palette.
+- Separate from item 1 (#11803): branched from main; it touches the list's ForEach and Palette, not AgentRow.
+
+## Proof
+- `DuoTabsUITests.testUnfoldedChatBoxInTheWindow` (Dana's chat open, Duo simulator, hosted ios-duo): Dana's row is
+  selected and Farah's is not; tap Farah: Farah's row becomes selected and Dana's is not. Both directions are asserted,
+  so a mark on every row or on none fails. No new test function, so ios-duo's count is unchanged.
+- Shots: chat-light (Dana marked) and chat-mark-moved (Farah marked) from the run's kept pictures.

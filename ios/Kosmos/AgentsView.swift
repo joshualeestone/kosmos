@@ -617,11 +617,14 @@ struct AgentsView: View {
                                  muted: client.isMuted(agent.session), chatOnScreen: client.chatOnScreen)
                     }
                     .buttonStyle(.plain)
+                    // kosmos#11800 item 2 (Josh 12-23): the agent whose chat is open is marked in the list, which shows beside
+                    // the chat in two panes; tapping another row moves the mark. VoiceOver says selected.
+                    .accessibilityAddTraits(openAgent?.session == agent.session ? .isSelected : [])
                     // kosmos#7034: star or unstar from the row: a swipe to the right (VoiceOver offers it as an action), or a long press.
                     .swipeActions(edge: .leading, allowsFullSwipe: true) { starButton(agent, swiped: true) }
                     .contextMenu { starButton(agent, swiped: false) }
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-                    .listRowBackground(Palette.card)
+                    .listRowBackground(openAgent?.session == agent.session ? AnyView(OpenRowMark()) : AnyView(Palette.card))
                     .listRowSeparatorTint(Palette.separator)
                     // The separator starts at the text: 16 + picture + 12 from the card edge (52 or 60 from the inset).
                     .alignmentGuide(.listRowSeparatorLeading) { _ in typeSize.isAccessibilitySize ? 60 : 52 }
@@ -933,6 +936,17 @@ struct AgentRow: View {
     }
 }
 
+// kosmos#11800 item 2: the open agent's row background, a blue tint with a 4 pt bar of plusBlue at the leading edge, so
+// the mark does not rest on the tint alone.
+struct OpenRowMark: View {
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Palette.openRow
+            Palette.plusBlue.frame(width: 4)
+        }
+    }
+}
+
 // kosmos#7342 (Mona Lisa): the tab bar badge's look, the system red with white bold numerals, a capsule 20 pt tall and at
 // least 20 wide, its padding growing with the digits. The row's VoiceOver label says the count (Board.noticeWords).
 struct NoticeBubble: View {
@@ -1037,6 +1051,8 @@ enum Palette {
     // `ground`. The bubbles on it are unchanged (agentBubble already matches the board's --agent-msg).
     static let chatGround = pair(0xffffff, 0x000000)
     static let card = pair(0xffffff, 0x17191c)
+    // kosmos#11800 item 2: the open agent's row in the list, a blue tint of the card (text on it stays above AA).
+    static let openRow = pair(0xe9eefb, 0x1f2738)
     static let primary = pair(0x14161a, 0xf5f5f4)
     static let secondary = pair(0x4a4f57, 0xa9adb3)
     // kosmos#7628 review 1: dark 0.49 (was 0.47), so small text straight on the chat's pure black stays AA (~4.6:1).

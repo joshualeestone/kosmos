@@ -204,5 +204,17 @@ final class DuoTabsUITests: XCTestCase {
         let b = box(app).frame, w = app.windows.firstMatch.frame
         XCTAssertTrue(w.contains(b), "chat: the message box \(b) runs outside the window \(w)")
         XCTAssertTrue(box(app).isHittable, "chat: the message box is not hittable")
+        // kosmos#11800 item 2: the open agent's row is marked in the list beside the chat (selected), the others are not,
+        // and the mark moves to the row tapped next.
+        func agentRow(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch }
+        let dana = agentRow("Dana"), farah = agentRow("Farah")
+        XCTAssertTrue(dana.waitForExistence(timeout: 10) && farah.waitForExistence(timeout: 10), "chat: Dana's or Farah's row is not in the list beside the chat")
+        XCTAssertTrue(dana.isSelected, "chat: Dana's chat is open but her row is not marked")
+        XCTAssertFalse(farah.isSelected, "chat: Farah's row is marked though her chat is not open")
+        farah.tap()
+        let moved = NSPredicate(format: "isSelected == true")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: farah)], timeout: 10), .completed, "chat: tapping Farah did not mark her row")
+        XCTAssertFalse(dana.isSelected, "chat: Dana's row is still marked after Farah's chat opened")
+        keep(app, "chat-mark-moved")
     }
 }
