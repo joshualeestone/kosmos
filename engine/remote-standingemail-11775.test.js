@@ -55,7 +55,7 @@ test('a computer with no saved email saves the one the standing answer names', a
   assert.equal(remote.kosmosPlus(), true, 'the standing itself is still saved');
 });
 
-test('a saved email is never replaced: another writer saved one it had just proven', async () => {
+test('a saved email is never replaced', async () => {
   enroll();
   writeSettings({ ...stale, email: 'typed@example.com' });
   await refresh(async () => ({ standing: 'good', email: 'her@example.com' }));
