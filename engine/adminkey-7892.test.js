@@ -338,7 +338,7 @@ test('#7892 slice 2 review 3: a set-aside whose first move fails leaves no empty
 
 test('#7892 slice 3: with no kosmos-se, the stuck lines and the set-aside line promise no new key (CONTROL: with one, unchanged)', () => {
   const S = ak.SAY;
-  const pairs = [[S.otherOrg, S.otherOrgNoMake], [S.unreadable, S.unreadableNoMake], [S.keyGone, S.keyGoneNoMake], [S.aside, S.asideNoMake]];
+  const pairs = [[S.otherOrg, S.otherOrgNoMake], [S.unreadable, S.unreadableNoMake], [S.keyGone, S.keyGoneNoMake], [S.otherAccount, S.otherAccountNoMake], [S.aside, S.asideNoMake]];
   for (const [plain, noMake] of pairs) {
     assert.equal(ak.withoutMake(plain, true), plain, 'a build that can make a key keeps the line: ' + plain);
     assert.equal(ak.withoutMake(plain, false), noMake, 'no helper: ' + plain);

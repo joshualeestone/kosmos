@@ -138,3 +138,33 @@ test('kosmos#11786: adminIdOf folds only A to Z and trims, as make() names a key
   assert.equal(ak.adminIdOf(' Ada@Example.COM '), 'ada@example.com');
   assert.equal(ak.adminIdOf('ada@example.\u212Aom'), 'ada@example.\u212Aom');
 });
+
+test('kosmos#11786: a blank saved email is not signed in, so the kept key shows (as make() reads it)', async (t) => {
+  t.after(done);
+  enroll();
+  keep(REC);
+  signIn('   ');
+  assert.equal(remote.enrolled(), true);
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json.key, ak.view(REC));
+  assert.equal(ak.otherAccount(REC, '  '), false);
+  assert.equal(ak.otherAccount(REC, 'bo@example.com'), true);
+});
+
+test('kosmos#11786: the hand-overs block does not use a key made for another email (CONTROL: the account\'s own key reaches it)', async (t) => {
+  const ha = require('./engine/handoverapprove');
+  const was = ha.pending;
+  let asked = 0;
+  ha.pending = async () => { asked += 1; return { ok: true, list: [] }; };
+  t.after(() => { ha.pending = was; done(); });
+  enroll();
+  keep(REC);
+  signIn('ada@example.com');
+  assert.deepEqual((await call('GET', '/api/org/handovers', SCREEN)).json, { key: true, list: [] }, 'control: the own key lists hand-overs');
+  assert.equal(asked, 1);
+  signIn('bo@example.com');
+  assert.deepEqual((await call('GET', '/api/org/handovers', SCREEN)).json, { key: false, list: [] });
+  assert.equal(asked, 1, 'Kosmos+ was asked with another email\'s key');
+  const approve = await call('POST', '/api/org/handovers', SCREEN, { approve: { id: 'ho_1', from: 'a', to: 'b', agents: ['x'] } });
+  assert.notEqual(approve.status, 200);
+  assert.equal(approve.json.ok, false);
+});

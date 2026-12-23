@@ -89,6 +89,13 @@ function adminIdOf(email) {
   return String(email).trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
+/* kosmos#11786: a kept key (or signingOpts' answer) named for another email than `email`, the signed-in account's.
+   No email (signed out, or blank) is nothing to compare, so false, as make() treats it as not signed in. */
+function otherAccount(kept, email) {
+  const id = adminIdOf(email || '');
+  return !!id && !!kept && id !== kept.adminId;
+}
+
 function root(dataRoot) { return dataRoot || require('./store').ROOT; }   // store exposes ROOT, a string; there is no root()
 function recordFile(dataRoot) { return path.join(root(dataRoot), RECORD); }
 
@@ -230,4 +237,4 @@ function signingOpts(org, { dataRoot } = {}) {
   return { adminId: r.adminId, expectedKey: Buffer.from(r.key, 'hex'), keyFile: path.join(root(dataRoot), KEY_DIR, r.keyFile) };
 }
 
-module.exports = { SAY, SEED_ID, ASIDE_DIR, helperSaid, read, view, make, setAside, signingOpts, keyFilePresent, withoutMake, adminIdOf };
+module.exports = { SAY, SEED_ID, ASIDE_DIR, helperSaid, read, view, make, setAside, signingOpts, keyFilePresent, withoutMake, adminIdOf, otherAccount };

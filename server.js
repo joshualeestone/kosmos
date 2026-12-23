@@ -17140,18 +17140,16 @@ const server = http.createServer(async (req, res) => {
     // signed-in account); a working key for this company is never set aside from here.
     const asideable = (error) => error === ak.SAY.unreadable || error === ak.SAY.otherOrg || error === ak.SAY.keyGone
       || error === ak.SAY.otherAccount;
-    // kosmos#11786: a key kept for this company under another email. Only once signed in (an email to compare).
-    const otherAccount = (kept, email) => !!email && ak.adminIdOf(email) !== kept.adminId;
     const stuck = (org, email) => {
       if (!org) return null;
       let kept;
       try { kept = ak.read(); } catch (err) { return said(err); }
       if (!kept) return null;
       return kept.org !== org ? ak.SAY.otherOrg : !ak.keyFilePresent(kept) ? ak.SAY.keyGone
-        : otherAccount(kept, email) ? ak.SAY.otherAccount : null;
+        : ak.otherAccount(kept, email) ? ak.SAY.otherAccount : null;
     };
     // Slice 2: a refusal is a 409 (the state forbids it) and a failure a 500; the body is the same either way.
-    const refusalStatus = (m) => ([ak.SAY.already, ak.SAY.otherOrg, ak.SAY.busy, ak.SAY.signIn, ak.SAY.unreadable,
+    const refusalStatus = (m) => ([ak.SAY.already, ak.SAY.otherOrg, ak.SAY.otherAccount, ak.SAY.busy, ak.SAY.signIn, ak.SAY.unreadable,
       ak.SAY.badOrg, ak.SAY.badEmail, ak.SAY.noHelper].includes(m) ? 409 : 500);
     if (req.method === 'GET') {
       if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
@@ -17161,12 +17159,12 @@ const server = http.createServer(async (req, res) => {
         try { kept = ak.read(); } catch (err) { unreadable = said(err); }
         // Review 6: a key whose file is gone is not shown, so its code and entry cannot be read out or sent.
         const gone = !!(kept && org && kept.org === org && !ak.keyFilePresent(kept));
-        const theirs = !!(kept && org && kept.org === org && !gone && otherAccount(kept, email));
+        const theirs = !!(kept && org && kept.org === org && !gone && ak.otherAccount(kept, email));
         const key = kept && org && kept.org === org && !gone && !theirs ? ak.view(kept) : null;
         const helper = canMake();
         const offer = !!org && admin && !kept && !unreadable && helper && !!email;
-        // What stands in the way, said in the company view only: a damaged record, a key kept for another company or
-        // another email (kosmos#11786), or a sign-in not finished (only where a key could otherwise be made, so an admin's computer only).
+        // What stands in the way, said in the company view only: a damaged record, a key kept for another
+        // company or another email (kosmos#11786), or a sign-in not finished (only where a key could otherwise be made, so an admin's computer only).
         const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
           : gone ? ak.SAY.keyGone : theirs ? ak.SAY.otherAccount : !kept && helper && admin && !email ? ak.SAY.signIn : null;
         // Slice 2: the states only setting the key aside can clear, offered as such (asideable, above).
@@ -17220,7 +17218,11 @@ const server = http.createServer(async (req, res) => {
       const oe = require('./engine/orgenroll');
       const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
-      return { org, signing: org ? require('./engine/adminkey').signingOpts(org) : null };
+      const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
+      // kosmos#11786: a key made for another email than the signed-in account's approves nothing here, as the admin key
+      // block says of it (the same email that block reads, once signed in).
+      const email = remote.enrolled() === true ? ((remote.read() || {}).email || '') : '';
+      return { org, signing: signing && require('./engine/adminkey').otherAccount(signing, email) ? null : signing };
     };
     const shown = (e) => ({ id: e.id, from: e.from, to: e.to, fromEmail: e.fromEmail, toEmail: e.toEmail, agents: e.agents, createdAt: e.createdAt });
     if (req.method === 'GET') {
