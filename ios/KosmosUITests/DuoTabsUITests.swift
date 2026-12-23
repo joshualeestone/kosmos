@@ -263,6 +263,9 @@ final class DuoTabsUITests: XCTestCase {
             print("UI-NOTE duo working row, \(size): Dana \(dana.frame) value \(danaReading), label \(dana.label)")
             if size == "long" {
                 XCTAssertEqual(danaReading, "name whole, stacked", "long: Dana's long name should be whole, with her pill under the role")
+            } else if size == "default" {
+                // Her short name and the pill fit on one line, so the row must not stack (it would if the role's width counted).
+                XCTAssertEqual(danaReading, "name whole, one line", "default: Dana's name is cut or under her Working pill, or her row stacked (\(danaReading), row \(dana.frame.width) wide)")
             } else {
                 XCTAssertTrue(danaReading.hasPrefix("name whole"), "\(size): Dana's name is cut or under her Working pill (\(danaReading), row \(dana.frame.width) wide)")
             }
