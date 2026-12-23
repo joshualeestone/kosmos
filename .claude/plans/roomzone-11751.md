@@ -13,11 +13,12 @@ saved zone is captured silently, once, from whichever browser opened the page fi
 
 ## Call
 - `messages.roomZoneLine(zone, now)`: when a zone is saved, known, and at another offset from UTC than this computer
-  at `now`, one line: "[kosmos] Times below are in <zone>, the time zone saved in Settings, <N hours M minutes>
+  at `now`, one line: "[kosmos] Times in this view are in <zone>, the time zone saved in Settings, <N hours M minutes>
   ahead of / behind this computer's clock." Otherwise ''.
 - The room route's text view shows it when the view has a hold, a loop line, pins or rows: below the hold and loop
   lines, which stay first (#5800, review 3), and above the pins and rows. So the hold's own "lift by" time sits above
-  the line that names its zone; the hold being first matters more to an agent about to post.
+  the line that names its zone; the hold being first matters more to an agent about to post. So the line says
+  "Times in this view", which covers the hold's time too (review 5).
 - The times themselves are unchanged: they stay in the saved zone, the person's own, as #1668 and #1895 chose.
 
 ## Rejected
@@ -31,7 +32,9 @@ That the reporter's case was a saved zone. Homer measured the Windows case on 0.
 Node follows Windows' daylight saving switch, so the room clock matches the computer's clock either way. The case that
 reads an hour off is a saved zone with daylight saving off (a saved America/Chicago reads 13:00 against a 12:00 clock in
 summer), and this line catches it, because it compares offsets at the moment of listing, not zone names (measured with
-this engine on a fixed UTC-6 clock). The card closes when PROD serves this. Left as is: the offsets are compared at the
+this engine on a fixed UTC-6 clock). The card closes when PROD serves this (Splinter, 12-22). That the reporter's
+case was a saved zone is still assumed, not shown: the report came in December, when a saved Chicago with daylight
+saving off reads no difference, and Homer's no-saved-zone result is one Windows machine. Left as is: the offsets are compared at the
 moment of listing, so in winter an old summer notice on such a computer still reads an hour off with no line.
 
 ## Checks

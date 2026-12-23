@@ -51,7 +51,7 @@ async function roomText(id) {
   const res = await fetch(base + '/api/project/' + encodeURIComponent(id) + '/room?as=text');
   return { code: res.status, text: await res.text() };
 }
-const NOTE = /\[kosmos\] Times below are in /;
+const NOTE = /\[kosmos\] Times in this view are in /;
 // A December instant: no daylight saving in the American zones, so New York is exactly one hour ahead of UTC-6.
 const DEC = Date.parse('2026-12-22T18:00:00Z');
 
@@ -62,11 +62,11 @@ test('CONTROL: the board process is at a fixed UTC-6, as this file sets', () => 
 
 test('#11751 roomZoneLine: names the saved zone and how far it is from this computer, or says nothing', () => {
   assert.equal(messages.roomZoneLine('America/New_York', DEC),
-    '[kosmos] Times below are in America/New_York, the time zone saved in Settings, 1 hour ahead of this computer\'s clock.');
+    '[kosmos] Times in this view are in America/New_York, the time zone saved in Settings, 1 hour ahead of this computer\'s clock.');
   assert.equal(messages.roomZoneLine('America/Denver', DEC),
-    '[kosmos] Times below are in America/Denver, the time zone saved in Settings, 1 hour behind this computer\'s clock.');
+    '[kosmos] Times in this view are in America/Denver, the time zone saved in Settings, 1 hour behind this computer\'s clock.');
   assert.equal(messages.roomZoneLine('Asia/Kolkata', DEC),
-    '[kosmos] Times below are in Asia/Kolkata, the time zone saved in Settings, 11 hours 30 minutes ahead of this computer\'s clock.');
+    '[kosmos] Times in this view are in Asia/Kolkata, the time zone saved in Settings, 11 hours 30 minutes ahead of this computer\'s clock.');
   assert.equal(messages.roomZoneLine('America/Chicago', DEC), '', 'this computer\'s own zone');
   // A fixed zone: America/Winnipeg read an hour ahead of UTC-6 in December on the Linux CI runner, cause not found.
   assert.equal(messages.roomZoneLine('Etc/GMT+6', DEC), '', 'another name at the same offset now');

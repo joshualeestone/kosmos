@@ -230,15 +230,15 @@ test('#5800 route: the JSON and the text view carry the hold, and a reopen clear
     'the hold line is not the first line of the text view: ' + t.text.slice(0, 400));
   assert.doesNotMatch(first, /bring you in/, 'the agents\' line reused the sentence written to the person');
   /* kosmos#11751: a saved zone at another offset from this computer adds its line, and the hold stays first. The zone is
-     a fixed one an hour east of whatever zone this run is in. */
-  const east = -new Date().getTimezoneOffset() / 60;
-  if (Number.isInteger(east)) {
+     a fixed whole-hour one an hour east of whatever zone this run is in (or west, near the edge). */
+  const east = Math.round(-new Date().getTimezoneOffset() / 60);   // a half-hour zone still lands at another offset
+  {
     const to = east + 1 <= 14 ? east + 1 : east - 1;
     const zoneStore = require('./engine/store');
     zoneStore.writeSettings({ timezone: 'Etc/GMT' + (to === 0 ? '' : (to > 0 ? '-' : '+') + Math.abs(to)) });
     try {
       const z = (await room(p.id, true)).text;
-      assert.match(z, /^\[kosmos\] Times below are in Etc\/GMT/m, 'CONTROL: the zone line is in the view: ' + z.slice(0, 400));
+      assert.match(z, /^\[kosmos\] Times in this view are in Etc\/GMT/m, 'CONTROL: the zone line is in the view: ' + z.slice(0, 400));
       assert.match(z.split('\n')[0], /^\[kosmos\] This room is at its limit for agent posts/, '#11751: the zone line moved the hold off the first line: ' + z.slice(0, 400));
     } finally { zoneStore.writeSettings({ timezone: null }); }
   }
