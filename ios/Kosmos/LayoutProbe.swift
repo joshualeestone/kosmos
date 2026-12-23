@@ -18,7 +18,7 @@ struct LayoutProbe: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> Probe { Probe(client: client) }
     // A change of the client (a computer admitted, rows arriving) is a fresh chance if the report has not been kept yet.
-    func updateUIViewController(_ vc: Probe, context: Context) { vc.client = client; vc.look() }
+    func updateUIViewController(_ vc: Probe, context: Context) { vc.client = client; DispatchQueue.main.async { vc.look() } }
 
     static let heading = "Kosmos iPhone layout diagnostic (kosmos#9002)"
     // One report a launch: kept once the board says so. A failed send (no computer yet, a refusal) may try again, at most
@@ -26,6 +26,19 @@ struct LayoutProbe: UIViewControllerRepresentable {
     @MainActor static var sent = false
     @MainActor static var tries = 0
     @MainActor static var lastTry = Date.distantPast
+    @MainActor static var inFlight = false
+    // Debug's sample board has no computer; its report goes to the log (send). Never in a Release build.
+    #if DEBUG
+    static let sampled = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_OPEN"] != nil
+    #else
+    static let sampled = false
+    #endif
+    // Whether a try may start now: not kept, none on its way, tries left, 30 seconds since the last, and a computer to send to
+    // (a list shown before the computer lets the phone in would spend its tries on nothing). A failed try waits for the next
+    // layout pass or client change after the 30 seconds.
+    @MainActor static func mayTry(_ client: BoardClient) -> Bool {
+        !sent && !inFlight && tries < 3 && Date().timeIntervalSince(lastTry) > 30 && (client.admittedAddress != nil || sampled)
+    }
 
     final class Probe: UIViewController {
         var client: BoardClient
@@ -50,7 +63,7 @@ struct LayoutProbe: UIViewControllerRepresentable {
         }
 
         func look() {
-            guard !LayoutProbe.sent, !pending, LayoutProbe.tries < 3, Date().timeIntervalSince(LayoutProbe.lastTry) > 30,
+            guard !pending, LayoutProbe.mayTry(client),
                   qualifies() != nil else { return }
             pending = true
             // Measured once the layout has settled (a fold or a turn passes through several sizes).
@@ -58,8 +71,10 @@ struct LayoutProbe: UIViewControllerRepresentable {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 guard let self else { return }
                 self.pending = false
-                guard !LayoutProbe.sent, LayoutProbe.tries < 3, let held = self.qualifies() else { return }
+                guard LayoutProbe.mayTry(self.client),
+                      let held = self.qualifies() else { return }
                 LayoutProbe.tries += 1
+                LayoutProbe.inFlight = true
                 LayoutProbe.lastTry = Date()
                 self.send(LayoutProbe.report(nav: held.0, window: held.1))
             }
@@ -75,15 +90,17 @@ struct LayoutProbe: UIViewControllerRepresentable {
             Task { @MainActor in
                 #if DEBUG
                 // The sample board has no computer: the report goes to the app's log instead, for a person reading it.
-                if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_OPEN"] != nil {
+                if LayoutProbe.sampled {
                     NSLog("%@", "KOSMOS-LAYOUT " + report.replacingOccurrences(of: "\n", with: " | "))
                     LayoutProbe.sent = true
+                    LayoutProbe.inFlight = false
                     return
                 }
                 #endif
                 let answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) }
                 let kept = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0) == .sent
                 if kept { LayoutProbe.sent = true }
+                LayoutProbe.inFlight = false
                 ChatView.trace(kept ? "layout: report kept" : "layout: report not kept")
             }
         }
