@@ -203,7 +203,7 @@ struct ChatList: UIViewRepresentable {
         var cell: ((String) -> AnyView)?
         var environment = EnvironmentValues()
         #if DEBUG
-        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE=1): what a width change did, for DuoPanesUITests to read.
+        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE set to any value): what a width change did, for DuoPanesUITests to read.
         var sampleWidthTold: ((String) -> Void)?
         var sampleWidthEvents: [String] = []
         var sampleWidthWhyLast: String?
