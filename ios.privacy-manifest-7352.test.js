@@ -106,8 +106,8 @@ test('kosmos#7352: the detector flags each spelling on the list, and ordinary wo
 });
 
 /* kosmos#8654: the data the app collects, declared in the manifest, must be exactly the App Privacy label's "Data types
-   to declare" table (ios/store/privacy-label.md), each linked to the person, not used for tracking, for app
-   functionality, as that table says for every row. Read from the label itself, so the two cannot drift apart.
+   to declare" table (ios/store/privacy-label.md), linked to the person as the table's Linked column says, not used for
+   tracking, for app functionality, as that table says for every row. Read from the label itself, so the two cannot drift apart.
    Review 1: the manifest is PARSED as a plist (a duplicate key refuses, as it would hide a value from Apple's reader,
    which keeps the last), every key is checked by its exact name, every row of the label's table must be read, and every
    type must be one Apple defines (a misspelled constant is ignored at upload). */
