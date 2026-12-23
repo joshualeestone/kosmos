@@ -167,3 +167,29 @@ test('kosmos#11786: the hand-overs block does not use a key made for another ema
   const approve = await call('POST', '/api/org/handovers', SCREEN, { approve: { id: 'ho_1', from: 'a', to: 'b', agents: ['x'] } });
   assert.deepEqual([approve.status, approve.json], [409, { ok: false, because: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot approve a hand-over.' }]);
 });
+
+test('kosmos#11786: the hand-overs block keeps the account\'s own key with the address in another case, and when signed out', async (t) => {
+  const ha = require('./engine/handoverapprove');
+  const was = ha.pending;
+  let asked = 0;
+  ha.pending = async () => { asked += 1; return { ok: true, list: [] }; };
+  t.after(() => { ha.pending = was; done(); });
+  enroll();
+  keep(REC);
+  signIn('Ada@Example.com ');
+  assert.deepEqual((await call('GET', '/api/org/handovers', SCREEN)).json, { key: true, list: [] });
+  signOut();
+  assert.deepEqual((await call('GET', '/api/org/handovers', SCREEN)).json, { key: true, list: [] }, 'signed out: nothing to compare');
+  assert.equal(asked, 2);
+});
+
+test('kosmos#11786: signed out, a key kept under another email cannot be set aside (the settings email is not proven)', async (t) => {
+  t.after(done);
+  enroll();
+  keep(REC);
+  signIn('bo@example.com');
+  signOut();
+  const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.deepEqual([r.status, r.json.ok], [409, false]);
+  assert.ok(fs.existsSync(recordFile()), 'a key was set aside on an unproven email');
+});
