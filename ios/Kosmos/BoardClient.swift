@@ -2172,7 +2172,7 @@ final class BoardClient: ObservableObject {
     private static func sampleLongNames(_ json: String) -> String {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_LONGNAMES"] == "1" else { return json }
         return json
-            .replacingOccurrences(of: #""sessionName":"dana","name":"Dana""#, with: #""sessionName":"dana","name":"Dana Montgomery-Hale""#)
+            .replacingOccurrences(of: #""sessionName":"dana","name":"Dana""#, with: #""sessionName":"dana","name":"Dana Montgomery""#)
             .replacingOccurrences(of: #""sessionName":"farah","name":"Farah""#,
                                   with: #""sessionName":"farah","name":"Farah Abernathy-Castellanos of the Accounts Office""#)
     }

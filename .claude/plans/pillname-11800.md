@@ -40,7 +40,7 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
   without a pill still truncate). The reading names the layout on screen.
 - Arm control: one commit on this branch puts main's AgentRow layout back (the probe, the sample and the test kept),
   is pushed for one ios-duo run, then reverted. It must fail on Dana with a reading of "name cut" in some run. The
-  long-names run is the one sure to separate the arms (main's layout has no stacked arm, so Dana Montgomery-Hale beside
+  long-names run is the one sure to separate the arms (main's layout has no stacked arm, so Dana Montgomery beside
   her pill reads "name cut, one line"); the default and XXXL runs may pass on main's layout, since "Dana" is short
   (weakest premise: build 96's "S..." came from longer names than the sample's). A red job for any other reason does
   not count. Both arms run on hosted ios-duo (no simulator on the
@@ -50,6 +50,12 @@ Rejected: shrinking the pill to its dots (loses the word the board shows); a fix
 - A stale list shows the grey pill on every row, so every long-named row stacks while stale and goes back to one line
   on reconnect. That keeps every name whole, which is the point; the height change is the cost. Reversible in a commit
   if design prefers truncation while stale.
+
+- The Today screen uses AgentRow too, so its rows stack a long name beside a pill the same way.
+- The long sample name is "Dana Montgomery": too long to share a line with the pill (about 60 pt beside it in a 280 to
+  360 pt pane), short enough to fit whole when stacked; a longer one ("-Hale") left almost no margin stacked.
+- The DuoPanes shots are design shots now ("design-shot-panes-<name>") and ios-duo.yml exports them on a green run too,
+  so the PR has the pictures; the same two-line change is on openmark-11800 (#11800 item 2), identical, so they merge.
 
 ## Not here
 Item 2 of #11800 (an "on" mark for the open agent in two panes) is a separate change.

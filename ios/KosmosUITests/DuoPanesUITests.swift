@@ -19,8 +19,8 @@ class DuoPanesCase: XCTestCase {
         return app
     }
     func box(_ app: XCUIApplication) -> XCUIElement {
-        // "Dana Montgomery-Hale" is Dana's name under KOSMOS_SAMPLE_LONGNAMES (kosmos#11800).
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana' OR label == 'Message Dana Montgomery-Hale'")).firstMatch
+        // "Dana Montgomery" is Dana's name under KOSMOS_SAMPLE_LONGNAMES (kosmos#11800).
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana' OR label == 'Message Dana Montgomery'")).firstMatch
     }
     func row(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["Cleo"].firstMatch }
     // Beside: the message box starts right of the list's row. Judged by frames, never by isHittable: asking that of a row a
@@ -331,7 +331,7 @@ final class DuoPanesUITests: DuoPanesCase {
                 }
                 return last
             }
-            let dana = agentRow(size == "long" ? "Dana Montgomery-Hale," : "Dana,")
+            let dana = agentRow(size == "long" ? "Dana Montgomery," : "Dana,")
             reveal(dana)
             XCTAssertTrue(dana.waitForExistence(timeout: 10) && dana.isHittable, "\(size): Dana's row cannot be read in the list beside the chat")
             XCTAssertLessThanOrEqual(dana.frame.width, 360, "\(size): the list is not the narrow pane beside the chat (row \(dana.frame.width) wide)")
