@@ -170,6 +170,9 @@ test('kosmos#11757: a poll asked before the read landed shows no count; one aske
   assert.deepEqual(run(20000, 5000, 2), [0, 2], 'a poll asked while the read was on its way showed its count');
   assert.deepEqual(run(20000, 20001, 2), [2, 2], 'a read that never answered kept hiding a real count past its wait');
   assert.deepEqual(run(1000, 1001, 2), [2, 2], 'CONTROL: a poll asked after the read landed lost a real reply');
+  const later = Date.now() + 60 * 60 * 1000;   // a mark an hour ahead: the clock went back an hour after the read
+  assert.deepEqual(run(later, Date.now(), 2), [2, 2], 'after the clock went back, a read kept hiding a real count');
+  assert.ok(!map.has(mara.sessionName), 'a mark from before the clock went back was kept');
   assert.ok(!map.has(mara.sessionName), 'a poll asked after the read landed did not retire its mark');
   assert.deepEqual(run(undefined, 900, 2), [2, 2], 'CONTROL: an agent never read lost its count');
   assert.deepEqual(run(1000, 900, null), [null, null], 'an unknown (null) count was turned into a number');
