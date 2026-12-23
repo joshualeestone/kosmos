@@ -393,12 +393,18 @@ final class DuoPanesUITests: DuoPanesCase {
     // long chat open, 3 runs of 3. ios-duo.yml runs it on iOS 27.2 (kosmos#11770).
     // A long bubble follows its pane: bounded beside the list, wider when folded alone, bounded again on the unfold.
     func testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold() throws {
-        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied"])
+        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied", "KOSMOS_SAMPLE_WIDTHNOTE": "1"])
+        // kosmos#9002 item 2 (measuring): what the chat list did with each width change, printed at each step.
+        func widthNote(_ step: String) {
+            let e = app.descendants(matching: .any).matching(identifier: "sample-a11y-scroll").firstMatch
+            print("UI-NOTE kosmos#9002 width note \(step): \(e.exists ? e.label : "none")")
+        }
         XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: unfolded, the list is not beside the chat")
         UIKitListArm.assertDrawn(app)
         func widest() -> (text: CGFloat, pane: CGFloat) { let p = chatPane(app); return (widestMessage(app, in: p), p.width) }
         sleep(3)
         let open = widest()
+        widthNote("unfolded")
         XCTAssertGreaterThan(open.text, 0, "CONTROL: no messages drawn in the chat's pane")
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the chat's pane was not measured apart from the list")
         XCTAssertLessThanOrEqual(open.text, open.pane * bubbleShare, "unfolded, a bubble's text is wider than its pane's share")
@@ -406,6 +412,7 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(holds(10) { self.alone(app) }, "CONTROL: folded, the chat is not alone")
         sleep(3)
         let folded = widest()
+        widthNote("folded")
         print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
         // Not strict: the bug shows on some runs and not others with the same code (340 of 874 folded on 12-23 in run
         // 51421088194; 652 of 874 in #10079's job 159032963888, a tree that had passed twice before), so a strict mark failed
@@ -418,6 +425,7 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(holds(10) { self.beside(app) }, "CONTROL: unfolded again, the list is not beside the chat")
         sleep(3)
         let again = widest()
+        widthNote("unfolded again")
         XCTAssertGreaterThan(again.text, 0, "CONTROL: no messages drawn after the unfold")
         XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the bubbles kept the whole screen's width")
         shot(app, "long bubbles unfolded again")
