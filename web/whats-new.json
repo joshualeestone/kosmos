@@ -1,23 +1,23 @@
 {
-  "version": "0.8.72",
+  "version": "0.8.73",
   "highlights": [
     {
       "icon": "chat",
-      "title": "Talk with an agent, hands free",
-      "line": "In a direct conversation, press Talk and speak. The reply is read aloud, then it listens for your next turn.",
+      "title": "Ask an agent how it is going",
+      "line": "In Talk mode, press How is it going? while an agent works, and you hear one sentence on what it is doing.",
       "platforms": [
         "mac"
       ]
     },
     {
       "icon": "spark",
-      "title": "Presenting hides what you would not share",
-      "line": "Sharing your screen? Turn on Presenting in the account menu to hide email addresses, keys, codes and money."
+      "title": "Presenting hides more",
+      "line": "Presenting now also hides sign-in and join codes and invitations, and your phone shows when it is on."
     },
     {
-      "icon": "shield",
-      "title": "Agents can ask before they publish or pay",
-      "line": "Turn on Ask me before agents publish, send or pay in Settings, AI policies, and Claude agents wait for your yes."
+      "icon": "list",
+      "title": "Unread counts come back after a chat",
+      "line": "Leave an agent's chat and its new replies show their red count on the board again."
     }
   ]
 }
