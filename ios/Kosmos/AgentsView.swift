@@ -873,34 +873,43 @@ struct AgentRow: View {
             avatar
             if large {
                 // The largest text sizes: the status goes under the role, and nothing truncates it.
-                VStack(alignment: .leading, spacing: 2) { name; role; status }
+                VStack(alignment: .leading, spacing: 2) { name(arm: 1); role; status(arm: 1) }
+                    #if DEBUG
+                    .background(ArmShown(shown: $armShown[1]))
+                    #endif
             } else {
                 // kosmos#11800 (Josh 12-23, build 96 on the Duo): beside a Working pill the name shrank to "S..." or to
-                // "..." alone, because the pill keeps its whole width and the name gives way. The pill stays on the
-                // name's line only where the WHOLE name fits beside it; otherwise it goes under the role, as at the
-                // largest sizes. The role may still truncate on the one-line arm: its ideal width is counted as zero, so
-                // only the name and the pill decide which arm is chosen.
-                if !showsPill {
-                    // No pill (an unread count at most): as before, the name truncates and the count keeps the right.
-                    VStack(alignment: .leading, spacing: 2) { name; role }
-                    Spacer(minLength: 8)
-                    status.layoutPriority(1)
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                name.fixedSize(horizontal: true, vertical: false)
-                                role.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)   // with or without a role, the pill sits at the right
-                            status.layoutPriority(1)
+                // "..." alone, because the pill keeps its whole width and the name gives way. With a pill, the name's
+                // whole width counts, so the pill stays on the name's line only where the whole name fits beside it, and
+                // otherwise goes under the role, as at the largest sizes. Without one (an unread count at most) the name
+                // counts as zero wide, so the first arm always fits and the name truncates as before. The role's ideal
+                // width counts as zero either way. One ViewThatFits for every row keeps the status in place when the
+                // pill comes or goes on a row that stays on one line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            name(arm: 0)
+                                .fixedSize(horizontal: showsPill, vertical: false)
+                                .frame(minWidth: showsPill ? nil : 0, idealWidth: showsPill ? nil : 0, alignment: .leading)
+                            role.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                         }
-                        VStack(alignment: .leading, spacing: 2) { name; role; status }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)   // with or without a role, the status sits at the right
+                        status(arm: 0).layoutPriority(1)
                     }
+                    #if DEBUG
+                    .background(ArmShown(shown: $armShown[0]))
+                    #endif
+                    VStack(alignment: .leading, spacing: 2) { name(arm: 1); role; status(arm: 1) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        #if DEBUG
+                        .background(ArmShown(shown: $armShown[1]))
+                        #endif
                 }
             }
         }
+        #if DEBUG
+        .coordinateSpace(name: AgentRow.probeSpace)
+        #endif
         .frame(minHeight: 40)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -918,16 +927,24 @@ struct AgentRow: View {
     }
 
     #if DEBUG
-    // kosmos#11800, Debug only. Unmeasured until the probe has run, so a probe that never runs reads as neither answer.
-    @State private var nameTruncated: Bool?
-    @State private var nameFrame: CGRect?
-    @State private var statusFrame: CGRect?
-    // Cut when the name's line is drawn short of the whole name, or when the name's line (with its star) overlaps the
-    // status: a name kept at full width but running under the pill is cut too.
+    // kosmos#11800, Debug only. Arm 0 is the one-line row, arm 1 the stacked one; each keeps its own readings, and only
+    // an arm on screen counts.
+    static let probeSpace = "kosmos.agentRow"
+    @State private var armShown = [false, false]
+    @State private var armTruncated: [Bool?] = [nil, nil]
+    @State private var armNameFrame: [CGRect?] = [nil, nil]
+    @State private var armStatusFrame: [CGRect?] = [nil, nil]
     private var nameReading: String {
-        guard let truncated = nameTruncated, let n = nameFrame else { return "name unmeasured" }
-        let overlaps = statusFrame.map { $0.width > 0 && $0.intersects(n) } ?? false
-        return truncated || overlaps ? "name cut" : "name whole"
+        let shown = [0, 1].filter { armShown[$0] }
+        guard !shown.isEmpty else { return "name unmeasured" }
+        var cut = false
+        for arm in shown {
+            guard let truncated = armTruncated[arm], let n = armNameFrame[arm] else { return "name unmeasured" }
+            if showsPill && armStatusFrame[arm] == nil { return "name unmeasured" }
+            let overlaps = armStatusFrame[arm].map { $0.width > 0 && $0.intersects(n) } ?? false
+            cut = cut || truncated || overlaps
+        }
+        return cut ? "name cut" : "name whole"
     }
     #endif
 
@@ -940,17 +957,17 @@ struct AgentRow: View {
                     memoryQuiet: stale)
     }
 
-    private var name: some View {
+    private func name(arm: Int) -> some View {
         HStack(spacing: 4) {
             Text(agent.name).font(Self.nameFont).foregroundColor(Palette.primary).lineLimit(large ? nil : 1)
                 #if DEBUG
-                .modifier(NameCutProbe(name: agent.name, font: Self.nameFont, truncated: $nameTruncated))
+                .modifier(NameCutProbe(name: agent.name, font: Self.nameFont, truncated: $armTruncated[arm]))
                 #endif
             if starred { StarredStar(burst: starBurst, reach: 0.6).font(.caption2).accessibilityHidden(true) }
             if muted { Image(systemName: "bell.slash").font(.caption2).foregroundColor(Palette.secondary).accessibilityHidden(true) }
         }
         #if DEBUG
-        .background(FrameProbe(frame: $nameFrame))
+        .background(FrameProbe(frame: $armNameFrame[arm]))
         #endif
     }
 
@@ -966,7 +983,7 @@ struct AgentRow: View {
     // keeps its last word in a grey pill, Idle included, so no row reads as current.
     // kosmos#7342 (Josh 10-28 09:34, Mona Lisa's spec): the agent's unread notifications as a red numbered bubble, to the
     // right of the pill (6 pt) or alone. A list not updating shows none, as it showed no avatar count.
-    @ViewBuilder private var status: some View {
+    @ViewBuilder private func status(arm: Int) -> some View {
         HStack(spacing: 6) {
             ZStack(alignment: large ? .leading : .trailing) {
                 if showsPill {
@@ -979,7 +996,7 @@ struct AgentRow: View {
             if !stale, let text = Board.noticeBubbleText(Board.noticeCount(agent, open: chatOnScreen)) { NoticeBubble(text: text) }
         }
         #if DEBUG
-        .background(FrameProbe(frame: $statusFrame))
+        .background(FrameProbe(frame: $armStatusFrame[arm]))
         #endif
     }
 }
@@ -1006,15 +1023,23 @@ private struct NameCutProbe: ViewModifier {
     }
 }
 
-// kosmos#11800, Debug builds only: a view's frame in window coordinates, for the row's overlap reading.
+// kosmos#11800, Debug builds only: a view's frame within its row, for the row's overlap reading.
 private struct FrameProbe: View {
     @Binding var frame: CGRect?
     var body: some View {
         GeometryReader { g in
             Color.clear
-                .onAppear { frame = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { frame = $0 }
+                .onAppear { frame = g.frame(in: .named(AgentRow.probeSpace)) }
+                .onChange(of: g.frame(in: .named(AgentRow.probeSpace))) { frame = $0 }
         }
+    }
+}
+
+// kosmos#11800, Debug builds only: whether one of the row's arms is on screen.
+private struct ArmShown: View {
+    @Binding var shown: Bool
+    var body: some View {
+        Color.clear.onAppear { shown = true }.onDisappear { shown = false }
     }
 }
 #endif
