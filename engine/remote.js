@@ -1970,7 +1970,10 @@ async function setupStart(email) {
   if (result.ok) {
     // Asked AFTER the wait (review 1): a sign-in that finished, or is still out, meanwhile. A Forget or Sign out
     // during the wait (review 3) leaves nothing held.
-    if (epoch !== signinEpoch) { if (!enrolled() && !busy()) write({ email }, { repair: true }); }
+    if (epoch !== signinEpoch) {
+      if (enrolled() || busy()) return SIGNIN_CANCELLED;   // review 4: nothing kept, so not a success
+      write({ email }, { repair: true });
+    }
     else if (enrolled() || busy()) setupStartedEmail = email;
     else { setupStartedEmail = null; write({ email }, { repair: true }); }
   }
@@ -2029,7 +2032,8 @@ async function setupComplete(code, name) {
   // another start saved meanwhile (review 2). A recognised reinstall returned above and saved nothing. Review 3: a
   // register cancelled (Sign out) after it wrote the new identity is still set up for that account (cancelledAfter
   // keeps it, switched off), so it saves the email too.
-  if (result.ok || (enrolled() && macIdHere() !== before)) {
+  // Review 4: not during a Forget, which retires the identity this would name.
+  if (!forgetting && (result.ok || (enrolled() && macIdHere() !== before))) {
     if (setupStartedEmail === pending) setupStartedEmail = null;
     write({ email }, { repair: true });
   }
