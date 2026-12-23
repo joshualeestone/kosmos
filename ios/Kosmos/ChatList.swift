@@ -68,6 +68,9 @@ struct ChatList: UIViewRepresentable {
     // list after a fold (ios-duo run 51421088194: the chat handed 874, the list read 449 in every update after it), and an input
     // is read on every update. nil: the environment's, as before (a room's list).
     var paneWidth: CGFloat? = nil
+    // kosmos#9002 item 2: whether the chat shows two panes, as an input for the same reason (the redraw on a width change
+    // turns on once this is true). false: the environment's size classes decide, as before (a room's list).
+    var twoPanes: Bool = false
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
     #endif
@@ -290,7 +293,7 @@ struct ChatList: UIViewRepresentable {
                 }
             }
             #if DEBUG
-            sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth)) \(rowsNote { before[$0] ?? -1 })")
+            if noting { sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth)) \(rowsNote { before[$0] ?? -1 })") }
             if noting { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
                 guard let self, let list else { return }
                 // -1: the row is no longer on screen.
@@ -1579,7 +1582,7 @@ struct ChatList: UIViewRepresentable {
         if let w = paneWidth { co.environment.paneWidth = w }   // kosmos#9002 item 2: the input, not the environment
         // kosmos#9002: once this list has shown in two panes, every width change redraws the drawn cells. A phone never shows two
         // panes, so its rotation keeps its drawn cells as it always did.
-        if TwoPanes.shows(context.environment.horizontalSizeClass, context.environment.verticalSizeClass) {
+        if twoPanes || TwoPanes.shows(context.environment.horizontalSizeClass, context.environment.verticalSizeClass) {
             co.hasShownTwoPanes = true
         }
         #if DEBUG
