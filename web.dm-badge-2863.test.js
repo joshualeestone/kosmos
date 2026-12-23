@@ -132,7 +132,7 @@ test('kosmos#11757: every unread site reads "being read" as the chat panel on sc
   const onScreen = "CURRENT.sessionName === a.sessionName && (typeof document !== 'undefined' && !!document.getElementById('panel-detail') && !document.getElementById('panel-detail').hidden)";
   for (const fn of ['dmBadge', 'paintOrg', 'tick']) {
     const body = page.lift(SCRIPT, fn);
-    assert.ok(body.includes(onScreen), fn + ' does not ask whether the chat is on screen');
+    assert.ok(body.includes(onScreen), fn + ' does not ask whether the chat is on screen (the three copies are compared as exact text: edit them together)');
     const bare = body.split(onScreen).join('').match(/CURRENT\.sessionName === a\.sessionName\)/g);
     assert.equal(bare, null, fn + ' still suppresses on CURRENT alone somewhere');
   }
@@ -142,16 +142,21 @@ test('kosmos#11757: every unread site reads "being read" as the chat panel on sc
 /* kosmos#11757: once the badge no longer hides the last agent opened, a poll asked before her read was answered could
    paint the count from before the read. dmSeenStale zeroes it in such an answer, and only in such an answer. */
 test('kosmos#11757: a poll asked before the read landed shows no count; one asked after does', () => {
+  let map;
   const run = (landed, askedAt, n) => {
-    const map = new Map(landed === undefined ? [] : [[mara.sessionName, landed]]);
+    map = new Map(landed === undefined ? [] : [[mara.sessionName, landed]]);
     const fn = new Function('DM_SEEN_LANDED', page.lift(SCRIPT, 'dmSeenStale') + '\nreturn dmSeenStale;')(map);
     const agents = [withUnread(mara, n), withUnread(bo, n)];
     fn(agents, askedAt);
     return agents.map((a) => a.dmUnread);
   };
   assert.deepEqual(run(1000, 900, 2), [0, 2], 'a poll asked before the read landed still showed its count');
-  assert.deepEqual(run(Infinity, 5000, 2), [0, 2], 'a poll answered while the read was on its way showed its count');
+  assert.deepEqual(run(1000, 900, 2), [0, 2], 'a poll asked before the read landed still showed its count');
+  assert.ok(map.has(mara.sessionName), 'an old poll retired the mark a later old poll still needs');
+  assert.deepEqual(run(20000, 5000, 2), [0, 2], 'a poll asked while the read was on its way showed its count');
+  assert.deepEqual(run(20000, 20001, 2), [2, 2], 'a read that never answered kept hiding a real count past its wait');
   assert.deepEqual(run(1000, 1001, 2), [2, 2], 'CONTROL: a poll asked after the read landed lost a real reply');
+  assert.ok(!map.has(mara.sessionName), 'a poll asked after the read landed did not retire its mark');
   assert.deepEqual(run(undefined, 900, 2), [2, 2], 'CONTROL: an agent never read lost its count');
   assert.deepEqual(run(1000, 900, null), [null, null], 'an unknown (null) count was turned into a number');
 });
@@ -165,7 +170,8 @@ test('kosmos#11757: the poll corrects the answer right after storing it, before 
   assert.ok(!/dmUnread/.test(tick.slice(store, fix)), 'something reads dmUnread before the answer is corrected');
   const talk = page.lift(SCRIPT, 'paintTalk');
   const post = talk.indexOf("'/seen'");
-  assert.ok(post > -1 && talk.lastIndexOf('DM_SEEN_LANDED.set(sessionName, Infinity)', post) > -1, 'the read is not marked on its way before it is sent');
-  assert.match(talk, /\.then\(\(r\) => r\.text\(\)\)\s*\.then\(\(\) => \{ if \(typeof DM_SEEN_LANDED !== 'undefined'\) DM_SEEN_LANDED\.set\(sessionName, Date\.now\(\)\); \}\)/,
-    'the read does not record when it was answered');
+  assert.ok(post > -1 && talk.lastIndexOf('DM_SEEN_LANDED.set(sessionName, seenMark)', post) > -1, 'the read is not marked on its way before it is sent');
+  assert.match(talk, /const seenMark = [^\n]*Date\.now\(\) \+ DM_SEEN_WAIT_MS/, 'a read on its way has no deadline, so a hung read hides the count forever');
+  assert.match(talk, /\.then\(\(r\) => r\.text\(\)\)\s*\.then\(\(\) => \{ if \(seenMark && DM_SEEN_LANDED\.get\(sessionName\) === seenMark\) DM_SEEN_LANDED\.set\(sessionName, Date\.now\(\)\); \}\)/,
+    'the read does not record when it was answered, or an older read can overwrite a newer one');
 });
