@@ -119,7 +119,7 @@ final class DuoPanesUITests: DuoPanesCase {
     }
 
     func testTheListIsBesideTheChatAndAFoldKeepsTheChatAndTheDraft() throws {
-        let app = try launch("fold:40")
+        let app = try launch("tap")
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
         XCTAssertTrue(holds(5) { self.tabsShow(app) }, "CONTROL: unfolded, no tabs beside the chat")
         // Beside its list the tabs show, so the message box must sit above them, not under (#7847's 170 pt stacking).
@@ -131,11 +131,13 @@ final class DuoPanesUITests: DuoPanesCase {
         box(app).tap()
         box(app).typeText("kept words")
         XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "CONTROL: the words were not typed")
+        fold(app, "sample folded")
         XCTAssertTrue(holds(50) { self.alone(app) }, "the fold never came, or Dana's chat is gone (box exists \(box(app).exists))")
         XCTAssertTrue(holds(5) { self.backShows(app) }, "folded, the open chat has no back button to its list")
         XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "folded, the tab bar is over the chat")
         shot(app, "folded")
         XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "folded, the draft is gone (the box reads \((box(app).value as? String ?? "").debugDescription))")
+        fold(app, "sample unfolded")
         XCTAssertTrue(holds(60) { self.beside(app) }, "the unfold never came, or Dana's chat is gone (box exists \(box(app).exists))")
         XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "unfolded again, the draft is gone")
         shot(app, "unfolded again")
@@ -144,7 +146,7 @@ final class DuoPanesUITests: DuoPanesCase {
 
     // A reader higher up a long chat is still looking at the same message after a fold and after the unfold.
     func testAFoldKeepsTheReadersPlaceInALongChat() throws {
-        let app = try launch("fold:50", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1"])
+        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1"])
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
         XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
         let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
@@ -168,8 +170,10 @@ final class DuoPanesUITests: DuoPanesCase {
             print("UI-NOTE kosmos#9002 \(when): '\(held)' moved \(Int((row.exists ? row.frame.midY : 9999) - y0)) pt")
             if row.exists { XCTAssertLessThan(abs(row.frame.midY - y0), 130, "\(when): '\(held)' moved") }
         }
+        fold(app, "sample folded")
         XCTAssertTrue(holds(60) { self.alone(app) }, "the fold never came, or the chat is gone")
         kept("folded")
+        fold(app, "sample unfolded")
         XCTAssertTrue(holds(70) { self.beside(app) }, "the unfold never came, or the chat is gone")
         kept("unfolded again")
     }
@@ -177,7 +181,7 @@ final class DuoPanesUITests: DuoPanesCase {
     // A project's room beside its list, then its info page: a fold and an unfold keep the page; another project picked in the
     // list while that page is open shows that project's room, with the page gone.
     func testAProjectsPagesStayThroughAFoldAndAnotherProjectReplacesThem() throws {
-        let app = try launch("fold:40", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
+        let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
         let info = BarMenu.roomMore(app)   // kosmos#10800: the room's "..." button, Project info inside it
         XCTAssertTrue(info.waitForExistence(timeout: 30), "the room did not open")
         XCTAssertTrue(holds(8) { self.pastMiddle(app, app.buttons["Add a file to this conversation"]) }, "unfolded, the room is not beside the list")
@@ -185,9 +189,11 @@ final class DuoPanesUITests: DuoPanesCase {
         BarMenu.openProjectInfo(app)
         let about = words(app, "What it is for")
         XCTAssertTrue(about.waitForExistence(timeout: 10) && holds(5) { self.pastMiddle(app, about) }, "the project's page is not beside the list")
+        fold(app, "sample folded")
         XCTAssertTrue(holds(50) { self.atLeft(app, about) }, "folded, the project's page is gone (exists \(about.exists))")
         XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "folded, the tab bar is over the project's page")
         shot(app, "project page, folded")
+        fold(app, "sample unfolded")
         XCTAssertTrue(holds(60) { self.pastMiddle(app, about) }, "unfolded again, the project's page is gone")
         XCTAssertTrue(holds(5) { self.tabsShow(app) }, "unfolded again, the tabs are gone beside the project's page")
         shot(app, "project page, unfolded again")
@@ -202,7 +208,7 @@ final class DuoPanesUITests: DuoPanesCase {
 
     // A task's page beside the list, kept through a fold; an agent's Answer in the list then takes its place.
     func testATaskStaysThroughAFoldAndAnswerReplacesIt() throws {
-        let app = try launch("fold:40", ["KOSMOS_SAMPLE_TAB": "tasks"])
+        let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "tasks"])
         let task = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Choose the cover photo'")).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 30), "no tasks")
         XCTAssertTrue(words(app, "Choose a task").waitForExistence(timeout: 10), "unfolded, nothing says to choose a task")
@@ -214,8 +220,10 @@ final class DuoPanesUITests: DuoPanesCase {
         let bar = app.navigationBars.matching(identifier: "Task 7").firstMatch
         print("UI-NOTE kosmos#9002 bars: \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
         XCTAssertTrue(pastMiddle(app, bar) && !words(app, "Choose a task").exists, "the task is not beside the list")
+        fold(app, "sample folded")
         XCTAssertTrue(holds(50) { self.atLeft(app, bar) }, "folded, the task is gone")
         shot(app, "task, folded")
+        fold(app, "sample unfolded")
         XCTAssertTrue(holds(60) { self.pastMiddle(app, bar) }, "unfolded again, the task is gone")
         let answer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Answer'")).firstMatch
         XCTAssertTrue(answer.exists, "CONTROL: no Answer in the list")
