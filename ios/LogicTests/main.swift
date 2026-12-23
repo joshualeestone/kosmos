@@ -1992,6 +1992,9 @@ do {
           "past what 160 px allows: fewer frames, still within the budget")
     check(Board.gifDecodePlan(frames: 0, width: 10, height: 10).frames == 0 && Board.gifDecodePlan(frames: 3, width: 0, height: 10).frames == 0,
           "no frames or no size: nothing to decode")
+    check(Board.gifFrameSeconds(Double(Float(0.02))) == 0.02 && Board.gifFrameSeconds(Double(Float(0.07))) == 0.07,
+          "a 32-bit float delay (as ImageIO gives it) is read back as its whole hundredths, so 20 ms stays 20 ms")
+    check(!Board.drawsGIFInline(gifFile(), shape: nil), "CONTROL: a GIF whose file is not here yet keeps the card")
     check(Board.gifFrameSeconds(0) == 0.1 && Board.gifFrameSeconds(0.01) == 0.1 && Board.gifFrameSeconds(nil) == 0.1
           && Board.gifFrameSeconds(0.02) == 0.02 && Board.gifFrameSeconds(0.5) == 0.5 && Board.gifFrameSeconds(.nan) == 0.1,
           "a frame under 20 ms plays at 100 ms, as browsers play it; longer ones keep their time")
@@ -4838,6 +4841,18 @@ section("native board loop: connecting")
               "past the cap the oldest GIF file goes, and its shape stays so its card keeps its room")
         await c.loadThumbnail(gifAtt)
         check(c.gifPictures[gifAtt.id] == gifFile2, "a GIF that went is fetched again when its card is drawn again")
+        // Drawing a held GIF again makes it the newest, so the next one to come pushes out another, not it.
+        for n in 0..<(BoardClient.gifPictureCap - 1) {
+            let id = String(format: "6666666666666666666666%02d", n)
+            await c.loadThumbnail(Board.Attachment(id: id, name: "g.gif", type: "image/gif", size: gifFile2.count, kind: "image",
+                                                   url: "/api/attachment/" + id, preview: "/api/attachment/" + id + "/preview"))
+        }
+        await c.loadThumbnail(gifAtt)
+        let late = Board.Attachment(id: "777777777777777777777700", name: "g.gif", type: "image/gif", size: gifFile2.count, kind: "image",
+                                    url: "/api/attachment/777777777777777777777700", preview: "/api/attachment/777777777777777777777700/preview")
+        await c.loadThumbnail(late)
+        check(c.gifPictures[gifAtt.id] != nil && c.gifPictures["666666666666666666666600"] == nil,
+              "a GIF drawn again stays; the oldest one not drawn again goes")
         // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again for a while.
         // The client's poll is stopped for these checks (it keeps the Mac it holds), so only the test moves the clock.
         c.stop()

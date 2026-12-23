@@ -3179,9 +3179,12 @@ enum Board {
 
     // A frame's time as browsers play it: a delay under 20 ms (often 0, from tools meaning "as fast as you can") plays
     // at 100 ms, so a GIF runs at the same speed here as on the board.
+    // A GIF stores whole hundredths, which ImageIO hands over as a 32-bit float (2 cs arrives as 0.0199999996), so the
+    // time is rounded back to hundredths before it is judged.
     static func gifFrameSeconds(_ raw: Double?) -> Double {
-        guard let raw, raw.isFinite, raw >= 0.02 else { return 0.1 }
-        return raw
+        guard let raw, raw.isFinite else { return 0.1 }
+        let hundredths = (raw * 100).rounded()
+        return hundredths >= 2 ? hundredths / 100 : 0.1
     }
 
     // UIImage.animatedImage plays its images at one even pace, so each frame is listed as many times as its own time

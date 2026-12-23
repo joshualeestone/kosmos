@@ -1748,7 +1748,7 @@ final class BoardClient: ObservableObject {
 
     // MARK: Files (kosmos#7016 part 2)
 
-    // First-page pictures for file cards, by attachment id: drawn small (192 px) once, never the file itself (an image's
+    // First-page pictures for file cards, by attachment id: drawn small (192 px) once, never the file itself (a GIF's whole file is kept apart, in gifPictures; an image's
     // preview route answers with the whole image), nothing kept on disk. A picture that downloads and draws is fetched once
     // per run; a passing failure is fetched again as below.
     @Published private(set) var thumbnails: [String: Data] = [:]
@@ -1780,6 +1780,8 @@ final class BoardClient: ObservableObject {
             thumbnailFailed[a.id] = nil
             thumbnailAsked.remove(a.id)
         }
+        // kosmos#11478: a GIF drawn again is the newest kept, so the ones on screen are the last to go.
+        if gifPictures[a.id] != nil { touchGIFPicture(a.id) }
         guard Board.hasThumbnail(a), let path = a.preview, !thumbnailAsked.contains(a.id) else { return }
         thumbnailAsked.insert(a.id)
         #if DEBUG && canImport(UIKit)
@@ -1855,6 +1857,11 @@ final class BoardClient: ObservableObject {
     private var gifPictureOrder: [String] = []
     static let gifPictureCap = 8
     static let gifPictureMaxBytes = 24 * 1024 * 1024
+    private func touchGIFPicture(_ id: String) {
+        guard gifPictureOrder.last != id else { return }
+        gifPictureOrder.removeAll { $0 == id }
+        gifPictureOrder.append(id)
+    }
     private func keepGIFPicture(_ data: Data, for id: String) {
         gifPictures[id] = data
         gifPictureOrder.removeAll { $0 == id }
