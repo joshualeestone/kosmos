@@ -17149,7 +17149,7 @@ const server = http.createServer(async (req, res) => {
         : ak.otherAccount(kept, email) ? ak.SAY.otherAccount : null;
     };
     // Slice 2: a refusal is a 409 (the state forbids it) and a failure a 500; the body is the same either way.
-    const refusalStatus = (m) => ([ak.SAY.already, ak.SAY.otherOrg, ak.SAY.otherAccount, ak.SAY.busy, ak.SAY.signIn, ak.SAY.unreadable,
+    const refusalStatus = (m) => ([ak.SAY.already, ak.SAY.otherOrg, ak.SAY.busy, ak.SAY.signIn, ak.SAY.unreadable,
       ak.SAY.badOrg, ak.SAY.badEmail, ak.SAY.noHelper].includes(m) ? 409 : 500);
     if (req.method === 'GET') {
       if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
@@ -17207,7 +17207,7 @@ const server = http.createServer(async (req, res) => {
   }
   /* kosmos#8710 slice 5b: the hand-overs in this computer's company that wait for an admin to approve them
      (engine/handoverapprove.js). The screen only, and only on a computer holding this company's admin key
-     (adminkey.signingOpts): elsewhere the GET answers { key: false, list: [] } and asks Kosmos+ nothing.
+     (adminkey.signingOpts) made for the signed-in account's email (kosmos#11786): elsewhere the GET answers { key: false, list: [] } and asks Kosmos+ nothing.
      GET: { key: true, list: [{ id, from, to, fromEmail, toEmail, agents, createdAt }] }, or { key: true, error } when
      Kosmos+ could not be asked. POST { approve: { id, from, to, agents } } signs exactly that hand-over, read again first,
      with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when approved and 409 when not
@@ -17222,7 +17222,8 @@ const server = http.createServer(async (req, res) => {
       // kosmos#11786: a key made for another email than the signed-in account's approves nothing here, as the admin key
       // block says of it (the same email that block reads, once signed in).
       const email = remote.enrolled() === true ? ((remote.read() || {}).email || '') : '';
-      return { org, signing: signing && require('./engine/adminkey').otherAccount(signing, email) ? null : signing };
+      const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, email);
+      return { org, signing: theirs ? null : signing, theirs };
     };
     const shown = (e) => ({ id: e.id, from: e.from, to: e.to, fromEmail: e.fromEmail, toEmail: e.toEmail, agents: e.agents, createdAt: e.createdAt });
     if (req.method === 'GET') {
@@ -17249,6 +17250,7 @@ const server = http.createServer(async (req, res) => {
         let h;
         try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a hand-over.' }); return; }
+        if (h.theirs) { sendJson(res, 409, { ok: false, because: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot approve a hand-over.' }); return; }
         // One approval at a time on this computer, whichever window or session asks, so Touch ID never asks twice.
         if (handoverApproving) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
         handoverApproving = true;

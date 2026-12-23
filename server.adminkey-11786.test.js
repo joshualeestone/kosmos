@@ -165,6 +165,5 @@ test('kosmos#11786: the hand-overs block does not use a key made for another ema
   assert.deepEqual((await call('GET', '/api/org/handovers', SCREEN)).json, { key: false, list: [] });
   assert.equal(asked, 1, 'Kosmos+ was asked with another email\'s key');
   const approve = await call('POST', '/api/org/handovers', SCREEN, { approve: { id: 'ho_1', from: 'a', to: 'b', agents: ['x'] } });
-  assert.notEqual(approve.status, 200);
-  assert.equal(approve.json.ok, false);
+  assert.deepEqual([approve.status, approve.json], [409, { ok: false, because: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot approve a hand-over.' }]);
 });
