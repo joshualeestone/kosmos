@@ -131,22 +131,29 @@ test('a Forget under way when the answer comes saves nothing', async () => {
   assert.equal(savedEmail() || '', '');
 });
 
-test('kosmos#11784: with another email saved, no email in the answer, a changed identity or a Forget under way changes nothing', async () => {
-  enroll('mac-a');
+test('kosmos#11784: with another email saved, no email in the answer changes nothing', async () => {
+  enroll();
   writeSettings({ ...stale, email: 'other@example.com' });
   await refresh(async () => ({ standing: 'good', email: null }));
-  assert.equal(savedEmail(), 'other@example.com', 'no email in the answer');
+  assert.equal(savedEmail(), 'other@example.com');
+});
+
+test('kosmos#11784: with another email saved, an identity changed while the answer was out changes nothing', async () => {
+  enroll('mac-a');
   writeSettings({ ...stale, email: 'other@example.com' });
   await refresh(async () => { enroll('mac-b'); return { standing: 'good', email: 'her@example.com' }; });
-  assert.equal(savedEmail(), 'other@example.com', 'the identity changed while the answer was out');
-  enroll('mac-a');
+  assert.equal(savedEmail(), 'other@example.com');
+});
+
+test('kosmos#11784: with another email saved, a Forget under way changes nothing', async () => {
+  enroll();
   writeSettings({ ...stale, email: 'other@example.com' });
   try {
     await refresh(async () => { remote.setForgettingForTests(true); return { standing: 'good', email: 'her@example.com' }; });
   } finally {
     remote.setForgettingForTests(false);
   }
-  assert.equal(savedEmail(), 'other@example.com', 'a Forget under way');
+  assert.equal(savedEmail(), 'other@example.com');
 });
 
 test('kosmos#11784: a non-ASCII capital is not folded, so a look-alike saved email is replaced', async () => {
