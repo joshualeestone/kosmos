@@ -1840,12 +1840,13 @@ final class BoardClient: ObservableObject {
         if !previewImages.isEmpty { previewImages = [:] }   // no redraw for nothing
         previewImageAsked = []
         previewImageOrder = []
-        releaseGIFPictures()
     }
 
     // kosmos#11478: a GIF's whole file (Board.keepsWholeGIF), for its card to play inline; its 192 px still stays in
-    // `thumbnails`. The newest gifPictureCap are kept, all go when a chat closes and on a memory warning (with the
-    // preview pictures above); one that went is fetched again when its card is drawn again.
+    // `thumbnails`. The newest gifPictureCap are kept (at most 8 x 3 MB), and they stay through a memory warning and a
+    // chat closing: letting go of a GIF on screen would shrink its card under the reader, and rooms and the task page
+    // share them. Its decoded frames are the large part, and those are in GIFFrames' cache, which the system empties
+    // under pressure. One past the cap goes, and is fetched again when its card is drawn again.
     @Published private(set) var gifPictures: [String: Data] = [:]
     private var gifPictureOrder: [String] = []
     static let gifPictureCap = 8
@@ -1859,11 +1860,7 @@ final class BoardClient: ObservableObject {
             thumbnailAsked.remove(oldest)
         }
     }
-    private func releaseGIFPictures() {
-        for id in gifPictureOrder { thumbnailAsked.remove(id) }
-        gifPictureOrder = []
-        if !gifPictures.isEmpty { gifPictures = [:] }
-    }
+
     private func keepPreviewImage(_ image: CGImage, at path: String) {
         previewImages[path] = image
         previewImageOrder.removeAll { $0 == path }

@@ -4827,8 +4827,14 @@ section("native board loop: connecting")
         await c.loadThumbnail(pngAtt)
         check(c.gifPictures[pngAtt.id] == nil && c.thumbnails[pngAtt.id] != nil, "CONTROL: a PNG keeps only its still")
         c.dropPreviewImages()
-        check(c.gifPictures.isEmpty, "a memory warning lets the GIF files go")
+        check(c.gifPictures[gifAtt.id] == gifFile2, "a memory warning keeps the GIF files (its card would shrink under the reader)")
         w.attachmentAnswer = (200, "image/gif", gifFile2)
+        for n in 0..<BoardClient.gifPictureCap {
+            let id = String(format: "5555555555555555555555%02d", n)
+            await c.loadThumbnail(Board.Attachment(id: id, name: "g.gif", type: "image/gif", size: gifFile2.count, kind: "image",
+                                                   url: "/api/attachment/" + id, preview: "/api/attachment/" + id + "/preview"))
+        }
+        check(c.gifPictures.count == BoardClient.gifPictureCap && c.gifPictures[gifAtt.id] == nil, "past the cap the oldest GIF file goes")
         await c.loadThumbnail(gifAtt)
         check(c.gifPictures[gifAtt.id] == gifFile2, "a GIF that went is fetched again when its card is drawn again")
         // kosmos#10095: but not forever: after BoardClient.thumbnailTries failures it is not downloaded again for a while.
