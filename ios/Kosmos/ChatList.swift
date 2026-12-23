@@ -1506,6 +1506,7 @@ struct ChatList: UIViewRepresentable {
         co.sampleGoToTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO"] != nil ? sampleA11y : nil
         co.sampleBounceLand = sampleBounceLand
         co.sampleBounceTold = sampleBounceLand != nil ? sampleA11y : nil
+        // Shares the sampleA11y result with the other sample switches: set KOSMOS_SAMPLE_WIDTHNOTE alone.
         co.sampleWidthTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil ? sampleA11y : nil
         co.sampleWidthNote("make w\(Int(context.environment.paneWidth))")
         #endif
