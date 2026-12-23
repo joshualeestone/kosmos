@@ -49,7 +49,9 @@ That a refused folder is what every real stall has in common. The measured stall
 a folder refused with chmod (EACCES). That the open refuses the same way under a macOS privacy refusal (EPERM) is
 reasoned, not measured: privacy is checked when a file is opened, so the open should see it, but there is no privacy
 refusal on this computer to try it against. If the person has not yet answered macOS's question about Downloads, the
-open may be what asks it. **What would change my mind:** a stall seen in a folder the app can write to; then the watch
+open may be what asks it. A second premise, also untested: that WebKit keeps a stalled download alive. The app holds it
+only weakly, so if a stall is WebKit dropping the object, the watch finds nothing and says nothing (listed under
+Rejected as not covered). **What would change my mind:** a stall seen in a folder the app can write to; then the watch
 would need another sign than the folder.
 
 ## Checks
