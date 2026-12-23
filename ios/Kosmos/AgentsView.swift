@@ -890,15 +890,15 @@ struct AgentRow: View {
                     status.layoutPriority(1)
                 } else {
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 0) {
+                        HStack(alignment: .center, spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 name.fixedSize(horizontal: true, vertical: false)
                                 role.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                             }
-                            Spacer(minLength: 8)
                             status.layoutPriority(1)
                         }
                         VStack(alignment: .leading, spacing: 2) { name; role; status }
+                            .frame(maxWidth: .infinity, alignment: .leading)   // the whole row stays the tap target
                     }
                 }
             }
@@ -1013,8 +1013,7 @@ private struct NameCutProbe: ViewModifier {
                     .background(GeometryReader { whole in
                         Color.clear
                             .onAppear { truncated = whole.size.width > drawn.size.width + 0.5 }
-                            .onChange(of: whole.size.width) { truncated = $0 > drawn.size.width + 0.5 }
-                            .onChange(of: drawn.size.width) { truncated = whole.size.width > $0 + 0.5 }
+                            .onChange(of: whole.size.width > drawn.size.width + 0.5) { truncated = $0 }
                     })
             }
         }
