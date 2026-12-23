@@ -18,7 +18,8 @@ email, so its company admin is never offered an admin key. The computer is set u
   and each would otherwise print saveEmail's failure line.
 
 Renet's conditions (m18280): no save while a Forget is under way (the guard's `forgetting`); and no race with a setup or
-sign-in, which is why a saved email is never replaced (below).
+sign-in, which is why a saved email is never replaced (below). Superseded by kosmos#11784
+(.claude/plans/replaceemail-11784.md), which replaces a different one once mac_id behaviour was measured.
 
 ## Rejected
 - Replacing a different saved email (the card's "or hold a different one"). Round 1 rejected it because setupStart
