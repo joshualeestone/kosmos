@@ -696,7 +696,7 @@ function roomZoneLine(zone, now) {
     const m = Math.abs(diff) % 60;
     const size = [h ? h + (h === 1 ? ' hour' : ' hours') : '', m ? m + (m === 1 ? ' minute' : ' minutes') : ''].filter(Boolean).join(' ');
     return '[kosmos] Times in this view are in ' + zone + ', the time zone saved in Settings, ' + size
-      + (diff > 0 ? ' ahead of' : ' behind') + ' this computer\'s clock.';
+      + (diff > 0 ? ' ahead of' : ' behind') + ' this computer\'s clock now.';   // now: a row from another season can differ
   } catch { return ''; }
 }
 

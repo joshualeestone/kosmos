@@ -14,7 +14,7 @@ saved zone is captured silently, once, from whichever browser opened the page fi
 ## Call
 - `messages.roomZoneLine(zone, now)`: when a zone is saved, known, and at another offset from UTC than this computer
   at `now`, one line: "[kosmos] Times in this view are in <zone>, the time zone saved in Settings, <N hours M minutes>
-  ahead of / behind this computer's clock." Otherwise ''.
+  ahead of / behind this computer's clock now." Otherwise ''.
 - The room route's text view shows it when the view has a hold, a loop line, pins or rows: below the hold and loop
   lines, which stay first (#5800, review 3), and above the pins and rows. So the hold's own "lift by" time sits above
   the line that names its zone; the hold being first matters more to an agent about to post. So the line says
