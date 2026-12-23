@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: privsearch-11677
-diff_hash: e1f5b9dbaf4683215175bc8a4b82614ecbfbd9ed3e335a2009afeab5bd80f03c
+diff_hash: d28b0169d9bf65504cb7a23a4102b770d7ca063c46706b18a77a4ea34063c486
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-23T00:40:38Z
+timestamp: 2026-12-23T16:19:32Z
 iterations: 8
 converged: false
 ---
@@ -102,6 +102,13 @@ Stacked on talkstrings-11677 (PR #11747), whose own proof is `.claude/plans/talk
 | 11 | 7 | WARNING | ios/store/README.md:22 | BRANCH | ASC update step missing | FIXED | 48af18e365 |
 | 12 | 8 | WARNING | ios/store/privacy-label.md:93 | BRANCH | "message box" wrong for Talk mode | OPEN (cap) | named on the PR |
 | 13 | 8 | WARNING | ios/store/privacy-label.md:143 | BRANCH | say "linked" is the cautious override | OPEN (cap) | named on the PR |
+
+### Josh's answers round (sonnet, 12-23, after Josh 10:13)
+- No blocker. WARNINGs taken: Play's Cloud tasks, project notes and agent instructions added to Other User Content; the
+  widened row's "where kept" names the Cloud computer; three stale "each linked" lines (UNSURE 5, the manifest comment,
+  the test comment); the privacy policy covering Cloud made a first step before entering the answers. The setup
+  assistant (Play declares it) recorded as UNSURE 9 for Josh, not decided here. NITs taken: industry is not Cloud-only;
+  "see UNSURE 8" pointers now say collected; README names the widened row. Test 7/7; a flipped Linked fails it.
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None. Josh's answer to UNSURE 7 (linked or not linked) is a product decision outside the loop; Splinter asked him at 17:36 and the PR is held in the pool until he answers.
