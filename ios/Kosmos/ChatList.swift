@@ -61,7 +61,7 @@ struct ChatList: UIViewRepresentable {
     // puts the keyboard away in a short room too. Only true is ever written: false leaves the collection view's own
     // setting, which a chat's end pull needs (writing false broke EndPullUITests' short-chat pull on #9983's CI, 12-05).
     var bouncesWhenShort: Bool = false
-    // Debug only (kosmos#9002 item 2, measuring): the chat's own reading of its width (two panes, its measured width, the
+    // kosmos#9002 item 2 (measuring; always nil in Release): the chat's own reading of its width (two panes, its measured width, the
     // width it hands its bubbles), noted with the width notes each time it changes. nil unless KOSMOS_SAMPLE_WIDTHNOTE is set.
     var sampleWidthWhy: String? = nil
     #if DEBUG
