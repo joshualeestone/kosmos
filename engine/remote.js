@@ -670,7 +670,7 @@ function read() {
 function fedSetStanding(standing) {
   // Stamp standing_at on every write so the TTL refresh (below) can tell a fresh
   // cache from a stale one, and a definite coordinator answer resets the clock.
-  write({ standing: typeof standing === 'string' ? standing : '', standing_at: Date.now() });
+  return write({ standing: typeof standing === 'string' ? standing : '', standing_at: Date.now() });
 }
 /* Federation Kosmos+ gate, W1 refresh (ICK's v1 ruling, 2026-09-21). An enrolled
    board's `standing` is otherwise frozen at enrolment time, so a member who UPGRADES
@@ -778,8 +778,10 @@ async function refreshStandingIfStale(opts) {
     // A fetcher answers the standing string, or (kosmos#11775) { standing, email }.
     const standing = got && typeof got === 'object' ? got.standing : got;
     if (typeof standing === 'string') {
-      fedSetStanding(standing);             // a definite answer: update the value + reset the clock
-      if (got && typeof got === 'object') saveAccountEmail(got.email);
+      const wrote = fedSetStanding(standing);   // a definite answer: update the value + reset the clock
+      // kosmos#11775: only once that write worked. A settings file that cannot be written leaves the clock unstamped,
+      // so every poll refreshes again, and each would print saveEmail's failure line.
+      if (wrote && wrote.ok && got && typeof got === 'object') saveAccountEmail(got.email);
     } else {
       // could not determine: KEEP the last-known value, back the retry off to the next TTL; while OFF,
       // stamped so the retry lands OFF_RETRY_MS from now rather than a whole OFF_STANDING_TTL_MS (#4731).
@@ -799,7 +801,7 @@ async function refreshStandingIfStale(opts) {
    ticket, and this is the only way the reason reaches us. At most every
    NOT_ENROLLED_REPORT_MS, signed with the key alone, and the answer is ignored (it is not
    a standing refresh: a board that is not enrolled has no standing to keep). Never under
-   the test runner unless a test supplies its own tunnel (the fetchStanding guard). */
+   the test runner unless a test supplies its own tunnel (mac-standing's fetchStandingAnswer guard). */
 const NOT_ENROLLED_REPORT_MS = 5 * 60 * 1000;
 let notEnrolledReportAt = 0;
 let notEnrolledReportInFlight = false;
@@ -2374,7 +2376,8 @@ async function companyComplete(name, acceptTerms, second) {
   if (alreadySetUpAs(name, false)) {
     // Review 10 (replacing reviews 5, 7 and 9): the board cannot tell which account owns the identity on this computer
     // (its saved email is written before anything is proven, and is empty after a reset), so recognising a reinstall
-    // changes nothing: no email recorded, nothing switched on, exactly as the code path. A reset reinstall is switched
+    // changes nothing here: no email recorded (kosmos#11775: an empty one is filled later from the coordinator's
+    // standing answer, which names the account that owns this identity), nothing switched on, exactly as the code path. A reset reinstall is switched
     // on in Settings; another account's computer is not taken over by its name.
     if (companySetup === c) companySetup = null;
     return alreadySetUpAs(name);
