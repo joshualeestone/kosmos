@@ -1,0 +1,36 @@
+# bubblefold-9002: where a chat's bubble width stops on a fold (kosmos#9002 item 2, measuring)
+
+Pete's DuoPanesUITests.testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold (#11771, ios-duo's phone job, run
+51360994437) read the long bubble's words at 340 pt beside the list (chat pane 511) AND folded alone (window 874): a fold
+does not widen the bubbles. His strict XCTExpectFailure marks it. Item 2 is mine (Pete m18226); own PR on main, no
+stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push only after #11771 merges.
+
+## Finished looks like
+- This PR (measuring): one hosted run of ios-duo's phone job prints, at unfolded, folded and unfolded again, the chat's own
+  reading (two panes or not, its measured width, the screen's, the width it hands its bubbles), the width ChatList received
+  in its environment, whether it redrew and how many cells, and what the test's bubble check matched (count, widest label,
+  frame). From those lines the cause is one of: the chat never computed the folded width; it computed it and the list did
+  not receive it; the list received it and the cells did not re-lay out; or the check measures something else.
+- Then (a follow-up commit or PR): the fix from the measured cause, with Pete's XCTExpectFailure removed so the check is
+  strict, and a control that shows the check can still go red.
+- Josh sees it on the Duo (the card is needs-device already).
+
+## Steps
+1. Debug-only width notes in ChatList (KOSMOS_SAMPLE_WIDTHNOTE, reported through sampleA11y): make, each environment width
+   change, each redraw, cell and list width a second later. Done (95c26630d0).
+2. The chat's own reading handed to ChatList as a Debug-only string (sampleWidthWhy; nil outside a sample run), noted with
+   the environment width it arrived with; the test prints what widestMessage matched. The redraw count is Debug only.
+   Done (412ff10df2).
+3. Draft PR, Baron's ui-ready (ios-duo runs only with it; ChatList.swift is not in its paths, ChatView.swift and
+   DuoPanesUITests.swift are), read the UI-NOTE lines.
+
+## Not in this
+- A fix. One was built (hand ChatList the width directly, redraw after the list's width changes) and dropped before any
+  push: review showed the width handed in is the same expression, computed in the same pass, as the environment value, so
+  it could not change a fold under any explanation.
+- Release builds: every addition is Debug only or nil in Release.
+- Booting a simulator on the fleet Mac (never): hosted Macs only.
+
+## Weakest premise
+- That the notes separate the four causes. If the chat computes the folded width, the list receives it and redraws, and
+  the check still reads 340 on a bubble, the cause is the hosted cell's layout, which these notes name but do not explain.
