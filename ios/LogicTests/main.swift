@@ -1995,6 +1995,12 @@ do {
     check(Board.gifFrameSeconds(Double(Float(0.02))) == 0.02 && Board.gifFrameSeconds(Double(Float(0.07))) == 0.07,
           "a 32-bit float delay (as ImageIO gives it) is read back as its whole hundredths, so 20 ms stays 20 ms")
     check(!Board.drawsGIFInline(gifFile(), shape: nil), "CONTROL: a GIF whose file is not here yet keeps the card")
+    let s48 = Board.GIFShape(width: 48, height: 32)
+    check(Board.gifFramesTask(id: "a", shape: s48, hasFile: false, still: false) != Board.gifFramesTask(id: "a", shape: s48, hasFile: true, still: false),
+          "a card whose GIF file comes back asks for its frames again")
+    check(Board.gifFramesKey(id: "a", shape: s48, still: false) != Board.gifFramesKey(id: "a", shape: s48, still: true)
+          && Board.gifFramesTask(id: "a", shape: nil, hasFile: true, still: false) == nil,
+          "Reduce Motion's one frame is kept apart; no shape, no frames asked")
     check(Board.gifFrameSeconds(0) == 0.1 && Board.gifFrameSeconds(0.01) == 0.1 && Board.gifFrameSeconds(nil) == 0.1
           && Board.gifFrameSeconds(0.02) == 0.02 && Board.gifFrameSeconds(0.5) == 0.5 && Board.gifFrameSeconds(.nan) == 0.1,
           "a frame under 20 ms plays at 100 ms, as browsers play it; longer ones keep their time")
