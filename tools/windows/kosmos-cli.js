@@ -5816,7 +5816,7 @@ async function verbAfterRestart(ctx, args) {
   const check = a[0] === '--check';
   const rest = a.slice(1);
   /* --check's options, the number too (the agent check's own rule), are refused before anything is read. */
-  const restOk = rest.length === 0 || (rest.length === 2 && rest[0] === '--wait') || (rest.length === 1 && /^--wait=./.test(rest[0]));
+  const restOk = rest.length === 0 || (rest.length === 2 && rest[0] === '--wait' && rest[1] !== '') || (rest.length === 1 && /^--wait=./.test(rest[0]));
   if ((!check && a.length) || (check && !restOk)) { ctx.err(USAGE['after-restart']); return 2; }
   if (check && rest.length) {
     let waitOk = false;
@@ -5834,10 +5834,7 @@ async function verbAfterRestart(ctx, args) {
   for (const l of got.lines) ctx.out(l);
   if (!check) { ctx.out(words.CHECK_HINT); return got.code; }
   const c = await agentCheck(ctx, rest);
-  /* A wrong read is 1 whatever the check says; then the check's own 2 and 3; a code it never gives is not fine. */
-  if (got.code === 1 || c === 1 || ![0, 2, 3, 4].includes(c)) return 1;
-  if (c === 2 || c === 3) return c;
-  return c === 4 || got.code === 4 ? 4 : 0;
+  return words.combineCodes(got.code, c);
 }
 
 /* kosmos#11104: as install/kosmos cmd_update_status. The update state (GET /api/update/state, engine/updatestate.js) in
