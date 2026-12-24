@@ -209,7 +209,7 @@ struct ChatList: UIViewRepresentable {
         var cell: ((String) -> AnyView)?
         var environment = EnvironmentValues()
         // kosmos#9002 item 2: the width the chat handed in (ChatList.paneWidth), kept apart from `environment` (why: the plan,
-        // .claude/plans/bubblefold-9002.md). nil (a room's list): the environment's width, as before.
+        // .claude/plans/bubblefold-9002.md). nil: the environment's width (both callers hand one in since kosmos#11791).
         var handedWidth: CGFloat?
         var bubbleWidth: CGFloat { handedWidth ?? environment.paneWidth }
         var told: ((Bool) -> Void)?
