@@ -32896,7 +32896,7 @@ const server = http.createServer(async (req, res) => {
         const viaScreen = isViaScreen(req, body);
         const notDone = 'the quiet window was not changed';
         const caller = processCaller(req, body, safeRoster(), viaScreen, notDone);
-        const callerRefusal = caller.refusal || notOnProjectRefusal(caller, id, 'set or end its quiet windows', notDone, 'set a quiet window');
+        const callerRefusal = caller.refusal || notOnProjectRefusal(caller, id, 'set or end its quiet windows', notDone, body.end === true ? 'end a quiet window' : 'set a quiet window');
         if (callerRefusal) { sendJson(res, callerRefusal[0], { error: callerRefusal[1] }); return; }
         const card = caller.card;
         const shownName = (card && typeof card.name === 'string' && card.name.trim()) || (card && card.sessionName) || null;

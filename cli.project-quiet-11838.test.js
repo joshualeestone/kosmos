@@ -105,7 +105,7 @@ test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unkno
     const r = await win(['project', 'quiet', ...argv]);
     assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.err);
   }
-  assert.equal(projects.get(p.id).quietWindows, undefined, 'a usage error wrote a window');
+  assert.equal(projects.readAll().find((x) => x.id === p.id).quietWindows, undefined, 'a usage error wrote a window');
   const bad = await win(['project', 'quiet', p.id, 'staging', '--until', 'soon']);
   assert.equal(bad.code, 1);
   assert.match(bad.err, /with its zone/);
@@ -165,7 +165,7 @@ test('#11838 Mac: usage errors are 2 and send nothing; a bad end, an unknown pro
     const r = await mac(['project', 'quiet', ...argv]);
     assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.out);
   }
-  assert.equal(projects.get(p.id).quietWindows, undefined, 'a usage error wrote a window');
+  assert.equal(projects.readAll().find((x) => x.id === p.id).quietWindows, undefined, 'a usage error wrote a window');
   const bad = await mac(['project', 'quiet', p.id, 'staging', '--until', 'soon']);
   assert.equal(bad.code, 1, bad.out);
   assert.match(bad.out, /with its zone/);

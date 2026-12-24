@@ -1538,6 +1538,9 @@ function describe(project, roster, all) {
     /* #6994: a project's records are read only through /api/project/<id>/records; up to 500 rows of them do not
        travel with every project list the page polls. (undefined, so JSON leaves the key out.) */
     records: undefined,
+    /* kosmos#11838: quiet windows are read only through /api/project/<id>/quiet, which lists the open ones without their
+       owner key; the stored entries (owner included, ended ones until the next write) do not travel with a project. */
+    quietWindows: undefined,
     /* #7108 review 1: the dismissal store is the engine's own bookkeeping (no page reads it), and a key saved before the
        code-point cut could carry half an emoji, which made the phone refuse the whole answer. Left out of the answer. */
     needsDismissed: undefined,
