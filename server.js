@@ -27636,6 +27636,17 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, out);
     return;
   }
+  /* kosmos#11825: what a person checks after a restart, in one read (`kosmos after-restart`): this version, the Windows
+     sign-in and watchdog tasks, which agents start on their own, this start's file check, and the last message
+     delivered (no text). Read-only; engine/afterrestart.js gather() never throws, and each part says when it could not
+     be read. */
+  if (pathname === '/api/board/after-restart' && (req.method === 'GET' || req.method === 'HEAD')) {
+    let out;
+    try { out = require('./engine/afterrestart').gather({ version: updates.RUNNING }); } catch { out = null; }
+    if (!out) { sendJson(res, 500, { error: 'we could not gather what Kosmos knows about this restart' }); return; }
+    sendJson(res, 200, out);
+    return;
+  }
   if (pathname === '/api/board/damaged-files/restore' && req.method === 'POST') {
     readBody(req, 4096).then((buf) => {
       let body;

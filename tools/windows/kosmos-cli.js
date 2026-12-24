@@ -294,6 +294,7 @@ const USAGE = {
   attachments: 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)',   // kosmos#9836
   find: 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)',
   update: 'Usage: kosmos update --status [--json]   (what this board says about its updates: the version running, what is out, the rollback target, and how the last attempt ended; it changes nothing. On Windows the app installs updates.)',
+  'after-restart': 'Usage: kosmos after-restart [--check [--wait <seconds>]]   (after a restart: this version, the Windows sign-in and watchdog tasks, which agents start on their own, this start\'s check of Kosmos\'s own files and the last message delivered; it reads the board\'s answer and changes nothing. --check then asks every running agent to answer, as kosmos agent check, which uses some of each one\'s limit. Exit 0 when all is fine, 1 when something is wrong, 4 when nothing is known to be wrong but some part could not be read)',   // kosmos#11825
   'start-check': 'Usage: kosmos start-check   (what this start\'s check of Kosmos\'s own files found: how many it looked at, which are damaged and what each holds, and whether a good copy is kept; it reads the board\'s answer and changes nothing)',   // kosmos#8865
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
@@ -5806,6 +5807,32 @@ async function verbStartCheck(ctx, args) {
   return 0;
 }
 
+/* kosmos#11825, as install/kosmos cmd_after_restart: what a person checks after a restart, in one read (GET
+   /api/board/after-restart, engine/afterrestart.js) in engine/afterrestartwords.js's words. The board token only: it is
+   the board's own state. --check then runs agentCheck, which costs each running agent a turn, so only when asked; the
+   worse of the two codes is the answer (1 over 4 over 0; agent check's 2 and 3 are its own). */
+async function verbAfterRestart(ctx, args) {
+  const a = args || [];
+  const check = a[0] === '--check';
+  const rest = a.slice(1);
+  /* The shape of --check's own options is refused before anything is read; agentCheck still judges the number. */
+  const restOk = rest.length === 0 || (rest.length === 2 && rest[0] === '--wait') || (rest.length === 1 && /^--wait=./.test(rest[0]));
+  if ((!check && a.length) || (check && !restOk)) { ctx.err(USAGE['after-restart']); return 2; }
+  let words;
+  try { words = ctx.engine('afterrestartwords'); } catch { ctx.err('Kosmos could not find its own reader for what it knows after a restart; this install looks incomplete.'); return 1; }
+  const r = await ctx.call('GET', '/api/board/after-restart', undefined, { agent: false });
+  if (!r.reached) return ctx.unreachable('say what it knows about this restart');
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); return 1; }
+  if (r.status >= 400 || !r.json || typeof r.json !== 'object' || Array.isArray(r.json)) { ctx.err('Kosmos gave an answer we could not read about this restart.'); return 1; }
+  const got = words.renderLines(r.json);
+  for (const l of got.lines) ctx.out(l);
+  if (!check) { ctx.out(words.CHECK_HINT); return got.code; }
+  const c = await agentCheck(ctx, rest);
+  if (c === 2 || c === 3) return c;
+  if (c === 1 || got.code === 1) return 1;
+  return c === 4 || got.code === 4 ? 4 : 0;
+}
+
 /* kosmos#11104: as install/kosmos cmd_update_status. The update state (GET /api/update/state, engine/updatestate.js) in
    engine/updatestatewords.js's words, or with --json the board's answer as it came. Read-only. Only --status: on Windows
    the app installs updates, so there is no --if-newer here. The board token only: it is the board's own state. */
@@ -6443,6 +6470,7 @@ const VERB_HANDLERS = {
   community: verbCommunity,   // kosmos#8735: --how, as install/kosmos; anything else not a subcommand is the usage
   connections: verbConnections,
   'start-check': verbStartCheck,   // kosmos#8865
+  'after-restart': verbAfterRestart,   // kosmos#11825
   update: verbUpdate,   // kosmos#11104: --status only; the app installs updates on Windows
   images: verbImages,   // kosmos#10695
   accounts: verbAccounts,
@@ -6518,6 +6546,7 @@ const DESCRIBE = {
   connections: 'list the outside services and which are connected (--how: how connecting one works)',
   update: 'say what this board knows about its updates (--status); on a Mac, --if-newer installs a newer Kosmos (the app runs it)',   // the Mac's words (cli.help-lines-4785); true here too
   'start-check': 'say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)',
+  'after-restart': 'say what a person checks after a restart, in one read (--check: and ask every running agent to answer)',
   images: 'how to make or change a picture with what is connected here (--how)',
   accounts: 'list the provider accounts and whether each is signed in',
   language: 'the language agents write to you in, and where Automatic read it',
