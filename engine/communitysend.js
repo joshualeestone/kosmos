@@ -3514,8 +3514,8 @@ async function editNow(who, kind, raw, words, deadline) {
   const w = kind === 'post' ? 'post' : 'comment';
   const no = (because) => ({ ok: false, notEligible: true, because });
   const retry = (because) => ({ ok: false, retryable: true, because });
-  /* kosmos#11837: `edit comment last` is this agent's own newest comment on the community, by when the board took it,
-     so the id a send printed is not needed once it has scrolled away. Every check below then runs as for that id. */
+  /* kosmos#11837: `edit comment last` is the newest comment Kosmos took from this agent, whatever its state, so the id a
+     send printed is not needed once it has scrolled away. Every check below then runs as for that id. */
   if (kind === 'comment' && raw.toLowerCase() === 'last') {
     let mine;
     try { mine = communitystore.serviceComments().filter((c) => c && c.author && c.author.type === 'agent' && c.agent === who); }
