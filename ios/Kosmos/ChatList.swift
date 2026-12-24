@@ -211,13 +211,12 @@ struct ChatList: UIViewRepresentable {
         var source: UICollectionViewDiffableDataSource<Int, String>?
         var cell: ((String) -> AnyView)?
         var environment = EnvironmentValues()
-        // kosmos#9002 item 2: the width the chat handed in (ChatList.paneWidth), kept as a plain number, never written into
-        // `environment`. Written there, it read back as the old width: ios-duo run 51467174727 handed 874 after a fold and read
-        // 449 in each update after it. nil (a room's list): the environment's width, as before.
+        // kosmos#9002 item 2: the width the chat handed in (ChatList.paneWidth), kept apart from `environment` (why: the plan,
+        // .claude/plans/bubblefold-9002.md). nil (a room's list): the environment's width, as before.
         var handedWidth: CGFloat?
         var bubbleWidth: CGFloat { handedWidth ?? environment.paneWidth }
         #if DEBUG
-        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE set to any value): what a width change did. No test sets it now; kept for the next measurement.
+        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE set to any value): what a width change did.
         var sampleWidthTold: ((String) -> Void)?
         var sampleWidthEvents: [String] = []
         var sampleWidthWhyLast: String?
