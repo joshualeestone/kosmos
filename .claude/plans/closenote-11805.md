@@ -36,6 +36,11 @@ An agent closing a task wants the close and its evidence recorded in one step, n
   web, iPhone, Android) to learn it, and the screen's bulk close already set the message precedent.
 - A 300-character cap: the bulk close and task messages use MESSAGE_MAX; one limit for one kind of text.
 
+## Known residual (deliberate)
+- The writer is the agent its token named, as the close itself is (#4491 slice 5: this route has never read a pane).
+  An agent with no token gets an unnamed note row and shares the unnamed senders' hourly count, where kosmos task
+  message would name it by its pane. Every agent Kosmos starts has a token; a pane-identified close is its own card.
+
 ## Weakest premise
 That an agent reading the thread sees a message right after the close as the close's evidence. The bulk close
 relies on the same reading.

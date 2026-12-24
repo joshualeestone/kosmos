@@ -2650,7 +2650,7 @@ async function taskClose(ctx, argsIn) {
     return stopped || noteLost ? 1 : 0;
   }
   // kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.
-  if (note !== null && /a close takes only/.test(ctx.refusedBy(r) || '') && !/or note, so the task was not closed/.test(ctx.refusedBy(r) || '')) {
+  if (note !== null && /a close takes only|we could not read that request, so the task was not closed/.test(ctx.refusedBy(r) || '') && !/or note, so the task was not closed/.test(ctx.refusedBy(r) || '')) {
     ctx.err('This Kosmos is older than --note, so task ' + num + ' was not closed. Send the note with kosmos task message ' + projectSlug(project) + ' ' + num + ', then close it without --note.');
     return 1;
   }
