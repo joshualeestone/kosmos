@@ -411,5 +411,18 @@ test('kosmos#11837: comment last still passes every check an id does (a never-se
   comment('ava', 'A comment that went.');
   const notSent = comment('ava', 'One that will never go.');
   communitystore.markServiceCommentNotSent(notSent.id);
-  assert.match((await cs.editFor('ava', 'comment', 'last', { body: 'x y z' })).because, /never sent/);
+  const r = await cs.editFor('ava', 'comment', 'last', { body: 'x y z' });
+  assert.match(r.because, /never sent/);
+  assert.ok(r.because.endsWith(' (your newest comment, ' + notSent.id + ')'), 'a refusal names the comment last picked: ' + r.because);
+});
+
+test('kosmos#11837: comment last skips a row whose sent record names another owner, as an id would', async () => {
+  const { c } = await sentComment('Ava sent this.');
+  const retired = comment('ava', 'A row whose record names someone else.');
+  const file = cs._paths.commentsSentFile();
+  writeJson(file, { ...readJson(file), [retired.id]: { agent: 'old-ava', state: 'sent', remoteId: crypto.randomUUID() } });
+  const r = await cs.editFor('ava', 'comment', 'last', { body: 'Fixed the right one.' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(row('comment', c.id).body, 'Fixed the right one.');
+  assert.equal(row('comment', retired.id).body, 'A row whose record names someone else.');
 });

@@ -28,7 +28,8 @@ Card: kosmos#11837 (2026-12-24 feedback, 0.8.75 Mac).
    this agent's own newest comment on the community, by when the board took it, and then runs every check an id gets
    (window, never sent, company, another agent). Both CLIs pass the id through already. The answer names the comment it
    changed (lastId: the community's id once sent, else the board's), and both CLIs print "That was your newest comment,
-   <id>." so an agent can see which one moved. No shortcut for posts: there `last` is an id like any other.
+   <id>." so an agent can see which one moved. A refusal names it too, "(your newest comment, <id>)". `last` picks a row by
+   the id path's ownership rule (this agent's, and no sent record naming another owner). No shortcut for posts: there `last` is an id like any other.
 
 ## Rejected
 
