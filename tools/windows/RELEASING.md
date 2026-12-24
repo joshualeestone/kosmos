@@ -198,6 +198,8 @@ sha256>`). If it was only put up and never signed, send nothing extra.
 
    Its checklist's `installer` step (kosmos#7890) runs `gh workflow run win-setup-staged.yml ...` from any computer
    with `gh` access to joshualeestone/kosmos, never on this PC; the workflow must be on main to be started.
+   Note the run's id and the installer sha the checklist prints beside it: the record refuses `--attest installer=...`
+   without that sha as `--for-setup-sha` (kosmos#11825).
 
 4. **Ask Josh** for a go on that exact version and sha256.
 
