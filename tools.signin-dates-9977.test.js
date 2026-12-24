@@ -130,10 +130,25 @@ test('readMs measures each read, so a slow keychain (a dialog) shows as a number
   assert.strictEqual(r.accounts[0].state, 'unreadable');
 });
 
+test('kosmos#11832: the text gives the local time first and keeps the UTC instant; the JSON keeps the instant only', () => {
+  const kc = fakeKeychain({ '/a': cred(NOW + 30 * H), '/b': cred(NOW - H) });
+  const r = sd.readSigninDates({ rows: [{ account: 'a', ccd: '/a' }, { account: 'b', ccd: '/b' }], now: NOW, readCred: kc.readCred });
+  const iso = r.accounts.find((a) => a.account === 'a').endsAt;
+  assert.match(iso, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/, 'endsAt in the report is still the ISO instant (schema 1)');
+  const chi = sd.textOf(r, { timeZone: 'America/Chicago' });
+  assert.match(chi, /^b: ENDED \d{4}-\d\d-\d\d \d\d:\d\d CST \(\d{4}-[^)]+Z\)$/m, chi);
+  // Control: another zone gives another clock time for the same instant, so the local part is really the zone's.
+  const utc = sd.textOf(r, { timeZone: 'UTC' });
+  assert.notStrictEqual(chi, utc);
+  assert.match(utc, new RegExp('^a: ends ' + iso.slice(0, 10) + ' ' + iso.slice(11, 16) + ' UTC \\(' + iso.replace(/\./g, '\\.') + '\\)', 'm'), utc);
+  // An unknown zone name falls back to the instant alone, as before #11832.
+  assert.match(sd.textOf(r, { timeZone: 'Not/AZone' }), new RegExp('^a: ends ' + iso.replace(/\./g, '\\.') + ' \\(1 day left\\)', 'm'));
+});
+
 test('text output names the account, the date and SIGN IN AGAIN only when soon', () => {
   const kc = fakeKeychain({ '/a': cred(NOW + 30 * H), '/b': cred(NOW + 30 * 24 * H) });
-  const t = sd.textOf(sd.readSigninDates({ rows: [{ account: 'a', ccd: '/a' }, { account: 'b', ccd: '/b' }], now: NOW, readCred: kc.readCred }));
-  assert.match(t, /^a: ends 2026-12-06T21:00:00\.000Z \(1 day left\), SIGN IN AGAIN$/m);
+  const t = sd.textOf(sd.readSigninDates({ rows: [{ account: 'a', ccd: '/a' }, { account: 'b', ccd: '/b' }], now: NOW, readCred: kc.readCred }), { timeZone: 'America/Chicago' });
+  assert.match(t, /^a: ends 2026-12-06 15:00 CST \(2026-12-06T21:00:00\.000Z\) \(1 day left\), SIGN IN AGAIN$/m);
   assert.match(t, /^b: ends .* \(30 days left\)$/m);
   assert.strictEqual(sd.textOf({ accounts: [] }), 'no Claude sign-in accounts found on this machine');
 });

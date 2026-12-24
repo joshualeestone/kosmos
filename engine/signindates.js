@@ -182,12 +182,27 @@ function readSigninDates({ rows, now = Date.now(), warnDays = le.WARN_DAYS, read
 
 function exitCodeFor(worst) { return worst === 'ended' || worst === 'soon' ? 3 : worst === 'unreadable' ? 2 : 0; }
 
-function textOf(report) {
+// kosmos#11832: the end as this machine's local time first, then the UTC instant in brackets. On 12-24 the cut printed
+// "ends 2026-12-24T20:40:17.409Z" and it was read as 20:40 Central, six hours late: the trailing Z was the only sign.
+// The JSON output keeps endsAt as the ISO instant (schema 1, #10086 item 3); only this human line changes.
+function localOf(iso, timeZone) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  try {
+    const parts = {};
+    for (const p of new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).formatToParts(d)) parts[p.type] = p.value;
+    return parts.year + '-' + parts.month + '-' + parts.day + ' ' + parts.hour + ':' + parts.minute + ' ' + parts.timeZoneName + ' (' + iso + ')';
+  } catch { return String(iso); }   // an unknown time zone name: the instant alone, as before
+}
+
+function textOf(report, opts = {}) {
   if (!report.accounts.length) return 'no Claude sign-in accounts found on this machine';
+  const tz = opts.timeZone;   // undefined: this machine's own zone
   return report.accounts.map((a) => {
     const when = a.state === 'unreadable' ? 'could not be read (' + (a.why || a.readMs + ' ms') + ')'
-      : a.state === 'ended' ? 'ENDED ' + a.endsAt
-        : 'ends ' + a.endsAt + ' (' + a.daysLeft + (a.daysLeft === 1 ? ' day' : ' days') + ' left)' + (a.state === 'soon' ? ', SIGN IN AGAIN' : '');
+      : a.state === 'ended' ? 'ENDED ' + localOf(a.endsAt, tz)
+        : 'ends ' + localOf(a.endsAt, tz) + ' (' + a.daysLeft + (a.daysLeft === 1 ? ' day' : ' days') + ' left)' + (a.state === 'soon' ? ', SIGN IN AGAIN' : '');
     return a.account + ': ' + when;
   }).join('\n');
 }
