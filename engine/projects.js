@@ -1539,7 +1539,7 @@ function describe(project, roster, all) {
        travel with every project list the page polls. (undefined, so JSON leaves the key out.) */
     records: undefined,
     /* kosmos#11838: quiet windows are read only through /api/project/<id>/quiet, which lists the open ones without their
-       owner key; the stored entries (owner included, ended ones until the next write) do not travel with a project. */
+       owner key; the stored entries (owner included, and ended ones until the next quiet-window write) do not travel with a project. */
     quietWindows: undefined,
     /* #7108 review 1: the dismissal store is the engine's own bookkeeping (no page reads it), and a key saved before the
        code-point cut could carry half an emoji, which made the phone refuse the whole answer. Left out of the answer. */

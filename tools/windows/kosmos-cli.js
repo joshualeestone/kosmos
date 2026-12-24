@@ -4000,7 +4000,7 @@ async function projectQuiet(ctx, args) {
     const r = await ctx.call('GET', route + (site ? '?site=' + site : ''), undefined);
     if (!r.reached) { ctx.err(r.timedOut ? 'Kosmos was slow to answer and we stopped waiting. This is not a go.' : 'Kosmos could not be reached to read that project\'s quiet windows. This is not a go.'); return 1; }
     if (r.status === 200 && r.json && Array.isArray(r.json.windows)) {
-      const clean = (x) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, "'");
+      const clean = (x) => String(x == null ? '' : x).replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, "'");
       if (!r.json.windows.length) { ctx.out('open: no quiet window' + (site ? ' on ' + site : '') + ' right now'); return 0; }
       const mins = (u) => Math.max(1, Math.ceil((Date.parse(u) - Date.now()) / 60000));
       ctx.out(r.json.windows.map((w) => 'QUIET: ' + clean(w.site) + ' until ' + clean(w.until) + ' (' + mins(w.until)

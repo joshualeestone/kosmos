@@ -32855,7 +32855,7 @@ const server = http.createServer(async (req, res) => {
      one early. The caller is worked out as task add and records do (processCaller): an agent named by its token or pane
      must be on the project to set or end one (notOnProjectRefusal); its display name is shown and its session name is
      what ownership is compared on. The screen is "the person", an unnamed process "Someone". Only the owner or the
-     screen moves or ends a window. The room is told of each change. Both methods are open to an agent's own token
+     screen moves or ends a window. The room is told when one is set or ended early (not when one runs out). Both methods are open to an agent's own token
      (AGENT_TOKEN_ROUTE_PATTERNS): a helper may run with nothing else. */
   const quietRoute = pathname.match(/^\/api\/project\/([^/]+)\/quiet$/);
   if (quietRoute && (req.method === 'GET' || req.method === 'POST')) {

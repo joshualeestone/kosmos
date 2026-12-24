@@ -9,7 +9,7 @@
  * session name, which a display rename does not change), and is never listed.
  * `site` is a name the project agrees on (staging, kosmos-relay, main). One window per site. A window ends no later than
  * MAX_HOURS after it is set, so a forgotten one clears itself; a window past its end is never listed and is dropped on
- * the next write. The helpers here are pure: the caller reads and writes the project (projects.mutate).
+ * the next quiet-window write. The helpers here are pure: the caller reads and writes the project (projects.mutate).
  */
 
 const SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
@@ -21,8 +21,10 @@ const MAX_HOURS = 24;
 function siteOf(raw) {
   return typeof raw === 'string' && SITE_RE.test(raw) ? raw.toLowerCase() : null;
 }
-/* Characters a reason may not hold: control characters (terminal escapes included) and the Unicode line breaks. */
-const UNPRINTABLE_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+/* Characters a reason may not hold: control characters (terminal escapes included), the Unicode line breaks, and the
+   invisible ones that reorder or hide text (bidi marks, overrides and isolates, zero-width characters). */
+const UNPRINTABLE_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const UNPRINTABLE_ALL = new RegExp(UNPRINTABLE_RE.source, 'g');
 
 /* The end of a window asked for at `now` (a Date), as a Date, or an Error naming what is wrong. Two forms: a length
    from now ("90m", "3h") or an ISO time with a zone ("2026-12-24T23:00Z", "...+01:00"). A time without a zone is
@@ -101,7 +103,7 @@ function setWindow(project, { site, until, because, by, owner }, now) {
   // Square brackets are kept as round ones (every Kosmos marker starts with `[`, and a reason or a name is printed in
   // lines agents read as Kosmos's own: --check, this refusal), and double quotes as single ones (the reason is quoted
   // there, and the Mac CLI reads a refusal's text up to its first double quote).
-  const plain = (x) => x.replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, "'");
+  const plain = (x) => x.replace(UNPRINTABLE_ALL, '').replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, "'");
   const who = plain(typeof by === 'string' && by.trim() ? by.trim() : 'Someone');
   const ownerKey = typeof owner === 'string' && owner.trim() ? owner.trim() : who;
   const open = openEntries(project, now);
