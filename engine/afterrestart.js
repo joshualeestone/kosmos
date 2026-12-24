@@ -7,14 +7,18 @@
  *
  *   version        the version this board runs (the route answering is the "board answers" check)
  *   tasks          Windows only: the board's sign-in task and its watchdog. On a Mac or Linux there are none.
- *   agents         each agent and whether it starts on its own (engine/register.js survey: true, false, or null for
- *                  "could not look"), on every system
+ *   agents         which agents start on their own, and register.survey()'s own lists of the ones that will not come
+ *                  back after a restart (`missing`) or that it could not check (`unknown`), on every system: the
+ *                  same agents Settings names, so an agent that never ran, a leftover, or one the person hid is not
+ *                  called wrong here either
  *   store          this start's check of Kosmos's own files (engine/storecheck.js report(), as `kosmos start-check`)
- *   lastDelivered  the newest message Kosmos typed into an agent and saw land (`placed`, or a kept message typed
- *                  later), without its text
+ *   delivered      the newest message Kosmos typed into an agent and saw land (`placed`, or a kept message typed
+ *                  later), without its text, with the names as their cards show them and the time on this computer's
+ *                  clock
  *
- * Read-only: nothing here registers, starts or changes anything. Every part fails on its own: a part that could not be
- * read says so (known: false, or null) and the others are still answered. Never throws.
+ * Nothing here registers, starts or stops anything (survey may prune its own list of hidden notices, as every survey
+ * does). Every part fails on its own: a part that could not be read says so (known: false) and the others are still
+ * answered. Never throws.
  */
 
 /* The newest delivery in the message log. A held message (kept on a usage limit) is typed later, and its own
@@ -41,31 +45,57 @@ function lastDelivered(rows) {
   };
 }
 
+/* The two task reads share one Task Scheduler budget (as setStartAtSignIn's), so this route blocks the board's thread
+   for at most one SCHTASKS_TIMEOUT_MS on them, as /api/machine's sign-in row does. */
 function tasks(platform, d) {
   if (platform !== 'win32') return { windows: false };
+  let wb;
+  try { wb = d.win32board(); } catch { wb = null; }
+  const budget = wb && Number.isFinite(wb.SCHTASKS_TIMEOUT_MS) ? wb.SCHTASKS_TIMEOUT_MS : 20000;
+  const deadline = Date.now() + budget;
   let board;
-  try { board = d.win32board().status(); } catch { board = { known: false, because: 'we could not look' }; }
+  try { board = wb.status(); } catch { board = { known: false, because: 'we could not look' }; }
   let watchdog;
-  try { watchdog = d.win32board().watchdogPresence(); } catch { watchdog = { known: false, because: 'we could not look' }; }
+  try { watchdog = wb.watchdogPresence({ deadline }); } catch { watchdog = { known: false, because: 'we could not look' }; }
   return { windows: true, board, watchdog };
 }
 
-function agents(d) {
+const NO_AGENTS = { known: false, on: [], missing: [], unknown: [] };
+
+function agents(platform, d) {
   let s;
-  try { s = d.register().survey(); } catch { return { known: false, list: [] }; }
-  if (!s || s.ok === false || !Array.isArray(s.agents)) return { known: false, list: [] };
-  const list = s.agents
-    .filter((a) => a && a.profile === true && a.removed !== true && typeof a.name === 'string')
-    .map((a) => ({ name: a.name, shownAs: typeof a.shownAs === 'string' ? a.shownAs : a.name, job: a.job === true ? true : a.job === false ? false : null }));
-  return { known: true, list };
+  try { s = d.register().survey(); } catch { return NO_AGENTS; }
+  if (!s || s.ok === false || !Array.isArray(s.agents)) return NO_AGENTS;
+  const rows = s.agents.filter((a) => a && typeof a.name === 'string' && a.profile === true && a.removed !== true);
+  const shown = (name) => { const a = rows.find((r) => r.name === name); return a && typeof a.shownAs === 'string' && a.shownAs ? a.shownAs : name; };
+  const names = (list) => (Array.isArray(list) ? list.filter((n) => typeof n === 'string').map(shown) : []);
+  const unknown = names(s.unknown);
+  /* survey lists `unknown` on a Mac only. Elsewhere an agent that has run here and whose job could not be looked at (a
+     Task Scheduler list that did not answer) has job null and is in neither list, so it is added here. */
+  if (platform !== 'darwin') {
+    for (const a of rows) if (a.job === null && a.folder === true && a.ran === true && !unknown.includes(shown(a.name))) unknown.push(shown(a.name));
+  }
+  return { known: true, on: rows.filter((a) => a.job === true).map((a) => shown(a.name)), missing: names(s.missing), unknown };
 }
 
 function store(d) {
   try { return d.storecheck().report(); } catch { return { ran: false, checked: false, files: [] }; }
 }
 
+/* "2026-12-24 10:00" on this computer's clock, which is the person's: the board runs on their computer. */
+function localStamp(at) {
+  const t = new Date(at);
+  if (Number.isNaN(t.getTime())) return null;
+  const two = (n) => String(n).padStart(2, '0');
+  return t.getFullYear() + '-' + two(t.getMonth() + 1) + '-' + two(t.getDate()) + ' ' + two(t.getHours()) + ':' + two(t.getMinutes());
+}
+
 function delivered(d) {
-  try { return { known: true, last: lastDelivered(d.messages().readLog()) }; } catch { return { known: false, last: null }; }
+  let last;
+  try { last = lastDelivered(d.messages().readLog()); } catch { return { known: false, last: null }; }
+  if (!last) return { known: true, last: null };
+  const shown = (n) => { if (!n) return n; try { return d.register().shownName(n); } catch { return n; } };
+  return { known: true, last: Object.assign({}, last, { fromShown: shown(last.from), toShown: shown(last.to), atLocal: localStamp(last.at) }) };
 }
 
 /* deps: modules are injected for the tests; the board passes none and gets the real ones. */
@@ -81,10 +111,10 @@ function gather(opts) {
   return {
     version: typeof o.version === 'string' ? o.version : null,
     tasks: tasks(platform, d),
-    agents: agents(d),
+    agents: agents(platform, d),
     store: store(d),
     delivered: delivered(d),
   };
 }
 
-module.exports = { gather, lastDelivered };
+module.exports = { gather, lastDelivered, localStamp };

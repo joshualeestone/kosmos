@@ -20,10 +20,12 @@ GET /api/board/after-restart (engine/afterrestart.js gather()), in engine/afterr
 1. this version, and the route answering is the "board answers" check;
 2. Windows only: the sign-in task (win32board.status) and the watchdog task (new read-only
    win32board.watchdogPresence, ensureWatchdog's look without its /Create);
-3. which agents start on their own (register.survey, profile rows not removed), on every system;
+3. which agents start on their own, and survey's own `missing` and `unknown` lists (agents that have run here, less
+   the ones the person hid), so this calls wrong exactly the agents Settings' restart notice names; off a Mac survey
+   lists no `unknown`, so an agent that has run and whose job could not be read is added;
 4. this start's file check, in startcheckwords' own words;
 5. the last message Kosmos typed into an agent and saw land (`placed`, or a kept message's `held-delivered` row), with
-   no text.
+   no text, the names as their cards show them, and the time on this computer's clock.
 
 `--check` then runs the existing agent check; the default prints a line saying how. Exit 0 all fine, 1 something
 wrong, 4 nothing known wrong but a part unread (1 over 4, as agent check); agent check's 2 and 3 pass through.
@@ -34,12 +36,19 @@ wrong, 4 nothing known wrong but a part unread (1 over 4, as agent check); agent
 - The agent check inside the route: it needs an asking agent and takes up to 90 s.
 - Running the agent check by default: it spends each agent's limit on every look.
 
+Round 1 (review): a sign-in task the person switched off is their choice and is said, not called wrong (code 0, and a
+missing watchdog beside it likewise); the two task reads share one Task Scheduler budget, so this route blocks the
+board's thread for at most one schtasks timeout on them, plus survey's task list as GET /api/register does; both CLIs
+wait 45 s; the bash reader exits 40 + code so a node failure is never read as "something is wrong".
+
 ## Weakest premises
 
 - "Last delivered message" is read as the newest message typed into an agent; a person's direct thread is left out.
   The feedback did not define it.
-- An agent with no job (register job false) is called wrong (exit 1). A person who removed an agent's job on purpose
-  would see 1.
+- An agent survey lists as missing is called wrong (exit 1). A person who removed an agent's job on purpose and did not
+  hide its notice would see 1, as Settings shows them the notice.
+- Whether a boot re-registers a missing watchdog beside a switched-off sign-in task was not read to the end, so the
+  words say only what was read.
 - When each task last ran is not reported: nothing parses a task's Last Run Time today.
 - The Windows task words are tested through win32board's runner seam, never against a real Task Scheduler; the
   Windows check goes to Homer's machine through Splinter.
