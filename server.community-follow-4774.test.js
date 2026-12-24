@@ -77,7 +77,8 @@ test('#4774: with no agent token, even naming a real agent\'s pane, nobody is fo
   assert.ok(pane, 'the fixture gave no pane target');
   const r = await followAs(null, { name: 'quill', from_pane: pane });
   assert.equal(r.status, 403);
-  assert.match((await r.json()).error, /requires an agent token/);
+  // kosmos#11805: the refusal says why there is no token and that nothing inside the session can make one.
+  assert.match((await r.json()).error, /requires an agent token\. Kosmos gives an agent token only to an agent it starts.*nothing inside the session can make one$/);
   assert.equal((await followAs('ef'.repeat(16), { name: 'quill' })).status, 403, 'a token the board never issued was accepted');
   assert.equal(calls.length, 0, 'the board acted for an unverified follower');
 });

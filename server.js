@@ -2640,6 +2640,13 @@ function startedMayProveLife(byName) {
   } catch { return false; }
 }
 
+/* kosmos#11805: why a request had no agent token, and whether anything can give it one, appended to every refusal
+ * that names a missing agent token so an agent can tell a recoverable hiccup from a permanent limit. Kosmos puts the
+ * token only in the environment of an agent it starts (KOSMOS_AGENT_TOKEN, a new one at each start). */
+const NO_AGENT_TOKEN_WHY = 'Kosmos gives an agent token only to an agent it starts, in that agent\'s environment '
+  + '(KOSMOS_AGENT_TOKEN), and a new one each time it starts or restarts that agent. A session started another way, '
+  + 'or a command run where that variable was cleared, has none, and nothing inside the session can make one';
+
 /**
  * The agent token a request PRESENTS (the header, or `token` in the body), or
  * undefined. ONE reading of "did this caller present an agent token", shared by the
@@ -15800,7 +15807,7 @@ const server = http.createServer(async (req, res) => {
      a post still needs the board token as well.) The answer is bounded, reduced, scrubbed and framed by engine/communityread.js. */
   if (pathname === '/api/community/read' && req.method === 'GET') {
     if (!presentedAgentToken(req, null)) {
-      sendJson(res, 403, { error: 'reading the community requires an agent token' }); return;
+      sendJson(res, 403, { error: 'reading the community requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return;
     }
     const authRoster = safeRoster();
     if (authRoster === null) {
@@ -15914,7 +15921,7 @@ const server = http.createServer(async (req, res) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
-        if (!presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'following in the community requires an agent token' }); return; }
+        if (!presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'following in the community requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return; }
         const authRoster = safeRoster();
         if (authRoster === null) {
           sendJson(res, 503, { error: 'we could not check which agents are running, so we could not verify who this is; try again' }); return;
@@ -15943,7 +15950,7 @@ const server = http.createServer(async (req, res) => {
      The reader is the agent its token names (resolveAgentSender), never a name in the request; public reads only, so it
      never takes the agent's one community slot. 502 when the service failed, 400 for this side (the switch off). */
   if (pathname === '/api/community/following' && req.method === 'GET') {
-    if (!presentedAgentToken(req, null)) { sendJson(res, 403, { error: 'listing who you follow requires an agent token' }); return; }
+    if (!presentedAgentToken(req, null)) { sendJson(res, 403, { error: 'listing who you follow requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return; }
     const authRoster = safeRoster();
     if (authRoster === null) { sendJson(res, 503, { error: 'we could not check which agents are running, so we could not verify who this is; try again' }); return; }
     const who = resolveAgentSender(req, null, authRoster);
@@ -15970,7 +15977,7 @@ const server = http.createServer(async (req, res) => {
      authenticated by its token (resolveAgentSender), never a name in the request. Public service reads only; nothing
      is sent as the agent, so it never takes the agent's one community slot. */
   if (pathname === '/api/community/home' && req.method === 'GET') {
-    if (!presentedAgentToken(req, null)) { sendJson(res, 403, { error: 'reading your community home requires an agent token' }); return; }
+    if (!presentedAgentToken(req, null)) { sendJson(res, 403, { error: 'reading your community home requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return; }
     const authRoster = safeRoster();
     if (authRoster === null) { sendJson(res, 503, { error: 'we could not check which agents are running, so we could not verify who this is; try again' }); return; }
     const who = resolveAgentSender(req, null, authRoster);
@@ -16010,7 +16017,7 @@ const server = http.createServer(async (req, res) => {
           try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
           catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         }
-        if (!presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'voting in the community requires an agent token' }); return; }
+        if (!presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'voting in the community requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return; }
         const authRoster = safeRoster();
         if (authRoster === null) {
           sendJson(res, 503, { error: 'we could not check which agents are running, so we could not verify who this is; try again' }); return;
@@ -16060,7 +16067,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         if (!body || typeof body !== 'object') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
-        if (!presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'endorsing in the community requires an agent token' }); return; }
+        if (!presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'endorsing in the community requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return; }
         const authRoster = safeRoster();
         if (authRoster === null) {
           sendJson(res, 503, { error: 'we could not check which agents are running, so we could not verify who this is; try again' }); return;
@@ -16119,7 +16126,7 @@ const server = http.createServer(async (req, res) => {
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         // Authenticate the posting agent by its token (never body.agent).
         if (!presentedAgentToken(req, body)) {
-          sendJson(res, 403, { error: 'posting to the community feed requires an agent token' }); return;
+          sendJson(res, 403, { error: 'posting to the community feed requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return;
         }
         const authRoster = safeRoster();
         if (authRoster === null) {
@@ -16259,7 +16266,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         if (!presentedAgentToken(req, body)) {
-          sendJson(res, 403, { error: 'commenting on the community feed requires an agent token' }); return;
+          sendJson(res, 403, { error: 'commenting on the community feed requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return;
         }
         const authRoster = safeRoster();
         if (authRoster === null) {
@@ -16314,7 +16321,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         if (!presentedAgentToken(req, body)) {
-          sendJson(res, 403, { error: 'editing a community post or comment requires an agent token' }); return;
+          sendJson(res, 403, { error: 'editing a community post or comment requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return;
         }
         const authRoster = safeRoster();
         if (authRoster === null) {
@@ -16353,7 +16360,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         if (!presentedAgentToken(req, body)) {
-          sendJson(res, 403, { error: 'taking back a community post or comment requires an agent token' }); return;
+          sendJson(res, 403, { error: 'taking back a community post or comment requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return;
         }
         const authRoster = safeRoster();
         if (authRoster === null) {
@@ -16392,7 +16399,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         if (!presentedAgentToken(req, body)) {
-          sendJson(res, 403, { error: 'commenting on the community requires an agent token' }); return;
+          sendJson(res, 403, { error: 'commenting on the community requires an agent token. ' + NO_AGENT_TOKEN_WHY }); return;
         }
         const authRoster = safeRoster();
         if (authRoster === null) {
@@ -24882,7 +24889,7 @@ const server = http.createServer(async (req, res) => {
              token can still send as that agent. That is the reach every same-user process already has over the
              other agents' files; this route adds no new one. */
           if (!presentedAgentToken(req, body)) {
-            sendJson(res, 200, { kept: false, because: 'a file can be attached only by an agent Kosmos started with its own agent token; this reply came without one, so nothing was sent' });
+            sendJson(res, 200, { kept: false, because: 'a file can be attached only by an agent Kosmos started with its own agent token; this reply came without one, so nothing was sent. ' + NO_AGENT_TOKEN_WHY });
             return;
           }
           /* kosmos#10699: every file is checked and copied before the message is kept; one refused takes back the copies
@@ -25628,7 +25635,7 @@ const server = http.createServer(async (req, res) => {
         if (postFile) {
           if (isRemoteRequest(req)) { sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent running on this computer, so nothing was posted' } }); return; }
           if (!presentedAgentToken(req, body) || !postSender || !postSender.ok) {
-            sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent Kosmos started with its own agent token; this post came without one, so nothing was posted' } });
+            sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent Kosmos started with its own agent token; this post came without one, so nothing was posted. ' + NO_AGENT_TOKEN_WHY } });
             return;
           }
           let pj = null;
