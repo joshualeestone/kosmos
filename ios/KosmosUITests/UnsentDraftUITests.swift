@@ -29,17 +29,19 @@ final class UnsentDraftUITests: XCTestCase {
 
     // kosmos#11823 (reopened): in run 51665085816 the control's wait (an XCTNSPredicateExpectation whose block called onScreen)
     // timed out while the attempt's recording showed the band on the screen throughout. Why is not known. So the waits poll in
-    // plain code, as DuoPanesUITests' holds does, and keep what their last read saw (the band's snapshot frame or the error
-    // its snapshot threw, and the app's frame), with the number of reads, for the failure message.
-    // A look is whether the band is drawn inside the app's window, from one snapshot; snapshot() throws when nothing matches,
-    // so a band that has gone reads as off the screen.
-    private func look(_ e: XCUIElement, _ app: XCUIApplication) -> (on: Bool, saw: String) {
+    // plain code (the way DuoPanesUITests' holds does), and they keep what their last read saw, with the number of reads, for
+    // the failure message: the band's snapshot frame or the error its snapshot threw, and the app's frame.
+    // A look says whether the band is drawn inside the app's window, from one snapshot. A snapshot that throws while the band
+    // no longer exists reads as off the screen (it has gone); one that throws while it still exists reads as unknown (nil),
+    // which satisfies neither wait.
+    private func look(_ e: XCUIElement, _ app: XCUIApplication) -> (on: Bool?, saw: String) {
         let window = app.frame
         do {
             let f = try e.snapshot().frame
             return (!f.isEmpty && window.intersects(f), "band frame \(f), app frame \(window)")
         } catch {
-            return (false, "band snapshot threw \(error), app frame \(window)")
+            let there = e.exists
+            return (there ? nil : false, "band snapshot threw \(error) (band exists \(there)), app frame \(window)")
         }
     }
     private func onScreenWithin(_ seconds: TimeInterval, _ want: Bool, _ e: XCUIElement, _ app: XCUIApplication) -> (ok: Bool, saw: String) {
@@ -110,7 +112,7 @@ final class UnsentDraftUITests: XCTestCase {
         shot(app, "draft dismissed")   // before the check, so a red run still has the picture
         XCTAssertTrue(left.ok, "the dismissed draft is still on the screen (\(left.saw))")
         let after = look(bandRow, app)
-        XCTAssertFalse(after.on, "the dismissed draft came back on the screen (\(after.saw))")
+        XCTAssertEqual(after.on, false, "the dismissed draft came back on the screen, or could not be read (\(after.saw))")
         let back = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertTrue(back.waitForExistence(timeout: 5), "no way back out of the chat")
         back.tap()
