@@ -330,7 +330,7 @@ final class DuoPanesUITests: DuoPanesCase {
         sleep(3)
         let folded = widest()
         print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
-        // kosmos#9002 item 2: red on main's code on some runs (run 51421088194: 340 of 511 unfolded, still 340 of 874 folded).
+        // kosmos#9002 item 2: red without the fix on some runs (run 51421088194: 340 of 511 unfolded, still 340 of 874 folded).
         shot(app, "long bubbles folded")   // before the check, so a red run still has the picture
         XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the bubbles kept the narrow pane's width")
         fold(app, "sample unfolded")

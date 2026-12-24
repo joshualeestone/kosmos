@@ -1,4 +1,4 @@
-# bubblefold-9002: a chat's bubbles follow their pane on a fold (kosmos#9002 item 2: measured; a fix is built, not yet shown working)
+# bubblefold-9002: a chat's bubbles follow their pane on a fold (kosmos#9002 item 2: measured; the fix ran green with the notes on, not yet with them off)
 
 Pete's DuoPanesUITests.testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold (#11771, ios-duo's phone job, run
 51360994437) read the long bubble's words at 340 pt beside the list (chat pane 511) AND folded alone (window 874): a fold
@@ -93,10 +93,9 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   did not stick), and the redraw check, the cells' \.paneWidth and the notes read it. nil keeps the
   environment's (a room's list, which passes none).
 - DuoPanesUITests: Pete's XCTExpectFailure is removed, so "folded, wider than unfolded by 20" is a plain assertion, and
-  KOSMOS_SAMPLE_WIDTHNOTE, widthNote and matched came off the fold test (the switch and widthNote since put back for the measuring runs, see
-  "Finished looks like"; they come off again for the run that counts). The width notes stay in the app (Debug only,
-  off unless the switch is set); the chat note now prints the environment's width and the width
-  used side by side.
+  the measuring switch and widthNote are off the fold test (12-24). The width notes themselves are removed from the app
+  too (12-24), so the runs that count test exactly what merges; they can be restored from this branch's history
+  (head 1f135741b1) if a run goes red.
 - Control: the before arm is run 51421088194 itself, without the fix: 340 folded, which this plain assertion fails
   (340 is not above 340 + 20). The after arm is a phone run with the notes off (a run with them on adds updates, see
   "Finished looks like").
@@ -112,8 +111,7 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - Why the environment lags: not established. The chat's readers of \.paneWidth found by a search on 12-23 (ChatBubble,
   BubbleText, the files and question bubble backgrounds, MessageTableView) are drawn from itemView, in the list's rows,
   so they now get the input's width. A reader outside the rows would still see the lagging value; none was found.
-- The width notes stay in the app (Debug only) until the after run is green; they come out after that. The fold test sets
-  the switch only while the branch is measuring.
+- The width notes: removed from the app and the test on 12-24, before the runs that count (see "The fix").
 - (Superseded by the run above.) A first fix (hand ChatList the width directly) was dropped before any push on the
   review argument that the handed width and the environment value are the same expression in the same pass. Run
   51421088194 showed them arriving different, so the fix is back, measured this time.
@@ -124,7 +122,8 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 ## Weakest premise
 - That the stored width fixes the fold. Two earlier forms of the input fix ran red (51437286640, 51467174727); the second
   showed the width written into the coordinator's environment reading back as 449. The current form (handedWidth, never
-  written into the environment) has not been run. If the after run still reads 340 folded, the cause is past the width (the
-  hosted cell's layout), and the notes go back on for one run, as "Finished looks like" says.
+  written into the environment) ran green once with the notes on (51504306170), on a run where the environment also carried
+  874, so it has not yet met the stale case. If a notes-off run still reads 340 folded, the notes come back from history
+  for one run before anything else changes.
 - That a phone is unchanged. On a phone both inputs equal what the environment already gave (the screen's width, no two
   panes), so its redraw gate and its cells' width do not move; no phone run has checked it yet.
