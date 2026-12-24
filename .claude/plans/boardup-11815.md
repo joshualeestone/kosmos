@@ -18,6 +18,11 @@ any 200 while the board is alive, so the test returned at 1270 ms on CI (job 159
 - Rejected: listen(0) in the test board. The test is about refusals before the board binds, so the port must be
   free and unbound for 1500 ms; a free-then-bind gap is the thing under test.
 
-## Status
-- [x] lib + tests, 9/9 green; mutation (isMine ignored) reds the stranger test
-- [ ] review, validation, PR
+## Also changed (from review)
+- Test 1 starts again on another port (up to 3 tries) when a stranger still holds its port at 1500 ms: the board exits 7.
+- A timeout on an ask the deadline cut short keeps the earlier asks' reason in the error; a slow-stranger test guards it.
+
+## Known, not changed
+- Tests 2, 6 and 7 in the same file pick a port free and leave it unbound for a short window, so a stranger's 200 could
+  still be taken there. Shorter windows than test 1's; not seen on CI.
+- server.js's own start-to-bind time was not measured, so "a far shorter gap" for the real checks is reasoned only.
