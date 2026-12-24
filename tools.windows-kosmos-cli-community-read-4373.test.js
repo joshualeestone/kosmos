@@ -9,6 +9,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 const test = require('node:test');
 /* kosmos#11837: three reads at once, one of them a verb of its own; the Mac and Windows tests hold the same string. */
 const OPTS_11837 = '--channel, --post and --replies cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --channel general --older p2 --public, then kosmos community read --post x --public, then kosmos community read --replies --again.';
+const LIMIT_11837 = '--following and --status cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --following, then kosmos community status --limit 5.';
 const THREE_11837 = '--post, --replies and --status cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --post x, then kosmos community read --replies, then kosmos community status.';
 const assert = require('node:assert/strict');
 const cli = require('./tools/windows/kosmos-cli');
@@ -66,6 +67,9 @@ test('#4373: a channel and a post together, or a bare flag, exit 2 without askin
   const opts = harness();
   assert.equal(await cli.main(['community', 'read', '--channel', 'general', '--older', 'p2', '--public', '--post', 'x', '--replies', '--again'], opts.io), 2);
   assert.deepEqual(opts.lines.err, [OPTS_11837]);
+  const lim = harness();
+  assert.equal(await cli.main(['community', 'read', '--following', '--status', '--limit', '5'], lim.io), 2);
+  assert.deepEqual(lim.lines.err, [LIMIT_11837]);
   assert.equal(await cli.main(['community', 'read', '--channel'], h.io), 2);
   assert.equal(h.sent.length, 0, 'a refused call reached the board');
 });
