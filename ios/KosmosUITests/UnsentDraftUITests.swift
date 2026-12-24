@@ -67,10 +67,17 @@ final class UnsentDraftUITests: XCTestCase {
         let app = try launch()
         let dismiss = app.buttons["Dismiss"]
         XCTAssertTrue(dismiss.waitForExistence(timeout: 30), "no Dismiss")
+        // CONTROL: the band is on screen and hittable before the tap, so "not hittable" below can only come from the dismiss.
+        XCTAssertTrue(bandText(app).isHittable, "CONTROL: the draft's band is not on screen before the dismiss")
         dismiss.tap()
-        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: bandText(app))
-        waitForExpectations(timeout: 10)
-        shot(app, "draft dismissed")
+        // kosmos#11823: gone from the screen, not only from the tree. On a slow hosted runner the accessibility tree went on
+        // finding the band for 10 s after the screen had dropped it (#11795's run 51514399119, its recording: gone within a
+        // second), so waiting on "exists" alone timed out. The fresh read below is the check that the dismiss stuck.
+        let gone = NSPredicate(format: "exists == false OR hittable == false")
+        let left = XCTNSPredicateExpectation(predicate: gone, object: bandText(app))
+        let result = XCTWaiter().wait(for: [left], timeout: 20)
+        shot(app, "draft dismissed")   // before the check, so a red run still has the picture
+        XCTAssertEqual(result, .completed, "the dismissed draft is still on the screen")
         let back = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertTrue(back.waitForExistence(timeout: 5), "no way back out of the chat")
         back.tap()
