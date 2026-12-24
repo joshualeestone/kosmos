@@ -32,7 +32,7 @@ test('a board slower than the old 1200 ms sleep is waited for, through refusals 
       await boardUp(srv, port, { isMine: (body) => body.includes(me) });
     } catch (e) {
       srv.kill(); await ended(srv);
-      if (attempt < 3 && /stopped before it answered \(exit 7,/.test(e.message)) continue;   // the port was taken: another
+      if (attempt < 3 && /stopped before it answered \(exit 7,/.test(e.message)) continue;   // the port was taken: try another
       throw e;
     }
     try {
@@ -63,6 +63,17 @@ test('a stranger that answers 200 on the port while the board is starting is not
     for (const b of [srv, srv2]) { b.kill(); await ended(b); }
     stranger.close();
   }
+});
+
+test('a stranger that answers slowly is still named when the deadline cuts the last ask short', async () => {
+  // Each ask waits 350 ms for the stranger, so the deadline lands mid-ask; that ask's timeout must not hide the reason.
+  const stranger = require('node:http').createServer((q, r) => setTimeout(() => r.end('{}'), 350));
+  await new Promise((done) => stranger.listen(0, '127.0.0.1', done));
+  const srv = board('setInterval(() => {}, 1000)');
+  try {
+    await assert.rejects(boardUp(srv, stranger.address().port, { withinMs: 1000, isMine: () => false }),
+      /did not answer within 1000 ms \(something else answered 200 on its port\)/);
+  } finally { srv.kill(); await ended(srv); stranger.close(); }
 });
 
 test('a board that ends before it answers is said at once, not at the deadline', async () => {

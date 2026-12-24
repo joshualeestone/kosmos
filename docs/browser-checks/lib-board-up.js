@@ -7,7 +7,8 @@
  *
  * kosmos#11815: a port picked free can be taken by another process before the board binds it, and a stranger that
  * answers 200 while the board is still starting is taken for the board. `isMine(body)` (optional) is asked of each 200's
- * body; an answer it does not recognise is not the board's, and boardUp keeps asking. With no `isMine`, any 200 counts.
+ * body only; a body it does not recognise (or that makes it throw) is not the board's, and boardUp keeps asking. With no
+ * `isMine`, any 200 counts.
  *
  * It fails, and stops the board first so nothing is left running, when:
  *   - the board's process ends before it answers (its port was taken, or it crashed): said at once, with how it ended;
@@ -29,17 +30,19 @@ async function boardUp(srv, port, { withinMs = SLOWEST_MS, askMs = ASK_MS, every
   const gone = () => failed || srv.exitCode !== null || srv.signalCode !== null;
   try {
     while (Date.now() < until && !gone()) {
+      const cut = until - Date.now() < askMs;   // this ask's timeout is the deadline's, not askMs
       try {
         const res = await fetch(url, { signal: AbortSignal.any([ended.signal, AbortSignal.timeout(Math.max(1, Math.min(askMs, until - Date.now())))]) });
         const body = await res.text();   // read, so the connection is not left open
         /* Looked at again after the answer: another process can hold the port this board failed to take. That is seen
            once the board has ended; while it is still starting, only `isMine` can tell a stranger from it. */
-        const mine = !isMine || isMine(body);
+        let mine = true;
+        if (res.ok && isMine) { try { mine = !!isMine(body); } catch { mine = false; } }
         if (res.ok && mine && !gone()) return;
         last = res.ok && !mine ? 'something else answered 200 on its port' : `it answered ${res.status}`;
       } catch (e) {
-        // An ask cut short only because the deadline came keeps what the earlier asks found (its own timeout says nothing).
-        if (!(Date.now() >= until && last !== 'it was never asked')) last = String((e.cause && e.cause.code) || e.name || e);
+        // A timeout on an ask the deadline cut short says nothing new; what the earlier asks found is kept.
+        if (!(cut && e.name === 'TimeoutError' && last !== 'it was never asked')) last = String((e.cause && e.cause.code) || e.name || e);
       }
       await new Promise((r) => setTimeout(r, everyMs));
     }
