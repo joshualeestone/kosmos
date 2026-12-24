@@ -22,8 +22,10 @@ An agent closing a task wants the close and its evidence recorded in one step, n
   a re-close that changes nothing records none.
 - Both CLIs (install/kosmos, tools/windows/kosmos-cli.js): `--note "<evidence>"`, one task only (with --replaced-by,
   --not-run, --no-longer-needed or plain). Taken out of the line once, before every other rule. Refused before
-  sending: given twice, no text after it (blank, or another option such as --not-run), several tasks, over 2000
-  characters. Output names what the board recorded and exits 1 when the
+  sending: given twice, no text after it (blank, or another option such as --not-run), several tasks, too long
+  (Windows counts the 2000 characters exactly; the Mac refuses only past 12000 bytes, counted in bytes so the locale
+  cannot change it, as remind's pre-check does, and leaves the exact limit to the board's refusal, which closes
+  nothing). Output names what the board recorded and exits 1 when the
   note was not recorded, with the `kosmos task message` line to send it if `kosmos task show` does not list it
   already. The note's fate is said before a --with-built stop exits. A board older than --note refuses the
   unknown key before closing; both CLIs say so.

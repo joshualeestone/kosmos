@@ -32644,7 +32644,7 @@ const server = http.createServer(async (req, res) => {
   if (taskAct && req.method === 'POST') {
     const id = decodeSegment(taskAct[1]);
     if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
-    /* #4491 slice 5: `kosmos task close` presents the agent's own token (the header; the body, when there is one, carries only a reopen's reason or a close's replacedBy). A
+    /* #4491 slice 5: `kosmos task close` presents the agent's own token (the header; the body, when there is one, carries a reopen's reason, or a close's options and note). A
        caller that presents one is named by it, and closes or reopens tasks only in a project it is on. A caller
        with none (the page, the person's terminal, an older CLI) is as before: this route has never read a pane,
        so an agent that sends no token is not named here, unlike on task add. The roster is read only for a token.
