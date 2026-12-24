@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: clifeedback-11805
-diff_hash: b970f4bea29c3ce2b5124ca989c3e4a8eb81bcc6546388e011ab063eb2a1ffbe
+diff_hash: bb1a3addd18278b63e01d906a76bb06cd2ea92815915ce43359f900663a1f882
 validation: passed (targeted: 67 tests across the 7 files that name these refusals; the full suite runs in CI, not on the shared Mac)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-24T01:03:02Z
+timestamp: 2026-12-24T01:15:36Z
 iterations: 4
 converged: true
 ---
@@ -16,6 +16,8 @@ converged: true
 **Converged:** Yes
 **Total findings:** 6 actionable (0 BLOCKERs, 6 WARNINGs, 0 CONVENTIONs), 11 NITs
 **Fixed:** 6 | **Deferred:** 0 | **Asked (awaiting user):** 0
+
+**Restamped 2026-12-24T01:15:36Z:** after convergence, CI's #9104 guard (every suite test file requires tmpscope first) failed on the new test file. One line added at its top: `require('./test-support/tmpscope')`, as every sibling test does. No production code changed; the guard test and the file pass (6 of 6).
 
 ### Per-Iteration Breakdown
 
