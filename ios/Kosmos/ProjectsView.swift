@@ -1006,7 +1006,10 @@ final class RoomStore: ObservableObject {
             row["text"] = "Post \(i + 1) of \(n)."
             // kosmos#9644: KOSMOS_SAMPLE_ROOM_TALL=1 makes two posts near the end tall (about 30 lines each), the room the card
             // counts blanks on: 200 posts, two tall ones, the box tapped and ten sent.
-            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_TALL"] == "1", i == n - 12 || i == n - 4 {
+            // kosmos#11791: =last makes the newest post the tall one instead, so the room opens with its bottom on the screen
+            // (a sideways phone's room shows less than three short posts' height), as the Duo fold check needs.
+            let tall = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_TALL"]
+            if (tall == "1" && (i == n - 12 || i == n - 4)) || (tall == "last" && i == n - 1) {
                 row["text"] = "Post \(i + 1) of \(n), a tall one." + String(repeating: "\nA line of a long post, so this post is far taller than a screen row.", count: 30)
             }
             // kosmos#9644 slice 2: in the paged room the newest post answers the oldest post of the first page, the farthest

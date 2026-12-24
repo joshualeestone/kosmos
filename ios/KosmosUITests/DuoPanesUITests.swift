@@ -421,13 +421,13 @@ final class DuoPanesUITests: DuoPanesCase {
 
     // kosmos#11791: a project's room through a fold, as the chat's check above. The room's list takes the pane's width from
     // the environment (RoomView's .measuresPaneWidth()), the road the chat's list lagged on before #11781. Nine posts, the
-    // sixth one tall: 30 lines of about 500 pt each (an estimate), so a bubble on the unfolded pane's width wraps each line in two and a
+    // newest one tall (KOSMOS_SAMPLE_ROOM_TALL=last): 30 lines of about 500 pt each (an estimate), so a bubble on the unfolded pane's width wraps each line in two and a
     // bubble on the folded width keeps each on one. On the UIKit room list a post is one accessibility element (RoomBubble
     // combines its children, the avatar among them) that fills its row, so its width says nothing about the bubble
     // (RoomListUITests); its HEIGHT follows the bubble's width, and that is what is measured.
     func testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold() throws {
         let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
-                                     "KOSMOS_SAMPLE_ROOM_LONG": "9", "KOSMOS_SAMPLE_ROOM_TALL": "1", "KOSMOS_SAMPLE_ROOMLIST": "1"])
+                                     "KOSMOS_SAMPLE_ROOM_LONG": "9", "KOSMOS_SAMPLE_ROOM_TALL": "last", "KOSMOS_SAMPLE_ROOMLIST": "1"])
         // The room list people get: a sample run that names no list draws the old SwiftUI one (RoomView.uikitRoomChosen).
         XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForExistence(timeout: 30), "CONTROL: the room was not drawn by the UIKit list, the one a phone draws")
         let roomBox = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
@@ -436,7 +436,7 @@ final class DuoPanesUITests: DuoPanesCase {
         func tall() -> (h: CGFloat, w: CGFloat, x: CGFloat, n: Int, pane: CGFloat) {
             let p: CGRect = chatPane(app)
             for _ in 0..<3 {
-                let query = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Post 6 of 9, a tall one"))
+                let query = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Post 9 of 9, a tall one"))
                 // Read by snapshot, as RoomListUITests' frame(): a cell recycled between the count and the read gives no frame
                 // here, where a plain .frame read records a failure of its own.
                 let frames: [CGRect] = query.allElementsBoundByIndex
@@ -449,7 +449,8 @@ final class DuoPanesUITests: DuoPanesCase {
             }
             return (0, 0, 0, 0, p.width)
         }
-        // The room opens at its newest post with three short posts under the tall one, whose bottom is then on the screen, and
+        // The room opens at its newest post, which is the tall one, so its bottom is at the list's end on the screen however
+        // little of the room a sideways phone shows (three short posts under it filled that strip, kosmos#11791 run 2), and
         // every reading takes the post where it sits. No drag, ever: a drag lets the list pin its place to the top of the tall
         // post, far above the screen, and the fold's shorter post then leaves the screen, so a dragged run could never read the
         // folded post; and a drag after the fold makes the list lay its cells out again, which could put right the lag itself.
