@@ -452,6 +452,10 @@ final class DuoPanesUITests: DuoPanesCase {
         // The room opens at its newest post with three short posts under the tall one, whose bottom is then on the screen.
         // If it is not in the tree yet, the room is dragged down a little (toward older posts), at most three times, and
         // stops as soon as it is read: the tall post is far taller than three drags, so they cannot carry past it.
+        // Only the first, unfolded reading may drag: a drag makes the list lay its cells out again at the width it has then,
+        // which after a fold could put right the very lag the check is for. The folded and unfolded-again readings use tall()
+        // where the post already sits, and a post the fold took off the screen fails their CONTROL instead.
+        var revealDrags = 0
         func reveal() -> (h: CGFloat, w: CGFloat, x: CGFloat, n: Int, pane: CGFloat) {
             var r = tall()
             var drags = 0
@@ -464,6 +468,7 @@ final class DuoPanesUITests: DuoPanesCase {
                 r = tall()
                 drags += 1
             }
+            revealDrags = drags
             return r
         }
         func note(_ state: String, _ r: (h: CGFloat, w: CGFloat, x: CGFloat, n: Int, pane: CGFloat)) {
@@ -474,7 +479,7 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(roomBox.waitForExistence(timeout: 30) && holds(8) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded, the room is not beside the list")
         sleep(3)
         let open = reveal()
-        note("unfolded", open)
+        note("unfolded, after \(revealDrags) drags", open)
         shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
         // The tall post is about 740 pt folded (31 lines of about 22 pt, with its padding, name and time) and about twice that
@@ -485,7 +490,7 @@ final class DuoPanesUITests: DuoPanesCase {
         fold(app, "sample folded")
         XCTAssertTrue(holds(50) { self.atLeft(app, roomBox) }, "CONTROL: folded, the room is not alone")   // the project page's fold wait
         sleep(3)
-        let folded = reveal()
+        let folded = tall()   // no drag: see reveal()
         note("folded", folded)
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
         XCTAssertGreaterThan(folded.h, floor, "CONTROL: folded, the tall post was not found whole in the room's pane")
@@ -494,7 +499,7 @@ final class DuoPanesUITests: DuoPanesCase {
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(60) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
         sleep(3)
-        let again = reveal()
+        let again = tall()   // no drag: see reveal()
         note("unfolded again", again)
         shot(app, "room long post unfolded again")
         XCTAssertGreaterThan(again.h, floor, "CONTROL: unfolded again, the tall post was not found whole in the room's pane")

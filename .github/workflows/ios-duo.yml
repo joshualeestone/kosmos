@@ -20,7 +20,8 @@ name: ios-duo
 # whose job is skipped: it leaves one skipped line under the job's unexpanded name and cannot touch the three real lines.
 # The paths are what decides where the tabs stand or the sample launch the check uses; a change elsewhere that breaks it
 # is seen on the next ready pull request touching one of them. DuoPanesUITests' own helpers are listed (kosmos#11770),
-# but not ChatList.swift or TaskPageView.swift: every path starts all three jobs, and those two change most weeks.
+# but not ChatList.swift, RoomView.swift or TaskPageView.swift: every path starts all three jobs, and those change most
+# weeks. So a change to the room's list alone does not run the room's fold check (kosmos#11791) until a listed path changes.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -30,6 +31,7 @@ on:
       - "ios/KosmosUITests/DuoPanesUITests.swift"
       - "ios/KosmosUITests/UIKitListArm.swift"
       - "ios/KosmosUITests/BarMenu.swift"
+      - "ios/KosmosUITests/TextBox.swift"
       - "ios/Kosmos/PaneWidth.swift"
       - "ios/Kosmos/ContentView.swift"
       - "ios/Kosmos/TwoPanes.swift"
