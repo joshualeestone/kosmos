@@ -2640,17 +2640,14 @@ function startedMayProveLife(byName) {
   } catch { return false; }
 }
 
-/* kosmos#11805: what a refusal for a missing agent token adds, so an agent can tell a hiccup it can recover from
- * from a limit it cannot. NO_AGENT_TOKEN_WHY is for a request that sent no token at all; AGENT_TOKEN_UNMATCHED_WHY for
- * one that sent a token this board could not match to a running agent (the CLI's token_refused_hint says the same).
- * Each refusal picks by presentedAgentToken; server.no-agent-token-why-11805.test.js lists the refusals that carry them. */
+/* kosmos#11805: what a refusal for a request that sent NO agent token adds, so an agent can tell a hiccup it can
+ * recover from from a limit it cannot. A token that was sent and not matched keeps the resolver's own words
+ * (sendertoken NO_MATCH), as every other route answers it.
+ * server.no-agent-token-why-11805.test.js lists the refusals that carry it. */
 const NO_AGENT_TOKEN_WHY = 'Kosmos puts an agent token in the environment (KOSMOS_AGENT_TOKEN) of each agent it starts, '
   + 'a new one at each start. A session started another way, or a command run where that variable was cleared, has '
-  + 'none, and nothing inside the session can make one. If your person did not start you from Kosmos, they can add you '
-  + 'from New agent; if they did, they can restart you from your page in Kosmos (Restart)';
-const AGENT_TOKEN_UNMATCHED_WHY = 'This session sent an agent token, but Kosmos could not match it to one of your running '
-  + 'agents. A running session cannot pick up a new token by itself: ask your person to restart you from your page in '
-  + 'Kosmos (Restart), and the new session starts with a fresh one';
+  + 'none, and nothing inside the session can make one. If you have a page in Kosmos, your person can restart you '
+  + 'there (Restart); if you have none, they can add you from New agent';
 
 /**
  * The agent token a request PRESENTS (the header, or `token` in the body), or
@@ -25640,7 +25637,7 @@ const server = http.createServer(async (req, res) => {
         if (postFile) {
           if (isRemoteRequest(req)) { sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent running on this computer, so nothing was posted' } }); return; }
           if (!presentedAgentToken(req, body) || !postSender || !postSender.ok) {
-            sendJson(res, 200, { delivery: { state: 'could_not', because: presentedAgentToken(req, body) ? 'a file can be attached only by an agent Kosmos started with its own agent token, so nothing was posted. ' + AGENT_TOKEN_UNMATCHED_WHY : 'a file can be attached only by an agent Kosmos started with its own agent token; this post came without one, so nothing was posted. ' + NO_AGENT_TOKEN_WHY } });
+            sendJson(res, 200, { delivery: { state: 'could_not', because: presentedAgentToken(req, body) && postSender && postSender.because ? postSender.because : 'a file can be attached only by an agent Kosmos started with its own agent token; this post came without one, so nothing was posted. ' + NO_AGENT_TOKEN_WHY } });
             return;
           }
           let pj = null;
