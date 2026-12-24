@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: pillname-11800
-diff_hash: a00d33ae9f6902b11ef8ba9b7ad39e7c5402add251aa2245f3c1517d8bc1f142
+diff_hash: 2e02664553bf8a96cbdb37725a13cf3ab06d5bb0d7560e616224cff9b8c0b093
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-24T00:04:43Z
+timestamp: 2026-12-24T06:45:00Z
 iterations: 10
 converged: false
 ---
@@ -100,6 +100,18 @@ Validation: the first run failed on ios.ui-classes-on-ci-9815.test.js (it pins t
 - [WARNING] plan Proof: nothing shows the moved test has run --> FIXED in process: both hosted arms are required before the PR leaves draft (plan)
 - Orchestrator, same pass: the name test's row lookup could match a chat bubble ("Dana, <time>: ...") --> FIXED (49c9c25bd9)
 - Shots: DuoPanes shots are design shots and exported on green (3cb62144c7)
+
+#### Resolution round (after the rebase onto main, 12-24)
+**Reviewer model:** sonnet
+**Why:** #11804 merged into main first, and its row mark (OpenRowMark) sat at the same spot in AgentsView.swift as this branch's
+name probe; the rebase kept both by hand. This blind round reviewed the branch's whole diff against the new main, with the
+resolution named. The control commit and its revert (a pair with no net change) were dropped from the history, so the pool's
+rebase merge cannot land the control layout on main.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+- [NIT] DuoPanesUITests.swift:156/314: two local agentRow helpers with different comma conventions
+- [NIT] branch history: the control pair would land under a rebase merge --> acted on: the pair was dropped (head 9d1b071230, same tree)
+- [NIT] pillname-11800.md:56: the design-shots note says "also on openmark", which main now carries
+Validation passed on the rebased tree (VALIDATION-RC=0 AUDIT-RC=0). Test count 10, want 10.
 
 ### Final Ledger
 
