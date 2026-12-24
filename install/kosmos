@@ -11285,7 +11285,7 @@ cmd_project() {
       # kosmos#11838: set, end or check a quiet window. The agent's own token rides, so the board names the owner from
       # it, and so does the pane (from_pane) for an agent without one, as project role does. The board token is the one
       # agent_board_token gives (none for a token-only agent). A helper merges or pushes only on exit 0.
-      local _qtok="" _qbt rc=0 body because _qnode _qout _qrc=0 _quntil_said _qpane _qtold
+      local _qtok="" _qbt rc=0 body because _qnode _qout _qrc=0 _quntil_said _qpane _qtold _qline
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _qtok="$KOSMOS_AGENT_TOKEN" ;; esac
       _qbt="$(agent_board_token || true)"
       _qpane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
@@ -11299,7 +11299,7 @@ cmd_project() {
           if (!d || !Array.isArray(d.windows)) process.exit(3);
           const site = process.argv[1] || "";
           if (!d.windows.length) { process.stdout.write("open: no quiet window" + (site ? " on " + site : "") + " right now"); process.exit(0); }
-          const clean = (x) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\[/g, "(").replace(/\]/g, ")").replace(/"/g, "\x27");
+          const clean = (x) => String(x == null ? "" : x).replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\[/g, "(").replace(/\]/g, ")").replace(/"/g, "\x27");
           const mins = (u) => Math.max(1, Math.ceil((Date.parse(u) - Date.now()) / 60000));
           process.stdout.write(d.windows.map((w) => "QUIET: " + clean(w.site) + " until " + clean(w.until) + " (" + mins(w.until)
             + " min from now), set by " + clean(w.by) + (w.because ? ": \"" + clean(w.because) + "\"" : "")).join("\n"));
@@ -11307,7 +11307,7 @@ cmd_project() {
         ' "$_qsite" 2>/dev/null) || _qrc=$?
         case "$_qrc" in
           0) say "$_qout"; exit 0 ;;
-          4) say "$_qout"; say "Do not merge or push to it until the window ends, or ask whoever set it."; exit 4 ;;
+          4) while IFS= read -r _qline; do say "$_qline"; done <<< "$_qout"; say "Do not merge or push to it until the window ends, or ask whoever set it."; exit 4 ;;
           5) because="$_qout"; clause because; say "Kosmos could not read that project's quiet windows: ${because:-it did not say why}. This is not a go."; exit 1 ;;
           *) say "Kosmos gave an answer we could not read about quiet windows (it may be older than kosmos project quiet). This is not a go."; exit 1 ;;
         esac

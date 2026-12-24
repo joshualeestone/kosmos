@@ -129,3 +129,10 @@ test('#11838 an impossible day or hour is refused, not rolled over; a reason is 
   assert.throws(() => qw.setWindow({}, { site: 'main', until: '1h', because: { a: 1 }, by: 'A' }, NOW), (e) => e.status === 400);
   assert.equal(qw.setWindow({}, { site: 'main', until: '1h', because: 'the "big" cut', by: 'A' }, NOW).window.because, "the 'big' cut");
 });
+
+test('#11838 a reason with an invisible character that reorders or hides text is refused; one in a name is dropped', () => {
+  for (const bad of ['merge \u202eon\u202c now', 'a\u2066b\u2069', 'a\u200bb', 'a\ufeffb']) {
+    assert.throws(() => qw.setWindow({}, { site: 'main', until: '1h', because: bad, by: 'A' }, NOW), (e) => e.status === 400, JSON.stringify(bad));
+  }
+  assert.equal(qw.setWindow({}, { site: 'main', until: '1h', because: 'ok', by: 'Ba\u202eron' }, NOW).window.by, 'Baron');
+});
