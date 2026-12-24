@@ -5,7 +5,7 @@ Card: kosmos#11791 (follow-up to #9002 item 2). Owner: Angel. Starts after #1178
 ## Finished looks like
 A DuoPanesUITests check opens the springcatalogue room with a tall post (KOSMOS_SAMPLE_ROOM_TALL=last, a new Debug sample value: the newest post is the tall one, 30 lines of about 500 pt),
 unfolded beside the list, and reads the tall post's height; folds and reads it under 0.8 of that (each line back on one line);
-unfolds and reads it over 1.25 times the folded height (its row laid out again at the narrow pane; a stale wide width cannot show there, since the narrow row squeezes the bubble to the same wrap). Green on two ios-duo phone runs. If it is red,
+unfolds and reads it over 1.25 times the folded height, a CONTROL that it wraps at the narrow pane again (only the folded check can see a lag: unfolded again, a stale wide bubble is squeezed by the narrow row to the same wrap, and a row left at the folded width is wider than the pane, so the reading drops it and the CONTROL fails). Green on two ios-duo phone runs. If it is red,
 RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs #11781 gave the chat, and the check goes green.
 
 ## Steps
