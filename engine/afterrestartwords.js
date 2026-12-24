@@ -45,7 +45,7 @@ function taskLines(t, mark) {
   } else if (w.registered === true) {
     out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there' + (boardOff ? ', and does nothing while the sign-in task is switched off.' : '.'));
   } else if (boardOff) {
-    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is not there either.');
+    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is not there; nothing needs it while the sign-in task is switched off.');
   } else {
     mark(1); out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is missing, so nothing restarts Kosmos if it stops.');
   }

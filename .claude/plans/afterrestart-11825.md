@@ -58,6 +58,13 @@ sign-in task is said to do nothing while it is off (its own task description); w
 tasks whose switch it has not read (`unreadNames`, additive), so an agent whose switch is unread is not called on and
 the answer is 4; an unread job is 4, less the agents the person hid; an agent-check code neither CLI expects is 1.
 
+Round 5 (review): with --check a wrong read is 1 whatever the agent check says, and the check's 2 and 3 count only
+over a clean read; the --wait number is refused by the agent check's own rule (10 to 600) before anything is read, on
+both CLIs; local times come from the daily log's own helpers. Deferred: a deadline over the whole route. On Windows the
+route does the Task Scheduler work GET /api/register and the Settings restart notice already do (survey's list, the
+switch reader's few reads); bounding all of it needs a deadline through survey() and win32job, shared code beyond
+this card, so it is left as a weakest premise below rather than half done here.
+
 ## Weakest premises
 
 - "Last delivered message" is read as the newest message typed into an agent; a person's direct thread is left out.
@@ -70,6 +77,8 @@ the answer is 4; an unread job is 4, less the agents the person hid; an agent-ch
   the answer is 4 until a few more reads (this command's own, or the board's polls) reach every switch.
 - An unread job on a Mac is often a plist only waiting its turn, so the code can move between 0 and 4 from one run to
   the next on an unchanged computer; it says what was read on that run.
+- No single deadline covers the whole route on Windows (see round 5), so a slow Task Scheduler can hold the board's
+  thread past the CLIs' 45 s, as the routes that already do this work can.
 - When each task last ran is not reported: nothing parses a task's Last Run Time today.
 - The Windows task words are tested through win32board's runner seam, never against a real Task Scheduler; the
   Windows check goes to Homer's machine through Splinter.

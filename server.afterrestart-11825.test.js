@@ -31,7 +31,7 @@ function sandbox({ damaged, agents }) {
   fs.mkdirSync(path.join(root, 'profiles'), { recursive: true });
   fs.mkdirSync(path.join(sb, 'workers'), { recursive: true });
   fs.writeFileSync(path.join(sb, 'panes.txt'), '');
-  fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({ timezone: 'America/Chicago' }));
+  fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({}));
   fs.writeFileSync(path.join(root, 'messages.jsonl'), [
     { kind: 'message', id: 'm1', from: 'ana', to: 'bo', text: 'the words of it', at: '2026-12-24T10:00:00.000Z', state: 'placed' },
     { kind: 'message', id: 'm2', from: 'bo', to: 'ana', text: 'maybe', at: '2026-12-24T11:00:00.000Z', state: 'unconfirmed' },
@@ -178,7 +178,7 @@ test('kosmos#11825: CONTROL, after a clean start both CLIs exit 0', { skip: NO_M
 });
 
 test('kosmos#11825: a malformed call is refused before anything is read, on both CLIs', { skip: NO_MAC_CLI }, async () => {
-  for (const args of [['extra'], ['--check', 'extra'], ['--check', '--wait'], ['--check', '--wait=']]) {
+  for (const args of [['extra'], ['--check', 'extra'], ['--check', '--wait'], ['--check', '--wait='], ['--check', '--wait', '5'], ['--check', '--wait=abc'], ['--check', '--wait', '601'], ['--check', '--wait', '99999']]) {
     const win = await windowsCli({}, args);
     assert.equal(win.code, 2, args.join(' ') + ': ' + win.both);
     assert.deepEqual(win.asked, [], args.join(' ') + ' read the board');
@@ -214,8 +214,18 @@ test('kosmos#11825: --check runs the agent check after the read, and the worse c
   const odd = await cli.main(['after-restart', '--check'], { env: {}, out: () => {}, err: () => {}, sleep: async () => {},
     fetch: async (u) => { if (/after-restart$/.test(String(u))) return new Response(JSON.stringify(clean), { status: 200, headers: { 'content-type': 'application/json' } }); throw new Error('the check broke'); } });
   assert.notEqual(odd, 0, 'a broken agent check read as fine');
-  const badWait = await windowsCli(clean, ['--check', '--wait', '5'], answered);
-  assert.equal(badWait.code, 2, 'the agent check\'s own refusal of the number passes through: ' + badWait.both);
+  // CONTROL for the refusals above: a number the agent check takes is read and asked
+  const goodWait = await windowsCli(clean, ['--check', '--wait', '10'], answered);
+  assert.equal(goodWait.code, 0, goodWait.both);
+  assert.ok(goodWait.asked.some((u) => /\/api\/agents\/check$/.test(u)));
+  // a check that may have started (3) does not hide a wrong read, and is the answer for a clean one
+  const maybe = async (answer) => cli.main(['after-restart', '--check'], { env: {}, out: () => {}, err: () => {}, sleep: async () => {},
+    fetch: async (u) => {
+      if (/after-restart$/.test(String(u))) return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } });
+      const e = new Error('slow'); e.name = 'TimeoutError'; throw e;
+    } });
+  assert.equal(await maybe(clean), 3, 'CONTROL: the fake really gives the check\'s 3');
+  assert.equal(await maybe(wrong), 1, 'a wrong read is 1 whatever the check says');
   // CONTROL: without --check the agent check is never started
   const plain = await windowsCli(clean, [], answered);
   assert.equal(plain.code, 0);

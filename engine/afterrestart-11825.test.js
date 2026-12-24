@@ -155,7 +155,7 @@ test('kosmos#11825: the words name a missing task, take a switched-off one as th
   const off = tasks({ known: true, registered: true, enabled: false }, { known: true, registered: false });
   assert.equal(off.code, 0, 'a switched-off sign-in task is the person\'s choice: ' + off.lines.join('\n'));
   assert.match(off.lines.join('\n'), /is switched off, so Kosmos does not start by itself after a restart\. Settings has the switch\./);
-  assert.match(off.lines.join('\n'), /\(Kosmos\\board-watchdog\) is not there either\./);
+  assert.match(off.lines.join('\n'), /\(Kosmos\\board-watchdog\) is not there; nothing needs it while the sign-in task is switched off\./);
   const offThere = tasks({ known: true, registered: true, enabled: false }, { known: true, registered: true });
   assert.equal(offThere.code, 0);
   assert.ok(offThere.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is there, and does nothing while the sign-in task is switched off.'), offThere.lines.join('\n'));
