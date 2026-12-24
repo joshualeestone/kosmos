@@ -421,7 +421,7 @@ final class DuoPanesUITests: DuoPanesCase {
 
     // kosmos#11791: a project's room through a fold, as the chat's check above. The room's list takes the pane's width from
     // the environment (RoomView's .measuresPaneWidth()), the road the chat's list lagged on before #11781. Nine posts, the
-    // sixth one tall: 30 lines of about 500 pt each, so a bubble on the unfolded pane's width wraps each line in two and a
+    // sixth one tall: 30 lines of about 500 pt each (an estimate), so a bubble on the unfolded pane's width wraps each line in two and a
     // bubble on the folded width keeps each on one. On the UIKit room list a post is one accessibility element (RoomBubble
     // combines its children, the avatar among them) that fills its row, so its width says nothing about the bubble
     // (RoomListUITests); its HEIGHT follows the bubble's width, and that is what is measured.
@@ -449,28 +449,10 @@ final class DuoPanesUITests: DuoPanesCase {
             }
             return (0, 0, 0, 0, p.width)
         }
-        // The room opens at its newest post with three short posts under the tall one, whose bottom is then on the screen.
-        // If it is not in the tree yet, the room is dragged down a little (toward older posts), at most three times, and
-        // stops as soon as it is read: the tall post is far taller than three drags, so they cannot carry past it.
-        // Only the first, unfolded reading may drag: a drag makes the list lay its cells out again at the width it has then,
-        // which after a fold could put right the very lag the check is for. The folded and unfolded-again readings use tall()
-        // where the post already sits, and a post the fold took off the screen fails their CONTROL instead.
-        var revealDrags = 0
-        func reveal() -> (h: CGFloat, w: CGFloat, x: CGFloat, n: Int, pane: CGFloat) {
-            var r = tall()
-            var drags = 0
-            while r.h == 0 && drags < 3 {
-                let p: CGRect = chatPane(app)
-                let start = app.coordinate(withNormalizedOffset: CGVector(dx: p.midX / app.frame.width, dy: 0.45))
-                // Slow and held at the end, so the drag moves the list by about its length and does not fling.
-                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.3)
-                sleep(1)
-                r = tall()
-                drags += 1
-            }
-            revealDrags = drags
-            return r
-        }
+        // The room opens at its newest post with three short posts under the tall one, whose bottom is then on the screen, and
+        // every reading takes the post where it sits. No drag, ever: a drag lets the list pin its place to the top of the tall
+        // post, far above the screen, and the fold's shorter post then leaves the screen, so a dragged run could never read the
+        // folded post; and a drag after the fold makes the list lay its cells out again, which could put right the lag itself.
         func note(_ state: String, _ r: (h: CGFloat, w: CGFloat, x: CGFloat, n: Int, pane: CGFloat)) {
             let listEl = app.collectionViews["room-list-uikit"]
             let list: CGRect = listEl.exists ? listEl.frame : .zero   // zero: the list was not there to read
@@ -478,19 +460,19 @@ final class DuoPanesUITests: DuoPanesCase {
         }
         XCTAssertTrue(roomBox.waitForExistence(timeout: 30) && holds(8) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded, the room is not beside the list")
         sleep(3)
-        let open = reveal()
-        note("unfolded, after \(revealDrags) drags", open)
+        let open = tall()
+        note("unfolded", open)
         shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
-        // The tall post is about 740 pt folded (31 lines of about 22 pt, with its padding, name and time) and about twice that
-        // unfolded; a short post is under 100. The floor is also above the sideways window's height, so a frame clipped to the
+        // By estimate (not measured; the UI-NOTE heights are the measurement) the tall post is about 740 pt folded (31 lines
+        // of about 22 pt, with its padding, name and time) and about twice that unfolded; a short post is under 100. The floor is also above the sideways window's height, so a frame clipped to the
         // window reads under it and fails here, as a CONTROL, never as the fold check.
         let floor: CGFloat = max(500, app.frame.height * 1.25)
-        XCTAssertGreaterThan(open.h, floor, "CONTROL: unfolded, the tall post was not found whole in the room's pane")
+        XCTAssertGreaterThan(open.h, floor, "CONTROL: unfolded, the tall post was not on the screen whole at the newest post, so this run cannot measure the fold")
         fold(app, "sample folded")
         XCTAssertTrue(holds(50) { self.atLeft(app, roomBox) }, "CONTROL: folded, the room is not alone")   // the project page's fold wait
         sleep(3)
-        let folded = tall()   // no drag: see reveal()
+        let folded = tall()
         note("folded", folded)
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
         XCTAssertGreaterThan(folded.h, floor, "CONTROL: folded, the tall post was not found whole in the room's pane")
@@ -499,7 +481,7 @@ final class DuoPanesUITests: DuoPanesCase {
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(60) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
         sleep(3)
-        let again = tall()   // no drag: see reveal()
+        let again = tall()
         note("unfolded again", again)
         shot(app, "room long post unfolded again")
         XCTAssertGreaterThan(again.h, floor, "CONTROL: unfolded again, the tall post was not found whole in the room's pane")
