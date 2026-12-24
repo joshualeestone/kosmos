@@ -30,7 +30,8 @@ moves both; with no chat open no row is marked.
   reaches the element XCUITest finds is not proven anywhere in the repo for this shape: the hosted run's isSelected
   checks are the gate. If they fail, the trait moves into AgentRow (an `open:` parameter), after #11803 lands.
 - The two-pane checks run in `DuoPanesUITests.testTheListIsBesideTheChatAndAFoldKeepsTheChatAndTheDraft` (ios-duo's
-  iPhone-held-sideways job, regular-size stand-in), at its end, after the unfold: Dana's row is selected; Farah's is not;
+  iPhone-held-sideways job, regular-size stand-in), at its end, in a fresh launch (so the keyboard from its typing is
+  not over the list): Dana's row is selected; Farah's is not;
   tap Farah: Farah's row becomes selected, Dana's chat is no longer the one shown, and Dana's row is not selected. Both
   directions are asserted, so a mark on every row or on none fails. No new test function, so the count is unchanged.
   (First written into DuoTabsUITests' chat test, but the hosted Duo simulator upright is one column, a 386 pt window
