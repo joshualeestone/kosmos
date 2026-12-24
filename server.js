@@ -25346,7 +25346,9 @@ const server = http.createServer(async (req, res) => {
       };
       const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }), runsNow,
         /* The next slice of #9496: a Codex agent's own session file says whether it took the message in and ended a turn. */
-        (session, needle, since) => require('./engine/status').codexAnswerTo(session, needle, since));
+        (session, needle, since) => require('./engine/status').codexAnswerTo(session, needle, since),
+        /* kosmos#11825: alive and asking needs the session seen in this roster as a running agent, not assumed on a partial read. */
+        (session) => roster.some((x) => x && x.sessionName === session && x.isAgentSession === true));
       if (!out.ok) sendJson(res, out.status, { error: out.because });
       else sendJson(res, 200, out);
     }).catch((err) => sendJson(res, (err && err.status) || 500, { error: 'we could not run that check just now; try again in a moment' }));

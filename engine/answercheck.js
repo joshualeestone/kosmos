@@ -96,8 +96,8 @@ const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
    (a hung turn writes none); the file read and the message not in it, a missing answer too (a message left unsent in
    the input box moved nothing in it for 50 s). No file to read: as before, not known.
    Review 1: the file only adds to what the message's own record says, and never overrules it. An answer the record
-   shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question or block
-   standing for the agent (a bridge reports a failed turn as a block). And an answer read from the file is kept on
+   shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question (#11825:
+   alive and asking when its window is seen running) or block standing for the agent (a bridge reports a failed turn as a block). And an answer read from the file is kept on
    the row: a later read that no longer finds it (the file grew past what is read, a new session began) changes nothing,
    and nor does a block the record learns of afterwards (review 2: it did answer). */
 function fromSession(s, a) {
@@ -111,9 +111,9 @@ function fromSession(s, a) {
   return { kind: 'waiting', words: 'no answer: the message has not reached its session' };
 }
 /* In this order: an answer already read from the session file (kept), what the message's own record says, then the file. */
-function outcome(row, s, runsNow, sessionAnswer, id, since) {
+function outcome(row, s, runsNow, sessionAnswer, id, since, seenRunning) {
   if (row.answered) return row.answered;
-  const old = fromRecord(row, s, runsNow);
+  const old = fromRecord(row, s, runsNow, seenRunning);
   if (old.kind === 'answered' || row.turnReports !== false || !row.msg || row.refused || typeof sessionAnswer !== 'function') return old;
   if (s && s.found === true && (s.unsubmitted === true || s.waitStanding === true || s.status === 'not_delivered' || s.status === 'session_ended')) return old;
   let a = null;
@@ -134,7 +134,7 @@ function outcome(row, s, runsNow, sessionAnswer, id, since) {
    lines() says so. The same "cannot tell" for an agent whose runner does report turns (its history is cut, missing or
    unreadable, or a wait stood) stays a missing answer, as before: a hung or stopped agent can be behind it. Decided
    by the runner, not by the shape of the history: a history says nothing by being long, cut, or absent. */
-function fromRecord(row, s, runsNow) {
+function fromRecord(row, s, runsNow, seenRunning) {
   const blind = row.turnReports === false;   // nothing reports this agent's turn ends
   /* For such an agent: unknown, unless Kosmos can see that its window is no longer a running agent (some runners report
      no session end either), which is a missing answer. */
@@ -161,39 +161,41 @@ function fromRecord(row, s, runsNow) {
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default:
-      /* kosmos#11825: a question of the agent's own standing for its person. Kosmos records none of its turns while it
-         stands, so it cannot answer this check, and a post-restart check never read complete. If its window is a running
-         agent right now, it is alive and asking, not a missing answer. A block, a question that ended, or a window that
-         is not a running agent stays a missing answer. */
+      /* kosmos#11825: a question of the agent's own standing for its person. Kosmos records none of its turn marks while
+         it stands, so the record cannot show this check answered, and a post-restart check never read complete. When the
+         roster just read lists its window as a running agent (`seenRunning`, positive evidence only: never runsNow, which
+         takes a session missing from a partial read as running), it is alive and asking. */
       if (s.waitStanding === true && s.wait && s.wait.kind === 'question' && s.wait.standing === true
-        && typeof runsNow === 'function' && runsNow(row.session) === true) {
+        && typeof seenRunning === 'function' && seenRunning(row.session) === true) {
         return { kind: 'asking', words: 'its own question for its person has stood since ' + oneLine(s.wait.since) + (s.wait.orEarlier ? ' or earlier' : '') };
       }
       /* Unknown only where nothing else is known either: Kosmos does know of a question or a block standing for it (a
-         bridge reports a failed turn as a block), which is an agent to look at, so a missing answer, as before. */
+         bridge reports a failed turn as a block), which is an agent to look at, so a missing answer, unless it is a
+         question in a window seen running (above). */
       if (blind && s.waitStanding !== true) return notKnown('cannot tell: ' + (oneLine(s.because) || 'its report history cannot say'));
       return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };
   }
 }
 
 /**
- * view(id, asker, statusOf, runsNow, sessionAnswer) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
+ * view(id, asker, statusOf, runsNow, sessionAnswer, seenRunning) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
  * Only the agent that started a check reads it. `done`: nothing more can change by waiting. `runsNow(session)`, when
  * given, says whether that agent is a running agent window right now (false: it is not).
  * `sessionAnswer(session, needle, since)`, when given, reads that agent's own session file for the check's message (fromSession).
+ * `seenRunning(session)`, when given, is true only when the roster just read lists that session as a running agent (kosmos#11825).
  */
-function view(id, asker, statusOf, runsNow, sessionAnswer) {
+function view(id, asker, statusOf, runsNow, sessionAnswer, seenRunning) {
   const c = ID_RE.test(String(id || '')) ? checks.get(id) : null;
   if (!c || c.asker !== asker) return { ok: false, status: 404, because: 'there is no answer check ' + (ID_RE.test(String(id || '')) ? id + ' ' : '') + 'started by you (a restart of the board forgets them)' };
   const agents = c.rows.map((row) => {
     let s = null;
     if (row.msg) { try { s = statusOf(row.msg); } catch { s = null; } }
-    return { name: row.name, session: row.session, ...outcome(row, s, runsNow, sessionAnswer, c.id, c.at) };
+    return { name: row.name, session: row.session, ...outcome(row, s, runsNow, sessionAnswer, c.id, c.at, seenRunning) };
   });
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
 
-/* What both CLIs print, and the exit code: 0 only when every running agent answered or is alive and asking (#11825); 1 when one did not, or none was asked; 4 when none is
+/* What both CLIs print, and the exit code: 0 only when every running agent answered or is alive and asking, and at least one answered (#11825); 1 when one did not, or none was asked; 4 when none is
    known not to have answered but Kosmos cannot tell for one or more (2 is a usage error and 3 a start that may have
    happened, in both CLIs). A row Kosmos
    cannot tell about goes under its own heading, out of "No answer" and named in the count (kosmos#9496). Agents that
@@ -208,7 +210,7 @@ function lines(agents, waitS, stopped) {
   const label = (a) => oneLine(a.name) + (a.session && a.session !== a.name ? ' (' + oneLine(a.session) + ')' : '');
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
-  if (asking.length) out.push('Alive and asking (it takes no turn until its person answers it):', ...asking.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
+  if (asking.length) out.push('Alive and asking (a question of its own stands, so Kosmos cannot see its turns until its person answers it):', ...asking.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
   if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
   if (unsure.length) out.push('Cannot tell (nothing Kosmos has says whether these answered):', ...unsure.map((a) => '  ' + label(a) + '  ' + (oneLine(a.words).replace(/^cannot tell: /, '') || 'its turns are not reported to Kosmos')));
   out.push(yes.length + ' of ' + rows.length + ' running agents answered.'
@@ -216,7 +218,9 @@ function lines(agents, waitS, stopped) {
     + (unsure.length ? ' Kosmos cannot tell for ' + unsure.length + ' of them.' : ''));
   const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
   if (off.length) out.push('Not asked (stopped, still starting, or its window is scrolled back): ' + off.join(', ') + '.');
-  return { lines: out, code: !rows.length || not.length ? 1 : (unsure.length ? 4 : 0) };
+  /* #11825: an asking agent's answer is not seen, only that it is alive. With no answer seen at all the check cannot say the
+     agents answer, so 4, not 0. */
+  return { lines: out, code: !rows.length || not.length ? 1 : (unsure.length || (asking.length && !yes.length) ? 4 : 0) };
 }
 
 /* Whether a roster card's turn ends are reported, which is what an answer is read from (kosmos#9496). Claude Code's

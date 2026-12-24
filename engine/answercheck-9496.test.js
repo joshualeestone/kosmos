@@ -178,7 +178,7 @@ test('a "cannot tell" is unknown only for an agent whose runner reports no turn 
     for (const r of read(hist)) { assert.equal(r.kind, kind); assert.match(r.words, words); assert.equal(r.unsure, undefined); }
   }
   // A wait Kosmos holds for the agent (a bridge reports a failed turn as a block; or its own question): an agent to
-  // look at, so a missing answer for every runner, never unknown.
+  // look at, so a missing answer for every runner, never unknown. (A question in a window seen running: #11825's test.)
   const stop = (s) => ({ state: 'blocked', at: ms(s), by: 'auto' });
   for (const hist of [[end(-60), stop(-10)], [{ state: 'started', at: ms(-600), by: 'auto' }, hb(1), stop(3)], [end(-60), { state: 'needs_you', at: ms(-10), by: 'agent' }]]) {
     for (const r of read(hist)) { assert.equal(r.unsure, undefined, JSON.stringify(hist) + ' -> ' + JSON.stringify(r)); assert.equal(ac.lines([r], 30).code, 1); }

@@ -558,3 +558,48 @@ test('#9496 a ping is never kept to be typed later', async () => {
     assert.equal(boxKept.held, true, 'the control: ' + JSON.stringify(boxKept));
   } finally { chat.accountHeldVerdict = was; chat.deliverAsync = wasDeliver; }
 });
+
+// kosmos#11825: an agent with its own question standing for its person, through the real server and the Windows CLI.
+// Kosmos records none of its turn marks while the question stands, so the check used to read "1 of 2", exit 1, for good.
+// Its window seen running in the roster: "alive and asking", exit 0 beside mara's answer. Its window a shell: as before.
+test('#11825 an agent whose own question stands reads alive and asking while its window runs, and a missing answer once it does not', async () => {
+  const wincli = require('./tools/windows/kosmos-cli.js');
+  const h = { resolveUrl: () => base, readBoardToken: () => null,
+    agentToken: (e) => (/^[0-9a-f]+$/.test(e.KOSMOS_AGENT_TOKEN || '') ? e.KOSMOS_AGENT_TOKEN : null) };
+  // `need`: the agents whose ping must be placed before the wait goes on.
+  const winRun = async (need, afterSend) => {
+    const out = [];
+    let first = true;
+    const had = pings().length;
+    const placed = (n) => pings().slice(had).some((x) => x.to === n);
+    answercheck.resetForTests();
+    const code = await wincli.main(['agent', 'check', '--wait', '10'], { env: { KOSMOS_AGENT_TOKEN: tokens.writer }, hook: h, url: base,
+      sleep: async () => { if (first) { first = false; await until(() => need.every(placed)); if (need.includes('mara')) await turnOf('mara'); if (afterSend) afterSend(); } await new Promise((r) => setTimeout(r, 50)); },
+      out: (x) => out.push(x), err: (x) => out.push(x) });
+    return { code, said: out.join('\n') };
+  };
+  const panes = (more) => status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, ...((more && more[n]) || {}) })).join('\n') + '\n');
+  // The test above leaves messages kept for kai and mara, and a ping is not typed past kept messages: start without them.
+  const limitqueue = require('./engine/limitqueue');
+  for (const n of ['kai', 'mara']) for (const e of limitqueue.list(n)) limitqueue.remove(n, e.id);
+  try {
+    panes();
+    assert.equal(selfreport.record('kai', { state: 'needs_you', because: 'which of the two designs?' }).recorded, true);
+    await tick();
+    let r = await winRun(['kai', 'mara']);
+    assert.equal(r.code, 0, r.said);
+    assert.match(r.said, /Alive and asking \(a question of its own stands, so Kosmos cannot see its turns until its person answers it\):\s+kai  its own question for its person has stood since \d{4}-\d\d-\d\dT[\d:.]+Z/);
+    assert.match(r.said, /1 of 2 running agents answered\. 1 of them is alive and asking\./);
+    assert.doesNotMatch(r.said, /No answer/);
+    // The control: its window is a shell now, so Kosmos does not see it running. A missing answer, exit 1, as before #11825.
+    r = await winRun(['kai'], () => panes({ kai: { command: 'zsh' } }));
+    assert.equal(r.code, 1, r.said);
+    assert.match(r.said, /No answer within 10 s:\s+kai  /);
+    assert.doesNotMatch(r.said, /alive and asking/i);
+  } finally {
+    panes();
+    assert.equal(selfreport.record('kai', { state: 'working', because: 'back at it' }).recorded, true);   // its own report ends the question
+    await tick();
+    hook('kai', 'idle', 'finished responding');
+  }
+});

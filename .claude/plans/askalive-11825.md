@@ -16,16 +16,19 @@ Measured in the code (origin/main f18e796603):
 
 ## The call
 
-A row whose status is `waitStanding` with a **question** that is **still standing**, whose window `runsNow` says is a
-running agent right now, gets a new `kind: 'asking'`:
+A row whose status is `waitStanding` with a **question** that is **still standing**, whose session the roster just
+read lists as a running agent, gets a new `kind: 'asking'`:
 - `lines()` lists it under its own heading, "Alive and asking (it takes no turn until its person answers it):", with
   when the question first stood.
 - The count line names it: "9 of 10 running agents answered. 1 of them is alive and asking."
-- It does not make the exit code 1: 0 when every other agent answered (4 and 1 as before for the rest).
+- It does not make the exit code 1: 0 when every other agent answered, 4 when no agent answered at all (only asking
+  ones: no answer was seen, so the check cannot say the agents answer), and 4 and 1 as before for the rest.
 - It counts as settled for `view().done`, so the CLI stops waiting for it.
 
-"Alive" is the roster's own fact, `isAgentSession` for that session (the `runsNow` the server already passes to
-`view()`), which comes from the agent's window and process, not from its turn report: the card's ask.
+"Alive" is the roster's own fact: the session is IN the roster just read with `isAgentSession === true`, which comes
+from the agent's window and process, not from its turn report (the card's ask). It is a new argument to `view()`,
+`seenRunning`, not the existing `runsNow`: `runsNow` takes a session missing from a partial roster read as running,
+which was safe for its use (only `false` decides anything) and is not positive evidence. Review round 1 found that.
 
 The help line for `kosmos agent check` in both CLIs says the new exit-0 case.
 
@@ -59,4 +62,8 @@ that the roster still lists). Then `runsNow` is the wrong source, and the row sh
 - controls: no `runsNow`, `runsNow` false, a block (own or automatic), a question that ended, the hook's ask;
 - the lines and exit codes.
 
-Mutant check: with the new branch disabled, 2 of its 3 tests fail. The existing 9496 tests (40) pass unchanged.
+Also `server.agent-check-9496.test.js`, a new test through the real server and the Windows CLI: an agent with its own
+question reads alive and asking (exit 0 beside an answer); with its window a shell, a missing answer (exit 1).
+
+Mutant checks: with the engine branch disabled, 2 of the 3 engine tests fail; with the server's `seenRunning` always
+false, the server test fails. The four check test files run 44 tests, all passing.
