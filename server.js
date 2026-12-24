@@ -2643,11 +2643,12 @@ function startedMayProveLife(byName) {
 /* kosmos#11805: what a refusal for a request that sent NO agent token adds, so an agent can tell a hiccup it can
  * recover from from a limit it cannot. A token that was sent and not matched keeps the resolver's own words
  * (sendertoken NO_MATCH), as every other route answers it.
- * server.no-agent-token-why-11805.test.js lists the refusals that carry it. */
+ * server.no-agent-token-why-11805.test.js sweeps the refusals that must carry it. */
 const NO_AGENT_TOKEN_WHY = 'Kosmos puts an agent token in the environment (KOSMOS_AGENT_TOKEN) of each agent it starts, '
-  + 'a new one at each start. A session started another way, or a command run where that variable was cleared, has '
-  + 'none, and nothing inside the session can make one. If you have a page in Kosmos, your person can restart you '
-  + 'there (Restart); if you have none, they can add you from New agent';
+  + 'a new one at each start. A session without one was started another way, was started when Kosmos could not make '
+  + 'one, or ran this command where that variable was cleared, and nothing inside the session can make one. Ask your '
+  + 'person to restart you from your page in Kosmos (Restart); if you have no page, or Restart says Kosmos did not start '
+  + 'you, they can add you from New agent';
 
 /**
  * The agent token a request PRESENTS (the header, or `token` in the body), or
