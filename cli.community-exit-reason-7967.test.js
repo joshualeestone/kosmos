@@ -280,3 +280,24 @@ test('#7980: a command started by the community verb does not inherit KOSMOS_HEL
   assert.equal(r.code, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /child sees: unset/, 'the marker reached a child: ' + JSON.stringify(r.stdout));
 });
+
+/* kosmos#11837: when stdout and stderr are ONE file (a terminal, 2>&1, an agent's tool), the line already reached it, so
+   the stderr line is left out and the refusal prints once. Split, the line is still written (the control). No board is
+   asked: a clashing read refuses before any call. */
+test('#11837: one file for stdout and stderr gets the refusal once; split, stderr still says why', { skip: SKIP_POSIX_SHELL }, () => {
+  const { spawnSync } = require('node:child_process');
+  const env = envFor(1);
+  const args = ['community', 'read', '--channel', 'general', '--post', POST];
+  const joined = path.join(DATA, 'joined-11837.txt');
+  const fd = fs.openSync(joined, 'w');
+  let r;
+  try { r = spawnSync(CLI, args, { env, stdio: ['ignore', fd, fd], timeout: 30000 }); } finally { fs.closeSync(fd); }
+  assert.equal(r.status, 2);
+  const lines = fs.readFileSync(joined, 'utf8').split('\n').filter((l) => l.trim());
+  assert.equal(lines.length, 1, 'the refusal was printed more than once: ' + JSON.stringify(lines));
+  assert.match(lines[0], /--channel and --post cannot be read in one command/);
+  const split = spawnSync(CLI, args, { env, encoding: 'utf8', timeout: 30000 });
+  assert.equal(split.status, 2);
+  assert.match(split.stdout, /--channel and --post cannot be read in one command/);
+  assert.match(split.stderr, /^kosmos community read: --channel and --post cannot be read in one command.*\(exit 2: refused; the line says why\)$/m, 'CONTROL: split, the line is still written');
+});

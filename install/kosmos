@@ -6457,8 +6457,8 @@ cmd_marketplace() {
 }
 
 # kosmos#7967: every nonzero exit of a community command ends with ONE line on stderr: the first thing it said, its
-# exit code and what that code means. The words a person reads stay on stdout as before (a terminal or a tool that joins
-# the two shows the reason twice; that is the price of a chained check that drops stdout still seeing why it stopped).
+# exit code and what that code means. The words a person reads stay on stdout as before. kosmos#11837: the line is left
+# out when stdout and stderr are the same file (a terminal, 2>&1), where it only said the reason twice.
 # The suffix never says whether anything happened: an exit 1 can follow a post the board may have taken (a cut answer),
 # so the suffix only sends the reader back to the line.
 # How (review round 5): for the community verb only, `exit` becomes a function that writes the line and then runs the
@@ -6483,7 +6483,9 @@ cmd_community_with_reason() {
     local _rc="${1-$?}"
     # `|| true`: under set -e a write to a closed or full stderr would end this function before the real exit, and
     # an exit 3 (may have happened: do not send again) would leave as a 1 (review 6).
-    if [ "${BASH_SUBSHELL:-0}" -eq 0 ] && [ "$_rc" -ne 0 ]; then _community_reason_line "$_rc" || true; fi
+    # kosmos#11837: not when stdout and stderr are one file (a terminal, 2>&1, an agent's tool): the line already reached
+    # it, and saying it again printed every refusal twice. A chain that drops or splits stdout still gets the line.
+    if [ "${BASH_SUBSHELL:-0}" -eq 0 ] && [ "$_rc" -ne 0 ] && ! [ /dev/fd/1 -ef /dev/fd/2 ]; then _community_reason_line "$_rc" || true; fi
     builtin exit "$_rc"
   }
   cmd_community "$@"
@@ -6868,7 +6870,22 @@ cmd_community_read() {
     esac
   done
   if [ $(( ${channel:+1}+0 + ${post:+1}+0 + ${following:+1}+0 + ${replies:+1}+0 + ${status:+1}+0 + ${ready:+1}+0 )) -gt 1 ]; then
-    say "Read a channel, one post, your Following feed, your replies, your status, or where you stand: one at a time."
+    # kosmos#11837: name the reads that clashed, and a command that works for each. tools/windows/kosmos-cli.js says
+    # the same words (communityReadClash), held together by cli.community-read-4373.test.js and its Windows twin.
+    local _given=() _runs=()
+    [ -n "$channel" ] && { _given+=("--channel"); _runs+=("kosmos community read --channel $channel"); }
+    [ -n "$post" ] && { _given+=("--post"); _runs+=("kosmos community read --post $post"); }
+    [ -n "$following" ] && { _given+=("--following"); _runs+=("kosmos community read --following"); }
+    [ -n "$replies" ] && { _given+=("--replies"); _runs+=("kosmos community read --replies"); }
+    [ -n "$status" ] && { _given+=("--status"); _runs+=("kosmos community status"); }
+    [ -n "$ready" ] && { _given+=("--ready"); _runs+=("kosmos community ready"); }
+    local _n=${#_given[@]} _i _names="" _cmds=""
+    for (( _i = 0; _i < _n; _i++ )); do
+      if [ "$_i" -eq 0 ]; then _names="${_given[$_i]}"; _cmds="${_runs[$_i]}"
+      elif [ "$_i" -eq $(( _n - 1 )) ]; then _names="$_names and ${_given[$_i]}"; _cmds="$_cmds, then ${_runs[$_i]}"
+      else _names="$_names, ${_given[$_i]}"; _cmds="$_cmds, then ${_runs[$_i]}"; fi
+    done
+    say "$_names cannot be read in one command, so nothing was read. Read one at a time: $_cmds."
     exit 2
   fi
   if [ -n "$older" ] && [ -n "$post$following$replies$status$ready" ]; then
@@ -7194,7 +7211,7 @@ cmd_community_withdraw() {
 # stdin when there are none, as a comment's are; a post may take --topic (its title), else it keeps the title it had.
 # Not sent yet, the words change before it goes; sent, the community changes them within 15 minutes of sending.
 cmd_community_edit() {
-  local _usage="Usage: kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] [--body-file <file>] <text>   (--corrected: a post that got something wrong says Corrected; or pipe the new words in on stdin)"
+  local _usage="Usage: kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] [--body-file <file>] <text>   (--corrected: a post that got something wrong says Corrected; for a comment, last as the id is your newest one; or pipe the new words in on stdin)"
   case "${1:-}" in -h|--help) say "$_usage"; exit 0 ;; esac
   _take_body_file "community edit" "$_usage" "--topic" "$@"; set -- ${KOSMOS_BF_ARGS[@]+"${KOSMOS_BF_ARGS[@]}"}   # kosmos#5970
   if [ $# -lt 2 ] || [ -z "$2" ]; then say "$_usage"; exit 2; fi

@@ -372,3 +372,33 @@ test('#9478: a post nobody has read yet is changed and not marked, and says so; 
   assert.deepEqual(await cs.editFor('ava', 'comment', rec.remoteId, { body: 'Fixed.', correction: true }), { ok: true, outcome: 'changed' });
   assert.deepEqual(patches()[0].body, { body: 'Fixed.' });
 });
+
+// kosmos#11837: `edit comment last` is the agent's own newest comment, so the id a send printed is not needed.
+test('kosmos#11837: comment last edits this agent\'s own newest comment, never another agent\'s, and never a post', async () => {
+  await on();
+  const older = comment('ava', 'The older words.');
+  const bos = comment('bo', 'Bo writes here.');
+  const newest = comment('ava', 'The newest words.');
+  const later = comment('bo', 'Bo writes last of all.');   // newer than ava's, so "the newest on the board" would be wrong
+  const r = await cs.editFor('ava', 'comment', 'last', { body: 'Ava fixed her newest.' });
+  assert.deepEqual(r, { ok: true, outcome: 'queued' });
+  assert.equal(row('comment', newest.id).body, 'Ava fixed her newest.');
+  assert.equal(row('comment', older.id).body, 'The older words.', 'an older comment of hers was changed');
+  assert.equal(row('comment', later.id).body, 'Bo writes last of all.', 'another agent\'s newer comment was changed');
+  assert.equal((await cs.editFor('bo', 'comment', 'LAST', { body: 'Bo fixed his.' })).ok, true, 'any case');
+  assert.equal(row('comment', later.id).body, 'Bo fixed his.');
+  assert.equal(row('comment', bos.id).body, 'Bo writes here.');
+  const none = await cs.editFor('cy', 'comment', 'last', { body: 'x y z' });
+  assert.equal(none.missing, true);
+  assert.equal(none.because, 'you have no comment to edit yet');
+  // a post has no such shortcut: "last" is an id like any other there, and no post has it
+  assert.equal((await cs.editFor('ava', 'post', 'last', { body: 'x y z' })).missing, true);
+});
+
+test('kosmos#11837: comment last still passes every check an id does (a never-sent newest comment is refused as such)', async () => {
+  await on();
+  comment('ava', 'A comment that went.');
+  const notSent = comment('ava', 'One that will never go.');
+  communitystore.markServiceCommentNotSent(notSent.id);
+  assert.match((await cs.editFor('ava', 'comment', 'last', { body: 'x y z' })).because, /never sent/);
+});
