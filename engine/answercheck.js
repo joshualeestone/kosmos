@@ -198,7 +198,8 @@ function view(id, asker, statusOf, runsNow, sessionAnswer, seenRunning) {
 }
 
 /* What both CLIs print, and the exit code: 0 only when every running agent answered or is alive and asking, and at least one answered (#11825); 1 when one did not, or none was asked; 4 when none is
-   known not to have answered but Kosmos cannot tell for one or more (2 is a usage error and 3 a start that may have
+   known not to have answered but Kosmos cannot tell for one or more, or when every one is alive and asking and so none
+   was seen to answer (#11825) (2 is a usage error and 3 a start that may have
    happened, in both CLIs). A row Kosmos
    cannot tell about goes under its own heading, out of "No answer" and named in the count (kosmos#9496). Agents that
    are not running are named (a crash can have ended one) and do not count: many are stopped on purpose. */
@@ -292,7 +293,8 @@ function waitSeconds(v) {
 /* kosmos#11825: seenRunning for view(), from the roster just read: true only for a session IN it as a running agent. Never
    runsNow's reading, which takes a session missing from a partial read as running: that is no sign of life. Nor is a card
    the roster itself reads as unable to go on (out of usage, signed out, its connection lost, stopped, restarting,
-   blocked): its process is there, and it is not alive to its person in the sense the check means. */
+   blocked): its process is there, and it is not alive to its person in the sense the check means. A card in state
+   unknown (its screen not read) is let through on purpose: the window's process is the evidence, as for any other. */
 const NOT_ALIVE_STATES = new Set(['rate_limited', 'auth_failed', 'connection_lost', 'stopped', 'restarting', 'blocked']);
 function seenIn(roster) {
   const list = Array.isArray(roster) ? roster : [];
