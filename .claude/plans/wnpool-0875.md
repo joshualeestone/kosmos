@@ -1,10 +1,12 @@
 # wnpool-0875: record prod 0.8.74 (Mac, Linux, Windows) in the What's New pool
 
 ## Why
-0.8.74 is served on prod for Mac, Linux and Windows (promote ended 22:25:02 CST 12-23, site commit 2d4e2b5; Mac
-tarball 114c4fe5cddd, Linux bf73395c0d89, Windows zip c347b97040e7, all read from the served pointers). The pool on
-main still says lastProd and lastProdWin 0.8.73. The 0.8.75 cut's step 1b-ii stops while prod is newer than the pool
-records, so this has to land before that freeze.
+0.8.74 is served on prod for Mac, Linux and Windows (Mac and Linux by the promote that ended 22:25:02 CST 12-23,
+site commit 2d4e2b5; Windows by its own promote. Mac tarball 114c4fe5cddd, Linux bf73395c0d89, Windows zip
+c347b97040e7, all read from the served pointers). The pool on
+main still says lastProd and lastProdWin 0.8.73. Today prod-check passes on that (0.8.74 is one past the pool and
+showed no What's New, the #9779 allowance), so nothing stops the 0.8.75 cut; recording it now keeps the pool exact
+and leaves no gap of two versions for a later cut to stop on.
 
 ## Change
 Only `release/whats-new-pool.json`, written by `node tools/whats-new-pool.js build 0.8.75`:
