@@ -1369,7 +1369,9 @@ test('#648: enrolled with nothing set dials the REAL relay and coordinator, with
   // #3889: a successful setup also asks the coordinator for the standing (mac-request), which can be recorded
   // first, so find the connector's own call rather than trusting the first one (the idiom this file uses elsewhere).
   const runCall = () => recorded().find((c) => (Array.isArray(c) ? c[0] : c) === 'run');
-  await until(() => !!runCall(), 'the connector to be spawned against the default relay');
+  // #11821: 15 s, as this file's other waits on the fake connector: ensure() spawns at once, but on a loaded CI shard
+  // the fake's start and its record can take past the 5 s default.
+  await until(() => !!runCall(), 'the connector to be spawned against the default relay', 15000);
   const args = runCall();
   const flat = Array.isArray(args) ? args.join(' ') : String(args);
   assert.match(flat, /--relay relay\.kosmosplus\.com:8443\b/);
