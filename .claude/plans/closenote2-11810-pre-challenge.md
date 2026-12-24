@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: closenote2-11810
-diff_hash: 58e30873314813ad265e769b328a32a057661cc40a9f9474965987a64c5c2fea
+diff_hash: c1e6ba1d579e668dc3d5b635e98b318547c94cb3e82afb11d4001f6cf043338d
 validation: passed (targeted: cli.task-closenote-11805.test.js 31 tests plus the 29 cli/server/tools test files that name task close, 987 tests, 0 fail, and tools/test-msg-newlines-1927.sh, at cf6d57ab05)
 subdir_audit: passed (no subdir CLAUDE.md changed)
 timestamp: 2026-12-24T03:59:11Z
@@ -17,9 +17,9 @@ converged: true
 **Total findings:** 1 actionable (0 BLOCKERs, 1 WARNING, 0 CONVENTIONs) plus 2 NITs
 **Fixed:** 1 (and both NITs) | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-Stacked branch: reviewers diffed against origin/closenote-11805 (PR #11811, reviewed in its own 8-round loop). This
-hash is against origin/main and so includes #11811's diff; after #11811 merges and this branch is rebased, the hash
-changes and this proof is regenerated before the PR opens.
+Stacked branch: reviewers diffed against origin/closenote-11805 (PR #11811, reviewed in its own 8-round loop).
+**Restamped 2026-12-24 00:34 CST:** #11811 merged (cc62308281); this branch's five commits were moved onto main with
+`git rebase --onto`, and their changed lines hash the same before and after (7859ce3cc308), so only the base moved.
 
 ### Per-Iteration Breakdown
 
