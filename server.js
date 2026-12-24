@@ -32809,8 +32809,7 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 400, { error: 'a task closed as replaced does not take its built subtasks: close them on their own, so the task was not closed' }); return;
           }
           // A process's note is a task message row, so it counts toward the same hourly limit as kosmos task message
-          // (taskMessageRefusal), refused before anything closes and after the close's own checks (kosmos#11810), so a
-          // malformed close gets its own reason; the screen's is the person's, as on that route.
+          // (taskMessageRefusal), refused before anything closes, after the body's 400 checks (kosmos#11810); the screen's is the person's, as on that route.
           if (typeof body.note === 'string' && !isViaScreen(req, {})) {
             const no = taskMessageRefusal(Date.now(), 0, false, actor || '');
             if (no) {

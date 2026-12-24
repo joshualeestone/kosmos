@@ -7,8 +7,9 @@ Branch stacked on closenote-11805 (PR #11811). The PR for this branch opens only
    own options (`--with-built`, `--not-run`, `--no-longer-needed`, `--replaced-by`, `--note`). `--note --not-run`
    is a slip and is still refused. Evidence such as "--with-built closed both seats" is now a note.
 2. **The order of the 429.** On the close route, the hourly task message limit for a process's note now runs after
-   the close's own 400 checks (withBuilt, notRun, noLongerNeeded, replacedBy combinations). A malformed close gets
-   its own reason. It is still refused before anything closes.
+   the body's 400 checks (withBuilt, notRun, noLongerNeeded, replacedBy combinations). It is still refused before
+   anything closes. A replacedBy that is not a task number, or a task that does not exist, is checked later by
+   tasks.close, so at the limit those still get the 429.
 3. **Blank means the same everywhere.** The route and the Windows CLI count control characters (U+0000 to U+001F,
    U+007F) as blank, as the Mac CLI already does.
 
