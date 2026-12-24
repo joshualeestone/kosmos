@@ -18,6 +18,35 @@ check(WidgetSnapshot.kind == TeamWidget.kind, "the app reloads the widget by the
 check(WidgetSnapshot.version == TeamWidget.version, "the app writes the version the widget reads")
 check(TeamWidget.keychainService == SessionKeychain.service && TeamWidget.keychainAccount == SessionKeychain.widgetTeam.account,
       "the widget reads the keychain item the app writes (service and account)")
+check(TeamWidget.widgetGroupKey == SessionKeychain.widgetGroupKey && TeamWidget.widgetGroupKey == "KosmosWidgetKeychainGroup",
+      "the widget finds its keychain group under the Info.plist key the app reads (kosmos-relay#1131)")
+let T = "ABCDE12345.io.kosmos.app"
+let wg = SessionKeychain.groups(.widget, shared: T + ".shared", widget: T + ".widget")
+check(wg.group == T + ".widget" && wg.former == T + ".shared" && wg.own == T,
+      "the widget's team is kept in the widget's group, and the copy in the shared group is the one an earlier build kept")
+let sg = SessionKeychain.groups(.shared, shared: T + ".shared", widget: T + ".widget")
+check(sg.group == T + ".shared" && sg.former == nil, "CONTROL: the Mac session stays in the shared group, with no earlier place")
+check(SessionKeychain.groups(.own, shared: T + ".shared", widget: nil) == (T, T, nil), "a store of the app's own stays in the app's group")
+let unsigned = SessionKeychain.groups(.widget, shared: "io.kosmos.app.shared", widget: "io.kosmos.app.widget")
+check(unsigned.group == nil && unsigned.former == nil, "an unsigned build has no usable widget group and nothing to delete elsewhere")
+let noShared = SessionKeychain.groups(.widget, shared: nil, widget: T + ".widget")
+check(noShared.group == T + ".widget" && noShared.former == nil,
+      "a build naming the widget's group but no shared one keeps the team in the widget's group, with nothing to delete")
+check(SessionKeychain.dropsFormer(afterReading: errSecSuccess) && SessionKeychain.dropsFormer(afterReading: errSecItemNotFound),
+      "the shared group's old copy goes once the widget's group has the team, or answers that it has none")
+check(!SessionKeychain.dropsFormer(afterReading: errSecInteractionNotAllowed)
+      && !SessionKeychain.dropsFormer(afterReading: errSecMissingEntitlement)
+      && !SessionKeychain.dropsFormer(afterReading: errSecNotAvailable),
+      "CONTROL: a locked phone, a missing entitlement or no keychain deletes nothing")
+check(WidgetSnapshot.forgetsAtLaunch(.cleared, session: .present), "a first launch after an install forgets the team")
+check(WidgetSnapshot.forgetsAtLaunch(.existing, session: .absent),
+      "a launch with no sign-in forgets a team a sign-out on an earlier build left in the widget's group")
+check(!WidgetSnapshot.forgetsAtLaunch(.existing, session: .present) && !WidgetSnapshot.forgetsAtLaunch(.locked, session: .unknown)
+      && !WidgetSnapshot.forgetsAtLaunch(nil, session: .unknown),
+      "CONTROL: a signed-in launch, or a locked phone, keeps the team")
+let unnamed = SessionKeychain.groups(.widget, shared: T + ".shared", widget: nil)
+check(unnamed.group == nil && unnamed.former == nil,
+      "a build whose Info.plist names no widget group keeps no group for the widget's team, and deletes nothing elsewhere")
 
 // Status: the board's tones map to the widget's three colours.
 check(WidgetSnapshot.status(agent("A", "working")) == "working", "a working agent is green")

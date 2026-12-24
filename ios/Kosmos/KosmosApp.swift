@@ -23,7 +23,8 @@ struct KosmosApp: App {
             NewPhone.run()   // kosmos#11662: a copy restored onto another phone says why it is signed out
         }
         // kosmos#11095: a first launch deleted the last install's team; the widget redraws now, not at its next read.
-        if FreshInstall.outcome == .cleared { WidgetSnapshot.forget() }
+        // kosmos-relay#1131: and every launch with no sign-in forgets any team left behind (a sign-out on an earlier build).
+        if WidgetSnapshot.forgetsAtLaunch(FreshInstall.outcome, session: SessionKeychain.live.held()) { WidgetSnapshot.forget() }
         BoardClient.teamShown = WidgetSnapshot.publish(agents:waiting:)   // kosmos#11095: the Home Screen widget's team
         #if DEBUG
         // kosmos#9833: KOSMOS_SAMPLE_DIAG_UNSET=1 forgets "Show diagnostic messages", so a check sees a phone that never set it.

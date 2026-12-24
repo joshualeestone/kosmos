@@ -7,10 +7,11 @@
 # Checks the tar against the .sha256 file beside it, unpacks <folder>/Kosmos.xcarchive, and checks that the app, its
 # notification extension and its Home Screen widget (kosmos#11095) carry the bundle ids and the build number asked
 # for, and one version, and that the files this run signs with are the same here as at the commit the archive was
-# built from. It puts the team back into each
-# Info.plist's KosmosSharedKeychainGroup, which a compile without signing writes with no team prefix: the app and the
-# extension then cannot share the kept session, and notices lose the agent's words (build 90); the widget cannot read
-# the kept team and always says to open Kosmos. Then it signs all three ad hoc
+# built from. It puts the team back into the keychain groups each Info.plist names (KosmosSharedKeychainGroup in the
+# app and the extension, KosmosWidgetKeychainGroup in the app and the widget, kosmos-relay#1131), which a compile without
+# signing writes with no team prefix: the app and the extension then cannot share the kept session, and notices lose
+# the agent's words (build 90); the widget cannot read the kept team and always says to open Kosmos. Then it signs all
+# three ad hoc
 # with the repo's entitlements: an export takes the entitlements from the archive's signature, and an unsigned archive
 # has none. The export replaces the ad hoc signature with the real one.
 # Prints the version, alone, on stdout.
@@ -39,17 +40,22 @@ app="$archive/Products/Applications/Kosmos.app"
 ext="$app/PlugIns/KosmosNotice.appex"
 wid="$app/PlugIns/KosmosWidget.appex"
 version=""
-for pair in "$app|$bundle" "$ext|$bundle.notice" "$wid|$bundle.widget"; do
-  code="${pair%|*}"; id="${pair##*|}"; plist="$code/Info.plist"
+# Each: the code, its bundle id, and the keychain groups its Info.plist names (the plist key and the group's last part).
+for pair in "$app|$bundle|KosmosSharedKeychainGroup=shared KosmosWidgetKeychainGroup=widget" \
+  "$ext|$bundle.notice|KosmosSharedKeychainGroup=shared" "$wid|$bundle.widget|KosmosWidgetKeychainGroup=widget"; do
+  code="${pair%%|*}"; rest="${pair#*|}"; id="${rest%%|*}"; groups="${rest#*|}"; plist="$code/Info.plist"
   [ -f "$plist" ] || die "the archive has no $(basename "$code")"
   is=$("$pb" -c 'Print :CFBundleIdentifier' "$plist"); [ "$is" = "$id" ] || die "the archive's bundle id is $is, not $id"
   is=$("$pb" -c 'Print :CFBundleVersion' "$plist"); [ "$is" = "$build" ] || die "the archive is build $is, not $build"
   is=$("$pb" -c 'Print :CFBundleShortVersionString' "$plist")
   [ -z "$version" ] || [ "$is" = "$version" ] || die "the app is version $version and its $(basename "$code") $is"
   version=$is
-  is=$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$plist" 2>/dev/null) || die "$(basename "$code") names no KosmosSharedKeychainGroup"
-  case "$is" in "$bundle.shared"|"$team.$bundle.shared") ;; *) die "$(basename "$code")'s KosmosSharedKeychainGroup is $is, not $bundle.shared" ;; esac
-  "$pb" -c "Set :KosmosSharedKeychainGroup $team.$bundle.shared" "$plist"
+  for kg in $groups; do
+    key="${kg%%=*}"; g="$bundle.${kg#*=}"
+    is=$("$pb" -c "Print :$key" "$plist" 2>/dev/null) || die "$(basename "$code") names no $key"
+    case "$is" in "$g"|"$team.$g") ;; *) die "$(basename "$code")'s $key is $is, not $g" ;; esac
+    "$pb" -c "Set :$key $team.$g" "$plist"
+  done
 done
 
 sign() {   # <entitlements file> <bundle id> <code>

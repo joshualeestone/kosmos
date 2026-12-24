@@ -211,8 +211,9 @@ Build 90 was the first made this way. A hosted Mac compiles, and this Mac only s
    version the workflow builds with) and sign again; compiling the build here with the older Xcode is refused before it starts.
 
 An unsigned compile fills in `$(AppIdentifierPrefix)` with nothing. Outside the entitlements it is used for one value,
-`KosmosSharedKeychainGroup` in the three Info.plists (the app's, the notice's and the widget's); `adopt-archive.sh` sets it and `check-ipa-entitlements.sh` refuses a
-build without it. A new use needs the same.
+the keychain groups the Info.plists name: `KosmosSharedKeychainGroup` in the app's and the notice's, and
+`KosmosWidgetKeychainGroup` in the app's and the widget's; `adopt-archive.sh` sets them and `check-ipa-entitlements.sh`
+refuses a build without them. A new use needs the same.
 
 The archive is unsigned: the certificate and the App Store Connect key stay on this Mac, never in GitHub. Every build
 that Apple accepts goes to the internal testers by itself. External testers and the App Store are separate steps that
@@ -223,11 +224,14 @@ need the owner's yes.
 `KosmosWidget` shows the person's team on the Home Screen, small and medium: how many things wait for them, and each
 agent with a dot (gold waiting on you, green working, grey otherwise). It never asks the computer anything. The app
 hands the team to `WidgetSnapshot.publish` (set as `BoardClient.teamShown` at launch) on every read of the board; it is
-kept in the shared keychain group, as `SessionKeychain.widgetTeam`, off the main thread, and the widget reloaded, only when
+kept in the widget's own keychain group, as `SessionKeychain.widgetTeam`, off the main thread, and the widget reloaded, only when
 it changed. A sign-out, another account or computer, Kosmos+ ending the session (401) or refusing this iPhone (403), and a
 fresh install forget it. A tap opens Kosmos; nothing is answered from the widget.
 
-- The keychain group is the one the notice uses, so the widget needs no App Group and no capability in the portal.
+- The widget's keychain group, `<team>.<KOSMOS_BUNDLE_ID>.widget`, is held by the app and the widget only
+  (kosmos-relay#1131), and is the widget's only group. The profiles allow every
+  group of the team, so it needs no App Group and no capability in the portal. A copy that earlier builds kept in the
+  shared group is deleted on the app's first read, which writes the team again where the widget reads it.
 - `LogicTests/run-widget.sh` compiles the app's writer with the widget's reader (`KosmosWidget/TeamWidgetLogic.swift`)
   and checks that what one writes, the other reads; `tools/check-ipa-entitlements.sh` checks the widget in a store build.
 

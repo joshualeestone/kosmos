@@ -194,11 +194,14 @@ adopt="$here/adopt-archive.sh"
 fakearchive() {   # <folder> <app version> <extension version> [commit]: prints the tar's path
   local app="$1/src/Kosmos.xcarchive/Products/Applications/Kosmos.app" code id v exe
   mkdir -p "$app/PlugIns/KosmosNotice.appex" "$app/PlugIns/KosmosWidget.appex" "$1/out"
-  for code in "$app|io.kosmos.app|$2|Kosmos" "$app/PlugIns/KosmosNotice.appex|io.kosmos.app.notice|$3|KosmosNotice" "$app/PlugIns/KosmosWidget.appex|io.kosmos.app.widget|$2|KosmosWidget"; do
-    IFS='|' read -r code id v exe <<< "$code"
+  # kosmos-relay#1131: the app names both groups, the extension the shared one, the widget its own, as a build does.
+  for code in "$app|io.kosmos.app|$2|Kosmos|SW" "$app/PlugIns/KosmosNotice.appex|io.kosmos.app.notice|$3|KosmosNotice|S" "$app/PlugIns/KosmosWidget.appex|io.kosmos.app.widget|$2|KosmosWidget|W"; do
+    IFS='|' read -r code id v exe groups <<< "$code"
     cp /usr/bin/true "$code/$exe"
     "$pb" -c "Add :CFBundleIdentifier string $id" -c 'Add :CFBundleVersion string 7' -c "Add :CFBundleShortVersionString string $v" \
-      -c "Add :CFBundleExecutable string $exe" -c 'Add :KosmosSharedKeychainGroup string io.kosmos.app.shared' "$code/Info.plist" >/dev/null
+      -c "Add :CFBundleExecutable string $exe" "$code/Info.plist" >/dev/null
+    case "$groups" in *S*) "$pb" -c 'Add :KosmosSharedKeychainGroup string io.kosmos.app.shared' "$code/Info.plist" >/dev/null ;; esac
+    case "$groups" in *W*) "$pb" -c 'Add :KosmosWidgetKeychainGroup string io.kosmos.app.widget' "$code/Info.plist" >/dev/null ;; esac
   done
   "$pb" -c "Add :DTSDKName string ${FAKE_SDK:-iphoneos27.2}" "$app/Info.plist" >/dev/null   # kosmos#11677
   "$pb" -c 'Add :ApplicationProperties:Team string ""' "$1/src/Kosmos.xcarchive/Info.plist" >/dev/null
@@ -220,8 +223,11 @@ if [ "$rc" -eq 0 ] && [ "$got" = 1.1 ] && codesign --verify --deep --strict "$ap
   && [ "$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$app/Info.plist")" = "$kosmos.io.kosmos.app.shared" ] \
   && [ "$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$app/PlugIns/KosmosNotice.appex/Info.plist")" = "$kosmos.io.kosmos.app.shared" ] \
   && [ "$("$pb" -c 'Print :application-identifier' "$work/adopt/wid.plist")" = "$kosmos.io.kosmos.app.widget" ] \
-  && [ "$("$pb" -c 'Print :keychain-access-groups:0' "$work/adopt/wid.plist")" = "$kosmos.io.kosmos.app.shared" ] \
-  && [ "$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$app/PlugIns/KosmosWidget.appex/Info.plist")" = "$kosmos.io.kosmos.app.shared" ] \
+  && [ "$("$pb" -c 'Print :keychain-access-groups' "$work/adopt/wid.plist" | grep -c "$kosmos")" = 1 ] \
+  && [ "$("$pb" -c 'Print :keychain-access-groups:0' "$work/adopt/wid.plist")" = "$kosmos.io.kosmos.app.widget" ] \
+  && [ "$("$pb" -c 'Print :keychain-access-groups:1' "$work/adopt/app.plist")" = "$kosmos.io.kosmos.app.widget" ] \
+  && [ "$("$pb" -c 'Print :KosmosWidgetKeychainGroup' "$app/Info.plist")" = "$kosmos.io.kosmos.app.widget" ] \
+  && [ "$("$pb" -c 'Print :KosmosWidgetKeychainGroup' "$app/PlugIns/KosmosWidget.appex/Info.plist")" = "$kosmos.io.kosmos.app.widget" ] \
   && [ "$("$pb" -c 'Print :ApplicationProperties:Team' "$work/adopt/out/Kosmos.xcarchive/Info.plist")" = "$kosmos" ]; then echo "PASS  an unsigned archive is adopted with the app's, the extension's and the widget's entitlements"
 else echo "FAIL  adopting a right archive: rc=$rc [$got]"; fail=1; fi
 refuses() {   # <name> <words the refusal must hold> <tar> <build>
@@ -235,17 +241,19 @@ refuses 'an archive that names no commit' 'does not say which commit' "$(fakearc
 refuses 'a commit this checkout does not have' 'does not have: fetch first' "$(fakearchive "$work/gone" 1.1 1.1 "$(printf '0%.0s' {1..40})")" 7
 # kosmos#11095: the widget is checked like the extension. badwidget builds a good archive, breaks only its widget
 # (rm: removed; else a PlistBuddy command on its Info.plist), and packs it again with its hash.
-badwidget() {   # <folder> <rm | PlistBuddy command>: prints the tar's path
+badwidget() {   # <folder> <rm | PlistBuddy command> [a second command]: prints the tar's path
   local t w
   t=$(fakearchive "$1" 1.1 1.1); w="$1/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/PlugIns/KosmosWidget.appex"
-  if [ "$2" = rm ]; then rm -r "${w:?}"; else "$pb" -c "$2" "$w/Info.plist"; fi
+  if [ "$2" = rm ]; then rm -r "${w:?}"; else "$pb" -c "$2" ${3:+-c "$3"} "$w/Info.plist"; fi
   COPYFILE_DISABLE=1 tar -cf "$t" -C "$1/src" commit Kosmos.xcarchive; shasum -a 256 "$t" > "$t.sha256"
   echo "$t"
 }
 refuses 'an archive with no widget' 'the archive has no KosmosWidget.appex' "$(badwidget "$work/wid-none" rm)" 7
 refuses 'a widget at another version' 'and its KosmosWidget.appex 1.0' "$(badwidget "$work/wid-ver" 'Set :CFBundleShortVersionString 1.0')" 7
 refuses 'a widget with another bundle id' 'is io.kosmos.app.other, not io.kosmos.app.widget' "$(badwidget "$work/wid-id" 'Set :CFBundleIdentifier io.kosmos.app.other')" 7
-refuses 'a widget naming another keychain group' "KosmosWidget.appex's KosmosSharedKeychainGroup is io.kosmos.app.other" "$(badwidget "$work/wid-grp" 'Set :KosmosSharedKeychainGroup io.kosmos.app.other')" 7
+refuses 'a widget naming another keychain group' "KosmosWidget.appex's KosmosWidgetKeychainGroup is io.kosmos.app.other" "$(badwidget "$work/wid-grp" 'Set :KosmosWidgetKeychainGroup io.kosmos.app.other')" 7
+refuses 'a widget naming the shared group, as before kosmos-relay#1131' "KosmosWidget.appex names no KosmosWidgetKeychainGroup" \
+  "$(badwidget "$work/wid-old" 'Delete :KosmosWidgetKeychainGroup' 'Add :KosmosSharedKeychainGroup string io.kosmos.app.shared')" 7
 # A commit whose signing files differ: this checkout's own tree with one entitlements file emptied, made without touching it.
 blob=$(git -C "$here" hash-object -w --stdin </dev/null)
 other=$(export GIT_INDEX_FILE="$work/index" GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z'; git -C "$here/../.." read-tree HEAD && git -C "$here/../.." update-index --cacheinfo "100644,$blob,ios/Kosmos.entitlements" \

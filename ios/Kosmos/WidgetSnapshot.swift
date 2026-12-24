@@ -5,8 +5,8 @@ import WidgetKit
 
 // kosmos#11095 (Mona Lisa's call, 12-21; the 12-14 mock-ups): the Home Screen widget's team, written by the app on every
 // read of the board and read by the widget extension (KosmosWidget), which never asks the computer itself. It is kept in
-// the keychain group the app already shares with its extensions (SessionKeychain.widgetTeam), so the widget needs no
-// sign-in and no App Group. The widget's reader is KosmosWidget/TeamWidgetLogic.swift; ios/LogicTests/run-widget.sh
+// a keychain group only the app and the widget hold (SessionKeychain.widgetTeam, kosmos-relay#1131), so the widget needs
+// no sign-in and no App Group. The widget's reader is KosmosWidget/TeamWidgetLogic.swift; ios/LogicTests/run-widget.sh
 // checks that what this writes, that reads.
 //
 // The form, kept small (a keychain item, not a file): {"v":1,"at":<seconds since 1970>,"waiting":N,"agents":[{"n":name,
@@ -110,6 +110,13 @@ enum WidgetSnapshot {
     // The store's work runs here, off the main thread, which reads the board every 5 s. One serial queue: a write and
     // a later forget land in the order they were asked for.
     static let writer = DispatchQueue(label: "io.kosmos.app.widget-team", qos: .utility)
+
+    // Whether a launch forgets the kept team: the first launch after an install cleared it (kosmos#11095), or no sign-in
+    // is held (kosmos-relay#1131: a sign-out on an earlier build, which could not reach the widget's group, left it). A
+    // locked phone or any other unclear answer forgets nothing.
+    static func forgetsAtLaunch(_ outcome: FreshInstall.Outcome?, session: FreshInstall.Held) -> Bool {
+        outcome == .cleared || session == .absent
+    }
 
     // The app's hook (BoardClient.teamShown, set at launch): nil agents is a sign-out or another account or computer, and
     // the widget forgets the team. Written, and the widget reloaded, only when what it shows changed.

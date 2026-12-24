@@ -6,7 +6,8 @@ import Foundation
 enum TeamWidget {
     static let keychainService = "io.kosmos.app.coordinator-session"   // SessionKeychain's service
     static let keychainAccount = "widget-team"                         // SessionKeychain.widgetTeam
-    static let sharedGroupKey = "KosmosSharedKeychainGroup"            // Info.plist, as the app and the notice read it
+    // The Info.plist key, as the app reads it (kosmos-relay#1131).
+    static let widgetGroupKey = "KosmosWidgetKeychainGroup"
     static let kind = "KosmosTeam"   // WidgetSnapshot.kind: the app reloads this timeline by it
     static let version = 1
     static let shownInSmall = 4    // portraits in the small widget

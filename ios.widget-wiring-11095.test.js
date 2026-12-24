@@ -49,8 +49,13 @@ test('#11095: a sign-out, or a session for another account, forgets the widget\'
 });
 
 test('#11095: a first launch after an install that cleared the old session forgets the old widget team', () => {
-  pinned(read('KosmosApp.swift'), /if FreshInstall\.outcome == \.cleared \{ WidgetSnapshot\.forget\(\) \}/,
-    'the init forgets the widget\'s team when FreshInstall cleared');
+  // kosmos-relay#1131: and a launch with no sign-in; which launches forget is WidgetSnapshot.forgetsAtLaunch, whose
+  // cases ios/LogicTests/widget checks.
+  pinned(read('KosmosApp.swift'),
+    /if WidgetSnapshot\.forgetsAtLaunch\(FreshInstall\.outcome, session: SessionKeychain\.live\.held\(\)\) \{ WidgetSnapshot\.forget\(\) \}/,
+    'the init forgets the widget\'s team when FreshInstall cleared or no sign-in is held');
+  pinned(read('WidgetSnapshot.swift'), /outcome == \.cleared \|\| session == \.absent/,
+    'forgetsAtLaunch forgets on a cleared install');
 });
 
 test('#11095: a phone Kosmos+ refuses (403) forgets the widget\'s team', () => {
