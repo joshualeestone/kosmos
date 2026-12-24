@@ -20,7 +20,7 @@ DuoTabsUITests: not in ui-sample.sh: it needs the iPhone Duo simulator and runs 
   (kosmos#11677), twice, with the app built by two Xcodes.
 DuoPanesUITests: not in ui-sample.sh: it runs in .github/workflows/ios-duo.yml's iPhone-held-sideways job, with
   the regular-size stand-in (kosmos#11770). Advisory, like the rest of ios-duo.yml, and only on a ui-ready pull
-  request touching that workflow's paths, which leave out ChatList.swift.
+  request touching that workflow's paths, which leave out ChatList.swift, RoomView.swift and TaskPageView.swift.
 #
 # Never run on CI and not yet sized or run (kosmos#9815). No reason was ever written for these; each joins a
 # ui-sample.sh half once a run on a Mac shows it passes and how long it takes, since both halves are near their limit.
