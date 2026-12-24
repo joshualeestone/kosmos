@@ -421,7 +421,8 @@ final class DuoPanesUITests: DuoPanesCase {
 
     // kosmos#11791: a project's room through a fold, as the chat's check above. The room's list takes the pane's width from
     // the environment (RoomView's .measuresPaneWidth()), the road the chat's list lagged on before #11781. Nine posts, the
-    // sixth one tall with lines wider than the pane's share, so the folded room has room to draw it wider.
+    // sixth one tall with lines wider than the pane's share, so the folded room has room to draw it wider. Only the folded
+    // check can see a lag: the unfold half is a CONTROL that the post is still read, not a check that it narrowed.
     func testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold() throws {
         let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                      "KOSMOS_SAMPLE_ROOM_LONG": "9", "KOSMOS_SAMPLE_ROOM_TALL": "1", "KOSMOS_SAMPLE_ROOMLIST": "1"])
@@ -430,9 +431,10 @@ final class DuoPanesUITests: DuoPanesCase {
         let roomBox = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         // The width of the tall post's words inside the room's pane, as RoomQuickSendsUITests' wordsRead reads a post
         // (kosmos#10294): a room row is a static text with the same words that spans the list, and one read can return the
-        // row, the words, or both. With both, the inner frame is the words; the words alone start right of the avatar slot.
-        // A read with the row alone is retried and then reads 0, which fails a CONTROL, never the fold check.
-        func tall() -> (text: CGFloat, pane: CGFloat, x: CGFloat) {
+        // row, the words, or both. A read counts only with both, a frame holding another, so the inner one is the words; a
+        // read with one frame (row or words, which nothing here can tell apart safely) is retried, then reads 0 and fails a
+        // CONTROL, never the fold check. n is how many frames the counted read had, printed so a run shows it.
+        func tall() -> (text: CGFloat, pane: CGFloat, x: CGFloat, n: Int) {
             let p: CGRect = chatPane(app)
             for _ in 0..<3 {
                 let query = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Post 6 of 9, a tall one"))
@@ -440,21 +442,15 @@ final class DuoPanesUITests: DuoPanesCase {
                     .filter { (f: CGRect) -> Bool in !f.isEmpty && f.minX >= p.minX - 1 && f.maxX <= p.maxX + 1 }
                 let inner: [CGRect] = frames.filter { (f: CGRect) -> Bool in !frames.contains { (g: CGRect) -> Bool in g != f && f.contains(g) } }
                 if inner.count < frames.count, let words = inner.min(by: { (a: CGRect, b: CGRect) -> Bool in a.width < b.width }) {
-                    return (words.width, p.width, words.minX)
-                }
-                // The words alone: they start after the avatar slot and are well narrower than the list, where the row starts at the
-                // list's own edge and spans it. Measured from the list's frame, since folded the bar spans the window past the inset.
-                let list: CGRect = app.collectionViews["room-list-uikit"].frame
-                if frames.count == 1, let only = frames.first, only.minX > list.minX + 40, only.width < list.width - 60 {
-                    return (only.width, p.width, only.minX)
+                    return (words.width, p.width, words.minX, frames.count)
                 }
                 sleep(1)
             }
-            return (0, p.width, 0)
+            return (0, p.width, 0, 0)
         }
         // The room opens at its newest post, with three short posts under the tall one, so the tall one can be off the screen
         // and out of the accessibility tree. Drag the room down a little at a time until it is read (at most six drags).
-        func reveal() -> (text: CGFloat, pane: CGFloat, x: CGFloat) {
+        func reveal() -> (text: CGFloat, pane: CGFloat, x: CGFloat, n: Int) {
             var r = tall()
             var drags = 0
             while r.text == 0 && drags < 6 {
@@ -470,6 +466,7 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(roomBox.waitForExistence(timeout: 30) && holds(8) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded, the room is not beside the list")
         sleep(3)
         let open = reveal()
+        let listOpen: CGRect = app.collectionViews["room-list-uikit"].frame
         shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
         // No words read (0), or a one-line post, fails here as a CONTROL, not in the fold check. Unfolded the row's margins already
@@ -479,9 +476,9 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(holds(10) { self.atLeft(app, roomBox) }, "CONTROL: folded, the room is not alone")
         sleep(3)
         let folded = reveal()
-        // Where the measured frame starts and where the room list is, so a run shows the words were measured, not the row.
-        let listNow: CGRect = app.collectionViews["room-list-uikit"].frame
-        print("UI-NOTE kosmos#11791 tall post unfolded \(Int(open.text)) of \(Int(open.pane)) at x\(Int(open.x)), folded \(Int(folded.text)) of \(Int(folded.pane)) at x\(Int(folded.x)), list x\(Int(listNow.minX)) w\(Int(listNow.width))")
+        // Each reading's width, where it starts, how many frames its read had, and the room list's frame in that state.
+        let listFolded: CGRect = app.collectionViews["room-list-uikit"].frame
+        print("UI-NOTE kosmos#11791 tall post unfolded \(Int(open.text)) of \(Int(open.pane)) at x\(Int(open.x)) from \(open.n) frames, list x\(Int(listOpen.minX)) w\(Int(listOpen.width)); folded \(Int(folded.text)) of \(Int(folded.pane)) at x\(Int(folded.x)) from \(folded.n) frames, list x\(Int(listFolded.minX)) w\(Int(listFolded.width))")
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
         XCTAssertGreaterThan(folded.text, 0, "CONTROL: folded, the tall post's words were not found in the room's pane")
         XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the room's tall post kept the narrow pane's width")
@@ -490,7 +487,8 @@ final class DuoPanesUITests: DuoPanesCase {
         sleep(3)
         let again = reveal()
         shot(app, "room long post unfolded again")
-        print("UI-NOTE kosmos#11791 tall post unfolded again \(Int(again.text)) of \(Int(again.pane)) at x\(Int(again.x))")
+        let listAgain: CGRect = app.collectionViews["room-list-uikit"].frame
+        print("UI-NOTE kosmos#11791 tall post unfolded again \(Int(again.text)) of \(Int(again.pane)) at x\(Int(again.x)) from \(again.n) frames, list x\(Int(listAgain.minX)) w\(Int(listAgain.width))")
         XCTAssertGreaterThan(again.text, again.pane * 0.45, "CONTROL: unfolded again, the tall post was not measured in the room's pane")
     }
 }
