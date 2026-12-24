@@ -108,9 +108,10 @@ function probe(stdin) {
       // kosmos#11818: the probe must not start before the writer has written, or a runner slow to start `yes` makes the
       // peek see an empty pipe and this tests process start-up, not stdinHasText. The shell's own printf puts the
       // writer's first line in the pipe, THEN the ready file is made, THEN `exec` hands over to the never-ending writer;
-      // the reader starts the probe only once the ready file exists, so the first bytes are already waiting.
+      // the reader starts the probe only once the ready file exists, so the first bytes are already waiting (it gives
+      // up after 10 s and runs the probe anyway, so a ready file that never comes is a red, not a hang).
       const ready = path.join(TMP, 'ready-' + Math.random().toString(16).slice(2));
-      cmd = '/bin/sh'; argv = ['-c', '{ printf "%s\\n" "$4"; : > "$3"; exec ' + stdin.producer + '; } | { while [ ! -e "$3" ]; do sleep 0.02; done; "$1" -e "$2"; echo; echo PROBE_DONE_9238; }', 'sh', process.execPath, PROBE, ready, stdin.first];
+      cmd = '/bin/sh'; argv = ['-c', '{ printf "%s\\n" "$4"; : > "$3"; exec ' + stdin.producer + '; } | { n=0; while [ ! -e "$3" ] && [ "$n" -lt 500 ]; do sleep 0.02; n=$((n + 1)); done; "$1" -e "$2"; echo; echo PROBE_DONE_9238; }', 'sh', process.execPath, PROBE, ready, stdin.first];
     } else if (stdin.fifoIdle !== undefined) {
       cmd = '/bin/sh'; argv = ['-c', 'sleep "$1" | { "$2" -e "$3"; echo; echo PROBE_DONE_9238; }', 'sh', String(stdin.fifoIdle), process.execPath, PROBE];
     }
