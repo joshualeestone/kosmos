@@ -409,7 +409,6 @@ final class DuoPanesUITests: DuoPanesCase {
         print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
         // kosmos#9002 item 2: red without the fix on some runs (run 51421088194: 340 of 511 unfolded, still 340 of 874 folded).
         shot(app, "long bubbles folded")   // before the check, so a red run still has the picture
-        XCTAssertGreaterThan(folded.text, 0, "CONTROL: folded, the tall post was not found in the room's pane")
         XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the bubbles kept the narrow pane's width")
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(10) { self.beside(app) }, "CONTROL: unfolded again, the list is not beside the chat")
@@ -427,24 +426,32 @@ final class DuoPanesUITests: DuoPanesCase {
         let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                      "KOSMOS_SAMPLE_ROOM_LONG": "9", "KOSMOS_SAMPLE_ROOM_TALL": "1"])
         let roomBox = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
-        // The tall post's width inside the room's pane. A room post is one combined element whose label starts with the
-        // sender's name, so it is found by CONTAINS, and the smallest match is the post, not a cell around it.
+        // The width of the tall post's words inside the room's pane, as RoomQuickSendsUITests' wordsRead reads a post
+        // (kosmos#10294): a room row is a static text with the same words that spans the list, and one read can return the
+        // row, the words, or both. A read counts only when it has both, a frame holding another, so the inner one is the
+        // words; a read with the row alone is retried and then reads 0, which fails a CONTROL, never the fold check.
         func tall() -> (text: CGFloat, pane: CGFloat) {
             let p: CGRect = chatPane(app)
-            let query = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Post 6 of 9, a tall one"))
-            let frames: [CGRect] = query.allElementsBoundByIndex.map { $0.frame }
-            let inPane: [CGRect] = frames.filter { (f: CGRect) -> Bool in f.width > 0 && f.minX >= p.minX - 1 && f.maxX <= p.maxX + 1 }
-            let post: CGRect? = inPane.min { (a: CGRect, b: CGRect) -> Bool in a.width * a.height < b.width * b.height }
-            return (post?.width ?? 0, p.width)
+            for _ in 0..<3 {
+                let query = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Post 6 of 9, a tall one"))
+                let frames: [CGRect] = query.allElementsBoundByIndex.map { $0.frame }
+                    .filter { (f: CGRect) -> Bool in !f.isEmpty && f.minX >= p.minX - 1 && f.maxX <= p.maxX + 1 }
+                let inner: [CGRect] = frames.filter { (f: CGRect) -> Bool in !frames.contains { (g: CGRect) -> Bool in g != f && f.contains(g) } }
+                if inner.count < frames.count, let words = inner.min(by: { (a: CGRect, b: CGRect) -> Bool in a.width < b.width }) {
+                    return (words.width, p.width)
+                }
+                sleep(1)
+            }
+            return (0, p.width)
         }
         // The room opens at its newest post, with three short posts under the tall one, so the tall one can be off the screen
-        // and out of the accessibility tree. Drag the room down a little at a time until it is found (at most six drags).
+        // and out of the accessibility tree. Drag the room down a little at a time until it is read (at most six drags).
         func reveal() -> (text: CGFloat, pane: CGFloat) {
             var r = tall()
             var drags = 0
             while r.text == 0 && drags < 6 {
                 let p: CGRect = chatPane(app)
-                let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.midX, dy: app.frame.height * 0.45))
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: p.midX / app.frame.width, dy: 0.45))
                 start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 150)))
                 sleep(1)
                 r = tall()
@@ -457,7 +464,7 @@ final class DuoPanesUITests: DuoPanesCase {
         let open = reveal()
         shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
-        // Only the wrapped tall post is this wide unfolded: a one-line post, or no post found, fails here, not in the fold check.
+        // Only the wrapped tall post's words are this wide unfolded: no words read (0) fails here, not in the fold check.
         XCTAssertGreaterThan(open.text, open.pane * 0.6, "CONTROL: unfolded, the tall post was not measured in the room's pane")
         XCTAssertLessThanOrEqual(open.text, open.pane * bubbleShare, "unfolded, the tall post is wider than its pane's share")
         fold(app, "sample folded")
@@ -466,6 +473,7 @@ final class DuoPanesUITests: DuoPanesCase {
         let folded = reveal()
         print("UI-NOTE kosmos#11791 tall post unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
+        XCTAssertGreaterThan(folded.text, 0, "CONTROL: folded, the tall post's words were not found in the room's pane")
         XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the room's tall post kept the narrow pane's width")
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(10) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
