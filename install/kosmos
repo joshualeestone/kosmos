@@ -11720,7 +11720,8 @@ cmd_agent() {
       [ -z "$_ckstale" ] || say "Kosmos stopped answering while this waited, so this is what it last said:"
       local _ckrc=0
       printf '%s' "$_ckout" | AC_MOD="$(kosmos_engine_module answercheck)" AC_WAIT="$1" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(!j||!Array.isArray(j.agents))process.exit(3);const r=require(process.env.AC_MOD).lines(j.agents,process.env.AC_WAIT,j.stopped);console.log(r.lines.join("\n"));process.exitCode=r.code===4?41:(r.code?40:0)})' 2>/dev/null || _ckrc=$?
-      # 40 is "an agent did not answer" and 41 is "none is known not to have, but Kosmos cannot tell for some" (#9496), both
+      # 40 is "an agent did not answer" and 41 is "none is known not to have, but Kosmos cannot tell for some" (#9496), or
+      # "none answered and all are alive and asking" (#11825), both
       # said by the reader; anything else is an answer it could not read (node's own failures end with 1 to 13, so neither
       # is one of those). This command then exits 1 and 4.
       [ "$_ckrc" -eq 0 ] || [ "$_ckrc" -eq 40 ] || [ "$_ckrc" -eq 41 ] || { say "Kosmos gave an answer we could not read when checking the agents."; exit 1; }

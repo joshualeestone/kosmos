@@ -26,7 +26,7 @@ read lists as a running agent, gets a new `kind: 'asking'`:
 - It counts as settled for `view().done`, so the CLI stops waiting for it.
 
 "Alive" is the roster's own fact: the session is IN the roster just read with `isAgentSession === true`, which comes
-from the agent's window and process, not from its turn report (the card's ask). It is a new argument to `view()`,
+from the agent's window and process, not from its turn report (the card's ask). A card the roster reads as unable to go on (the states above) is not alive either. It is a new argument to `view()`,
 `seenRunning` (built by `answercheck.seenIn(roster)`), not the existing `runsNow`: `runsNow` takes a session missing from a partial roster read as running,
 which was safe for its use (only `false` decides anything) and is not positive evidence. Review round 1 found that.
 
@@ -63,9 +63,12 @@ that the roster still lists). Then the roster's `isAgentSession` is the wrong so
 - the lines and exit codes.
 
 Also `server.agent-check-9496.test.js`, a new test through the real server and the Windows CLI: an agent with its own
-question reads alive and asking (exit 0 beside an answer); with its window a shell, or missing from a partial roster
-read (where `runsNow` says running), a missing answer (exit 1). A second test checks `seenIn` over the board's roster.
+question reads alive and asking (exit 0 beside an answer); with its window a shell, a missing answer (exit 1). A second
+test checks `seenIn` over the board's roster, including the card states it refuses (out of usage, signed out, connection
+lost, stopped, restarting, blocked). A third reads the route's source: it must pass `answercheck.seenIn(roster)`, because
+through the route `seenIn` and `runsNow` differ only for a session with no card at all on a partial read, and an agent
+with a recent beat keeps a paneless card, so that arm cannot be reached in that file.
 The engine test also passes a session-file reader, as the server does: an asking Codex row's file is not read.
 
 Mutant checks: with the engine branch disabled, 2 of the 3 engine tests fail; with the server's `seenRunning` always
-false, the server test fails; with the route handed `runsNow` in place of `seenIn`, its partial-read arm fails. The four check test files run 44 tests, all passing.
+false, the server test fails; with the route handed `runsNow` in place of `seenIn`, the source test fails. The four check test files run 44 tests, all passing.

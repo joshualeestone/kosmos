@@ -602,14 +602,6 @@ test('#11825 an agent whose own question stands reads alive and asking while its
     assert.match(r.said, /Answered:\s+mara  /, 'the control: mara answered, so the exit is kai\'s');
     assert.match(r.said, /No answer within 10 s:\s+kai  cannot tell: kai has a question of its own for its person standing since /);
     assert.doesNotMatch(r.said, /alive and asking/i);
-    // A partial roster read (an unreadable line) that no longer lists kai: the server's runsNow takes kai as running there,
-    // and only seenIn says it was not seen. A missing answer, so the route cannot have been handed runsNow for seenRunning.
-    const partial = () => status.setPaneSource(() => ['writer', 'mara'].map((n) => fleet.line({ session: n, claim: n })).concat(['not_a_pane_line_at_all']).join('\n') + '\n');
-    panes();   // kai's window runs again when the check starts, so kai is asked
-    r = await winRun(['kai', 'mara'], partial);
-    assert.equal(r.code, 1, r.said);
-    assert.match(r.said, /No answer within 10 s:\s+kai  cannot tell: kai has a question of its own for its person standing since /, r.said);
-    assert.doesNotMatch(r.said, /alive and asking/i);
   } finally {
     // No assertion here: a throw would hide the test's own failure.
     panes();
@@ -631,6 +623,24 @@ test('#11825 seenIn sees only a session in the roster read as a running agent', 
     assert.equal(seen('mara'), true, 'the control: a running agent is seen');
     assert.equal(seen('kai'), false, 'a window that is a shell');
     assert.equal(seen('gone'), false, 'a session missing from the read');
+    // A card the roster reads as unable to go on is not alive, though its process is there.
+    const mara = roster.find((c) => c.sessionName === 'mara');
+    for (const state of ['rate_limited', 'auth_failed', 'connection_lost', 'stopped', 'restarting', 'blocked']) {
+      assert.equal(answercheck.seenIn([{ ...mara, state }])('mara'), false, state);
+    }
+    for (const state of ['idle', 'needs_you', 'working', 'unknown']) assert.equal(answercheck.seenIn([{ ...mara, state }])('mara'), true, state);
     assert.equal(answercheck.seenIn(null)('mara'), false);
   } finally { shells(); }
+});
+
+// kosmos#11825: the route hands view() the roster's positive evidence, not runsNow. Through the route the two differ only
+// for a session with no card at all on a partial read, which this file's earlier tests make unreachable (an agent with a
+// recent beat keeps a paneless card), so the wiring is read from the source here, with a control that can fail.
+test('#11825 the check-status route passes answercheck.seenIn(roster) as seenRunning, not runsNow', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf("answercheck.view(body.id, me,");
+  assert.ok(at > 0, 'the control: the route calls answercheck.view');
+  const call = src.slice(at, src.indexOf('\n      if (!out.ok)', at));
+  assert.match(call, /,\s*answercheck\.seenIn\(roster\)\);/, call);
+  assert.doesNotMatch(call.slice(call.lastIndexOf(',')), /runsNow/, call);
 });
