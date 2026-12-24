@@ -903,6 +903,29 @@ function status(opts) {
   return { known: true, registered: true, enabled: read.enabled, running: taskRunning(ask) };
 }
 
+/**
+ * kosmos#11825: is the watchdog's task there? `ensureWatchdog`'s look without its `/Create`: read only, so `kosmos
+ * after-restart` can say it. One schtasks budget for both queries, as `status`. A task its own query found is there; a
+ * failed query is decided by the label-free task list (any language, #2973), and when neither answers nothing is
+ * concluded. Returns { known: true, registered } or { known: false, because }. Never throws.
+ */
+function watchdogPresence(opts) {
+  try {
+    const now = (opts && opts.now) || Date.now;
+    const deadline = now() + SCHTASKS_TIMEOUT_MS;
+    const ask = (args) => {
+      const left = deadline - now();
+      return left < MIN_SCHTASKS_QUERY_MS ? { ok: false, out: NO_TIME_LEFT } : run(args, left);
+    };
+    if (ask(['/Query', '/TN', WATCHDOG_TASK_NAME]).ok) return { known: true, registered: true };
+    const all = win32job.machineTaskPaths(ask);
+    if (!all.known) return { known: false, because: all.because || 'schtasks would not answer' };
+    return { known: true, registered: all.paths.some((x) => String(x).toLowerCase() === WATCHDOG_TASK_NAME.toLowerCase()) };
+  } catch {
+    return { known: false, because: 'we could not ask Task Scheduler' };
+  }
+}
+
 function disable() {
   const refused = boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board');   // kosmos#9557
   if (refused) return refused;
@@ -1435,6 +1458,7 @@ module.exports = {
   WATCHDOG_TASK_NAME, WATCH_NAME, WATCH_JS,
   setSandboxGuard /* kosmos#9557 */,
   taskExec, taskXml, watchdogTaskXml, bundleRoot, runningFromUpdateWork, anchorBundle, install, ensureInstalled, status, describe,
+  watchdogPresence /* kosmos#11825 */,
   disable, enable, setStartAtSignIn, ensureWatchdog, end, runNow, remove, removeWatchdog, restart, startedByTask,
   claimed, claim, restartHelperMain, pidGone,
   setRunner, setAnchorer, setSpawner,

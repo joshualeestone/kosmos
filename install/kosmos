@@ -5627,6 +5627,53 @@ cmd_start_check() {
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about this start's check."; exit 1; fi
 }
 
+# ---- kosmos after-restart [--check [--wait <seconds>]]  (kosmos#11825)
+# What a person checks after a restart, in one read (engine/afterrestart.js gather(), GET /api/board/after-restart), in
+# engine/afterrestartwords.js's words, as tools/windows/kosmos-cli.js. --check then runs `kosmos agent check` in a
+# subshell (it costs each running agent a turn, so only when asked), and the worse of the two codes is the answer.
+cmd_after_restart() {
+  local _u="Usage: kosmos after-restart [--check [--wait <seconds>]]   (after a restart: this version, the Windows sign-in and watchdog tasks, which agents start on their own, this start's check of Kosmos's own files and the last message delivered; it reads the board's answer and changes nothing. --check then asks every running agent to answer, as kosmos agent check, which uses some of each one's limit. Exit 0 when all is fine, 1 when something is wrong, 4 when nothing is known to be wrong but some part could not be read)"
+  case "${1:-}" in -h|--help) say "$_u"; exit 0 ;; esac
+  local _check=""
+  if [ "${1:-}" = "--check" ]; then
+    _check=1; shift
+    case "$#:${1:-}" in 0:|2:--wait|1:--wait=?*) ;; *) say "$_u"; exit 2 ;; esac
+  fi
+  [ -n "$_check" ] || [ $# -eq 0 ] || { say "$_u"; exit 2; }
+  if ! healthy; then say_not_up "it cannot say what it knows about this restart"; exit 1; fi
+  local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to read the board's answer."; exit 1; }
+  local _bt; _bt="$(board_token || true)"
+  local body rc=0 code
+  body=$(kosmos_curl "$_bt" "" -sS -m 30 -w $'\n%{http_code}' "$URL/api/board/after-restart" 2>/dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then say_unreached "say what it knows about this restart" "$rc"; exit 1; fi
+  code="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  local prc=0
+  printf '%s' "$body" | KOSMOS_HTTP_CODE="$code" KOSMOS_AR_CHECK="$_check" "$_node" -e '
+    let w; try { w = require(process.argv[1]); } catch { process.exit(7); }   // a partial install: no stack trace, no path
+    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+      let j = null; try { j = JSON.parse(s); } catch { j = null; }
+      const code = Number(process.env.KOSMOS_HTTP_CODE);
+      if (j && typeof j.error === "string" && code >= 400) { console.error("Kosmos refused that request: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(3); }
+      if (code >= 400 || !j || typeof j !== "object" || Array.isArray(j)) process.exit(6);
+      const got = w.renderLines(j);
+      for (const l of got.lines) console.log(l);
+      if (!process.env.KOSMOS_AR_CHECK) console.log(w.CHECK_HINT);
+      process.exit(got.code);
+    });' "$(kosmos_engine_module afterrestartwords).js" || prc=$?
+  if [ "$prc" -eq 3 ]; then exit 1; fi
+  if [ "$prc" -eq 7 ]; then say "Kosmos could not find its own reader for what it knows after a restart; this install looks incomplete."; exit 1; fi
+  if [ "$prc" -eq 6 ]; then say "Kosmos gave an answer we could not read about this restart."; exit 1; fi
+  if [ "$prc" -ne 0 ] && [ "$prc" -ne 1 ] && [ "$prc" -ne 4 ]; then say "Kosmos gave an answer we could not read about this restart."; exit 1; fi
+  [ -n "$_check" ] || exit "$prc"
+  local crc=0
+  ( cmd_agent check "$@" ) || crc=$?
+  if [ "$crc" -eq 2 ] || [ "$crc" -eq 3 ]; then exit "$crc"; fi
+  if [ "$crc" -eq 1 ] || [ "$prc" -eq 1 ]; then exit 1; fi
+  if [ "$crc" -eq 4 ] || [ "$prc" -eq 4 ]; then exit 4; fi
+  exit 0
+}
+
 # ---- kosmos handoff [path ...]  (kosmos#6506)
 # Prefill the FACTS for your handoff so you do not reconstruct them by hand (and
 # get them stale): your live self-report state, a sha256 for each artifact path
@@ -8289,6 +8336,7 @@ kosmos_command_list() {
   printf '  kosmos preview       draw one page of a PDF as a PNG on this computer and print its path, to look at a design yourself\n'
   printf '  kosmos connections   list the outside services and which are connected (--how: how connecting one works)\n'
   printf '  kosmos start-check   say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)\n'
+  printf '  kosmos after-restart   say what a person checks after a restart, in one read (--check: and ask every running agent to answer)\n'
   printf '  kosmos images        how to make or change a picture with what is connected here (--how)\n'
   printf '  kosmos accounts      list the provider accounts and whether each is signed in\n'
   printf '  kosmos language      the language agents write to you in, and where Automatic read it\n'
@@ -12372,6 +12420,7 @@ case "${1:-}" in
   accounts) shift; cmd_accounts "$@" ;;   # kosmos#11389: "key" is its subcommand
   language) cmd_language ;;   # kosmos#5080 item 4
   start-check) shift; cmd_start_check "$@" ;;   # kosmos#8865
+  after-restart) shift; cmd_after_restart "$@" ;;   # kosmos#11825
   whats-new) shift; cmd_whats_new "$@" ;;   # kosmos#7411
   connect) shift; cmd_connect "$@" ;;
   room)    shift; cmd_room "$@" ;;
