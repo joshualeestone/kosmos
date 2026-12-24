@@ -905,19 +905,23 @@ function status(opts) {
 
 /**
  * kosmos#11825: is the watchdog's task there? `ensureWatchdog`'s look without its `/Create`: read only, so `kosmos
- * after-restart` can say it. One schtasks budget for both queries, as `status`. A task its own query found is there; a
- * failed query is decided by the label-free task list (any language, #2973), and when neither answers nothing is
+ * after-restart` can say it. One schtasks budget for both queries, and never past `opts.deadline` when a caller gives
+ * one (a request-wide budget, as ensureWatchdog's). A task its own query found is there; a failed query is decided by
+ * English not-found words, else by the label-free task list (any language, #2973), and when neither answers nothing is
  * concluded. Returns { known: true, registered } or { known: false, because }. Never throws.
  */
 function watchdogPresence(opts) {
   try {
-    const now = (opts && opts.now) || Date.now;
-    const deadline = now() + SCHTASKS_TIMEOUT_MS;
+    const o = opts || {};
+    const now = o.now || Date.now;
+    const deadline = Math.min(now() + SCHTASKS_TIMEOUT_MS, Number.isFinite(o.deadline) ? o.deadline : Infinity);
     const ask = (args) => {
       const left = deadline - now();
       return left < MIN_SCHTASKS_QUERY_MS ? { ok: false, out: NO_TIME_LEFT } : run(args, left);
     };
-    if (ask(['/Query', '/TN', WATCHDOG_TASK_NAME]).ok) return { known: true, registered: true };
+    const q = ask(['/Query', '/TN', WATCHDOG_TASK_NAME]);
+    if (q.ok) return { known: true, registered: true };
+    if (/cannot find|does not exist/i.test(q.out || '')) return { known: true, registered: false };
     const all = win32job.machineTaskPaths(ask);
     if (!all.known) return { known: false, because: all.because || 'schtasks would not answer' };
     return { known: true, registered: all.paths.some((x) => String(x).toLowerCase() === WATCHDOG_TASK_NAME.toLowerCase()) };

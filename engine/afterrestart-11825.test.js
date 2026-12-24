@@ -2,8 +2,9 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#11825 item 1: `kosmos after-restart` gathers what a person checked by hand after a Windows restart. These
- * test the parts on their own: the newest delivery in a message log, each part failing alone, the watchdog look
- * through win32board's runner seam (no schtasks runs), and the words' exit code.
+ * test the parts on their own: the newest delivery in a message log, the agents part built on register.survey()'s own
+ * lists, each part failing alone, the watchdog look through win32board's runner seam (no schtasks runs), and the words'
+ * exit code.
  *
  *   node --test engine/afterrestart-11825.test.js
  */
@@ -32,74 +33,93 @@ test('kosmos#11825: the last delivered message is the newest placed one, a kept 
   assert.ok(!JSON.stringify(ar.lastDelivered(rows)).includes('secret'), 'the text reached the answer');
 });
 
+const row = (name, shownAs, job, extra) => Object.assign({ name, shownAs, profile: true, removed: false, folder: true, ran: true, job }, extra || {});
+const survey = (agents, lists) => ({ survey: () => Object.assign({ ok: true, agents, missing: [], unknown: [] }, lists || {}), shownName: (n) => ({ ana: 'Ana', bo: 'Bo', cy: 'Cy', di: 'Di' }[n] || n) });
 const fakes = (over) => Object.assign({
-  register: { survey: () => ({ agents: [
-    { name: 'ana', shownAs: 'Ana', profile: true, removed: false, job: true },
-    { name: 'bo', shownAs: 'Bo', profile: true, removed: false, job: false },
-    { name: 'gone', shownAs: 'Gone', profile: true, removed: true, job: false },   // removed: not listed
-    { name: 'stray', shownAs: 'stray', profile: false, job: true },              // no profile: not listed
-  ] }) },
+  register: survey([row('ana', 'Ana', true), row('bo', 'Bo', false), row('gone', 'Gone', false, { removed: true }), { name: 'stray', shownAs: 'stray', profile: false, job: true }], { missing: ['bo'] }),
   storecheck: { report: () => ({ ran: true, checked: true, looked: 4, damaged: 0, unread: 0, files: [] }) },
   messages: { readLog: () => [msg('m1', '2026-12-24T10:00:00.000Z', 'placed')] },
-  win32board: { status: () => ({ known: true, registered: true, enabled: true, running: true }), watchdogPresence: () => ({ known: true, registered: true }) },
+  win32board: { SCHTASKS_TIMEOUT_MS: 20000, status: () => ({ known: true, registered: true, enabled: true, running: true }), watchdogPresence: () => ({ known: true, registered: true }) },
 }, over || {});
 
-test('kosmos#11825: on Windows every part is gathered; on a Mac there are no tasks to read', () => {
-  let asked = 0;
-  const f = fakes({ win32board: { status: () => { asked++; return { known: true, registered: true, enabled: true }; }, watchdogPresence: () => { asked++; return { known: true, registered: false }; } } });
+test('kosmos#11825: on Windows every part is gathered, with one Task Scheduler deadline; on a Mac there are no tasks to read', () => {
+  const asked = [];
+  const f = fakes({ win32board: { SCHTASKS_TIMEOUT_MS: 20000, status: () => { asked.push('status'); return { known: true, registered: true, enabled: true }; }, watchdogPresence: (o) => { asked.push(o); return { known: true, registered: false }; } } });
+  const before = Date.now();
   const win = ar.gather(Object.assign({ platform: 'win32', version: '0.8.75' }, f));
   assert.equal(win.version, '0.8.75');
   assert.deepEqual(win.tasks, { windows: true, board: { known: true, registered: true, enabled: true }, watchdog: { known: true, registered: false } });
-  assert.deepEqual(win.agents, { known: true, list: [{ name: 'ana', shownAs: 'Ana', job: true }, { name: 'bo', shownAs: 'Bo', job: false }] });
+  assert.equal(asked[0], 'status');
+  assert.ok(asked[1] && asked[1].deadline >= before + 20000 && asked[1].deadline <= Date.now() + 20000, 'the watchdog look was not given the shared deadline');
+  assert.deepEqual(win.agents, { known: true, on: ['Ana'], missing: ['Bo'], unknown: [] });
   assert.equal(win.store.ran, true);
   assert.equal(win.delivered.last.id, 'm1');
-  assert.equal(asked, 2);
+  assert.equal(win.delivered.last.fromShown, 'Ana');
+  assert.equal(win.delivered.last.toShown, 'Bo');
+  assert.equal(win.delivered.last.atLocal, ar.localStamp('2026-12-24T10:00:00.000Z'));
+  assert.match(win.delivered.last.atLocal, /^2026-12-2[34] \d\d:\d\d$/);
   const mac = ar.gather(Object.assign({ platform: 'darwin' }, f));
   assert.deepEqual(mac.tasks, { windows: false });
-  assert.equal(asked, 2, 'a Mac asked Task Scheduler');
+  assert.equal(asked.length, 2, 'a Mac asked Task Scheduler');
+});
+
+test('kosmos#11825: the agents part says what survey says, not what job alone would: a no-job agent survey leaves out is not called wrong', () => {
+  // bo has job false but survey does not list it as missing (it never ran here, or the person hid its notice)
+  const quiet = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: survey([row('ana', 'Ana', true), row('bo', 'Bo', false, { ran: false })]) })));
+  assert.deepEqual(quiet.agents, { known: true, on: ['Ana'], missing: [], unknown: [] });
+  assert.equal(words.renderLines(quiet).code, 0);
+  // CONTROL: survey lists it as missing, so it is wrong
+  const listed = ar.gather(Object.assign({ platform: 'win32' }, fakes()));
+  assert.equal(words.renderLines(listed).code, 1);
+  assert.ok(words.renderLines(listed).lines.includes('Will not come back by themselves after a restart (no job starts them): Bo.'));
+  // A Windows task list that did not answer: job null for an agent that has run, which survey lists nowhere off a Mac
+  const unread = survey([row('ana', 'Ana', null), row('bo', 'Bo', null, { ran: false })]);
+  assert.deepEqual(ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: unread }))).agents.unknown, ['Ana']);
+  // On a Mac survey's own unknown list is the answer (a plist waiting its turn is not in it)
+  assert.deepEqual(ar.gather(Object.assign({ platform: 'darwin' }, fakes({ register: survey([row('ana', 'Ana', null)], { unknown: [] }) }))).agents.unknown, []);
+  assert.deepEqual(ar.gather(Object.assign({ platform: 'darwin' }, fakes({ register: survey([row('ana', 'Ana', null)], { unknown: ['ana'] }) }))).agents.unknown, ['Ana']);
 });
 
 test('kosmos#11825: a part that cannot be read says so, and the others are still answered', () => {
   const boom = () => { throw new Error('no'); };
-  const got = ar.gather({ platform: 'win32', register: { survey: boom }, storecheck: { report: boom }, messages: { readLog: boom }, win32board: { status: boom, watchdogPresence: boom } });
+  const got = ar.gather({ platform: 'win32', register: { survey: boom, shownName: boom }, storecheck: { report: boom }, messages: { readLog: boom }, win32board: { status: boom, watchdogPresence: boom } });
   assert.equal(got.tasks.board.known, false);
   assert.equal(got.tasks.watchdog.known, false);
-  assert.deepEqual(got.agents, { known: false, list: [] });
+  assert.equal(got.agents.known, false);
   assert.equal(got.store.ran, false);
   assert.deepEqual(got.delivered, { known: false, last: null });
-  const r = words.renderLines(got);
-  assert.equal(r.code, 4);
-  // CONTROL: the same parts read well: 1 while an agent has no job, 0 once every agent has one
-  assert.equal(words.renderLines(ar.gather(Object.assign({ platform: 'win32' }, fakes()))).code, 1, 'bo has no job, so 1');
-  const allOn = fakes({ register: { survey: () => ({ agents: [{ name: 'ana', shownAs: 'Ana', profile: true, job: true }] }) } });
+  assert.equal(words.renderLines(got).code, 4);
+  // CONTROL: the same parts read well, and every agent starting on its own, is 0
+  const allOn = fakes({ register: survey([row('ana', 'Ana', true)]) });
   assert.equal(words.renderLines(ar.gather(Object.assign({ platform: 'win32' }, allOn))).code, 0);
 });
 
-test('kosmos#11825: the words name a missing or switched-off task, an agent with no job, and 1 wins over 4', () => {
-  const base = ar.gather(Object.assign({ platform: 'win32', version: '0.8.75' }, fakes({ register: { survey: () => ({ agents: [{ name: 'ana', shownAs: 'Ana', profile: true, job: true }] }) } })));
+test('kosmos#11825: the words name a missing task, take a switched-off one as the person\'s choice, and 1 wins over 4', () => {
+  const base = ar.gather(Object.assign({ platform: 'win32', version: '0.8.75' }, fakes({ register: survey([row('ana', 'Ana', true)]) })));
   const ok = words.renderLines(base);
   assert.equal(ok.code, 0, ok.lines.join('\n'));
   assert.equal(ok.lines[0], 'Kosmos 0.8.75 is running and answered.');
   assert.ok(ok.lines.includes('- The task that starts Kosmos when you sign in (Kosmos\\board) is there and switched on.'), ok.lines.join('\n'));
   assert.ok(ok.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is there.'));
   assert.ok(ok.lines.includes('Start on their own after a restart: Ana.'));
-  assert.ok(ok.lines.includes('The last message Kosmos delivered: from ana to bo at 2026-12-24T10:00:00.000Z.'));
+  assert.ok(ok.lines.includes('The last message Kosmos delivered: from Ana to Bo at ' + ar.localStamp('2026-12-24T10:00:00.000Z') + '.'));
 
-  const off = words.renderLines(Object.assign({}, base, { tasks: { windows: true, board: { known: true, registered: true, enabled: false }, watchdog: { known: false, because: 'schtasks would not answer.' } } }));
-  assert.equal(off.code, 1, 'a switched-off task with an unreadable watchdog is 1, not 4');
-  assert.match(off.lines.join('\n'), /is switched off, so Kosmos will not start by itself after the next restart/);
-  assert.match(off.lines.join('\n'), /could not read the task that restarts it if it stops \(Kosmos\\board-watchdog\): schtasks would not answer\./);
+  const tasks = (board, watchdog) => words.renderLines(Object.assign({}, base, { tasks: { windows: true, board, watchdog } }));
+  const off = tasks({ known: true, registered: true, enabled: false }, { known: true, registered: false });
+  assert.equal(off.code, 0, 'a switched-off sign-in task is the person\'s choice: ' + off.lines.join('\n'));
+  assert.match(off.lines.join('\n'), /is switched off, so Kosmos does not start by itself after a restart\. Settings has the switch\./);
+  assert.match(off.lines.join('\n'), /\(Kosmos\\board-watchdog\) is not there either\./);
+  // CONTROL: the same missing watchdog beside a switched-on task is wrong
+  assert.equal(tasks({ known: true, registered: true, enabled: true }, { known: true, registered: false }).code, 1);
+  const unreadWatchdog = tasks({ known: true, registered: false }, { known: false, because: 'schtasks would not answer.' });
+  assert.equal(unreadWatchdog.code, 1, 'a missing task with an unreadable watchdog is 1, not 4');
+  assert.match(unreadWatchdog.lines.join('\n'), /\(Kosmos\\board\) is missing/);
+  assert.match(unreadWatchdog.lines.join('\n'), /could not read the task that restarts it if it stops \(Kosmos\\board-watchdog\): schtasks would not answer\./);
 
-  const missing = words.renderLines(Object.assign({}, base, { tasks: { windows: true, board: { known: true, registered: false }, watchdog: { known: true, registered: true } } }));
-  assert.equal(missing.code, 1);
-  assert.match(missing.lines.join('\n'), /\(Kosmos\\board\) is missing/);
-
-  const unread = words.renderLines(Object.assign({}, base, { store: { ran: true, checked: true, looked: 3, damaged: 0, unread: 2, files: [] } }));
-  assert.equal(unread.code, 4);
-  const damaged = words.renderLines(Object.assign({}, base, { store: { ran: true, checked: true, looked: 3, damaged: 1, restored: 0, unread: 0, files: [{ file: 'projects.json', says: 'is blank' }] } }));
-  assert.equal(damaged.code, 1);
-  const putBack = words.renderLines(Object.assign({}, base, { store: { ran: true, checked: true, looked: 3, damaged: 1, restored: 1, unread: 0, files: [] } }));
-  assert.equal(putBack.code, 0, 'a damaged file put back is fine');
+  const store = (r) => words.renderLines(Object.assign({}, base, { store: r })).code;
+  assert.equal(store({ ran: true, checked: true, looked: 3, damaged: 0, unread: 2, files: [] }), 4);
+  assert.equal(store({ ran: true, checked: true, looked: 3, damaged: 1, restored: 0, unread: 0, files: [{ file: 'projects.json', says: 'is blank' }] }), 1);
+  assert.equal(store({ ran: true, checked: true, looked: 3, damaged: 1, restored: 1, unread: 0, files: [] }), 0, 'a damaged file put back is fine');
 
   const mac = words.renderLines(Object.assign({}, base, { tasks: { windows: false } }));
   assert.ok(mac.lines.includes('Scheduled tasks: none on this computer; Kosmos uses them only on Windows.'));
@@ -107,20 +127,38 @@ test('kosmos#11825: the words name a missing or switched-off task, an agent with
   assert.equal(words.renderLines(Object.assign({}, base, { delivered: { known: true, last: null } })).code, 0, 'no message yet is not wrong');
 });
 
+test('kosmos#11825: an answer of the wrong shape gives lines, never a throw', () => {
+  for (const j of [{ agents: { known: true, on: [null, 3], missing: 'x' } }, { tasks: { windows: true, board: null, watchdog: 7 } }, { delivered: { known: true, last: 'x' } }, [], null, 'x']) {
+    const r = words.renderLines(j);
+    assert.ok(Array.isArray(r.lines) && r.lines.length > 0);
+    assert.ok([0, 1, 4].includes(r.code));
+  }
+});
+
 test('kosmos#11825: watchdogPresence asks Task Scheduler only, and falls back to the label-free list', () => {
   const calls = [];
-  const answer = (map) => (args) => { calls.push(args.join(' ')); return map(args); };
+  const every = [];   // every call, never cleared
+  const answer = (map) => (args) => { calls.push(args.join(' ')); every.push(args.join(' ')); return map(args); };
   try {
     win32board.setRunner(answer((a) => (a[0] === '/Query' && a[2] === 'Kosmos\\board-watchdog' ? { ok: true, out: 'x' } : { ok: false, out: '' })));
     assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: true });
-    // its own query fails in another language: the list decides
+    // English not-found words settle it without the list
+    calls.length = 0;
+    win32board.setRunner(answer(() => ({ ok: false, out: 'ERROR: The system cannot find the file specified.' })));
+    assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: false });
+    assert.equal(calls.length, 1, 'it listed every task after a plain not-found');
+    // another language: the list decides, both ways
     win32board.setRunner(answer((a) => (a.includes('/FO') ? { ok: true, out: '"\\Kosmos\\board-watchdog","N/A","Bereit"\r\n' } : { ok: false, out: 'FEHLER' })));
     assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: true });
-    win32board.setRunner(answer((a) => (a.includes('/FO') ? { ok: true, out: '"\\Microsoft\\Windows\\X","N/A","Ready"\r\n' } : { ok: false, out: 'ERROR: The system cannot find the file specified.' })));
+    win32board.setRunner(answer((a) => (a.includes('/FO') ? { ok: true, out: '"\\Microsoft\\Windows\\X","N/A","Bereit"\r\n' } : { ok: false, out: 'FEHLER' })));
     assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: false });
     win32board.setRunner(answer(() => ({ ok: false, out: 'Access is denied.' })));
     assert.equal(win32board.watchdogPresence().known, false);
-    assert.ok(calls.every((c) => /^\/Query /.test(c)), 'it ran something other than a query: ' + calls.join(' | '));
+    // a caller's deadline already past: nothing is asked, and nothing is concluded
+    calls.length = 0;
+    assert.equal(win32board.watchdogPresence({ deadline: Date.now() - 1 }).known, false);
+    assert.equal(calls.length, 0, 'it asked Task Scheduler past the caller\'s deadline');
+    assert.ok(every.length >= 8 && every.every((c) => /^\/Query /.test(c)), 'it ran something other than a query: ' + every.join(' | '));
   } finally {
     win32board.setRunner(null);
   }

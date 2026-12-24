@@ -294,7 +294,7 @@ const USAGE = {
   attachments: 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)',   // kosmos#9836
   find: 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)',
   update: 'Usage: kosmos update --status [--json]   (what this board says about its updates: the version running, what is out, the rollback target, and how the last attempt ended; it changes nothing. On Windows the app installs updates.)',
-  'after-restart': 'Usage: kosmos after-restart [--check [--wait <seconds>]]   (after a restart: this version, the Windows sign-in and watchdog tasks, which agents start on their own, this start\'s check of Kosmos\'s own files and the last message delivered; it reads the board\'s answer and changes nothing. --check then asks every running agent to answer, as kosmos agent check, which uses some of each one\'s limit. Exit 0 when all is fine, 1 when something is wrong, 4 when nothing is known to be wrong but some part could not be read)',   // kosmos#11825
+  'after-restart': 'Usage: kosmos after-restart [--check [--wait <seconds>]]   (after a restart: this version, the Windows sign-in and watchdog tasks, which agents start on their own, this start\'s check of Kosmos\'s own files and the last message delivered; it reads the board\'s answer and starts or stops nothing. --check then asks every running agent to answer, as kosmos agent check, which uses some of each one\'s limit. Exit 0 when nothing is wrong, 1 when something is, 4 when nothing is known to be wrong but some part could not be read; with --check, 2 and 3 are the agent check\'s own)',   // kosmos#11825
   'start-check': 'Usage: kosmos start-check   (what this start\'s check of Kosmos\'s own files found: how many it looked at, which are damaged and what each holds, and whether a good copy is kept; it reads the board\'s answer and changes nothing)',   // kosmos#8865
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
@@ -5820,7 +5820,8 @@ async function verbAfterRestart(ctx, args) {
   if ((!check && a.length) || (check && !restOk)) { ctx.err(USAGE['after-restart']); return 2; }
   let words;
   try { words = ctx.engine('afterrestartwords'); } catch { ctx.err('Kosmos could not find its own reader for what it knows after a restart; this install looks incomplete.'); return 1; }
-  const r = await ctx.call('GET', '/api/board/after-restart', undefined, { agent: false });
+  /* 45 s, as the Mac CLI's: on Windows this read asks Task Scheduler (one shared budget) and lists the agents' tasks. */
+  const r = await ctx.call('GET', '/api/board/after-restart', undefined, { agent: false, timeoutMs: 45000 });
   if (!r.reached) return ctx.unreachable('say what it knows about this restart');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); return 1; }
   if (r.status >= 400 || !r.json || typeof r.json !== 'object' || Array.isArray(r.json)) { ctx.err('Kosmos gave an answer we could not read about this restart.'); return 1; }

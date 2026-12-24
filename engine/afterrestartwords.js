@@ -2,65 +2,71 @@
 /**
  * kosmos#11825 item 1: the words for `kosmos after-restart` (engine/afterrestart.js gather(), GET
  * /api/board/after-restart), shared by install/kosmos and tools/windows/kosmos-cli.js so the two say the same thing.
- * Pure: the same answer always gives the same lines and code.
+ * Pure: the same answer always gives the same lines and code, and an answer of the wrong shape gives lines, never a
+ * throw.
  *
- * code: 0 when everything it read is fine, 1 when something is wrong (a task or an agent's job missing or switched
- * off, a damaged file not put back), 4 when nothing is known to be wrong but some part could not be read. 1 wins over
- * 4, as `kosmos agent check`'s codes.
+ * code: 0 when nothing it read is wrong, 1 when something is (a task missing, an agent that will not come back after a
+ * restart, a damaged file not put back), 4 when nothing is known to be wrong but some part could not be read. 1 wins
+ * over 4, as `kosmos agent check`'s codes. A sign-in task the person switched off is their choice (Settings has the
+ * switch), so it is said and is not called wrong.
  */
 const startcheckwords = require('./startcheckwords');
 
 const WATCHDOG = 'Kosmos\\board-watchdog';
 const BOARD = 'Kosmos\\board';
 
+const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+const strings = (x) => (Array.isArray(x) ? x.filter((n) => typeof n === 'string' && n) : []);
+
+function because(x) {
+  return typeof x.because === 'string' && x.because ? ': ' + x.because.replace(/[.\s]+$/, '') : '';
+}
+
 function taskLines(t, mark) {
-  if (!t || t.windows !== true) return ['Scheduled tasks: none on this computer; Kosmos uses them only on Windows.'];
+  if (t.windows !== true) return ['Scheduled tasks: none on this computer; Kosmos uses them only on Windows.'];
   const out = ['Scheduled tasks:'];
-  const b = t.board || {};
+  const b = obj(t.board);
+  const boardOn = b.known === true && b.registered === true && b.enabled === true;
+  const boardOff = b.known === true && b.registered === true && b.enabled === false;
   if (b.known !== true) {
     mark(4); out.push('- Kosmos could not read the task that starts it when you sign in (' + BOARD + ')' + because(b) + '.');
   } else if (b.registered !== true) {
     mark(1); out.push('- The task that starts Kosmos when you sign in (' + BOARD + ') is missing, so Kosmos will not start by itself after the next restart.');
-  } else if (b.enabled === false) {
-    mark(1); out.push('- The task that starts Kosmos when you sign in (' + BOARD + ') is switched off, so Kosmos will not start by itself after the next restart. Settings has the switch.');
-  } else if (b.enabled === true) {
+  } else if (boardOff) {
+    out.push('- The task that starts Kosmos when you sign in (' + BOARD + ') is switched off, so Kosmos does not start by itself after a restart. Settings has the switch.');
+  } else if (boardOn) {
     out.push('- The task that starts Kosmos when you sign in (' + BOARD + ') is there and switched on.');
   } else {
     mark(4); out.push('- The task that starts Kosmos when you sign in (' + BOARD + ') is there, but Kosmos could not read whether it is switched on.');
   }
-  const w = t.watchdog || {};
+  const w = obj(t.watchdog);
   if (w.known !== true) {
     mark(4); out.push('- Kosmos could not read the task that restarts it if it stops (' + WATCHDOG + ')' + because(w) + '.');
-  } else if (w.registered !== true) {
-    mark(1); out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is missing. Kosmos registers it again the next time it starts.');
-  } else {
+  } else if (w.registered === true) {
     out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there.');
+  } else if (boardOff) {
+    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is not there either.');
+  } else {
+    mark(1); out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is missing, so nothing restarts Kosmos if it stops.');
   }
   return out;
 }
 
-function because(x) {
-  return x && typeof x.because === 'string' && x.because ? ': ' + x.because.replace(/[.\s]+$/, '') : '';
-}
-
 function agentLines(a, mark) {
-  if (!a || a.known !== true || !Array.isArray(a.list)) {
-    mark(4); return ['Kosmos could not read which of your agents start on their own.'];
-  }
-  if (!a.list.length) return ['Agents: none on this computer.'];
-  const on = a.list.filter((x) => x.job === true);
-  const off = a.list.filter((x) => x.job === false);
-  const unknown = a.list.filter((x) => x.job !== true && x.job !== false);
-  const names = (xs) => xs.map((x) => x.shownAs || x.name).join(', ');
+  if (a.known !== true) { mark(4); return ['Kosmos could not read which of your agents start on their own.']; }
+  const on = strings(a.on);
+  const missing = strings(a.missing);
+  const unknown = strings(a.unknown);
   const out = [];
-  if (on.length) out.push('Start on their own after a restart: ' + names(on) + '.');
-  if (off.length) { mark(1); out.push('No job starts ' + (off.length === 1 ? 'this agent' : 'these agents') + ' after a restart: ' + names(off) + '.'); }
-  if (unknown.length) { mark(4); out.push('Kosmos could not tell whether ' + (unknown.length === 1 ? 'this agent starts' : 'these agents start') + ' on its own: ' + names(unknown) + '.'); }
+  if (on.length) out.push('Start on their own after a restart: ' + on.join(', ') + '.');
+  if (missing.length) { mark(1); out.push('Will not come back by themselves after a restart (no job starts them): ' + missing.join(', ') + '.'); }
+  if (unknown.length) { mark(4); out.push('Kosmos could not check whether these start on their own: ' + unknown.join(', ') + '.'); }
+  if (!out.length) out.push('No agent starts on its own on this computer.');
   return out;
 }
 
 function storeMark(r, mark) {
-  if (!r || r.ran !== true) { mark(4); return; }
+  if (r.ran !== true) { mark(4); return; }
   const damaged = Number.isInteger(r.damaged) && r.damaged > 0 ? r.damaged : 0;
   const restored = Number.isInteger(r.restored) && r.restored > 0 ? r.restored : 0;
   if (damaged > restored) mark(1);
@@ -68,24 +74,26 @@ function storeMark(r, mark) {
 }
 
 function deliveredLines(d, mark) {
-  if (!d || d.known !== true) { mark(4); return ['Kosmos could not read its message record, so it cannot say which message it delivered last.']; }
-  const m = d.last;
+  if (d.known !== true) { mark(4); return ['Kosmos could not read its message record, so it cannot say which message it delivered last.']; }
+  const m = d.last && typeof d.last === 'object' ? d.last : null;
   if (!m) return ['Kosmos has not delivered a message to an agent yet.'];
-  return ['The last message Kosmos delivered: from ' + (m.from || 'someone') + ' to ' + (m.to || 'an agent') + ' at ' + m.at
-    + (m.kept ? ' (it was kept on a usage limit and typed when the limit lifted).' : '.')];
+  const name = (shown, raw, fallback) => (typeof shown === 'string' && shown ? shown : typeof raw === 'string' && raw ? raw : fallback);
+  const at = typeof m.atLocal === 'string' && m.atLocal ? m.atLocal : typeof m.at === 'string' ? m.at : 'a time it did not record';
+  return ['The last message Kosmos delivered: from ' + name(m.fromShown, m.from, 'someone') + ' to ' + name(m.toShown, m.to, 'an agent') + ' at ' + at
+    + (m.kept === true ? ' (it was kept on a usage limit and typed when the limit lifted).' : '.')];
 }
 
 /** { lines, code } for one answer from GET /api/board/after-restart. */
 function renderLines(j) {
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { lines: ['Kosmos gave an answer we could not read about this restart.'], code: 4 };
   let code = 0;
   const mark = (c) => { if (c === 1) code = 1; else if (c === 4 && code === 0) code = 4; };
-  if (!j || typeof j !== 'object') return { lines: ['Kosmos gave an answer we could not read about this restart.'], code: 4 };
   const lines = ['Kosmos ' + (typeof j.version === 'string' && j.version ? j.version + ' ' : '') + 'is running and answered.'];
-  lines.push(...taskLines(j.tasks, mark));
-  lines.push(...agentLines(j.agents, mark));
-  storeMark(j.store, mark);
+  lines.push(...taskLines(obj(j.tasks), mark));
+  lines.push(...agentLines(obj(j.agents), mark));
+  storeMark(obj(j.store), mark);
   lines.push(...startcheckwords.renderLines(j.store));
-  lines.push(...deliveredLines(j.delivered, mark));
+  lines.push(...deliveredLines(obj(j.delivered), mark));
   return { lines, code };
 }
 
