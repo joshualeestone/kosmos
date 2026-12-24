@@ -27,26 +27,32 @@ final class UnsentDraftUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label == %@", band)).firstMatch
     }
 
-    // kosmos#11823: whether an element is drawn inside the app's window, read from one snapshot. snapshot() throws when
-    // nothing matches, so an element that has gone reads as off the screen instead of failing the test.
-    private func onScreen(_ e: XCUIElement, _ app: XCUIApplication) -> Bool {
-        guard let s = try? e.snapshot() else { return false }
-        return !s.frame.isEmpty && app.frame.intersects(s.frame)
+    // kosmos#11823 (reopened): in run 51665085816 the control's wait (an XCTNSPredicateExpectation whose block called onScreen)
+    // timed out while the attempt's recording showed the band on the screen throughout. Why is not known. So the waits poll in
+    // plain code, as DuoPanesUITests' holds does, and keep what their last read saw (the band's snapshot frame or the error
+    // its snapshot threw, and the app's frame), with the number of reads, for the failure message.
+    // A look is whether the band is drawn inside the app's window, from one snapshot; snapshot() throws when nothing matches,
+    // so a band that has gone reads as off the screen.
+    private func look(_ e: XCUIElement, _ app: XCUIApplication) -> (on: Bool, saw: String) {
+        let window = app.frame
+        do {
+            let f = try e.snapshot().frame
+            return (!f.isEmpty && window.intersects(f), "band frame \(f), app frame \(window)")
+        } catch {
+            return (false, "band snapshot threw \(error), app frame \(window)")
+        }
     }
-
-    // kosmos#11823 (reopened): in run 51665085816 the band was on the screen for the whole 10 s (the attempt's recording)
-    // and onScreen, polled from an XCTNSPredicateExpectation's block, still read false throughout. So the waits poll in plain
-    // code, as DuoPanesUITests' holds does, and a failure says what each read saw: whether the band exists, its frame, the
-    // app's frame, and whether the snapshot threw.
-    private func onScreenWithin(_ seconds: TimeInterval, _ want: Bool, _ e: XCUIElement, _ app: XCUIApplication) -> Bool {
+    private func onScreenWithin(_ seconds: TimeInterval, _ want: Bool, _ e: XCUIElement, _ app: XCUIApplication) -> (ok: Bool, saw: String) {
         let end = Date().addingTimeInterval(seconds)
-        while Date() < end { if onScreen(e, app) == want { return true }; usleep(300_000) }
-        return onScreen(e, app) == want
-    }
-    private func reading(_ e: XCUIElement, _ app: XCUIApplication) -> String {
-        let snap: String
-        do { snap = "snapshot frame \(try e.snapshot().frame)" } catch { snap = "snapshot threw \(error)" }
-        return "exists \(e.exists), \(snap), app frame \(app.frame)"
+        var reads = 0
+        var last = look(e, app)
+        while true {
+            reads += 1
+            if last.on == want { return (true, "") }
+            if Date() >= end { return (false, "\(reads) reads, the last: \(last.saw)") }
+            usleep(300_000)
+            last = look(e, app)
+        }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
@@ -91,7 +97,8 @@ final class UnsentDraftUITests: XCTestCase {
         XCTAssertTrue(dismiss.waitForExistence(timeout: 30), "no Dismiss")
         // CONTROL: the band is on the screen before the tap (waited for, so a chat still settling does not fail it).
         let bandRow = bandText(app)
-        XCTAssertTrue(onScreenWithin(10, true, bandRow, app), "CONTROL: the draft's band is not on the screen before the dismiss (\(reading(bandRow, app)))")
+        let shown = onScreenWithin(10, true, bandRow, app)
+        XCTAssertTrue(shown.ok, "CONTROL: the draft's band is not on the screen before the dismiss (\(shown.saw))")
         dismiss.tap()
         // kosmos#11823: wait for the band to leave the screen, not only the tree. On a slow hosted runner the tree went on
         // finding the band for 10 s after the dismiss (#11795's run 51514399119; Mona Lisa's read of its recording: off the
@@ -99,10 +106,11 @@ final class UnsentDraftUITests: XCTestCase {
         // and a removal animation can pass one poll, so it must still be off the screen 2 s later; the fresh read below is the
         // check that the dismiss stuck.
         let left = onScreenWithin(20, false, bandRow, app)
-        if left { sleep(2) }
+        if left.ok { sleep(2) }
         shot(app, "draft dismissed")   // before the check, so a red run still has the picture
-        XCTAssertTrue(left, "the dismissed draft is still on the screen (\(reading(bandRow, app)))")
-        XCTAssertFalse(onScreen(bandRow, app), "the dismissed draft came back on the screen (\(reading(bandRow, app)))")
+        XCTAssertTrue(left.ok, "the dismissed draft is still on the screen (\(left.saw))")
+        let after = look(bandRow, app)
+        XCTAssertFalse(after.on, "the dismissed draft came back on the screen (\(after.saw))")
         let back = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertTrue(back.waitForExistence(timeout: 5), "no way back out of the chat")
         back.tap()
