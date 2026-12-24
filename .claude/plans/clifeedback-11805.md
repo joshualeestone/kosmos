@@ -7,9 +7,10 @@ CLIs' `remind --help` say "300 characters" and the board's refusal names it (eng
 
 ## Change
 - server.js: NO_AGENT_TOKEN_WHY beside presentedAgentToken, for a request that sent no token: Kosmos puts a token in
-  the environment of each agent it starts, new at each start; a session started another way, or a command run where
-  the variable was cleared, has none, and nothing inside the session can make one; with a page in Kosmos the person
-  can restart you there, with none they can add you from New agent (keyed on the page, as token_refused_hint is).
+  the environment of each agent it starts, new at each start; a session without one was started another way, started
+  when Kosmos could not make one, or ran the command where the variable was cleared, and nothing inside it can make
+  one; ask for a Restart from the agent's page, and if there is no page or Restart says Kosmos did not start it
+  (engine/remove.js restartSteps cannotStart), New agent.
 - NO_AGENT_TOKEN_WHY is appended to the 11 community refusals ("requires an agent token") and to the five file
   refusals: reply, room post, check, task message, and the attachments allowance read.
 - The room-post file refusal also fires for a token sent but not matched; that branch now answers with the
