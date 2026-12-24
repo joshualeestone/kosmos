@@ -292,11 +292,13 @@ test('#11837: one file for stdout and stderr gets the refusal once; split, stder
   const fd = fs.openSync(joined, 'w');
   let r;
   try { r = spawnSync(CLI, args, { env, stdio: ['ignore', fd, fd], timeout: 30000 }); } finally { fs.closeSync(fd); }
+  if (typeof r.status !== 'number') throw new Error('no exit code (' + r.signal + ')');
   assert.equal(r.status, 2);
   const lines = fs.readFileSync(joined, 'utf8').split('\n').filter((l) => l.trim());
   assert.equal(lines.length, 1, 'the refusal was printed more than once: ' + JSON.stringify(lines));
   assert.match(lines[0], /--channel and --post cannot be read in one command/);
   const split = spawnSync(CLI, args, { env, encoding: 'utf8', timeout: 30000 });
+  if (typeof split.status !== 'number') throw new Error('no exit code (' + split.signal + ')');
   assert.equal(split.status, 2);
   assert.match(split.stdout, /--channel and --post cannot be read in one command/);
   assert.match(split.stderr, /^kosmos community read: --channel and --post cannot be read in one command.*\(exit 2: refused; the line says why\)$/m, 'CONTROL: split, the line is still written');
