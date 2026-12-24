@@ -55,11 +55,29 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - As "Finished looks like" says: the width notes are back on the fold test for one run (the same widthNote calls the
   measuring run used, from 95c26630d0), with the plain check kept. Nothing else changes until that run is read.
 
+## After run 51467174727 (head 2101bcdbdc, 12-23, the measuring run)
+- Phone job, 27.2: still 340 of 511 unfolded and 340 of 874 folded. The notes after the fold read
+  "chat two0 cw449 screen874 bw874 env w449 used w449" and then "cw750 ... bw874 ... used w449", with no "upd" note.
+  The chat computed 874 and handed it in, yet in the same update the coordinator read 449 back after writing 874 into
+  its copy of the environment. "used" exists only in the fixed code, so the fix was in this build.
+- So writing the width into the coordinator's EnvironmentValues copy does not stick. My best reading (NOT measured):
+  since iOS 17 the copy from context.environment shares a tracker that caches each key's value as it is read, and the note
+  reads context.environment.paneWidth first. The same would explain the original bug.
+- The change does not depend on that reading: the coordinator keeps the handed width as a plain stored number
+  (handedWidth); the cells, the redraw check and the notes read `bubbleWidth` (handedWidth, else the environment's). Nothing
+  writes into `environment` now. A room still passes nil and reads the environment as before.
+- The notes now also print the raw input ("in w"), so the next run separates the cases: in 874 and used 874 means the
+  stored width reaches the list; if the bubbles still read 340 after that, the cause is downstream (the hosting
+  configuration or the redraw), not the width's source.
+- One run cannot show an intermittent bug fixed (#10079's tree read 652 folded once). The proof is the notes: used w874
+  after the fold, and an "upd w449>874" line followed by a redraw.
+
 ## The fix (this branch, after the run)
 - ChatList takes `paneWidth: CGFloat?` as an input; ChatView passes `bubbleWidth`. It also takes `twoPanes`, which turns
   on the redraw on a width change, so that gate does not hang on the environment's size classes either (a chat opened
-  folded, then unfolded). The coordinator puts it into the
-  environment it keeps (so the redraw check, the cells' \.paneWidth and the notes all read it). nil keeps the
+  folded, then unfolded). The coordinator keeps it as
+  handedWidth, apart from its environment (see the section above; the first version wrote it into the environment and it
+  did not stick), and the redraw check, the cells' \.paneWidth and the notes read it. nil keeps the
   environment's (a room's list, which passes none).
 - DuoPanesUITests: Pete's XCTExpectFailure is removed, so "folded, wider than unfolded by 20" is a plain assertion, and
   KOSMOS_SAMPLE_WIDTHNOTE, widthNote and matched come off the fold test. The width notes stay in the app (Debug only,

@@ -66,7 +66,8 @@ struct ChatList: UIViewRepresentable {
     var sampleWidthWhy: String? = nil
     // kosmos#9002 item 2: the width this chat hands its bubbles, as an input. The environment's \.paneWidth did not reach this
     // list after a fold (ios-duo run 51421088194: the chat handed 874, the list read 449 in each noted update after it), and an input
-    // is read on every update. nil: the environment's, as before (a room's list).
+    // is read on every update. The coordinator keeps it apart from its environment (Coordinator.handedWidth). nil: the environment's,
+    // as before (a room's list).
     var paneWidth: CGFloat? = nil
     // kosmos#9002 item 2: whether the chat shows two panes, as an input for the same reason (the redraw on a width change
     // turns on once this is true). false: the environment's size classes decide, as before (a room's list); once a chat passes
@@ -210,6 +211,11 @@ struct ChatList: UIViewRepresentable {
         var source: UICollectionViewDiffableDataSource<Int, String>?
         var cell: ((String) -> AnyView)?
         var environment = EnvironmentValues()
+        // kosmos#9002 item 2: the width the chat handed in (ChatList.paneWidth), kept as a plain number, never written into
+        // `environment`. Written there, it read back as the old width: ios-duo run 51467174727 handed 874 after a fold and read
+        // 449 in each update after it. nil (a room's list): the environment's width, as before.
+        var handedWidth: CGFloat?
+        var bubbleWidth: CGFloat { handedWidth ?? environment.paneWidth }
         #if DEBUG
         // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE set to any value): what a width change did. No test sets it now; kept for the next measurement.
         var sampleWidthTold: ((String) -> Void)?
@@ -294,7 +300,7 @@ struct ChatList: UIViewRepresentable {
                 }
             }
             #if DEBUG
-            if noting { sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(environment.paneWidth)) \(rowsNote { before[$0] ?? -1 })") }
+            if noting { sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(bubbleWidth)) \(rowsNote { before[$0] ?? -1 })") }
             if noting { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
                 guard let self, let list else { return }
                 // -1: the row is no longer on screen.
@@ -309,6 +315,7 @@ struct ChatList: UIViewRepresentable {
         func configure(_ c: UICollectionViewCell, _ id: String) {
             guard let cell else { return }
             let env = environment
+            let width = bubbleWidth   // kosmos#9002 item 2: the handed width, else the environment's
             let open = ChatList.sampleNoCellActions ? nil : env.openMessageActions
             let openLinks = ChatList.sampleNoCellActions ? nil : env.openMessageLinks   // kosmos#10605: the chat's Links sheet
             c.contentConfiguration = UIHostingConfiguration {
@@ -321,7 +328,7 @@ struct ChatList: UIViewRepresentable {
                     .environment(\.openMessageActions, open)
                     .environment(\.openMessageLinks, openLinks)
                     .environment(\.shownMessageActions, env.shownMessageActions)
-                    .environment(\.paneWidth, env.paneWidth)   // kosmos#9002: a bubble's width is its pane's
+                    .environment(\.paneWidth, width)   // kosmos#9002: a bubble's width is its pane's
                     .environment(\.dynamicTypeSize, env.dynamicTypeSize)   // kosmos#9832: the app's text size, which a hosted cell does not inherit
             }
             .margins(.horizontal, 16).margins(.vertical, 0)
@@ -1518,7 +1525,7 @@ struct ChatList: UIViewRepresentable {
         co.readTopTold = topRead
         co.landing = landing
         co.environment = context.environment
-        if let w = paneWidth { co.environment.paneWidth = w }   // kosmos#9002 item 2
+        co.handedWidth = paneWidth   // kosmos#9002 item 2
         co.newest = newest
         co.dropped = dropped
         co.goToN = goTo?.n ?? 0
@@ -1528,7 +1535,7 @@ struct ChatList: UIViewRepresentable {
         co.sampleBounceTold = sampleBounceLand != nil ? sampleA11y : nil
         // Shares the sampleA11y result with the other sample switches: set KOSMOS_SAMPLE_WIDTHNOTE alone.
         co.sampleWidthTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil ? sampleA11y : nil
-        co.sampleWidthNote("make env w\(Int(context.environment.paneWidth)) used w\(Int(co.environment.paneWidth))")
+        co.sampleWidthNote("make in w\(paneWidth.map { Int($0) } ?? -1) env w\(Int(context.environment.paneWidth)) used w\(Int(co.bubbleWidth))")
         #endif
         let reg = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak co] c, _, id in co?.configure(c, id) }
         co.source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { cv, ip, id in
@@ -1578,9 +1585,9 @@ struct ChatList: UIViewRepresentable {
         co.toldTop = atTop
         co.readTopTold = topRead
         co.landing = landing
-        let wasWide = co.environment.paneWidth
+        let wasWide = co.bubbleWidth
         co.environment = context.environment
-        if let w = paneWidth { co.environment.paneWidth = w }   // kosmos#9002 item 2: the input, not the environment
+        co.handedWidth = paneWidth   // kosmos#9002 item 2: the input, kept apart from the environment (Coordinator.handedWidth)
         // kosmos#9002: once this list has shown in two panes, every width change redraws the drawn cells. A phone never shows two
         // panes, so its rotation keeps its drawn cells as it always did.
         if twoPanes || TwoPanes.shows(context.environment.horizontalSizeClass, context.environment.verticalSizeClass) {
@@ -1589,13 +1596,13 @@ struct ChatList: UIViewRepresentable {
         #if DEBUG
         if let why = sampleWidthWhy, why != co.sampleWidthWhyLast {
             co.sampleWidthWhyLast = why
-            co.sampleWidthNote("chat \(why) env w\(Int(context.environment.paneWidth)) used w\(Int(co.environment.paneWidth))")
+            co.sampleWidthNote("chat \(why) in w\(paneWidth.map { Int($0) } ?? -1) env w\(Int(context.environment.paneWidth)) used w\(Int(co.bubbleWidth))")
         }
-        if abs(wasWide - co.environment.paneWidth) > 0.5 {
-            co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.environment.paneWidth)) shown\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
+        if abs(wasWide - co.bubbleWidth) > 0.5 {
+            co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.bubbleWidth)) shown\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
         }
         #endif
-        if co.hasShownTwoPanes, abs(wasWide - co.environment.paneWidth) > 0.5 {
+        if co.hasShownTwoPanes, abs(wasWide - co.bubbleWidth) > 0.5 {
             co.redrawAtNewWidth()
         }
         co.apply(ids, dropped: dropped)
