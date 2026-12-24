@@ -118,7 +118,9 @@ function delivered(d) {
   } catch { return { known: false, last: null }; }
   if (!last) return { known: true, last: null };
   const shown = (n) => { if (!n) return n; try { return d.register().shownName(n); } catch { return n; } };
-  return { known: true, last: Object.assign({}, last, { fromShown: shown(last.from), toShown: shown(last.to), atLocal: localStamp(last.at) }) };
+  let atLocal = null;
+  try { atLocal = localStamp(last.at); } catch { /* the words print `at` itself */ }
+  return { known: true, last: Object.assign({}, last, { fromShown: shown(last.from), toShown: shown(last.to), atLocal }) };
 }
 
 /* deps: modules are injected for the tests; the board passes none and gets the real ones. */
