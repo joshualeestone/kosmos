@@ -61,9 +61,6 @@ struct ChatList: UIViewRepresentable {
     // puts the keyboard away in a short room too. Only true is ever written: false leaves the collection view's own
     // setting, which a chat's end pull needs (writing false broke EndPullUITests' short-chat pull on #9983's CI, 12-05).
     var bouncesWhenShort: Bool = false
-    // kosmos#9002 item 2 (measuring; always nil in Release): the chat's own reading of its width (two panes, its measured width, the
-    // width it hands its bubbles), noted with the width notes each time it changes. nil unless KOSMOS_SAMPLE_WIDTHNOTE is set.
-    var sampleWidthWhy: String? = nil
     // kosmos#9002 item 2: the width this chat hands its bubbles, as an input. The environment's \.paneWidth did not reach this
     // list after a fold (ios-duo run 51421088194: the chat handed 874, the list read 449 in each noted update after it), and an input
     // is read on every update. The coordinator keeps it apart from its environment (Coordinator.handedWidth). nil: the environment's,
@@ -215,19 +212,6 @@ struct ChatList: UIViewRepresentable {
         // .claude/plans/bubblefold-9002.md). nil (a room's list): the environment's width, as before.
         var handedWidth: CGFloat?
         var bubbleWidth: CGFloat { handedWidth ?? environment.paneWidth }
-        #if DEBUG
-        // kosmos#9002 item 2 (measuring, KOSMOS_SAMPLE_WIDTHNOTE set to any value): what a width change did.
-        var sampleWidthTold: ((String) -> Void)?
-        var sampleWidthEvents: [String] = []
-        var sampleWidthWhyLast: String?
-        func sampleWidthNote(_ e: String) {
-            guard let told = sampleWidthTold else { return }
-            sampleWidthEvents.append(e)
-            if sampleWidthEvents.count > 12 { sampleWidthEvents.removeFirst(sampleWidthEvents.count - 12) }
-            let line = "width " + sampleWidthEvents.joined(separator: "; ")
-            DispatchQueue.main.async { told(line) }   // never a state change inside a view update
-        }
-        #endif
         var told: ((Bool) -> Void)?
         weak var list: List?
         var ids: [String] = []
@@ -277,38 +261,9 @@ struct ChatList: UIViewRepresentable {
         var hasShownTwoPanes = false   // kosmos#9002: whether this list has ever been drawn beside another pane
         func redrawAtNewWidth() {
             guard let source, let list else { return }
-            #if DEBUG
-            var n = 0   // Debug only: a Release build would warn of a count never read
-            // The two tallest visible rows and their heights, read again for the same rows a second later.
-            let noting = sampleWidthTold != nil   // the rows are read only when the notes are on
-            let rows: [(id: String, h: Int)] = !noting ? [] : list.indexPathsForVisibleItems.compactMap { ip in
-                guard let id = source.itemIdentifier(for: ip), let c = list.cellForItem(at: ip) else { return nil }
-                return (id, Int(c.bounds.height))
-            }.sorted { $0.h > $1.h }.prefix(2).map { $0 }
-            func rowsNote(_ h: (String) -> Int) -> String {
-                rows.map { "row\(source.indexPath(for: $0.id)?.item ?? -1) h\(h($0.id))" }.joined(separator: " ")
-            }
-            let before = Dictionary(rows.map { ($0.id, $0.h) }, uniquingKeysWith: { a, _ in a })
-            #endif
             for ip in list.indexPathsForVisibleItems {
-                if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) {
-                    configure(c, id)
-                    #if DEBUG
-                    n += 1
-                    #endif
-                }
+                if let c = list.cellForItem(at: ip), let id = source.itemIdentifier(for: ip) { configure(c, id) }
             }
-            #if DEBUG
-            if noting { sampleWidthNote("redraw \(n) of \(list.indexPathsForVisibleItems.count) at w\(Int(bubbleWidth)) \(rowsNote { before[$0] ?? -1 })") }
-            if noting { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak list] in
-                guard let self, let list else { return }
-                // -1: the row is no longer on screen.
-                let after = rowsNote { id in
-                    self.source?.indexPath(for: id).flatMap { list.cellForItem(at: $0) }.map { Int($0.bounds.height) } ?? -1
-                }
-                self.sampleWidthNote("1s later \(after) list \(Int(list.bounds.width))")
-            } }
-            #endif
         }
 
         func configure(_ c: UICollectionViewCell, _ id: String) {
@@ -1532,9 +1487,6 @@ struct ChatList: UIViewRepresentable {
         co.sampleGoToTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO"] != nil ? sampleA11y : nil
         co.sampleBounceLand = sampleBounceLand
         co.sampleBounceTold = sampleBounceLand != nil ? sampleA11y : nil
-        // Shares the sampleA11y result with the other sample switches: set KOSMOS_SAMPLE_WIDTHNOTE alone.
-        co.sampleWidthTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WIDTHNOTE"] != nil ? sampleA11y : nil
-        co.sampleWidthNote("make in w\(paneWidth.map { Int($0) } ?? -1) env w\(Int(context.environment.paneWidth)) used w\(Int(co.bubbleWidth))")
         #endif
         let reg = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak co] c, _, id in co?.configure(c, id) }
         co.source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { cv, ip, id in
@@ -1592,15 +1544,6 @@ struct ChatList: UIViewRepresentable {
         if twoPanes || TwoPanes.shows(context.environment.horizontalSizeClass, context.environment.verticalSizeClass) {
             co.hasShownTwoPanes = true
         }
-        #if DEBUG
-        if let why = sampleWidthWhy, why != co.sampleWidthWhyLast {
-            co.sampleWidthWhyLast = why
-            co.sampleWidthNote("chat \(why) in w\(paneWidth.map { Int($0) } ?? -1) env w\(Int(context.environment.paneWidth)) used w\(Int(co.bubbleWidth))")
-        }
-        if abs(wasWide - co.bubbleWidth) > 0.5 {
-            co.sampleWidthNote("upd w\(Int(wasWide))>\(Int(co.bubbleWidth)) shown\(co.hasShownTwoPanes ? 1 : 0) list\(Int(list.bounds.width))")
-        }
-        #endif
         if co.hasShownTwoPanes, abs(wasWide - co.bubbleWidth) > 0.5 {
             co.redrawAtNewWidth()
         }
