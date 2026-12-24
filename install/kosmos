@@ -9093,7 +9093,7 @@ cmd_task() {
       say "      --not-run                                                it was closed without ever being run (for example withdrawn)"
       say "      --no-longer-needed                                       it was delivered and its use has passed: it counts as done"
       say "      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced"
-      say "      --note \"<evidence>\"                                     one task only: its evidence, recorded as a task message with the close"
+      say "      --note \"<evidence>\"                                      one task only: its evidence, recorded as a task message with the close"
       say "  kosmos task reopen <project-id> <task-number> [\"why\"]        put a done one back; it keeps its number and history"
       say "  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"  say something in a task's conversation"
       say "      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it"
@@ -9338,8 +9338,12 @@ cmd_task() {
       while [ "$#" -gt 0 ]; do
         if [ "$1" = "--note" ]; then
           [ "$_cnote_set" = 0 ] || { say "Give --note once, so nothing was done."; exit 2; }
-          [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | LC_ALL=C tr -d '\001-\040\177')" ] || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
-          _cnote="$2"; _cnote_set=1; shift 2; continue
+          [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | LC_ALL=C tr -d '\001-\040\177')" ] && case "$2" in --[A-Za-z]*) false ;; *) true ;; esac || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
+          _cnote="$2"; _cnote_set=1; shift 2
+          # The board's own limit for a task message (engine/tasks.js MESSAGE_MAX), refused before anything is sent.
+          local _cnt; _cnt=$(printf '%s' "$_cnote" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          [ "${#_cnt}" -le 2000 ] || { say "Keep the note to 2000 characters or fewer; this one was ${#_cnt}, so nothing was done."; exit 2; }
+          continue
         fi
         _cna+=("$1"); shift
       done
@@ -10120,7 +10124,7 @@ KOSMOS_PIECES
       [ "$rc" -eq 0 ] || fail_write "close that task" "$rc"
       # Success is the board's own {"task":...} shape (server.js), not merely the absence of an error.
       case "$body" in
-        '{"task":'*) if [ -n "$_by" ]; then
+        '{"task":'*) local _bstop=0 _nfail=0; if [ -n "$_by" ]; then
             local _got; _got=$(printf '%s' "$body" | sed -n 's/.*"replacedBy":\([0-9][0-9]*\).*/\1/p')   # the board's own number
             # An older board ignores replacedBy and closes it as done: say so, never claim a link it did not record.
             if [ -z "$_got" ]; then say "Closed task $num on ${project:-the project}, but this Kosmos did not record what replaced it (it is older than this command). It now reads as done. To undo that: kosmos task reopen $project $num"; exit 1; fi
@@ -10136,16 +10140,18 @@ KOSMOS_PIECES
             _w=$(printf '%s' "$body" | sed -n 's/.*"builtLeft":\[\([0-9,]*\)\].*/\1/p' | sed 's/,/, /g')
             [ -z "$_w" ] || say "Its built subtasks are still open: $_w. To close them: kosmos task close $project ${_w//, / }"
             local _bwhy; _bwhy=$(printf '%s' "$body" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p')
-            [ -z "$_bwhy" ] || { clause _bwhy; say "Kosmos stopped closing them: ${_bwhy:-it did not say why}."; exit 1; }; fi
+            [ -z "$_bwhy" ] || { clause _bwhy; say "Kosmos stopped closing them: ${_bwhy:-it did not say why}."; _bstop=1; }; fi   # round 7: not all closed, so not 0 (said below, after the note)
           # kosmos#11805 item 2: say what became of the note, from the board's own answer; never claim one it did not record.
           if [ "${_cnote_set:-0}" = 1 ]; then
+            _nfail=1
             case "$body" in
-              *'"noteRecorded":true'*) say "Its note is recorded as a task message." ;;
+              *'"noteRecorded":true'*) say "Its note is recorded as a task message."; _nfail=0 ;;
               *'"noteRecorded":false'*) local _nwhy; _nwhy=$(printf '%s' "$body" | sed -n 's/.*"noteWhy":"\([^"]*\)".*/\1/p'); clause _nwhy
-                say "The note was not recorded: ${_nwhy:-Kosmos did not say why}. Send it with: kosmos task message $project $num \"<evidence>\""; exit 1 ;;
-              *) say "The note was not recorded. Send it with: kosmos task message $project $num \"<evidence>\""; exit 1 ;;
+                say "The note was not recorded: ${_nwhy:-Kosmos did not say why}. If kosmos task show $project $num does not list it already, send it with: kosmos task message $project $num \"<evidence>\"" ;;
+              *) say "The note was not recorded. If kosmos task show $project $num does not list it already, send it with: kosmos task message $project $num \"<evidence>\"" ;;
             esac
-          fi ;;
+          fi
+          { [ "$_bstop" = 0 ] && [ "$_nfail" = 0 ]; } || exit 1 ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           # kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.

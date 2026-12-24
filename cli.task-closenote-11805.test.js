@@ -130,11 +130,11 @@ for (const [name, run] of [['mac', mac], ['windows', win]]) {
     assert.deepEqual(saidOf(a), []);
   });
 
-  test(`#11805 ${name}: a note over a message's limit is refused and nothing closes`, skip, async () => {
+  test(`#11805 ${name}: a note over a message's limit is refused before sending and nothing closes`, skip, async () => {
     const n = newTask(`Too long ${name}`);
     const r = await run(['task', 'close', pid, String(n), '--note', 'y'.repeat(tasks.MESSAGE_MAX + 1)]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out + (r.err || ''), /keep the note to 2000 characters or fewer/);
+    assert.equal(r.code, 2, r.out + r.err);
+    assert.match(r.out + (r.err || ''), /Keep the note to 2000 characters or fewer; this one was 2001/);
     assert.ok(!closed(n));
     assert.deepEqual(saidOf(n), []);
   });
@@ -233,6 +233,42 @@ test('#11805: an agent closing with its token is the note\'s writer; one not on 
     assert.ok(!closed(m));
     assert.deepEqual(saidOf(m), []);
   } finally { board.restore(); }
+});
+
+test('#11805: an option given as the note is refused, and a long note is refused before sending', async () => {
+  for (const [name, run] of [['mac', mac], ['windows', win]]) {
+    if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+    const n = newTask(`Option ${name}`);
+    const opt = await run(['task', 'close', pid, String(n), '--note', '--not-run']);
+    assert.equal(opt.code, 2, name + ': ' + opt.out + (opt.err || ''));
+    assert.match(opt.out + (opt.err || ''), /--note needs the evidence after it/);
+    const long = await run(['task', 'close', pid, String(n), '--note', 'x'.repeat(10000)]);
+    assert.equal(long.code, 2, name + ': ' + long.out + (long.err || ''));
+    assert.match(long.out + (long.err || ''), /Keep the note to 2000 characters or fewer; this one was 10000/);
+    assert.ok(!closed(n), name + ': a refused line closed the task');
+    assert.deepEqual(saidOf(n), []);
+  }
+});
+
+test('#11805: the route answers a 10,000-character note with its limit, not a cut connection', async () => {
+  const n = newTask('Long route');
+  const res = await fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: 'y'.repeat(10000) }) });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /keep the note to 2000 characters or fewer; this one was 10000/);
+  assert.ok(!closed(n));
+});
+
+test('#11805: a re-close that records what replaced it records its note too', async () => {
+  const keep = newTask('Keeper again');
+  const n = newTask('Closed, then replaced');
+  tasks.close(pid, n);
+  const res = await fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ replacedBy: keep, note: 'covered by the keeper' }) });
+  const body = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(body));
+  assert.equal(tasks.MESSAGE_MAX, 2000, 'both CLIs pre-check 2000: change them with the board limit');
+  assert.equal(tasks.byNumber(projects.get(pid), n).replacedBy, keep);
+  assert.equal(body.noteRecorded, true, JSON.stringify(body));
+  assert.deepEqual(saidOf(n), ['covered by the keeper']);
 });
 
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {

@@ -32683,8 +32683,9 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#11805 item 2: was it closed before THIS close, for the note? Read in the same synchronous step as the
            close (as the bulk close does), so two closes with a note that arrive together cannot both read it open. */
         let closedBeforeNote = false;
+        let heldBefore = null;
         if (taskAct[3] === 'close' && note) {
-          try { const pr = projects.readAll().find((x) => x && x.id === id); const h = pr ? tasks.byNumber(pr, taskAct[2]) : null; closedBeforeNote = !!(h && tasks.progressOf(h).closed); } catch { closedBeforeNote = false; }
+          try { const pr = projects.readAll().find((x) => x && x.id === id); heldBefore = pr ? tasks.byNumber(pr, taskAct[2]) : null; closedBeforeNote = !!(heldBefore && tasks.progressOf(heldBefore).closed); } catch { closedBeforeNote = false; }
         }
         const t = taskAct[3] === 'close' ? tasks.close(id, taskAct[2], { replacedBy, withBuilt, wantLeft: true, notRun, noLongerNeeded, closedBy: actor })
           : tasks.reopen(id, taskAct[2], { by: actor, person: isViaScreen(req, {}), why });
@@ -32715,7 +32716,14 @@ const server = http.createServer(async (req, res) => {
            closed task alone. A note that cannot be saved does not undo the close: the answer says so. */
         let noted = {};
         if (taskAct[3] === 'close' && note) {
-          if (closedBeforeNote) noted = { noteRecorded: false, noteWhy: 'the task was closed already, so the note was not recorded' };
+          // A re-close that still records something (the task that replaced it, not run, no longer needed, built
+          // subtasks closed) is not a no-op, so its note is recorded.
+          const changed = !closedBeforeNote || !heldBefore
+            || (t.replacedBy || null) !== (heldBefore.replacedBy || null)
+            || (t.closedUnrun === true) !== (heldBefore.closedUnrun === true)
+            || (t.closedNoLongerNeeded === true) !== (heldBefore.closedNoLongerNeeded === true)
+            || (Array.isArray(t.closedWith) && t.closedWith.length > 0);
+          if (!changed) noted = { noteRecorded: false, noteWhy: 'the task was closed already, so the note was not recorded' };
           else {
             const viaScreen = isViaScreen(req, {});
             try {
@@ -32743,8 +32751,9 @@ const server = http.createServer(async (req, res) => {
       /* #6923: a close may carry { replacedBy: <task number> }. No body is a plain close, as every older caller sends. A
          body that cannot be read is refused rather than taken as a plain close: closing drops the built mark, hold and
          repeat, so a garbled replace must not close the task as done. tasks.close refuses a replacedBy that is not a
-         task number. */
-      readBody(req, 8 * 1024).then((raw) => {
+         task number. 32 KiB (kosmos#11805): a note of the full message length, escaped, still fits, so a long one is
+         refused with its own words rather than cut off. */
+      readBody(req, 32 * 1024).then((raw) => {
         let body = null;
         const text = String(raw == null ? '' : raw);   // readBody can hand back a Buffer
         if (text.trim()) {
