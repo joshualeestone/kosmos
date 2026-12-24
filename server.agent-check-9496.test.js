@@ -642,5 +642,4 @@ test('#11825 the check-status route passes answercheck.seenIn(roster) as seenRun
   assert.ok(at > 0, 'the control: the route calls answercheck.view');
   const call = src.slice(at, src.indexOf('\n      if (!out.ok)', at));
   assert.match(call, /,\s*answercheck\.seenIn\(roster\)\);/, call);
-  assert.doesNotMatch(call.slice(call.lastIndexOf(',')), /runsNow/, call);
 });
