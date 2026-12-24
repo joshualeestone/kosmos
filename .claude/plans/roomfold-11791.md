@@ -3,19 +3,19 @@
 Card: kosmos#11791 (follow-up to #9002 item 2). Owner: Angel. Starts after #11781 merges (same test file; no stacking).
 
 ## Finished looks like
-A DuoPanesUITests check opens the springcatalogue room with a long post (KOSMOS_SAMPLE_ROOM_TALL=1, so one post is wide enough to
-be held to the pane's share), unfolded beside the list; reads the tall post's width within its pane's share; folds and reads it
-more than 20 pt wider and wider than 0.78 of the unfolded pane (the most a post still on the unfolded width can draw); unfolds and reads it again (a CONTROL that the post is still read). Green on two ios-duo phone runs. If the check is red
-folded, RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs #11781 gave the chat, and the check goes green.
+A DuoPanesUITests check opens the springcatalogue room with a tall post (KOSMOS_SAMPLE_ROOM_TALL=1: 30 lines of about 500 pt),
+unfolded beside the list, and reads the tall post's height; folds and reads it under 0.8 of that (each line back on one line);
+unfolds and reads it over 1.25 times the folded height (the narrow width back). Green on two ios-duo phone runs. If it is red,
+RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs #11781 gave the chat, and the check goes green.
 
 ## Steps
 1. Worktree roomfold-11791 off main after #11781 merges.
 2. Test first, no app change: `testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold`, a copy of the chat's fold test with the
    room's launch values and controls (the room's box, "Post to everyone on this project": past the middle unfolded, near the left edge folded).
-   The test reads only the tall post ("Post 6 of 9, a tall one") in the right-most navigation bar's pane, the same pane rule as the chat's check. A room post is one combined row that can come back as the row, its words, or both, so a reading counts only when both come back, and the inner frame (the words) is measured (kosmos#10294). A read with one frame is not counted: by position alone a lone row can pass for words when the list reaches past the safe-area inset, and a false green is worse than a red CONTROL. The tall post can sit off the screen below three short posts, so the room is dragged until it is read. The room is drawn by the UIKit list a phone uses (KOSMOS_SAMPLE_ROOMLIST=1, asserted): a sample run that names no list draws the old SwiftUI one. Only the folded check can see a lag: unfolded, the row's margins hold the words under the pane's share even at a stale width, and (not measured) the sample's wrapped lines may read about the same at either width, so unfolded readings are CONTROLs (words read, over 0.45 of the pane), not checks of the width. The workflow expects 11 DuoPanes tests.
+   The test reads only the tall post ("Post 6 of 9, a tall one") in the right-most navigation bar's pane, the same pane rule as the chat's check. Run 51626318189 (12-24) showed the first design read nothing: on the UIKit room list a post is ONE accessibility element (RoomBubble combines its children, avatar included) that fills its row, never a row plus separate words, so its width cannot show the bubble's (RoomListUITests says the same). The post's HEIGHT follows its bubble's width: unfolded (about 322 pt of text) each 500 pt line wraps in two, folded (up to about 650) each stays on one, so folded the post is about half as tall, and a post still on a stale width keeps its height. The element is the smallest carrying the post's words (RoomListUITests' smallest, never a cell around it). A CONTROL that each reading is over 400 pt tall proves it is the tall post. The room opens at its newest post with the tall post's bottom on screen; at most three short drags reveal it and stop as soon as it is read (that run's six longer drags, always retrying, carried the room to its oldest post). The room is drawn by the UIKit list a phone uses (KOSMOS_SAMPLE_ROOMLIST=1, asserted). The workflow expects 11 DuoPanes tests.
    Shot before each check.
 3. ios-duo runs only on a pull request, so the test goes through the challenge loop and validation first, then a draft PR with ui-ready asked of Baron; one ios-duo run measures it.
-   - Before any run counts, its UI-NOTE must show each reading from 2 frames, starting past the avatar slot inside that state's list frame (the words, not the row).
+   - Before any run counts, its UI-NOTE lines must show each reading's height, width, start and match count, and the three heights must make sense against the wrap (about half folded).
    - Red folded: RoomView first has to hold its own width and pane count (it has neither today, and an environment read on RoomView would not see the width its own `.measuresPaneWidth()` sets below it), then give its `ChatList(` call (RoomView.swift:1419) the same inputs the chat passes (`paneWidth: bubbleWidth, twoPanes: twoPanes`, ChatView.swift:885), run again, then two counting runs.
    - Green on two runs: the room does not lag; the check stays as a guard and the card closes on that evidence.
 4. If a fix is added: a further review round on it, validation, and the PR body updated ("Addresses #11791").
@@ -26,6 +26,6 @@ folded, RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs
 - Building on #11781's branch: stacking (Splinter 12-23 09:02).
 
 ## Weakest premise
-The element shape (row, words, or both) may differ on the hosted runner; a run that never reads the words fails its CONTROL rather than passing, and the plan then takes a Debug width reading instead.
+The height reading rests on the frame XCUITest reports for a post taller than the screen being its whole height, not the visible part; a clipped frame would read under the 400 pt CONTROL or misjudge the ratio, and the UI-NOTE heights show which.
 The chat's lag showed on some runs and not others with the same code. A room that reads green twice may still lag on a third
 run, so a green "no fix needed" outcome is weaker evidence than a red-then-green one.
