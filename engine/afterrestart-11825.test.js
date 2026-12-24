@@ -40,7 +40,7 @@ const fakes = (over) => Object.assign({
   storecheck: { report: () => ({ ran: true, checked: true, looked: 4, damaged: 0, unread: 0, files: [] }) },
   messages: { record: () => ({ ok: true, rows: [msg('m1', '2026-12-24T10:00:00.000Z', 'placed')] }) },
   create: { disabledJobsResult: () => ({ ok: true, jobs: new Set() }) },
-  win32board: { SCHTASKS_TIMEOUT_MS: 20000, status: () => ({ known: true, registered: true, enabled: true, running: true }), watchdogPresence: () => ({ known: true, registered: true }) },
+  win32board: { SCHTASKS_TIMEOUT_MS: 20000, status: () => ({ known: true, registered: true, enabled: true, running: true }), watchdogPresence: () => ({ known: true, registered: true, enabled: true }) },
 }, over || {});
 
 test('kosmos#11825: on Windows every part is gathered, with one Task Scheduler deadline; on a Mac there are no tasks to read', () => {
@@ -52,7 +52,7 @@ test('kosmos#11825: on Windows every part is gathered, with one Task Scheduler d
   assert.deepEqual(win.tasks, { windows: true, board: { known: true, registered: true, enabled: true }, watchdog: { known: true, registered: false } });
   assert.equal(asked[0], 'status');
   assert.ok(asked[1] && asked[1].deadline >= before + 20000 && asked[1].deadline <= Date.now() + 20000, 'the watchdog look was not given the shared deadline');
-  assert.deepEqual(win.agents, { known: true, on: ['Ana'], off: [], missing: ['Bo'], unknown: [], notRead: 0, switchesUnread: false, switchesPartial: false });
+  assert.deepEqual(win.agents, { known: true, on: ['Ana'], off: [], missing: ['Bo'], noFolder: [], unknown: [], notRead: 0, hiddenNotRead: 0, switchesUnread: false, switchesPartial: false });
   assert.equal(win.store.ran, true);
   assert.equal(win.delivered.last.id, 'm1');
   assert.equal(win.delivered.last.fromShown, 'Ana');
@@ -67,7 +67,7 @@ test('kosmos#11825: on Windows every part is gathered, with one Task Scheduler d
 test('kosmos#11825: the agents part says what survey says, not what job alone would: a no-job agent survey leaves out is not called wrong', () => {
   // bo has job false but survey does not list it as missing (it never ran here, or the person hid its notice)
   const quiet = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: survey([row('ana', 'Ana', true), row('bo', 'Bo', false, { ran: false })]) })));
-  assert.deepEqual(quiet.agents, { known: true, on: ['Ana'], off: [], missing: [], unknown: [], notRead: 0, switchesUnread: false, switchesPartial: false });
+  assert.deepEqual(quiet.agents, { known: true, on: ['Ana'], off: [], missing: [], noFolder: [], unknown: [], notRead: 0, hiddenNotRead: 0, switchesUnread: false, switchesPartial: false });
   assert.equal(words.renderLines(quiet).code, 0);
   // CONTROL: survey lists it as missing, so it is wrong
   const listed = ar.gather(Object.assign({ platform: 'win32' }, fakes()));
@@ -86,7 +86,18 @@ test('kosmos#11825: the agents part says what survey says, not what job alone wo
   // one the person hid is survey's to keep quiet about, and is not counted
   const hid = ar.gather(Object.assign({ platform: 'darwin' }, fakes({ register: survey([row('ana', 'Ana', null)], { unknown: [], hidden: ['ana'] }) })));
   assert.equal(hid.agents.notRead, 0);
+  assert.equal(hid.agents.hiddenNotRead, 1);
   assert.equal(words.renderLines(hid).code, 0);
+  // and the empty answer does not then say "no agent" outright about a job it never read
+  assert.ok(words.renderLines(hid).lines.includes('No agent starts on its own on this computer, apart from any you asked Kosmos not to remind you about.'), words.renderLines(hid).lines.join('\n'));
+  assert.ok(!words.renderLines(hid).lines.includes('No agent starts on its own on this computer.'));
+  // a job with no folder starts nothing: said apart, as wrong, never as starting on its own
+  const gone = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: survey([row('ana', 'Ana', true), row('cy', 'Cy', true, { folder: false })]) })));
+  assert.deepEqual([gone.agents.on, gone.agents.noFolder], [['Ana'], ['Cy']]);
+  const goneSaid = words.renderLines(gone);
+  assert.equal(goneSaid.code, 1, goneSaid.lines.join('\n'));
+  assert.ok(goneSaid.lines.includes('Have a job but their folder is gone, so they cannot start after a restart: Cy.'), goneSaid.lines.join('\n'));
+  assert.ok(goneSaid.lines.includes('Start on their own after a restart: Ana.'), 'the CONTROL, with its folder, is still on');
   // a Mac plist only waiting its turn (null, not in survey's unknown) is counted, never named
   const mac = ar.gather(Object.assign({ platform: 'darwin' }, fakes({ register: survey([row('ana', 'Ana', null)], { unknown: [] }) })));
   assert.deepEqual([mac.agents.unknown, mac.agents.notRead], [[], 1]);
@@ -147,7 +158,7 @@ test('kosmos#11825: the words name a missing task, take a switched-off one as th
   assert.equal(ok.code, 0, ok.lines.join('\n'));
   assert.equal(ok.lines[0], 'Kosmos 0.8.75 is running and answered.');
   assert.ok(ok.lines.includes('- The task that starts Kosmos when you sign in (Kosmos\\board) is there and switched on.'), ok.lines.join('\n'));
-  assert.ok(ok.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is there.'));
+  assert.ok(ok.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is there and switched on.'), ok.lines.join('\n'));
   assert.ok(ok.lines.includes('Start on their own after a restart: Ana.'), ok.lines.join('\n'));
   assert.ok(ok.lines.includes('The last message Kosmos delivered from one agent to another: from Ana to Bo at ' + ar.localStamp('2026-12-24T10:00:00.000Z') + '.'));
 
@@ -159,6 +170,16 @@ test('kosmos#11825: the words name a missing task, take a switched-off one as th
   const offThere = tasks({ known: true, registered: true, enabled: false }, { known: true, registered: true });
   assert.equal(offThere.code, 0);
   assert.ok(offThere.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is there, and does nothing while the sign-in task is switched off.'), offThere.lines.join('\n'));
+  // a watchdog switched off by hand beside a switched-on task is wrong; one whose switch was not read is 4
+  const on = { known: true, registered: true, enabled: true };
+  const wOff = tasks(on, { known: true, registered: true, enabled: false });
+  assert.equal(wOff.code, 1, wOff.lines.join('\n'));
+  assert.ok(wOff.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is switched off, so nothing restarts Kosmos if it stops.'), wOff.lines.join('\n'));
+  const wUnread = tasks(on, { known: true, registered: true });
+  assert.equal(wUnread.code, 4);
+  assert.ok(wUnread.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is there, but Kosmos could not read whether it is switched on.'), wUnread.lines.join('\n'));
+  // beside a switched-off sign-in task, its own switch does not matter
+  assert.equal(tasks({ known: true, registered: true, enabled: false }, { known: true, registered: true, enabled: false }).code, 0);
   // CONTROL: the same missing watchdog beside a switched-on task is wrong
   assert.equal(tasks({ known: true, registered: true, enabled: true }, { known: true, registered: false }).code, 1);
   const unreadWatchdog = tasks({ known: true, registered: false }, { known: false, because: 'schtasks would not answer.' });
@@ -193,7 +214,15 @@ test('kosmos#11825: watchdogPresence asks Task Scheduler only, and falls back to
   const answer = (map) => (args) => { calls.push(args.join(' ')); every.push(args.join(' ')); return map(args); };
   try {
     win32board.setRunner(answer((a) => (a[0] === '/Query' && a[2] === 'Kosmos\\board-watchdog' ? { ok: true, out: 'x' } : { ok: false, out: '' })));
-    assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: true });
+    assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: true }, 'a definition it cannot read says nothing of the switch');
+    // its definition says whether it is switched on, read as the board's own task is (no element: Windows' default, on)
+    const def = (settings) => answer((a) => (a[0] === '/Query' && a[2] === 'Kosmos\\board-watchdog' && a[3] === '/XML' ? { ok: true, out: '<Task><Settings>' + settings + '</Settings></Task>' } : { ok: false, out: '' }));
+    win32board.setRunner(def('<Enabled>false</Enabled>'));
+    assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: true, enabled: false });
+    win32board.setRunner(def('<Hidden>false</Hidden>'));
+    assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: true, enabled: true });
+    win32board.setRunner(def('<Enabled>true</Enabled>'));
+    assert.deepEqual(win32board.watchdogPresence(), { known: true, registered: true, enabled: true });
     // English not-found words settle it without the list
     calls.length = 0;
     win32board.setRunner(answer(() => ({ ok: false, out: 'ERROR: The system cannot find the file specified.' })));
