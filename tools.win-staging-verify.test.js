@@ -710,7 +710,7 @@ test('#7890 the record carries setup_sha256, the checklist names the workflow wi
     assert.match(dry.stdout, new RegExp(`gh workflow run win-setup-staged\\.yml .* -f version=${VERSION.replace(/\./g, '\\.')} -f zip_sha=${release.sha} -f setup_sha=${sha256(SETUP_BYTES)}`));
     assert.match(dry.stdout, new RegExp(`--for-setup-sha ${sha256(SETUP_BYTES)}`), 'the record command binds the installer answer to its sha');
     // kosmos#11825: the step that names the run's id names the installer sha beside it, which the record needs.
-    assert.match(dry.stdout, new RegExp(`Put the run's id in your notes\\s+beside the installer sha it ran, ${sha256(SETUP_BYTES)}: recording installer=pass needs it, as --for-setup-sha\\.`));
+    assert.match(dry.stdout, new RegExp(`Put the run's id in your notes\\s+beside the installer sha it ran, ${sha256(SETUP_BYTES)}: recording the installer answer needs it, as --for-setup-sha\\.`));
     // An installer answer given on another installer (re-staged since) is refused, and nothing is written.
     const stale = await runWriter(['--yes', ...attestFor(release.sha, 'pass', {}, 'e'.repeat(64))], env);
     assert.equal(stale.status, 3, stale.out);

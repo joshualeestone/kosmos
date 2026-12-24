@@ -451,7 +451,7 @@ function operatorChecklist({ base, pointer, setupSha = 'none', setupResult = 'pa
         `     It runs the staged setup-${pointer.version}.ps1 on two fresh Windows runners, as a file and through irm | iex,`,
         `     and checks ${pointer.version} installed and the board answered. Both jobs must pass. Put the run's id in your notes`,
         // kosmos#11825: the record refuses an installer answer without this sha, so it goes in the notes beside the run's id.
-        `     beside the installer sha it ran, ${setupSha}: recording installer=pass needs it, as --for-setup-sha.`]),
+        `     beside the installer sha it ran, ${setupSha}: recording the installer answer needs it, as --for-setup-sha.`]),
     'Then record each answer: replace every <pass|fail>. Nothing counts as passed unless you attest',
     'it, and --for-sha binds the answers to this build (a pointer that has moved since is refused):',
     `  node tools/win-staging-verify.js --yes --for-sha ${pointer.sha256} --for-setup-sha ${setupSha} ${OPERATOR_CHECK_IDS.map((id) => `--attest ${id}=<pass|fail>`).join(' ')}`,
