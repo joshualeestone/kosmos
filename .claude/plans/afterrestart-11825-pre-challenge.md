@@ -14,8 +14,8 @@ converged: false
 
 **Iterations:** 8
 **Converged:** No. Stopped at the standing 8-round cap (the operator's rule: past 8 rounds with no BLOCKER, list the warnings on the PR and ship, never fix-and-round again). Round 8 found no BLOCKER; its warnings are listed below and on the PR.
-**Total findings:** 3 BLOCKERs, 22 WARNINGs, 3 CONVENTIONs, many NITs
-**Fixed:** 3 BLOCKERs, 18 WARNINGs | **Deferred:** 2 WARNINGs, 1 CONVENTION (twice raised) | **Open at the cap:** 3 WARNINGs, 1 CONVENTION | **Asked:** 0
+**Total findings:** 2 BLOCKERs, 27 WARNINGs, 2 CONVENTIONs (one raised twice), many NITs
+**Fixed:** 2 BLOCKERs, 23 WARNINGs, 1 CONVENTION | **Deferred:** 1 WARNING, 1 CONVENTION (raised in rounds 6 and 8) | **Open at the cap:** 3 WARNINGs, 1 CONVENTION | **Asked:** 0
 
 ### Per-Iteration Breakdown
 
