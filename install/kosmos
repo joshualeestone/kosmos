@@ -11105,7 +11105,8 @@ cmd_project() {
       case "${2:-}" in
         --check)
           [ $# -le 3 ] || { say "$_quiet_usage"; exit 2; }
-          _qmode=check; _qsite="${3:-}" ;;
+          _qmode=check; _qsite="${3:-}"
+          case "$_qsite" in -*) say "$_quiet_usage"; exit 2 ;; esac ;;
         ''|-*) say "$_quiet_usage"; exit 2 ;;
         *)
           _qsite="$2"
@@ -11120,7 +11121,7 @@ cmd_project() {
           esac ;;
       esac
       if [ -n "$_qsite" ]; then
-        case "$_qsite" in *[!A-Za-z0-9._-]*) say "A site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main), not: $_qsite"; exit 2 ;; esac
+        case "$_qsite" in -*|.*|_*|*[!A-Za-z0-9._-]*) say "A site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main), not: $_qsite"; exit 2 ;; esac
         [ "${#_qsite}" -le 40 ] || { say "A site is at most 40 characters. Nothing was sent."; exit 2; }
       fi ;;
     *)

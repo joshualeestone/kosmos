@@ -101,7 +101,7 @@ test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unkno
   const p = projects.create({ name: 'Win Quiet Bad', agents: members });
   for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
     [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
-    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)]]) {
+    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)], [p.id, '--check', '--json'], [p.id, '--check', '-x'], [p.id, '.hidden', '--end']]) {
     const r = await win(['project', 'quiet', ...argv]);
     assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.err);
   }
@@ -161,7 +161,7 @@ test('#11838 Mac: usage errors are 2 and send nothing; a bad end, an unknown pro
   const p = projects.create({ name: 'Mac Quiet Bad', agents: members });
   for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
     [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
-    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)]]) {
+    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)], [p.id, '--check', '--json'], [p.id, '--check', '-x'], [p.id, '.hidden', '--end']]) {
     const r = await mac(['project', 'quiet', ...argv]);
     assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.out);
   }

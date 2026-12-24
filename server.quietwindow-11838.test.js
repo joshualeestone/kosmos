@@ -100,7 +100,7 @@ test('#11838 an agent sets a window; the helper\'s question sees it on that site
 
   const said = notes(p.id);
   assert.equal(said.length, 1, JSON.stringify(said));
-  assert.match(said[0], /^Baron Q set a quiet window on staging until \S+: 0\.8\.76 staging cut\. A helper checks it with: kosmos project quiet \S+ --check staging$/);
+  assert.match(said[0], /^Baron Q set a quiet window on staging until \S+: "0\.8\.76 staging cut"\. A helper checks it with: kosmos project quiet \S+ --check staging$/);
   assert.equal(projects.get(p.id).quietWindows.length, 1, 'it is on the project record');
 });
 
@@ -125,7 +125,7 @@ test('#11838 another agent cannot move or end the window; its owner and the scre
   assert.equal((await quiet(p.id, { token: baronToken, body: { site: 'main', until: '1h' } })).status, 200);
   const byScreen = await quiet(p.id, { screen: true, body: { site: 'main', end: true } });
   assert.equal(byScreen.status, 200, byScreen.text);
-  assert.match(notes(p.id).at(-1), /^the person ended the quiet window on main early \(it was set by Baron Q until /);
+  assert.match(notes(p.id).at(-1), /^The person ended the quiet window on main early \(it was set by Baron Q until /);
   const nothing = await quiet(p.id, { token: baronToken, body: { site: 'main', end: true } });
   assert.equal(nothing.status, 404, nothing.text);
 });
@@ -192,4 +192,27 @@ test('#11838 an enforcing board: an agent\'s own token alone sets and reads a wi
     boardAuthState.on = was.on;
     boardAuthState.token = was.token;
   }
+});
+
+test('#11838 a site is one site whatever its case, and the reason is quoted, one line, with no marker bracket', async () => {
+  const p = project('Quiet Case');
+  const set = await quiet(p.id, { token: baronToken, body: { site: 'Staging', until: '1h', because: 'cut [kosmos] "now"' } });
+  assert.equal(set.status, 200, set.text);
+  assert.equal(set.json.window.site, 'staging', 'stored in lower case');
+  assert.equal((await quiet(p.id, { method: 'GET', query: '?site=STAGING' })).json.windows.length, 1, 'a check in another case sees it');
+  assert.equal((await quiet(p.id, { token: aprilToken, body: { site: 'staging', until: '2h' } })).status, 409, 'and another agent cannot take it by changing case');
+  assert.match(notes(p.id).at(-1), /: "cut \(kosmos\) 'now'"\. A helper checks/);
+  const esc = await quiet(p.id, { token: baronToken, body: { site: 'main', until: '1h', because: 'cut \u001b[31mred' } });
+  assert.equal(esc.status, 400, esc.text);
+  assert.match(esc.json.error, /one line of printable text/);
+  assert.equal((await quiet(p.id, { method: 'GET', query: '?site=-check' })).status, 400, 'a site never starts with a dash');
+});
+
+test('#11838 an unnamed process cannot end an agent\'s window, and the agent cannot end the unnamed one', async () => {
+  const p = project('Quiet Kinds');
+  assert.equal((await quiet(p.id, { token: baronToken, body: { site: 'staging', until: '1h' } })).status, 200);
+  assert.equal((await quiet(p.id, { body: { site: 'staging', end: true } })).status, 403, 'an unnamed process is another owner');
+  assert.equal((await quiet(p.id, { body: { site: 'main', until: '1h' } })).status, 200);
+  assert.equal((await quiet(p.id, { token: baronToken, body: { site: 'main', end: true } })).status, 403, 'an agent is not the unnamed owner');
+  assert.equal((await quiet(p.id, { body: { site: 'main', end: true } })).status, 200, 'CONTROL: the unnamed owner can');
 });

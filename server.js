@@ -32863,7 +32863,9 @@ const server = http.createServer(async (req, res) => {
     if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
     const quietFail = (err) => {
       const msg = String((err && err.message) || '');
-      sendJson(res, /no project by that name/.test(msg) ? 404 : err && err.code === 'UNREADABLE' ? 500 : (err && err.status) || 400,
+      // A refusal from engine/quietwindows.js carries its status; mutate's missing project and unreadable store do not.
+      const status = (err && err.status) || (err && err.code === 'UNREADABLE' ? 500 : /^there is no project by that name$/.test(msg) ? 404 : 400);
+      sendJson(res, status,
         { error: msg || 'we could not change that quiet window' });
     };
     if (req.method === 'GET') {
@@ -32898,8 +32900,10 @@ const server = http.createServer(async (req, res) => {
         if (callerRefusal) { sendJson(res, callerRefusal[0], { error: callerRefusal[1] }); return; }
         const card = caller.card;
         const shownName = (card && typeof card.name === 'string' && card.name.trim()) || (card && card.sessionName) || null;
-        const by = shownName || (viaScreen ? 'the person' : 'Someone');
-        const owner = (card && card.sessionName) || by;
+        const by = shownName || (viaScreen ? 'The person' : 'Someone');
+        // Three kinds of owner, each with its own prefix, so no name can stand for another kind. Every unnamed process
+        // shares one owner, as unnamed processes share one name in task add.
+        const owner = card && card.sessionName ? 'agent:' + card.sessionName : (viaScreen ? 'screen:person' : 'process:unnamed');
         const now = new Date();
         let out = null;
         projects.mutate(id, (p) => {
@@ -32909,10 +32913,12 @@ const server = http.createServer(async (req, res) => {
           return out.project;
         });
         const w = out.window;
+        // Names and the reason are someone's words in a line read as Kosmos's own: one line, no marker brackets.
+        const words = (x) => othersWordsOneLine(x).trim();
         try {
           messages.roomNote(id, body.end === true
-            ? by + ' ended the quiet window on ' + w.site + ' early (it was set by ' + w.by + ' until ' + w.until + ').'
-            : by + ' set a quiet window on ' + w.site + ' until ' + w.until + (w.because ? ': ' + w.because : '')
+            ? words(by) + ' ended the quiet window on ' + w.site + ' early (it was set by ' + words(w.by) + ' until ' + w.until + ').'
+            : words(by) + ' set a quiet window on ' + w.site + ' until ' + w.until + (w.because ? ': "' + words(w.because).replace(/"/g, "'") + '"' : '')
               + '. A helper checks it with: kosmos project quiet ' + id + ' --check ' + w.site);
         } catch { /* the window is set; a room that cannot take the note does not undo it */ }
         sendJson(res, 200, body.end === true ? { ended: w } : { window: w });

@@ -100,3 +100,14 @@ test('#11838 ownership is compared on the owner key, not the shown name, and the
   assert.throws(() => qw.setWindow(p, { site: 'staging', until: '2h', by: 'Baron Draxum', owner: 'impostor' }, later(1)), (e) => e.status === 409);
   assert.throws(() => qw.endWindow(p, { site: 'staging', by: 'Baron Draxum', owner: 'impostor' }, later(1)), (e) => e.status === 403);
 });
+
+test('#11838 a site is stored in lower case, never starts with a dash, dot or underscore, and a reason holds no control character', () => {
+  assert.equal(qw.siteOf('Kosmos-Relay'), 'kosmos-relay');
+  for (const bad of ['-check', '--json', '.x', '_x']) assert.equal(qw.siteOf(bad), null, bad);
+  const p = qw.setWindow({}, { site: 'STAGING', until: '1h', by: 'A' }, NOW).project;
+  assert.equal(qw.openWindows(p, NOW, 'staging').length, 1);
+  assert.equal(qw.openWindows(p, NOW, 'Staging').length, 1);
+  for (const bad of ['a\u001b[2Jb', 'a\u2028b', 'a\u0085b', 'a\tb']) {
+    assert.throws(() => qw.setWindow({}, { site: 'main', until: '1h', because: bad, by: 'A' }, NOW), (e) => e.status === 400, JSON.stringify(bad));
+  }
+});

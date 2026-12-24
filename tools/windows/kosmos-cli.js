@@ -3964,7 +3964,7 @@ async function projectTest(ctx, args) {
    the end time, so this passes it through. --check exits 0 when no window covers the site and 4 when one does; a helper
    merges or pushes only on 0, so every error here is 1 or 2. */
 const QUIET_USAGE = 'Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)';
-const QUIET_SITE_RE = /^[A-Za-z0-9._-]{1,40}$/;
+const QUIET_SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;   // engine/quietwindows.js SITE_RE
 async function projectQuiet(ctx, args) {
   if (!args.length || !args[0]) { ctx.err(QUIET_USAGE); return 2; }
   const project = args[0];
@@ -3974,6 +3974,7 @@ async function projectQuiet(ctx, args) {
   if (args[1] === '--check') {
     if (args.length > 3) { ctx.err(QUIET_USAGE); return 2; }
     mode = 'check'; site = args[2] || '';
+    if (site.startsWith('-')) { ctx.err(QUIET_USAGE); return 2; }
   } else if (!args[1] || args[1].startsWith('-')) {
     ctx.err(QUIET_USAGE); return 2;
   } else {
