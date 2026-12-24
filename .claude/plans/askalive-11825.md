@@ -23,7 +23,9 @@ read lists as a running agent, gets a new `kind: 'asking'`:
 - The count line names it: "9 of 10 running agents answered. Of the rest, 1 is alive and asking."
 - It does not make the exit code 1: 0 when every other agent answered, 4 when no agent answered at all (only asking
   ones: no answer was seen, so the check cannot say the agents answer), and 4 and 1 as before for the rest.
-- It counts as settled for `view().done`, so the CLI stops waiting for it.
+- It counts as settled for `view().done`, so the CLI stops waiting for it. If its person answers a moment later and the
+  agent then answers the ping inside the wait, the check has already ended and misses that answer; the help line says
+  the check ends early. A state `unknown` card is let through on purpose (its screen unread, its process the evidence).
 
 "Alive" is the roster's own fact: the session is IN the roster just read with `isAgentSession === true`, which comes
 from the agent's window and process, not from its turn report (the card's ask). It is a new argument to `view()`,
