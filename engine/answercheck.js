@@ -125,7 +125,7 @@ function outcome(row, s, runsNow, sessionAnswer, id, since) {
   if (typeof runsNow === 'function' && runsNow(row.session) === false) return old;
   return read;
 }
-/* One agent's outcome, from its message's status. `kind`: answered | waiting (more waiting can change it: a history that
+/* One agent's outcome, from its message's status. `kind`: answered | asking (alive, with a question of its own standing: kosmos#11825) | waiting (more waiting can change it: a history that
    cannot say yet often can after the next turn ends) | no (nothing was typed to it, so it cannot answer).
    `unsure: true` on a waiting row, and only there: the status reader cannot say (or says only that it saw no turn
    start, or a turn start with no end), AND the agent's turn ends are not reported (`row.turnReports === false`, set by the caller from the roster:
@@ -161,6 +161,14 @@ function fromRecord(row, s, runsNow) {
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default:
+      /* kosmos#11825: a question of the agent's own standing for its person. Kosmos records none of its turns while it
+         stands, so it cannot answer this check, and a post-restart check never read complete. If its window is a running
+         agent right now, it is alive and asking, not a missing answer. A block, a question that ended, or a window that
+         is not a running agent stays a missing answer. */
+      if (s.waitStanding === true && s.wait && s.wait.kind === 'question' && s.wait.standing === true
+        && typeof runsNow === 'function' && runsNow(row.session) === true) {
+        return { kind: 'asking', words: 'its own question for its person has stood since ' + oneLine(s.wait.since) + (s.wait.orEarlier ? ' or earlier' : '') };
+      }
       /* Unknown only where nothing else is known either: Kosmos does know of a question or a block standing for it (a
          bridge reports a failed turn as a block), which is an agent to look at, so a missing answer, as before. */
       if (blind && s.waitStanding !== true) return notKnown('cannot tell: ' + (oneLine(s.because) || 'its report history cannot say'));
@@ -185,7 +193,7 @@ function view(id, asker, statusOf, runsNow, sessionAnswer) {
   return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
 
-/* What both CLIs print, and the exit code: 0 only when every running agent answered; 1 when one did not, or none was asked; 4 when none is
+/* What both CLIs print, and the exit code: 0 only when every running agent answered or is alive and asking (#11825); 1 when one did not, or none was asked; 4 when none is
    known not to have answered but Kosmos cannot tell for one or more (2 is a usage error and 3 a start that may have
    happened, in both CLIs). A row Kosmos
    cannot tell about goes under its own heading, out of "No answer" and named in the count (kosmos#9496). Agents that
@@ -195,13 +203,16 @@ function lines(agents, waitS, stopped) {
   const yes = rows.filter((a) => a.kind === 'answered').sort((a, b) => (a.secs || 0) - (b.secs || 0));
   const isUnsure = (a) => a.kind === 'waiting' && a.unsure === true;   // never a row nothing could be typed to
   const unsure = rows.filter(isUnsure);
-  const not = rows.filter((a) => a.kind !== 'answered' && !isUnsure(a));
+  const asking = rows.filter((a) => a.kind === 'asking');   // kosmos#11825
+  const not = rows.filter((a) => a.kind !== 'answered' && a.kind !== 'asking' && !isUnsure(a));
   const label = (a) => oneLine(a.name) + (a.session && a.session !== a.name ? ' (' + oneLine(a.session) + ')' : '');
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
+  if (asking.length) out.push('Alive and asking (it takes no turn until its person answers it):', ...asking.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
   if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
   if (unsure.length) out.push('Cannot tell (nothing Kosmos has says whether these answered):', ...unsure.map((a) => '  ' + label(a) + '  ' + (oneLine(a.words).replace(/^cannot tell: /, '') || 'its turns are not reported to Kosmos')));
   out.push(yes.length + ' of ' + rows.length + ' running agents answered.'
+    + (asking.length ? ' ' + asking.length + ' of them ' + (asking.length === 1 ? 'is' : 'are') + ' alive and asking.' : '')
     + (unsure.length ? ' Kosmos cannot tell for ' + unsure.length + ' of them.' : ''));
   const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
   if (off.length) out.push('Not asked (stopped, still starting, or its window is scrolled back): ' + off.join(', ') + '.');
