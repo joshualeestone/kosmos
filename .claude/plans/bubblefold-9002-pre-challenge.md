@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: bubblefold-9002
-diff_hash: f54b7feb4f464133f315f9171ebc207aa278ee86ce0f36bb44e9fcab7996513c
+diff_hash: 160cf9bff96b049754941d83674e9c1327e87ca70f8f9571c7dfca1bb695f50e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-24T03:52:40Z
-iterations: 3
+timestamp: 2026-12-24T07:18:04Z
+iterations: 6
 converged: true
 ---
 
@@ -16,12 +16,12 @@ This run reviews the change after run 51467174727: the coordinator keeps the han
 (handedWidth / bubbleWidth) instead of writing it into its EnvironmentValues copy. An earlier proof (6 iterations, on
 57b97d2a01) covered the first form of the fix; this one replaces it.
 
-**Iterations:** 3
-**Converged:** Yes (iteration 3 raised no new actionable finding)
-**Total findings:** 7 actionable (0 BLOCKERs, 6 WARNINGs, 1 CONVENTION), 10 NITs
-**Fixed:** 6 | **Deferred:** 1 | **Duplicates (confirmed resolved):** 2 | **Asked (awaiting user):** 0
+**Iterations:** 6 (iterations 4 to 6 after measuring run 51504306170, the rebase onto main, and the notes coming off)
+**Converged:** Yes (iteration 6 raised no new actionable finding)
+**Total findings:** 10 actionable (0 BLOCKERs, 9 WARNINGs, 1 CONVENTION), 17 NITs
+**Fixed:** 9 | **Deferred:** 1 | **Duplicates (confirmed resolved):** 2 | **Asked (awaiting user):** 0
 
-Validation: pre-PR gate and subdir audit passed on be529ab199 and on the final head d49f04c84b (VALIDATION-RC=0 AUDIT-RC=0).
+Validation: pre-PR gate and subdir audit passed on be529ab199, on d49f04c84b, and on the final head e690c82d42 after the rebase (VALIDATION-RC=0 AUDIT-RC=0).
 
 ### Per-Iteration Breakdown
 
@@ -59,6 +59,32 @@ Validation: pre-PR gate and subdir audit passed on be529ab199 and on the final h
 - [NIT] ChatList.swift:316: other keys read from the coordinator's copy could go stale the same way (pre-existing)
 **Converged** - no new actionable findings.
 
+#### Iteration 4
+**Reviewer model:** sonnet
+**Context:** after run 51504306170 (green, notes on), the notes came off the fold test and the branch was rebased onto main (main's non-strict wrapper dropped, the branch's plain assertion kept).
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0
+- [WARNING] ChatList.swift / ChatView.swift: about 60 lines of width-note code would merge with nothing setting its switch --> FIXED, removed from the app before the counting runs (64134517f1)
+- [WARNING] bubblefold-9002.md: weakest premise, "The fix" and title out of date --> FIXED (64134517f1)
+- [NIT] DuoPanesUITests.swift:333: "red on main's code" --> fixed in passing, "red without the fix" (64134517f1)
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 (the restore pointer was written in iteration 4's fix)
+- [WARNING] bubblefold-9002.md:96: the notes' restore point named a pre-rebase sha not on the branch --> FIXED, names 50608f772b and says it was 1f135741b1 (e690c82d42)
+- [NIT] bubblefold-9002.md:14: present tense for removed notes --> fixed in passing (e690c82d42)
+- [NIT] bubblefold-9002.md:5: a met condition reads as current --> fixed in passing (e690c82d42)
+- [NIT] ChatList.swift:69: twoPanes is a precaution only
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0
+- [NIT] bubblefold-9002.md: 95c26630d0 and 412ff10df2 cited as step commits are pre-rebase (5cf26ab002, 6dd6745b93 now)
+- [NIT] bubblefold-9002.md: "Finished looks like" mixes the earlier measuring bar with the current one
+**Converged** - no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -70,6 +96,9 @@ Validation: pre-PR gate and subdir audit passed on be529ab199 and on the final h
 | 5 | 2 | WARNING | ChatList.swift:72 | BRANCH | twoPanes lag claimed, not measured | FIXED | d49f04c84b |
 | 6 | 2 | CONVENTION | bubblefold-9002.md | BRANCH | plan overclaims | FIXED | d49f04c84b |
 | 7 | 3 | WARNING | RoomView.swift:1419 | BRANCH | rooms may lag the same way | DEFERRED | #11791 by plan |
+| 8 | 4 | WARNING | ChatList.swift | BRANCH | width notes would merge unused | FIXED | 64134517f1 |
+| 9 | 4 | WARNING | bubblefold-9002.md | BRANCH | plan out of date | FIXED | 64134517f1 |
+| 10 | 5 | WARNING | bubblefold-9002.md:96 | SELF | restore point not on the branch | FIXED | e690c82d42 |
 
 ### NITs (non-blocking, across all iterations)
 - [NIT] DuoPanesUITests.swift:302: "red before the fix" (iteration 1)
@@ -82,9 +111,17 @@ Validation: pre-PR gate and subdir audit passed on be529ab199 and on the final h
 - [NIT] ChatList.swift:214: inline reason (iteration 3)
 - [NIT] ChatList.swift:316: other copied keys (iteration 3)
 
+- [NIT] DuoPanesUITests.swift:333: "main's code" (iteration 4, fixed)
+- [NIT] bubblefold-9002.md:14: tense (iteration 5, fixed)
+- [NIT] bubblefold-9002.md:5: met condition (iteration 5, fixed)
+- [NIT] ChatList.swift:69: twoPanes precaution (iteration 5)
+- [NIT] bubblefold-9002.md: pre-rebase step shas (iteration 6)
+- [NIT] bubblefold-9002.md: mixed bars in Finished looks like (iteration 6)
+- [NIT] ChatList.swift (iteration 6 strengths noted the notes fully removed)
+
 ### Strengths (across all iterations)
 - One value for the width: the cells, the redraw check before and after, and every note read Coordinator.bubbleWidth; nothing writes into the coordinator's environment
 - updateUIView order is right: wasWide before both replacements, the two-pane latch before the redraw check
 - Rooms pass nil and behave exactly as before; a phone's inputs equal the environment's
-- The measuring code is Debug-only and switch-gated
+- The measuring code is gone; it is kept on the branch at 50608f772b for one restore run if needed
 - The plan marks the cause as not measured and states its weakest premise
