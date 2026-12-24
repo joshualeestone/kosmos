@@ -32738,6 +32738,7 @@ const server = http.createServer(async (req, res) => {
             const viaScreen = isViaScreen(req, {});
             try {
               tasks.say(id, t.number, !viaScreen && actorCard ? guideMasked(actorCard.sessionName, note) : note, { person: viaScreen, by: viaScreen ? null : actor });
+              if (!viaScreen) taskMessageValveRecord(1, actor || '');
               noted = { noteRecorded: true };
             } catch (err) { noted = { noteRecorded: false, noteWhy: String((err && err.message) || 'it did not say why') }; }
           }
@@ -32785,6 +32786,16 @@ const server = http.createServer(async (req, res) => {
           }
           if (typeof body.note === 'string' && body.note.trim().length > tasks.MESSAGE_MAX) {
             sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer; this one was ${body.note.trim().length}, so the task was not closed` }); return;
+          }
+          // A process's note is a task message row, so it counts toward the same hourly limit as kosmos task message
+          // (taskMessageRefusal), refused before anything closes; the screen's is the person's, as on that route.
+          if (typeof body.note === 'string' && !isViaScreen(req, {})) {
+            const no = taskMessageRefusal(Date.now(), 0, false, actor || '');
+            if (no) {
+              if (no.retryAfterSecs !== null) res.setHeader('retry-after', String(no.retryAfterSecs));
+              sendJson(res, 429, { error: no.because + ', so the task was not closed', ...(no.retryAfterSecs !== null ? { retry_after_secs: no.retryAfterSecs } : {}) });
+              return;
+            }
           }
           // kosmos#7514: withBuilt (also close its built subtasks) is true or false, never a word that reads as either.
           if (body.withBuilt !== undefined && typeof body.withBuilt !== 'boolean') {
