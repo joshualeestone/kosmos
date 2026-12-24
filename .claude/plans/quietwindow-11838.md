@@ -23,7 +23,11 @@ The reason is at most 200 characters.
 ## Storage and route
 - `engine/quietwindows.js`: pure helpers (validate a site, read an until, list the open windows at a time, set, end) over
   a `quietWindows` array on the project record (`projects.json`), written through `projects.mutate`. Each entry:
-  `{ site, from, until, by, because }`, times ISO. Windows past their end are dropped on the next write and never listed.
+  `{ site, from, until, by, owner, because }`, times ISO. A site is lower case (Staging and staging are one site) and
+  starts with a letter or digit, so a mistyped option after `--check` is a usage error, never a site that reads open.
+  `owner` is never listed and carries its kind: `agent:<session name>`, `screen:person`, or `process:unnamed` (every
+  unnamed process shares that one, as unnamed processes share one name in task add). A reason is one line of printable
+  text (no control character), and the room note quotes it through `othersWordsOneLine`. Windows past their end are dropped on the next write and never listed.
   One window per site: setting a site that already has an open window replaces it only for the same owner; another
   owner's open window is refused, naming it.
 - `GET /api/project/<id>/quiet[?site=<site>]` answers `{ windows: [...] }` (open ones only).

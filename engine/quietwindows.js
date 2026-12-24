@@ -12,14 +12,17 @@
  * the next write. The helpers here are pure: the caller reads and writes the project (projects.mutate).
  */
 
-const SITE_RE = /^[A-Za-z0-9._-]{1,40}$/;
+const SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 const BECAUSE_MAX = 200;
 const MAX_HOURS = 24;
 
-/* The site as stored, or null when it is not one: 1 to 40 of letters, digits, dot, underscore and dash. */
+/* The site as stored (lower case, so Staging and staging are one site), or null when it is not one: 1 to 40 of
+   letters, digits, dot, underscore and dash, starting with a letter or digit (so a mistyped option is never a site). */
 function siteOf(raw) {
-  return typeof raw === 'string' && SITE_RE.test(raw) ? raw : null;
+  return typeof raw === 'string' && SITE_RE.test(raw) ? raw.toLowerCase() : null;
 }
+/* Characters a reason may not hold: control characters (terminal escapes included) and the Unicode line breaks. */
+const UNPRINTABLE_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 /* The end of a window asked for at `now` (a Date), as a Date, or an Error naming what is wrong. Two forms: a length
    from now ("90m", "3h") or an ISO time with a zone ("2026-12-24T23:00Z", "...+01:00"). A time without a zone is
@@ -47,14 +50,14 @@ function untilOf(raw, now) {
 }
 
 /* The stored entries on `project` still open at `now` (owner included), oldest first. A malformed entry (a hand-edited
-   file) is skipped. */
+   file) is left out, so the next write drops it. */
 function openEntries(project, now) {
   const list = project && Array.isArray(project.quietWindows) ? project.quietWindows : [];
   const t = now.getTime();
   return list.filter((w) => w && typeof w === 'object' && siteOf(w.site) && typeof w.until === 'string' && Date.parse(w.until) > t)
     .map((w) => {
       const by = typeof w.by === 'string' && w.by ? w.by : 'Someone';
-      return { site: w.site, from: String(w.from || ''), until: w.until, by,
+      return { site: siteOf(w.site), from: String(w.from || ''), until: w.until, by,
         owner: typeof w.owner === 'string' && w.owner ? w.owner : by, because: typeof w.because === 'string' ? w.because : '' };
     })
     .sort((a, b) => (Date.parse(a.from) || 0) - (Date.parse(b.from) || 0));
@@ -66,7 +69,8 @@ const shown = (w) => ({ site: w.site, from: w.from, until: w.until, by: w.by, be
 /* The windows on `project` still open at `now`, oldest first, as a reader is shown them; only the one for `site` when a
    site is given. A malformed entry is never listed. */
 function openWindows(project, now, site) {
-  return openEntries(project, now).filter((w) => site === undefined || site === null || w.site === site).map(shown);
+  const want = site === undefined || site === null ? null : siteOf(site);
+  return openEntries(project, now).filter((w) => want === null || w.site === want).map(shown);
 }
 
 function refused(message, status) {
@@ -77,7 +81,7 @@ function refused(message, status) {
 
 /* Set a window on `project` (a copy the caller writes back). `by` is the caller's shown name and `owner` what it is
    compared on (defaults to `by`). The same owner setting a site again moves its end and reason; another owner's open
-   window on that site is refused, named, with status 409. Returns { project, window } (the window as shown). Throws with
+   window on that site is refused, named, with status 409 (the screen too: it ends the window, then sets its own). Returns { project, window } (the window as shown). Throws with
    status 400 on a bad site, end or reason. */
 function setWindow(project, { site, until, because, by, owner }, now) {
   const s = siteOf(site);
@@ -86,14 +90,14 @@ function setWindow(project, { site, until, because, by, owner }, now) {
   if (end instanceof Error) throw refused(end.message, 400);
   const why = because === undefined || because === null ? '' : String(because).trim();
   if (why.length > BECAUSE_MAX) throw refused('the reason is ' + why.length + ' characters; up to ' + BECAUSE_MAX, 400);
-  if (/[\r\n]/.test(why)) throw refused('the reason is one line', 400);
+  if (UNPRINTABLE_RE.test(why)) throw refused('the reason is one line of printable text', 400);
   const who = typeof by === 'string' && by.trim() ? by.trim() : 'Someone';
   const ownerKey = typeof owner === 'string' && owner.trim() ? owner.trim() : who;
   const open = openEntries(project, now);
   const held = open.find((w) => w.site === s);
   if (held && held.owner !== ownerKey) {
     throw refused(held.by + ' already holds a quiet window on ' + s + ' until ' + held.until
-      + (held.because ? ' (' + held.because + ')' : '') + '; only they, or the screen, can change it', 409);
+      + (held.because ? ' (' + held.because + ')' : '') + '; only they can change it (the screen can end it)', 409);
   }
   const entry = { site: s, from: held ? held.from : now.toISOString(), until: end.toISOString(), by: who, owner: ownerKey, because: why };
   const next = { ...project, quietWindows: [...open.filter((w) => w.site !== s), entry] };
