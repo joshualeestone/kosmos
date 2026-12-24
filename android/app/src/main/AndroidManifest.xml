@@ -6,8 +6,13 @@
     <!-- POST_NOTIFICATIONS is required from Android 13 (API 33) so the TWA can
          surface web-push notifications delegated from the PWA. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- kosmos#11691: Talk mode's microphone, asked at the first press of Talk. Recognition is on-device only. -->
+    <!-- The microphone, for two things, each asked at its first use:
+         kosmos#11691 Talk mode (the top bar's Talk), whose recognition is on-device only (chat/TalkDictation.kt);
+         kosmos#8046 item 8 dictation into the chat's box (chat/Dictation.kt): the phone's on-device recognizer where
+         there is one, else (or when that fails) the phone's default service, which may use its maker's servers. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Not required: without this, the permission makes Play hide the whole app from devices with no microphone. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Android 11+ hides other apps' services unless declared: the speech recognizer and the voice Talk reads with. -->
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
