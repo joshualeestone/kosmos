@@ -7,6 +7,7 @@
  *
  *   node --test server.no-agent-token-why-11805.test.js
  */
+require('./test-support/tmpscope'); // kosmos#9104: every suite test file requires it first
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
