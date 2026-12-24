@@ -1,4 +1,4 @@
-# bubblefold-9002: a chat's bubbles follow their pane on a fold (kosmos#9002 item 2: measured, then fixed)
+# bubblefold-9002: a chat's bubbles follow their pane on a fold (kosmos#9002 item 2: measured; a fix is built, not yet shown working)
 
 Pete's DuoPanesUITests.testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold (#11771, ios-duo's phone job, run
 51360994437) read the long bubble's words at 340 pt beside the list (chat pane 511) AND folded alone (window 874): a fold
@@ -84,12 +84,13 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   did not stick), and the redraw check, the cells' \.paneWidth and the notes read it. nil keeps the
   environment's (a room's list, which passes none).
 - DuoPanesUITests: Pete's XCTExpectFailure is removed, so "folded, wider than unfolded by 20" is a plain assertion, and
-  KOSMOS_SAMPLE_WIDTHNOTE, widthNote and matched came off the fold test (since put back for the measuring runs, see
+  KOSMOS_SAMPLE_WIDTHNOTE, widthNote and matched came off the fold test (the switch and widthNote since put back for the measuring runs, see
   "Finished looks like"; they come off again for the run that counts). The width notes stay in the app (Debug only,
   off unless the switch is set); the chat note now prints the environment's width and the width
   used side by side.
 - Control: the before arm is run 51421088194 itself, without the fix: 340 folded, which this plain assertion fails
-  (340 is not above 340 + 20). The after arm is the next ios-duo run on this head.
+  (340 is not above 340 + 20). The after arm is a phone run with the notes off (a run with them on adds updates, see
+  "Finished looks like").
 
 ## Not in this
 - ios-duo on a ChatList-only change. The fix's logic is in ChatList.swift, which ios-duo's paths leave out on purpose
@@ -112,8 +113,9 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - Booting a simulator on the fleet Mac (never): hosted Macs only.
 
 ## Weakest premise
-- That the inputs fix the fold. The run shows the input carried 874 while the environment carried 449, and the fix
-  reads the input; it has not been run yet. If the after run still reads 340 folded, the cause is past the width (the
+- That the stored width fixes the fold. Two earlier forms of the input fix ran red (51437286640, 51467174727); the second
+  showed the width written into the coordinator's environment reading back as 449. The current form (handedWidth, never
+  written into the environment) has not been run. If the after run still reads 340 folded, the cause is past the width (the
   hosted cell's layout), and the notes go back on for one run, as "Finished looks like" says.
 - That a phone is unchanged. On a phone both inputs equal what the environment already gave (the screen's width, no two
   panes), so its redraw gate and its cells' width do not move; no phone run has checked it yet.

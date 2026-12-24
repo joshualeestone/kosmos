@@ -69,9 +69,9 @@ struct ChatList: UIViewRepresentable {
     // is read on every update. The coordinator keeps it apart from its environment (Coordinator.handedWidth). nil: the environment's,
     // as before (a room's list).
     var paneWidth: CGFloat? = nil
-    // kosmos#9002 item 2: whether the chat shows two panes, as an input for the same reason (the redraw on a width change
-    // turns on once this is true). false: the environment's size classes decide, as before (a room's list); once a chat passes
-    // true, the size-class check below decides nothing more; it stays for rooms.
+    // kosmos#9002 item 2: whether the chat shows two panes, as an input alongside the width (a precaution: only the width was
+    // seen to lag). Either this or the environment's size classes turns on the redraw on a width change; a room's list has only
+    // the size classes.
     var twoPanes: Bool = false
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
