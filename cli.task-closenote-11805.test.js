@@ -379,6 +379,54 @@ test('#11805: a recorded note counts toward the hourly limit, so the next one is
   } finally { setTaskMsgCapForTests(); board.restore(); }
 });
 
+test('#11810: evidence that starts with -- is a note; only one of close\'s own options is refused', async () => {
+  for (const [name, run] of [['mac', mac], ['windows', win]]) {
+    if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+    const n = newTask(`Dashes ${name}`);
+    const r = await run(['task', 'close', pid, String(n), '--note', '--with-built closed both seats']);
+    assert.equal(r.code, 0, name + ': ' + r.out + (r.err || ''));
+    assert.ok(closed(n), name);
+    assert.deepEqual(saidOf(n), ['--with-built closed both seats'], name);
+    for (const opt of ['--with-built', '--replaced-by', '--no-longer-needed', '--note']) {
+      const m = newTask(`Opt ${opt} ${name}`);
+      const o = await run(['task', 'close', pid, String(m), '--note', opt]);
+      assert.equal(o.code, 2, name + ' ' + opt + ': ' + o.out + (o.err || ''));
+      assert.ok(!closed(m), name + ' ' + opt);
+    }
+  }
+});
+
+test('#11810: a note of only control characters is blank on the board and on both CLIs', async () => {
+  for (const [name, run] of [['mac', mac], ['windows', win]]) {
+    if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+    const n = newTask(`Ctrl ${name}`);
+    const r = await run(['task', 'close', pid, String(n), '--note', '\x01\x02']);
+    assert.equal(r.code, 2, name + ': ' + r.out + (r.err || ''));
+    assert.match(r.out + (r.err || ''), /--note needs the evidence after it/);
+    assert.ok(!closed(n), name);
+  }
+  const m = newTask('Ctrl route');
+  const res = await fetch(`${base}/api/project/${pid}/task/${m}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: '\u0001 \u007f' }) });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /the note is empty/);
+  assert.ok(!closed(m));
+  assert.deepEqual(saidOf(m), []);
+});
+
+test('#11810: a malformed close is told its own reason before the hourly note limit', async () => {
+  setTaskMsgCapForTests(0);
+  try {
+    const n = newTask('Order');
+    const res = await fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: 'evidence', withBuilt: 'yes' }) });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, /withBuilt has to be true or false/);
+    // CONTROL: a well-formed close with a note is still held to the limit.
+    const ok = await fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: 'evidence', withBuilt: false }) });
+    assert.equal(ok.status, 429);
+    assert.ok(!closed(n));
+  } finally { setTaskMsgCapForTests(); }
+});
+
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {
   const n = newTask('Plain close');
   const r = await mac(['task', 'close', pid, String(n)]);

@@ -32782,21 +32782,11 @@ const server = http.createServer(async (req, res) => {
           if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
             sendJson(res, 400, { error: 'the note has to be text, so the task was not closed' }); return;
           }
-          if (typeof body.note === 'string' && !body.note.trim()) {
+          if (typeof body.note === 'string' && !body.note.replace(/[\u0000-\u001f\u007f]/g, '').trim()) {   // kosmos#11810: control characters are blank, as both CLIs read it
             sendJson(res, 400, { error: 'the note is empty, so the task was not closed' }); return;
           }
           if (typeof body.note === 'string' && body.note.trim().length > tasks.MESSAGE_MAX) {
             sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer; this one was ${body.note.trim().length}, so the task was not closed` }); return;
-          }
-          // A process's note is a task message row, so it counts toward the same hourly limit as kosmos task message
-          // (taskMessageRefusal), refused before anything closes; the screen's is the person's, as on that route.
-          if (typeof body.note === 'string' && !isViaScreen(req, {})) {
-            const no = taskMessageRefusal(Date.now(), 0, false, actor || '');
-            if (no) {
-              if (no.retryAfterSecs !== null) res.setHeader('retry-after', String(no.retryAfterSecs));
-              sendJson(res, 429, { error: no.because + ', so the task was not closed (it closes without the note)', ...(no.retryAfterSecs !== null ? { retry_after_secs: no.retryAfterSecs } : {}) });
-              return;
-            }
           }
           // kosmos#7514: withBuilt (also close its built subtasks) is true or false, never a word that reads as either.
           if (body.withBuilt !== undefined && typeof body.withBuilt !== 'boolean') {
@@ -32818,6 +32808,17 @@ const server = http.createServer(async (req, res) => {
           }
           if (body.withBuilt === true && body.replacedBy !== undefined && body.replacedBy !== null) {
             sendJson(res, 400, { error: 'a task closed as replaced does not take its built subtasks: close them on their own, so the task was not closed' }); return;
+          }
+          // A process's note is a task message row, so it counts toward the same hourly limit as kosmos task message
+          // (taskMessageRefusal), refused before anything closes and after the close's own checks (kosmos#11810), so a
+          // malformed close gets its own reason; the screen's is the person's, as on that route.
+          if (typeof body.note === 'string' && !isViaScreen(req, {})) {
+            const no = taskMessageRefusal(Date.now(), 0, false, actor || '');
+            if (no) {
+              if (no.retryAfterSecs !== null) res.setHeader('retry-after', String(no.retryAfterSecs));
+              sendJson(res, 429, { error: no.because + ', so the task was not closed (it closes without the note)', ...(no.retryAfterSecs !== null ? { retry_after_secs: no.retryAfterSecs } : {}) });
+              return;
+            }
           }
         }
         act('', body && typeof body === 'object' ? body.replacedBy : undefined, body && typeof body === 'object' && body.withBuilt === true, body && typeof body === 'object' && body.notRun === true, body && typeof body === 'object' && body.noLongerNeeded === true, body && typeof body === 'object' && typeof body.note === 'string' ? body.note.trim() : '');
