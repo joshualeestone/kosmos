@@ -145,32 +145,39 @@ final class DuoPanesUITests: DuoPanesCase {
         shot(app, "unfolded again")
         // kosmos#11800 item 2 (Josh 12-23): the open agent's row is marked in the list beside the chat (selected), the
         // others are not, and the mark moves to the row tapped next. Rows are dragged into view first (the window is short).
-        // A list row, not a chat bubble: a bubble's label is "<name>, <time>: <words>", so it has a colon.
-        func agentRow(_ name: String) -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS ':')", name + ",")).firstMatch
+        // A fresh launch, so the keyboard from the typing above is not over the list.
+        app.terminate()
+        do {
+            let app = try launch("tap")
+            XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: relaunched, the list is not beside Dana's chat")
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "CONTROL: relaunched, a keyboard is over the list")
+            // A list row, not a chat bubble: a bubble's label is "<name>, <time>: <words>", so it has a colon.
+            func agentRow(_ name: String) -> XCUIElement {
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS ':')", name + ",")).firstMatch
+            }
+            func reveal(_ row: XCUIElement) {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
+                for _ in 0..<5 where !(row.exists && row.isHittable) { from.press(forDuration: 0.05, thenDragTo: to) }
+                for _ in 0..<5 where !(row.exists && row.isHittable) { to.press(forDuration: 0.05, thenDragTo: from) }
+            }
+            let dana = agentRow("Dana"), farah = agentRow("Farah")
+            reveal(dana)
+            XCTAssertTrue(dana.exists && dana.isHittable, "Dana's row cannot be read in the list beside her chat")
+            XCTAssertTrue(dana.isSelected, "Dana's chat is open but her row is not marked")
+            reveal(farah)
+            XCTAssertTrue(farah.exists && farah.isHittable, "Farah's row cannot be read in the list beside the chat")
+            XCTAssertFalse(farah.isSelected, "Farah's row is marked though her chat is not open")
+            farah.tap()
+            let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: farah)
+            XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "tapping Farah did not mark her row")
+            let farahBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Farah'")).firstMatch
+            XCTAssertTrue(farahBox.waitForExistence(timeout: 10) && farahBox.frame.minX > app.frame.width * 0.25, "CONTROL: Farah's chat did not open in the chat's pane (box \(farahBox.frame))")
+            XCTAssertFalse(box(app).exists, "CONTROL: Dana's chat is still shown after tapping Farah")
+            reveal(dana)
+            XCTAssertTrue(dana.exists, "Dana's row cannot be found again after Farah's chat opened")
+            XCTAssertFalse(dana.isSelected, "Dana's row is still marked after Farah's chat opened")
+            shot(app, "mark moved to Farah")
         }
-        func reveal(_ row: XCUIElement) {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
-            for _ in 0..<5 where !(row.exists && row.isHittable) { from.press(forDuration: 0.05, thenDragTo: to) }
-            for _ in 0..<5 where !(row.exists && row.isHittable) { to.press(forDuration: 0.05, thenDragTo: from) }
-        }
-        let dana = agentRow("Dana"), farah = agentRow("Farah")
-        reveal(dana)
-        XCTAssertTrue(dana.exists && dana.isHittable, "Dana's row cannot be read in the list beside her chat")
-        XCTAssertTrue(dana.isSelected, "Dana's chat is open but her row is not marked")
-        reveal(farah)
-        XCTAssertTrue(farah.exists && farah.isHittable, "Farah's row cannot be read in the list beside the chat")
-        XCTAssertFalse(farah.isSelected, "Farah's row is marked though her chat is not open")
-        farah.tap()
-        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: farah)
-        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "tapping Farah did not mark her row")
-        let farahBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Farah'")).firstMatch
-        XCTAssertTrue(farahBox.waitForExistence(timeout: 10) && farahBox.frame.minX > app.frame.width * 0.25, "CONTROL: Farah's chat did not open in the chat's pane (box \(farahBox.frame))")
-        XCTAssertFalse(box(app).exists, "CONTROL: Dana's chat is still shown after tapping Farah")
-        reveal(dana)
-        XCTAssertTrue(dana.exists, "Dana's row cannot be found again after Farah's chat opened")
-        XCTAssertFalse(dana.isSelected, "Dana's row is still marked after Farah's chat opened")
-        shot(app, "mark moved to Farah")
     }
 
 
