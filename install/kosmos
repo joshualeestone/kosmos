@@ -9338,7 +9338,7 @@ cmd_task() {
       while [ "$#" -gt 0 ]; do
         if [ "$1" = "--note" ]; then
           [ "$_cnote_set" = 0 ] || { say "Give --note once, so nothing was done."; exit 2; }
-          [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | tr -d ' \t\r\n')" ] || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
+          [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | LC_ALL=C tr -d '\001-\040\177')" ] || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
           _cnote="$2"; _cnote_set=1; shift 2; continue
         fi
         _cna+=("$1"); shift
@@ -10105,7 +10105,8 @@ KOSMOS_PIECES
       # kosmos#11805 item 2: the note joins whatever body the close already sends, escaped as reopen's reason is.
       local _by_body=""
       if [ "${_cnote_set:-0}" = 1 ]; then
-        local _esc_note; _esc_note=$(printf '%s' "$_cnote" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r' '  ' | LC_ALL=C sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')   # newlines kept, as task message keeps them
+        local _esc_note _tab=$'\t' _cr=$'\r'
+        _esc_note=$(printf '%s' "$_cnote" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed "s/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g; s/${_tab}/\\\\t/g; s/${_cr}/\\\\r/g" | LC_ALL=C sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')   # tabs, returns and newlines kept, as a room post keeps them
         if [ -n "$_by" ]; then _cbody="{\"replacedBy\":\"$_by\",\"note\":\"$_esc_note\"}"; _by_body=1
         elif [ -n "$_cbody" ]; then _cbody="${_cbody%\}},\"note\":\"$_esc_note\"}"
         else _cbody="{\"note\":\"$_esc_note\"}"; fi

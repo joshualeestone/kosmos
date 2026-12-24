@@ -32686,16 +32686,16 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     }
-    /* kosmos#11805 item 2: was the task closed before this call, for the note? closedBeforeThisCall is read only off the
-       screen (the community prompt never fires from it), so a screen close with a note reads it here too. */
-    let closedBeforeNote = closedBeforeThisCall;
-    if (taskAct[3] === 'close' && isViaScreen(req, {})) {
-      try { const pr = projects.readAll().find((x) => x && x.id === id); const h = pr ? tasks.byNumber(pr, taskAct[2]) : null; closedBeforeNote = !!(h && tasks.progressOf(h).closed); } catch { closedBeforeNote = false; }
-    }
     const act = (why, replacedBy, withBuilt = false, notRun = false, noLongerNeeded = false, note = '') => {
       try {
         /* #6157: a reopen records who put it back (the person from the screen, or the agent its token named; an agent
            that sends no token stays unnamed, as above) and why. #6923: a close may name the task that replaced it. */
+        /* kosmos#11805 item 2: was it closed before THIS close, for the note? Read in the same synchronous step as the
+           close (as the bulk close does), so two closes with a note that arrive together cannot both read it open. */
+        let closedBeforeNote = false;
+        if (taskAct[3] === 'close' && note) {
+          try { const pr = projects.readAll().find((x) => x && x.id === id); const h = pr ? tasks.byNumber(pr, taskAct[2]) : null; closedBeforeNote = !!(h && tasks.progressOf(h).closed); } catch { closedBeforeNote = false; }
+        }
         const t = taskAct[3] === 'close' ? tasks.close(id, taskAct[2], { replacedBy, withBuilt, wantLeft: true, notRun, noLongerNeeded, closedBy: actor })
           : tasks.reopen(id, taskAct[2], { by: actor, person: isViaScreen(req, {}), why });
         // Close and reopen change what the assignee's block should list, so
@@ -32770,6 +32770,9 @@ const server = http.createServer(async (req, res) => {
           // limit and refused before anything closes, never cut.
           if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
             sendJson(res, 400, { error: 'the note has to be text, so the task was not closed' }); return;
+          }
+          if (typeof body.note === 'string' && !body.note.trim()) {
+            sendJson(res, 400, { error: 'the note is empty, so the task was not closed' }); return;
           }
           if (typeof body.note === 'string' && body.note.trim().length > tasks.MESSAGE_MAX) {
             sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer; this one was ${body.note.trim().length}, so the task was not closed` }); return;
