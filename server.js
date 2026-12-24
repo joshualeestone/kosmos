@@ -32765,7 +32765,7 @@ const server = http.createServer(async (req, res) => {
           if (Object.keys(body).some((k) => k !== 'replacedBy' && k !== 'withBuilt' && k !== 'notRun' && k !== 'noLongerNeeded' && k !== 'note')) {
             sendJson(res, 400, { error: 'a close takes only replacedBy (the number of the task that replaced it), withBuilt, notRun, noLongerNeeded or note, so the task was not closed' }); return;
           }
-          // kosmos#11805 item 2: note (the close's evidence, recorded as a task message) is text, held to a message's
+          // kosmos#11805 item 2: note (the close's evidence, kept in the task's history) is text, held to a message's
           // limit and refused before anything closes, never cut.
           if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
             sendJson(res, 400, { error: 'the note has to be text, so the task was not closed' }); return;
