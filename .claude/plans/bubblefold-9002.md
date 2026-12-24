@@ -6,13 +6,12 @@ does not widen the bubbles. His strict XCTExpectFailure marks it. Item 2 is mine
 stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push only after #11771 merges.
 
 ## Finished looks like
-- Now (head be529ab199 on): a MEASURING run, the notes on. It is read by its notes (used w874 after the fold, an
+- Earlier (heads be529ab199 to 1f135741b1): a MEASURING run, the notes on, read as run 51504306170 below. It is read by its notes (used w874 after the fold, an
   "upd w449>874" line, then a redraw), not by the fold check: each note updates the chat's state and so adds an update a
   person never gets, so a green fold check with the notes on cannot tell the stored width from the extra update. The
   branch stays a draft and does not merge in this state.
-- Done when a phone-job run with the notes OFF (the test switch removed again) reads the long bubble wider folded than unfolded (by more than
-  20 pt) and back within its pane's share on the unfold, with the fold test's plain assertion green. Until that run,
-  the fix is reasoned from run 51421088194, not measured. If it stays red, the width notes come back on for one run
+- Done when TWO phone-job runs with the notes OFF (the test switch removed again, 12-24) read the long bubble wider folded than unfolded (by more than
+  20 pt) and back within its pane's share on the unfold, with the fold test's plain assertion green. If it stays red, the width notes come back on for one run
   (KOSMOS_SAMPLE_WIDTHNOTE, now printing the environment's width and the width used side by side) before anything else
   changes.
 - Then the result goes on #9002, and Josh sees it on the Duo (the card is needs-device already).
@@ -75,6 +74,16 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   configuration or the redraw), not the width's source.
 - One run cannot show an intermittent bug fixed (#10079's tree read 652 folded once). The proof is the notes: used w874
   after the fold, and an "upd w449>874" line followed by a redraw.
+
+## After run 51504306170 (head 1f135741b1, 12-24, measuring, notes on)
+- Green on all three arms. Phone notes after the fold: "in w874 env w874 used w874", "upd w449>874", "redraw 3 of 3 at
+  w874", and the bubbles read 652 of 874 folded, back to 340 of 511 on the unfold.
+- This run did NOT draw the bug: the environment also carried 874 ("env w874"). So it shows the path works once the width
+  arrives; it does not show the stored width beating a stale environment. That rests on the code: the list now uses the
+  input (in = used by construction), and in the bad run 51467174727 the chat's own reading in the same update was 874.
+- Decided: the notes come off the fold test now, and the bar is TWO green phone runs with them off (the bug showed on
+  roughly half the earlier runs, so one green is weak). Rejected: more measuring runs, since the only open question is
+  how often the old failure shows, which notes-on runs cannot answer.
 
 ## The fix (this branch, after the run)
 - ChatList takes `paneWidth: CGFloat?` as an input; ChatView passes `bubbleWidth`. It also takes `twoPanes`, which turns
