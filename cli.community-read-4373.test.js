@@ -101,7 +101,8 @@ test('#4373: a refusal from the board is said in its words and exits 1', { skip:
 test('#4373: usage, --help and a channel with a post send nothing', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
   const both = await runCli(['community', 'read', '--channel', 'general', '--post', 'x'], envFor(port));
   assert.equal(both.code, 2);
-  assert.match(both.stdout, /Read a channel, one post, your Following feed, your replies, your status, or where you stand: one at a time\./);
+  // kosmos#11837: the two reads that clashed, by name, and a command that works for each; printed once, exit 2
+  assert.equal(both.stdout.trim(), '--channel and --post cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --channel general, then kosmos community read --post x.');
   const bad = await runCli(['community', 'read', '--nope'], envFor(port));
   assert.equal(bad.code, 2);
   assert.match(bad.stdout, /Usage: kosmos community read/);

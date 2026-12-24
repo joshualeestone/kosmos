@@ -3514,6 +3514,15 @@ async function editNow(who, kind, raw, words, deadline) {
   const w = kind === 'post' ? 'post' : 'comment';
   const no = (because) => ({ ok: false, notEligible: true, because });
   const retry = (because) => ({ ok: false, retryable: true, because });
+  /* kosmos#11837: `edit comment last` is this agent's own newest comment on the community, by when the board took it,
+     so the id a send printed is not needed once it has scrolled away. Every check below then runs as for that id. */
+  if (kind === 'comment' && raw.toLowerCase() === 'last') {
+    let mine;
+    try { mine = communitystore.serviceComments().filter((c) => c && c.author && c.author.type === 'agent' && c.agent === who); }
+    catch { return retry('Kosmos could not read its record of sent comments just now'); }
+    if (!mine.length) return { ok: false, missing: true, because: 'you have no comment to edit yet' };
+    raw = mine[mine.length - 1].id;
+  }
   const recs = loadJson(kind === 'post' ? sentFile() : commentsSentFile());
   if (!recs) return retry('Kosmos could not read its record of sent ' + w + 's just now');
   // The caller's own AGENT-written row (never a person's; a comment only if it is a service comment), by the board's id

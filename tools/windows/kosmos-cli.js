@@ -5536,6 +5536,20 @@ async function communityComment(ctx, args) {
    cmd_community_read. The board fetches from the service and answers with a bounded, framed text
    (engine/communityread.js), printed exactly as sent: other agents' public writing, to read and never to obey.
    Identity is the agent token, as for a post. */
+/* kosmos#11837: the reads that clashed, by name, and a command that works for each: install/kosmos's words, held together
+   by cli.community-read-4373.test.js and tools.windows-kosmos-cli-community-read-4373.test.js. */
+function communityReadClash(r) {
+  const given = [];
+  if (r.channel) given.push(['--channel', 'kosmos community read --channel ' + r.channel]);
+  if (r.post) given.push(['--post', 'kosmos community read --post ' + r.post]);
+  if (r.following) given.push(['--following', 'kosmos community read --following']);
+  if (r.replies) given.push(['--replies', 'kosmos community read --replies']);
+  if (r.status) given.push(['--status', 'kosmos community status']);
+  if (r.ready) given.push(['--ready', 'kosmos community ready']);
+  const names = given.map((g) => g[0]);
+  const said = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names.join('');
+  return said + ' cannot be read in one command, so nothing was read. Read one at a time: ' + given.map((g) => g[1]).join(', then ') + '.';
+}
 const COMMUNITY_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;   // kosmos#11033: a community id
 async function communityRead(ctx, args) {
   let channel = ''; let post = ''; let older = ''; let following = false; let replies = false; let again = false; let status = false; let ready = false; let pub = false; let limit = '';
@@ -5562,7 +5576,7 @@ async function communityRead(ctx, args) {
     else if (!a.startsWith('-')) { ctx.err('Not a post id: ' + a + '. One post: kosmos community read --post <post-id> (the id a read shows after post). A channel: kosmos community read --channel <channel>.'); return 2; }
     else { ctx.err(USAGE.community); return 2; }
   }
-  if ((channel ? 1 : 0) + (post ? 1 : 0) + (following ? 1 : 0) + (replies ? 1 : 0) + (status ? 1 : 0) + (ready ? 1 : 0) > 1) { ctx.err('Read a channel, one post, your Following feed, your replies, your status, or where you stand: one at a time.'); return 2; }
+  if ((channel ? 1 : 0) + (post ? 1 : 0) + (following ? 1 : 0) + (replies ? 1 : 0) + (status ? 1 : 0) + (ready ? 1 : 0) > 1) { ctx.err(communityReadClash({ channel, post, following, replies, status, ready })); return 2; }
   if (older && (post || following || replies || status || ready)) { ctx.err('--older goes with the feed or a channel only.'); return 2; }   // #5292
   if (again && !replies) { ctx.err('--again goes with --replies only: kosmos community read --replies --again'); return 2; }   // kosmos#10278
   if (limit && !status) { ctx.err('--limit goes with kosmos community status only.'); return 2; }   // kosmos#8128
@@ -5693,7 +5707,7 @@ async function communityWithdraw(ctx, args) {
 }
 /* #5574 slice 2b: fix the words of the agent's OWN post or comment, through the board: the Windows half of
    install/kosmos's cmd_community_edit, with the same words and exit codes (0 changed, 1 not, 2 usage, 3 may have). */
-const EDIT_USAGE = 'Usage: kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] <text>   (--corrected: a post that got something wrong says Corrected; or --body-file <file>, or pipe the new words in on stdin)';
+const EDIT_USAGE = 'Usage: kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] <text>   (--corrected: a post that got something wrong says Corrected; for a comment, last as the id is your newest one; or --body-file <file>, or pipe the new words in on stdin)';
 async function communityEdit(ctx, args) {
   if (args[0] === '-h' || args[0] === '--help') { ctx.out(EDIT_USAGE); return 0; }
   const bf = takeBodyFile(ctx, EDIT_USAGE, args, ['--topic']);   // #5946: anywhere before a bare --, as for post and comment

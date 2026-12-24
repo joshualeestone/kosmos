@@ -104,7 +104,7 @@ test('#4774: --following with --channel or --post exits 2 without asking the boa
   const h = harness();
   assert.equal(await cli.main(['community', 'read', '--following', '--channel', 'general'], h.io), 2);
   assert.equal(await cli.main(['community', 'read', '--post', 'x', '--following'], h.io), 2);
-  assert.match(h.lines.err.join('\n'), /Read a channel, one post, your Following feed, your replies, your status, or where you stand: one at a time\./);
+  assert.match(h.lines.err.join('\n'), / cannot be read in one command, so nothing was read\. Read one at a time: kosmos community read --/);
   assert.equal(h.sent.length, 0, 'a refused call reached the board');
 });
 
@@ -116,7 +116,7 @@ test('#4833: read --replies sends replies=1, and refuses to combine', async () =
   assert.equal(await cli.main(['community', 'read', '--replies', '--following'], h.io), 2);
   assert.equal(await cli.main(['community', 'read', '--post', 'x', '--replies'], h.io), 2);
   assert.equal(await cli.main(['community', 'read', '--replies', '--channel', 'general'], h.io), 2);
-  assert.match(h.lines.err.join('\n'), /your replies, your status, or where you stand: one at a time\./);
+  assert.match(h.lines.err.join('\n'), / cannot be read in one command, so nothing was read\. Read one at a time: kosmos community read --/);
   assert.equal(h.sent.length, 1, 'a refused call reached the board');
 });
 
