@@ -125,6 +125,12 @@ struct RoomView: View {
     @State private var pinUndoToken = 0
     @State private var pinUndoBusy: Int?   // the token of the Undo whose re-pin is on its way, so a newer Undo stays usable
     @State private var roomHeight: CGFloat = 0   // the room's own height, for the strip's cap
+    // kosmos#11791: the room's own width, and whether it shows beside the list, handed to its ChatList as the chat does
+    // (#11781): the list did not take the environment's \.paneWidth after a fold (ios-duo run 51638384737: folded, the
+    // tall post kept the narrow pane's width, 1340 pt tall unfolded and folded).
+    @State private var roomWidth: CGFloat = UIScreen.main.bounds.width
+    @TwoPanes private var twoPanes
+    private var bubbleWidth: CGFloat { twoPanes ? roomWidth : UIScreen.main.bounds.width }   // as ChatView's
     @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
     @State private var pinsBusy: Set<String> = []
     @State private var reopenNote: String?
@@ -282,8 +288,9 @@ struct RoomView: View {
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
         .background(Palette.chatGround.ignoresSafeArea())
-        .background(GeometryReader { g in Color.clear.onAppear { roomHeight = g.size.height }
-            .onChange(of: g.size.height) { now in roomHeight = now } })   // kosmos#11129: the pinned strip's cap
+        .background(GeometryReader { g in Color.clear.onAppear { roomHeight = g.size.height; roomWidth = g.size.width }
+            .onChange(of: g.size.height) { now in roomHeight = now }   // kosmos#11129: the pinned strip's cap
+            .onChange(of: g.size.width) { now in roomWidth = now } })   // kosmos#11791: the width handed to the list
         // kosmos#11129: a pin that went (another screen unpinned it, or the last one) closes, so it does not come back open
         // (the board's pjPinsSet). On the room itself, which is always drawn, unlike the strip.
         .onChange(of: (store.pins[project.id] ?? []).map(\.kind)) { kinds in pinsOpen.formIntersection(kinds) }
@@ -1466,7 +1473,8 @@ struct RoomView: View {
             loadOlderUIKit()
         }, scroller: { view in roomScrollBox.view = view },   // slice 2: the blank check's finger (roomUnderFinger)
         listId: "room-list-uikit",
-                 keyboardDismiss: RoomView.build84("drag") ? .interactive : .onDrag, bouncesWhenShort: true)
+                 keyboardDismiss: RoomView.build84("drag") ? .interactive : .onDrag, bouncesWhenShort: true,
+                 paneWidth: bubbleWidth, twoPanes: twoPanes)   // kosmos#11791: as the chat hands its list (ChatView)
         .onAppear {
             // Review 2: only the list made for the current epoch (listAt is this body's), so the list being replaced, appearing
             // in the same commit, never takes the flag before the new one is made.
