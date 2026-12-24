@@ -26,9 +26,12 @@ read lists as a running agent, gets a new `kind: 'asking'`:
 - It counts as settled for `view().done`, so the CLI stops waiting for it.
 
 "Alive" is the roster's own fact: the session is IN the roster just read with `isAgentSession === true`, which comes
-from the agent's window and process, not from its turn report (the card's ask). A card the roster reads as unable to go on (the states above) is not alive either. It is a new argument to `view()`,
+from the agent's window and process, not from its turn report (the card's ask). It is a new argument to `view()`,
 `seenRunning` (built by `answercheck.seenIn(roster)`), not the existing `runsNow`: `runsNow` takes a session missing from a partial roster read as running,
-which was safe for its use (only `false` decides anything) and is not positive evidence. Review round 1 found that.
+which was safe for its use (only `false` decides anything) and is not positive evidence. A card the roster reads as
+unable to go on (out of usage, signed out, connection lost, stopped, restarting, blocked) is not alive either, as the
+card reads it: for its first minutes a fresh question outranks a limit seen on the screen, so such a card reads
+needs_you and passes until the question ages. Review round 1 found that.
 
 The help line for `kosmos agent check` in both CLIs says the new exit-0 case.
 
@@ -78,4 +81,4 @@ with a recent beat keeps a paneless card, so that arm cannot be reached in that 
 The engine test also passes a session-file reader, as the server does: an asking Codex row's file is not read.
 
 Mutant checks: with the engine branch disabled, 2 of the 3 engine tests fail; with the server's `seenRunning` always
-false, the server test fails; with the route handed `runsNow` in place of `seenIn`, the source test fails. The four check test files run 44 tests, all passing.
+false, the server test fails; with the route handed `runsNow` in place of `seenIn`, the source test fails. The four check test files run 46 tests, all passing.

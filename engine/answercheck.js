@@ -293,7 +293,9 @@ function waitSeconds(v) {
 /* kosmos#11825: seenRunning for view(), from the roster just read: true only for a session IN it as a running agent. Never
    runsNow's reading, which takes a session missing from a partial read as running: that is no sign of life. Nor is a card
    the roster itself reads as unable to go on (out of usage, signed out, its connection lost, stopped, restarting,
-   blocked): its process is there, and it is not alive to its person in the sense the check means. A card in state
+   blocked): its process is there, and it is not alive to its person in the sense the check means. Only as the card reads:
+   for its first minutes a fresh question of the agent's own outranks a limit seen on its screen (status.js
+   reconcileReport), so such a card reads needs_you and is let through until the question ages. A card in state
    unknown (its screen not read) is let through on purpose: the window's process is the evidence, as for any other. */
 const NOT_ALIVE_STATES = new Set(['rate_limited', 'auth_failed', 'connection_lost', 'stopped', 'restarting', 'blocked']);
 function seenIn(roster) {
