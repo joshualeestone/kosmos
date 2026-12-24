@@ -96,8 +96,9 @@ const NOT_REPORTED = 'cannot tell: its turns are not reported to Kosmos';
    (a hung turn writes none); the file read and the message not in it, a missing answer too (a message left unsent in
    the input box moved nothing in it for 50 s). No file to read: as before, not known.
    Review 1: the file only adds to what the message's own record says, and never overrules it. An answer the record
-   shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question (#11825:
-   alive and asking when its window is seen running) or block standing for the agent (a bridge reports a failed turn as a block). And an answer read from the file is kept on
+   shows stays one; so do a message seen left unsent, one never typed, a session that ended, and a question or block
+   standing for the agent (a bridge reports a failed turn as a block). #11825: so a question in a window seen running stays
+   alive and asking, and its file is not read. And an answer read from the file is kept on
    the row: a later read that no longer finds it (the file grew past what is read, a new session began) changes nothing,
    and nor does a block the record learns of afterwards (review 2: it did answer). */
 function fromSession(s, a) {
