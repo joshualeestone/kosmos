@@ -210,6 +210,10 @@ test('kosmos#11825: --check runs the agent check after the read, and the worse c
   assert.equal((await windowsCli(clean, ['--check'], silent)).code, 1, 'an unanswered agent is 1');
   assert.equal((await windowsCli(clean, ['--check'], unsure)).code, 4);
   assert.equal((await windowsCli(wrong, ['--check'], unsure)).code, 1, '1 wins over 4');
+  // an agent check that ends with a code it never gives is not "fine"
+  const odd = await cli.main(['after-restart', '--check'], { env: {}, out: () => {}, err: () => {}, sleep: async () => {},
+    fetch: async (u) => { if (/after-restart$/.test(String(u))) return new Response(JSON.stringify(clean), { status: 200, headers: { 'content-type': 'application/json' } }); throw new Error('the check broke'); } });
+  assert.notEqual(odd, 0, 'a broken agent check read as fine');
   const badWait = await windowsCli(clean, ['--check', '--wait', '5'], answered);
   assert.equal(badWait.code, 2, 'the agent check\'s own refusal of the number passes through: ' + badWait.both);
   // CONTROL: without --check the agent check is never started

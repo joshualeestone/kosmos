@@ -21,7 +21,7 @@
  * answered. Never throws.
  */
 
-/* The newest delivery in the message log. A held message (kept on a usage limit) is typed later, and its own
+/* The newest delivery in the message log. A kept message is typed later, and its own
    `held-delivered` row carries that later time, so the row's own `at` is what orders it. `unconfirmed` may or may not
    have landed, so it is not called delivered. */
 function lastDelivered(rows) {
@@ -78,7 +78,8 @@ function agents(platform, d) {
     for (const a of rows) if (a.job === null && a.folder === true && a.ran === true && !unknownNames.includes(a.name)) unknownNames.push(a.name);
   }
   const unknown = unknownNames.map(shown);
-  const notRead = rows.filter((a) => a.job === null && !unknownNames.includes(a.name)).length;
+  const hidden = Array.isArray(s.hidden) ? s.hidden : [];   // survey's own: the ones the person asked not to be told about
+  const notRead = rows.filter((a) => a.job === null && !unknownNames.includes(a.name) && !hidden.includes(a.name)).length;
   /* A job that is there can still be switched off (launchd, systemd, Task Scheduler: kosmos#8417's reader). */
   let dis;
   try { dis = d.create().disabledJobsResult(undefined, platform); } catch { dis = { ok: false }; }
@@ -92,9 +93,8 @@ function agents(platform, d) {
     unknown,
     notRead,
     switchesUnread: !offSet && withJob.length > 0,
-    /* On Windows the switch reader reads a few task definitions per call and leaves an unread one out of its list, so
-       a job not in it may still be switched off: the words then do not say "switched on". */
-    switchesPartial: platform === 'win32',
+    /* The Windows reader reads a few task definitions per call; a job whose switch it has not read yet is not called on. */
+    switchesPartial: !!offSet && dis.unread instanceof Set && withJob.some((a) => dis.unread.has(a.name)),
   };
 }
 

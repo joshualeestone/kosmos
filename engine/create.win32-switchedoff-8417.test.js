@@ -321,3 +321,19 @@ test('#8417 in a named Kosmos the sentence names that world\'s task', () => {
     assert.match(create.switchedOffSentence('ava', new Set(['ava']), 'win32'), /find agent-ava\+qa in the Kosmos folder/);
   } finally { delete process.env.KOSMOS_WORLD; }
 });
+
+test('kosmos#11825: the tasks whose switch has not been read are named, so a caller never reads them as on', () => {
+  scheduler({
+    'Kosmos\\agent-cy': { spec: taskFor('cy'), off: true },
+    'Kosmos\\agent-di': { spec: taskFor('di') },
+  }, { xmlFails: new Set(['Kosmos\\agent-di']) });
+  const r = create.disabledJobsResult(undefined, 'win32');
+  assert.deepEqual([[...r.jobs], [...r.unread]], [['cy'], ['di']], 'a failed read is unread, a read one is not');
+  // past the per-call budget: the ones not reached yet are unread too, and a later call reaches them
+  const many = {};
+  for (const n of ['e1', 'e2', 'e3', 'e4', 'e5', 'e6']) many['Kosmos\\agent-' + n] = { spec: taskFor(n) };
+  scheduler(many);
+  const first = create.disabledJobsResult(undefined, 'win32');
+  assert.equal(first.unread.size, 2, 'four read per call, two left: ' + [...first.unread].join(' '));
+  assert.equal(create.disabledJobsResult(undefined, 'win32').unread.size, 0, 'CONTROL: the next call reads the rest');
+});

@@ -5669,6 +5669,7 @@ cmd_after_restart() {
   local crc=0
   ( cmd_agent check "$@" ) || crc=$?
   if [ "$crc" -eq 2 ] || [ "$crc" -eq 3 ]; then exit "$crc"; fi
+  case "$crc" in 0|1|4) ;; *) crc=1 ;; esac   # a code the agent check never gives (a signal) is not "fine"
   if [ "$crc" -eq 1 ] || [ "$prc" -eq 1 ]; then exit 1; fi
   if [ "$crc" -eq 4 ] || [ "$prc" -eq 4 ]; then exit 4; fi
   exit 0
