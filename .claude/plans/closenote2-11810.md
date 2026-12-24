@@ -10,8 +10,11 @@ Branch stacked on closenote-11805 (PR #11811). The PR for this branch opens only
    the body's 400 checks (withBuilt, notRun, noLongerNeeded, replacedBy combinations). It is still refused before
    anything closes. A replacedBy that is not a task number, or a task that does not exist, is checked later by
    tasks.close, so at the limit those still get the 429.
-3. **Blank means the same everywhere.** The route and the Windows CLI count control characters (U+0000 to U+001F,
-   U+007F) as blank, as the Mac CLI already does.
+3. **Control characters are blank everywhere.** The route and the Windows CLI count control characters (U+0000 to
+   U+001F, U+007F) as blank, as the Mac CLI already does. Not the same everywhere: JS trim() also treats Unicode
+   spaces (U+00A0, U+3000) as blank and the Mac's byte check does not, so a note of only U+00A0 is refused locally
+   on Windows and by the board's 400 from the Mac. Nothing closes either way; kept, because narrowing the board's
+   blank to ASCII would accept a note a person cannot see.
 
 ## Decided, rejected, weakest premise
 - Chose an exact option list over a `--` escape (`--note -- "--x"`). The escape adds a rule people must learn for a

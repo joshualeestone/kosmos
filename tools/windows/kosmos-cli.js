@@ -2513,8 +2513,7 @@ async function taskClose(ctx, argsIn) {
   for (let i = 0; i < argsIn.length; i += 1) {
     if (argsIn[i] !== '--note') { args.push(argsIn[i]); continue; }
     if (note !== null) { ctx.err('Give --note once, so nothing was done.'); return 2; }
-    // kosmos#11810: blank as install/kosmos reads it (control characters count as blank), and only one of close's
-    // own options is refused as the note; evidence that merely starts with -- is evidence.
+    // kosmos#11810: control characters count as blank, and only one of close's own options is refused as the note.
     if (i + 1 >= argsIn.length || !String(argsIn[i + 1]).replace(/[\u0000-\u001f\u007f]/g, '').trim() || CLOSE_OPTIONS.has(argsIn[i + 1])) { ctx.err('--note needs the evidence after it, in quotes, so nothing was done.'); ctx.err(TASK_CLOSE_USAGE); return 2; }
     note = argsIn[i + 1]; i += 1;
   }

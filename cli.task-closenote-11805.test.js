@@ -387,10 +387,11 @@ test('#11810: evidence that starts with -- is a note; only one of close\'s own o
     assert.equal(r.code, 0, name + ': ' + r.out + (r.err || ''));
     assert.ok(closed(n), name);
     assert.deepEqual(saidOf(n), ['--with-built closed both seats'], name);
-    for (const opt of ['--with-built', '--replaced-by', '--no-longer-needed', '--note']) {
+    for (const opt of ['--with-built', '--not-run', '--replaced-by', '--no-longer-needed', '--note']) {
       const m = newTask(`Opt ${opt} ${name}`);
       const o = await run(['task', 'close', pid, String(m), '--note', opt]);
       assert.equal(o.code, 2, name + ' ' + opt + ': ' + o.out + (o.err || ''));
+      assert.match(o.out + (o.err || ''), /--note needs the evidence after it/, name + ' ' + opt);
       assert.ok(!closed(m), name + ' ' + opt);
     }
   }
