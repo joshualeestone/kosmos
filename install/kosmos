@@ -9332,13 +9332,15 @@ cmd_task() {
       local _cusage="Usage: kosmos task close <project-id> <task-number> [<task-number> ...] [--with-built | --not-run | --no-longer-needed | --replaced-by <task-number>] [--note \"<evidence>\"]   (the numbers are shown by kosmos task list; --not-run says it was closed without ever being run; --no-longer-needed says it was delivered and its use has passed; --with-built also closes each one's built subtasks; --replaced-by takes one task)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_cusage"; exit 2; }
       # kosmos#11805 item 2: --note "<evidence>" is taken out here, once, so every rule below reads the line without it.
+      # kosmos#11810: only one of close's own options is refused as the note (--note --not-run is a slip); evidence
+      # that merely starts with -- ("--with-built closed both") is evidence.
       # The board records it as a task message on the task it closes (one task only), in the same request.
       local _cnote="" _cnote_set=0
       local _cna=()
       while [ "$#" -gt 0 ]; do
         if [ "$1" = "--note" ]; then
           [ "$_cnote_set" = 0 ] || { say "Give --note once, so nothing was done."; exit 2; }
-          [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | LC_ALL=C tr -d '\001-\040\177')" ] && case "$2" in --[A-Za-z]*) false ;; *) true ;; esac || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
+          [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | LC_ALL=C tr -d '\001-\040\177')" ] && case "$2" in --with-built|--not-run|--no-longer-needed|--replaced-by|--note) false ;; *) true ;; esac || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
           _cnote="$2"; _cnote_set=1; shift 2
           # Far past what the board takes (2000 characters, engine/tasks.js MESSAGE_MAX), counted in bytes so the
           # locale cannot change it, as remind's pre-check is: the board answers the exact limit in words, and this
