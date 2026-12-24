@@ -7,14 +7,14 @@
  *
  *   version        the version this board runs (the route answering is the "board answers" check)
  *   tasks          Windows only: the board's sign-in task and its watchdog. On a Mac or Linux there are none.
- *   agents         which agents start on their own, and register.survey()'s own lists of the ones that will not come
- *                  back after a restart (`missing`) or that it could not check (`unknown`), on every system: the
- *                  same agents Settings names, so an agent that never ran, a leftover, or one the person hid is not
- *                  called wrong here either
+ *   agents         which agents start on their own (a job that is there and switched on), which have a job the person
+ *                  switched off, register.survey()'s own list of the ones that will not come back after a restart
+ *                  (`missing`: the agents Settings names, so one that never ran, a leftover, or one the person hid is
+ *                  not called wrong here either), and the ones whose job could not be read, on every system
  *   store          this start's check of Kosmos's own files (engine/storecheck.js report(), as `kosmos start-check`)
- *   delivered      the newest message Kosmos typed into an agent and saw land (`placed`, or a kept message typed
- *                  later), without its text, with the names as their cards show them and the time on this computer's
- *                  clock
+ *   delivered      the newest message from one agent to another (`kosmos msg`) that Kosmos typed and saw land
+ *                  (`placed`, or a kept message typed later), without its text, with the names as their cards show
+ *                  them and the time on this computer's clock. Room posts and the person's own threads are not read.
  *
  * Nothing here registers, starts or stops anything (survey may prune its own list of hidden notices, as every survey
  * does). Every part fails on its own: a part that could not be read says so (known: false) and the others are still
@@ -60,7 +60,7 @@ function tasks(platform, d) {
   return { windows: true, board, watchdog };
 }
 
-const NO_AGENTS = { known: false, on: [], missing: [], unknown: [] };
+const NO_AGENTS = { known: false, on: [], off: [], missing: [], unknown: [], switchesUnread: false };
 
 function agents(platform, d) {
   let s;
@@ -69,13 +69,23 @@ function agents(platform, d) {
   const rows = s.agents.filter((a) => a && typeof a.name === 'string' && a.profile === true && a.removed !== true);
   const shown = (name) => { const a = rows.find((r) => r.name === name); return a && typeof a.shownAs === 'string' && a.shownAs ? a.shownAs : name; };
   const names = (list) => (Array.isArray(list) ? list.filter((n) => typeof n === 'string').map(shown) : []);
+  /* survey's `unknown` is the Mac's notice list; every agent whose job could not be read (job null) is added, whatever
+     the system, so no answer says "none starts on its own" about jobs nobody read. */
   const unknown = names(s.unknown);
-  /* survey lists `unknown` on a Mac only. Elsewhere an agent that has run here and whose job could not be looked at (a
-     Task Scheduler list that did not answer) has job null and is in neither list, so it is added here. */
-  if (platform !== 'darwin') {
-    for (const a of rows) if (a.job === null && a.folder === true && a.ran === true && !unknown.includes(shown(a.name))) unknown.push(shown(a.name));
-  }
-  return { known: true, on: rows.filter((a) => a.job === true).map((a) => shown(a.name)), missing: names(s.missing), unknown };
+  for (const a of rows) if (a.job === null && !unknown.includes(shown(a.name))) unknown.push(shown(a.name));
+  /* A job that is there can still be switched off (launchd, systemd, Task Scheduler: kosmos#8417's reader). */
+  let dis;
+  try { dis = d.create().disabledJobsResult(undefined, platform); } catch { dis = { ok: false }; }
+  const offSet = dis && dis.ok === true && dis.jobs instanceof Set ? dis.jobs : null;
+  const withJob = rows.filter((a) => a.job === true);
+  return {
+    known: true,
+    on: withJob.filter((a) => !(offSet && offSet.has(a.name))).map((a) => shown(a.name)),
+    off: offSet ? withJob.filter((a) => offSet.has(a.name)).map((a) => shown(a.name)) : [],
+    missing: names(s.missing),
+    unknown,
+    switchesUnread: !offSet && withJob.length > 0,
+  };
 }
 
 function store(d) {
@@ -92,7 +102,11 @@ function localStamp(at) {
 
 function delivered(d) {
   let last;
-  try { last = lastDelivered(d.messages().readLog()); } catch { return { known: false, last: null }; }
+  try {
+    const rec = d.messages().record();   // readLog() is record().rows, which reads an unreadable log as empty
+    if (!rec || rec.ok === false || !Array.isArray(rec.rows)) return { known: false, last: null };
+    last = lastDelivered(rec.rows);
+  } catch { return { known: false, last: null }; }
   if (!last) return { known: true, last: null };
   const shown = (n) => { if (!n) return n; try { return d.register().shownName(n); } catch { return n; } };
   return { known: true, last: Object.assign({}, last, { fromShown: shown(last.from), toShown: shown(last.to), atLocal: localStamp(last.at) }) };
@@ -106,6 +120,7 @@ function gather(opts) {
     register: o.register ? () => o.register : () => require('./register'),
     storecheck: o.storecheck ? () => o.storecheck : () => require('./storecheck'),
     messages: o.messages ? () => o.messages : () => require('./messages'),
+    create: o.create ? () => o.create : () => require('./create'),
   };
   const platform = o.platform || process.platform;
   return {

@@ -38,7 +38,8 @@ const survey = (agents, lists) => ({ survey: () => Object.assign({ ok: true, age
 const fakes = (over) => Object.assign({
   register: survey([row('ana', 'Ana', true), row('bo', 'Bo', false), row('gone', 'Gone', false, { removed: true }), { name: 'stray', shownAs: 'stray', profile: false, job: true }], { missing: ['bo'] }),
   storecheck: { report: () => ({ ran: true, checked: true, looked: 4, damaged: 0, unread: 0, files: [] }) },
-  messages: { readLog: () => [msg('m1', '2026-12-24T10:00:00.000Z', 'placed')] },
+  messages: { record: () => ({ ok: true, rows: [msg('m1', '2026-12-24T10:00:00.000Z', 'placed')] }) },
+  create: { disabledJobsResult: () => ({ ok: true, jobs: new Set() }) },
   win32board: { SCHTASKS_TIMEOUT_MS: 20000, status: () => ({ known: true, registered: true, enabled: true, running: true }), watchdogPresence: () => ({ known: true, registered: true }) },
 }, over || {});
 
@@ -51,7 +52,7 @@ test('kosmos#11825: on Windows every part is gathered, with one Task Scheduler d
   assert.deepEqual(win.tasks, { windows: true, board: { known: true, registered: true, enabled: true }, watchdog: { known: true, registered: false } });
   assert.equal(asked[0], 'status');
   assert.ok(asked[1] && asked[1].deadline >= before + 20000 && asked[1].deadline <= Date.now() + 20000, 'the watchdog look was not given the shared deadline');
-  assert.deepEqual(win.agents, { known: true, on: ['Ana'], missing: ['Bo'], unknown: [] });
+  assert.deepEqual(win.agents, { known: true, on: ['Ana'], off: [], missing: ['Bo'], unknown: [], switchesUnread: false });
   assert.equal(win.store.ran, true);
   assert.equal(win.delivered.last.id, 'm1');
   assert.equal(win.delivered.last.fromShown, 'Ana');
@@ -66,29 +67,55 @@ test('kosmos#11825: on Windows every part is gathered, with one Task Scheduler d
 test('kosmos#11825: the agents part says what survey says, not what job alone would: a no-job agent survey leaves out is not called wrong', () => {
   // bo has job false but survey does not list it as missing (it never ran here, or the person hid its notice)
   const quiet = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: survey([row('ana', 'Ana', true), row('bo', 'Bo', false, { ran: false })]) })));
-  assert.deepEqual(quiet.agents, { known: true, on: ['Ana'], missing: [], unknown: [] });
+  assert.deepEqual(quiet.agents, { known: true, on: ['Ana'], off: [], missing: [], unknown: [], switchesUnread: false });
   assert.equal(words.renderLines(quiet).code, 0);
   // CONTROL: survey lists it as missing, so it is wrong
   const listed = ar.gather(Object.assign({ platform: 'win32' }, fakes()));
   assert.equal(words.renderLines(listed).code, 1);
   assert.ok(words.renderLines(listed).lines.includes('Will not come back by themselves after a restart (no job starts them): Bo.'));
-  // A Windows task list that did not answer: job null for an agent that has run, which survey lists nowhere off a Mac
-  const unread = survey([row('ana', 'Ana', null), row('bo', 'Bo', null, { ran: false })]);
-  assert.deepEqual(ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: unread }))).agents.unknown, ['Ana']);
-  // On a Mac survey's own unknown list is the answer (a plist waiting its turn is not in it)
-  assert.deepEqual(ar.gather(Object.assign({ platform: 'darwin' }, fakes({ register: survey([row('ana', 'Ana', null)], { unknown: [] }) }))).agents.unknown, []);
+  // A task list that did not answer: every job null, whether or not the agent ran, is "could not check", never "none"
+  const unread = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: survey([row('bo', 'Bo', null, { ran: false })]) })));
+  assert.deepEqual(unread.agents.unknown, ['Bo']);
+  const said = words.renderLines(unread);
+  assert.equal(said.code, 4);
+  assert.ok(!said.lines.includes('No agent starts on its own on this computer.'), said.lines.join('\n'));
+  // survey's own unknown list is kept, and not repeated
   assert.deepEqual(ar.gather(Object.assign({ platform: 'darwin' }, fakes({ register: survey([row('ana', 'Ana', null)], { unknown: ['ana'] }) }))).agents.unknown, ['Ana']);
+  // CONTROL: no agents at all is "none", and 0
+  const none = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: survey([]) })));
+  assert.ok(words.renderLines(none).lines.includes('No agent starts on its own on this computer.'));
+  assert.equal(words.renderLines(none).code, 0);
+});
+
+test('kosmos#11825: a job the person switched off is said as their choice; switches that could not be read are not called on', () => {
+  const two = survey([row('ana', 'Ana', true), row('bo', 'Bo', true)]);
+  const off = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: two, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(['bo']) }) } })));
+  assert.deepEqual([off.agents.on, off.agents.off, off.agents.switchesUnread], [['Ana'], ['Bo'], false]);
+  const r = words.renderLines(off);
+  assert.equal(r.code, 0, r.lines.join('\n'));
+  assert.ok(r.lines.includes('Their job is switched off, so they do not start by themselves after a restart: Bo.'));
+  assert.ok(r.lines.includes('Start on their own after a restart: Ana.'));
+  const unreadSwitch = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: two, create: { disabledJobsResult: () => ({ ok: false }) } })));
+  assert.equal(unreadSwitch.agents.switchesUnread, true);
+  const u = words.renderLines(unreadSwitch);
+  assert.equal(u.code, 4);
+  assert.ok(u.lines.includes('Have a job to start them after a restart (Kosmos could not read whether it is switched on): Ana, Bo.'), u.lines.join('\n'));
+  assert.ok(!u.lines.some((l) => l.startsWith('Start on their own')));
 });
 
 test('kosmos#11825: a part that cannot be read says so, and the others are still answered', () => {
   const boom = () => { throw new Error('no'); };
-  const got = ar.gather({ platform: 'win32', register: { survey: boom, shownName: boom }, storecheck: { report: boom }, messages: { readLog: boom }, win32board: { status: boom, watchdogPresence: boom } });
+  const got = ar.gather({ platform: 'win32', register: { survey: boom, shownName: boom }, storecheck: { report: boom }, messages: { record: boom }, create: { disabledJobsResult: boom }, win32board: { status: boom, watchdogPresence: boom } });
   assert.equal(got.tasks.board.known, false);
   assert.equal(got.tasks.watchdog.known, false);
   assert.equal(got.agents.known, false);
   assert.equal(got.store.ran, false);
   assert.deepEqual(got.delivered, { known: false, last: null });
   assert.equal(words.renderLines(got).code, 4);
+  // The message reader's own failure is an answer, never a throw (readLog would read it as an empty log)
+  const unreadLog = ar.gather(Object.assign({ platform: 'win32' }, fakes({ messages: { record: () => ({ ok: false, rows: [], parsed: [] }), readLog: () => [] } })));
+  assert.deepEqual(unreadLog.delivered, { known: false, last: null });
+  assert.ok(words.renderLines(unreadLog).lines.includes('Kosmos could not read its message record, so it cannot say which message it delivered last.'));
   // CONTROL: the same parts read well, and every agent starting on its own, is 0
   const allOn = fakes({ register: survey([row('ana', 'Ana', true)]) });
   assert.equal(words.renderLines(ar.gather(Object.assign({ platform: 'win32' }, allOn))).code, 0);
@@ -102,7 +129,7 @@ test('kosmos#11825: the words name a missing task, take a switched-off one as th
   assert.ok(ok.lines.includes('- The task that starts Kosmos when you sign in (Kosmos\\board) is there and switched on.'), ok.lines.join('\n'));
   assert.ok(ok.lines.includes('- The task that restarts Kosmos if it stops (Kosmos\\board-watchdog) is there.'));
   assert.ok(ok.lines.includes('Start on their own after a restart: Ana.'));
-  assert.ok(ok.lines.includes('The last message Kosmos delivered: from Ana to Bo at ' + ar.localStamp('2026-12-24T10:00:00.000Z') + '.'));
+  assert.ok(ok.lines.includes('The last message Kosmos delivered from one agent to another: from Ana to Bo at ' + ar.localStamp('2026-12-24T10:00:00.000Z') + '.'));
 
   const tasks = (board, watchdog) => words.renderLines(Object.assign({}, base, { tasks: { windows: true, board, watchdog } }));
   const off = tasks({ known: true, registered: true, enabled: false }, { known: true, registered: false });

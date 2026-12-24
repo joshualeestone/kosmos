@@ -55,10 +55,13 @@ function taskLines(t, mark) {
 function agentLines(a, mark) {
   if (a.known !== true) { mark(4); return ['Kosmos could not read which of your agents start on their own.']; }
   const on = strings(a.on);
+  const off = strings(a.off);
   const missing = strings(a.missing);
   const unknown = strings(a.unknown);
   const out = [];
-  if (on.length) out.push('Start on their own after a restart: ' + on.join(', ') + '.');
+  if (on.length) out.push((a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): ' : 'Start on their own after a restart: ') + on.join(', ') + '.');
+  if (a.switchesUnread === true) mark(4);
+  if (off.length) out.push('Their job is switched off, so they do not start by themselves after a restart: ' + off.join(', ') + '.');
   if (missing.length) { mark(1); out.push('Will not come back by themselves after a restart (no job starts them): ' + missing.join(', ') + '.'); }
   if (unknown.length) { mark(4); out.push('Kosmos could not check whether these start on their own: ' + unknown.join(', ') + '.'); }
   if (!out.length) out.push('No agent starts on its own on this computer.');
@@ -76,10 +79,10 @@ function storeMark(r, mark) {
 function deliveredLines(d, mark) {
   if (d.known !== true) { mark(4); return ['Kosmos could not read its message record, so it cannot say which message it delivered last.']; }
   const m = d.last && typeof d.last === 'object' ? d.last : null;
-  if (!m) return ['Kosmos has not delivered a message to an agent yet.'];
+  if (!m) return ['Kosmos has not delivered a message from one agent to another yet.'];
   const name = (shown, raw, fallback) => (typeof shown === 'string' && shown ? shown : typeof raw === 'string' && raw ? raw : fallback);
   const at = typeof m.atLocal === 'string' && m.atLocal ? m.atLocal : typeof m.at === 'string' ? m.at : 'a time it did not record';
-  return ['The last message Kosmos delivered: from ' + name(m.fromShown, m.from, 'someone') + ' to ' + name(m.toShown, m.to, 'an agent') + ' at ' + at
+  return ['The last message Kosmos delivered from one agent to another: from ' + name(m.fromShown, m.from, 'someone') + ' to ' + name(m.toShown, m.to, 'an agent') + ' at ' + at
     + (m.kept === true ? ' (it was kept on a usage limit and typed when the limit lifted).' : '.')];
 }
 

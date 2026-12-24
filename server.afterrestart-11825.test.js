@@ -133,7 +133,7 @@ test('kosmos#11825: after a start that found a damaged file, with an agent that 
     const b = got.body;
     assert.equal(typeof b.version, 'string');
     assert.deepEqual(b.tasks, { windows: false });
-    assert.deepEqual(b.agents, { known: true, on: [], missing: ['ana'], unknown: [] }, 'bo never ran here, so survey does not list it');
+    assert.deepEqual(b.agents, { known: true, on: [], off: [], missing: ['ana'], unknown: [], switchesUnread: false }, 'bo never ran here, so survey does not list it');
     assert.equal(b.store.ran, true, JSON.stringify(b.store));
     assert.equal(b.store.damaged, 1);
     const at = localStamp('2026-12-24T10:00:00.000Z');
@@ -145,7 +145,7 @@ test('kosmos#11825: after a start that found a damaged file, with an agent that 
     assert.match(got.mac.both, /^Scheduled tasks: none on this computer; Kosmos uses them only on Windows\.$/m);
     assert.match(got.mac.both, /found 1 damaged\./);
     assert.match(got.mac.both, /^Will not come back by themselves after a restart \(no job starts them\): ana\.$/m);
-    assert.ok(got.mac.both.includes('\nThe last message Kosmos delivered: from ana to bo at ' + at + '.\n'), got.mac.both);
+    assert.ok(got.mac.both.includes('\nThe last message Kosmos delivered from one agent to another: from ana to bo at ' + at + '.\n'), got.mac.both);
     assert.match(got.mac.both, /^To see that every agent answers, run kosmos after-restart --check/m);
     assert.ok(!got.mac.both.includes(sb), 'a path reached what the agent reads');
 
@@ -165,7 +165,7 @@ test('kosmos#11825: CONTROL, after a clean start both CLIs exit 0', { skip: NO_M
       return { body: await res.json(), mac: await macCli(sb, url) };
     });
     assert.equal(got.body.store.damaged, 0, JSON.stringify(got.body.store));
-    assert.deepEqual(got.body.agents, { known: true, on: [], missing: [], unknown: [] });
+    assert.deepEqual(got.body.agents, { known: true, on: [], off: [], missing: [], unknown: [], switchesUnread: false });
     assert.match(got.mac.both, /^No agent starts on its own on this computer\.$/m);
     assert.equal(got.mac.code, 0, got.mac.both);
     assert.match(got.mac.both, /: none is damaged\./);
@@ -194,9 +194,9 @@ test('kosmos#11825: a malformed call is refused before anything is read, on both
 });
 
 test('kosmos#11825: --check runs the agent check after the read, and the worse code is the answer', async () => {
-  const clean = { version: '0.8.75', tasks: { windows: false }, agents: { known: true, on: ['Ana'], missing: [], unknown: [] },
+  const clean = { version: '0.8.75', tasks: { windows: false }, agents: { known: true, on: ['Ana'], off: [], missing: [], unknown: [], switchesUnread: false },
     store: { ran: true, checked: true, looked: 2, damaged: 0, unread: 0, files: [] }, delivered: { known: true, last: null } };
-  const wrong = Object.assign({}, clean, { agents: { known: true, on: [], missing: ['Ana'], unknown: [] } });
+  const wrong = Object.assign({}, clean, { agents: { known: true, on: [], off: [], missing: ['Ana'], unknown: [], switchesUnread: false } });
   const answered = [{ name: 'ana', session: 'ana', kind: 'answered', secs: 4, words: 'answered' }];
   const silent = [{ name: 'ana', session: 'ana', kind: 'waiting', words: 'has the message and has not finished its turn' }];
   const unsure = [{ name: 'ana', session: 'ana', kind: 'waiting', unsure: true, words: 'cannot tell: its turns are not reported to Kosmos' }];
