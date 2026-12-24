@@ -409,6 +409,7 @@ final class DuoPanesUITests: DuoPanesCase {
         print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
         // kosmos#9002 item 2: red without the fix on some runs (run 51421088194: 340 of 511 unfolded, still 340 of 874 folded).
         shot(app, "long bubbles folded")   // before the check, so a red run still has the picture
+        XCTAssertGreaterThan(folded.text, 0, "CONTROL: folded, the tall post was not found in the room's pane")
         XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the bubbles kept the narrow pane's width")
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(10) { self.beside(app) }, "CONTROL: unfolded again, the list is not beside the chat")
@@ -436,9 +437,24 @@ final class DuoPanesUITests: DuoPanesCase {
             let post: CGRect? = inPane.min { (a: CGRect, b: CGRect) -> Bool in a.width * a.height < b.width * b.height }
             return (post?.width ?? 0, p.width)
         }
+        // The room opens at its newest post, with three short posts under the tall one, so the tall one can be off the screen
+        // and out of the accessibility tree. Drag the room down a little at a time until it is found (at most six drags).
+        func reveal() -> (text: CGFloat, pane: CGFloat) {
+            var r = tall()
+            var drags = 0
+            while r.text == 0 && drags < 6 {
+                let p: CGRect = chatPane(app)
+                let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.midX, dy: app.frame.height * 0.45))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 150)))
+                sleep(1)
+                r = tall()
+                drags += 1
+            }
+            return r
+        }
         XCTAssertTrue(roomBox.waitForExistence(timeout: 30) && holds(8) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded, the room is not beside the list")
         sleep(3)
-        let open = tall()
+        let open = reveal()
         shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
         // Only the wrapped tall post is this wide unfolded: a one-line post, or no post found, fails here, not in the fold check.
@@ -447,14 +463,14 @@ final class DuoPanesUITests: DuoPanesCase {
         fold(app, "sample folded")
         XCTAssertTrue(holds(10) { self.atLeft(app, roomBox) }, "CONTROL: folded, the room is not alone")
         sleep(3)
-        let folded = tall()
+        let folded = reveal()
         print("UI-NOTE kosmos#11791 tall post unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
         XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the room's tall post kept the narrow pane's width")
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(10) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
         sleep(3)
-        let again = tall()
+        let again = reveal()
         shot(app, "room long post unfolded again")
         XCTAssertGreaterThan(again.text, again.pane * 0.6, "CONTROL: unfolded again, the tall post was not measured in the room's pane")
         XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the room's tall post kept the whole screen's width")

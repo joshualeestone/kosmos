@@ -4,7 +4,7 @@ Card: kosmos#11791 (follow-up to #9002 item 2). Owner: Angel. Starts after #1178
 
 ## Finished looks like
 A DuoPanesUITests check opens the springcatalogue room with a long post (KOSMOS_SAMPLE_ROOM_TALL=1, so one post is wide enough to
-be held to the pane's share), unfolded beside the list; reads the widest post's text within its pane's share; folds and reads it
+be held to the pane's share), unfolded beside the list; reads the tall post's width within its pane's share; folds and reads it
 more than 20 pt wider; unfolds and reads it back within the pane's share. Green on two ios-duo phone runs. If the check is red
 folded, RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs #11781 gave the chat, and the check goes green.
 
