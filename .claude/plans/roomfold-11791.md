@@ -21,6 +21,11 @@ RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs #11781 
    - What green cannot tell: a room whose list took the new width and a room whose list the fold built again both read green. Either way the person sees no lag, so the card closes on behaviour, not on which path delivered it.
 4. If a fix is added: a further review round on it, validation, and the PR body updated ("Addresses #11791").
 
+## Result (12-24)
+- Run 51638384737 on 41f50dd768: the other 10 Duo tests green; the room test RED on the fold check, not a control. UI-NOTE: unfolded 1340 tall, 292 wide at x428 (pane 511); folded 1340 tall, 293 wide at x128 (pane 874). The folded picture shows a narrow bubble alone on the wide screen. So a room's bubbles keep the narrow width after a fold.
+- Fix, the red path above: RoomView holds `roomWidth` (measured by the GeometryReader that already measures its height) and `@TwoPanes twoPanes`, works out `bubbleWidth` as ChatView does (the room's width in two panes, the screen's otherwise), and passes `paneWidth: bubbleWidth, twoPanes: twoPanes` to its ChatList. Nothing else in RoomView reads them; its cells still read `\.paneWidth` from the list's environment, which ChatList now sets from the handed width.
+- Next: review rounds on the fix, validation, push, then two green counting runs.
+
 ## Rejected
 - Adding the inputs to RoomView without measuring first: the card's weakest premise is that the lag is general. A fix with no
   red run behind it cannot show it fixed anything.

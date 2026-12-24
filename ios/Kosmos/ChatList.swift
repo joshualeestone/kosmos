@@ -64,11 +64,11 @@ struct ChatList: UIViewRepresentable {
     // kosmos#9002 item 2: the width this chat hands its bubbles, as an input. The environment's \.paneWidth did not reach this
     // list after a fold (ios-duo run 51421088194: the chat handed 874, the list read 449 in each noted update after it), and an input
     // is read on every update. The coordinator keeps it apart from its environment (Coordinator.handedWidth). nil: the environment's,
-    // as before (a room's list).
+    // as before. A room's list hands it too since kosmos#11791, which saw the same lag there.
     var paneWidth: CGFloat? = nil
     // kosmos#9002 item 2: whether the chat shows two panes, as an input alongside the width (a precaution: only the width was
-    // seen to lag). Either this or the environment's size classes turns on the redraw on a width change; a room's list has only
-    // the size classes.
+    // seen to lag). Either this or the environment's size classes turns on the redraw on a width change; a room's list hands
+    // it too since kosmos#11791.
     var twoPanes: Bool = false
     #if DEBUG
     static var made = 0   // kosmos#9644: how many lists were made, for the mark makeUIView sets (Debug only)
