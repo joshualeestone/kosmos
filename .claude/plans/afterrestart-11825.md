@@ -37,15 +37,21 @@ wrong, 4 nothing known wrong but a part unread (1 over 4, as agent check); agent
 - Running the agent check by default: it spends each agent's limit on every look.
 
 Round 1 (review): a sign-in task the person switched off is their choice and is said, not called wrong (code 0, and a
-missing watchdog beside it likewise); the two task reads share one Task Scheduler budget, so this route blocks the
-board's thread for at most one schtasks timeout on them, plus survey's task list as GET /api/register does; both CLIs
-wait 45 s; the bash reader exits 40 + code so a node failure is never read as "something is wrong".
+missing watchdog beside it likewise); the two task reads share one Task Scheduler budget (one schtasks timeout between them); survey's task list
+and the switched-off reader's few definition reads come on top, as they do for GET /api/register and the Settings
+restart notice, so on a slow Task Scheduler the route can hold the board's thread past the CLIs' 45 s wait, and the
+CLI then says it could not read the answer; the bash reader exits 40 + code so a node failure is never read as "something is wrong".
 
 Round 2 (review): the message record is read through messages.record(), whose `ok: false` is "could not read"
 (readLog reads it as an empty log); "last message" is said as one agent's message to another, which is what is read;
 every agent whose job could not be read is "could not check", on every system; a job that is there but switched off
 (create.disabledJobsResult, kosmos#8417) is said as the person's choice, and switches that could not be read are not
 called on (code 4).
+
+Round 3 (review): off a Mac an unread job is named only for an agent that has run here (survey's own filters), and
+the rest are counted, never called "none"; on Windows the "on" line does not say "switched on", because the switch
+reader may not have reached every task yet; the --check hint says an agent runs it from its own session, since from a
+plain shell the agent check refuses; the Mac reader sets exitCode so stdout drains.
 
 ## Weakest premises
 

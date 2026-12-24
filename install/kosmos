@@ -5659,7 +5659,7 @@ cmd_after_restart() {
       const got = w.renderLines(j);
       for (const l of got.lines) console.log(l);
       if (!process.env.KOSMOS_AR_CHECK) console.log(w.CHECK_HINT);
-      process.exit(40 + got.code);   // 40, 41, 44: node ends its own failures with 1 to 13, as cmd_agent check
+      process.exitCode = 40 + got.code;   // 40, 41, 44: node ends its own failures with 1 to 13; exitCode lets stdout drain
     });' "$(kosmos_engine_module afterrestartwords).js" || prc=$?
   if [ "$prc" -eq 3 ]; then exit 1; fi
   if [ "$prc" -eq 7 ]; then say "Kosmos could not find its own reader for what it knows after a restart; this install looks incomplete."; exit 1; fi

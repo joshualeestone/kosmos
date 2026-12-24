@@ -59,11 +59,16 @@ function agentLines(a, mark) {
   const missing = strings(a.missing);
   const unknown = strings(a.unknown);
   const out = [];
-  if (on.length) out.push((a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): ' : 'Start on their own after a restart: ') + on.join(', ') + '.');
+  const onWords = a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): '
+    : a.switchesPartial === true ? 'Have a job to start them after a restart: '
+      : 'Start on their own after a restart: ';
+  if (on.length) out.push(onWords + on.join(', ') + '.');
   if (a.switchesUnread === true) mark(4);
   if (off.length) out.push('Their job is switched off, so they do not start by themselves after a restart: ' + off.join(', ') + '.');
   if (missing.length) { mark(1); out.push('Will not come back by themselves after a restart (no job starts them): ' + missing.join(', ') + '.'); }
   if (unknown.length) { mark(4); out.push('Kosmos could not check whether these start on their own: ' + unknown.join(', ') + '.'); }
+  const notRead = Number.isInteger(a.notRead) && a.notRead > 0 ? a.notRead : 0;
+  if (notRead) out.push('Kosmos has not read the job of ' + (notRead === 1 ? '1 other agent' : notRead + ' other agents') + ' yet, so it says nothing about ' + (notRead === 1 ? 'it' : 'them') + '.');
   if (!out.length) out.push('No agent starts on its own on this computer.');
   return out;
 }
@@ -100,6 +105,6 @@ function renderLines(j) {
   return { lines, code };
 }
 
-const CHECK_HINT = 'To see that every agent answers, run kosmos after-restart --check (it asks each running agent for a turn, so it uses some of each one\'s limit).';
+const CHECK_HINT = 'To see that every agent answers, an agent runs kosmos after-restart --check from its own session (it asks each other running agent for a turn, so it uses some of each one\'s limit).';
 
 module.exports = { renderLines, CHECK_HINT };
