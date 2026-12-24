@@ -121,6 +121,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatDictation
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
@@ -245,6 +246,8 @@ fun ChatScreen(
     agent: Agents.Agent? = null,
     /** kosmos#8046 slice C2: the chat's session, for a reply line's gist (an agent signing as its session name). */
     session: String = agent?.session.orEmpty(),
+    /** kosmos#8046 item 8: what identifies this chat (the Mac and the session), so dictation never outlives it. */
+    chatKey: Any? = session,
     /** The agent waits on an answer from the person (Chat.waitsOnAnswer), and waits on a permission prompt
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
@@ -351,6 +354,9 @@ fun ChatScreen(
     // composed after ChatHost's own Back, which closes the chat.
     var emojiOpen by rememberSaveable(state.chatOpening, key = "chat-emoji-" + state.chatOpening) { mutableStateOf(false) }
     BackHandler(enabled = emojiOpen) { emojiOpen = false }
+    // kosmos#8046 item 8: speaking into the box (Dictation); anyone else changing the box stops it.
+    val mic = rememberDictation(chatKey, scope, currentDraft) { onDraft(it); blocked = null }
+    LaunchedEffect(draft) { mic.dictation.boxChanged(currentDraft()) }   // the box as it is now, not this frame's
 
     // The Composer's Send, named so Talk mode (kosmos#11691) sends through exactly the same path.
     val sendTyped: () -> Unit = {
@@ -366,6 +372,7 @@ fun ChatScreen(
             }
             // The search's line only for a message that really went (ChatSearch.sending, tested).
             Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->
+                mic.dictation.sending()
                 ChatSearch.sending(searching, { sentWhileSearching = it }) {
                     Chat.sendAnswering(text, replying?.atRaw, currentDraft, { replyingAt }, { replyingAt = it }, onSend)
                 }
@@ -375,12 +382,13 @@ fun ChatScreen(
     // kosmos#11691: Talk mode, only in an agent's direct conversation (as the iPhone).
     // Keyed on the session, not on the agent's row, so a moment without the row in the Agents list does not end Talk.
     val talkHost = if (Agents.isAgentSession(session)) rememberTalk(session, state.thread, waiting, approval, draft, currentDraft, { onDraft(it); blocked = null }, sendTyped) { blocked != null } else null
+    DefaultServiceQuestion(mic, p)
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
-        // Nothing to search before a conversation is read.
+        // Nothing to search before a conversation is read. Talk taking the microphone lets dictation go first.
         TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null, mute = mute,
-            talk = talkHost?.let { h -> TalkToggle(h.talk.on) { h.toggle(name) } })
+            talk = talkHost?.let { h -> TalkToggle(h.talk.on) { if (!h.talk.on) mic.dictation.reset(); h.toggle(name) } })
         // The live region is the box, composed while there is a bell, so a note arrives as a change inside it.
         if (mute != null) Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
             mute.note?.let { MuteNoteLine(it, p, mute.onDismissNote) }
@@ -457,13 +465,23 @@ fun ChatScreen(
         )
         talkHost?.talk?.let { t -> if (t.on || t.note != null) TalkBar(t, name, p) }
         Composer(
-            // The search's own line comes last, so a refusal or a press line is never hidden behind it (ChatView).
-            name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
+            // A refusal and a press line first, never hidden (ChatView); then the search's line and the microphone's,
+            // whichever is about what the person did last (ChatDictation.boxLine, tested).
+            name = name, draft = draft, p = p,
+            note = ChatDictation.boxLine(note, state.pressLine, ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
+                ChatDictation.micLine(mic.dictation.state), mic.dictation.refusedSinceSend),
             noteDanger = note == null && state.pressLine != null,
             replying = replying?.let { Chat.replyingLine(it, name, session) }, onStopReplying = { replyingAt = null }, field = field,
             emojiOpen = emojiOpen, onEmojiOpen = { emojiOpen = it }, currentDraft = currentDraft,
-            onDraft = { onDraft(it); blocked = null },
-            onSend = sendTyped,
+            // The microphone is not offered while Talk mode holds it (kosmos#11691): one listener at a time.
+            onDraft = { onDraft(it); blocked = null }, mic = mic.takeIf { talkHost?.talk?.on != true },
+            onSend = {
+                // Never in the moment after dictation ends (the arrow appears where Stop was). The busy check is a
+                // backstop: the arrow is not drawn while dictating.
+                if (mic.dictation.busy) { blocked = ChatDictation.sendStopDictating; return@Composer }
+                if (!mic.dictation.sendTakes()) return@Composer
+                sendTyped()
+            },
         )
     }
 }
@@ -2085,6 +2103,7 @@ private fun Composer(
     /** The box's words now, not as this composition drew them: two picks in one frame are two picks (the iPhone's
      *  kosmos#7268 review 3). */
     currentDraft: () -> String = { draft },
+    mic: DictationTap? = null,
 ) {
     // The box's words with their cursor, so an emoji goes in at the cursor (ChatEmoji.insert, the board's pjEmojiInsert).
     // The words themselves are the caller's [draft]: when it changes from outside (a send empties it, a restore), the
@@ -2119,6 +2138,9 @@ private fun Composer(
         else Modifier.navigationBarsPadding())) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        // Its own line, so no other line can hide where the words are going.
+        if (mic?.dictation?.onDefaultService == true) Text(ChatDictation.defaultServiceLine, color = p.secondary, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         replying?.let { ReplyStrip(it, p, onStopReplying) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(start = 14.dp, end = 2.dp),
@@ -2149,13 +2171,17 @@ private fun Composer(
                     }
                 }
             }
-            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line.
-            if (Chat.sameWords(draft).isNotEmpty()) {
+            // The arrow shows only when there is something to send (ComposerLogic); Return makes a new line. Otherwise,
+            // and always while dictating, the microphone is in its place (ComposerExtras.showsSend).
+            if (ChatDictation.showsSend(Chat.sameWords(draft), 0, dictating = mic?.dictation?.busy == true)) {
                 Spacer(Modifier.size(8.dp))
                 Box(Modifier.size(40.dp).clip(CircleShape).background(p.send).clickable(role = Role.Button, onClickLabel = "Send", onClick = onSend)
                     .semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
                     Text("↑", color = p.ground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
+            } else if (mic != null) {
+                Spacer(Modifier.size(8.dp))
+                MicButton(mic, rest = p.secondary, stop = p.danger)
             }
         }
         // In the keyboard's place while open: the keyboard has gone, so the panel sits where it was.
