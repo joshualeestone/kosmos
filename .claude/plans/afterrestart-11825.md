@@ -41,6 +41,12 @@ missing watchdog beside it likewise); the two task reads share one Task Schedule
 board's thread for at most one schtasks timeout on them, plus survey's task list as GET /api/register does; both CLIs
 wait 45 s; the bash reader exits 40 + code so a node failure is never read as "something is wrong".
 
+Round 2 (review): the message record is read through messages.record(), whose `ok: false` is "could not read"
+(readLog reads it as an empty log); "last message" is said as one agent's message to another, which is what is read;
+every agent whose job could not be read is "could not check", on every system; a job that is there but switched off
+(create.disabledJobsResult, kosmos#8417) is said as the person's choice, and switches that could not be read are not
+called on (code 4).
+
 ## Weakest premises
 
 - "Last delivered message" is read as the newest message typed into an agent; a person's direct thread is left out.
@@ -49,6 +55,8 @@ wait 45 s; the bash reader exits 40 + code so a node failure is never read as "s
   hide its notice would see 1, as Settings shows them the notice.
 - Whether a boot re-registers a missing watchdog beside a switched-off sign-in task was not read to the end, so the
   words say only what was read.
+- On Windows the switched-off reader reads a few task definitions per call (win32job.switchedOffNames), so a task not
+  read yet is counted as switched on until a later read reaches it.
 - When each task last ran is not reported: nothing parses a task's Last Run Time today.
 - The Windows task words are tested through win32board's runner seam, never against a real Task Scheduler; the
   Windows check goes to Homer's machine through Splinter.
