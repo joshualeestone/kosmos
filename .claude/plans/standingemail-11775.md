@@ -22,7 +22,8 @@ sign-in, which is why a saved email is never replaced (below). Superseded by kos
 (.claude/plans/replaceemail-11784.md), which replaces a different one once mac_id behaviour was measured.
 
 ## Rejected
-- Replacing a different saved email (the card's "or hold a different one"). Round 1 rejected it because setupStart
+- (Superseded: kosmos#11784 now replaces a different saved email, after measuring that every registration mints a
+  new mac_id.) Replacing a different saved email (the card's "or hold a different one"). Round 1 rejected it because setupStart
   wrote the typed email on an enrolled computer before its code was checked; #11776 (now on main) stopped that, so
   that reason is gone (review round 9). It stays out of this change for a narrower reason: an email a sign-in, setup
   code or company setup has just saved must not be undone by a standing answer asked before it finished, and the guard
