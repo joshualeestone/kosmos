@@ -12,7 +12,7 @@ folded, RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs
 1. Worktree roomfold-11791 off main after #11781 merges.
 2. Test first, no app change: `testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold`, a copy of the chat's fold test with the
    room's launch values and controls (the room's box, "Post to everyone on this project": past the middle unfolded, near the left edge folded).
-   The room has no "Message 1 of 260" rows, so the test reads posts ("Post N of 9") in the right-most navigation bar's pane, the same pane rule as the chat's check. The workflow expects 11 DuoPanes tests.
+   The test reads only the tall post ("Post 6 of 9, a tall one") in the right-most navigation bar's pane, the same pane rule as the chat's check. A room post is one combined row that can come back as the row, its words, or both, so a reading counts only when both come back and the inner frame (the words) is measured (kosmos#10294). The tall post can sit off the screen below three short posts, so the room is dragged until it is read. The workflow expects 11 DuoPanes tests.
    Shot before each check.
 3. ios-duo runs only on a pull request, so the test goes through the challenge loop and validation first, then a draft PR with ui-ready asked of Baron; one ios-duo run measures it.
    - Red folded: give RoomView's ChatList the inputs (the chat's pattern, RoomView.swift:1419), run again, then two counting runs.
