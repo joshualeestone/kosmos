@@ -582,6 +582,10 @@ test('#11825 an agent whose own question stands reads alive and asking while its
   // The test above leaves messages kept for kai and mara, and a ping is not typed past kept messages: start without them.
   const limitqueue = require('./engine/limitqueue');
   for (const n of ['kai', 'mara']) for (const e of limitqueue.list(n)) limitqueue.remove(n, e.id);
+  // And this file's tests spend the hourly message limit between the writer and each agent: lift it for this test only.
+  const limits = require('./engine/limits');
+  const hadLimits = fs.existsSync(limits.FILE) ? fs.readFileSync(limits.FILE, 'utf8') : null;
+  assert.equal(limits.write({ on: true, perHour: 100 }).ok, true);
   try {
     panes();
     assert.equal(selfreport.record('kai', { state: 'needs_you', because: 'which of the two designs?' }).recorded, true);
@@ -592,17 +596,27 @@ test('#11825 an agent whose own question stands reads alive and asking while its
     assert.match(r.said, /1 of 2 running agents answered\. Of the rest, 1 is alive and asking\./);
     assert.doesNotMatch(r.said, /No answer/);
     // The control: its window is a shell now, so Kosmos does not see it running. A missing answer, exit 1, as before #11825.
-    // Only kai's row is the control's subject. mara is not asked again here: this file's earlier tests spend the writer
-    // and mara pair's hourly message limit, so its row says "not reached" and the exit code is not kai's alone. The
-    // assertions below read kai's own line instead.
-    r = await winRun(['kai'], () => panes({ kai: { command: 'zsh' } }));
+    // mara answers here too, so the 1 is kai's alone.
+    r = await winRun(['kai', 'mara'], () => panes({ kai: { command: 'zsh' } }));
+    assert.equal(r.code, 1, r.said);
+    assert.match(r.said, /Answered:\s+mara  /, 'the control: mara answered, so the exit is kai\'s');
     assert.match(r.said, /No answer within 10 s:\s+kai  cannot tell: kai has a question of its own for its person standing since /);
     assert.doesNotMatch(r.said, /alive and asking/i);
+    // A partial roster read (an unreadable line) that no longer lists kai: the server's runsNow takes kai as running there,
+    // and only seenIn says it was not seen. A missing answer, so the route cannot have been handed runsNow for seenRunning.
+    const partial = () => status.setPaneSource(() => ['writer', 'mara'].map((n) => fleet.line({ session: n, claim: n })).concat(['not_a_pane_line_at_all']).join('\n') + '\n');
+    panes();   // kai's window runs again when the check starts, so kai is asked
+    r = await winRun(['kai', 'mara'], partial);
+    assert.equal(r.code, 1, r.said);
+    assert.match(r.said, /No answer within 10 s:\s+kai  cannot tell: kai has a question of its own for its person standing since /, r.said);
+    assert.doesNotMatch(r.said, /alive and asking/i);
   } finally {
+    // No assertion here: a throw would hide the test's own failure.
     panes();
-    assert.equal(selfreport.record('kai', { state: 'working', because: 'back at it' }).recorded, true);   // its own report ends the question
+    if (hadLimits === null) fs.rmSync(limits.FILE, { force: true }); else fs.writeFileSync(limits.FILE, hadLimits);
+    selfreport.record('kai', { state: 'working', because: 'back at it' });   // its own report ends the question
     await tick();
-    hook('kai', 'idle', 'finished responding');
+    selfreport.record('kai', { state: 'idle', because: 'finished responding', auto: true });
   }
 });
 

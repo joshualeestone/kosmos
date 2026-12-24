@@ -63,7 +63,9 @@ that the roster still lists). Then the roster's `isAgentSession` is the wrong so
 - the lines and exit codes.
 
 Also `server.agent-check-9496.test.js`, a new test through the real server and the Windows CLI: an agent with its own
-question reads alive and asking (exit 0 beside an answer); with its window a shell, a missing answer (exit 1).
+question reads alive and asking (exit 0 beside an answer); with its window a shell, or missing from a partial roster
+read (where `runsNow` says running), a missing answer (exit 1). A second test checks `seenIn` over the board's roster.
+The engine test also passes a session-file reader, as the server does: an asking Codex row's file is not read.
 
 Mutant checks: with the engine branch disabled, 2 of the 3 engine tests fail; with the server's `seenRunning` always
-false, the server test fails. The four check test files run 44 tests, all passing.
+false, the server test fails; with the route handed `runsNow` in place of `seenIn`, its partial-read arm fails. The four check test files run 44 tests, all passing.

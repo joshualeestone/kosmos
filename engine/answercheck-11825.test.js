@@ -36,7 +36,7 @@ async function check() {
 }
 // seenRunning: the roster lists the session as a running agent. runsNow (the server's, which assumes a session missing from a
 // partial read is running) is passed as true throughout, so only seenRunning can decide "asking".
-const read = (id, hist, seen) => ac.view(id, 'writer', () => status('m1', { rows: [msg], history: () => hist, sessionOf: (n) => n }), () => true, undefined, seen);
+const read = (id, hist, seen, sessionAnswer) => ac.view(id, 'writer', () => status('m1', { rows: [msg], history: () => hist, sessionOf: (n) => n }), () => true, sessionAnswer, seen);
 
 test('a question of its own standing, in a window that is a running agent: alive and asking, for either runner', async () => {
   const id = await check();
@@ -49,6 +49,15 @@ test('a question of its own standing, in a window that is a running agent: alive
     assert.equal(got.done, true, 'an asking agent kept the check waiting');
     assert.equal(ac.lines(got.agents, 90).code, 4, 'no answer seen at all, and the check passed');
   }
+  // As the server reads it, with a session-file reader (the Codex row's): still asking, and the file is not read.
+  const reads = [];
+  const file = (session) => { reads.push(session); return { found: true, receivedAt: at(1), completeAt: at(2) }; };
+  for (const r of read(id, [end(-60), ask(-10)], () => true, file).agents) assert.equal(r.kind, 'asking', JSON.stringify(r));
+  assert.deepEqual(reads, [], 'a session file was read for an agent whose question stands');
+  // The control: the same reader, the question ended (its own report): the Codex row's file is read and answers.
+  const ended = read(id, [end(-60), ask(-30), back(-5)], () => true, file);
+  assert.deepEqual(reads, ['cx'], 'the control: the reader is used once nothing stands');
+  assert.equal(ended.agents.find((r) => r.session === 'cx').kind, 'answered');
 });
 
 test('the control arms: no window, a gone window, a block, an ended question, the hook\'s ask: each stays as it was', async () => {
