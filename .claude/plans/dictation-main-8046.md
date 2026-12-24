@@ -276,7 +276,7 @@ Johnny is held behind a permission prompt only Josh can answer, so Sub-Zero carr
   - Send: the Composer's tap keeps dictation's two gates and then calls Talk's `sendTyped`, the one send path;
     `mic.dictation.sending()` moved into `sendTyped`, so a message Talk sends also counts as a send.
   - One listener at a time: the dictation microphone is not offered while Talk is on, and turning Talk on first
-    resets dictation (stop, no open question, no refusal line). Talk writing into the box would stop dictation
+    resets dictation (stop, no open question, no refusal line), from an effect on Talk's on state, so it holds however Talk starts (takeover review 8). Talk writing into the box would stop dictation
     anyway (the box changed). Not covered by a test yet; on the device-check list.
   - Error 8 (busy) from the phone's own recognizer still switches to the default service after a yes. With Talk
     and dictation never listening together, Talk is not a cause of it (takeover review 7).
