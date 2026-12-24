@@ -1,0 +1,35 @@
+# addwords-11802: the add-a-second-computer words (kosmos#11802, Josh's second ask)
+
+Josh, 2026-12-23 17:28 CST, after adding his second Mac: "those instructions are kind of for setting up your Kosmos
+Plus computer and not necessarily for connecting it to your other computers as a second instance. We might just want
+to lightly review if the messaging and stuff makes sense." Stacked on addwait-11802 (#11807), which fixes the loop.
+
+## What a second computer shows, read in web/index.html
+1. Before sign-in: the Kosmos+ pane, with "Already have Kosmos+? Sign in" at the top.
+2. Sign-in: heading "Sign in to activate Kosmos+", then email, code, second step.
+3. No free address: heading "Add this computer to your account", then "This account has no room for this computer
+   yet. Each computer you add is $20 a month." and "Paying opens the Kosmos+ website. Come back to this window when
+   you are done.", then Add this computer.
+4. Connecting: "Connecting this computer as <address>..." and "This takes about half a minute."
+5. Waiting for the other computer: "Allow this computer from your other one.", three numbered steps naming it.
+
+## Change (web/index.html)
+- Step 3's first line is only the price: "Each computer you add is $20 a month." "No room" read as an account that is
+  full, a problem, where the person is doing the normal thing for a second computer.
+- Step 3's hint: "Pay on the Kosmos+ website. This window carries on by itself." With #11807 it does, so "Come back
+  to this window when you are done" asked the person to do something they need not.
+- The placeholder in the HTML (shown before the list answers) carries the no-price form of the same line.
+
+## Not changed, and why
+- Step 2's heading "Sign in to activate Kosmos+" is Josh's own words (#3796, 2026-09-25), so it stays word for word.
+  "Activate" is the line that reads most like a first computer. It goes to him as one question: "Sign in to Kosmos+"?
+- Step 5 already says it is the other computer's turn and names it.
+- Step 1 cannot know before sign-in whether this is a first computer, and the sign-in link is already at its top.
+
+## Tests (docs/browser-checks/render-plus-bought-4756.js, paid-by-focus)
+- The lead has no "no room"; the hint says "This window carries on by itself." and no "Come back".
+- Against #11807's page both fail; the existing price check still passes.
+
+## Weakest premise
+That the add panel and the sign-in heading are what Josh read as first-time setup. He did not say which screen. If he
+meant the Kosmos+ pane before sign-in (step 1), this change misses it, and that pane is the next to look at.
