@@ -291,8 +291,10 @@ final class DuoPanesUITests: DuoPanesCase {
         sleep(3)
         let folded = widest()
         print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
-        // Strict (the default): it turns red the day the fix lands, and that fix removes this wrapper (kosmos#11770, measured on CI 12-23).
-        XCTExpectFailure("#9002 item 2: chat bubbles keep the narrow pane's width after a fold (ChatList redrawAtNewWidth)") {
+        // Not strict: the bug shows on some runs and not others with the same code (340 of 874 folded on 12-23 in run
+        // 51421088194; 652 of 874 in #10079's job 159032963888, a tree that had passed twice before), so a strict mark failed
+        // whichever PR drew a run where the fold redrew (kosmos#9002). The fix removes this wrapper.
+        XCTExpectFailure("#9002 item 2: chat bubbles keep the narrow pane's width after a fold (ChatList redrawAtNewWidth)", strict: false) {
             XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the bubbles kept the narrow pane's width")
         }
         shot(app, "long bubbles folded")
