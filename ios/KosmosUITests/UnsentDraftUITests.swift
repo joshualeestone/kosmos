@@ -27,6 +27,13 @@ final class UnsentDraftUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label == %@", band)).firstMatch
     }
 
+    // kosmos#11823: whether an element is drawn inside the app's window, read from one snapshot. snapshot() throws when
+    // nothing matches, so an element that has gone reads as off the screen instead of failing the test.
+    private func onScreen(_ e: XCUIElement, _ app: XCUIApplication) -> Bool {
+        guard let s = try? e.snapshot() else { return false }
+        return !s.frame.isEmpty && app.frame.intersects(s.frame)
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
@@ -67,20 +74,22 @@ final class UnsentDraftUITests: XCTestCase {
         let app = try launch()
         let dismiss = app.buttons["Dismiss"]
         XCTAssertTrue(dismiss.waitForExistence(timeout: 30), "no Dismiss")
-        // CONTROL: the band is on screen (hittable) before the tap, waited for so a chat still settling does not fail it.
-        let band = bandText(app)
-        let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in band.exists && band.isHittable }, object: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 10), .completed, "CONTROL: the draft's band is not on screen before the dismiss")
+        // CONTROL: the band is on the screen before the tap (waited for, so a chat still settling does not fail it).
+        let bandRow = bandText(app)
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.onScreen(bandRow, app) }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 10), .completed, "CONTROL: the draft's band is not on the screen before the dismiss")
         dismiss.tap()
         // kosmos#11823: wait for the band to leave the screen, not only the tree. On a slow hosted runner the tree went on
         // finding the band for 10 s after the dismiss (#11795's run 51514399119; Mona Lisa's read of its recording: off the
-        // screen within a second), so waiting on "exists" alone timed out. Not hittable also covers the band scrolled away or
-        // covered, so this wait shows only that the row left the screen; the fresh read below is the check that the dismiss
-        // stuck. isHittable is asked only after exists reads true; the band can still go between the two reads.
-        let left = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !band.exists || !band.isHittable }, object: nil)
+        // screen within a second), so waiting on "exists" alone timed out. Off the screen also covers the band scrolled away,
+        // and a removal animation can pass one poll, so it must still be off the screen 2 s later; the fresh read below is the
+        // check that the dismiss stuck.
+        let left = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !self.onScreen(bandRow, app) }, object: nil)
         let result = XCTWaiter().wait(for: [left], timeout: 20)
+        if result == .completed { sleep(2) }
         shot(app, "draft dismissed")   // before the check, so a red run still has the picture
         XCTAssertEqual(result, .completed, "the dismissed draft is still on the screen")
+        XCTAssertFalse(onScreen(bandRow, app), "the dismissed draft came back on the screen")
         let back = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertTrue(back.waitForExistence(timeout: 5), "no way back out of the chat")
         back.tap()
