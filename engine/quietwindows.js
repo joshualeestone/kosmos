@@ -38,7 +38,13 @@ function untilOf(raw, now) {
     at = new Date(now.getTime() + n * (len[2] === 'h' ? 3600000 : 60000));
   } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) {
     at = new Date(s);
-    if (Number.isNaN(at.getTime())) return new Error('that end time is not a real time: ' + s);
+    // Date rolls an impossible day or hour over (February 30 to March 2, 24:00 to the next day): the fields typed must
+    // be the fields of a real time, read back before the zone is applied.
+    const [y, mo, d, h, mi] = s.match(/\d+/g).slice(0, 5).map(Number);
+    const typed = new Date(Date.UTC(y, mo - 1, d, h, mi));
+    const real = typed.getUTCFullYear() === y && typed.getUTCMonth() === mo - 1 && typed.getUTCDate() === d
+      && typed.getUTCHours() === h && typed.getUTCMinutes() === mi;
+    if (!real || Number.isNaN(at.getTime())) return new Error('that end time is not a real time: ' + s);
   } else {
     return new Error('read the end as a length (90m, 3h) or a time with its zone (2026-12-24T23:00Z), not: ' + s);
   }
@@ -88,12 +94,14 @@ function setWindow(project, { site, until, because, by, owner }, now) {
   if (!s) throw refused('a site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main)', 400);
   const end = untilOf(until, now);
   if (end instanceof Error) throw refused(end.message, 400);
-  const why = because === undefined || because === null ? '' : String(because).trim();
+  if (because !== undefined && because !== null && typeof because !== 'string') throw refused('the reason is text', 400);
+  const why = typeof because === 'string' ? because.trim() : '';
   if (why.length > BECAUSE_MAX) throw refused('the reason is ' + why.length + ' characters; up to ' + BECAUSE_MAX, 400);
   if (UNPRINTABLE_RE.test(why)) throw refused('the reason is one line of printable text', 400);
-  // Square brackets are kept as round ones: every Kosmos marker starts with `[`, and a reason or a name is printed in
-  // lines agents read as Kosmos's own (--check, this refusal).
-  const plain = (x) => x.replace(/\[/g, '(').replace(/\]/g, ')');
+  // Square brackets are kept as round ones (every Kosmos marker starts with `[`, and a reason or a name is printed in
+  // lines agents read as Kosmos's own: --check, this refusal), and double quotes as single ones (the reason is quoted
+  // there, and the Mac CLI reads a refusal's text up to its first double quote).
+  const plain = (x) => x.replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, "'");
   const who = plain(typeof by === 'string' && by.trim() ? by.trim() : 'Someone');
   const ownerKey = typeof owner === 'string' && owner.trim() ? owner.trim() : who;
   const open = openEntries(project, now);
