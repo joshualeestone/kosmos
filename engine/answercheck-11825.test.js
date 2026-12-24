@@ -34,30 +34,31 @@ async function check() {
   for (let i = 0; i < 50; i += 1) await null;
   return out.id;
 }
-const read = (id, hist, runsNow) => ac.view(id, 'writer', () => status('m1', { rows: [msg], history: () => hist, sessionOf: (n) => n }), runsNow);
+// seenRunning: the roster lists the session as a running agent. runsNow (the server's, which assumes a session missing from a
+// partial read is running) is passed as true throughout, so only seenRunning can decide "asking".
+const read = (id, hist, seen) => ac.view(id, 'writer', () => status('m1', { rows: [msg], history: () => hist, sessionOf: (n) => n }), () => true, undefined, seen);
 
 test('a question of its own standing, in a window that is a running agent: alive and asking, for either runner', async () => {
   const id = await check();
-  for (const hist of [[end(-60), ask(-10)], [end(-60), ask(5)], [end(-60), ask(-30), ask(-10)]]) {
+  for (const [hist, since] of [[[end(-60), ask(-10)], at(-10)], [[end(-60), ask(5)], at(5)], [[end(-60), ask(-30), ask(-10)], at(-30)]]) {
     const got = read(id, hist, () => true);
     for (const r of got.agents) {
       assert.equal(r.kind, 'asking', JSON.stringify(hist) + ' -> ' + JSON.stringify(r));
-      assert.match(r.words, /^its own question for its person has stood since 2026-12-24T14:59:\d\d\.000Z$|^its own question for its person has stood since 2026-12-24T15:00:05\.000Z$/, r.words);
+      assert.equal(r.words, 'its own question for its person has stood since ' + since);
     }
     assert.equal(got.done, true, 'an asking agent kept the check waiting');
-    assert.equal(ac.lines(got.agents, 90).code, 0);
+    assert.equal(ac.lines(got.agents, 90).code, 4, 'no answer seen at all, and the check passed');
   }
-  // The time is the question's first say, not a later repeat of it (sameWait).
-  assert.match(read(id, [end(-60), ask(-30), ask(-10)], () => true).agents[0].words, /since 2026-12-24T14:59:30\.000Z$/);
 });
 
 test('the control arms: no window, a gone window, a block, an ended question, the hook\'s ask: each stays as it was', async () => {
   const id = await check();
   const asking = (hist, runsNow) => read(id, hist, runsNow).agents.map((r) => r.kind);
   assert.deepEqual(asking([end(-60), ask(-10)], () => true), ['asking', 'asking'], 'the arm the controls are measured against');
-  // Kosmos cannot say the window is a running agent, or says it is not: a missing answer, as before.
-  for (const runsNow of [undefined, () => false]) {
-    const got = read(id, [end(-60), ask(-10)], runsNow);
+  // Kosmos has not seen the window running (no roster reading given, or not listed: a partial read, a gone window,
+  // a window that is not an agent's): a missing answer, as before, though runsNow says running.
+  for (const seen of [undefined, () => false]) {
+    const got = read(id, [end(-60), ask(-10)], seen);
     for (const r of got.agents) { assert.equal(r.kind, 'waiting'); assert.equal(r.unsure, undefined); }
     assert.equal(ac.lines(got.agents, 90).code, 1);
   }
@@ -79,9 +80,10 @@ test('the words and the exit code: its own heading, named in the count, a 1 only
   const asks = { name: 'Al', session: 'al', kind: 'asking', words: 'its own question for its person has stood since 2026-12-24T14:59:50.000Z' };
   const no = { name: 'kai', session: 'kai', kind: 'waiting', words: 'no answer: it has not started a turn' };
   assert.deepEqual(ac.lines([yes, asks], 90), { code: 0, lines: ['Answered:', '  Mara (mara)  12 s',
-    'Alive and asking (it takes no turn until its person answers it):', '  Al (al)  its own question for its person has stood since 2026-12-24T14:59:50.000Z',
+    'Alive and asking (a question of its own stands, so Kosmos cannot see its turns until its person answers it):', '  Al (al)  its own question for its person has stood since 2026-12-24T14:59:50.000Z',
     '1 of 2 running agents answered. 1 of them is alive and asking.'] });
   assert.equal(ac.lines([yes, asks, no], 90).code, 1, 'a missing answer beside an asking agent passed');
+  assert.equal(ac.lines([asks], 90).code, 4, 'only asking agents, no answer seen, and the check passed');
   assert.match(ac.lines([asks, { ...asks, name: 'Bo', session: 'bo' }], 90).lines.at(-1), /^0 of 2 running agents answered\. 2 of them are alive and asking\.$/);
   // Without one, the lines are exactly as before.
   assert.deepEqual(ac.lines([yes], 90).lines, ['Answered:', '  Mara (mara)  12 s', '1 of 1 running agents answered.']);
