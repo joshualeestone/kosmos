@@ -118,3 +118,14 @@ test('#11838 square brackets in a reason or a name are kept as round ones (no ma
   assert.equal(r.window.by, 'A (x)');
   assert.throws(() => qw.setWindow(r.project, { site: 'main', until: '1h', by: 'B', owner: 'b' }, NOW), (e) => e.status === 409 && !/\[/.test(e.message));
 });
+
+test('#11838 an impossible day or hour is refused, not rolled over; a reason is text, and double quotes are kept as single ones', () => {
+  const now = new Date('2026-02-28T12:00:00Z');
+  for (const bad of ['2026-02-30T10:00Z', '2026-02-28T24:00Z', '2026-02-28T13:60Z']) {
+    const r = qw.untilOf(bad, now);
+    assert.ok(r instanceof Error && /not a real time/.test(r.message), bad + ' ' + r);
+  }
+  assert.ok(!(qw.untilOf('2026-03-01T10:00+01:00', now) instanceof Error), 'CONTROL: a real time with an offset is read');
+  assert.throws(() => qw.setWindow({}, { site: 'main', until: '1h', because: { a: 1 }, by: 'A' }, NOW), (e) => e.status === 400);
+  assert.equal(qw.setWindow({}, { site: 'main', until: '1h', because: 'the "big" cut', by: 'A' }, NOW).window.because, "the 'big' cut");
+});

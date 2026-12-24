@@ -32864,7 +32864,7 @@ const server = http.createServer(async (req, res) => {
     const quietFail = (err) => {
       const msg = String((err && err.message) || '');
       // A refusal from engine/quietwindows.js carries its status; mutate's missing project and unreadable store do not.
-      const status = (err && err.status) || (err && err.code === 'UNREADABLE' ? 500 : /^there is no project by that name$/.test(msg) ? 404 : 400);
+      const status = (err && err.status) || (/^there is no project by that name$/.test(msg) ? 404 : 500);
       sendJson(res, status,
         { error: msg || 'we could not change that quiet window' });
     };

@@ -3959,8 +3959,8 @@ async function projectTest(ctx, args) {
   return 1;
 }
 
-/* kosmos#11838, as install/kosmos cmd_project quiet: set, end or check a quiet window on a site. Both tokens ride
-   (`person: true`), as for pause: the board token opens the route and the agent token names the owner. The board reads
+/* kosmos#11838, as install/kosmos cmd_project quiet: set, end or check a quiet window on a site. Sent as
+   `project role` sends (no person option), so an agent running token-only sends its own token alone. The board reads
    the end time, so this passes it through. --check exits 0 when no window covers the site and 4 when one does; a helper
    merges or pushes only on 0, so every error here is 1 or 2. */
 const QUIET_USAGE = 'Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)';
