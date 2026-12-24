@@ -24,6 +24,7 @@ const chat = require('./chat');
 const messages = require('./messages');
 const feedpublish = require('./feedpublish');
 const taskguide = require('./taskguide');
+const quietwindows = require('./quietwindows');   // kosmos#11838
 
 const ROOT = path.join(__dirname, '..');
 const MAC = fs.readFileSync(path.join(ROOT, 'install', 'kosmos'), 'utf8');
@@ -110,6 +111,7 @@ const ROWS = [
   ['community comment', /kosmos community comment [^\n]*or pipe the comment in on stdin; up to (\d+) characters\)/, feedpublish.SERVICE_COMMENT_MAX],
   ['task hold', /kosmos task hold <project-id>[^\n]*\(--because and --suggest: up to (\d+) characters each\)/, tasks.HOLD_BECAUSE_MAX],
   ['task check', /kosmos task check <project-id>[^\n]*how you checked it is one line, up to (\d+) characters\)/, tasks.CHECK_HOW_MAX],
+  ['project quiet', /kosmos project quiet <project-id> <site> --until [^\n]*\(the why: up to (\d+) characters\)/, quietwindows.BECAUSE_MAX],   // kosmos#11838
 ];
 
 test('task ran names one number for the run note and the reading, so the two limits must stay equal', () => {
@@ -135,6 +137,7 @@ const COPIES = [
   'Usage: kosmos task ran ', 'Usage: kosmos task told ', 'Usage: kosmos task message ', 'Usage: kosmos task reopen ',
   'Usage: kosmos task built ', 'Usage: kosmos task hold ', 'Usage: kosmos task edit ', 'Usage: kosmos task add ',
   'Usage: kosmos task check ', 'Usage: kosmos post [', 'Usage: kosmos msg [', 'Usage: kosmos reply [', 'Usage: kosmos community post ', 'Usage: kosmos community comment <post-id> [',
+  'Usage: kosmos project quiet ',   // kosmos#11838
 ];
 for (const [cli, text] of [['the Mac CLI', MAC], ['the Windows CLI', WIN]]) {
   test(`${cli}: every copy of each text verb's usage names a limit`, () => {

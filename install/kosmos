@@ -10992,9 +10992,11 @@ KOSMOS_PIECES
 cmd_project() {
   local sub; sub="${1:-}"; shift 2>/dev/null || true
   local _plmine=""   # kosmos#11008: project list --mine
+  local _qmode="" _qsite="" _quntil="" _qwhy=""   # kosmos#11838: project quiet
+  local _quiet_usage='Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)'
   case "$sub" in
     ''|help|-h|--help)
-      say "Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>"
+      say "Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member|quiet>"
       say "  kosmos project list                                             every project: members, model families, tasks"
       say "  kosmos project list --mine                                      only the projects you are a member of (an agent's own token)"
       say "  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member's family and summary"
@@ -11004,6 +11006,10 @@ cmd_project() {
       say "  kosmos project test <project-id> on|off                         a test project: its agents do only what they are asked (Kosmos asks none of them to add tasks for it)"
       say "  kosmos project role <project-id> \"<what you do here>\"         say what you do on this project, 60 characters at most; project show lists it beside you (\"\" clears it)"
       say "  kosmos project remove-member <project-id> \"<name>\" [--yes]   take a member off a project, after a confirm (--yes for scripts)"
+      # kosmos#11838: in both CLIs, the same lines (tools/windows/kosmos-cli.js USAGE.project).
+      say "  kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> [\"<why>\"]   nothing should change <site> until then (a cut, a promote, a deploy); the room is told (the why: up to 200 characters)"
+      say "  kosmos project quiet <project-id> <site> --end                  end your own quiet window early"
+      say "  kosmos project quiet <project-id> --check [<site>]              for a merge or push helper: exit 0 when no window covers the site, 4 with who set it and when it ends when one does"
       # kosmos#7989 slice 2: in both CLIs, the same line (tools/windows/kosmos-cli.js USAGE.project).
       say "  kosmos project who <file>                                       one project file: the agent Kosmos last saw about to change it, its owner, and whether a change came after that Kosmos did not see"
       say "  <folder> is a path on this machine; the project's files live there."
@@ -11091,8 +11097,34 @@ cmd_project() {
         exit 2
       fi
       set -- "${_rmmw[0]}" "${_rmmw[1]}" ;;
+    # kosmos#11838: a quiet window on a site. Validated before the health check, as pause is; the board reads the end.
+    quiet)
+      [ -n "${1:-}" ] || { say "$_quiet_usage"; exit 2; }
+      require_valid_project_id "$1"
+      case "$1" in *[!.]*) ;; *) say "there is no project by that name"; exit 1 ;; esac
+      case "${2:-}" in
+        --check)
+          [ $# -le 3 ] || { say "$_quiet_usage"; exit 2; }
+          _qmode=check; _qsite="${3:-}" ;;
+        ''|-*) say "$_quiet_usage"; exit 2 ;;
+        *)
+          _qsite="$2"
+          case "${3:-}" in
+            --end) [ $# -eq 3 ] || { say "$_quiet_usage"; exit 2; }; _qmode=end ;;
+            --until)
+              { [ $# -ge 4 ] && [ $# -le 5 ] && [ -n "${4:-}" ]; } || { say "$_quiet_usage"; exit 2; }
+              _qmode=set; _quntil="$4"; _qwhy="${5:-}"
+              case "$_qwhy" in --*) _refuse_option "project quiet" "$_quiet_usage" "$_qwhy" target ;; esac
+              [ "${#_qwhy}" -le 200 ] || { say "The why is ${#_qwhy} characters; up to 200. Nothing was set."; exit 2; } ;;
+            *) say "$_quiet_usage"; exit 2 ;;
+          esac ;;
+      esac
+      if [ -n "$_qsite" ]; then
+        case "$_qsite" in *[!A-Za-z0-9._-]*) say "A site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main), not: $_qsite"; exit 2 ;; esac
+        [ "${#_qsite}" -le 40 ] || { say "A site is at most 40 characters. Nothing was sent."; exit 2; }
+      fi ;;
     *)
-      _unknown_sub project "$sub" " | " list show find who create pause test role remove-member
+      _unknown_sub project "$sub" " | " list show find who create pause test role remove-member quiet
       exit 2 ;;
   esac
   if ! healthy; then
@@ -11102,6 +11134,7 @@ cmd_project() {
       test) say_not_up "the project cannot be marked" ;;
       role) say_not_up "the role cannot be set" ;;
       remove-member) say_not_up "nobody can be taken off a project" ;;
+      quiet) say_not_up "no quiet window can be set or read" ;;
       *) say_not_up "its projects cannot be read" ;;
     esac
     exit 1
@@ -11244,6 +11277,55 @@ cmd_project() {
           case "$because" in 'nothing here we can change'*) say "This Kosmos is older than kosmos project test. Update it, then run this again."; exit 1 ;; esac
           say "Kosmos could not mark that project: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when marking that project."; exit 1 ;;
+      esac
+      exit 0
+      ;;
+    quiet)
+      # kosmos#11838: set, end or check a quiet window. The agent's own token rides, so the board names the owner from
+      # it (as an agent's pause is named); the board token opens the route. A helper merges or pushes only on exit 0.
+      local _qtok="" _qbt rc=0 body because _qnode _qout _qrc=0 _quntil_said
+      case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _qtok="$KOSMOS_AGENT_TOKEN" ;; esac
+      _qbt="$(board_token || true)"
+      if [ "$_qmode" = check ]; then
+        body=$(kosmos_curl "$_qbt" "$_qtok" -sS -m 15 "$URL/api/project/$1/quiet${_qsite:+?site=$_qsite}" 2>/dev/null) || rc=$?
+        [ "$rc" -eq 0 ] || { say_unreached "read that project's quiet windows" "$rc"; exit 1; }
+        _qnode="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to read the board's answer, so this is not a go."; exit 1; }
+        _qout=$(printf '%s' "$body" | "$_qnode" -e '
+          let d; try { d = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch { process.exit(3); }
+          if (d && typeof d.error === "string") { process.stdout.write(d.error.replace(/[\r\n]/g, " ")); process.exit(5); }
+          if (!d || !Array.isArray(d.windows)) process.exit(3);
+          const site = process.argv[1] || "";
+          if (!d.windows.length) { process.stdout.write("open: no quiet window" + (site ? " on " + site : "") + " right now"); process.exit(0); }
+          const clean = (x) => String(x == null ? "" : x).replace(/[\r\n\t]/g, " ");
+          const mins = (u) => Math.max(1, Math.ceil((Date.parse(u) - Date.now()) / 60000));
+          process.stdout.write(d.windows.map((w) => "QUIET: " + clean(w.site) + " until " + clean(w.until) + " (" + mins(w.until)
+            + " min from now), set by " + clean(w.by) + (w.because ? ": " + clean(w.because) : "")).join("\n"));
+          process.exit(4);
+        ' "$_qsite" 2>/dev/null) || _qrc=$?
+        case "$_qrc" in
+          0) say "$_qout"; exit 0 ;;
+          4) say "$_qout"; say "Do not merge or push to it until the window ends, or ask whoever set it."; exit 4 ;;
+          5) because="$_qout"; clause because; say "Kosmos could not read that project's quiet windows: ${because:-it did not say why}. This is not a go."; exit 1 ;;
+          *) say "Kosmos gave an answer we could not read about quiet windows (it may be older than kosmos project quiet). This is not a go."; exit 1 ;;
+        esac
+      fi
+      if [ "$_qmode" = end ]; then
+        body=$(kosmos_curl "$_qbt" "$_qtok" -sS -m 15 -X POST "$URL/api/project/$1/quiet" \
+          -H 'content-type: application/json' --data "{\"site\":\"$_qsite\",\"end\":true}" 2>/dev/null) || rc=$?
+      else
+        body=$(kosmos_curl "$_qbt" "$_qtok" -sS -m 15 -X POST "$URL/api/project/$1/quiet" \
+          -H 'content-type: application/json' --data "{\"site\":\"$_qsite\",\"until\":\"$(_task_check_json "$_quntil")\",\"because\":\"$(_task_check_json "$_qwhy")\"}" 2>/dev/null) || rc=$?
+      fi
+      [ "$rc" -eq 0 ] || fail_write "change that quiet window" "$rc"
+      case "$body" in
+        '{"window":'*)
+          _quntil_said=$(printf '%s' "$body" | sed -n 's/.*"until":"\([^"]*\)".*/\1/p')
+          say "Quiet window on $_qsite until ${_quntil_said:-the time you gave}, and the room is told. A helper running: kosmos project quiet $1 --check $_qsite now exits 4 until then. End it early with: kosmos project quiet $1 $_qsite --end" ;;
+        '{"ended":'*) say "Ended the quiet window on $_qsite. The room is told." ;;
+        '{"error":'*)
+          because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
+          say "Kosmos could not change that quiet window: ${because:-it did not say why}."; exit 1 ;;
+        *) say "Kosmos gave an answer we could not read about that quiet window (it may be older than kosmos project quiet)."; exit 1 ;;
       esac
       exit 0
       ;;

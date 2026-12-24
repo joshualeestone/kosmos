@@ -1,0 +1,104 @@
+'use strict';
+/*
+ * kosmos#11838: a project's quiet windows. A builder who announces that nothing should change a shared site for a while
+ * (a cut, a promote, a deploy) sets one here, and a merge or push helper asks the board before it acts
+ * (`kosmos project quiet <id> --check <site>`), instead of the window living only in a room message.
+ *
+ * A window is { site, from, until, by, because } on the project record's `quietWindows` array, times as ISO strings.
+ * `site` is a name the project agrees on (staging, kosmos-relay, main). One window per site. A window ends no later than
+ * MAX_HOURS after it is set, so a forgotten one clears itself; a window past its end is never listed and is dropped on
+ * the next write. The helpers here are pure: the caller reads and writes the project (projects.mutate).
+ */
+
+const SITE_RE = /^[A-Za-z0-9._-]{1,40}$/;
+const BECAUSE_MAX = 200;
+const MAX_HOURS = 24;
+
+/* The site as stored, or null when it is not one: 1 to 40 of letters, digits, dot, underscore and dash. */
+function siteOf(raw) {
+  return typeof raw === 'string' && SITE_RE.test(raw) ? raw : null;
+}
+
+/* The end of a window asked for at `now` (a Date), as a Date, or an Error naming what is wrong. Two forms: a length
+   from now ("90m", "3h") or an ISO time with a zone ("2026-12-24T23:00Z", "...+01:00"). A time without a zone is
+   refused: the board and the caller may sit in different zones, and a guess would move the window by hours. */
+function untilOf(raw, now) {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s) return new Error('say when the window ends: a length such as 90m or 3h, or a time such as 2026-12-24T23:00Z');
+  let at = null;
+  const len = /^(\d{1,4})([mh])$/.exec(s);
+  if (len) {
+    const n = Number(len[1]);
+    if (n < 1) return new Error('a quiet window lasts at least one minute');
+    at = new Date(now.getTime() + n * (len[2] === 'h' ? 3600000 : 60000));
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) {
+    at = new Date(s);
+    if (Number.isNaN(at.getTime())) return new Error('that end time is not a real time: ' + s);
+  } else {
+    return new Error('read the end as a length (90m, 3h) or a time with its zone (2026-12-24T23:00Z), not: ' + s);
+  }
+  if (at.getTime() <= now.getTime()) return new Error('that end time has already passed');
+  if (at.getTime() - now.getTime() > MAX_HOURS * 3600000) {
+    return new Error('a quiet window lasts at most ' + MAX_HOURS + ' hours; set another when it ends');
+  }
+  return at;
+}
+
+/* The windows on `project` still open at `now`, oldest first; only the one for `site` when a site is given. A malformed
+   entry (a hand-edited file) is skipped, never listed as a window. */
+function openWindows(project, now, site) {
+  const list = project && Array.isArray(project.quietWindows) ? project.quietWindows : [];
+  const t = now.getTime();
+  return list.filter((w) => w && typeof w === 'object' && siteOf(w.site)
+      && typeof w.until === 'string' && Date.parse(w.until) > t
+      && (site === undefined || site === null || w.site === site))
+    .map((w) => ({ site: w.site, from: String(w.from || ''), until: w.until,
+      by: typeof w.by === 'string' && w.by ? w.by : 'Someone', because: typeof w.because === 'string' ? w.because : '' }))
+    .sort((a, b) => Date.parse(a.from || 0) - Date.parse(b.from || 0));
+}
+
+function refused(message, status) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
+
+/* Set a window on `project` (a copy the caller writes back). `by` is the caller's name. The same owner setting a site
+   again moves its end and reason; another owner's open window on that site is refused, named, with status 409. Returns
+   { project, window }. Throws with status 400 on a bad site, end or reason. */
+function setWindow(project, { site, until, because, by }, now) {
+  const s = siteOf(site);
+  if (!s) throw refused('a site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main)', 400);
+  const end = untilOf(until, now);
+  if (end instanceof Error) throw refused(end.message, 400);
+  const why = because === undefined || because === null ? '' : String(because).trim();
+  if (why.length > BECAUSE_MAX) throw refused('the reason is ' + why.length + ' characters; up to ' + BECAUSE_MAX, 400);
+  if (/[\r\n]/.test(why)) throw refused('the reason is one line', 400);
+  const who = typeof by === 'string' && by.trim() ? by.trim() : 'Someone';
+  const open = openWindows(project, now);
+  const held = open.find((w) => w.site === s);
+  if (held && held.by !== who) {
+    throw refused(held.by + ' already holds a quiet window on ' + s + ' until ' + held.until
+      + (held.because ? ' (' + held.because + ')' : '') + '; only they, or the screen, can change it', 409);
+  }
+  const window = { site: s, from: held ? held.from : now.toISOString(), until: end.toISOString(), by: who, because: why };
+  const next = { ...project, quietWindows: [...open.filter((w) => w.site !== s), window] };
+  return { project: next, window };
+}
+
+/* End the open window on `site` early. Only its owner (`by`), or the screen (viaScreen), may; anyone else gets 403
+   naming the owner. No open window there is a 404. Returns { project, window } with the window as it was. */
+function endWindow(project, { site, by, viaScreen }, now) {
+  const s = siteOf(site);
+  if (!s) throw refused('a site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main)', 400);
+  const open = openWindows(project, now);
+  const held = open.find((w) => w.site === s);
+  if (!held) throw refused('there is no open quiet window on ' + s, 404);
+  const who = typeof by === 'string' && by.trim() ? by.trim() : 'Someone';
+  if (viaScreen !== true && held.by !== who) {
+    throw refused(held.by + ' set the quiet window on ' + s + '; only they, or the screen, can end it early (it ends by itself at ' + held.until + ')', 403);
+  }
+  return { project: { ...project, quietWindows: open.filter((w) => w.site !== s) }, window: held };
+}
+
+module.exports = { SITE_RE, BECAUSE_MAX, MAX_HOURS, siteOf, untilOf, openWindows, setWindow, endWindow };

@@ -2197,6 +2197,7 @@ const instructions = require('./engine/instructions');
 const instructionadds = require('./engine/instructionadds'); // #5293: an agent proposes an addition, the person applies it
 const personalinstr = require('./engine/personalinstr'); // #4446: a personal instructions file the agent's CLI also loads
 const projects = require('./engine/projects');
+const quietwindows = require('./engine/quietwindows');   // kosmos#11838
 // #7210: a phone notification from a project asks that project's level (All / Mentions only / Muted) before it is sent.
 phonenotify.setProjectLevel((pid) => projects.notifyLevel(pid));
 phonenotify.setAgentLevel((session) => require('./engine/agentnotify').level(session));   // kosmos#11485
@@ -32845,6 +32846,64 @@ const server = http.createServer(async (req, res) => {
       const why = body && typeof body === 'object' ? body.why : undefined;
       if (why !== undefined && why !== null && typeof why !== 'string') { sendJson(res, 400, { error: 'the reason has to be text' }); return; }
       act(typeof why === 'string' ? why : '');
+    }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
+    return;
+  }
+
+  /* kosmos#11838: a project's quiet windows (engine/quietwindows.js). GET lists the open ones (?site= for one site), for
+     a merge or push helper to ask before it acts. POST { site, until, because } sets one, POST { site, end: true } ends
+     one early. The owner is the calling agent's card name (as an agent's project pause names it), the person from the
+     screen, else "Someone"; only the owner or the screen moves or ends a window. The room is told of each change. */
+  const quietRoute = pathname.match(/^\/api\/project\/([^/]+)\/quiet$/);
+  if (quietRoute && (req.method === 'GET' || req.method === 'POST')) {
+    const id = decodeSegment(quietRoute[1]);
+    if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    const quietFail = (err) => {
+      const msg = String((err && err.message) || '');
+      sendJson(res, /no project by that name/.test(msg) ? 404 : err && err.code === 'UNREADABLE' ? 500 : (err && err.status) || 400,
+        { error: msg || 'we could not change that quiet window' });
+    };
+    if (req.method === 'GET') {
+      try {
+        const p = projects.get(id);
+        if (!p) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
+        let want = null;
+        try { want = new URL(req.url, ROUTING_BASE).searchParams.get('site'); } catch { want = null; }
+        if (want !== null && !quietwindows.siteOf(want)) { sendJson(res, 400, { error: 'a site is 1 to 40 letters, digits, dots, underscores or dashes' }); return; }
+        sendJson(res, 200, { windows: quietwindows.openWindows(p, new Date(), want === null ? undefined : want) });
+      } catch (err) { quietFail(err); }
+      return;
+    }
+    readBody(req).then((raw) => {
+      let body = null;
+      try { body = JSON.parse(raw || 'null'); } catch { body = null; }
+      if (!body || typeof body !== 'object') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+      try {
+        const viaScreen = isViaScreen(req, body);
+        let who = null;
+        try {
+          const r = sendertoken.resolve(presentedAgentToken(req, body), safeRoster());
+          const card = (r && r.ok === true && r.card) ? r.card : null;
+          who = (card && typeof card.name === 'string' && card.name.trim()) || null;
+        } catch { who = null; }
+        const by = who || (viaScreen ? 'the person' : 'Someone');
+        const now = new Date();
+        let out = null;
+        projects.mutate(id, (p) => {
+          out = body.end === true
+            ? quietwindows.endWindow(p, { site: body.site, by, viaScreen }, now)
+            : quietwindows.setWindow(p, { site: body.site, until: body.until, because: body.because, by }, now);
+          return out.project;
+        });
+        const w = out.window;
+        try {
+          messages.roomNote(id, body.end === true
+            ? by + ' ended the quiet window on ' + w.site + ' early (it was set by ' + w.by + ' until ' + w.until + ').'
+            : by + ' set a quiet window on ' + w.site + ' until ' + w.until + (w.because ? ': ' + w.because : '')
+              + '. A helper checks it with: kosmos project quiet ' + id + ' --check ' + w.site);
+        } catch { /* the window is set; a room that cannot take the note does not undo it */ }
+        sendJson(res, 200, body.end === true ? { ended: w } : { window: w });
+      } catch (err) { quietFail(err); }
     }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
     return;
   }
