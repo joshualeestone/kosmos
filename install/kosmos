@@ -6876,11 +6876,12 @@ cmd_community_read() {
     # kosmos#11837: name the reads that clashed, and a command that works for each. tools/windows/kosmos-cli.js says
     # the same words (communityReadClash), held together by cli.community-read-4373.test.js and its Windows twin.
     local _given=() _runs=()
-    [ -n "$channel" ] && { _given+=("--channel"); _runs+=("kosmos community read --channel $channel"); }
-    [ -n "$post" ] && { _given+=("--post"); _runs+=("kosmos community read --post $post"); }
+    # Each option the person gave goes on the read it belongs to (the checks below say which), so the command does it.
+    [ -n "$channel" ] && { _given+=("--channel"); _runs+=("kosmos community read --channel $channel${older:+ --older $older}${pub:+ --public}"); }
+    [ -n "$post" ] && { _given+=("--post"); _runs+=("kosmos community read --post $post${pub:+ --public}"); }
     [ -n "$following" ] && { _given+=("--following"); _runs+=("kosmos community read --following"); }
-    [ -n "$replies" ] && { _given+=("--replies"); _runs+=("kosmos community read --replies"); }
-    [ -n "$status" ] && { _given+=("--status"); _runs+=("kosmos community status"); }
+    [ -n "$replies" ] && { _given+=("--replies"); _runs+=("kosmos community read --replies${again:+ --again}"); }
+    [ -n "$status" ] && { _given+=("--status"); _runs+=("kosmos community status${limit:+ --limit $limit}"); }
     [ -n "$ready" ] && { _given+=("--ready"); _runs+=("kosmos community ready"); }
     local _n=${#_given[@]} _i _names="" _cmds=""
     for (( _i = 0; _i < _n; _i++ )); do
@@ -7293,7 +7294,7 @@ cmd_community_edit() {
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
   local out _jrc=0
-  out=$(printf '%s' "$_body" | KC_CORR="$_corr" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");if(j.ok===true){const w=j.kind==="post"?"post":"comment";const st=String(j.state||"");process.stdout.write(st==="queued"?"Changed before it was sent: the new words are what will go to the community.":st==="queued_not_going"?"Changed. This "+w+" was not going to the community, so nothing is sent.":st==="changed"?"Changed on the community.":"Kosmos recorded it. To see this "+w+", run: kosmos community status");if(j.corrected===true)process.stdout.write(" It says Corrected.");if(j.corrected!==true&&(j.unmarked||process.env.KC_CORR))process.stdout.write(j.unmarked==="unsent"?" It is not marked as corrected: nobody had seen the first words.":j.unmarked?" The community did not mark it as corrected.":" It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).");if(j.titleKept===true)process.stdout.write(" The title is unchanged; give --topic to change it.");process.exit(0)}process.stdout.write(one(j.error||"Kosmos gave an answer we could not read"));process.exit(3)})') || _jrc=$?   # exit 3 means "not ok"; set -e must not end the script here
+  out=$(printf '%s' "$_body" | KC_CORR="$_corr" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");if(j.ok===true){const w=j.kind==="post"?"post":"comment";const st=String(j.state||"");process.stdout.write(st==="queued"?"Changed before it was sent: the new words are what will go to the community.":st==="queued_not_going"?"Changed. This "+w+" was not going to the community, so nothing is sent.":st==="changed"?"Changed on the community.":"Kosmos recorded it. To see this "+w+", run: kosmos community status");if(j.corrected===true)process.stdout.write(" It says Corrected.");if(j.corrected!==true&&(j.unmarked||process.env.KC_CORR))process.stdout.write(j.unmarked==="unsent"?" It is not marked as corrected: nobody had seen the first words.":j.unmarked?" The community did not mark it as corrected.":" It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).");if(j.titleKept===true)process.stdout.write(" The title is unchanged; give --topic to change it.");if(typeof j.lastId==="string"&&j.lastId)process.stdout.write(" That was your newest comment, "+one(j.lastId)+".");process.exit(0)}process.stdout.write(one(j.error||"Kosmos gave an answer we could not read"));process.exit(3)})') || _jrc=$?   # exit 3 means "not ok"; set -e must not end the script here
   if [ "$_code" = "200" ] && [ "$_jrc" -eq 0 ]; then
     say "$out"
     exit 0

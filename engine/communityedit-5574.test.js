@@ -381,7 +381,7 @@ test('kosmos#11837: comment last edits this agent\'s own newest comment, never a
   const newest = comment('ava', 'The newest words.');
   const later = comment('bo', 'Bo writes last of all.');   // newer than ava's, so "the newest on the board" would be wrong
   const r = await cs.editFor('ava', 'comment', 'last', { body: 'Ava fixed her newest.' });
-  assert.deepEqual(r, { ok: true, outcome: 'queued' });
+  assert.deepEqual(r, { ok: true, outcome: 'queued', lastId: newest.id }, 'a queued comment is named by the board\'s id');
   assert.equal(row('comment', newest.id).body, 'Ava fixed her newest.');
   assert.equal(row('comment', older.id).body, 'The older words.', 'an older comment of hers was changed');
   assert.equal(row('comment', later.id).body, 'Bo writes last of all.', 'another agent\'s newer comment was changed');
@@ -391,8 +391,19 @@ test('kosmos#11837: comment last edits this agent\'s own newest comment, never a
   const none = await cs.editFor('cy', 'comment', 'last', { body: 'x y z' });
   assert.equal(none.missing, true);
   assert.equal(none.because, 'you have no comment to edit yet');
-  // a post has no such shortcut: "last" is an id like any other there, and no post has it
-  assert.equal((await cs.editFor('ava', 'post', 'last', { body: 'x y z' })).missing, true);
+  // a post has no such shortcut: "last" is an id like any other there, and no post has it, even with one to find
+  const p = post('ava', {});
+  assert.equal((await cs.editFor('ava', 'post', 'last', { body: 'Not the post.' })).missing, true);
+  assert.equal(row('post', p.id).body, 'The first body.', 'post last changed a post');
+});
+
+test('kosmos#11837: comment last on a SENT comment changes it with a PATCH and names it by the community\'s id', async () => {
+  const { c, rec } = await sentComment('Sent words.');
+  const r = await cs.editFor('ava', 'comment', 'last', { body: 'Fixed through last.' });
+  assert.deepEqual(r, { ok: true, outcome: 'changed', lastId: rec.remoteId });
+  assert.equal(patches().length, 1);
+  assert.equal(patches()[0].url, '/posts/' + POST + '/comments/' + rec.remoteId);
+  assert.equal(row('comment', c.id).body, 'Fixed through last.');
 });
 
 test('kosmos#11837: comment last still passes every check an id does (a never-sent newest comment is refused as such)', async () => {

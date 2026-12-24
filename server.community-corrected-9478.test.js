@@ -75,3 +75,11 @@ test('#9478: not a boolean, or on a comment, is refused and never reaches the se
   assert.equal(asked.length, 0);
   assert.equal((await edit({ kind: 'comment' })).code, 200, 'CONTROL: a plain comment edit goes through');
 });
+
+/* kosmos#11837: `last` reaches the sender as the id, and the comment it resolved to comes back to the CLI. */
+test('#11837: comment last is passed on as written, and the resolved comment reaches the CLI as lastId', async () => {
+  answer = { ok: true, outcome: 'changed', lastId: ID };
+  const r = await edit({ kind: 'comment', id: 'last' });
+  assert.deepEqual([r.code, r.json], [200, { ok: true, kind: 'comment', state: 'changed', lastId: ID }]);
+  assert.equal(asked[0].id, 'last');
+});

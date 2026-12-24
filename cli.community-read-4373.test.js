@@ -10,6 +10,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 const test = require('node:test');
 /* kosmos#11837: three reads at once, one of them a verb of its own; the Mac and Windows tests hold the same string. */
+const OPTS_11837 = '--channel, --post and --replies cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --channel general --older p2 --public, then kosmos community read --post x --public, then kosmos community read --replies --again.';
 const THREE_11837 = '--post, --replies and --status cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --post x, then kosmos community read --replies, then kosmos community status.';
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -108,6 +109,10 @@ test('#4373: usage, --help and a channel with a post send nothing', { skip: SKIP
   const three = await runCli(['community', 'read', '--post', 'x', '--replies', '--status'], envFor(port));
   assert.equal(three.code, 2, three.stdout + three.stderr);
   assert.equal(three.stdout.trim(), THREE_11837);
+  // each option goes on the read it belongs to, so the command does what was asked
+  const opts = await runCli(['community', 'read', '--channel', 'general', '--older', 'p2', '--public', '--post', 'x', '--replies', '--again'], envFor(port));
+  assert.equal(opts.code, 2, opts.stdout + opts.stderr);
+  assert.equal(opts.stdout.trim(), OPTS_11837);
   const bad = await runCli(['community', 'read', '--nope'], envFor(port));
   assert.equal(bad.code, 2);
   assert.match(bad.stdout, /Usage: kosmos community read/);
