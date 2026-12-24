@@ -60,7 +60,7 @@ function tasks(platform, d) {
   return { windows: true, board, watchdog };
 }
 
-const NO_AGENTS = { known: false, on: [], off: [], missing: [], unknown: [], switchesUnread: false };
+const NO_AGENTS = { known: false, on: [], off: [], missing: [], unknown: [], notRead: 0, switchesUnread: false, switchesPartial: false };
 
 function agents(platform, d) {
   let s;
@@ -69,10 +69,16 @@ function agents(platform, d) {
   const rows = s.agents.filter((a) => a && typeof a.name === 'string' && a.profile === true && a.removed !== true);
   const shown = (name) => { const a = rows.find((r) => r.name === name); return a && typeof a.shownAs === 'string' && a.shownAs ? a.shownAs : name; };
   const names = (list) => (Array.isArray(list) ? list.filter((n) => typeof n === 'string').map(shown) : []);
-  /* survey's `unknown` is the Mac's notice list; every agent whose job could not be read (job null) is added, whatever
-     the system, so no answer says "none starts on its own" about jobs nobody read. */
-  const unknown = names(s.unknown);
-  for (const a of rows) if (a.job === null && !unknown.includes(shown(a.name))) unknown.push(shown(a.name));
+  /* `unknown` is survey's own list (a Mac's: it leaves out an agent that never ran, one the person hid, and a plist only
+     waiting its turn, which survey says is not for a person). Off a Mac survey lists none, so an agent that has run here
+     and whose job could not be read is added with survey's own filters. `notRead` counts the rest whose job was not read,
+     so no answer says "none starts on its own" about jobs nobody read. Compared by machine name, spoken as shown. */
+  const unknownNames = Array.isArray(s.unknown) ? s.unknown.filter((n) => typeof n === 'string') : [];
+  if (platform !== 'darwin') {
+    for (const a of rows) if (a.job === null && a.folder === true && a.ran === true && !unknownNames.includes(a.name)) unknownNames.push(a.name);
+  }
+  const unknown = unknownNames.map(shown);
+  const notRead = rows.filter((a) => a.job === null && !unknownNames.includes(a.name)).length;
   /* A job that is there can still be switched off (launchd, systemd, Task Scheduler: kosmos#8417's reader). */
   let dis;
   try { dis = d.create().disabledJobsResult(undefined, platform); } catch { dis = { ok: false }; }
@@ -84,7 +90,11 @@ function agents(platform, d) {
     off: offSet ? withJob.filter((a) => offSet.has(a.name)).map((a) => shown(a.name)) : [],
     missing: names(s.missing),
     unknown,
+    notRead,
     switchesUnread: !offSet && withJob.length > 0,
+    /* On Windows the switch reader reads a few task definitions per call and leaves an unread one out of its list, so
+       a job not in it may still be switched off: the words then do not say "switched on". */
+    switchesPartial: platform === 'win32',
   };
 }
 
