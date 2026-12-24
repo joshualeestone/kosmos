@@ -61,6 +61,7 @@ const ANSWERS = {
   '/api/project/p4491/task/1/built': { ok: true, task: { number: 1 } },
   '/api/team': { created: [{ name: 'Nia' }], refused: [] },
   '/api/project/p4491': { project: { id: 'p4491', paused: true }, agentsUnreadable: false },   // #4771 project pause (a PUT)
+  '/api/project/p4491/quiet': { window: { site: 'staging', until: '2026-12-25T01:00:00.000Z' }, told: true },   // kosmos#11838
 };
 
 /* Slice 4: the reads. The room is answered as text (its `?as=text` arm), the others as the JSON each verb parses. */
@@ -76,6 +77,7 @@ const READ_ANSWERS = {
   '/api/projects/overview': JSON.stringify({ projects: [] }),
   '/api/project/p4491/overview': JSON.stringify({ project: { id: 'p4491', name: 'P' } }),
   '/api/projects/find': 'No folder that could be "moonbeam" was found.\n',   // kosmos#9761: answered as text
+  '/api/project/p4491/quiet': JSON.stringify({ windows: [] }),   // kosmos#11838: a helper's check
 };
 
 function withStub(fn) {
@@ -202,6 +204,8 @@ const TOKEN_ONLY_VERBS = [
   ['/api/project/p4491/overview', ['project', 'show', 'p4491']],
   ['/api/projects/find', ['project', 'find', 'moonbeam']],   // kosmos#9761 review 14: else a sandboxed agent searched it all
   ['/api/team', ['agent', 'create', 'Nia', 'builder', 'to help']],
+  ['/api/project/p4491/quiet', ['project', 'quiet', 'p4491', 'staging', '--until', '1h']],   // kosmos#11838: set
+  ['/api/project/p4491/quiet', ['project', 'quiet', 'p4491', '--check', 'staging']],          // and a helper's check
 ];
 /* The person's verbs: the board token opens these, whatever the switch says. */
 const PERSON_VERBS = [

@@ -11283,10 +11283,12 @@ cmd_project() {
       ;;
     quiet)
       # kosmos#11838: set, end or check a quiet window. The agent's own token rides, so the board names the owner from
-      # it (as an agent's pause is named); the board token opens the route. A helper merges or pushes only on exit 0.
-      local _qtok="" _qbt rc=0 body because _qnode _qout _qrc=0 _quntil_said
+      # it, and so does the pane (from_pane) for an agent without one, as project role does. The board token is the one
+      # agent_board_token gives (none for a token-only agent). A helper merges or pushes only on exit 0.
+      local _qtok="" _qbt rc=0 body because _qnode _qout _qrc=0 _quntil_said _qpane _qtold
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _qtok="$KOSMOS_AGENT_TOKEN" ;; esac
-      _qbt="$(board_token || true)"
+      _qbt="$(agent_board_token || true)"
+      _qpane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
       if [ "$_qmode" = check ]; then
         body=$(kosmos_curl "$_qbt" "$_qtok" -sS -m 15 "$URL/api/project/$1/quiet${_qsite:+?site=$_qsite}" 2>/dev/null) || rc=$?
         [ "$rc" -eq 0 ] || { say_unreached "read that project's quiet windows" "$rc"; exit 1; }
@@ -11297,10 +11299,10 @@ cmd_project() {
           if (!d || !Array.isArray(d.windows)) process.exit(3);
           const site = process.argv[1] || "";
           if (!d.windows.length) { process.stdout.write("open: no quiet window" + (site ? " on " + site : "") + " right now"); process.exit(0); }
-          const clean = (x) => String(x == null ? "" : x).replace(/[\r\n\t]/g, " ");
+          const clean = (x) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\[/g, "(").replace(/\]/g, ")").replace(/"/g, "\x27");
           const mins = (u) => Math.max(1, Math.ceil((Date.parse(u) - Date.now()) / 60000));
           process.stdout.write(d.windows.map((w) => "QUIET: " + clean(w.site) + " until " + clean(w.until) + " (" + mins(w.until)
-            + " min from now), set by " + clean(w.by) + (w.because ? ": " + clean(w.because) : "")).join("\n"));
+            + " min from now), set by " + clean(w.by) + (w.because ? ": \"" + clean(w.because) + "\"" : "")).join("\n"));
           process.exit(4);
         ' "$_qsite" 2>/dev/null) || _qrc=$?
         case "$_qrc" in
@@ -11312,17 +11314,21 @@ cmd_project() {
       fi
       if [ "$_qmode" = end ]; then
         body=$(kosmos_curl "$_qbt" "$_qtok" -sS -m 15 -X POST "$URL/api/project/$1/quiet" \
-          -H 'content-type: application/json' --data "{\"site\":\"$_qsite\",\"end\":true}" 2>/dev/null) || rc=$?
+          -H 'content-type: application/json' --data "{\"site\":\"$_qsite\",\"end\":true,\"from_pane\":\"$_qpane\"}" 2>/dev/null) || rc=$?
       else
         body=$(kosmos_curl "$_qbt" "$_qtok" -sS -m 15 -X POST "$URL/api/project/$1/quiet" \
-          -H 'content-type: application/json' --data "{\"site\":\"$_qsite\",\"until\":\"$(_task_check_json "$_quntil")\",\"because\":\"$(_task_check_json "$_qwhy")\"}" 2>/dev/null) || rc=$?
+          -H 'content-type: application/json' --data "{\"site\":\"$_qsite\",\"until\":\"$(_task_check_json "$_quntil")\",\"because\":\"$(_task_check_json "$_qwhy")\",\"from_pane\":\"$_qpane\"}" 2>/dev/null) || rc=$?
       fi
       [ "$rc" -eq 0 ] || fail_write "change that quiet window" "$rc"
       case "$body" in
         '{"window":'*)
           _quntil_said=$(printf '%s' "$body" | sed -n 's/.*"until":"\([^"]*\)".*/\1/p')
-          say "Quiet window on $_qsite until ${_quntil_said:-the time you gave}, and the room is told. A helper running: kosmos project quiet $1 --check $_qsite now exits 4 until then. End it early with: kosmos project quiet $1 $_qsite --end" ;;
-        '{"ended":'*) say "Ended the quiet window on $_qsite. The room is told." ;;
+          case "$body" in *'"told":false'*) _qtold="; the room could not be told" ;; *) _qtold=", and the room is told" ;; esac
+          say "Quiet window on $_qsite until ${_quntil_said:-the time you gave}$_qtold. A helper running: kosmos project quiet $1 --check $_qsite now exits 4 until then. End it early with: kosmos project quiet $1 $_qsite --end" ;;
+        '{"ended":'*)
+          _qtold="The room is told."
+          case "$body" in *'"told":false'*) _qtold="The room could not be told." ;; esac
+          say "Ended the quiet window on $_qsite. $_qtold" ;;
         '{"error":'*)
           because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not change that quiet window: ${because:-it did not say why}."; exit 1 ;;
