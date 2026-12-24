@@ -10,7 +10,9 @@ in memory) nor chatEpoch, and the test passed on that PR's base. Not yet seen on
 ## Finished looks like
 - The test waits up to 20 s for the band to be gone from the screen: no longer existing, OR no longer hittable (a copy the
   tree keeps for a moment off screen is not on the screen). The screenshot comes before the check, so a red run has it.
-- A control before the tap asserts the band IS hittable, so "not hittable" afterwards can only come from the dismiss.
+- A control before the tap waits (10 s) for the band to be on screen and hittable. It shows the band was on screen, not
+  that the dismiss caused what follows: not hittable also covers the band scrolled away or covered. The wait shows only
+  that the row left the screen.
 - The fresh read (back to Agents, open Dana again, band absent) is unchanged: that is the check that the dismiss stuck.
 - One hosted run of the sample-board UI tests green on this PR, with the test passing; the run's other tests unaffected.
 
@@ -24,12 +26,13 @@ in memory) nor chatEpoch, and the test passed on that PR's base. Not yet seen on
 ## Weakest premise
 - That the lingering band is off screen (not hittable) rather than still drawn. The recording says the screen dropped it;
   if the tree's copy reports hittable, this still times out, and the screenshot taken before the check shows which.
-- That NSPredicate's OR stops at "exists == false" for a gone element, so hittable is never asked of an element that is
-  not there. If it is asked, XCUITest fails that evaluation; the run would show it.
+- The race in the wait: isHittable is asked only after exists reads true, but the band can vanish between the two reads,
+  and hittability asked of a gone element may record a failure (from memory, not measured). The window is two queries
+  wide; if a run shows it, the next step is a wait on "exists" first and hittable only while it holds.
 - Not reproduced: the slow runner cannot be summoned, so a green run shows the new wait passes where the old one passed,
   not that it passes where the old one failed. The control (hittable before the tap) at least shows the new check can fail.
 
 ## Steps
-1. UnsentDraftUITests.swift: control, the screen-or-tree wait at 20 s via XCTWaiter with a standalone
-   XCTNSPredicateExpectation, the shot before the assertion. Done.
+1. UnsentDraftUITests.swift: the waited control, the off-screen wait at 20 s via XCTWaiter with standalone block-predicate
+   XCTNSPredicateExpectations (the repo's pattern, ComposerSendUITests), the shot before the assertion. Written; not yet run.
 2. Review loop, validation, draft PR, hosted run; then out of draft to Baron's pool.
