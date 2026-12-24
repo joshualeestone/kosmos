@@ -9093,6 +9093,7 @@ cmd_task() {
       say "      --not-run                                                it was closed without ever being run (for example withdrawn)"
       say "      --no-longer-needed                                       it was delivered and its use has passed: it counts as done"
       say "      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced"
+      say "      --note \"<evidence>\"                                     one task only: its evidence, recorded as a task message with the close"
       say "  kosmos task reopen <project-id> <task-number> [\"why\"]        put a done one back; it keeps its number and history"
       say "  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"  say something in a task's conversation"
       say "      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it"
@@ -9328,9 +9329,28 @@ cmd_task() {
     review)
       _task_review_parse "$@" ;;   # kosmos#10592
     close)
-      local _cusage="Usage: kosmos task close <project-id> <task-number> [<task-number> ...] [--with-built | --not-run | --no-longer-needed | --replaced-by <task-number>]   (the numbers are shown by kosmos task list; --not-run says it was closed without ever being run; --no-longer-needed says it was delivered and its use has passed; --with-built also closes each one's built subtasks; --replaced-by takes one task)"
+      local _cusage="Usage: kosmos task close <project-id> <task-number> [<task-number> ...] [--with-built | --not-run | --no-longer-needed | --replaced-by <task-number>] [--note \"<evidence>\"]   (the numbers are shown by kosmos task list; --not-run says it was closed without ever being run; --no-longer-needed says it was delivered and its use has passed; --with-built also closes each one's built subtasks; --replaced-by takes one task)"
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_cusage"; exit 2; }
+      # kosmos#11805 item 2: --note "<evidence>" is taken out here, once, so every rule below reads the line without it.
+      # The board records it as a task message on the task it closes (one task only), in the same request.
+      local _cnote="" _cnote_set=0
+      local _cna=()
+      while [ "$#" -gt 0 ]; do
+        if [ "$1" = "--note" ]; then
+          [ "$_cnote_set" = 0 ] || { say "Give --note once, so nothing was done."; exit 2; }
+          [ "$#" -ge 2 ] && [ -n "$2" ] || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
+          _cnote="$2"; _cnote_set=1; shift 2; continue
+        fi
+        _cna+=("$1"); shift
+      done
+      set -- "${_cna[@]}"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_cusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
+      if [ "$_cnote_set" = 1 ]; then
+        local _cnn=0 _cnw; for _cnw in "${@:2}"; do case "$_cnw" in ''|*[!0-9]*) ;; *) _cnn=$((_cnn + 1)) ;; esac; done
+        [ "${3:-}" != "--replaced-by" ] || _cnn=1   # the number after --replaced-by is the replacing task, not one closed
+        [ "$_cnn" -le 1 ] || { say "--note goes with one task: close the others on their own, so nothing was done."; exit 2; }
+      fi
       # kosmos#7514: a replaced task's subtasks are not closed with it, so the two do not go together (as the board refuses).
       # kosmos#8301: --not-run says one thing about these tasks, and neither other option does.
       case " $* " in *" --not-run "*) case " $* " in *" --replaced-by "*|*" --with-built "*) say "--not-run does not go with --replaced-by or --with-built."; exit 2 ;; esac ;; esac
@@ -10082,7 +10102,14 @@ KOSMOS_PIECES
         { [ -z "$_bad" ] && [ "$_stoprc" -eq 0 ] && [ -z "$_redir" ]; } || exit 1
         exit 0
       fi
-      if [ -n "$_by" ]; then
+      # kosmos#11805 item 2: the note joins whatever body the close already sends, escaped as reopen's reason is.
+      if [ "${_cnote_set:-0}" = 1 ]; then
+        local _esc_note; _esc_note=$(printf '%s' "$_cnote" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r\n' '   ')
+        if [ -n "$_by" ]; then _cbody="{\"replacedBy\":\"$_by\",\"note\":\"$_esc_note\"}"; _by_body=1
+        elif [ -n "$_cbody" ]; then _cbody="${_cbody%\}},\"note\":\"$_esc_note\"}"
+        else _cbody="{\"note\":\"$_esc_note\"}"; fi
+      fi
+      if [ -n "$_by" ] && [ -z "${_by_body:-}" ]; then
         body=$(kosmos_curl "$_bt" "$_ctok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/close" \
           -H 'content-type: application/json' --data "{\"replacedBy\":\"$_by\"}" 2>/dev/null) || rc=$?
       else
@@ -10107,9 +10134,20 @@ KOSMOS_PIECES
             _w=$(printf '%s' "$body" | sed -n 's/.*"builtLeft":\[\([0-9,]*\)\].*/\1/p' | sed 's/,/, /g')
             [ -z "$_w" ] || say "Its built subtasks are still open: $_w. To close them: kosmos task close $project ${_w//, / }"
             local _bwhy; _bwhy=$(printf '%s' "$body" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p')
-            [ -z "$_bwhy" ] || { clause _bwhy; say "Kosmos stopped closing them: ${_bwhy:-it did not say why}."; exit 1; }; fi ;;   # round 7: not all closed, so not 0
+            [ -z "$_bwhy" ] || { clause _bwhy; say "Kosmos stopped closing them: ${_bwhy:-it did not say why}."; exit 1; }; fi
+          # kosmos#11805 item 2: say what became of the note, from the board's own answer; never claim one it did not record.
+          if [ "${_cnote_set:-0}" = 1 ]; then
+            case "$body" in
+              *'"noteRecorded":true'*) say "Its note is recorded as a task message." ;;
+              *'"noteRecorded":false'*) local _nwhy; _nwhy=$(printf '%s' "$body" | sed -n 's/.*"noteWhy":"\([^"]*\)".*/\1/p'); clause _nwhy
+                say "The note was not recorded: ${_nwhy:-Kosmos did not say why}. Send it with: kosmos task message $project $num \"<evidence>\""; exit 1 ;;
+              *) say "The note was not recorded. Send it with: kosmos task message $project $num \"<evidence>\""; exit 1 ;;
+            esac
+          fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
+          # kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.
+          case "${_cnote_set:-0}:$because" in 1:*"noLongerNeeded, so the task was not closed"*) say "This Kosmos is older than --note, so task $num was not closed. Send the note with kosmos task message $project $num, then close it without --note."; exit 1 ;; esac
           case "$_wb:$because" in 1:*"replaced it), so the task was not closed"*|1:*"that request, so the task was not closed"*) say "This Kosmos is older than --with-built, so task $num was not closed. Update Kosmos, or close it and its subtasks by number."; exit 1 ;; esac
           say "Kosmos could not close that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when closing that task."; exit 1 ;;

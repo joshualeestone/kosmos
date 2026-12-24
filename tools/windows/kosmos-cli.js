@@ -164,6 +164,7 @@ const USAGE = {
     '      --not-run                                                it was closed without ever being run (for example withdrawn)',
     '      --no-longer-needed                                       it was delivered and its use has passed: it counts as done',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced',
+    '      --note "<evidence>"                                     one task only: its evidence, recorded as a task message with the close',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
     '  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
@@ -2494,7 +2495,7 @@ async function taskAssign(ctx, args) {
   return 1;
 }
 
-const TASK_CLOSE_USAGE = 'Usage: kosmos task close <project-id> <task-number> [<task-number> ...] [--with-built | --not-run | --no-longer-needed | --replaced-by <task-number>]   (the numbers are shown by kosmos task list; --not-run says it was closed without ever being run; --no-longer-needed says it was delivered and its use has passed; --with-built also closes each one\'s built subtasks; --replaced-by takes one task)';
+const TASK_CLOSE_USAGE = 'Usage: kosmos task close <project-id> <task-number> [<task-number> ...] [--with-built | --not-run | --no-longer-needed | --replaced-by <task-number>] [--note "<evidence>"]   (the numbers are shown by kosmos task list; --not-run says it was closed without ever being run; --no-longer-needed says it was delivered and its use has passed; --with-built also closes each one\'s built subtasks; --replaced-by takes one task)';
 /* kosmos#7514, as install/kosmos: the built subtasks a parent's close took with it (closedWith, with --with-built) or left
    open (builtLeft); an older board sends neither field, and refuses --with-built (said where its refusal is read). "13, 14",
    or '' when there are none. */
@@ -2503,10 +2504,25 @@ function closedWithOf(task, key = 'closedWith') {
   return w.join(', ');
 }
 
-async function taskClose(ctx, args) {
+async function taskClose(ctx, argsIn) {
+  /* kosmos#11805 item 2, as install/kosmos: --note "<evidence>" is taken out once, so every rule below reads the line
+     without it. The board records it as a task message on the task it closes (one task only), in the same request. */
+  let note = null;
+  const args = [];
+  for (let i = 0; i < argsIn.length; i += 1) {
+    if (argsIn[i] !== '--note') { args.push(argsIn[i]); continue; }
+    if (note !== null) { ctx.err('Give --note once, so nothing was done.'); return 2; }
+    if (i + 1 >= argsIn.length || !argsIn[i + 1]) { ctx.err('--note needs the evidence after it, in quotes, so nothing was done.'); ctx.err(TASK_CLOSE_USAGE); return 2; }
+    note = argsIn[i + 1]; i += 1;
+  }
   const [project, num] = args;
   if (!project || !num) { ctx.err(TASK_CLOSE_USAGE); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
+  if (note !== null) {
+    // The number after --replaced-by is the replacing task, not one closed.
+    const closing = args[2] === '--replaced-by' ? 1 : args.slice(1).filter((x) => /^[0-9]+$/.test(x)).length;
+    if (closing > 1) { ctx.err('--note goes with one task: close the others on their own, so nothing was done.'); return 2; }
+  }
   // #6923, as install/kosmos: --replaced-by <n> closes it as replaced by task n, rather than done.
   const by = args[2] === '--replaced-by' ? args[3] : null;
   const wb = args.includes('--with-built');   // kosmos#7514
@@ -2593,9 +2609,10 @@ async function taskClose(ctx, args) {
       return mayHaveClosed ? 3 : bad.length || lost ? 1 : 0;   // a close that may have happened (cut or timed out, kosmos#11125) is a maybe even beside a refusal
     }
   }
+  const noteBody = note !== null ? { note } : {};   // kosmos#11805: joins whatever body the close already sends
   const r = by
-    ? await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/close', { replacedBy: Number(by) })
-    : await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/close', closeBody);   // #4491 slice 5: with the agent's own token
+    ? await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/close', { replacedBy: Number(by), ...noteBody })
+    : await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/close', closeBody || note !== null ? { ...(closeBody || {}), ...noteBody } : undefined);   // #4491 slice 5: with the agent's own token
   if (!r.reached) return ctx.unreachable('close that task');
   if (r.json && r.json.task && by && !Number.isInteger(r.json.task.replacedBy)) {
     // An older board ignores replacedBy and closes it as done: say so, never claim a link it did not record.
@@ -2615,7 +2632,19 @@ async function taskClose(ctx, args) {
     if (left) ctx.out('Its built subtasks are still open: ' + left + '. To close them: kosmos task close ' + projectSlug(project) + ' ' + left.split(', ').join(' '));
     // Round 7: not all closed, so not 0.
     if (typeof r.json.task.builtLeftWhy === 'string' && r.json.task.builtLeftWhy) { ctx.err('Kosmos stopped closing them: ' + (clause(r.json.task.builtLeftWhy) || 'it did not say why') + '.'); return 1; }
+    // kosmos#11805 item 2: what became of the note, from the board's own answer; never claim one it did not record.
+    if (note !== null) {
+      if (r.json.noteRecorded === true) { ctx.out('Its note is recorded as a task message.'); return 0; }
+      const why = r.json.noteRecorded === false && typeof r.json.noteWhy === 'string' ? clause(r.json.noteWhy) : '';
+      ctx.err('The note was not recorded' + (why ? ': ' + why : '') + '. Send it with: kosmos task message ' + projectSlug(project) + ' ' + num + ' "<evidence>"');
+      return 1;
+    }
     return 0;
+  }
+  // kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.
+  if (note !== null && /noLongerNeeded, so the task was not closed/.test(ctx.refusedBy(r) || '')) {
+    ctx.err('This Kosmos is older than --note, so task ' + num + ' was not closed. Send the note with kosmos task message ' + projectSlug(project) + ' ' + num + ', then close it without --note.');
+    return 1;
   }
   if (olderBoard(ctx.refusedBy(r))) { ctx.err('This Kosmos is older than --with-built, so task ' + num + ' was not closed. Update Kosmos, or close it and its subtasks by number.'); return 1; }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos could not close that task: ' + ctx.refusedBy(r) + '.'); return 1; }

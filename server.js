@@ -32676,7 +32676,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     }
-    const act = (why, replacedBy, withBuilt = false, notRun = false, noLongerNeeded = false) => {
+    const act = (why, replacedBy, withBuilt = false, notRun = false, noLongerNeeded = false, note = '') => {
       try {
         /* #6157: a reopen records who put it back (the person from the screen, or the agent its token named; an agent
            that sends no token stays unnamed, as above) and why. #6923: a close may name the task that replaced it. */
@@ -32702,7 +32702,23 @@ const server = http.createServer(async (req, res) => {
             for (const one of named) { try { projects.syncAgent(one, roster, { byOther: owesNotice(id, one, actor) }); } catch { /* non-gating */ } }
           } catch { /* non-gating */ }
         }
-        sendJson(res, 200, { task: taskForCaller(req, {}, t), told });
+        /* kosmos#11805 item 2: the close's note (its evidence) becomes a task message, as the screen's bulk close records
+           its note (/api/tasks/close): the close first, so a close that fails leaves no note to be written twice on a
+           retry; its length was refused above, before anything closed. Written by whoever closed it (tasks.say, the
+           writer the message route records), and a no-op re-close records none, as the bulk close leaves an already
+           closed task alone. A note that cannot be saved does not undo the close: the answer says so. */
+        let noted = {};
+        if (taskAct[3] === 'close' && note) {
+          if (closedBeforeThisCall) noted = { noteRecorded: false, noteWhy: 'the task was closed already, so the note was not recorded' };
+          else {
+            const viaScreen = isViaScreen(req, {});
+            try {
+              tasks.say(id, t.number, !viaScreen && actorCard ? guideMasked(actorCard.sessionName, note) : note, { person: viaScreen, by: viaScreen ? null : actor });
+              noted = { noteRecorded: true };
+            } catch (err) { noted = { noteRecorded: false, noteWhy: String((err && err.message) || 'it did not say why') }; }
+          }
+        }
+        sendJson(res, 200, { task: taskForCaller(req, {}, t), told, ...noted });
         // #5313: an agent CLOSING its own task gets one community prompt too (not a reopen, not the
         // person from the screen, and not a no-op re-close of an already-closed task -- closedBeforeThisCall).
         // After the response; the per-task dedup book means a task already prompted on its built mark
@@ -32731,8 +32747,16 @@ const server = http.createServer(async (req, res) => {
           if (!body || typeof body !== 'object' || Array.isArray(body)) {
             sendJson(res, 400, { error: 'we could not read that request, so the task was not closed' }); return;
           }
-          if (Object.keys(body).some((k) => k !== 'replacedBy' && k !== 'withBuilt' && k !== 'notRun' && k !== 'noLongerNeeded')) {
-            sendJson(res, 400, { error: 'a close takes only replacedBy (the number of the task that replaced it), withBuilt, notRun or noLongerNeeded, so the task was not closed' }); return;
+          if (Object.keys(body).some((k) => k !== 'replacedBy' && k !== 'withBuilt' && k !== 'notRun' && k !== 'noLongerNeeded' && k !== 'note')) {
+            sendJson(res, 400, { error: 'a close takes only replacedBy (the number of the task that replaced it), withBuilt, notRun, noLongerNeeded or note, so the task was not closed' }); return;
+          }
+          // kosmos#11805 item 2: note (the close's evidence, recorded as a task message) is text, held to a message's
+          // limit and refused before anything closes, never cut.
+          if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
+            sendJson(res, 400, { error: 'the note has to be text, so the task was not closed' }); return;
+          }
+          if (typeof body.note === 'string' && body.note.trim().length > tasks.MESSAGE_MAX) {
+            sendJson(res, 400, { error: `keep the note to ${tasks.MESSAGE_MAX} characters or fewer; this one was ${body.note.trim().length}, so the task was not closed` }); return;
           }
           // kosmos#7514: withBuilt (also close its built subtasks) is true or false, never a word that reads as either.
           if (body.withBuilt !== undefined && typeof body.withBuilt !== 'boolean') {
@@ -32756,7 +32780,7 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 400, { error: 'a task closed as replaced does not take its built subtasks: close them on their own, so the task was not closed' }); return;
           }
         }
-        act('', body && typeof body === 'object' ? body.replacedBy : undefined, body && typeof body === 'object' && body.withBuilt === true, body && typeof body === 'object' && body.notRun === true, body && typeof body === 'object' && body.noLongerNeeded === true);
+        act('', body && typeof body === 'object' ? body.replacedBy : undefined, body && typeof body === 'object' && body.withBuilt === true, body && typeof body === 'object' && body.notRun === true, body && typeof body === 'object' && body.noLongerNeeded === true, body && typeof body === 'object' && typeof body.note === 'string' ? body.note.trim() : '');
       }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
       return;
     }

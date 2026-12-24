@@ -292,7 +292,7 @@ test('#4889 review 5: a word after the last slot project/agent create reads is r
 
 /* Review 6: words past what a positional verb reads, on the verbs that review 5 did not reach, and the = spelling. */
 const PAST_THE_END = [
-  [['task', 'close', 'zzq-project', '3', '--note', 'done'], '--note is not an option of kosmos task close'],
+  [['task', 'close', 'zzq-project', '3', '--memo', 'done'], '--memo is not an option of kosmos task close'],   // kosmos#11805: --note is a real option now
   [['task', 'close', 'zzq-project', '3', 'shipped', 'it'], 'kosmos task close takes no more words than its usage shows'],
   [['task', 'hold', 'zzq-project', '3', '--after', 'friday'], '--after is not an option of kosmos task hold'],   // kosmos#7180: --until is an option now
   [['task', 'unhold', 'zzq-project', '3', 'now'], 'kosmos task unhold takes no more words than its usage shows'],
