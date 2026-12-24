@@ -157,6 +157,7 @@ const ROW2 = { id: 'ho-2', from: 'acct-c', to: 'acct-d', fromEmail: 'd.cho@merid
     say(/^Not approved: a\.rivera@\S+'s 3 agents to r\.ortiz@\S+\. This computer's admin key was made for another Kosmos\+ email/.test(await page.locator('#plus-org-handovers-msg').innerText()),
       `${tag} it says why`, JSON.stringify(await page.locator('#plus-org-handovers-msg').innerText()));
     say(await page.locator('#plus-org-handovers-list li').count() === 0, `${tag} with no key nothing is listed`);
+    say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-handovers-msg'), `${tag} the answer keeps the focus`);
     await pic('refused-other-email');
     await board({});
     say(!(await box.isVisible()), `${tag} the next minute's read, with no key, takes the block away`);
