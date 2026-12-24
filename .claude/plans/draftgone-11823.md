@@ -8,11 +8,12 @@ second; the query still found the band for 10 s after. #11795 touches neither th
 in memory) nor chatEpoch, and the test passed on that PR's base. Not yet seen on main.
 
 ## Finished looks like
-- The test waits up to 20 s for the band to be gone from the screen: no longer existing, OR no longer hittable (a copy the
-  tree keeps for a moment off screen is not on the screen). The screenshot comes before the check, so a red run has it.
-- A control before the tap waits (10 s) for the band to be on screen and hittable. It shows the band was on screen, not
-  that the dismiss caused what follows: not hittable also covers the band scrolled away or covered. The wait shows only
-  that the row left the screen.
+- The test waits up to 20 s for the band to be off the screen: read from one snapshot (try? snapshot(), which throws
+  rather than failing when nothing matches), off the screen means gone, or a frame empty or outside the app's window.
+  It must still be off the screen 2 s later, so a removal animation caught by one poll cannot pass it. The screenshot
+  comes before the check, so a red run has it.
+- A control before the tap waits (10 s) for the band to be on the screen by the same test. It shows the band was drawn,
+  not that the dismiss caused what follows: off the screen also covers the band scrolled away.
 - The fresh read (back to Agents, open Dana again, band absent) is unchanged: that is the check that the dismiss stuck.
 - One hosted run of the sample-board UI tests green on this PR, with the test passing; the run's other tests unaffected.
 
@@ -24,19 +25,17 @@ in memory) nor chatEpoch, and the test passed on that PR's base. Not yet seen on
 - A longer timeout only: hides a lag of any length, and says nothing about what the screen showed.
 
 ## Weakest premise
-- That the lingering band is off screen (not hittable) rather than still drawn. The recording says the screen dropped it;
-  if the tree's copy reports hittable, this still times out, and the screenshot taken before the check shows which.
-- The race in the wait: isHittable is asked only after exists reads true, but the band can vanish between the two reads,
-  and hittability asked of a gone element may record a failure (from memory, not measured). The window is two queries
-  wide; if a run shows it, the next step is a wait on "exists" first and hittable only while it holds.
-- isHittable asked of the very element the card says is stale (in the tree, off the screen) may record "Failed to
-  determine hittability" instead of returning false (from memory, not measured). A red run with that message means this
-  premise failed, not the dismiss; the next step would be to judge "off screen" another way (its frame against the
-  window's, which has the same open question). Kept because the repo asks isHittable of scrolled-off rows elsewhere.
+- That the lingering copy in the tree reports a frame off the screen (or empty). The recording says the screen dropped
+  the row; if the tree's copy keeps its old frame, this still times out, and the screenshot taken before the check shows
+  that the screen was clear. The next step then would be the row's identifier, or asking Mona Lisa's recording again.
 - Not reproduced: the slow runner cannot be summoned, so a green run shows the new wait passes where the old one passed,
-  not that it passes where the old one failed. The control (hittable before the tap) at least shows the new check can fail.
+  not that it passes where the old one failed. The control (on the screen before the tap) shows the new check can fail.
+- The in-chat check is looser than "gone from the tree": a chat that kept drawing the row off screen would pass it. The
+  fresh read catches a dismiss that did not reach the store, not one that reached the store while the open chat kept a
+  copy off screen.
 
 ## Steps
-1. UnsentDraftUITests.swift: the waited control, the off-screen wait at 20 s via XCTWaiter with standalone block-predicate
-   XCTNSPredicateExpectations (the repo's pattern, ComposerSendUITests), the shot before the assertion. Written; the hosted run is outstanding.
+1. UnsentDraftUITests.swift: onScreen(_:_:) from one snapshot, the waited control, the off-screen wait at 20 s via
+   XCTWaiter with standalone block-predicate XCTNSPredicateExpectations, held 2 s, the shot before the assertions.
+   Written; the hosted run is outstanding.
 2. Review loop, validation, draft PR, hosted run; then out of draft to Baron's pool.
