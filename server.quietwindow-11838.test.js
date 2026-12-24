@@ -101,7 +101,8 @@ test('#11838 an agent sets a window; the helper\'s question sees it on that site
   const said = notes(p.id);
   assert.equal(said.length, 1, JSON.stringify(said));
   assert.match(said[0], /^Baron Q set a quiet window on staging until \S+: "0\.8\.76 staging cut"\. A helper checks it with: kosmos project quiet \S+ --check staging$/);
-  assert.equal(projects.get(p.id).quietWindows.length, 1, 'it is on the project record');
+  assert.equal(projects.readAll().find((x) => x.id === p.id).quietWindows.length, 1, 'it is on the stored project record');
+  assert.equal(projects.get(p.id).quietWindows, undefined, 'the stored entries, owner key included, do not travel with a project');
 });
 
 test('#11838 another agent cannot move or end the window; its owner and the screen can end it, and the room is told', async () => {
@@ -143,7 +144,7 @@ test('#11838 bad input and an unknown project are refused, and nothing is writte
     assert.equal(r.status, status, JSON.stringify(body) + ' ' + r.text);
     assert.match(r.json.error, re);
   }
-  assert.equal(projects.get(p.id).quietWindows, undefined, 'a refusal wrote a window');
+  assert.equal(projects.readAll().find((x) => x.id === p.id).quietWindows, undefined, 'a refusal wrote a window');
   assert.equal(notes(p.id).length, 0, 'a refusal told the room');
   assert.equal((await quiet(p.id, { method: 'GET', query: '?site=a%20b' })).status, 400, 'a bad site in the question');
   assert.equal((await quiet('no-such-project', { method: 'GET' })).status, 404);
@@ -162,7 +163,7 @@ test('#11838 an agent not on the project can neither set a window there nor end 
   const set = await quiet(p.id, { token: outsiderToken, body: { site: 'staging', until: '1h' } });
   assert.equal(set.status, 403, set.text);
   assert.match(set.json.error, /^that agent is not on this project, so it cannot set or end its quiet windows/);
-  assert.equal(projects.get(p.id).quietWindows, undefined);
+  assert.equal(projects.readAll().find((x) => x.id === p.id).quietWindows, undefined);
   assert.equal((await quiet(p.id, { token: baronToken, body: { site: 'staging', until: '1h' } })).status, 200, 'CONTROL: a member can');
   const end = await quiet(p.id, { token: outsiderToken, body: { site: 'staging', end: true } });
   assert.equal(end.status, 403, end.text);

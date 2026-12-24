@@ -3984,7 +3984,8 @@ async function projectQuiet(ctx, args) {
       mode = 'end';
     } else if (args[2] === '--until') {
       if (args.length < 4 || args.length > 5 || !args[3]) { ctx.err(QUIET_USAGE); return 2; }
-      mode = 'set'; until = args[3]; why = args[4] || '';
+      // As the Mac's _task_check_json: other control characters dropped, a tab or line break a space.
+      mode = 'set'; until = args[3]; why = (args[4] || '').replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/[\t\r\n]/g, ' ');
       if (why.startsWith('--')) { ctx.err(QUIET_USAGE); return 2; }
       if (why.length > 200) { ctx.err('The why is ' + why.length + ' characters; up to 200. Nothing was set.'); return 2; }
     } else { ctx.err(QUIET_USAGE); return 2; }
