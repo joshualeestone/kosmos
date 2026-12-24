@@ -9,8 +9,8 @@
 # keep the heading and the trailing sort and +, since a phone in landscape once read as the Duo's strip. It is its own job,
 # at the cost of a second 27.2 build, so a phone failure is its own red line and its own shots, apart from the Duo's.
 # That phone job then runs DuoPanesUITests too, as a step of its own (kosmos#11770): its 11 checks of the two-pane layout
-# and of what a fold keeps (the open chat, its draft, the reader's place, a project's and a task's page, the width of a chat's and a room's long bubbles), on the
-# regular-size stand-in.
+# and of what a fold keeps (the open chat, its draft, the reader's place, a project's and a task's page,
+# the width of a chat's and a room's long bubbles), on the regular-size stand-in.
 # ADVISORY like ios.yml: nothing here blocks a merge. Sample data only: no account, no real messages, no secret.
 name: ios-duo
 
