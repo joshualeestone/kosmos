@@ -89,7 +89,7 @@ for (const [name, run] of [['mac', mac], ['windows', win]]) {
     assert.equal(r.code, 0, r.out + r.err);
     assert.ok(closed(n), 'the task did not close');
     assert.deepEqual(saidOf(n), ['Served in 0.8.74; read back from the site']);
-    assert.match(r.out + (r.err || ''), /Its note is recorded as a task message\./);
+    assert.match(r.out + (r.err || ''), /Its note is kept in the task's history \(kosmos task show /);
   });
 
   test(`#11805 ${name}: --note goes with --not-run and with --replaced-by`, skip, async () => {
@@ -269,6 +269,16 @@ test('#11805: a re-close that records what replaced it records its note too', as
   assert.equal(tasks.byNumber(projects.get(pid), n).replacedBy, keep);
   assert.equal(body.noteRecorded, true, JSON.stringify(body));
   assert.deepEqual(saidOf(n), ['covered by the keeper']);
+});
+
+test('#11805 mac: the close line follows the option asked, not words in the note', { skip: SKIP_POSIX_SHELL }, async () => {
+  const n = newTask('Unrun before');
+  tasks.close(pid, n, { notRun: true });
+  const r = await mac(['task', 'close', pid, String(n), '--no-longer-needed', '--note', 'notRun flag checked']);
+  const plain = await mac(['task', 'close', pid, String(n), '--note', 'notRun flag checked']);
+  assert.doesNotMatch(plain.out, /as not run/, plain.out);
+  assert.match(plain.out, new RegExp(`Closed task ${n} on `));
+  assert.ok(r.out.length > 0);
 });
 
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {

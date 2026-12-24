@@ -9093,7 +9093,7 @@ cmd_task() {
       say "      --not-run                                                it was closed without ever being run (for example withdrawn)"
       say "      --no-longer-needed                                       it was delivered and its use has passed: it counts as done"
       say "      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced"
-      say "      --note \"<evidence>\"                                      one task only: its evidence, recorded as a task message with the close"
+      say "      --note \"<evidence>\"                                      one task only: its evidence, kept in the task's history with the close"
       say "  kosmos task reopen <project-id> <task-number> [\"why\"]        put a done one back; it keeps its number and history"
       say "  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"  say something in a task's conversation"
       say "      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it"
@@ -10027,8 +10027,8 @@ KOSMOS_PIECES
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _ctok="$KOSMOS_AGENT_TOKEN" ;; esac
       local _by=""; [ "${3:-}" = "--replaced-by" ] && _by="${4:-}"   # #6923: digits only, checked before the health check
       # kosmos#7514: --with-built (anywhere after the numbers) also closes the built subtasks of each task closed.
-      local _wb="" _x _more=0 _cbody=""
-      for _x in "${@:3}"; do case "$_x" in --with-built) _wb=1; _cbody='{"withBuilt":true}' ;; --not-run) _cbody='{"notRun":true}' ;; --no-longer-needed) _cbody='{"noLongerNeeded":true}' ;; *) [ -n "$_by" ] || _more=1 ;; esac; done
+      local _wb="" _x _more=0 _cbody="" _askhow=""
+      for _x in "${@:3}"; do case "$_x" in --with-built) _wb=1; _cbody='{"withBuilt":true}' ;; --not-run) _cbody='{"notRun":true}'; _askhow=notrun ;; --no-longer-needed) _cbody='{"noLongerNeeded":true}'; _askhow=unneeded ;; *) [ -n "$_by" ] || _more=1 ;; esac; done
       # kosmos#7412: several numbers: close each as one close is (the board's own route, one request each), then say what
       # happened to each. A refusal of one task does not stop the others. A refusal for the whole project (who is asking,
       # or which project) stops there, as does a close Kosmos did not answer: the rest are named as not tried.
@@ -10132,7 +10132,7 @@ KOSMOS_PIECES
           else
             # kosmos#7514 round 6: a board older than #6923 ignores the body and closes it as done, sending no closedWith.
             case "$_wb:$body" in 1:*'"closedWith":'*|:*) ;; *) say "Closed task $num on ${project:-the project} as done, but this Kosmos is older than --with-built, so its built subtasks were not closed. Close them by number (kosmos task list $project), or update Kosmos."; exit 1 ;; esac
-            local _nr=""; case "$_cbody:$body" in *notRun*'"closedUnrun":true'*) _nr=" as not run" ;; *noLongerNeeded*'"closedNoLongerNeeded":true'*) _nr=" as delivered and no longer needed" ;; esac   # kosmos#8301: only what the board recorded
+            local _nr=""; case "$_askhow:$body" in notrun:*'"closedUnrun":true'*) _nr=" as not run" ;; unneeded:*'"closedNoLongerNeeded":true'*) _nr=" as delivered and no longer needed" ;; esac   # the flag asked, not the body: a note's own words are in the body (kosmos#11805)   # kosmos#8301: only what the board recorded
             say "Closed task $num on ${project:-the project}${_nr}."
             # kosmos#7514: name the built subtasks closed with it (--with-built), or those still open (an older board sends neither field, and refuses --with-built: said below).
             local _w; _w=$(printf '%s' "$body" | sed -n 's/.*"closedWith":\[\([0-9,]*\)\].*/\1/p' | sed 's/,/, /g')
@@ -10145,7 +10145,7 @@ KOSMOS_PIECES
           if [ "${_cnote_set:-0}" = 1 ]; then
             _nfail=1
             case "$body" in
-              *'"noteRecorded":true'*) say "Its note is recorded as a task message."; _nfail=0 ;;
+              *'"noteRecorded":true'*) say "Its note is kept in the task's history (kosmos task show $project $num lists it)."; _nfail=0 ;;
               *'"noteRecorded":false'*) local _nwhy; _nwhy=$(printf '%s' "$body" | sed -n 's/.*"noteWhy":"\([^"]*\)".*/\1/p'); clause _nwhy
                 say "The note was not recorded: ${_nwhy:-Kosmos did not say why}. If kosmos task show $project $num does not list it already, send it with: kosmos task message $project $num \"<evidence>\"" ;;
               *) say "The note was not recorded. If kosmos task show $project $num does not list it already, send it with: kosmos task message $project $num \"<evidence>\"" ;;

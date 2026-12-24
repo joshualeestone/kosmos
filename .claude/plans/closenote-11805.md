@@ -16,6 +16,10 @@ An agent closing a task wants the close and its evidence recorded in one step, n
   longer needed, built subtasks closed) records its note. "Already closed" is read in the same synchronous step as
   the close, so two closes arriving together cannot both read the task open.
 - A note that cannot be saved does not undo the close: the answer says `noteRecorded:false`.
+- The note is kept in the task's history only. The close tells the task's people as any close does; the note itself
+  is not typed to anyone and does not count toward the task message limit, as the bulk close's note does not. Both
+  CLIs say "kept in the task's history", never "sent". Writing another note needs a reopen and a new close, since
+  a re-close that changes nothing records none.
 - Both CLIs (install/kosmos, tools/windows/kosmos-cli.js): `--note "<evidence>"`, one task only (with --replaced-by,
   --not-run, --no-longer-needed or plain). Taken out of the line once, before every other rule. Refused before
   sending: given twice, no text after it (blank, or another option such as --not-run), several tasks, over 2000

@@ -164,7 +164,7 @@ const USAGE = {
     '      --not-run                                                it was closed without ever being run (for example withdrawn)',
     '      --no-longer-needed                                       it was delivered and its use has passed: it counts as done',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced',
-    '      --note "<evidence>"                                      one task only: its evidence, recorded as a task message with the close',
+    '      --note "<evidence>"                                      one task only: its evidence, kept in the task\'s history with the close',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
     '  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
@@ -2638,7 +2638,7 @@ async function taskClose(ctx, argsIn) {
     // kosmos#11805 item 2: what became of the note, from the board's own answer; never claim one it did not record.
     let noteLost = false;
     if (note !== null) {
-      if (r.json.noteRecorded === true) ctx.out('Its note is recorded as a task message.');
+      if (r.json.noteRecorded === true) ctx.out('Its note is kept in the task\'s history (kosmos task show ' + projectSlug(project) + ' ' + num + ' lists it).');
       else {
         noteLost = true;
         const why = r.json.noteRecorded === false && typeof r.json.noteWhy === 'string' ? clause(r.json.noteWhy) : '';
