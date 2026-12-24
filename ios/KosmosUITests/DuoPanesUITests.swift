@@ -467,6 +467,7 @@ final class DuoPanesUITests: DuoPanesCase {
         sleep(3)
         let open = reveal()
         let listOpen: CGRect = app.collectionViews["room-list-uikit"].frame
+        print("UI-NOTE kosmos#11791 tall post unfolded \(Int(open.text)) of \(Int(open.pane)) at x\(Int(open.x)) from \(open.n) frames, list x\(Int(listOpen.minX)) w\(Int(listOpen.width))")
         shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
         // No words read (0), or a one-line post, fails here as a CONTROL, not in the fold check. Unfolded the row's margins already
@@ -478,10 +479,13 @@ final class DuoPanesUITests: DuoPanesCase {
         let folded = reveal()
         // Each reading's width, where it starts, how many frames its read had, and the room list's frame in that state.
         let listFolded: CGRect = app.collectionViews["room-list-uikit"].frame
-        print("UI-NOTE kosmos#11791 tall post unfolded \(Int(open.text)) of \(Int(open.pane)) at x\(Int(open.x)) from \(open.n) frames, list x\(Int(listOpen.minX)) w\(Int(listOpen.width)); folded \(Int(folded.text)) of \(Int(folded.pane)) at x\(Int(folded.x)) from \(folded.n) frames, list x\(Int(listFolded.minX)) w\(Int(listFolded.width))")
+        print("UI-NOTE kosmos#11791 tall post folded \(Int(folded.text)) of \(Int(folded.pane)) at x\(Int(folded.x)) from \(folded.n) frames, list x\(Int(listFolded.minX)) w\(Int(listFolded.width))")
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
         XCTAssertGreaterThan(folded.text, 0, "CONTROL: folded, the tall post's words were not found in the room's pane")
         XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the room's tall post kept the narrow pane's width")
+        // A post still on the unfolded width draws no wider than the app's bubble share of that pane (Board.bubbleShare, 0.78),
+        // whatever its lines wrap to, so folded the words must be wider than that too.
+        XCTAssertGreaterThan(folded.text, open.pane * 0.78, "folded, the room's tall post is no wider than the unfolded pane's share")
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(10) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
         sleep(3)
