@@ -205,7 +205,7 @@ const USAGE = {
     '  (project ids are in your instructions\' Your projects section.)',
   ].join('\n'),
   project: [
-    'Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>',
+    'Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member|quiet>',
     '  kosmos project list                                             every project: members, model families, tasks',
     '  kosmos project list --mine                                      only the projects you are a member of (an agent\'s own token)',
     '  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member\'s family and summary',
@@ -215,6 +215,10 @@ const USAGE = {
     '  kosmos project test <project-id> on|off                         a test project: its agents do only what they are asked (Kosmos asks none of them to add tasks for it)',
     '  kosmos project role <project-id> "<what you do here>"         say what you do on this project, 60 characters at most; project show lists it beside you ("" clears it)',
     '  kosmos project remove-member <project-id> "<name>" [--yes]   take a member off a project, after a confirm (--yes for scripts)',
+    // kosmos#11838: in both CLIs, the same lines (install/kosmos cmd_project).
+    '  kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]   nothing should change <site> until then (a cut, a promote, a deploy); the room is told (the why: up to 200 characters)',
+    '  kosmos project quiet <project-id> <site> --end                  end your own quiet window early',
+    '  kosmos project quiet <project-id> --check [<site>]              for a merge or push helper: exit 0 when no window covers the site, 4 with who set it and when it ends when one does',
     '  kosmos project who <file>                                       one project file: the agent Kosmos last saw about to change it, its owner, and whether a change came after that Kosmos did not see',
     '  <folder> is a path on this machine; the project\'s files live there.',
   ].join('\n'),
@@ -3955,6 +3959,73 @@ async function projectTest(ctx, args) {
   return 1;
 }
 
+/* kosmos#11838, as install/kosmos cmd_project quiet: set, end or check a quiet window on a site. Both tokens ride
+   (`person: true`), as for pause: the board token opens the route and the agent token names the owner. The board reads
+   the end time, so this passes it through. --check exits 0 when no window covers the site and 4 when one does; a helper
+   merges or pushes only on 0, so every error here is 1 or 2. */
+const QUIET_USAGE = 'Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)';
+const QUIET_SITE_RE = /^[A-Za-z0-9._-]{1,40}$/;
+async function projectQuiet(ctx, args) {
+  if (!args.length || !args[0]) { ctx.err(QUIET_USAGE); return 2; }
+  const project = args[0];
+  const slug = projectSlug(project);
+  if (slug !== project || !slug.replace(/\./g, '')) { ctx.err('there is no project by that name'); return 1; }
+  let mode; let site = ''; let until = ''; let why = '';
+  if (args[1] === '--check') {
+    if (args.length > 3) { ctx.err(QUIET_USAGE); return 2; }
+    mode = 'check'; site = args[2] || '';
+  } else if (!args[1] || args[1].startsWith('-')) {
+    ctx.err(QUIET_USAGE); return 2;
+  } else {
+    site = args[1];
+    if (args[2] === '--end') {
+      if (args.length !== 3) { ctx.err(QUIET_USAGE); return 2; }
+      mode = 'end';
+    } else if (args[2] === '--until') {
+      if (args.length < 4 || args.length > 5 || !args[3]) { ctx.err(QUIET_USAGE); return 2; }
+      mode = 'set'; until = args[3]; why = args[4] || '';
+      if (why.startsWith('--')) { ctx.err(QUIET_USAGE); return 2; }
+      if (why.length > 200) { ctx.err('The why is ' + why.length + ' characters; up to 200. Nothing was set.'); return 2; }
+    } else { ctx.err(QUIET_USAGE); return 2; }
+  }
+  if (site && !QUIET_SITE_RE.test(site)) {
+    ctx.err(site.length > 40 ? 'A site is at most 40 characters. Nothing was sent.'
+      : 'A site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main), not: ' + site);
+    return 2;
+  }
+  const route = '/api/project/' + slug + '/quiet';
+  if (mode === 'check') {
+    const r = await ctx.call('GET', route + (site ? '?site=' + site : ''), undefined, { person: true });
+    if (!r.reached) { ctx.err(r.timedOut ? 'Kosmos was slow to answer and we stopped waiting. This is not a go.' : 'Kosmos could not be reached to read that project\'s quiet windows. This is not a go.'); return 1; }
+    if (r.status === 200 && r.json && Array.isArray(r.json.windows)) {
+      const clean = (x) => String(x == null ? '' : x).replace(/[\r\n\t]/g, ' ');
+      if (!r.json.windows.length) { ctx.out('open: no quiet window' + (site ? ' on ' + site : '') + ' right now'); return 0; }
+      const mins = (u) => Math.max(1, Math.ceil((Date.parse(u) - Date.now()) / 60000));
+      ctx.out(r.json.windows.map((w) => 'QUIET: ' + clean(w.site) + ' until ' + clean(w.until) + ' (' + mins(w.until)
+        + ' min from now), set by ' + clean(w.by) + (w.because ? ': ' + clean(w.because) : '')).join('\n'));
+      ctx.out('Do not merge or push to it until the window ends, or ask whoever set it.');
+      return 4;
+    }
+    if (ctx.refusedBy(r)) { ctx.err('Kosmos could not read that project\'s quiet windows: ' + ctx.refusedBy(r) + '. This is not a go.'); return 1; }
+    ctx.err('Kosmos gave an answer we could not read about quiet windows (it may be older than kosmos project quiet). This is not a go.');
+    return 1;
+  }
+  const r = await ctx.call('POST', route, mode === 'end' ? { site, end: true } : { site, until, because: why }, { person: true });
+  if (!r.reached) {
+    return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; check with: kosmos project quiet ' + project + ' --check ' + site)
+      : ctx.unreachable('change that quiet window', { safeAgain: true });
+  }
+  if (r.status === 200 && r.json && r.json.window) {
+    ctx.out('Quiet window on ' + site + ' until ' + (r.json.window.until || 'the time you gave') + ', and the room is told. A helper running: kosmos project quiet ' + project
+      + ' --check ' + site + ' now exits 4 until then. End it early with: kosmos project quiet ' + project + ' ' + site + ' --end');
+    return 0;
+  }
+  if (r.status === 200 && r.json && r.json.ended) { ctx.out('Ended the quiet window on ' + site + '. The room is told.'); return 0; }
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos could not change that quiet window: ' + ctx.refusedBy(r) + '.'); return 1; }
+  ctx.err('Kosmos gave an answer we could not read about that quiet window (it may be older than kosmos project quiet).');
+  return 1;
+}
+
 /* kosmos#5805 part 2, as install/kosmos cmd_reply_channel: an agent declares where it answers the person, for itself
    only (the board names the caller from its token). --clear goes back to kosmos reply. */
 async function verbReplyChannel(ctx, args) {
@@ -6497,7 +6568,7 @@ const SUBCOMMAND_HANDLERS = {
   remind: { list: (ctx, a) => verbRemind(ctx, ['list', ...a]), cancel: (ctx, a) => verbRemind(ctx, ['cancel', ...a]), in: (ctx, a) => verbRemind(ctx, ['in', ...a]) },   // kosmos#11037: a time (2026-...) goes to the verb
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, review: taskReview /* kosmos#10592 */, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
-  project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
+  project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember, quiet: projectQuiet },
   agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, teams: agentTeams, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
   feedback: { write: feedbackWrite, note: feedbackNote, withdraw: feedbackWithdraw, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
   community: { post: communityPost, read: communityRead, comment: communityComment,

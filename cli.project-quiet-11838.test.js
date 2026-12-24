@@ -1,0 +1,180 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11838: `kosmos project quiet`, in both CLIs, against a real sandboxed board. An agent sets a window on a site
+ * with one command; a merge or push helper runs `--check <site>` and is refused (exit 4) with the window's owner and end
+ * time while it is open, and gets exit 0 when nothing covers the site. Every error is 1 or 2, never 0, so a helper that
+ * merges only on 0 never merges on a failed check.
+ *
+ *   node --test cli.project-quiet-11838.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-project-quiet-11838-')));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
+const { start, server } = require('./server');
+const projects = require('./engine/projects');
+const sendertoken = require('./engine/sendertoken');
+const fleet = require('./test-support/fleet');
+const cli = require('./tools/windows/kosmos-cli');
+
+let base;
+let board;
+let tokenA;   // the window's owner
+let tokenB;   // another agent
+test.before(async () => {
+  board = fleet.install([fleet.agent('qa-owner', { state: 'idle', displayName: 'Owner Q' }), fleet.agent('qa-other', { state: 'idle', displayName: 'Other Q' })]);
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  const sess = (prefix) => (board.agents.find((c) => (c.sessionName || '').startsWith(prefix)) || {}).sessionName;
+  const a = sendertoken.mint(sess('qa-owner'));
+  const b = sendertoken.mint(sess('qa-other'));
+  assert.ok(a.ok && b.ok, 'fixture: no token was minted');
+  tokenA = a.token;
+  tokenB = b.token;
+});
+test.after(() => {
+  try { board.restore(); } catch { /* best effort */ }
+  try { server.closeAllConnections(); server.close(); } catch { /* best effort */ }
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+// ── Windows: tools/windows/kosmos-cli.js ──────────────────────────────────
+async function win(argv, token = null) {
+  const out = []; const err = [];
+  const code = await cli.main(argv, {
+    env: {}, url: base,
+    hook: { resolveUrl: () => base, readBoardToken: () => null, agentToken: () => token },
+    out: (s) => out.push(s), err: (s) => err.push(s),
+  });
+  return { code, out: out.join('\n'), err: err.join('\n') };
+}
+
+test('#11838 Windows: set, check refuses with owner and end, another agent cannot end it, the owner can, check opens', async () => {
+  const p = projects.create({ name: 'Win Quiet' });
+  const open0 = await win(['project', 'quiet', p.id, '--check', 'staging']);
+  assert.equal(open0.code, 0, open0.err);
+  assert.equal(open0.out, 'open: no quiet window on staging right now');
+
+  const set = await win(['project', 'quiet', p.id, 'staging', '--until', '90m', '0.8.76 staging cut'], tokenA);
+  assert.equal(set.code, 0, set.err);
+  assert.match(set.out, /^Quiet window on staging until \S+Z, and the room is told\. A helper running: kosmos project quiet \S+ --check staging now exits 4 until then\./);
+
+  const held = await win(['project', 'quiet', p.id, '--check', 'staging']);
+  assert.equal(held.code, 4, held.out + held.err);
+  assert.match(held.out, /^QUIET: staging until \S+Z \((89|90) min from now\), set by Owner Q: 0\.8\.76 staging cut\n\s*Do not merge or push to it until the window ends, or ask whoever set it\.$/);
+  assert.equal((await win(['project', 'quiet', p.id, '--check', 'main'])).code, 0, 'another site is open');
+  assert.equal((await win(['project', 'quiet', p.id, '--check'])).code, 4, 'no site: any open window is a 4');
+
+  const steal = await win(['project', 'quiet', p.id, 'staging', '--end'], tokenB);
+  assert.equal(steal.code, 1);
+  assert.match(steal.err, /^Kosmos could not change that quiet window: Owner Q set the quiet window on staging; only they, or the screen, can end it early/);
+  const ended = await win(['project', 'quiet', p.id, 'staging', '--end'], tokenA);
+  assert.equal(ended.code, 0, ended.err);
+  assert.equal(ended.out, 'Ended the quiet window on staging. The room is told.');
+  assert.equal((await win(['project', 'quiet', p.id, '--check', 'staging'])).code, 0);
+});
+
+test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unknown project is 1, never 0', async () => {
+  const p = projects.create({ name: 'Win Quiet Bad' });
+  for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
+    [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
+    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)]]) {
+    const r = await win(['project', 'quiet', ...argv]);
+    assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.err);
+  }
+  assert.equal(projects.get(p.id).quietWindows, undefined, 'a usage error wrote a window');
+  const bad = await win(['project', 'quiet', p.id, 'staging', '--until', 'soon']);
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /with its zone/);
+  const unknown = await win(['project', 'quiet', 'no-such-project', '--check', 'staging']);
+  assert.equal(unknown.code, 1, 'CONTROL: an unknown project must never read as open');
+  assert.match(unknown.err, /This is not a go\.$/);
+  const help = await win(['project']);
+  assert.match(help.out + help.err, /kosmos project quiet <project-id> --check \[<site>\]/);
+});
+
+// ── Mac: install/kosmos (bash 3.2) ─────────────────────────────────────────
+const MAC_HOME = path.join(SANDBOX, 'kosmos-home');
+fs.mkdirSync(path.join(MAC_HOME, 'runtime', 'bin'), { recursive: true });
+fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node'));
+fs.symlinkSync(path.join(__dirname, 'engine'), path.join(MAC_HOME, 'engine'));
+function mac(args, token = '', port = server.address().port) {
+  const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: token };
+  return new Promise((resolve, reject) => {
+    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
+      resolve({ code: err ? err.code : 0, out: ((stdout || '') + (stderr || '')).trim() });
+    });
+  });
+}
+const MAC = { skip: process.platform === 'win32' && 'the Mac CLI' };
+
+test('#11838 Mac: set, check refuses with owner and end, another agent cannot end it, the owner can, check opens', MAC, async () => {
+  const p = projects.create({ name: 'Mac Quiet' });
+  const open0 = await mac(['project', 'quiet', p.id, '--check', 'staging']);
+  assert.equal(open0.code, 0, open0.out);
+  assert.equal(open0.out, 'open: no quiet window on staging right now');
+
+  const set = await mac(['project', 'quiet', p.id, 'staging', '--until', '90m', '0.8.76 staging cut'], tokenA);
+  assert.equal(set.code, 0, set.out);
+  assert.match(set.out, /^Quiet window on staging until \S+Z, and the room is told\. A helper running: kosmos project quiet \S+ --check staging now exits 4 until then\./);
+
+  const held = await mac(['project', 'quiet', p.id, '--check', 'staging']);
+  assert.equal(held.code, 4, held.out);
+  assert.match(held.out, /^QUIET: staging until \S+Z \((89|90) min from now\), set by Owner Q: 0\.8\.76 staging cut\n\s*Do not merge or push to it until the window ends, or ask whoever set it\.$/);
+  assert.equal((await mac(['project', 'quiet', p.id, '--check', 'main'])).code, 0, 'another site is open');
+  assert.equal((await mac(['project', 'quiet', p.id, '--check'])).code, 4, 'no site: any open window is a 4');
+
+  const steal = await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenB);
+  assert.equal(steal.code, 1, steal.out);
+  assert.match(steal.out, /^Kosmos could not change that quiet window: Owner Q set the quiet window on staging; only they, or the screen, can end it early/);
+  const ended = await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenA);
+  assert.equal(ended.code, 0, ended.out);
+  assert.equal(ended.out, 'Ended the quiet window on staging. The room is told.');
+  assert.equal((await mac(['project', 'quiet', p.id, '--check', 'staging'])).code, 0);
+});
+
+test('#11838 Mac: usage errors are 2 and send nothing; a bad end, an unknown project or a stopped board is 1, never 0', MAC, async () => {
+  const p = projects.create({ name: 'Mac Quiet Bad' });
+  for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
+    [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
+    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)]]) {
+    const r = await mac(['project', 'quiet', ...argv]);
+    assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.out);
+  }
+  assert.equal(projects.get(p.id).quietWindows, undefined, 'a usage error wrote a window');
+  const bad = await mac(['project', 'quiet', p.id, 'staging', '--until', 'soon']);
+  assert.equal(bad.code, 1, bad.out);
+  assert.match(bad.out, /with its zone/);
+  const unknown = await mac(['project', 'quiet', 'no-such-project', '--check', 'staging']);
+  assert.equal(unknown.code, 1, 'CONTROL: an unknown project must never read as open: ' + unknown.out);
+  assert.match(unknown.out, /This is not a go\.$/);
+  // A board that is not running is never a go either. Port 9 (discard) has no Kosmos behind it.
+  const down = await mac(['project', 'quiet', p.id, '--check', 'staging'], '', 9);
+  assert.notEqual(down.code, 0, 'a stopped board read as open: ' + down.out);
+  assert.notEqual(down.code, 4);
+  const help = await mac(['project']);
+  assert.match(help.out, /kosmos project quiet <project-id> --check \[<site>\]/);
+  assert.match((await mac(['project', 'nope'])).out, /\| remove-member \| quiet/);
+});
