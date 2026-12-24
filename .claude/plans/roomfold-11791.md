@@ -1,0 +1,29 @@
+# roomfold-11791: a room's message bubbles through a fold on the iPhone Duo stand-in
+
+Card: kosmos#11791 (follow-up to #9002 item 2). Owner: Angel. Starts after #11781 merges (same test file; no stacking).
+
+## Finished looks like
+A DuoPanesUITests check opens the springcatalogue room with a long post (KOSMOS_SAMPLE_ROOM_TALL=1, so one post is wide enough to
+be held to the pane's share), unfolded beside the list; reads the widest post's text within its pane's share; folds and reads it
+more than 20 pt wider; unfolds and reads it back within the pane's share. Green on two ios-duo phone runs. If the check is red
+folded, RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs #11781 gave the chat, and the check goes green.
+
+## Steps
+1. Worktree roomfold-11791 off main after #11781 merges.
+2. Test first, no app change: `testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold`, a copy of the chat's fold test with the
+   room's launch values and controls (the room's box, "Post to everyone on this project": past the middle unfolded, near the left edge folded).
+   The room has no "Message 1 of 260" rows, so the test reads posts ("Post N of 9") in the right-most navigation bar's pane, the same pane rule as the chat's check. The workflow expects 11 DuoPanes tests.
+   Shot before each check.
+3. ios-duo runs only on a pull request, so the test goes through the challenge loop and validation first, then a draft PR with ui-ready asked of Baron; one ios-duo run measures it.
+   - Red folded: give RoomView's ChatList the inputs (the chat's pattern, RoomView.swift:1419), run again, then two counting runs.
+   - Green on two runs: the room does not lag; the check stays as a guard and the card closes on that evidence.
+4. If a fix is added: a further review round on it, validation, and the PR body updated ("Addresses #11791").
+
+## Rejected
+- Adding the inputs to RoomView without measuring first: the card's weakest premise is that the lag is general. A fix with no
+  red run behind it cannot show it fixed anything.
+- Building on #11781's branch: stacking (Splinter 12-23 09:02).
+
+## Weakest premise
+The chat's lag showed on some runs and not others with the same code. A room that reads green twice may still lag on a third
+run, so a green "no fix needed" outcome is weaker evidence than a red-then-green one.
