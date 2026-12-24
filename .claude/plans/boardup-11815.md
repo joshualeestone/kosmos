@@ -11,7 +11,7 @@ any 200 while the board is alive, so the test returned at 1270 ms on CI (job 159
 - Test 1's board names itself with a random token and passes `isMine`.
 - New test: a stranger answering 200 on the port while the board starts is not taken with isMine, and IS taken
   without it (the control reproduces the CI shape).
-- Rejected: adding a pid or token to server.js's /api/status so the 26 real checks could use isMine. It is a product
+- Rejected: adding a pid or token to server.js's /api/status so the 26 real checks (the files under docs/browser-checks that call boardUp, the lib itself not counted) could use isMine. It is a product
   change that exposes a process detail through every status read, for a race not yet seen on a real check.
   Weakest premise: that real checks rarely meet it (server.js binds within milliseconds of start, so their gap is
   far shorter than this test's 1500 ms). If a real check goes red this way, the next step is that token.
