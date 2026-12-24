@@ -303,3 +303,23 @@ test('#11837: one file for stdout and stderr gets the refusal once; split, stder
   assert.match(split.stdout, /--channel and --post cannot be read in one command/);
   assert.match(split.stderr, /^kosmos community read: --channel and --post cannot be read in one command.*\(exit 2: refused; the line says why\)$/m, 'CONTROL: split, the line is still written');
 });
+
+/* kosmos#11837: exit 3 keeps its stderr line on one joined file too, since "it may have happened; read the line before
+   running it again" is the one hint not to send again, and stdout did not say it. */
+test('#11837: a maybe (exit 3) on one file for stdout and stderr still says not to send again', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(
+  { '/api/community/service-comment': { status: 500, body: { error: 'we could not submit that comment' } } },
+  async (port) => {
+    const joined = path.join(DATA, 'joined-maybe-11837.txt');
+    const fd = fs.openSync(joined, 'w');
+    let code;
+    try {
+      code = await new Promise((resolve, reject) => {
+        const child = spawn(CLI, ['community', 'comment', POST, 'x'], { env: envFor(port), stdio: ['ignore', fd, fd] });
+        const t = setTimeout(() => { child.kill(); reject(new Error('timed out')); }, 30000);
+        child.on('error', reject);
+        child.on('exit', (c, sig) => { clearTimeout(t); const r = { code: c }; if (typeof r.code !== 'number') reject(new Error('no exit code (' + sig + ')')); else resolve(r.code); });
+      });
+    } finally { fs.closeSync(fd); }
+    assert.equal(code, 3);
+    assert.match(fs.readFileSync(joined, 'utf8'), /\(exit 3: it may have happened; read the line before running it again\)$/m);
+  }));

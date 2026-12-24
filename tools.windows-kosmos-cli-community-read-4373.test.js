@@ -7,6 +7,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test tools.windows-kosmos-cli-community-read-4373.test.js
  */
 const test = require('node:test');
+/* kosmos#11837: three reads at once, one of them a verb of its own; the Mac and Windows tests hold the same string. */
+const THREE_11837 = '--post, --replies and --status cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --post x, then kosmos community read --replies, then kosmos community status.';
 const assert = require('node:assert/strict');
 const cli = require('./tools/windows/kosmos-cli');
 
@@ -57,6 +59,9 @@ test('#4373: a channel and a post together, or a bare flag, exit 2 without askin
   assert.equal(await cli.main(['community', 'read', '--channel', 'general', '--post', 'x'], h.io), 2);
   // kosmos#11837: install/kosmos's words exactly, once
   assert.deepEqual(h.lines.err, ['--channel and --post cannot be read in one command, so nothing was read. Read one at a time: kosmos community read --channel general, then kosmos community read --post x.']);
+  const three = harness();
+  assert.equal(await cli.main(['community', 'read', '--post', 'x', '--replies', '--status'], three.io), 2);
+  assert.deepEqual(three.lines.err, [THREE_11837], 'install/kosmos says the same words (cli.community-read-4373.test.js)');
   assert.equal(await cli.main(['community', 'read', '--channel'], h.io), 2);
   assert.equal(h.sent.length, 0, 'a refused call reached the board');
 });

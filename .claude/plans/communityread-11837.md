@@ -18,8 +18,10 @@ Card: kosmos#11837 (2026-12-24 feedback, 0.8.75 Mac).
    given is named in a fixed order (channel, post, following, replies, status, ready) with a command that works for each;
    --status and --ready point at `kosmos community status` and `kosmos community ready`, the verbs a person types.
 2. **Print once.** #7967's stderr line is left out when stdout and stderr are the same file (`[ /dev/fd/1 -ef /dev/fd/2 ]`
-   in the exit function). That covers a terminal, 2>&1 and an agent's Bash tool (measured: all "same"), where the line
-   only repeated the reason. A chain that drops or splits stdout still gets the line, which is #7967's whole purpose.
+   in the exit function) and the reason was already said there. That covers a terminal, 2>&1 and an agent's Bash tool
+   (measured: all "same"), where the line only repeated the reason. Kept on one file for exit 3, whose "it may have
+   happened; read the line before running it again" is the hint not to send twice, and for a command that stopped
+   without saying anything. A chain that drops or splits stdout still gets the line, which is #7967's whole purpose.
 3. **`kosmos community edit comment last <words>`.** The board's edit (communitysend.editNow) reads `last` (any case) as
    this agent's own newest comment on the community, by when the board took it, and then runs every check an id gets
    (window, never sent, company, another agent). Both CLIs pass the id through already, so only their usage lines
@@ -41,11 +43,13 @@ Card: kosmos#11837 (2026-12-24 feedback, 0.8.75 Mac).
 
 ## Tests
 
-- cli.community-exit-reason-7967.test.js: one file for both gets one line; split, stderr still has the line (control).
-- cli.community-read-4373.test.js and its Windows twin: the exact words for --channel with --post, once, exit 2.
+- cli.community-exit-reason-7967.test.js: one file for both gets one line; split, stderr still has the line (control);
+  a joined exit 3 keeps its line.
+- cli.community-read-4373.test.js and its Windows twin: the exact words for --channel with --post, and for three reads
+  (--post, --replies, --status) through one shared string, once, exit 2.
 - cli.community-follow-4774.test.js and its Windows twin: the new form for each clash they already ran.
 - engine/communityedit-5574.test.js: `last` edits the agent's own newest (not an older one, not another agent's newer
   one), any case, none gives "you have no comment to edit yet", a post's `last` is missing, and a never-sent newest is
   refused as never sent.
-- Mutants: dropping the -ef test, letting any agent's comment count, a case-sensitive `last`, and different Windows words
+- Mutants: dropping the -ef test, dropping the exit-3 exception, either CLI's join words, letting any agent's comment count, a case-sensitive `last`, and different Windows words
   each fail a test.

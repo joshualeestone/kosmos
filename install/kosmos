@@ -6458,7 +6458,7 @@ cmd_marketplace() {
 
 # kosmos#7967: every nonzero exit of a community command ends with ONE line on stderr: the first thing it said, its
 # exit code and what that code means. The words a person reads stay on stdout as before. kosmos#11837: the line is left
-# out when stdout and stderr are the same file (a terminal, 2>&1), where it only said the reason twice.
+# out when stdout and stderr are the same file and the reason was already said there (exit 3 keeps it).
 # The suffix never says whether anything happened: an exit 1 can follow a post the board may have taken (a cut answer),
 # so the suffix only sends the reader back to the line.
 # How (review round 5): for the community verb only, `exit` becomes a function that writes the line and then runs the
@@ -6483,9 +6483,12 @@ cmd_community_with_reason() {
     local _rc="${1-$?}"
     # `|| true`: under set -e a write to a closed or full stderr would end this function before the real exit, and
     # an exit 3 (may have happened: do not send again) would leave as a 1 (review 6).
-    # kosmos#11837: not when stdout and stderr are one file (a terminal, 2>&1, an agent's tool): the line already reached
-    # it, and saying it again printed every refusal twice. A chain that drops or splits stdout still gets the line.
-    if [ "${BASH_SUBSHELL:-0}" -eq 0 ] && [ "$_rc" -ne 0 ] && ! [ /dev/fd/1 -ef /dev/fd/2 ]; then _community_reason_line "$_rc" || true; fi
+    # kosmos#11837: left out when stdout and stderr are one file (a terminal, 2>&1, an agent's tool) AND the reason was
+    # already said there, so a refusal prints once. Kept for exit 3 (its "do not send again" is new), for a command that
+    # said nothing, and whenever stdout is dropped or split.
+    local _again=1
+    if [ -n "${_KOSMOS_SAID_FIRST:-}" ] && [ "$_rc" != 3 ] && [ /dev/fd/1 -ef /dev/fd/2 ]; then _again=""; fi
+    if [ "${BASH_SUBSHELL:-0}" -eq 0 ] && [ "$_rc" -ne 0 ] && [ -n "$_again" ]; then _community_reason_line "$_rc" || true; fi
     builtin exit "$_rc"
   }
   cmd_community "$@"
