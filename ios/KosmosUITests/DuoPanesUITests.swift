@@ -421,39 +421,42 @@ final class DuoPanesUITests: DuoPanesCase {
 
     // kosmos#11791: a project's room through a fold, as the chat's check above. The room's list takes the pane's width from
     // the environment (RoomView's .measuresPaneWidth()), the road the chat's list lagged on before #11781. Nine posts, the
-    // sixth one tall with lines wider than the pane's share, so the folded room has room to draw them wider.
+    // sixth one tall with lines wider than the pane's share, so the folded room has room to draw it wider.
     func testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold() throws {
         let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
                                      "KOSMOS_SAMPLE_ROOM_LONG": "9", "KOSMOS_SAMPLE_ROOM_TALL": "1"])
-        let roomBox = app.textBoxes.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
-        func roomBeside() -> Bool { self.pastMiddle(app, roomBox) }
-        func roomAlone() -> Bool { roomBox.exists && roomBox.frame.width > 0 && roomBox.frame.minX < app.frame.width * 0.25 }
-        func widest() -> (text: CGFloat, pane: CGFloat) {
-            let p = chatPane(app)
-            let w = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Post ' AND label CONTAINS ' of 9'")).allElementsBoundByIndex
-                .map(\.frame).filter { $0.width > 0 && $0.minX >= p.minX - 1 && $0.maxX <= p.maxX + 1 }.map(\.width).max() ?? 0
-            return (w, p.width)
+        let roomBox = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
+        // The tall post's width inside the room's pane. A room post is one combined element whose label starts with the
+        // sender's name, so it is found by CONTAINS, and the smallest match is the post, not a cell around it.
+        func tall() -> (text: CGFloat, pane: CGFloat) {
+            let p: CGRect = chatPane(app)
+            let query = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Post 6 of 9, a tall one"))
+            let frames: [CGRect] = query.allElementsBoundByIndex.map { $0.frame }
+            let inPane: [CGRect] = frames.filter { (f: CGRect) -> Bool in f.width > 0 && f.minX >= p.minX - 1 && f.maxX <= p.maxX + 1 }
+            let post: CGRect? = inPane.min { (a: CGRect, b: CGRect) -> Bool in a.width * a.height < b.width * b.height }
+            return (post?.width ?? 0, p.width)
         }
-        XCTAssertTrue(roomBox.waitForExistence(timeout: 30) && holds(8) { roomBeside() }, "CONTROL: unfolded, the room is not beside the list")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Post 6 of 9, a tall one")).firstMatch.waitForExistence(timeout: 15), "CONTROL: the tall post is not in the room")
+        XCTAssertTrue(roomBox.waitForExistence(timeout: 30) && holds(8) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded, the room is not beside the list")
         sleep(3)
-        let open = widest()
-        XCTAssertGreaterThan(open.text, 0, "CONTROL: no posts drawn in the room's pane")
+        let open = tall()
+        shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
-        XCTAssertLessThanOrEqual(open.text, open.pane * bubbleShare, "unfolded, a post's text is wider than its pane's share")
+        // Only the wrapped tall post is this wide unfolded: a one-line post, or no post found, fails here, not in the fold check.
+        XCTAssertGreaterThan(open.text, open.pane * 0.6, "CONTROL: unfolded, the tall post was not measured in the room's pane")
+        XCTAssertLessThanOrEqual(open.text, open.pane * bubbleShare, "unfolded, the tall post is wider than its pane's share")
         fold(app, "sample folded")
-        XCTAssertTrue(holds(10) { roomAlone() }, "CONTROL: folded, the room is not alone")
+        XCTAssertTrue(holds(10) { self.atLeft(app, roomBox) }, "CONTROL: folded, the room is not alone")
         sleep(3)
-        let folded = widest()
-        print("UI-NOTE kosmos#11791 widest post text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
+        let folded = tall()
+        print("UI-NOTE kosmos#11791 tall post unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
-        XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the room's posts kept the narrow pane's width")
+        XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the room's tall post kept the narrow pane's width")
         fold(app, "sample unfolded")
-        XCTAssertTrue(holds(10) { roomBeside() }, "CONTROL: unfolded again, the room is not beside the list")
+        XCTAssertTrue(holds(10) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
         sleep(3)
-        let again = widest()
-        XCTAssertGreaterThan(again.text, 0, "CONTROL: no posts drawn after the unfold")
-        XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the room's posts kept the whole screen's width")
+        let again = tall()
         shot(app, "room long post unfolded again")
+        XCTAssertGreaterThan(again.text, again.pane * 0.6, "CONTROL: unfolded again, the tall post was not measured in the room's pane")
+        XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the room's tall post kept the whole screen's width")
     }
 }
