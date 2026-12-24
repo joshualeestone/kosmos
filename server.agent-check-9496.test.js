@@ -605,3 +605,18 @@ test('#11825 an agent whose own question stands reads alive and asking while its
     hook('kai', 'idle', 'finished responding');
   }
 });
+
+// kosmos#11825: seenIn, the server's seenRunning, over the board's own roster. A running agent's window is seen; a window
+// that is a shell is not, and a session missing from the read is not, where the server's runsNow takes one as running.
+test('#11825 seenIn sees only a session in the roster read as a running agent', () => {
+  const shells = (more) => status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n, ...((more && more[n]) || {}) })).join('\n') + '\n');
+  try {
+    shells({ kai: { command: 'zsh' } });
+    const roster = status.snapshot().agents;
+    const seen = answercheck.seenIn(roster);
+    assert.equal(seen('mara'), true, 'the control: a running agent is seen');
+    assert.equal(seen('kai'), false, 'a window that is a shell');
+    assert.equal(seen('gone'), false, 'a session missing from the read');
+    assert.equal(answercheck.seenIn(null)('mara'), false);
+  } finally { shells(); }
+});

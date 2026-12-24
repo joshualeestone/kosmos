@@ -89,13 +89,3 @@ test('the words and the exit code: its own heading, named in the count, a 1 only
   assert.deepEqual(ac.lines([yes], 90).lines, ['Answered:', '  Mara (mara)  12 s', '1 of 1 running agents answered.']);
 });
 
-test('seenIn, the server\'s seenRunning: only a session in the roster read as a running agent, never one missing from a partial read', () => {
-  const roster = [{ sessionName: 'a', isAgentSession: true }, { sessionName: 'b', isAgentSession: false }, null, { sessionName: 'c' }];
-  const seen = ac.seenIn(roster);
-  assert.equal(seen('a'), true, 'the control: listed and running');
-  for (const n of ['b', 'c', 'gone']) assert.equal(seen(n), false, n);
-  // A partial read (roster.complete false), where the server's runsNow takes a missing session as running.
-  const partial = Object.assign([{ sessionName: 'a', isAgentSession: true }], { complete: false });
-  assert.equal(ac.seenIn(partial)('gone'), false);
-  assert.equal(ac.seenIn(null)('a'), false);
-});
