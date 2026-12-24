@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: widgetgroup-1131
-diff_hash: eb355ba354e2ad76ca6aa5c30527e3cf1cdb2985f16d1ba31315369ea8623b83
-validation: passed
+diff_hash: 438a01f73049736d38d7baebff7ae8747056619f78aa0bb1cb3293370ce4fa21
+validation: passed (Mortals, 40629 tests, 0 failed, at 27abc8ca35 on main c53462cf96)
 subdir_audit: passed
-timestamp: 2026-12-23T21:44:35Z
-iterations: 8
+timestamp: 2026-12-24T05:04:06Z
+iterations: 9
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
+**Iterations:** 9 (8, then 1 after rebuilding on main once #11788 merged)
 **Converged:** Yes (iteration 8 raised no new BLOCKER, WARNING or CONVENTION; its two warnings were already recorded residuals)
 **Total findings:** 19 actionable (0 BLOCKERs, 15 WARNINGs, 4 CONVENTIONs), plus NITs
 **Fixed:** 14 | **Deferred:** 5 | **Asked (awaiting user):** 0
@@ -91,6 +91,19 @@ replaced; the pin was moved to the new call and the second run passed (584 tests
 **Duplicates of prior findings:** 2 (update path unmeasured, iteration 1; the profile premise, iteration 6)
 - [NIT] KosmosApp.swift:27 comment read as if the forget fires once --> FIXED (feb736ac0a)
 - [NIT] a failed old-copy delete logs nothing
+**Converged** - no new actionable findings.
+
+#### Iteration 9 (after the rebuild on main c53462cf96)
+**Reviewer model:** sonnet
+**Why:** #11788 (kosmos#11785) merged first and changed the widget's keychain read. The branch's 14 commits were
+applied as one patch on main; one conflict, ios/KosmosWidget/KosmosWidget.swift read(), resolved by keeping main's
+TeamWidget.shown(status:text:) and reading the widget's own group (TeamWidget.widgetGroupKey). Old head f5ece15d49.
+**New findings:** 0 BLOCKERs, 2 WARNINGs (both already recorded residuals), 0 CONVENTIONs, 2 NITs
+- [WARNING] ios/Kosmos/SessionKeychain.swift:131 - the update path (delete the old copy, first publish refills) is untested on a device --> DEFERRED: already the plan's stated residual; the card closes only when a phone shows the widget refilling
+- [WARNING] ios/Kosmos/KosmosApp.swift:27 - a signed-out launch forgets once per launch --> DEFERRED: by design per the plan, bounded, and goes through main's once-only forget()
+- [NIT] ios/tools/check-ipa-entitlements.sh:149 - comment named TeamProvider.kept --> FIXED (27abc8ca35, now read())
+- [NIT] ios/Kosmos/SessionKeychain.swift:47 - "the widget's only group" holds by the IPA check --> no change
+**Checks on the rebuilt head:** iOS logic tests 3497/3497 (ios/LogicTests/run.sh), ios.widget-wiring-11095.test.js 6/6, test-check-ipa-entitlements.sh PASS, test-archive-config.sh PASS, full validation on Mortals 40629 tests 0 failed.
 **Converged** - no new actionable findings.
 
 ### Final Ledger
