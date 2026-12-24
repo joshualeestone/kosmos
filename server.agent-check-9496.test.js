@@ -629,6 +629,9 @@ test('#11825 seenIn sees only a session in the roster read as a running agent', 
       assert.equal(answercheck.seenIn([{ ...mara, state }])('mara'), false, state);
     }
     for (const state of ['idle', 'needs_you', 'working', 'unknown']) assert.equal(answercheck.seenIn([{ ...mara, state }])('mara'), true, state);
+    // nor one whose link to Kosmos is lost (#5333), in any state; the roster's own field, false on the control
+    assert.equal(mara.linkLost, false, 'CONTROL: the roster carries linkLost, false for a healthy card');
+    assert.equal(answercheck.seenIn([{ ...mara, state: 'needs_you', linkLost: true }])('mara'), false, 'a lost link');
     assert.equal(answercheck.seenIn(null)('mara'), false);
   } finally { shells(); }
 });
