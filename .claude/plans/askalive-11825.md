@@ -18,16 +18,16 @@ Measured in the code (origin/main f18e796603):
 
 A row whose status is `waitStanding` with a **question** that is **still standing**, whose session the roster just
 read lists as a running agent, gets a new `kind: 'asking'`:
-- `lines()` lists it under its own heading, "Alive and asking (a question of its own stands, so Kosmos cannot see its turns until its person answers it):", with
+- `lines()` lists it under its own heading, "Alive and asking (a question of its own stands, so Kosmos cannot see its turns while it does):", with
   when the question first stood.
-- The count line names it: "9 of 10 running agents answered. 1 of them is alive and asking."
+- The count line names it: "9 of 10 running agents answered. Of the rest, 1 is alive and asking."
 - It does not make the exit code 1: 0 when every other agent answered, 4 when no agent answered at all (only asking
   ones: no answer was seen, so the check cannot say the agents answer), and 4 and 1 as before for the rest.
 - It counts as settled for `view().done`, so the CLI stops waiting for it.
 
 "Alive" is the roster's own fact: the session is IN the roster just read with `isAgentSession === true`, which comes
 from the agent's window and process, not from its turn report (the card's ask). It is a new argument to `view()`,
-`seenRunning`, not the existing `runsNow`: `runsNow` takes a session missing from a partial roster read as running,
+`seenRunning` (built by `answercheck.seenIn(roster)`), not the existing `runsNow`: `runsNow` takes a session missing from a partial roster read as running,
 which was safe for its use (only `false` decides anything) and is not positive evidence. Review round 1 found that.
 
 The help line for `kosmos agent check` in both CLIs says the new exit-0 case.
@@ -53,7 +53,7 @@ answers the question either way. The board shows the question as needs-you in re
 ## What would change my mind
 
 A post-restart case where the asking agent's window reads as a running agent but the agent is gone (a dead process
-that the roster still lists). Then `runsNow` is the wrong source, and the row should need a fresher sign of life.
+that the roster still lists). Then the roster's `isAgentSession` is the wrong source, and the row should need a fresher sign of life.
 
 ## Tests
 

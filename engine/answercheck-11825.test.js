@@ -53,7 +53,7 @@ test('a question of its own standing, in a window that is a running agent: alive
 
 test('the control arms: no window, a gone window, a block, an ended question, the hook\'s ask: each stays as it was', async () => {
   const id = await check();
-  const asking = (hist, runsNow) => read(id, hist, runsNow).agents.map((r) => r.kind);
+  const asking = (hist, seen) => read(id, hist, seen).agents.map((r) => r.kind);
   assert.deepEqual(asking([end(-60), ask(-10)], () => true), ['asking', 'asking'], 'the arm the controls are measured against');
   // Kosmos has not seen the window running (no roster reading given, or not listed: a partial read, a gone window,
   // a window that is not an agent's): a missing answer, as before, though runsNow says running.
@@ -80,11 +80,22 @@ test('the words and the exit code: its own heading, named in the count, a 1 only
   const asks = { name: 'Al', session: 'al', kind: 'asking', words: 'its own question for its person has stood since 2026-12-24T14:59:50.000Z' };
   const no = { name: 'kai', session: 'kai', kind: 'waiting', words: 'no answer: it has not started a turn' };
   assert.deepEqual(ac.lines([yes, asks], 90), { code: 0, lines: ['Answered:', '  Mara (mara)  12 s',
-    'Alive and asking (a question of its own stands, so Kosmos cannot see its turns until its person answers it):', '  Al (al)  its own question for its person has stood since 2026-12-24T14:59:50.000Z',
-    '1 of 2 running agents answered. 1 of them is alive and asking.'] });
+    'Alive and asking (a question of its own stands, so Kosmos cannot see its turns while it does):', '  Al (al)  its own question for its person has stood since 2026-12-24T14:59:50.000Z',
+    '1 of 2 running agents answered. Of the rest, 1 is alive and asking.'] });
   assert.equal(ac.lines([yes, asks, no], 90).code, 1, 'a missing answer beside an asking agent passed');
   assert.equal(ac.lines([asks], 90).code, 4, 'only asking agents, no answer seen, and the check passed');
-  assert.match(ac.lines([asks, { ...asks, name: 'Bo', session: 'bo' }], 90).lines.at(-1), /^0 of 2 running agents answered\. 2 of them are alive and asking\.$/);
+  assert.match(ac.lines([asks, { ...asks, name: 'Bo', session: 'bo' }], 90).lines.at(-1), /^0 of 2 running agents answered\. Of the rest, 2 are alive and asking\.$/);
   // Without one, the lines are exactly as before.
   assert.deepEqual(ac.lines([yes], 90).lines, ['Answered:', '  Mara (mara)  12 s', '1 of 1 running agents answered.']);
+});
+
+test('seenIn, the server\'s seenRunning: only a session in the roster read as a running agent, never one missing from a partial read', () => {
+  const roster = [{ sessionName: 'a', isAgentSession: true }, { sessionName: 'b', isAgentSession: false }, null, { sessionName: 'c' }];
+  const seen = ac.seenIn(roster);
+  assert.equal(seen('a'), true, 'the control: listed and running');
+  for (const n of ['b', 'c', 'gone']) assert.equal(seen(n), false, n);
+  // A partial read (roster.complete false), where the server's runsNow takes a missing session as running.
+  const partial = Object.assign([{ sessionName: 'a', isAgentSession: true }], { complete: false });
+  assert.equal(ac.seenIn(partial)('gone'), false);
+  assert.equal(ac.seenIn(null)('a'), false);
 });

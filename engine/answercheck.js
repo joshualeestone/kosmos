@@ -210,11 +210,11 @@ function lines(agents, waitS, stopped) {
   const label = (a) => oneLine(a.name) + (a.session && a.session !== a.name ? ' (' + oneLine(a.session) + ')' : '');
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
-  if (asking.length) out.push('Alive and asking (a question of its own stands, so Kosmos cannot see its turns until its person answers it):', ...asking.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
+  if (asking.length) out.push('Alive and asking (a question of its own stands, so Kosmos cannot see its turns while it does):', ...asking.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
   if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
   if (unsure.length) out.push('Cannot tell (nothing Kosmos has says whether these answered):', ...unsure.map((a) => '  ' + label(a) + '  ' + (oneLine(a.words).replace(/^cannot tell: /, '') || 'its turns are not reported to Kosmos')));
   out.push(yes.length + ' of ' + rows.length + ' running agents answered.'
-    + (asking.length ? ' ' + asking.length + ' of them ' + (asking.length === 1 ? 'is' : 'are') + ' alive and asking.' : '')
+    + (asking.length ? ' Of the rest, ' + asking.length + ' ' + (asking.length === 1 ? 'is' : 'are') + ' alive and asking.' : '')
     + (unsure.length ? ' Kosmos cannot tell for ' + unsure.length + ' of them.' : ''));
   const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
   if (off.length) out.push('Not asked (stopped, still starting, or its window is scrolled back): ' + off.join(', ') + '.');
@@ -287,6 +287,13 @@ function waitSeconds(v) {
   return n >= WAIT_MIN_S && n <= WAIT_MAX_S ? n : null;
 }
 
+/* kosmos#11825: seenRunning for view(), from the roster just read: true only for a session IN it as a running agent. Never
+   runsNow's reading, which takes a session missing from a partial read as running: that is no sign of life. */
+function seenIn(roster) {
+  const list = Array.isArray(roster) ? roster : [];
+  return (session) => list.some((c) => c && c.sessionName === session && c.isAgentSession === true);
+}
+
 function resetForTests() { checks.clear(); starts = []; }
 
-module.exports = { start, view, lines, waitSeconds, pingText, turnReportsOf, marksEndsNow, resetForTests };
+module.exports = { start, view, lines, seenIn, waitSeconds, pingText, turnReportsOf, marksEndsNow, resetForTests };
