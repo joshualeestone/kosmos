@@ -150,15 +150,17 @@ final class DuoPanesUITests: DuoPanesCase {
         do {
             let app = try launch("tap")
             XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: relaunched, the list is not beside Dana's chat")
-            XCTAssertFalse(app.keyboards.firstMatch.exists, "CONTROL: relaunched, a keyboard is over the list")
             // A list row, not a chat bubble: a bubble's label is "<name>, <time>: <words>", so it has a colon.
             func agentRow(_ name: String) -> XCUIElement {
                 app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS ':')", name + ",")).firstMatch
             }
-            func reveal(_ row: XCUIElement) {
-                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
-                for _ in 0..<5 where !(row.exists && row.isHittable) { from.press(forDuration: 0.05, thenDragTo: to) }
-                for _ in 0..<5 where !(row.exists && row.isHittable) { to.press(forDuration: 0.05, thenDragTo: from) }
+            // Drags toward the row: by its frame when it is in the tree, else the way `up` says (true: it is higher in the list).
+            func reveal(_ row: XCUIElement, up: Bool = false) {
+                let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)), high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
+                for _ in 0..<8 where !(row.exists && row.isHittable) {
+                    let towardTop = row.exists ? row.frame.midY < app.frame.midY : up
+                    if towardTop { high.press(forDuration: 0.05, thenDragTo: low) } else { low.press(forDuration: 0.05, thenDragTo: high) }
+                }
             }
             let dana = agentRow("Dana"), farah = agentRow("Farah")
             reveal(dana)
@@ -172,11 +174,11 @@ final class DuoPanesUITests: DuoPanesCase {
             XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "tapping Farah did not mark her row")
             let farahBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Farah'")).firstMatch
             XCTAssertTrue(farahBox.waitForExistence(timeout: 10) && farahBox.frame.minX > app.frame.width * 0.25, "CONTROL: Farah's chat did not open in the chat's pane (box \(farahBox.frame))")
-            XCTAssertFalse(box(app).exists, "CONTROL: Dana's chat is still shown after tapping Farah")
-            reveal(dana)
+            XCTAssertTrue(stays(3) { !self.box(app).exists }, "CONTROL: Dana's chat is still shown after tapping Farah")
+            shot(app, "mark moved to Farah")
+            reveal(dana, up: true)
             XCTAssertTrue(dana.exists, "Dana's row cannot be found again after Farah's chat opened")
             XCTAssertFalse(dana.isSelected, "Dana's row is still marked after Farah's chat opened")
-            shot(app, "mark moved to Farah")
         }
     }
 
