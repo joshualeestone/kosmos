@@ -6,7 +6,11 @@ does not widen the bubbles. His strict XCTExpectFailure marks it. Item 2 is mine
 stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push only after #11771 merges.
 
 ## Finished looks like
-- Done when the next ios-duo phone-job run on this head reads the long bubble wider folded than unfolded (by more than
+- Now (head be529ab199 on): a MEASURING run, the notes on. It is read by its notes (used w874 after the fold, an
+  "upd w449>874" line, then a redraw), not by the fold check: each note updates the chat's state and so adds an update a
+  person never gets, so a green fold check with the notes on cannot tell the stored width from the extra update. The
+  branch stays a draft and does not merge in this state.
+- Done when a phone-job run with the notes OFF (the test switch removed again) reads the long bubble wider folded than unfolded (by more than
   20 pt) and back within its pane's share on the unfold, with the fold test's plain assertion green. Until that run,
   the fix is reasoned from run 51421088194, not measured. If it stays red, the width notes come back on for one run
   (KOSMOS_SAMPLE_WIDTHNOTE, now printing the environment's width and the width used side by side) before anything else
@@ -58,8 +62,8 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 ## After run 51467174727 (head 2101bcdbdc, 12-23, the measuring run)
 - Phone job, 27.2: still 340 of 511 unfolded and 340 of 874 folded. The notes after the fold read
   "chat two0 cw449 screen874 bw874 env w449 used w449" and then "cw750 ... bw874 ... used w449", with no "upd" note.
-  The chat computed 874 and handed it in, yet in the same update the coordinator read 449 back after writing 874 into
-  its copy of the environment. "used" exists only in the fixed code, so the fix was in this build.
+  The chat's own reading said 874 (bw874; the raw input was not printed, so "handed 874" is inferred from that reading),
+  yet in the same update the coordinator's copy of the environment read 449 after the write. "used" exists only in the fixed code, so the fix was in this build.
 - So writing the width into the coordinator's EnvironmentValues copy does not stick. My best reading (NOT measured):
   since iOS 17 the copy from context.environment shares a tracker that caches each key's value as it is read, and the note
   reads context.environment.paneWidth first. The same would explain the original bug.
@@ -80,8 +84,9 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   did not stick), and the redraw check, the cells' \.paneWidth and the notes read it. nil keeps the
   environment's (a room's list, which passes none).
 - DuoPanesUITests: Pete's XCTExpectFailure is removed, so "folded, wider than unfolded by 20" is a plain assertion, and
-  KOSMOS_SAMPLE_WIDTHNOTE, widthNote and matched come off the fold test. The width notes stay in the app (Debug only,
-  off unless the switch is set) for the next measurement; the chat note now prints the environment's width and the width
+  KOSMOS_SAMPLE_WIDTHNOTE, widthNote and matched came off the fold test (since put back for the measuring runs, see
+  "Finished looks like"; they come off again for the run that counts). The width notes stay in the app (Debug only,
+  off unless the switch is set); the chat note now prints the environment's width and the width
   used side by side.
 - Control: the before arm is run 51421088194 itself, without the fix: 340 folded, which this plain assertion fails
   (340 is not above 340 + 20). The after arm is the next ios-duo run on this head.
@@ -97,7 +102,8 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
 - Why the environment lags: not established. The chat's readers of \.paneWidth found by a search on 12-23 (ChatBubble,
   BubbleText, the files and question bubble backgrounds, MessageTableView) are drawn from itemView, in the list's rows,
   so they now get the input's width. A reader outside the rows would still see the lagging value; none was found.
-- The width notes stay (Debug only, no test sets them) until the after run is green; they come out after that.
+- The width notes stay in the app (Debug only) until the after run is green; they come out after that. The fold test sets
+  the switch only while the branch is measuring.
 - (Superseded by the run above.) A first fix (hand ChatList the width directly) was dropped before any push on the
   review argument that the handed width and the environment value are the same expression in the same pass. Run
   51421088194 showed them arriving different, so the fix is back, measured this time.
