@@ -65316,8 +65316,10 @@ function plusHandoversShow() {
   if (!box) return;
   const on = PLUS_HO.company && PLUS_HO.key;
   const list = on ? PLUS_HO.list : [];
-  const line = PLUS_HO.said || PLUS_HO.readErr;
-  box.hidden = !(on && (list.length > 0 || line));
+  // kosmos#11793: an approval's answer stands even when the read after it says this computer holds no key for the
+  // company (an admin key made for another Kosmos+ email is refused, and the list then comes back empty).
+  const line = PLUS_HO.said || (on ? PLUS_HO.readErr : '');
+  box.hidden = !(PLUS_HO.company && ((on && list.length > 0) || line));
   // The heading, the help and the list only while something waits; an answer alone stands by itself.
   document.getElementById('plus-org-handovers-waiting').hidden = list.length === 0;
   const ul = document.getElementById('plus-org-handovers-list');
