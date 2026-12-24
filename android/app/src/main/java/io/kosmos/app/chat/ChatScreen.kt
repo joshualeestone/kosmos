@@ -382,7 +382,7 @@ fun ChatScreen(
     // kosmos#11691: Talk mode, only in an agent's direct conversation (as the iPhone).
     // Keyed on the session, not on the agent's row, so a moment without the row in the Agents list does not end Talk.
     val talkHost = if (Agents.isAgentSession(session)) rememberTalk(session, state.thread, waiting, approval, draft, currentDraft, { onDraft(it); blocked = null }, sendTyped) { blocked != null } else null
-    // One listener at a time: however Talk comes on, dictation lets the microphone go.
+    // One listener at a time: the Talk button lets dictation go before Talk starts; this catches any other way Talk comes on.
     val talkOn = talkHost?.talk?.on == true
     LaunchedEffect(talkOn) { if (talkOn) mic.dictation.reset() }
     DefaultServiceQuestion(mic, p)
@@ -391,7 +391,7 @@ fun ChatScreen(
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
         // Nothing to search before a conversation is read.
         TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null, mute = mute,
-            talk = talkHost?.let { h -> TalkToggle(h.talk.on) { h.toggle(name) } })
+            talk = talkHost?.let { h -> TalkToggle(h.talk.on) { if (!h.talk.on) mic.dictation.reset(); h.toggle(name) } })
         // The live region is the box, composed while there is a bell, so a note arrives as a change inside it.
         if (mute != null) Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
             mute.note?.let { MuteNoteLine(it, p, mute.onDismissNote) }
