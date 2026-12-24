@@ -419,8 +419,8 @@ final class DuoPanesUITests: DuoPanesCase {
         shot(app, "long bubbles unfolded again")
     }
 
-    // kosmos#11791: a project's room through a fold, as the chat's check above. The room's list takes the pane's width from
-    // the environment (RoomView's .measuresPaneWidth()), the road the chat's list lagged on before #11781. Nine posts, the
+    // kosmos#11791: a project's room through a fold, as the chat's check above. The room's list once took the pane's width
+    // only from the environment and kept the narrow width after a fold (run 51638384737); RoomView now hands it. Nine posts, the
     // newest one tall (KOSMOS_SAMPLE_ROOM_TALL=last): 30 lines of about 500 pt each (an estimate), so a bubble on the
     // unfolded pane's width wraps each line in two and a bubble on the folded width keeps each on one. On the UIKit room
     // list a post is one accessibility element (RoomBubble combines its children, the avatar among them) that fills its
