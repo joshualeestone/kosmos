@@ -488,7 +488,7 @@ _opt_value() {
   esac
 }
 # Reviews 5 and 6: a verb that reads words by position never looked past the last one, so a word after it
-# (`task close p 3 --note done`, `react p m5 x --remove`) went nowhere while the command said it had worked.
+# (`task close p 3 --memo done`, `react p m5 x --remove`) went nowhere while the command said it had worked.
 # <verb> <max words> <usage> args... ; an option-shaped extra is named, otherwise the count is.
 _no_more_words() {
   local _verb="$1" _max="$2" _usage="$3" _w _i=0; shift 3

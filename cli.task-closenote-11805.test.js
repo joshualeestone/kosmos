@@ -359,6 +359,26 @@ test('#11805: on a board that ignores the body, a --replaced-by close says the n
   } finally { proxy.close(); }
 });
 
+test('#11805: a recorded note counts toward the hourly limit, so the next one is refused before closing', async () => {
+  projects.mutate(pid, (p) => ({ ...p, agents: [...new Set([...(p.agents || []), 'nova'])] }));
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('nova', { state: 'idle' })]);
+  setTaskMsgCapForTests(1);
+  try {
+    const nova = sendertoken.mint('nova');
+    assert.ok(nova.ok);
+    const close = (n) => fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': nova.token }, body: JSON.stringify({ note: 'evidence' }) });
+    const a = newTask('Counted one');
+    const b = newTask('Counted two');
+    const first = await close(a);
+    assert.equal(first.status, 200, await first.clone().text());
+    assert.equal((await first.json()).noteRecorded, true);
+    const second = await close(b);
+    assert.equal(second.status, 429, await second.clone().text());
+    assert.ok(!closed(b), 'a refused note closed the task');
+    assert.deepEqual(saidOf(b), []);
+  } finally { setTaskMsgCapForTests(); board.restore(); }
+});
+
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {
   const n = newTask('Plain close');
   const r = await mac(['task', 'close', pid, String(n)]);
