@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: replaceemail-11784
-diff_hash: 160919bd555739693902a4ace0a683b4e995b8a8d9d6b48dd17024ef083f68f7
+diff_hash: 378d643d533cc7a8e18865c86c92ef01fd615d10946bdd344609b9ebd42d8126
 validation: focused (16 touched and neighbouring test files 204/204, then the readdirSync/audit/guard meta sweep, 350 files, 9089 tests, 0 fail; CI runs the full suite)
 subdir_audit: passed
 timestamp: 2026-12-23T20:16:12Z
@@ -82,3 +82,6 @@ branch is rebased.
 - The race argument holds against coordinator source: every registration mints util::new_id(), no UPDATE macs sets account_id, no statement sets accounts.email (iterations 1 to 5)
 - The fold matches the coordinator's normalize_email and adminkey.js, so an equal address never writes (iterations 2 to 5)
 - Tests can fail: fill-only fails 2, full Unicode lowercase fails 1, every guard case starts from a different saved email, and the helper asserts the fetch ran (iterations 1 to 5)
+
+## Rebase 2026-12-24T04:18:49Z
+Rebased onto origin/main (d0c8513d02) after #11783 (the kosmos#11775 base) merged, off the old stacked base c67ae4d060. Conflicts only in one server.js comment: #11786 moved the signed-in email read into signedInEmail(), so this branch's comment addition (the standing refresh replaces an email naming another account) moved into that helper's comment. No code line of this branch changed. Focused tests 786/787 pass (1 skip), 0 fail. diff_hash restamped.
