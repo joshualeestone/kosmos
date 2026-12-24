@@ -146,7 +146,7 @@ fi
 
 # kosmos#11095: the Home Screen widget (KosmosWidget) rides inside the app as well, signed on its own: the same team, its
 # own identifier (<bundle>.widget), never a development signature, and the keychain group it reads the app's kept team
-# from (SessionKeychain.widgetTeam), named in its Info.plist with the team, where TeamProvider.kept reads it. Without the
+# from (SessionKeychain.widgetTeam), named in its Info.plist with the team, where TeamProvider.read() reads it. Without the
 # group the widget always says to open Kosmos, so a store build missing it is refused. kosmos-relay#1131: that group is
 # the widget's own (<team>.<bundle>.widget), held by the app too and named in the app's Info.plist; a widget that also
 # holds any other group is refused, and so is an extension that holds this one.
