@@ -40,7 +40,7 @@ Round 1 (review): a sign-in task the person switched off is their choice and is 
 missing watchdog beside it likewise); the two task reads share one Task Scheduler budget (one schtasks timeout between them); survey's task list
 and the switched-off reader's few definition reads come on top, as they do for GET /api/register and the Settings
 restart notice, so on a slow Task Scheduler the route can hold the board's thread past the CLIs' 45 s wait, and the
-CLI then says it could not read the answer; the bash reader exits 40 + code so a node failure is never read as "something is wrong".
+CLI then says the board did not answer in time; the bash reader exits 40 + code so a node failure is never read as "something is wrong".
 
 Round 2 (review): the message record is read through messages.record(), whose `ok: false` is "could not read"
 (readLog reads it as an empty log); "last message" is said as one agent's message to another, which is what is read;
@@ -53,6 +53,11 @@ the rest are counted, never called "none"; on Windows the "on" line does not say
 reader may not have reached every task yet; the --check hint says an agent runs it from its own session, since from a
 plain shell the agent check refuses; the Mac reader sets exitCode so stdout drains.
 
+Round 4 (review): a kept message is said as kept and typed later, without a cause; a watchdog beside a switched-off
+sign-in task is said to do nothing while it is off (its own task description); win32job.switchedOffNames names the
+tasks whose switch it has not read (`unreadNames`, additive), so an agent whose switch is unread is not called on and
+the answer is 4; an unread job is 4, less the agents the person hid; an agent-check code neither CLI expects is 1.
+
 ## Weakest premises
 
 - "Last delivered message" is read as the newest message typed into an agent; a person's direct thread is left out.
@@ -61,8 +66,10 @@ plain shell the agent check refuses; the Mac reader sets exitCode so stdout drai
   hide its notice would see 1, as Settings shows them the notice.
 - Whether a boot re-registers a missing watchdog beside a switched-off sign-in task was not read to the end, so the
   words say only what was read.
-- On Windows the switched-off reader reads a few task definitions per call (win32job.switchedOffNames), so a task not
-  read yet is counted as switched on until a later read reaches it.
+- On Windows the switched-off reader reads four task definitions per call, so just after a restart with many agents
+  the answer is 4 until a few more reads (this command's own, or the board's polls) reach every switch.
+- An unread job on a Mac is often a plist only waiting its turn, so the code can move between 0 and 4 from one run to
+  the next on an unchanged computer; it says what was read on that run.
 - When each task last ran is not reported: nothing parses a task's Last Run Time today.
 - The Windows task words are tested through win32board's runner seam, never against a real Task Scheduler; the
   Windows check goes to Homer's machine through Splinter.

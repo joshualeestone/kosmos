@@ -5830,7 +5830,7 @@ async function verbAfterRestart(ctx, args) {
   if (!check) { ctx.out(words.CHECK_HINT); return got.code; }
   const c = await agentCheck(ctx, rest);
   if (c === 2 || c === 3) return c;
-  if (c === 1 || got.code === 1) return 1;
+  if (c === 1 || ![0, 1, 4].includes(c) || got.code === 1) return 1;   // as the Mac CLI: a code the check never gives is not fine
   return c === 4 || got.code === 4 ? 4 : 0;
 }
 

@@ -43,7 +43,7 @@ function taskLines(t, mark) {
   if (w.known !== true) {
     mark(4); out.push('- Kosmos could not read the task that restarts it if it stops (' + WATCHDOG + ')' + because(w) + '.');
   } else if (w.registered === true) {
-    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there.');
+    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there' + (boardOff ? ', and does nothing while the sign-in task is switched off.' : '.'));
   } else if (boardOff) {
     out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is not there either.');
   } else {
@@ -60,15 +60,15 @@ function agentLines(a, mark) {
   const unknown = strings(a.unknown);
   const out = [];
   const onWords = a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): '
-    : a.switchesPartial === true ? 'Have a job to start them after a restart: '
+    : a.switchesPartial === true ? 'Have a job to start them after a restart (Kosmos has not read yet whether each is switched on; running this again reads more): '
       : 'Start on their own after a restart: ';
   if (on.length) out.push(onWords + on.join(', ') + '.');
-  if (a.switchesUnread === true) mark(4);
+  if (a.switchesUnread === true || a.switchesPartial === true) mark(4);
   if (off.length) out.push('Their job is switched off, so they do not start by themselves after a restart: ' + off.join(', ') + '.');
   if (missing.length) { mark(1); out.push('Will not come back by themselves after a restart (no job starts them): ' + missing.join(', ') + '.'); }
   if (unknown.length) { mark(4); out.push('Kosmos could not check whether these start on their own: ' + unknown.join(', ') + '.'); }
   const notRead = Number.isInteger(a.notRead) && a.notRead > 0 ? a.notRead : 0;
-  if (notRead) out.push('Kosmos has not read the job of ' + (notRead === 1 ? '1 other agent' : notRead + ' other agents') + ' yet, so it says nothing about ' + (notRead === 1 ? 'it' : 'them') + '.');
+  if (notRead) { mark(4); out.push('Kosmos could not tell yet whether ' + (notRead === 1 ? '1 more agent starts on its own.' : notRead + ' more agents start on their own.')); }
   if (!out.length) out.push('No agent starts on its own on this computer.');
   return out;
 }
@@ -88,7 +88,7 @@ function deliveredLines(d, mark) {
   const name = (shown, raw, fallback) => (typeof shown === 'string' && shown ? shown : typeof raw === 'string' && raw ? raw : fallback);
   const at = typeof m.atLocal === 'string' && m.atLocal ? m.atLocal : typeof m.at === 'string' ? m.at : 'a time it did not record';
   return ['The last message Kosmos delivered from one agent to another: from ' + name(m.fromShown, m.from, 'someone') + ' to ' + name(m.toShown, m.to, 'an agent') + ' at ' + at
-    + (m.kept === true ? ' (it was kept on a usage limit and typed when the limit lifted).' : '.')];
+    + (m.kept === true ? ' (it was kept for a while and typed later).' : '.')];
 }
 
 /** { lines, code } for one answer from GET /api/board/after-restart. */

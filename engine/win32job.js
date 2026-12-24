@@ -1416,7 +1416,9 @@ function folderRowsNow() {
  * every five seconds, so the switch is remembered per task beside the Status word it was read under, and read again
  * only when that word changes or the task is new to this process. The word is compared, never interpreted.
  *
- * Returns `{ known: true, names }`, or `{ known: false }` when the folder could not be listed. A task whose switch
+ * Returns `{ known: true, names, unreadNames }`, or `{ known: false }` when the folder could not be listed.
+ * `unreadNames` (kosmos#11825) holds the tasks whose switch has not been read, so a caller can tell an unread switch
+ * from one that is on. A task whose switch
  * could not be read is left out of `names`, and is asked again SWITCH_RETRY_MS later or when its Status word changes. A
  * switch that was read is asked again SWITCH_RECHECK_MS later even if the word never moved.
  * At most SWITCH_READS_PER_CALL definitions are read per call, because each is a synchronous schtasks spawn on the
@@ -1433,6 +1435,7 @@ function switchedOffNames() {
   const now = (nowFn || Date.now)();
   let reads = SWITCH_READS_PER_CALL;
   const names = new Set();
+  const unreadNames = new Set();
   const seen = new Map();
   for (const row of rows.rows) {
     const tn = taskName(row.name);
@@ -1446,13 +1449,14 @@ function switchedOffNames() {
       const enabled = (en && en.known && en.registered) ? en.enabled : undefined;
       kept = { status: row.status, enabled, dueAt: now + (enabled === undefined ? SWITCH_RETRY_MS : SWITCH_RECHECK_MS) };
     }
+    if (!kept || kept.enabled === undefined) unreadNames.add(row.name);
     if (!kept) continue;
     seen.set(tn, kept);
     if (kept.enabled === false) names.add(row.name);
   }
   SWITCH_SEEN.clear();
   for (const [tn, kept] of seen) SWITCH_SEEN.set(tn, kept);
-  return { known: true, names };
+  return { known: true, names, unreadNames };
 }
 
 /**

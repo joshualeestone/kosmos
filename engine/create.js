@@ -4708,7 +4708,7 @@ function disabledJobsResult(runner, platform) {   // #5445: platform injectable,
   if (plat === 'win32') {
     let res;
     try { res = require('./win32job').switchedOffNames(); } catch { return { ok: false }; }
-    return res && res.known ? { ok: true, jobs: res.names } : { ok: false };
+    return res && res.known ? { ok: true, jobs: res.names, unread: res.unreadNames } : { ok: false };   // unread: kosmos#11825
   }
   try {
     const out = r('/bin/launchctl', ['print-disabled', `gui/${process.getuid()}`]);
