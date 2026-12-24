@@ -164,7 +164,7 @@ const USAGE = {
     '      --not-run                                                it was closed without ever being run (for example withdrawn)',
     '      --no-longer-needed                                       it was delivered and its use has passed: it counts as done',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced',
-    '      --note "<evidence>"                                     one task only: its evidence, recorded as a task message with the close',
+    '      --note "<evidence>"                                      one task only: its evidence, recorded as a task message with the close',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
     '  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
@@ -2512,9 +2512,11 @@ async function taskClose(ctx, argsIn) {
   for (let i = 0; i < argsIn.length; i += 1) {
     if (argsIn[i] !== '--note') { args.push(argsIn[i]); continue; }
     if (note !== null) { ctx.err('Give --note once, so nothing was done.'); return 2; }
-    if (i + 1 >= argsIn.length || !String(argsIn[i + 1]).trim()) { ctx.err('--note needs the evidence after it, in quotes, so nothing was done.'); ctx.err(TASK_CLOSE_USAGE); return 2; }
+    if (i + 1 >= argsIn.length || !String(argsIn[i + 1]).trim() || /^--[A-Za-z]/.test(argsIn[i + 1])) { ctx.err('--note needs the evidence after it, in quotes, so nothing was done.'); ctx.err(TASK_CLOSE_USAGE); return 2; }
     note = argsIn[i + 1]; i += 1;
   }
+  // The board's own limit for a task message (engine/tasks.js MESSAGE_MAX), refused before anything is sent.
+  if (note !== null && note.trim().length > 2000) { ctx.err('Keep the note to 2000 characters or fewer; this one was ' + note.trim().length + ', so nothing was done.'); return 2; }
   const [project, num] = args;
   if (!project || !num) { ctx.err(TASK_CLOSE_USAGE); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
@@ -2630,16 +2632,20 @@ async function taskClose(ctx, argsIn) {
     if (w) ctx.out('Its built subtasks closed with it: ' + w + '.');
     const left = closedWithOf(r.json.task, 'builtLeft');
     if (left) ctx.out('Its built subtasks are still open: ' + left + '. To close them: kosmos task close ' + projectSlug(project) + ' ' + left.split(', ').join(' '));
-    // Round 7: not all closed, so not 0.
-    if (typeof r.json.task.builtLeftWhy === 'string' && r.json.task.builtLeftWhy) { ctx.err('Kosmos stopped closing them: ' + (clause(r.json.task.builtLeftWhy) || 'it did not say why') + '.'); return 1; }
+    // Round 7: not all closed, so not 0 (said after the note, so the note's fate is never left out).
+    const stopped = typeof r.json.task.builtLeftWhy === 'string' && r.json.task.builtLeftWhy;
+    if (stopped) ctx.err('Kosmos stopped closing them: ' + (clause(r.json.task.builtLeftWhy) || 'it did not say why') + '.');
     // kosmos#11805 item 2: what became of the note, from the board's own answer; never claim one it did not record.
+    let noteLost = false;
     if (note !== null) {
-      if (r.json.noteRecorded === true) { ctx.out('Its note is recorded as a task message.'); return 0; }
-      const why = r.json.noteRecorded === false && typeof r.json.noteWhy === 'string' ? clause(r.json.noteWhy) : '';
-      ctx.err('The note was not recorded' + (why ? ': ' + why : '') + '. Send it with: kosmos task message ' + projectSlug(project) + ' ' + num + ' "<evidence>"');
-      return 1;
+      if (r.json.noteRecorded === true) ctx.out('Its note is recorded as a task message.');
+      else {
+        noteLost = true;
+        const why = r.json.noteRecorded === false && typeof r.json.noteWhy === 'string' ? clause(r.json.noteWhy) : '';
+        ctx.err('The note was not recorded' + (why ? ': ' + why : '') + '. If kosmos task show ' + projectSlug(project) + ' ' + num + ' does not list it already, send it with: kosmos task message ' + projectSlug(project) + ' ' + num + ' "<evidence>"');
+      }
     }
-    return 0;
+    return stopped || noteLost ? 1 : 0;
   }
   // kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.
   if (note !== null && /a close takes only/.test(ctx.refusedBy(r) || '') && !/or note, so the task was not closed/.test(ctx.refusedBy(r) || '')) {
