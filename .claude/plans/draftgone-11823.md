@@ -1,0 +1,35 @@
+# draftgone-11823: the unsent-draft dismiss test waits for the screen, not the accessibility tree (kosmos#11823)
+
+## The card
+UnsentDraftUITests.testDismissTakesTheDraftAway went red on #11795 (run 51514399119, job 159206770720), twice: "Asynchronous
+wait failed: Exceeded timeout of 10 seconds ... Expect predicate `exists == 0` for object StaticText (First Match)". That is
+the wait for the draft's band to go after Dismiss. Mona Lisa read the test's recording: the draft left the screen within a
+second; the query still found the band for 10 s after. #11795 touches neither the sample dismiss (BoardClient.dismissDraft,
+in memory) nor chatEpoch, and the test passed on that PR's base. Not yet seen on main.
+
+## Finished looks like
+- The test waits up to 20 s for the band to be gone from the screen: no longer existing, OR no longer hittable (a copy the
+  tree keeps for a moment off screen is not on the screen). The screenshot comes before the check, so a red run has it.
+- A control before the tap asserts the band IS hittable, so "not hittable" afterwards can only come from the dismiss.
+- The fresh read (back to Agents, open Dana again, band absent) is unchanged: that is the check that the dismiss stuck.
+- One hosted run of the sample-board UI tests green on this PR, with the test passing; the run's other tests unaffected.
+
+## Rejected
+- waitForNonExistence alone (the card's first idea): it is the same "exists" wait under another name, so the lag the
+  recording shows would time it out the same way; only the timeout would differ.
+- Query the draft row by an identifier: the band's text is what the test can name today; adding an identifier to the app
+  for a test-side lag changes product code for no user-visible reason.
+- A longer timeout only: hides a lag of any length, and says nothing about what the screen showed.
+
+## Weakest premise
+- That the lingering band is off screen (not hittable) rather than still drawn. The recording says the screen dropped it;
+  if the tree's copy reports hittable, this still times out, and the screenshot taken before the check shows which.
+- That NSPredicate's OR stops at "exists == false" for a gone element, so hittable is never asked of an element that is
+  not there. If it is asked, XCUITest fails that evaluation; the run would show it.
+- Not reproduced: the slow runner cannot be summoned, so a green run shows the new wait passes where the old one passed,
+  not that it passes where the old one failed. The control (hittable before the tap) at least shows the new check can fail.
+
+## Steps
+1. UnsentDraftUITests.swift: control, the screen-or-tree wait at 20 s via XCTWaiter with a standalone
+   XCTNSPredicateExpectation, the shot before the assertion. Done.
+2. Review loop, validation, draft PR, hosted run; then out of draft to Baron's pool.
