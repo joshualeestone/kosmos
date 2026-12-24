@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: badgesetting-9745
-diff_hash: 274ff1822c590a7c24030f2c766cca6c5a2c7108119753e3a31144c4f72841cc
+diff_hash: e0ffc54717f602b3f24a43fd733fcce130716c05329f68043043611e6367c37c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-23T20:22:01Z
+timestamp: 2026-12-24T10:31:13Z
 iterations: 2
 converged: true
 ---
@@ -47,3 +47,8 @@ Two conflicts, both comment or sample text from this branch against code main ad
 - ios/Kosmos/BoardClient.swift sample: main's sampleMissed(sampleHeld(...)) tasks line, this branch's waiting 6 (the two sample lines differed only in that count, checked by the resolution script).
 range-diff: every commit's own changes are unchanged; the differences are main's context lines and an Agent trailer the commit hook adds on rebase. On the new base: all 34 iOS LogicTests runners green, the 15 test files naming the icon count 344 pass / 0 fail.
 
+
+### Rebased 2026-12-24 onto main 303483ec47 (Ice Cream Kitty)
+One conflict, sample text from this branch against code main added, resolved by keeping both sides:
+- ios/Kosmos/BoardClient.swift sample: main's kosmos#11800 sampleLongNames(rawSample) and sampleWithDanaAsSet(sampleAgentsJSON) lines, this branch's comment and waiting 6 (the two rawSample lines differed only in that count, checked with a control that an unrelated substitution does not make them equal).
+On the new base: iOS LogicTests run.sh 3502/3502 and run-settings.sh 87/87; the 6 engine files naming the count (holdforperson-7788, missedtell-10146, orgrollup-projusage-6842, status.projects-unread-3216, status.waiting-3996, server.test.js) 442 pass / 0 fail / 1 skipped. The other 32 LogicTests runners are left to CI.
