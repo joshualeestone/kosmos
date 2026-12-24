@@ -2640,12 +2640,17 @@ function startedMayProveLife(byName) {
   } catch { return false; }
 }
 
-/* kosmos#11805: why a request had no agent token, and whether anything can give it one, appended to every refusal
- * that names a missing agent token so an agent can tell a recoverable hiccup from a permanent limit. Kosmos puts the
- * token only in the environment of an agent it starts (KOSMOS_AGENT_TOKEN, a new one at each start). */
-const NO_AGENT_TOKEN_WHY = 'Kosmos gives an agent token only to an agent it starts, in that agent\'s environment '
-  + '(KOSMOS_AGENT_TOKEN), and a new one each time it starts or restarts that agent. A session started another way, '
-  + 'or a command run where that variable was cleared, has none, and nothing inside the session can make one';
+/* kosmos#11805: what a refusal for a missing agent token adds, so an agent can tell a hiccup it can recover from
+ * from a limit it cannot. NO_AGENT_TOKEN_WHY is for a request that sent no token at all; AGENT_TOKEN_UNMATCHED_WHY for
+ * one that sent a token this board could not match to a running agent (the CLI's token_refused_hint says the same).
+ * Each refusal picks by presentedAgentToken; server.no-agent-token-why-11805.test.js lists the refusals that carry them. */
+const NO_AGENT_TOKEN_WHY = 'Kosmos puts an agent token in the environment (KOSMOS_AGENT_TOKEN) of each agent it starts, '
+  + 'a new one at each start. A session started another way, or a command run where that variable was cleared, has '
+  + 'none, and nothing inside the session can make one. If your person did not start you from Kosmos, they can add you '
+  + 'from New agent; if they did, they can restart you from your page in Kosmos (Restart)';
+const AGENT_TOKEN_UNMATCHED_WHY = 'This session sent an agent token, but Kosmos could not match it to one of your running '
+  + 'agents. A running session cannot pick up a new token by itself: ask your person to restart you from your page in '
+  + 'Kosmos (Restart), and the new session starts with a fresh one';
 
 /**
  * The agent token a request PRESENTS (the header, or `token` in the body), or
@@ -23941,7 +23946,7 @@ const server = http.createServer(async (req, res) => {
       || (isRemoteRequest(req) ? 'a file is attached only by an agent running on this computer, so its allowance is read there too' : null);
     if (refusedRead) { fail(403, refusedRead); return; }
     if (!String(req.headers['x-kosmos-agent-token'] || '').trim()) {
-      fail(403, 'only an agent Kosmos started, with its own agent token, attaches files, so only it has an allowance to show; run kosmos attachments as that agent');
+      fail(403, 'only an agent Kosmos started, with its own agent token, attaches files, so only it has an allowance to show; run kosmos attachments as that agent. ' + NO_AGENT_TOKEN_WHY);
       return;
     }
     const caller = agentTokenCaller(req);
@@ -25635,7 +25640,7 @@ const server = http.createServer(async (req, res) => {
         if (postFile) {
           if (isRemoteRequest(req)) { sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent running on this computer, so nothing was posted' } }); return; }
           if (!presentedAgentToken(req, body) || !postSender || !postSender.ok) {
-            sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent Kosmos started with its own agent token; this post came without one, so nothing was posted. ' + NO_AGENT_TOKEN_WHY } });
+            sendJson(res, 200, { delivery: { state: 'could_not', because: presentedAgentToken(req, body) ? 'a file can be attached only by an agent Kosmos started with its own agent token, so nothing was posted. ' + AGENT_TOKEN_UNMATCHED_WHY : 'a file can be attached only by an agent Kosmos started with its own agent token; this post came without one, so nothing was posted. ' + NO_AGENT_TOKEN_WHY } });
             return;
           }
           let pj = null;
@@ -32947,7 +32952,7 @@ const server = http.createServer(async (req, res) => {
       if (checkFile) {
         if (body.met !== true) { sendJson(res, 400, { error: 'only a check reported met can carry a file; say what is left in words' }); return; }
         if (isRemoteRequest(req)) { sendJson(res, 403, { error: 'a file can be kept with a check only by an agent running on this computer' }); return; }
-        if (!presentedAgentToken(req, body) || !who.card) { sendJson(res, 403, { error: 'a file can be kept with a check only by an agent Kosmos started with its own agent token; nothing was reported' }); return; }
+        if (!presentedAgentToken(req, body) || !who.card) { sendJson(res, 403, { error: 'a file can be kept with a check only by an agent Kosmos started with its own agent token; nothing was reported. ' + NO_AGENT_TOKEN_WHY }); return; }
         const got = require('./engine/replyfile').attach(who.card.sessionName, checkFile, { roster: safeRoster(), scope: 'project', owner: id, onlyProject: id });
         if (!got.ok) { sendJson(res, 400, { error: got.because + ', so the check was not reported' }); return; }
         proof = got.rec;
@@ -34084,7 +34089,7 @@ const server = http.createServer(async (req, res) => {
         if (msgPaths.length) {
           if (viaScreen) { sendJson(res, 400, { error: 'files are attached to a task message by an agent; on the page, write the message in words, so that message was not recorded' }); return; }
           if (isRemoteRequest(req)) { sendJson(res, 403, { error: 'a file can go with a task message only from an agent running on this computer, so that message was not recorded' }); return; }
-          if (!presentedAgentToken(req, body) || !senderCard) { sendJson(res, 403, { error: 'a file can go with a task message only from an agent Kosmos started with its own agent token, so that message was not recorded' }); return; }
+          if (!presentedAgentToken(req, body) || !senderCard) { sendJson(res, 403, { error: 'a file can go with a task message only from an agent Kosmos started with its own agent token, so that message was not recorded. ' + NO_AGENT_TOKEN_WHY }); return; }
           if (unreadable) { sendJson(res, 503, { error: 'we could not read the projects, so that message was not recorded' }); return; }
           if (!memberRecord) { sendJson(res, 404, { error: 'there is no project by that name, so that message was not recorded' }); return; }
         }
