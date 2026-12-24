@@ -18,7 +18,7 @@ Measured in the code (origin/main f18e796603):
 
 A row whose status is `waitStanding` with a **question** that is **still standing**, whose session the roster just
 read lists as a running agent, gets a new `kind: 'asking'`:
-- `lines()` lists it under its own heading, "Alive and asking (it takes no turn until its person answers it):", with
+- `lines()` lists it under its own heading, "Alive and asking (a question of its own stands, so Kosmos cannot see its turns until its person answers it):", with
   when the question first stood.
 - The count line names it: "9 of 10 running agents answered. 1 of them is alive and asking."
 - It does not make the exit code 1: 0 when every other agent answered, 4 when no agent answered at all (only asking
@@ -59,7 +59,7 @@ that the roster still lists). Then `runsNow` is the wrong source, and the row sh
 
 `engine/answercheck-11825.test.js`, through the real msgstatus reader:
 - asking for both runners (turns reported or not);
-- controls: no `runsNow`, `runsNow` false, a block (own or automatic), a question that ended, the hook's ask;
+- controls, with `runsNow` true throughout: no `seenRunning`, `seenRunning` false (a partial read, a gone window), a block (own or automatic), a question that ended, the hook's ask;
 - the lines and exit codes.
 
 Also `server.agent-check-9496.test.js`, a new test through the real server and the Windows CLI: an agent with its own
