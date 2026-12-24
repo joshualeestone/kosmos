@@ -20,24 +20,34 @@ const board = (code) => spawn(process.execPath, ['-e', code], { stdio: 'ignore' 
 const ended = (srv) => new Promise((done) => { if (srv.exitCode !== null || srv.signalCode !== null) done(); else srv.once('exit', done); });
 
 test('a board slower than the old 1200 ms sleep is waited for, through refusals and a 503', async () => {
-  const port = await freePort();
-  /* kosmos#11815: the port is free when picked and bound only at 1500 ms; another test in the shard can take it between,
-     and its 200 would be taken for this board. The board names itself, and only its own answer counts. */
-  const me = `board-${process.pid}-${Date.now()}-${Math.random()}`;
-  const srv = board(`const from = Date.now(); setTimeout(() => require('node:http').createServer((q, r) => { r.statusCode = q.url !== '/api/status' ? 404 : Date.now() - from < 2000 ? 503 : 200; r.end(JSON.stringify({ board: ${JSON.stringify(me)} })); }).listen(${port}, '127.0.0.1'), 1500)`);
-  const from = Date.now();
-  try {
-    await boardUp(srv, port, { isMine: (body) => body.includes(me) });
-    assert.ok(Date.now() - from >= 1500, 'it returned before the board could have answered');
-    assert.equal((await fetch(`http://127.0.0.1:${port}/api/status`)).status, 200);
-    assert.equal(srv.exitCode, null, 'a board that answered was stopped');
-  } finally { srv.kill(); await ended(srv); }
+  /* kosmos#11815: the port is free when picked and bound only at 1500 ms; another test in the shard can take it between.
+     A stranger's 200 is not taken (the board names itself, and only its own answer counts); a stranger still holding the
+     port at 1500 ms makes the board exit 7, and the test starts again on another port. */
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await freePort();
+    const me = `board-${process.pid}-${Date.now()}-${Math.random()}`;
+    const srv = board(`const from = Date.now(); setTimeout(() => require('node:http').createServer((q, r) => { r.statusCode = q.url !== '/api/status' ? 404 : Date.now() - from < 2000 ? 503 : 200; r.end(JSON.stringify({ board: ${JSON.stringify(me)} })); }).on('error', () => process.exit(7)).listen(${port}, '127.0.0.1'), 1500)`);
+    const from = Date.now();
+    try {
+      await boardUp(srv, port, { isMine: (body) => body.includes(me) });
+    } catch (e) {
+      srv.kill(); await ended(srv);
+      if (attempt < 3 && /stopped before it answered \(exit 7,/.test(e.message)) continue;   // the port was taken: another
+      throw e;
+    }
+    try {
+      assert.ok(Date.now() - from >= 1500, 'it returned before the board could have answered');
+      assert.equal((await fetch(`http://127.0.0.1:${port}/api/status`)).status, 200);
+      assert.equal(srv.exitCode, null, 'a board that answered was stopped');
+    } finally { srv.kill(); await ended(srv); }
+    return;
+  }
 });
 
 test('a stranger that answers 200 on the port while the board is starting is not taken for it', async () => {
-  const port = await freePort();
   const stranger = require('node:http').createServer((q, r) => r.end('{"board":"someone-else"}'));
-  await new Promise((done) => stranger.listen(port, '127.0.0.1', done));
+  await new Promise((done) => stranger.listen(0, '127.0.0.1', done));   // takes its own port: nothing needs it sooner
+  const { port } = stranger.address();
   const srv = board('setInterval(() => {}, 1000)');   // alive, never binds: only the stranger answers
   const srv2 = board('setInterval(() => {}, 1000)');
   let asked = 0;

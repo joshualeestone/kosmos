@@ -37,7 +37,10 @@ async function boardUp(srv, port, { withinMs = SLOWEST_MS, askMs = ASK_MS, every
         const mine = !isMine || isMine(body);
         if (res.ok && mine && !gone()) return;
         last = res.ok && !mine ? 'something else answered 200 on its port' : `it answered ${res.status}`;
-      } catch (e) { last = String((e.cause && e.cause.code) || e.name || e); }
+      } catch (e) {
+        // An ask cut short only because the deadline came keeps what the earlier asks found (its own timeout says nothing).
+        if (!(Date.now() >= until && last !== 'it was never asked')) last = String((e.cause && e.cause.code) || e.name || e);
+      }
       await new Promise((r) => setTimeout(r, everyMs));
     }
     const how = failed ? `could not be started: ${failed.message}`
