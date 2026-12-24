@@ -32783,7 +32783,7 @@ const server = http.createServer(async (req, res) => {
             const no = taskMessageRefusal(Date.now(), 0, false, actor || '');
             if (no) {
               if (no.retryAfterSecs !== null) res.setHeader('retry-after', String(no.retryAfterSecs));
-              sendJson(res, 429, { error: no.because + ', so the task was not closed', ...(no.retryAfterSecs !== null ? { retry_after_secs: no.retryAfterSecs } : {}) });
+              sendJson(res, 429, { error: no.because + ', so the task was not closed (it closes without the note)', ...(no.retryAfterSecs !== null ? { retry_after_secs: no.retryAfterSecs } : {}) });
               return;
             }
           }

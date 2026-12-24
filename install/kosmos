@@ -10157,7 +10157,7 @@ KOSMOS_PIECES
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           # kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.
-          case "${_cnote_set:-0}:$because" in 1:*"or note, so the task was not closed"*) ;; 1:*"a close takes only"*) say "This Kosmos is older than --note, so task $num was not closed. Send the note with kosmos task message $project $num, then close it without --note."; exit 1 ;; esac
+          case "${_cnote_set:-0}:$because" in 1:*"or note, so the task was not closed"*) ;; 1:*"a close takes only"*|1:*"we could not read that request, so the task was not closed"*) say "This Kosmos is older than --note, so task $num was not closed. Send the note with kosmos task message $project $num, then close it without --note."; exit 1 ;; esac
           case "$_wb:$because" in 1:*"replaced it), so the task was not closed"*|1:*"that request, so the task was not closed"*) say "This Kosmos is older than --with-built, so task $num was not closed. Update Kosmos, or close it and its subtasks by number."; exit 1 ;; esac
           say "Kosmos could not close that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when closing that task."; exit 1 ;;

@@ -68,8 +68,8 @@ fs.mkdirSync(path.join(MAC_HOME, 'runtime', 'bin'), { recursive: true });
 fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node'));
 fs.mkdirSync(path.join(MAC_HOME, 'app'), { recursive: true });
 fs.symlinkSync(path.join(__dirname, 'engine'), path.join(MAC_HOME, 'app', 'engine'));   // the installed layout's engine/tasklist.js, as #8202's test
-function mac(args) {
-  const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: '' };
+function mac(args, port = server.address().port) {
+  const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: '' };
   return new Promise((resolve, reject) => {
     execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
@@ -299,6 +299,64 @@ test('#11805: a process note counts toward the task message limit, refused befor
     assert.equal(s.status, 200);
     assert.deepEqual(saidOf(n), ['evidence']);
   } finally { setTaskMsgCapForTests(); }
+});
+
+const http = require('node:http');
+/* A board older than --note: refusal is its words for an unknown key (refused before closing); null is a board
+   older than #6923, which never read the body and closes as done. */
+async function olderBoard(refusal) {
+  const proxy = http.createServer((req, res) => {
+    let raw = ''; req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const close = req.method === 'POST' && /\/task\/\d+\/close$/.test(req.url);
+      if (close && refusal && /"note"/.test(raw)) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: refusal })); return; }
+      const headers = { ...req.headers }; const drop = close && refusal === null;
+      if (drop) { delete headers['content-length']; delete headers['content-type']; }
+      const up = http.request({ host: '127.0.0.1', port: server.address().port, path: req.url, method: req.method, headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+      up.on('error', () => { res.statusCode = 502; res.end(); });
+      up.end(drop ? '' : raw);
+    });
+  });
+  await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+  return proxy;
+}
+async function winAt(port, argv) {
+  const pbase = 'http://127.0.0.1:' + port;
+  const out = []; const err = [];
+  const code = await cli.main(argv, { env: {}, url: pbase, hook: { resolveUrl: () => pbase, readBoardToken: () => null, agentToken: () => null }, out: (s) => out.push(s), err: (s) => err.push(s) });
+  return { code, out: out.concat(err).join('\n') };
+}
+
+for (const refusal of ['a close takes only replacedBy (the number of the task that replaced it), withBuilt, notRun or noLongerNeeded, so the task was not closed', 'we could not read that request, so the task was not closed']) {
+  test(`#11805: on a board older than --note both CLIs say so and nothing closes (${refusal.slice(0, 24)})`, async () => {
+    const proxy = await olderBoard(refusal);
+    try {
+      for (const [name, run] of [['mac', (a) => mac(a, proxy.address().port)], ['windows', (a) => winAt(proxy.address().port, a)]]) {
+        if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+        const n = newTask(`Old note ${name}`);
+        const r = await run(['task', 'close', pid, String(n), '--note', 'evidence']);
+        assert.equal(r.code, 1, name + ': ' + r.out);
+        assert.match(r.out, new RegExp(`This Kosmos is older than --note, so task ${n} was not closed`), name + ': ' + r.out);
+        assert.ok(!closed(n), name);
+      }
+    } finally { proxy.close(); }
+  });
+}
+
+test('#11805: on a board that ignores the body, a --replaced-by close says the note was dropped too', async () => {
+  const proxy = await olderBoard(null);
+  try {
+    for (const [name, run] of [['mac', (a) => mac(a, proxy.address().port)], ['windows', (a) => winAt(proxy.address().port, a)]]) {
+      if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+      const keep = newTask(`Keeper old ${name}`);
+      const n = newTask(`Ignored ${name}`);
+      const r = await run(['task', 'close', pid, String(n), '--replaced-by', String(keep), '--note', 'evidence']);
+      assert.equal(r.code, 1, name + ': ' + r.out);
+      assert.match(r.out, /did not record what replaced it/, name + ': ' + r.out);
+      assert.match(r.out, /The note was not recorded either/, name + ': ' + r.out);
+      assert.deepEqual(saidOf(n), [], name);
+    }
+  } finally { proxy.close(); }
 });
 
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {
