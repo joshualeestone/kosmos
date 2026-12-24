@@ -175,7 +175,7 @@ class Dictation(
         r.start(object : Listener {
             override fun partial(words: String) { if (mine == generation) write(words) }
             override fun final(words: String) {
-                if (mine != generation) return
+                if (mine != generation || !live) return   // a stray result after the switch began must not stop the switch
                 write(words)
                 if (mine == generation) stop(say = state == Mic.LISTENING)   // ended by itself while listening: say so
             }

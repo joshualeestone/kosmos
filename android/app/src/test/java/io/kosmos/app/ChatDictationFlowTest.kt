@@ -343,6 +343,19 @@ class ChatDictationFlowTest {
         assertTrue(d.listening)
     }
 
+    @Test fun aStrayResultFromTheFailingRecognizerInTheGapDoesNotCancelTheSwitch() {
+        val turns = Turns()
+        val d = dictation(onDeviceFirst = true, dispatcher = turns)
+        d.tap()
+        services[0].listener!!.error(13)
+        services[0].listener!!.final("stray")    // sent after its own error, before the next turn
+        assertEquals("", box)
+        assertTrue(d.busy)
+        turns.next()
+        assertEquals(2, services.size)            // the switch still happens
+        assertTrue(d.listening)
+    }
+
     @Test fun anErrorWhileTheLastWordsLandRefusesNothingAndStillLetsGo() {
         val d = dictation()
         d.tap()
