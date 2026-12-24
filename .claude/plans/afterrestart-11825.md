@@ -70,6 +70,11 @@ CLI calls, and install/kosmos _after_restart_code), and a test sources the bash 
 every pair; `--wait ""` is refused before the read on both. Deferred: the plan's name has no timestamp, as the repo's
 other plans in .claude/plans/ are named, and the gate finds it by branch.
 
+Round 7 (review): the local time is read inside its own try, so it cannot take the answer down; the Windows "on"
+line no longer invites running the command again, since each run is itself a Task Scheduler read. The code rule,
+stated exactly: 1 if the read or the check is 1 (or the check gives a code it never gives); else the check's 2 or 3,
+over a read of 0 or 4; else 4 if either is 4; else 0.
+
 ## Weakest premises
 
 - "Last delivered message" is read as the newest message typed into an agent; a person's direct thread is left out.

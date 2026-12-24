@@ -111,7 +111,7 @@ test('kosmos#11825: a job the person switched off is said as their choice; switc
   assert.equal(part.agents.switchesPartial, true);
   const pr = words.renderLines(part);
   assert.equal(pr.code, 4);
-  assert.ok(pr.lines.includes('Have a job to start them after a restart (Kosmos has not read yet whether each is switched on; running this again reads more): Ana.'), pr.lines.join('\n'));
+  assert.ok(pr.lines.includes('Have a job to start them after a restart (Kosmos has not read yet whether each is switched on): Ana.'), pr.lines.join('\n'));
   // CONTROL: an unread switch of an agent with no job does not count
   const other = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: two, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(), unread: new Set(['zed']) }) } })));
   assert.equal(other.agents.switchesPartial, false);

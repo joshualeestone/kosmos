@@ -60,7 +60,7 @@ function agentLines(a, mark) {
   const unknown = strings(a.unknown);
   const out = [];
   const onWords = a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): '
-    : a.switchesPartial === true ? 'Have a job to start them after a restart (Kosmos has not read yet whether each is switched on; running this again reads more): '
+    : a.switchesPartial === true ? 'Have a job to start them after a restart (Kosmos has not read yet whether each is switched on): '
       : 'Start on their own after a restart: ';
   if (on.length) out.push(onWords + on.join(', ') + '.');
   if (a.switchesUnread === true || a.switchesPartial === true) mark(4);
