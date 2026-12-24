@@ -1,6 +1,6 @@
 # kosmos#8046 audit item 8, dictation half: speak a message into the Android chat's box
 
-Addresses #8046. Into `android-shell-8046`, branched off 4bc705b232. Assigned by Liu Kang (m8877, 2026-12-07): plan
+Addresses #8046. Now on main (rebuilt after Talk mode, see the takeover section); first written into `android-shell-8046`, branched off 4bc705b232. Assigned by Liu Kang (m8877, 2026-12-07): plan
 first; code and the review loop locally while the 0.8.52 cut runs; Gradle and any emulator after it. The emoji half of
 item 8 is Sub-Zero's (emoji-8046); both live in the composer, so the functions each of us touches are named below.
 
@@ -154,7 +154,7 @@ handed on for merge: no Play release carries RECORD_AUDIO before Josh says yes.
   and the action becomes "stop dictating" (a changed label on the focused button would be spoken into the open
   microphone; review 3); while the last words land it is disabled with the same label (review 5).
 - No spoken "Listening": TalkBack through the speaker would be heard by the open microphone and typed into the box
-  (the iPhone's review 2). The button's own changed label is what TalkBack reads.
+  (the iPhone's review 2).
 - "Stopped dictating" is said when it ends by itself, when the box changed under it, and after a stop by hand once the
   microphone is let go (never while it still drains; review 4); not on leaving, which says its own things.
 - A TalkBack user gets no spoken confirmation that it is listening: anything said then would be typed. The PR says so.
@@ -276,7 +276,7 @@ Johnny is held behind a permission prompt only Josh can answer, so Sub-Zero carr
   - Send: the Composer's tap keeps dictation's two gates and then calls Talk's `sendTyped`, the one send path;
     `mic.dictation.sending()` moved into `sendTyped`, so a message Talk sends also counts as a send.
   - One listener at a time: the dictation microphone is not offered while Talk is on, and turning Talk on first
-    resets dictation (stop, no open question, no refusal line), from an effect on Talk's on state, so it holds however Talk starts (takeover review 8). Talk writing into the box would stop dictation
+    resets dictation (stop, no open question, no refusal line), in the Talk button's own tap before Talk opens its recognizer (the fresh reader after the cap: an effect alone runs a frame late), with an effect on Talk's on state as a backstop for any other way Talk starts (takeover review 8). Not covered by a screen test: an open warning, on the device-check list. Talk writing into the box would stop dictation
     anyway (the box changed). Not covered by a test yet; on the device-check list.
   - Error 8 (busy) from the phone's own recognizer still switches to the default service after a yes. With Talk
     and dictation never listening together, Talk is not a cause of it (takeover review 7).
