@@ -7,8 +7,8 @@
  *
  * kosmos#11815: a port picked free can be taken by another process before the board binds it, and a stranger that
  * answers 200 while the board is still starting is taken for the board. `isMine(body)` (optional) is asked of each 200's
- * body only; a body it does not recognise (or that makes it throw) is not the board's, and boardUp keeps asking. With no
- * `isMine`, any 200 counts.
+ * body only, and must answer at once (synchronously); a body it does not recognise (or that makes it throw) is not the
+ * board's, and boardUp keeps asking. With no `isMine`, any 200 counts.
  *
  * It fails, and stops the board first so nothing is left running, when:
  *   - the board's process ends before it answers (its port was taken, or it crashed): said at once, with how it ended;
