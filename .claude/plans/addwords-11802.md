@@ -18,7 +18,7 @@ to lightly review if the messaging and stuff makes sense." Stacked on addwait-11
   full, a problem, where the person is doing the normal thing for a second computer.
 - Step 3's hint: "Paying opens the Kosmos+ website. This window picks it up when you come back." With #11807 a focus
   or a shown window re-reads, so "Come back to this window when you are done" asked for an action the person need not
-  take. Not "carries on by itself": the re-reads stop 20 minutes after the panel's last focus, so that promised more
+  take. Not "carries on by itself": the re-reads stop 20 minutes after the panel's last focus or press, so that promised more
   than the page does. The first sentence stays a description, not an order, so the "If this computer used to be ..."
   line that can follow it does not contradict it.
 - The HTML placeholder (never seen: the panel is hidden until plusSiBoughtPick writes both lines) is kept in step.
