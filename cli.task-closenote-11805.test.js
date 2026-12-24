@@ -80,7 +80,7 @@ const saidOf = (n) => taskchat.read(pid, n).filter((e) => e.kind === 'said').map
 const closed = (n) => tasks.progressOf(tasks.byNumber(projects.get(pid), n)).closed;
 
 for (const [name, run] of [['mac', mac], ['windows', win]]) {
-  const skip = name === 'mac' ? SKIP_POSIX_SHELL : {};
+  const skip = name === 'mac' ? { skip: SKIP_POSIX_SHELL } : {};
   test(`#11805 ${name}: --note closes the task and records the note as a task message`, skip, async () => {
     const n = newTask(`Ship the ${name} guide`);
     const r = await run(['task', 'close', pid, String(n), '--note', 'Served in 0.8.74; read back from the site']);
@@ -138,7 +138,43 @@ for (const [name, run] of [['mac', mac], ['windows', win]]) {
   });
 }
 
-test('#11805 CONTROL: a close with no --note records no message', SKIP_POSIX_SHELL, async () => {
+test('#11805: a multi-line note keeps its lines from both CLIs', async (t) => {
+  for (const [name, run] of [['mac', mac], ['windows', win]]) {
+    if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+    const n = newTask(`Lines ${name}`);
+    const r = await run(['task', 'close', pid, String(n), '--note', 'PR merged\nserved in 0.8.74']);
+    assert.equal(r.code, 0, r.out + (r.err || ''));
+    assert.deepEqual(saidOf(n), ['PR merged\nserved in 0.8.74'], name);
+  }
+});
+
+test('#11805: a blank note, or --note alone, is refused before anything is sent', async () => {
+  for (const [name, run] of [['mac', mac], ['windows', win]]) {
+    if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+    const n = newTask(`Blank ${name}`);
+    const blank = await run(['task', 'close', pid, String(n), '--note', '   ']);
+    assert.equal(blank.code, 2, name + ': ' + blank.out + (blank.err || ''));
+    assert.match(blank.out + (blank.err || ''), /--note needs the evidence after it/);
+    assert.ok(!closed(n), name + ': a blank note closed the task');
+    const alone = await run(['task', 'close', '--note', 'evidence']);
+    assert.equal(alone.code, 2, name + ': ' + alone.out + (alone.err || ''));
+    assert.match(alone.out + (alone.err || ''), /Usage: kosmos task close/);
+    assert.doesNotMatch(alone.out + (alone.err || ''), /unbound variable/);
+  }
+});
+
+test('#11805: from the screen, a note on an already-closed task is not recorded again', async () => {
+  const n = newTask('Screen re-close');
+  const send = () => fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ note: 'from the screen' }) });
+  const first = await (await send()).json();
+  assert.equal(first.noteRecorded, true);
+  const second = await (await send()).json();
+  assert.equal(second.noteRecorded, false);
+  assert.match(second.noteWhy, /closed already/);
+  assert.deepEqual(saidOf(n), ['from the screen']);
+});
+
+test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {
   const n = newTask('Plain close');
   const r = await mac(['task', 'close', pid, String(n)]);
   assert.equal(r.code, 0, r.out);

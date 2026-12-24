@@ -32686,6 +32686,12 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     }
+    /* kosmos#11805 item 2: was the task closed before this call, for the note? closedBeforeThisCall is read only off the
+       screen (the community prompt never fires from it), so a screen close with a note reads it here too. */
+    let closedBeforeNote = closedBeforeThisCall;
+    if (taskAct[3] === 'close' && isViaScreen(req, {})) {
+      try { const pr = projects.readAll().find((x) => x && x.id === id); const h = pr ? tasks.byNumber(pr, taskAct[2]) : null; closedBeforeNote = !!(h && tasks.progressOf(h).closed); } catch { closedBeforeNote = false; }
+    }
     const act = (why, replacedBy, withBuilt = false, notRun = false, noLongerNeeded = false, note = '') => {
       try {
         /* #6157: a reopen records who put it back (the person from the screen, or the agent its token named; an agent
@@ -32719,7 +32725,7 @@ const server = http.createServer(async (req, res) => {
            closed task alone. A note that cannot be saved does not undo the close: the answer says so. */
         let noted = {};
         if (taskAct[3] === 'close' && note) {
-          if (closedBeforeThisCall) noted = { noteRecorded: false, noteWhy: 'the task was closed already, so the note was not recorded' };
+          if (closedBeforeNote) noted = { noteRecorded: false, noteWhy: 'the task was closed already, so the note was not recorded' };
           else {
             const viaScreen = isViaScreen(req, {});
             try {

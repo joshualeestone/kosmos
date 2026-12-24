@@ -9338,12 +9338,12 @@ cmd_task() {
       while [ "$#" -gt 0 ]; do
         if [ "$1" = "--note" ]; then
           [ "$_cnote_set" = 0 ] || { say "Give --note once, so nothing was done."; exit 2; }
-          [ "$#" -ge 2 ] && [ -n "$2" ] || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
+          [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | tr -d ' \t\r\n')" ] || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
           _cnote="$2"; _cnote_set=1; shift 2; continue
         fi
         _cna+=("$1"); shift
       done
-      set -- "${_cna[@]}"
+      set -- ${_cna[@]+"${_cna[@]}"}
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_cusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       if [ "$_cnote_set" = 1 ]; then
@@ -10103,8 +10103,9 @@ KOSMOS_PIECES
         exit 0
       fi
       # kosmos#11805 item 2: the note joins whatever body the close already sends, escaped as reopen's reason is.
+      local _by_body=""
       if [ "${_cnote_set:-0}" = 1 ]; then
-        local _esc_note; _esc_note=$(printf '%s' "$_cnote" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r\n' '   ')
+        local _esc_note; _esc_note=$(printf '%s' "$_cnote" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r' '  ' | LC_ALL=C sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')   # newlines kept, as task message keeps them
         if [ -n "$_by" ]; then _cbody="{\"replacedBy\":\"$_by\",\"note\":\"$_esc_note\"}"; _by_body=1
         elif [ -n "$_cbody" ]; then _cbody="${_cbody%\}},\"note\":\"$_esc_note\"}"
         else _cbody="{\"note\":\"$_esc_note\"}"; fi
@@ -10147,7 +10148,7 @@ KOSMOS_PIECES
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           # kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.
-          case "${_cnote_set:-0}:$because" in 1:*"noLongerNeeded, so the task was not closed"*) say "This Kosmos is older than --note, so task $num was not closed. Send the note with kosmos task message $project $num, then close it without --note."; exit 1 ;; esac
+          case "${_cnote_set:-0}:$because" in 1:*"or note, so the task was not closed"*) ;; 1:*"a close takes only"*) say "This Kosmos is older than --note, so task $num was not closed. Send the note with kosmos task message $project $num, then close it without --note."; exit 1 ;; esac
           case "$_wb:$because" in 1:*"replaced it), so the task was not closed"*|1:*"that request, so the task was not closed"*) say "This Kosmos is older than --with-built, so task $num was not closed. Update Kosmos, or close it and its subtasks by number."; exit 1 ;; esac
           say "Kosmos could not close that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when closing that task."; exit 1 ;;

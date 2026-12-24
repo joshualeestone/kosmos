@@ -2512,7 +2512,7 @@ async function taskClose(ctx, argsIn) {
   for (let i = 0; i < argsIn.length; i += 1) {
     if (argsIn[i] !== '--note') { args.push(argsIn[i]); continue; }
     if (note !== null) { ctx.err('Give --note once, so nothing was done.'); return 2; }
-    if (i + 1 >= argsIn.length || !argsIn[i + 1]) { ctx.err('--note needs the evidence after it, in quotes, so nothing was done.'); ctx.err(TASK_CLOSE_USAGE); return 2; }
+    if (i + 1 >= argsIn.length || !String(argsIn[i + 1]).trim()) { ctx.err('--note needs the evidence after it, in quotes, so nothing was done.'); ctx.err(TASK_CLOSE_USAGE); return 2; }
     note = argsIn[i + 1]; i += 1;
   }
   const [project, num] = args;
@@ -2642,7 +2642,7 @@ async function taskClose(ctx, argsIn) {
     return 0;
   }
   // kosmos#11805 item 2: a board older than --note refuses the unknown key before closing anything.
-  if (note !== null && /noLongerNeeded, so the task was not closed/.test(ctx.refusedBy(r) || '')) {
+  if (note !== null && /a close takes only/.test(ctx.refusedBy(r) || '') && !/or note, so the task was not closed/.test(ctx.refusedBy(r) || '')) {
     ctx.err('This Kosmos is older than --note, so task ' + num + ' was not closed. Send the note with kosmos task message ' + projectSlug(project) + ' ' + num + ', then close it without --note.');
     return 1;
   }
