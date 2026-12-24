@@ -14,7 +14,7 @@ moves both; with no chat open no row is marked.
   a 4 pt bar of `Palette.plusBlue` at the leading edge (`OpenRowMark`), fading in and out in 0.2 s. The tint alone is
   1.16:1 (light) and 1.18:1 (dark) against an ordinary row, too faint to carry the state; the bar is 6.4:1 (light) and 8.8:1 (dark) against the card and 5.5:1 / 6.8:1 against the tint beside it, over the 3:1 for
   non-text marks. Text on the tint stays over AA (primary 15.6 / 13.7, secondary 7.1 / 6.6, the asked and danger words
-  5.6 or more).
+  5.3 or more).
 - The mark follows `openAgent` (the list page's own state). In one column the tapped row is marked while the chat is
   pushed over it, which shows during a back swipe and fades out once the chat has closed, as a system list's selection
   does. After a close nothing is marked.
@@ -41,4 +41,6 @@ moves both; with no chat open no row is marked.
 - Shots: "unfolded again" (Dana marked) and "mark moved to Farah". DuoPanes shots are design shots now
   ("design-shot-panes-<name>") and ios-duo.yml exports them on a green run too; the same two-line change is on
   pillname-11800 (#11803), identical, so the two merge cleanly.
+- DuoPanesCase's shot() is shared with DuoFoldUITests, so its shots are design shots too; ui-sample.sh exports them
+  when it runs DuoFold with the design shots, which is harmless.
 - Not checked by any test: in an inset-grouped list the first and last rows' corners round the bar's ends.
