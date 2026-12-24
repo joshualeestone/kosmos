@@ -13,6 +13,8 @@
  *    with nothing left waiting the heading goes and the answer stands alone; the next minute's read clears it;
  *  - a refusal is said and the hand-over stays, Approve on again; a failed read is said, and the next good read clears it;
  *  - Kosmos+ saying an admin already approved one is said as its claim, and the hand-over stays listed;
+ *  - kosmos#11793: an approval refused because this computer's admin key is another email's is said, though the read
+ *    after it finds no key, and the next minute's read takes the block away;
  *  - a phone has no sideways scroll, and the page throws nothing.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-handover-approve-8710.js
@@ -144,6 +146,20 @@ const ROW2 = { id: 'ho-2', from: 'acct-c', to: 'acct-d', fromEmail: 'd.cho@merid
     say(await box.isVisible(), `${tag} the answer stays up after the last one goes`);
     say(!(await page.locator('#plus-org-handovers-head').isVisible()), `${tag} with nothing waiting the heading goes`);
     await pic('approved-last');
+
+    // kosmos#11793: a key made for another email. The approval is refused, the read after it finds no key: the answer
+    // still stands, and the next minute's read (no key, nothing listed) takes the block away.
+    await board({ key: true, list: [ROW] });
+    await page.evaluate(() => { window.__b.key = false; window.__b.answer = { ok: false, because: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot approve a hand-over.' }; });
+    await page.locator('#plus-org-handovers-list button').first().click();
+    await page.waitForFunction(() => !PLUS_HO.busy && /another Kosmos\+ email/.test(document.getElementById('plus-org-handovers-msg').textContent));
+    say(await box.isVisible(), `${tag} a refusal for a key of another email stays on screen, though the read after it finds no key`);
+    say(/^Not approved: a\.rivera@\S+'s 3 agents to r\.ortiz@\S+\. This computer's admin key was made for another Kosmos\+ email/.test(await page.locator('#plus-org-handovers-msg').innerText()),
+      `${tag} it says why`, JSON.stringify(await page.locator('#plus-org-handovers-msg').innerText()));
+    say(await page.locator('#plus-org-handovers-list li').count() === 0, `${tag} with no key nothing is listed`);
+    await pic('refused-other-email');
+    await board({});
+    say(!(await box.isVisible()), `${tag} the next minute's read, with no key, takes the block away`);
 
     say(errs.length === 0, `${tag} the page threw nothing`, errs.join(' | '));
     await browser.close();
