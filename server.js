@@ -32782,7 +32782,7 @@ const server = http.createServer(async (req, res) => {
           if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
             sendJson(res, 400, { error: 'the note has to be text, so the task was not closed' }); return;
           }
-          if (typeof body.note === 'string' && !body.note.replace(/[\u0000-\u001f\u007f]/g, '').trim()) {   // kosmos#11810: control characters are blank, as both CLIs read it
+          if (typeof body.note === 'string' && !body.note.replace(/[\u0000-\u001f\u007f]/g, '').trim()) {   // kosmos#11810: control characters count as blank
             sendJson(res, 400, { error: 'the note is empty, so the task was not closed' }); return;
           }
           if (typeof body.note === 'string' && body.note.trim().length > tasks.MESSAGE_MAX) {
