@@ -2619,10 +2619,12 @@ async function taskClose(ctx, argsIn) {
   if (r.json && r.json.task && by && !Number.isInteger(r.json.task.replacedBy)) {
     // An older board ignores replacedBy and closes it as done: say so, never claim a link it did not record.
     ctx.err('Closed task ' + num + ' on ' + project + ', but this Kosmos did not record what replaced it (it is older than this command). It now reads as done. To undo that: kosmos task reopen ' + projectSlug(project) + ' ' + num);
+    if (note !== null) ctx.err('The note was not recorded either: send it with kosmos task message ' + projectSlug(project) + ' ' + num);
     return 1;
   }
   if (r.json && r.json.task && ignored(r.json.task)) {
     ctx.err('Closed task ' + num + ' on ' + project + ' as done, but this Kosmos is older than --with-built, so its built subtasks were not closed. Close them by number (kosmos task list ' + project + '), or update Kosmos.');
+    if (note !== null) ctx.err('The note was not recorded either: send it with kosmos task message ' + projectSlug(project) + ' ' + num);
     return 1;
   }
   if (r.json && r.json.task) {

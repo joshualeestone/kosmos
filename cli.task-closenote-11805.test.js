@@ -30,7 +30,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start, server } = require('./server');
+const { start, server, setTaskMsgCapForTests } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const taskchat = require('./engine/taskchat');
@@ -284,6 +284,21 @@ test('#11805 mac: the close line follows the option asked, not words in the note
   assert.doesNotMatch(plain.out, /as not run/, plain.out);
   assert.match(plain.out, new RegExp(`Closed task ${n} on `));
   assert.equal(plain.code, 1, plain.out);   // a re-close that changes nothing keeps no note, and says so
+});
+
+test('#11805: a process note counts toward the task message limit, refused before anything closes', async () => {
+  setTaskMsgCapForTests(0);
+  try {
+    const n = newTask('Capped');
+    const res = await fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: 'evidence' }) });
+    assert.equal(res.status, 429);
+    assert.match((await res.json()).error, /switched off.*so the task was not closed/);
+    assert.ok(!closed(n));
+    // CONTROL: the screen's note is the person's, not limited.
+    const s = await fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ note: 'evidence' }) });
+    assert.equal(s.status, 200);
+    assert.deepEqual(saidOf(n), ['evidence']);
+  } finally { setTaskMsgCapForTests(); }
 });
 
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {
