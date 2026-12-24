@@ -84,7 +84,7 @@ test('#11838 Windows: set, check refuses with owner and end, another agent canno
 
   const held = await win(['project', 'quiet', p.id, '--check', 'staging']);
   assert.equal(held.code, 4, held.out + held.err);
-  assert.match(held.out, /^QUIET: staging until \S+Z \((89|90) min from now\), set by Owner Q: 0\.8\.76 staging cut\n\s*Do not merge or push to it until the window ends, or ask whoever set it\.$/);
+  assert.match(held.out, /^QUIET: staging until \S+Z \((89|90) min from now\), set by Owner Q: "0\.8\.76 staging cut"\n\s*Do not merge or push to it until the window ends, or ask whoever set it\.$/);
   assert.equal((await win(['project', 'quiet', p.id, '--check', 'main'])).code, 0, 'another site is open');
   assert.equal((await win(['project', 'quiet', p.id, '--check'])).code, 4, 'no site: any open window is a 4');
 
@@ -144,7 +144,7 @@ test('#11838 Mac: set, check refuses with owner and end, another agent cannot en
 
   const held = await mac(['project', 'quiet', p.id, '--check', 'staging']);
   assert.equal(held.code, 4, held.out);
-  assert.match(held.out, /^QUIET: staging until \S+Z \((89|90) min from now\), set by Owner Q: 0\.8\.76 staging cut\n\s*Do not merge or push to it until the window ends, or ask whoever set it\.$/);
+  assert.match(held.out, /^QUIET: staging until \S+Z \((89|90) min from now\), set by Owner Q: "0\.8\.76 staging cut"\n\s*Do not merge or push to it until the window ends, or ask whoever set it\.$/);
   assert.equal((await mac(['project', 'quiet', p.id, '--check', 'main'])).code, 0, 'another site is open');
   assert.equal((await mac(['project', 'quiet', p.id, '--check'])).code, 4, 'no site: any open window is a 4');
 

@@ -202,6 +202,8 @@ test('#11838 a site is one site whatever its case, and the reason is quoted, one
   assert.equal((await quiet(p.id, { method: 'GET', query: '?site=STAGING' })).json.windows.length, 1, 'a check in another case sees it');
   assert.equal((await quiet(p.id, { token: aprilToken, body: { site: 'staging', until: '2h' } })).status, 409, 'and another agent cannot take it by changing case');
   assert.match(notes(p.id).at(-1), /: "cut \(kosmos\) 'now'"\. A helper checks/);
+  assert.equal(set.json.told, true, 'the answer says the room was told');
+  assert.equal(set.json.window.because, 'cut (kosmos) "now"', 'square brackets are kept as round ones in what a helper reads');
   const esc = await quiet(p.id, { token: baronToken, body: { site: 'main', until: '1h', because: 'cut \u001b[31mred' } });
   assert.equal(esc.status, 400, esc.text);
   assert.match(esc.json.error, /one line of printable text/);

@@ -91,7 +91,10 @@ function setWindow(project, { site, until, because, by, owner }, now) {
   const why = because === undefined || because === null ? '' : String(because).trim();
   if (why.length > BECAUSE_MAX) throw refused('the reason is ' + why.length + ' characters; up to ' + BECAUSE_MAX, 400);
   if (UNPRINTABLE_RE.test(why)) throw refused('the reason is one line of printable text', 400);
-  const who = typeof by === 'string' && by.trim() ? by.trim() : 'Someone';
+  // Square brackets are kept as round ones: every Kosmos marker starts with `[`, and a reason or a name is printed in
+  // lines agents read as Kosmos's own (--check, this refusal).
+  const plain = (x) => x.replace(/\[/g, '(').replace(/\]/g, ')');
+  const who = plain(typeof by === 'string' && by.trim() ? by.trim() : 'Someone');
   const ownerKey = typeof owner === 'string' && owner.trim() ? owner.trim() : who;
   const open = openEntries(project, now);
   const held = open.find((w) => w.site === s);
@@ -99,7 +102,7 @@ function setWindow(project, { site, until, because, by, owner }, now) {
     throw refused(held.by + ' already holds a quiet window on ' + s + ' until ' + held.until
       + (held.because ? ' (' + held.because + ')' : '') + '; only they can change it (the screen can end it)', 409);
   }
-  const entry = { site: s, from: held ? held.from : now.toISOString(), until: end.toISOString(), by: who, owner: ownerKey, because: why };
+  const entry = { site: s, from: held ? held.from : now.toISOString(), until: end.toISOString(), by: who, owner: ownerKey, because: plain(why) };
   const next = { ...project, quietWindows: [...open.filter((w) => w.site !== s), entry] };
   return { project: next, window: shown(entry) };
 }

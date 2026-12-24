@@ -3996,14 +3996,14 @@ async function projectQuiet(ctx, args) {
   }
   const route = '/api/project/' + slug + '/quiet';
   if (mode === 'check') {
-    const r = await ctx.call('GET', route + (site ? '?site=' + site : ''), undefined, { person: true });
+    const r = await ctx.call('GET', route + (site ? '?site=' + site : ''), undefined);
     if (!r.reached) { ctx.err(r.timedOut ? 'Kosmos was slow to answer and we stopped waiting. This is not a go.' : 'Kosmos could not be reached to read that project\'s quiet windows. This is not a go.'); return 1; }
     if (r.status === 200 && r.json && Array.isArray(r.json.windows)) {
-      const clean = (x) => String(x == null ? '' : x).replace(/[\r\n\t]/g, ' ');
+      const clean = (x) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, "'");
       if (!r.json.windows.length) { ctx.out('open: no quiet window' + (site ? ' on ' + site : '') + ' right now'); return 0; }
       const mins = (u) => Math.max(1, Math.ceil((Date.parse(u) - Date.now()) / 60000));
       ctx.out(r.json.windows.map((w) => 'QUIET: ' + clean(w.site) + ' until ' + clean(w.until) + ' (' + mins(w.until)
-        + ' min from now), set by ' + clean(w.by) + (w.because ? ': ' + clean(w.because) : '')).join('\n'));
+        + ' min from now), set by ' + clean(w.by) + (w.because ? ': "' + clean(w.because) + '"' : '')).join('\n'));
       ctx.out('Do not merge or push to it until the window ends, or ask whoever set it.');
       return 4;
     }
@@ -4011,17 +4011,17 @@ async function projectQuiet(ctx, args) {
     ctx.err('Kosmos gave an answer we could not read about quiet windows (it may be older than kosmos project quiet). This is not a go.');
     return 1;
   }
-  const r = await ctx.call('POST', route, mode === 'end' ? { site, end: true } : { site, until, because: why }, { person: true });
+  const r = await ctx.call('POST', route, mode === 'end' ? { site, end: true } : { site, until, because: why });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; check with: kosmos project quiet ' + project + ' --check ' + site)
       : ctx.unreachable('change that quiet window', { safeAgain: true });
   }
   if (r.status === 200 && r.json && r.json.window) {
-    ctx.out('Quiet window on ' + site + ' until ' + (r.json.window.until || 'the time you gave') + ', and the room is told. A helper running: kosmos project quiet ' + project
+    ctx.out('Quiet window on ' + site + ' until ' + (r.json.window.until || 'the time you gave') + (r.json.told === false ? '; the room could not be told' : ', and the room is told') + '. A helper running: kosmos project quiet ' + project
       + ' --check ' + site + ' now exits 4 until then. End it early with: kosmos project quiet ' + project + ' ' + site + ' --end');
     return 0;
   }
-  if (r.status === 200 && r.json && r.json.ended) { ctx.out('Ended the quiet window on ' + site + '. The room is told.'); return 0; }
+  if (r.status === 200 && r.json && r.json.ended) { ctx.out('Ended the quiet window on ' + site + (r.json.told === false ? '. The room could not be told.' : '. The room is told.')); return 0; }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos could not change that quiet window: ' + ctx.refusedBy(r) + '.'); return 1; }
   ctx.err('Kosmos gave an answer we could not read about that quiet window (it may be older than kosmos project quiet).');
   return 1;

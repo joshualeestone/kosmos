@@ -27,7 +27,11 @@ The reason is at most 200 characters.
   starts with a letter or digit, so a mistyped option after `--check` is a usage error, never a site that reads open.
   `owner` is never listed and carries its kind: `agent:<session name>`, `screen:person`, or `process:unnamed` (every
   unnamed process shares that one, as unnamed processes share one name in task add). A reason is one line of printable
-  text (no control character), and the room note quotes it through `othersWordsOneLine`. Windows past their end are dropped on the next write and never listed.
+  text (no control character), and the room note quotes it through `othersWordsOneLine`. Square brackets in a reason or a name
+  are kept as round ones, so no marker can be spelled in `--check` output, and both CLIs quote the reason there.
+- Both CLIs send what `project role` sends: the Mac `agent_board_token` (no board token for a token-only agent) and
+  `from_pane`, Windows no person option. The write's answer carries `told` (false when the room note was not written),
+  and the CLIs say which. Windows past their end are dropped on the next write and never listed.
   One window per site: setting a site that already has an open window replaces it only for the same owner; another
   owner's open window is refused, naming it.
 - `GET /api/project/<id>/quiet[?site=<site>]` answers `{ windows: [...] }` (open ones only).

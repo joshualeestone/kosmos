@@ -32915,13 +32915,15 @@ const server = http.createServer(async (req, res) => {
         const w = out.window;
         // Names and the reason are someone's words in a line read as Kosmos's own: one line, no marker brackets.
         const words = (x) => othersWordsOneLine(x).trim();
+        let told = false;
         try {
-          messages.roomNote(id, body.end === true
+          told = messages.roomNote(id, body.end === true
             ? words(by) + ' ended the quiet window on ' + w.site + ' early (it was set by ' + words(w.by) + ' until ' + w.until + ').'
             : words(by) + ' set a quiet window on ' + w.site + ' until ' + w.until + (w.because ? ': "' + words(w.because).replace(/"/g, "'") + '"' : '')
-              + '. A helper checks it with: kosmos project quiet ' + id + ' --check ' + w.site);
-        } catch { /* the window is set; a room that cannot take the note does not undo it */ }
-        sendJson(res, 200, body.end === true ? { ended: w } : { window: w });
+              + '. A helper checks it with: kosmos project quiet ' + id + ' --check ' + w.site) !== false;
+        } catch { told = false; /* the window is set; a room that cannot take the note does not undo it */ }
+        // `told` last, after the window's own fields, so the CLI's text read of the window is not disturbed.
+        sendJson(res, 200, body.end === true ? { ended: w, told } : { window: w, told });
       } catch (err) { quietFail(err); }
     }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
     return;
