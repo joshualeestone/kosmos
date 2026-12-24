@@ -135,7 +135,7 @@ test('kosmos#11825: after a start that found a damaged file, with an agent that 
     const b = got.body;
     assert.equal(typeof b.version, 'string');
     assert.deepEqual(b.tasks, { windows: false });
-    assert.deepEqual(b.agents, { known: true, on: [], off: [], missing: ['ana'], unknown: [], notRead: 0, switchesUnread: false, switchesPartial: false }, 'bo never ran here, so survey does not list it');
+    assert.deepEqual(b.agents, { known: true, on: [], off: [], missing: ['ana'], noFolder: [], unknown: [], notRead: 0, hiddenNotRead: 0, switchesUnread: false, switchesPartial: false }, 'bo never ran here, so survey does not list it');
     assert.equal(b.store.ran, true, JSON.stringify(b.store));
     assert.equal(b.store.damaged, 1);
     const at = localStamp('2026-12-24T10:00:00.000Z');
@@ -167,7 +167,7 @@ test('kosmos#11825: CONTROL, after a clean start both CLIs exit 0', { skip: NO_M
       return { body: await res.json(), mac: await macCli(sb, url) };
     });
     assert.equal(got.body.store.damaged, 0, JSON.stringify(got.body.store));
-    assert.deepEqual(got.body.agents, { known: true, on: [], off: [], missing: [], unknown: [], notRead: 0, switchesUnread: false, switchesPartial: false });
+    assert.deepEqual(got.body.agents, { known: true, on: [], off: [], missing: [], noFolder: [], unknown: [], notRead: 0, hiddenNotRead: 0, switchesUnread: false, switchesPartial: false });
     assert.match(got.mac.both, /^No agent starts on its own on this computer\.$/m);
     assert.equal(got.mac.code, 0, got.mac.both);
     assert.match(got.mac.both, /: none is damaged\./);

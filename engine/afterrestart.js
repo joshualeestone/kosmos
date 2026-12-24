@@ -60,7 +60,7 @@ function tasks(platform, d) {
   return { windows: true, board, watchdog };
 }
 
-const NO_AGENTS = { known: false, on: [], off: [], missing: [], unknown: [], notRead: 0, switchesUnread: false, switchesPartial: false };
+const NO_AGENTS = { known: false, on: [], off: [], missing: [], noFolder: [], unknown: [], notRead: 0, hiddenNotRead: 0, switchesUnread: false, switchesPartial: false };
 
 function agents(platform, d) {
   let s;
@@ -79,19 +79,25 @@ function agents(platform, d) {
   }
   const unknown = unknownNames.map(shown);
   const hidden = Array.isArray(s.hidden) ? s.hidden : [];   // survey's own: the ones the person asked not to be told about
-  const notRead = rows.filter((a) => a.job === null && !unknownNames.includes(a.name) && !hidden.includes(a.name)).length;
+  const unread = rows.filter((a) => a.job === null && !unknownNames.includes(a.name));
+  const notRead = unread.filter((a) => !hidden.includes(a.name)).length;
+  const hiddenNotRead = unread.length - notRead;   // not named or counted, but no answer then says "no agent" outright
   /* A job that is there can still be switched off (launchd, systemd, Task Scheduler: kosmos#8417's reader). */
   let dis;
   try { dis = d.create().disabledJobsResult(undefined, platform); } catch { dis = { ok: false }; }
   const offSet = dis && dis.ok === true && dis.jobs instanceof Set ? dis.jobs : null;
-  const withJob = rows.filter((a) => a.job === true);
+  /* A job whose folder is gone starts nothing: survey's own note says it fails every time it runs. Said apart, as wrong. */
+  const noFolder = rows.filter((a) => a.job === true && a.folder === false);
+  const withJob = rows.filter((a) => a.job === true && a.folder !== false);
   return {
     known: true,
     on: withJob.filter((a) => !(offSet && offSet.has(a.name))).map((a) => shown(a.name)),
     off: offSet ? withJob.filter((a) => offSet.has(a.name)).map((a) => shown(a.name)) : [],
     missing: names(s.missing),
+    noFolder: noFolder.map((a) => shown(a.name)),
     unknown,
     notRead,
+    hiddenNotRead,
     switchesUnread: !offSet && withJob.length > 0,
     /* The Windows reader reads a few task definitions per call; a job whose switch it has not read yet is not called on. */
     switchesPartial: !!offSet && dis.unread instanceof Set && withJob.some((a) => dis.unread.has(a.name)),

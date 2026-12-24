@@ -42,8 +42,15 @@ function taskLines(t, mark) {
   const w = obj(t.watchdog);
   if (w.known !== true) {
     mark(4); out.push('- Kosmos could not read the task that restarts it if it stops (' + WATCHDOG + ')' + because(w) + '.');
+  } else if (w.registered === true && boardOff) {
+    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there, and does nothing while the sign-in task is switched off.');
+  } else if (w.registered === true && w.enabled === false) {
+    /* Kosmos never switches it off (win32board writes it always on), so off is someone's hand in Task Scheduler. */
+    mark(1); out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is switched off, so nothing restarts Kosmos if it stops.');
+  } else if (w.registered === true && w.enabled === true) {
+    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there and switched on.');
   } else if (w.registered === true) {
-    out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there' + (boardOff ? ', and does nothing while the sign-in task is switched off.' : '.'));
+    mark(4); out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is there, but Kosmos could not read whether it is switched on.');
   } else if (boardOff) {
     out.push('- The task that restarts Kosmos if it stops (' + WATCHDOG + ') is not there; nothing needs it while the sign-in task is switched off.');
   } else {
@@ -66,10 +73,16 @@ function agentLines(a, mark) {
   if (a.switchesUnread === true || a.switchesPartial === true) mark(4);
   if (off.length) out.push('Their job is switched off, so they do not start by themselves after a restart: ' + off.join(', ') + '.');
   if (missing.length) { mark(1); out.push('Will not come back by themselves after a restart (no job starts them): ' + missing.join(', ') + '.'); }
+  const noFolder = strings(a.noFolder);
+  if (noFolder.length) { mark(1); out.push('Have a job but their folder is gone, so they cannot start after a restart: ' + noFolder.join(', ') + '.'); }
   if (unknown.length) { mark(4); out.push('Kosmos could not check whether these start on their own: ' + unknown.join(', ') + '.'); }
   const notRead = Number.isInteger(a.notRead) && a.notRead > 0 ? a.notRead : 0;
   if (notRead) { mark(4); out.push('Kosmos could not tell yet whether ' + (notRead === 1 ? '1 more agent starts on its own.' : notRead + ' more agents start on their own.')); }
-  if (!out.length) out.push('No agent starts on its own on this computer.');
+  if (!out.length) {
+    out.push(Number.isInteger(a.hiddenNotRead) && a.hiddenNotRead > 0
+      ? 'No agent starts on its own on this computer, apart from any you asked Kosmos not to remind you about.'
+      : 'No agent starts on its own on this computer.');
+  }
   return out;
 }
 
