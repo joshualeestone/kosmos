@@ -2,13 +2,15 @@
 pre_challenge: true
 method: challenge-loop
 branch: closenote-11805
-diff_hash: 956c3f41200a0c19f622152ec5d16d0a461eac20c792f8ac90668f6a0519267c
+diff_hash: 53d0e11e1f370255a25e3a5a73cbc994dbace2133f2072af540ef69051fd2315
 validation: passed (targeted: cli.task-closenote-11805.test.js 28 tests plus the 29 cli/server/tools test files that name task close, 984 tests, 0 fail, run at 418b369c7d)
 subdir_audit: passed (no subdir CLAUDE.md changed)
 timestamp: 2026-12-24T02:03:12Z
 iterations: 8
 converged: false
 ---
+
+**Restamped 2026-12-23 23:45 CST:** one commit came after this review and was not reviewed by it: 42124908e4, which raises the expected count in tools/test-msg-newlines-1927.sh from 10 to 11 (the --note escape is one more site using the fixed sed pipeline) and adds a comment line saying so. No product code changed. That test passes locally with 0 failures, and CI is green on it. The hash now covers it.
 
 ## [CHALLENGE-LOOP] Summary
 
