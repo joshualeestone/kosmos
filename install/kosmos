@@ -9340,9 +9340,11 @@ cmd_task() {
           [ "$_cnote_set" = 0 ] || { say "Give --note once, so nothing was done."; exit 2; }
           [ "$#" -ge 2 ] && [ -n "$(printf '%s' "$2" | LC_ALL=C tr -d '\001-\040\177')" ] && case "$2" in --[A-Za-z]*) false ;; *) true ;; esac || { say "--note needs the evidence after it, in quotes, so nothing was done."; say "$_cusage"; exit 2; }
           _cnote="$2"; _cnote_set=1; shift 2
-          # The board's own limit for a task message (engine/tasks.js MESSAGE_MAX), refused before anything is sent.
-          local _cnt; _cnt=$(printf '%s' "$_cnote" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
-          [ "${#_cnt}" -le 2000 ] || { say "Keep the note to 2000 characters or fewer; this one was ${#_cnt}, so nothing was done."; exit 2; }
+          # Far past what the board takes (2000 characters, engine/tasks.js MESSAGE_MAX), counted in bytes so the
+          # locale cannot change it, as remind's pre-check is: the board answers the exact limit in words, and this
+          # keeps the escaped request under its 32 KiB read so a long paste is answered too, not cut off.
+          local _cnb; _cnb=$(printf '%s' "$_cnote" | LC_ALL=C wc -c | tr -d ' ')
+          [ "${_cnb:-0}" -le 12000 ] || { say "A note can be at most 2000 characters, so nothing was done."; exit 2; }
           continue
         fi
         _cna+=("$1"); shift
@@ -10132,7 +10134,7 @@ KOSMOS_PIECES
           else
             # kosmos#7514 round 6: a board older than #6923 ignores the body and closes it as done, sending no closedWith.
             case "$_wb:$body" in 1:*'"closedWith":'*|:*) ;; *) say "Closed task $num on ${project:-the project} as done, but this Kosmos is older than --with-built, so its built subtasks were not closed. Close them by number (kosmos task list $project), or update Kosmos."; exit 1 ;; esac
-            local _nr=""; case "$_askhow:$body" in notrun:*'"closedUnrun":true'*) _nr=" as not run" ;; unneeded:*'"closedNoLongerNeeded":true'*) _nr=" as delivered and no longer needed" ;; esac   # the flag asked, not the body: a note's own words are in the body (kosmos#11805)   # kosmos#8301: only what the board recorded
+            local _nr=""; case "$_askhow:$body" in notrun:*'"closedUnrun":true'*) _nr=" as not run" ;; unneeded:*'"closedNoLongerNeeded":true'*) _nr=" as delivered and no longer needed" ;; esac   # kosmos#8301: only what the board recorded, for the flag asked (kosmos#11805: not the body, which carries a note's own words)
             say "Closed task $num on ${project:-the project}${_nr}."
             # kosmos#7514: name the built subtasks closed with it (--with-built), or those still open (an older board sends neither field, and refuses --with-built: said below).
             local _w; _w=$(printf '%s' "$body" | sed -n 's/.*"closedWith":\[\([0-9,]*\)\].*/\1/p' | sed 's/,/, /g')

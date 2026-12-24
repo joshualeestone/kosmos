@@ -133,8 +133,9 @@ for (const [name, run] of [['mac', mac], ['windows', win]]) {
   test(`#11805 ${name}: a note over a message's limit is refused before sending and nothing closes`, skip, async () => {
     const n = newTask(`Too long ${name}`);
     const r = await run(['task', 'close', pid, String(n), '--note', 'y'.repeat(tasks.MESSAGE_MAX + 1)]);
-    assert.equal(r.code, 2, r.out + r.err);
-    assert.match(r.out + (r.err || ''), /Keep the note to 2000 characters or fewer; this one was 2001/);
+    // Windows counts exactly before sending; the Mac leaves the exact limit to the board, which refuses before closing.
+    assert.equal(r.code, name === 'windows' ? 2 : 1, r.out + r.err);
+    assert.match(r.out + (r.err || ''), /keep the note to 2000 characters or fewer; this one was 2001/i);
     assert.ok(!closed(n));
     assert.deepEqual(saidOf(n), []);
   });
@@ -243,8 +244,13 @@ test('#11805: an option given as the note is refused, and a long note is refused
     assert.equal(opt.code, 2, name + ': ' + opt.out + (opt.err || ''));
     assert.match(opt.out + (opt.err || ''), /--note needs the evidence after it/);
     const long = await run(['task', 'close', pid, String(n), '--note', 'x'.repeat(10000)]);
-    assert.equal(long.code, 2, name + ': ' + long.out + (long.err || ''));
-    assert.match(long.out + (long.err || ''), /Keep the note to 2000 characters or fewer; this one was 10000/);
+    assert.equal(long.code, name === 'windows' ? 2 : 1, name + ': ' + long.out + (long.err || ''));
+    assert.match(long.out + (long.err || ''), /keep the note to 2000 characters or fewer; this one was 10000/i);
+    if (name === 'mac') {
+      const huge = await run(['task', 'close', pid, String(n), '--note', 'x'.repeat(13000)]);
+      assert.equal(huge.code, 2, huge.out);
+      assert.match(huge.out, /A note can be at most 2000 characters, so nothing was done\./);
+    }
     assert.ok(!closed(n), name + ': a refused line closed the task');
     assert.deepEqual(saidOf(n), []);
   }
@@ -274,11 +280,10 @@ test('#11805: a re-close that records what replaced it records its note too', as
 test('#11805 mac: the close line follows the option asked, not words in the note', { skip: SKIP_POSIX_SHELL }, async () => {
   const n = newTask('Unrun before');
   tasks.close(pid, n, { notRun: true });
-  const r = await mac(['task', 'close', pid, String(n), '--no-longer-needed', '--note', 'notRun flag checked']);
   const plain = await mac(['task', 'close', pid, String(n), '--note', 'notRun flag checked']);
   assert.doesNotMatch(plain.out, /as not run/, plain.out);
   assert.match(plain.out, new RegExp(`Closed task ${n} on `));
-  assert.ok(r.out.length > 0);
+  assert.equal(plain.code, 1, plain.out);   // a re-close that changes nothing keeps no note, and says so
 });
 
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {
