@@ -3,7 +3,9 @@
 Pete's DuoPanesUITests.testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold (#11771, ios-duo's phone job, run
 51360994437) read the long bubble's words at 340 pt beside the list (chat pane 511) AND folded alone (window 874): a fold
 does not widen the bubbles. His strict XCTExpectFailure marks it. Item 2 is mine (Pete m18226); own PR on main, no
-stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push only after #11771 merges.
+stacking (Splinter 09:02). (Done: Splinter 10:53 asked for it ready on #11771's head and pushed only after #11771 merged, which it has.)
+Commit shas cited below for runs are the heads those runs built, from before the 12-24 rebase onto main; the runs keep
+them, this branch does not.
 
 ## Finished looks like
 - Earlier (heads be529ab199 to 1f135741b1): a MEASURING run, the notes on, read as run 51504306170 below. It is read by its notes (used w874 after the fold, an
@@ -11,9 +13,8 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   person never gets, so a green fold check with the notes on cannot tell the stored width from the extra update. The
   branch stays a draft and does not merge in this state.
 - Done when TWO phone-job runs with the notes OFF (the test switch removed again, 12-24) read the long bubble wider folded than unfolded (by more than
-  20 pt) and back within its pane's share on the unfold, with the fold test's plain assertion green. If it stays red, the width notes come back on for one run
-  (KOSMOS_SAMPLE_WIDTHNOTE, now printing the environment's width and the width used side by side) before anything else
-  changes.
+  20 pt) and back within its pane's share on the unfold, with the fold test's plain assertion green. If it stays red, the width notes (removed 12-24) are restored for one run
+  before anything else changes; see "The fix" for where they are.
 - Then the result goes on #9002, and Josh sees it on the Duo (the card is needs-device already).
 - (Earlier, measuring only: the notes and test printouts below, merged into nothing; the PR stayed a draft.)
 
@@ -94,8 +95,9 @@ stacking (Splinter 09:02). Splinter 10:53: have it ready on #11771's head, push 
   environment's (a room's list, which passes none).
 - DuoPanesUITests: Pete's XCTExpectFailure is removed, so "folded, wider than unfolded by 20" is a plain assertion, and
   the measuring switch and widthNote are off the fold test (12-24). The width notes themselves are removed from the app
-  too (12-24), so the runs that count test exactly what merges; they can be restored from this branch's history
-  (head 1f135741b1) if a run goes red.
+  too (12-24), so the runs that count test exactly what merges; they can be restored from this branch's history: the
+  commit "add challenge-loop proof file" just before "notes off the fold test" (50608f772b as of 12-24; it was
+  1f135741b1 before the rebase) has them in the app and the test.
 - Control: the before arm is run 51421088194 itself, without the fix: 340 folded, which this plain assertion fails
   (340 is not above 340 + 20). The after arm is a phone run with the notes off (a run with them on adds updates, see
   "Finished looks like").
