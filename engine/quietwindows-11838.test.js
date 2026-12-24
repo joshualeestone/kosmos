@@ -88,3 +88,15 @@ test('#11838 a malformed entry in a hand-edited file is skipped, never listed', 
     { site: 'staging', from: NOW.toISOString(), until: later(10).toISOString(), by: '', because: 3 }] };
   assert.deepEqual(qw.openWindows(p, NOW), [{ site: 'staging', from: NOW.toISOString(), until: later(10).toISOString(), by: 'Someone', because: '' }]);
 });
+
+test('#11838 ownership is compared on the owner key, not the shown name, and the key is never listed', () => {
+  const p = qw.setWindow({}, { site: 'staging', until: '1h', by: 'Baron Draxum', owner: 'barondraxum' }, NOW).project;
+  assert.deepEqual(Object.keys(qw.openWindows(p, NOW)[0]).sort(), ['because', 'by', 'from', 'site', 'until'], 'the owner key is listed');
+  // A display rename keeps the window the same agent's.
+  const renamed = qw.setWindow(p, { site: 'staging', until: '2h', by: 'Baron', owner: 'barondraxum' }, later(1));
+  assert.equal(renamed.window.by, 'Baron');
+  assert.equal(qw.endWindow(renamed.project, { site: 'staging', by: 'Baron', owner: 'barondraxum' }, later(2)).window.by, 'Baron');
+  // Another agent showing the same name is still another owner.
+  assert.throws(() => qw.setWindow(p, { site: 'staging', until: '2h', by: 'Baron Draxum', owner: 'impostor' }, later(1)), (e) => e.status === 409);
+  assert.throws(() => qw.endWindow(p, { site: 'staging', by: 'Baron Draxum', owner: 'impostor' }, later(1)), (e) => e.status === 403);
+});

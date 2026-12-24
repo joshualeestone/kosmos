@@ -8933,7 +8933,7 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
    (processCaller) and refuse an agent that is not the conversation's own agent. */
 /* kosmos#10592: `kosmos task review` (POST .../task/<n>/review) joins on check's terms: its handler names the caller
    (token, else pane), refuses an agent that is not on the project, and refuses the screen and an unnamed caller. */
-const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \/api\/project\/[^/]+\/records$/, /^POST \/api\/project\/[^/]+\/records(?:\/(?:remove|label))?$/, /^GET \/api\/project\/[^/]+\/task\/\d+\/activity$/, /^POST \/api\/agent\/[^/]+\/instruction-add$/, /^POST \/api\/project\/[^/]+\/role$/, /^POST \/api\/project\/[^/]+\/room\/(?:pin|unpin)$/, /^POST \/api\/agent\/[^/]+\/thread\/(?:pin|unpin)$/, /^POST \/api\/project\/[^/]+\/task\/\d+\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text|review)$/, /^POST \/api\/project\/[^/]+\/tasks$/, /^GET \/api\/project\/[^/]+\/overview$/, /^GET \/api\/project\/[^/]+\/room$/, /^DELETE \/api\/agent\/[^/]+\/removal$/];
+const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \/api\/project\/[^/]+\/records$/, /^POST \/api\/project\/[^/]+\/records(?:\/(?:remove|label))?$/, /^GET \/api\/project\/[^/]+\/task\/\d+\/activity$/, /^POST \/api\/agent\/[^/]+\/instruction-add$/, /^POST \/api\/project\/[^/]+\/role$/, /^POST \/api\/project\/[^/]+\/room\/(?:pin|unpin)$/, /^POST \/api\/agent\/[^/]+\/thread\/(?:pin|unpin)$/, /^POST \/api\/project\/[^/]+\/task\/\d+\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text|review)$/, /^POST \/api\/project\/[^/]+\/tasks$/, /^GET \/api\/project\/[^/]+\/overview$/, /^GET \/api\/project\/[^/]+\/room$/, /^DELETE \/api\/agent\/[^/]+\/removal$/, /^(?:GET|POST) \/api\/project\/[^/]+\/quiet$/];
 const agentTokenRoute = (key) => AGENT_TOKEN_ROUTES.has(key) || AGENT_TOKEN_ROUTE_PATTERNS.some((re) => re.test(key));
 /* #4491 slice 3: do two agent names mean the same agent? Exactly, as the stored record and the roster spell them.
    `byKey` is only for a caller whose token resolved without a pane row (`paneless`, on the result or its card): the
@@ -32852,8 +32852,11 @@ const server = http.createServer(async (req, res) => {
 
   /* kosmos#11838: a project's quiet windows (engine/quietwindows.js). GET lists the open ones (?site= for one site), for
      a merge or push helper to ask before it acts. POST { site, until, because } sets one, POST { site, end: true } ends
-     one early. The owner is the calling agent's card name (as an agent's project pause names it), the person from the
-     screen, else "Someone"; only the owner or the screen moves or ends a window. The room is told of each change. */
+     one early. The caller is worked out as task add and records do (processCaller): an agent named by its token or pane
+     must be on the project to set or end one (notOnProjectRefusal); its display name is shown and its session name is
+     what ownership is compared on. The screen is "the person", an unnamed process "Someone". Only the owner or the
+     screen moves or ends a window. The room is told of each change. Both methods are open to an agent's own token
+     (AGENT_TOKEN_ROUTE_PATTERNS): a helper may run with nothing else. */
   const quietRoute = pathname.match(/^\/api\/project\/([^/]+)\/quiet$/);
   if (quietRoute && (req.method === 'GET' || req.method === 'POST')) {
     const id = decodeSegment(quietRoute[1]);
@@ -32865,8 +32868,17 @@ const server = http.createServer(async (req, res) => {
     };
     if (req.method === 'GET') {
       try {
-        const p = projects.get(id);
+        /* A read of people's words (who set a window, and why), so a token-only caller is narrowed to its own projects,
+           as the room and records reads are (the AGENT_TOKEN_ROUTE_PATTERNS pin counts this call site). */
+        const tokenOnly = agentTokenOnlyCaller(req);
+        if (tokenOnly === '') { sendJson(res, 403, { error: 'Kosmos cannot tell which agent is asking, so it did not look' }); return; }
+        // The stored record (readAll), whose members are names: projects.get is the board's view, with member objects.
+        const p = projects.readAll().find((x) => x && x.id === id) || null;
         if (!p) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
+        if (tokenOnly && !tokenOnlyOnProject(p, tokenOnly)) {
+          sendJson(res, 403, { error: 'that agent is not on this project, so it cannot read its quiet windows' + NOT_ON_PROJECT_FIX });
+          return;
+        }
         let want = null;
         try { want = new URL(req.url, ROUTING_BASE).searchParams.get('site'); } catch { want = null; }
         if (want !== null && !quietwindows.siteOf(want)) { sendJson(res, 400, { error: 'a site is 1 to 40 letters, digits, dots, underscores or dashes' }); return; }
@@ -32880,19 +32892,20 @@ const server = http.createServer(async (req, res) => {
       if (!body || typeof body !== 'object') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
       try {
         const viaScreen = isViaScreen(req, body);
-        let who = null;
-        try {
-          const r = sendertoken.resolve(presentedAgentToken(req, body), safeRoster());
-          const card = (r && r.ok === true && r.card) ? r.card : null;
-          who = (card && typeof card.name === 'string' && card.name.trim()) || null;
-        } catch { who = null; }
-        const by = who || (viaScreen ? 'the person' : 'Someone');
+        const notDone = 'the quiet window was not changed';
+        const caller = processCaller(req, body, safeRoster(), viaScreen, notDone);
+        const callerRefusal = caller.refusal || notOnProjectRefusal(caller, id, 'set or end its quiet windows', notDone, 'set a quiet window');
+        if (callerRefusal) { sendJson(res, callerRefusal[0], { error: callerRefusal[1] }); return; }
+        const card = caller.card;
+        const shownName = (card && typeof card.name === 'string' && card.name.trim()) || (card && card.sessionName) || null;
+        const by = shownName || (viaScreen ? 'the person' : 'Someone');
+        const owner = (card && card.sessionName) || by;
         const now = new Date();
         let out = null;
         projects.mutate(id, (p) => {
           out = body.end === true
-            ? quietwindows.endWindow(p, { site: body.site, by, viaScreen }, now)
-            : quietwindows.setWindow(p, { site: body.site, until: body.until, because: body.because, by }, now);
+            ? quietwindows.endWindow(p, { site: body.site, by, owner, viaScreen }, now)
+            : quietwindows.setWindow(p, { site: body.site, until: body.until, because: body.because, by, owner }, now);
           return out.project;
         });
         const w = out.window;

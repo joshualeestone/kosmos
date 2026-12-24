@@ -4,7 +4,9 @@
  * (a cut, a promote, a deploy) sets one here, and a merge or push helper asks the board before it acts
  * (`kosmos project quiet <id> --check <site>`), instead of the window living only in a room message.
  *
- * A window is { site, from, until, by, because } on the project record's `quietWindows` array, times as ISO strings.
+ * A window is { site, from, until, by, owner, because } on the project record's `quietWindows` array, times as ISO
+ * strings. `by` is the name people read (an agent's display name); `owner` is what ownership is compared on (the agent's
+ * session name, which a display rename does not change), and is never listed.
  * `site` is a name the project agrees on (staging, kosmos-relay, main). One window per site. A window ends no later than
  * MAX_HOURS after it is set, so a forgotten one clears itself; a window past its end is never listed and is dropped on
  * the next write. The helpers here are pure: the caller reads and writes the project (projects.mutate).
@@ -44,17 +46,27 @@ function untilOf(raw, now) {
   return at;
 }
 
-/* The windows on `project` still open at `now`, oldest first; only the one for `site` when a site is given. A malformed
-   entry (a hand-edited file) is skipped, never listed as a window. */
-function openWindows(project, now, site) {
+/* The stored entries on `project` still open at `now` (owner included), oldest first. A malformed entry (a hand-edited
+   file) is skipped. */
+function openEntries(project, now) {
   const list = project && Array.isArray(project.quietWindows) ? project.quietWindows : [];
   const t = now.getTime();
-  return list.filter((w) => w && typeof w === 'object' && siteOf(w.site)
-      && typeof w.until === 'string' && Date.parse(w.until) > t
-      && (site === undefined || site === null || w.site === site))
-    .map((w) => ({ site: w.site, from: String(w.from || ''), until: w.until,
-      by: typeof w.by === 'string' && w.by ? w.by : 'Someone', because: typeof w.because === 'string' ? w.because : '' }))
-    .sort((a, b) => Date.parse(a.from || 0) - Date.parse(b.from || 0));
+  return list.filter((w) => w && typeof w === 'object' && siteOf(w.site) && typeof w.until === 'string' && Date.parse(w.until) > t)
+    .map((w) => {
+      const by = typeof w.by === 'string' && w.by ? w.by : 'Someone';
+      return { site: w.site, from: String(w.from || ''), until: w.until, by,
+        owner: typeof w.owner === 'string' && w.owner ? w.owner : by, because: typeof w.because === 'string' ? w.because : '' };
+    })
+    .sort((a, b) => (Date.parse(a.from) || 0) - (Date.parse(b.from) || 0));
+}
+
+/* What a reader is shown of a window: everything but `owner`. */
+const shown = (w) => ({ site: w.site, from: w.from, until: w.until, by: w.by, because: w.because });
+
+/* The windows on `project` still open at `now`, oldest first, as a reader is shown them; only the one for `site` when a
+   site is given. A malformed entry is never listed. */
+function openWindows(project, now, site) {
+  return openEntries(project, now).filter((w) => site === undefined || site === null || w.site === site).map(shown);
 }
 
 function refused(message, status) {
@@ -63,10 +75,11 @@ function refused(message, status) {
   return e;
 }
 
-/* Set a window on `project` (a copy the caller writes back). `by` is the caller's name. The same owner setting a site
-   again moves its end and reason; another owner's open window on that site is refused, named, with status 409. Returns
-   { project, window }. Throws with status 400 on a bad site, end or reason. */
-function setWindow(project, { site, until, because, by }, now) {
+/* Set a window on `project` (a copy the caller writes back). `by` is the caller's shown name and `owner` what it is
+   compared on (defaults to `by`). The same owner setting a site again moves its end and reason; another owner's open
+   window on that site is refused, named, with status 409. Returns { project, window } (the window as shown). Throws with
+   status 400 on a bad site, end or reason. */
+function setWindow(project, { site, until, because, by, owner }, now) {
   const s = siteOf(site);
   if (!s) throw refused('a site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main)', 400);
   const end = untilOf(until, now);
@@ -75,30 +88,33 @@ function setWindow(project, { site, until, because, by }, now) {
   if (why.length > BECAUSE_MAX) throw refused('the reason is ' + why.length + ' characters; up to ' + BECAUSE_MAX, 400);
   if (/[\r\n]/.test(why)) throw refused('the reason is one line', 400);
   const who = typeof by === 'string' && by.trim() ? by.trim() : 'Someone';
-  const open = openWindows(project, now);
+  const ownerKey = typeof owner === 'string' && owner.trim() ? owner.trim() : who;
+  const open = openEntries(project, now);
   const held = open.find((w) => w.site === s);
-  if (held && held.by !== who) {
+  if (held && held.owner !== ownerKey) {
     throw refused(held.by + ' already holds a quiet window on ' + s + ' until ' + held.until
       + (held.because ? ' (' + held.because + ')' : '') + '; only they, or the screen, can change it', 409);
   }
-  const window = { site: s, from: held ? held.from : now.toISOString(), until: end.toISOString(), by: who, because: why };
-  const next = { ...project, quietWindows: [...open.filter((w) => w.site !== s), window] };
-  return { project: next, window };
+  const entry = { site: s, from: held ? held.from : now.toISOString(), until: end.toISOString(), by: who, owner: ownerKey, because: why };
+  const next = { ...project, quietWindows: [...open.filter((w) => w.site !== s), entry] };
+  return { project: next, window: shown(entry) };
 }
 
-/* End the open window on `site` early. Only its owner (`by`), or the screen (viaScreen), may; anyone else gets 403
-   naming the owner. No open window there is a 404. Returns { project, window } with the window as it was. */
-function endWindow(project, { site, by, viaScreen }, now) {
+/* End the open window on `site` early. Only its owner (`owner`, defaulting to `by`), or the screen (viaScreen), may;
+   anyone else gets 403 naming who set it. No open window there is a 404. Returns { project, window } with the window as
+   it was (as shown). */
+function endWindow(project, { site, by, owner, viaScreen }, now) {
   const s = siteOf(site);
   if (!s) throw refused('a site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main)', 400);
-  const open = openWindows(project, now);
+  const open = openEntries(project, now);
   const held = open.find((w) => w.site === s);
   if (!held) throw refused('there is no open quiet window on ' + s, 404);
   const who = typeof by === 'string' && by.trim() ? by.trim() : 'Someone';
-  if (viaScreen !== true && held.by !== who) {
+  const ownerKey = typeof owner === 'string' && owner.trim() ? owner.trim() : who;
+  if (viaScreen !== true && held.owner !== ownerKey) {
     throw refused(held.by + ' set the quiet window on ' + s + '; only they, or the screen, can end it early (it ends by itself at ' + held.until + ')', 403);
   }
-  return { project: { ...project, quietWindows: open.filter((w) => w.site !== s) }, window: held };
+  return { project: { ...project, quietWindows: open.filter((w) => w.site !== s) }, window: shown(held) };
 }
 
 module.exports = { SITE_RE, BECAUSE_MAX, MAX_HOURS, siteOf, untilOf, openWindows, setWindow, endWindow };
