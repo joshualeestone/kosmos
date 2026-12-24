@@ -16,9 +16,12 @@ to lightly review if the messaging and stuff makes sense." Stacked on addwait-11
 ## Change (web/index.html)
 - Step 3's first line is only the price: "Each computer you add is $20 a month." "No room" read as an account that is
   full, a problem, where the person is doing the normal thing for a second computer.
-- Step 3's hint: "Pay on the Kosmos+ website. This window carries on by itself." With #11807 it does, so "Come back
-  to this window when you are done" asked the person to do something they need not.
-- The placeholder in the HTML (shown before the list answers) carries the no-price form of the same line.
+- Step 3's hint: "Paying opens the Kosmos+ website. This window picks it up when you come back." With #11807 a focus
+  or a shown window re-reads, so "Come back to this window when you are done" asked for an action the person need not
+  take. Not "carries on by itself": the re-reads stop 20 minutes after the panel's last focus, so that promised more
+  than the page does. The first sentence stays a description, not an order, so the "If this computer used to be ..."
+  line that can follow it does not contradict it.
+- The HTML placeholder (never seen: the panel is hidden until plusSiBoughtPick writes both lines) is kept in step.
 
 ## Not changed, and why
 - Step 2's heading "Sign in to activate Kosmos+" is Josh's own words (#3796, 2026-09-25), so it stays word for word.

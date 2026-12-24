@@ -22323,7 +22323,7 @@ window.kosmosMeasureScrollbarWidth();
                  anyone is sent to pay. The figure is never written here: it is Stripe's, read with the list
                  (plusSiAddPrice), so the page and the website cannot disagree. -->
             <p class="plus-si-lead" id="plus-si-bought-none-lead">Each computer you add has a fee, shown before you pay.</p>
-            <p class="fhint" id="plus-si-bought-none-hint">Pay on the Kosmos+ website. This window carries on by itself.</p>
+            <p class="fhint" id="plus-si-bought-none-hint">Paying opens the Kosmos+ website. This window picks it up when you come back.</p>
             <div class="frow">
               <a class="btn uprime" id="plus-si-bought-buy" style="text-decoration:none" href="#" target="_blank" rel="noreferrer noopener">Add this computer</a>
               <button class="btn" type="button" id="plus-si-bought-recheck">Check again</button>
@@ -69254,7 +69254,7 @@ function plusSiBoughtPick(b, opts) {
   /* A pending address is a checkout under way, or one cancelled (its hold ends by itself), so both ways on. */
   document.getElementById('plus-si-bought-none-hint').textContent = (pending
     ? 'If you finished paying, it can take a moment. If not, finish on the Kosmos+ website.'
-    : 'Pay on the Kosmos+ website. This window carries on by itself.')   // #11802: it does (#11807's pace and re-reads)
+    : 'Paying opens the Kosmos+ website. This window picks it up when you come back.')   // #11802: a focus or a shown window re-reads (#11807); nothing to press here
     + (ownHeld ? ' If this computer used to be ' + own[1] + ', retire it on your account page first, then check again.' : '');
   const buy = document.getElementById('plus-si-bought-buy');
   buy.href = b.buy_url || (PLUS_ACCOUNT_URL + 'signin#add-computer');
