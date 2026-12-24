@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: replaceemail-11784
-diff_hash: 378d643d533cc7a8e18865c86c92ef01fd615d10946bdd344609b9ebd42d8126
+diff_hash: 22413730524d301cd00acd62943c0a20de9d8c94fa07eb9e198398d0ecc621cb
 validation: focused (16 touched and neighbouring test files 204/204, then the readdirSync/audit/guard meta sweep, 350 files, 9089 tests, 0 fail; CI runs the full suite)
 subdir_audit: passed
 timestamp: 2026-12-23T20:16:12Z
@@ -85,3 +85,4 @@ branch is rebased.
 
 ## Rebase 2026-12-24T04:18:49Z
 Rebased onto origin/main (d0c8513d02) after #11783 (the kosmos#11775 base) merged, off the old stacked base c67ae4d060. Conflicts only in one server.js comment: #11786 moved the signed-in email read into signedInEmail(), so this branch's comment addition (the standing refresh replaces an email naming another account) moved into that helper's comment. No code line of this branch changed. Focused tests 786/787 pass (1 skip), 0 fail. diff_hash restamped.
+Rebase review (opus, 1 round): no blocker; 1 WARNING (plan did not restate the #11786 interaction) and plan NITs fixed in the plan only; code NITs (save trimmed, reuse adminIdOf) left: no code line changed by the rebase. diff_hash restamped.
