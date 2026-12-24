@@ -374,9 +374,9 @@ const visible = (page, sel) => page.evaluate((s) => {
         chk(/Add this computer to your account/.test(await page.textContent('#plus-si-title')), `[${key}] headed as adding this computer`, await page.textContent('#plus-si-title'));
         const lead = await page.textContent('#plus-si-bought-none-lead');
         chk(/Each computer you add is \$20 a month\./.test(lead), `[${key}] and says what it costs, in Stripe's figure`, lead);
-        chk(!/no room/.test(lead), `[${key}] #11802 and does not say the account has no room`, lead);
+        chk(!/no room/i.test(lead), `[${key}] #11802 and does not say the account has no room`, lead);
         const hint = await page.textContent('#plus-si-bought-none-hint');
-        chk(/This window carries on by itself\./.test(hint) && !/Come back/.test(hint), `[${key}] #11802 the hint says the window carries on by itself`, hint);
+        chk(/This window picks it up when you come back\./.test(hint) && !/come back to this window/i.test(hint), `[${key}] #11802 the hint says the window picks it up, with nothing to press`, hint);
         chk(/^Add this computer$/.test((await page.textContent('#plus-si-bought-buy')).trim()), `[${key}] the button adds this computer`, await page.textContent('#plus-si-bought-buy'));
         chk(asked === 1 && regs.length === 0, `[${key}] nothing asked again or registered yet`, asked + ' ' + JSON.stringify(regs));
         await page.evaluate(() => { window.__kosmosPlusAutoOff = false; window.dispatchEvent(new Event('focus')); });   // back from the website
