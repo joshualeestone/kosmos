@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: standingemail-11775
-diff_hash: 0789e954b8c284244e30ed0c5169a53dfe6b281fea6f1be8dd6f914e864e232d
+diff_hash: 1a6bf51df57c0f100d3f36bd2f74cac2cc17002b694c0632d30895e8d4423243
 validation: focused (new and standing tests 84/84 and the readdirSync/audit/guard meta sweep, then the touched files 65/65 after the last fixes; CI runs the full suite)
 subdir_audit: passed
 timestamp: 2026-12-23T19:54:41Z
@@ -148,3 +148,6 @@ reasons, e2d4b2a270), which sent the loop back for iterations 9 and 10.
 The loop stopped after iteration 10's fixes at the fleet's review cap (Splinter, 2026-10-22, restated 10-26: past
 round 8 only an open BLOCKER continues). Iterations 9 and 10 found no BLOCKER; their WARNINGs were about stated
 reasons (prose), each fixed. So converged is false: no clean round was run after iteration 10's fixes.
+
+## Rebase 2026-12-24T00:38:22Z
+Rebased onto origin/main (3b6156bcc9) after #11786 merged. One conflict in server.js, resolved by hand: #11786 moved the signed-in email read into signedInEmail(); this branch's comment addition (the standing refresh fills an empty email) moved into that helper's comment. No code line of this branch changed. Focused tests 653/654 pass (1 skip), 0 fail. diff_hash restamped.
