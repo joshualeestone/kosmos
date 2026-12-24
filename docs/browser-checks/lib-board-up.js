@@ -5,6 +5,10 @@
  * `await boardUp(srv, PORT)` asks http://127.0.0.1:PORT/api/status until it answers 200, then returns. A check that
  * slept a fixed 1200 ms went red on a slow machine with no fault in the page: its first request was refused.
  *
+ * kosmos#11815: a port picked free can be taken by another process before the board binds it, and a stranger that
+ * answers 200 while the board is still starting is taken for the board. `isMine(body)` (optional) is asked of each 200's
+ * body; an answer it does not recognise is not the board's, and boardUp keeps asking. With no `isMine`, any 200 counts.
+ *
  * It fails, and stops the board first so nothing is left running, when:
  *   - the board's process ends before it answers (its port was taken, or it crashed): said at once, with how it ended;
  *   - the deadline passes (60 s): said with what the last ask got.
@@ -12,7 +16,7 @@
 const SLOWEST_MS = 60000;
 const ASK_MS = 10000;   // one ask: long enough for a slow board's status, short enough that a stalled one is asked again
 
-async function boardUp(srv, port, { withinMs = SLOWEST_MS, askMs = ASK_MS, everyMs = 100 } = {}) {
+async function boardUp(srv, port, { withinMs = SLOWEST_MS, askMs = ASK_MS, everyMs = 100, isMine = null } = {}) {
   const url = `http://127.0.0.1:${port}/api/status`;
   const until = Date.now() + withinMs;
   let failed = null;
@@ -27,11 +31,12 @@ async function boardUp(srv, port, { withinMs = SLOWEST_MS, askMs = ASK_MS, every
     while (Date.now() < until && !gone()) {
       try {
         const res = await fetch(url, { signal: AbortSignal.any([ended.signal, AbortSignal.timeout(Math.max(1, Math.min(askMs, until - Date.now())))]) });
-        await res.arrayBuffer();   // read, so the connection is not left open
+        const body = await res.text();   // read, so the connection is not left open
         /* Looked at again after the answer: another process can hold the port this board failed to take. That is seen
-           only once the board has ended; a stranger that answers while it is still starting is taken for it. */
-        if (res.ok && !gone()) return;
-        last = `it answered ${res.status}`;
+           once the board has ended; while it is still starting, only `isMine` can tell a stranger from it. */
+        const mine = !isMine || isMine(body);
+        if (res.ok && mine && !gone()) return;
+        last = res.ok && !mine ? 'something else answered 200 on its port' : `it answered ${res.status}`;
       } catch (e) { last = String((e.cause && e.cause.code) || e.name || e); }
       await new Promise((r) => setTimeout(r, everyMs));
     }
