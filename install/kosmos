@@ -5627,6 +5627,18 @@ cmd_start_check() {
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about this start's check."; exit 1; fi
 }
 
+# kosmos#11825: the exit of `after-restart --check`, from the read's code ($1: 0, 1 or 4) and the agent check's exit ($2).
+# engine/afterrestartwords.js combineCodes is the same rule for the Windows CLI; server.afterrestart-11825.test.js holds
+# the two to each other.
+_after_restart_code() {
+  local prc="$1" crc="$2"
+  case "$crc" in 0|1|2|3|4) ;; *) crc=1 ;; esac
+  if [ "$crc" -eq 1 ] || [ "$prc" -eq 1 ]; then echo 1; return 0; fi
+  if [ "$crc" -eq 2 ] || [ "$crc" -eq 3 ]; then echo "$crc"; return 0; fi
+  if [ "$crc" -eq 4 ] || [ "$prc" -eq 4 ]; then echo 4; return 0; fi
+  echo 0
+}
+
 # ---- kosmos after-restart [--check [--wait <seconds>]]  (kosmos#11825)
 # What a person checks after a restart, in one read (engine/afterrestart.js gather(), GET /api/board/after-restart), in
 # engine/afterrestartwords.js's words, as tools/windows/kosmos-cli.js. --check then runs `kosmos agent check` in a
@@ -5674,12 +5686,7 @@ cmd_after_restart() {
   [ -n "$_check" ] || exit "$prc"
   local crc=0
   ( cmd_agent check "$@" ) || crc=$?
-  # A wrong read is 1 whatever the check says; then the check's own 2 and 3; a code it never gives is not fine.
-  case "$crc" in 0|1|2|3|4) ;; *) crc=1 ;; esac
-  if [ "$crc" -eq 1 ] || [ "$prc" -eq 1 ]; then exit 1; fi
-  if [ "$crc" -eq 2 ] || [ "$crc" -eq 3 ]; then exit "$crc"; fi
-  if [ "$crc" -eq 4 ] || [ "$prc" -eq 4 ]; then exit 4; fi
-  exit 0
+  exit "$(_after_restart_code "$prc" "$crc")"
 }
 
 # ---- kosmos handoff [path ...]  (kosmos#6506)

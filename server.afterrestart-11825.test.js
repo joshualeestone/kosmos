@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn, execFile } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
 const store = require('./engine/store');
 const { stopBoard } = require('./test-support/board-child');
 const cli = require('./tools/windows/kosmos-cli');
@@ -25,7 +25,7 @@ const { localStamp } = require('./engine/afterrestart');
 const REPO = __dirname;
 const NO_MAC_CLI = process.platform === 'win32' ? 'the Mac CLI is a bash script' : false;
 
-function sandbox({ damaged, agents }) {
+function sandbox({ damaged, agents, logUnreadable }) {
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-afterrestart-11825-'));
   const root = path.join(sb, 'data', store.APP);
   fs.mkdirSync(path.join(root, 'profiles'), { recursive: true });
@@ -38,6 +38,8 @@ function sandbox({ damaged, agents }) {
   ].map((r) => JSON.stringify(r)).join('\n') + '\n', { mode: 0o600 });
   /* projects.json, not removed.json: an unreadable removed.json also makes the agents part unknown (register.survey
      refuses then), which is right but would test two things at once. */
+  /* A directory in the message log's place: messages.record() answers ok:false, so the delivered part is unread. */
+  if (logUnreadable) { fs.rmSync(path.join(root, 'messages.jsonl')); fs.mkdirSync(path.join(root, 'messages.jsonl')); }
   if (damaged) fs.writeFileSync(path.join(root, 'projects.json'), Buffer.alloc(64));   // all NUL, as a crash leaves it, no copy
   /* Two agents with a profile and a folder and no login job: ana has run here (a liveness record), bo never has, so
      register.survey() lists only ana as not coming back after a restart (#6714). */
@@ -178,7 +180,7 @@ test('kosmos#11825: CONTROL, after a clean start both CLIs exit 0', { skip: NO_M
 });
 
 test('kosmos#11825: a malformed call is refused before anything is read, on both CLIs', { skip: NO_MAC_CLI }, async () => {
-  for (const args of [['extra'], ['--check', 'extra'], ['--check', '--wait'], ['--check', '--wait='], ['--check', '--wait', '5'], ['--check', '--wait=abc'], ['--check', '--wait', '601'], ['--check', '--wait', '99999']]) {
+  for (const args of [['extra'], ['--check', 'extra'], ['--check', '--wait'], ['--check', '--wait='], ['--check', '--wait', '5'], ['--check', '--wait=abc'], ['--check', '--wait', '601'], ['--check', '--wait', '99999'], ['--check', '--wait', '']]) {
     const win = await windowsCli({}, args);
     assert.equal(win.code, 2, args.join(' ') + ': ' + win.both);
     assert.deepEqual(win.asked, [], args.join(' ') + ' read the board');
@@ -246,4 +248,28 @@ test('kosmos#11825: on the Mac CLI, --check runs kosmos agent check after the re
   } finally {
     fs.rmSync(sb, { recursive: true, force: true });
   }
+});
+
+test('kosmos#11825: a part the board could not read gives 4 through the Mac CLI too (its reader exits 44)', { skip: NO_MAC_CLI }, async () => {
+  const sb = sandbox({ logUnreadable: true });
+  try {
+    const got = await withBoard(sb, async (url) => ({ mac: await macCli(sb, url) }));
+    assert.match(got.mac.both, /^Kosmos could not read its message record, so it cannot say which message it delivered last\.$/m, got.mac.both);
+    assert.equal(got.mac.code, 4, got.mac.both);
+  } finally {
+    fs.rmSync(sb, { recursive: true, force: true });
+  }
+});
+
+test('kosmos#11825: the Mac CLI combines the read and the agent check by the same rule as the Windows CLI', { skip: NO_MAC_CLI }, () => {
+  const { combineCodes } = require('./engine/afterrestartwords');
+  const pairs = [];
+  for (const read of [0, 1, 4]) for (const check of [0, 1, 2, 3, 4, 130]) pairs.push([read, check]);
+  const script = pairs.map(([r, c]) => `_after_restart_code ${r} ${c}`).join('; ');
+  const out = execFileSync('/bin/bash', ['-c', `source "${path.join(REPO, 'install', 'kosmos')}"; ${script}`],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME, KOSMOS_PORT: '1' } }).trim().split('\n');
+  assert.equal(out.length, pairs.length, out.join(' '));
+  pairs.forEach(([r, c], i) => assert.equal(Number(out[i]), combineCodes(r, c), 'read ' + r + ', check ' + c));
+  // and the rule itself, so the two cannot agree on a wrong one
+  assert.deepEqual(pairs.map(([r, c]) => combineCodes(r, c)), [0, 1, 2, 3, 4, 1, 1, 1, 1, 1, 1, 1, 4, 1, 2, 3, 4, 1]);
 });

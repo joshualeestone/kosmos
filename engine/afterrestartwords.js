@@ -91,6 +91,15 @@ function deliveredLines(d, mark) {
     + (m.kept === true ? ' (it was kept for a while and typed later).' : '.')];
 }
 
+/** The exit with --check: `read` is renderLines' code (0, 1 or 4), `check` the agent check's exit. A wrong read is 1
+    whatever the check says; then the check's own 2 and 3; a code it never gives is 1. install/kosmos
+    _after_restart_code is the bash copy, held to this one by server.afterrestart-11825.test.js. */
+function combineCodes(read, check) {
+  if (read === 1 || check === 1 || ![0, 2, 3, 4].includes(check)) return 1;
+  if (check === 2 || check === 3) return check;
+  return check === 4 || read === 4 ? 4 : 0;
+}
+
 /** { lines, code } for one answer from GET /api/board/after-restart. */
 function renderLines(j) {
   if (!j || typeof j !== 'object' || Array.isArray(j)) return { lines: ['Kosmos gave an answer we could not read about this restart.'], code: 4 };
@@ -107,4 +116,4 @@ function renderLines(j) {
 
 const CHECK_HINT = 'To see that every agent answers, an agent runs kosmos after-restart --check from its own session (it asks each other running agent for a turn, so it uses some of each one\'s limit).';
 
-module.exports = { renderLines, CHECK_HINT };
+module.exports = { renderLines, CHECK_HINT, combineCodes };

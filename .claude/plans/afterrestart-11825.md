@@ -65,6 +65,11 @@ route does the Task Scheduler work GET /api/register and the Settings restart no
 switch reader's few reads); bounding all of it needs a deadline through survey() and win32job, shared code beyond
 this card, so it is left as a weakest premise below rather than half done here.
 
+Round 6 (review): the code rule is one function per CLI (engine/afterrestartwords.js combineCodes, which the Windows
+CLI calls, and install/kosmos _after_restart_code), and a test sources the bash one and holds it to the JS one for
+every pair; `--wait ""` is refused before the read on both. Deferred: the plan's name has no timestamp, as the repo's
+other plans in .claude/plans/ are named, and the gate finds it by branch.
+
 ## Weakest premises
 
 - "Last delivered message" is read as the newest message typed into an agent; a person's direct thread is left out.
@@ -79,6 +84,8 @@ this card, so it is left as a weakest premise below rather than half done here.
   the next on an unchanged computer; it says what was read on that run.
 - No single deadline covers the whole route on Windows (see round 5), so a slow Task Scheduler can hold the board's
   thread past the CLIs' 45 s, as the routes that already do this work can.
+- An agent check's own ping is a message from one agent to another, so after a --check the last delivered message
+  is that ping.
 - When each task last ran is not reported: nothing parses a task's Last Run Time today.
 - The Windows task words are tested through win32board's runner seam, never against a real Task Scheduler; the
   Windows check goes to Homer's machine through Splinter.
