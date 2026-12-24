@@ -21,7 +21,7 @@
 # the app must hold Communication Notifications.
 #
 # And (kosmos#11095) the same for the Home Screen widget (KosmosWidget.appex, <bundle>.widget), which reads the team the
-# app keeps for it from that same keychain group.
+# app keeps for it from a keychain group of its own, <bundle>.widget, and may hold no other (kosmos-relay#1131).
 #
 # Usage: ios/tools/check-ipa-entitlements.sh <Kosmos.ipa | Kosmos.app> [TEAM_ID] [BUNDLE_ID]
 # Ends with one VERDICT line; no verdict line means the check did not finish.
@@ -86,10 +86,11 @@ if [ -n "$team" ]; then
   fi
 fi
 
-# The group the app, the extension and the widget must all hold (SessionKeychain's shared group).
+# The group the app and the extension must both hold (SessionKeychain's shared group). The widget may not.
 want_group="${appid%%.*}.$bundle.shared"
 # kosmos#11095: the app's first keychain group must be that one. SessionKeychain.save falls back to the default group,
-# which is the first listed, and the widget reads only the shared group, so another group first would leave it empty.
+# which is the first listed, and the notice extension reads only the shared group, so another group first would leave
+# it without the Mac session.
 first_group=$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$ents" 2>/dev/null || true)
 if [ "$first_group" = "$want_group" ]; then echo "ok       the app's first keychain group is $want_group"
 else echo "WRONG    the app's first keychain group is ${first_group:-<absent>} (must be $want_group)"; fail=1; fi
@@ -120,6 +121,10 @@ else
   else
     echo "WRONG    the app and the extension do not both hold the keychain group $want_group"; fail=1
   fi
+  # kosmos-relay#1131: the widget's group is the app's and the widget's alone.
+  if /usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$xents" 2>/dev/null | grep -qxF "    ${appid%%.*}.$bundle.widget"; then
+    echo "WRONG    the extension holds the widget's keychain group ${appid%%.*}.$bundle.widget"; fail=1
+  fi
   for code in "$app" "$appex"; do
     named=$(plutil -extract KosmosSharedKeychainGroup raw -o - "$code/Info.plist" 2>/dev/null)
     if [ "$named" = "$want_group" ]; then echo "ok       $(basename "$code")'s Info.plist names that group"
@@ -142,7 +147,16 @@ fi
 # kosmos#11095: the Home Screen widget (KosmosWidget) rides inside the app as well, signed on its own: the same team, its
 # own identifier (<bundle>.widget), never a development signature, and the keychain group it reads the app's kept team
 # from (SessionKeychain.widgetTeam), named in its Info.plist with the team, where TeamProvider.kept reads it. Without the
-# group the widget always says to open Kosmos, so a store build missing it is refused.
+# group the widget always says to open Kosmos, so a store build missing it is refused. kosmos-relay#1131: that group is
+# the widget's own (<team>.<bundle>.widget), held by the app too and named in the app's Info.plist; a widget that also
+# holds any other group is refused, and so is an extension that holds this one.
+want_wgroup="${appid%%.*}.$bundle.widget"
+if /usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$ents" 2>/dev/null | grep -qxF "    $want_wgroup"; then
+  echo "ok       the app holds the widget's keychain group $want_wgroup"
+else echo "WRONG    the app does not hold the keychain group $want_wgroup"; fail=1; fi
+named=$(plutil -extract KosmosWidgetKeychainGroup raw -o - "$app/Info.plist" 2>/dev/null)
+if [ "$named" = "$want_wgroup" ]; then echo "ok       Kosmos.app's Info.plist names the widget's group"
+else echo "WRONG    Kosmos.app's Info.plist names the widget keychain group ${named:-<absent>} (must be $want_wgroup)"; fail=1; fi
 wappex="$app/PlugIns/KosmosWidget.appex"
 wents="$work/widget-entitlements.plist"
 if [ ! -d "$wappex" ]; then
@@ -160,14 +174,21 @@ else
   if [ "$(plutil -extract get-task-allow raw -o - "$wents" 2>/dev/null)" = "true" ]; then
     echo "WRONG    widget get-task-allow: true (a development signature)"; fail=1
   else echo "ok       widget get-task-allow: not true"; fi
-  if /usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$wents" 2>/dev/null | grep -qxF "    $want_group"; then
-    echo "ok       the widget holds the keychain group $want_group"
+  wgroups=$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$wents" 2>/dev/null)
+  # Every line of PlistBuddy's array print that is a group (four spaces, then the name), other than the widget's own.
+  others=$(printf '%s\n' "$wgroups" | grep -E '^    [^ ]' | grep -vxF "    $want_wgroup" | sed 's/^    //' | tr '\n' ' ')
+  if ! printf '%s\n' "$wgroups" | grep -qxF "    $want_wgroup"; then
+    echo "WRONG    the widget does not hold the keychain group $want_wgroup"; fail=1
+  elif printf '%s\n' "$wgroups" | grep -qxF "    $want_group"; then
+    echo "WRONG    the widget also holds the shared keychain group $want_group"; fail=1
+  elif [ -n "$others" ]; then
+    echo "WRONG    the widget also holds the keychain group ${others% } (it may hold only $want_wgroup)"; fail=1
   else
-    echo "WRONG    the widget does not hold the keychain group $want_group"; fail=1
+    echo "ok       the widget holds only the keychain group $want_wgroup"
   fi
-  named=$(plutil -extract KosmosSharedKeychainGroup raw -o - "$wappex/Info.plist" 2>/dev/null)
-  if [ "$named" = "$want_group" ]; then echo "ok       KosmosWidget.appex's Info.plist names that group"
-  else echo "WRONG    KosmosWidget.appex's Info.plist names the keychain group ${named:-<absent>} (must be $want_group)"; fail=1; fi
+  named=$(plutil -extract KosmosWidgetKeychainGroup raw -o - "$wappex/Info.plist" 2>/dev/null)
+  if [ "$named" = "$want_wgroup" ]; then echo "ok       KosmosWidget.appex's Info.plist names that group"
+  else echo "WRONG    KosmosWidget.appex's Info.plist names the keychain group ${named:-<absent>} (must be $want_wgroup)"; fail=1; fi
 fi
 
 shots="$("$(dirname "$0")/check-no-shots-flag.sh" "$app")"

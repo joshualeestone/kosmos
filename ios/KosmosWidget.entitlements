@@ -4,7 +4,7 @@
 <dict>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)$(KOSMOS_BUNDLE_ID).shared</string>
+		<string>$(AppIdentifierPrefix)$(KOSMOS_BUNDLE_ID).widget</string>
 	</array>
 </dict>
 </plist>

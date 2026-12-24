@@ -39,12 +39,12 @@ struct TeamProvider: TimelineProvider {
         completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(shown == .locked ? 5 * 60 : 30 * 60))))
     }
 
-    // What to show from the team the app kept, in the keychain group the two share. How the read's status reads is
-    // TeamWidget.shown(status:text:) (kosmos#11785): a keychain that cannot be read for now is locked, asked again in five
-    // minutes; nothing kept, and any other failure, is signed out. A group that is not this team's (an unsigned build)
-    // is signed out too.
+    // What to show from the team the app kept, in the keychain group only the app and the widget hold
+    // (kosmos-relay#1131). How the read's status reads is TeamWidget.shown(status:text:) (kosmos#11785): a keychain that
+    // cannot be read for now is locked, asked again in five minutes; nothing kept, and any other failure, is signed out.
+    // A group that is not this team's (an unsigned build) is signed out too.
     static func read() -> TeamWidget.Shown {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: TeamWidget.sharedGroupKey) as? String,
+        guard let group = Bundle.main.object(forInfoDictionaryKey: TeamWidget.widgetGroupKey) as? String,
               TeamWidget.hasTeamPrefix(group) else { return .signedOut }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

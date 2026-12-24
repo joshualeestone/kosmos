@@ -19,9 +19,10 @@ struct SessionKeychain: SessionStore {
     // the keychain group the app shares with its Notification Service Extension (KosmosNotice), which uses it to ask
     // that Mac for a notification's words.
     static let macSession = SessionKeychain(account: "mac-session", shared: true)
-    // kosmos#11095: the Home Screen widget's team (WidgetSnapshot), in the same shared group, which the widget extension
-    // (KosmosWidget) reads. Never a session; forgotten at a sign-out and on a fresh install, like `live` and `macSession`.
-    static let widgetTeam = SessionKeychain(account: "widget-team", shared: true)
+    // kosmos#11095: the Home Screen widget's team (WidgetSnapshot), which the widget extension (KosmosWidget) reads. Never
+    // a session; forgotten at a sign-out and on a fresh install, like `live` and `macSession`. kosmos-relay#1131: kept in
+    // a group only the app and the widget hold (Info.plist KosmosWidgetKeychainGroup), the widget's only group.
+    static let widgetTeam = SessionKeychain(account: "widget-team", place: .widget)
     /// kosmos#11662: this phone's mark (NewPhone). ThisDeviceOnly like the others, so it never comes across in a backup.
     static let phoneMark = SessionKeychain(account: "phone-mark")
 
@@ -29,20 +30,48 @@ struct SessionKeychain: SessionStore {
     static let service = "io.kosmos.app.coordinator-session"
     private var service: String { Self.service }
     let account: String
-    // kosmos#6487: the shared store's group (Info.plist KosmosSharedKeychainGroup, from the entitlements'
-    // keychain-access-groups). Nil in a build with no signing team, where the group has no team prefix.
+    // Where the item is kept (groups(_:shared:widget:)): the app's own group, the shared one (kosmos#6487, Info.plist
+    // KosmosSharedKeychainGroup) or the widget's (kosmos-relay#1131, KosmosWidgetKeychainGroup), from the entitlements'
+    // keychain-access-groups. Nil in a build with no signing team, where the group has no team prefix, and for the
+    // widget's team in a build whose Info.plist names no widget group.
     private let group: String?
     // kosmos#6487: the app's own group, "<team>.<bundle id>", where every item was kept before the shared group existed.
     // An item added with no group would now land in the shared group (the first in keychain-access-groups), so the
     // stores that are not shared name this one, and the extension never sees the Kosmos+ sign-in.
     private let ownGroup: String?
 
-    init(account: String, shared: Bool = false) {
+    // kosmos-relay#1131: where a store kept its item in an earlier build, if somewhere else: the widget's team, in the
+    // shared group, and only when the widget's own group is usable. load() and save() delete the item there.
+    private let formerGroup: String?
+    private let place: Place
+
+    enum Place { case own, shared, widget }
+    // The widget reads the same key (TeamWidget.widgetGroupKey).
+    static let widgetGroupKey = "KosmosWidgetKeychainGroup"
+
+    init(account: String, shared: Bool = false) { self.init(account: account, place: shared ? .shared : .own) }
+
+    init(account: String, place: Place) {
         self.account = account
-        let sharedGroup = Self.usableGroup(Bundle.main.object(forInfoDictionaryKey: "KosmosSharedKeychainGroup") as? String)
+        self.place = place
+        let named = { (key: String) in Bundle.main.object(forInfoDictionaryKey: key) as? String }
+        let g = Self.groups(place, shared: named("KosmosSharedKeychainGroup"), widget: named(Self.widgetGroupKey))
+        group = g.group; ownGroup = g.own; formerGroup = g.former
+    }
+
+    // The groups a store uses, from what the Info.plist names (ios/LogicTests checks it): where its item is kept, the
+    // app's own group, and where an earlier build kept it.
+    static func groups(_ place: Place, shared named: String?, widget wnamed: String?)
+        -> (group: String?, own: String?, former: String?) {
+        let sharedGroup = usableGroup(named)
         let own = sharedGroup.flatMap { $0.hasSuffix(".shared") ? String($0.dropLast(".shared".count)) : nil }
-        ownGroup = own
-        group = shared ? sharedGroup : own
+        switch place {
+        case .own: return (own, own, nil)
+        case .shared: return (sharedGroup, own, nil)
+        case .widget:
+            let widget = usableGroup(wnamed)
+            return (widget, own, widget == nil ? nil : sharedGroup)
+        }
     }
 
     private var isShared: Bool { group != nil && group != ownGroup }
@@ -59,7 +88,8 @@ struct SessionKeychain: SessionStore {
         return named
     }
 
-    // Without a group: matches the item in whichever group holds it (the app's own, before kosmos#6487, or the shared one).
+    // Without a group: matches the item in whichever group holds it (the app's own, before kosmos#6487, the shared one, or
+    // the widget's, kosmos-relay#1131). held() and delete() rely on that, so a sign-out clears every copy.
     private var baseQuery: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -68,15 +98,22 @@ struct SessionKeychain: SessionStore {
         ]
     }
 
-    private func read(_ query: [String: Any]) -> String? {
+    private func read(_ query: [String: Any]) -> String? { readStatus(query).text }
+
+    private func readStatus(_ query: [String: Any]) -> (status: OSStatus, text: String?) {
         var query = query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data
-        else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        guard status == errSecSuccess, let data = out as? Data else { return (status, nil) }
+        return (status, String(data: data, encoding: .utf8))
+    }
+
+    // kosmos-relay#1131: whether a read of the widget's group lets the copy in the shared group go: the team was there,
+    // or the group answered "not found". A locked phone, a missing entitlement or any other answer deletes nothing.
+    static func dropsFormer(afterReading status: OSStatus) -> Bool {
+        status == errSecSuccess || status == errSecItemNotFound
     }
 
     private func query(group: String?) -> [String: Any] {
@@ -88,7 +125,17 @@ struct SessionKeychain: SessionStore {
     func load() -> String? {
         // A store that is not shared reads its item wherever it is, as before.
         guard let group, isShared else { return read(baseQuery) }
-        if let kept = read(query(group: group)) { return kept }
+        // kosmos-relay#1131: the widget's team is read from its own group only. A copy an earlier build kept in the shared
+        // group is deleted, not moved: with nothing kept, the first read of the board writes the team where the widget
+        // reads it and reloads the widget. Deleted only once the widget's group has answered (dropsFormer).
+        if place == .widget {
+            let (status, kept) = readStatus(query(group: group))
+            if let formerGroup, Self.dropsFormer(afterReading: status),
+               SecItemDelete(query(group: formerGroup) as CFDictionary) == errSecSuccess {
+                NSLog("[Keychain] %@: deleted the copy an earlier build kept in the shared group", account)
+            }
+            return kept
+        }
         // kosmos#6487: kept before the shared group existed. Moved there once, so the extension can read it: added to
         // the shared group FIRST (a different group is a different item, so it cannot collide), and only then is the
         // old one deleted, by its own group. A move that fails leaves the old item where it was, still read here.
@@ -121,10 +168,16 @@ struct SessionKeychain: SessionStore {
 
     @discardableResult
     func save(_ session: String) -> Bool {
-        if write(session, group: group) { return true }
+        if write(session, group: group) {
+            // kosmos-relay#1131: a copy an earlier build kept elsewhere goes too, even when this group already held one.
+            if let formerGroup { SecItemDelete(query(group: formerGroup) as CFDictionary) }
+            return true
+        }
         // A shared group this build cannot write (its signature lacks the group: errSecMissingEntitlement, not "not
         // found") still keeps the session, where the app kept it before kosmos#6487.
-        return group != nil && write(session, group: nil)
+        // Not the widget's team: with no group it would land in the shared group (the first listed), which the widget
+        // does not hold.
+        return group != nil && place != .widget && write(session, group: nil)
     }
 
     func delete() {
