@@ -1364,13 +1364,17 @@ test('#648: enrolled with nothing set dials the REAL relay and coordinator, with
   remote.setOn(true);
   await remote.setupStart('her@example.com');
   await remote.setupComplete('123456', 'hers');
+  // #11821: a successful setup calls ensure() itself, on the port an earlier test left (resetForTests keeps it), so a
+  // connector may already be running. Stop it, so the ensure(4400) below is the one that spawns; otherwise, when that
+  // child's record landed before the rmSync, ensure(4400) found a live child, spawned nothing, and the wait timed out.
+  remote.resetForTests();
   fs.rmSync(RECORD, { force: true });
   remote.ensure(4400);
   // #3889: a successful setup also asks the coordinator for the standing (mac-request), which can be recorded
   // first, so find the connector's own call rather than trusting the first one (the idiom this file uses elsewhere).
-  const runCall = () => recorded().find((c) => (Array.isArray(c) ? c[0] : c) === 'run');
-  // #11821: 15 s, as this file's other waits on the fake connector: ensure() spawns at once, but on a loaded CI shard
-  // the fake's start and its record can take past the 5 s default.
+  // Only a run on this test's port counts, so a late line from the connector stopped above cannot satisfy the wait.
+  const runCall = () => recorded().find((c) => Array.isArray(c) && c[0] === 'run' && c.includes('127.0.0.1:4400'));
+  // 15 s, as the #4277 test's wait above: the fake connector is a fresh process, slow to start on a loaded shard.
   await until(() => !!runCall(), 'the connector to be spawned against the default relay', 15000);
   const args = runCall();
   const flat = Array.isArray(args) ? args.join(' ') : String(args);
