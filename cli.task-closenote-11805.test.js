@@ -34,6 +34,8 @@ const { start, server } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const taskchat = require('./engine/taskchat');
+const sendertoken = require('./engine/sendertoken');
+const fleet = require('./test-support/fleet');
 const cli = require('./tools/windows/kosmos-cli');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
 
@@ -172,6 +174,65 @@ test('#11805: from the screen, a note on an already-closed task is not recorded 
   assert.equal(second.noteRecorded, false);
   assert.match(second.noteWhy, /closed already/);
   assert.deepEqual(saidOf(n), ['from the screen']);
+  assert.equal(taskchat.read(pid, n).find((e) => e.kind === 'said').person, true);
+});
+
+test('#11805: --with-built and --note together close the built subtask and record the note', async () => {
+  for (const [name, run] of [['mac', mac], ['windows', win]]) {
+    if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+    const top = tasks.create(pid, { sentence: `Round ${name}` }).number;
+    const kid = tasks.create(pid, { sentence: `Seat ${name}`, parent: top, who: 'mara' }).number;
+    assert.equal(tasks.setBuilt(pid, kid, { by: 'mara' }).ok, true);
+    const r = await run(['task', 'close', pid, String(top), '--with-built', '--note', 'Both seats served']);
+    assert.equal(r.code, 0, name + ': ' + r.out + (r.err || ''));
+    assert.ok(closed(top) && closed(kid), name + ': the round or its built seat stayed open');
+    assert.deepEqual(saidOf(top), ['Both seats served'], name);
+  }
+});
+
+test('#11805: tabs and returns in a note are stored the same from both CLIs (as a task message stores them)', async () => {
+  const stored = {};
+  for (const [name, run] of [['mac', mac], ['windows', win]]) {
+    if (name === 'mac' && SKIP_POSIX_SHELL) continue;
+    const n = newTask(`Tabs ${name}`);
+    const r = await run(['task', 'close', pid, String(n), '--note', 'a\tb\rc']);
+    assert.equal(r.code, 0, name + ': ' + r.out + (r.err || ''));
+    stored[name] = saidOf(n);
+  }
+  // engine/taskchat.js keeps a line break and turns other control characters into spaces.
+  assert.deepEqual(stored.windows, ['a b\nc']);
+  if (!SKIP_POSIX_SHELL) assert.deepEqual(stored.mac, stored.windows);
+});
+
+test('#11805: the route refuses a blank note before anything closes', async () => {
+  const n = newTask('Blank route');
+  const res = await fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: ' \n\t ' }) });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /the note is empty, so the task was not closed/);
+  assert.ok(!closed(n));
+});
+
+test('#11805: an agent closing with its token is the note\'s writer; one not on the project closes nothing', async () => {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('zed', { state: 'idle' })]);
+  try {
+    const mara = sendertoken.mint('mara');
+    const zed = sendertoken.mint('zed');
+    assert.ok(mara.ok && zed.ok);
+    const close = (n, token) => fetch(`${base}/api/project/${pid}/task/${n}/close`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token }, body: JSON.stringify({ note: 'Checked on the served build' }) });
+    const n = newTask('Token close');
+    const ok = await close(n, mara.token);
+    assert.equal(ok.status, 200, await ok.clone().text());
+    assert.equal((await ok.json()).noteRecorded, true);
+    const row = taskchat.read(pid, n).filter((e) => e.kind === 'said');
+    assert.equal(row.length, 1);
+    assert.equal(row[0].by, 'mara');
+    assert.notEqual(row[0].person, true);
+    const m = newTask('Not a member');
+    const no = await close(m, zed.token);
+    assert.equal(no.status, 403, await no.clone().text());
+    assert.ok(!closed(m));
+    assert.deepEqual(saidOf(m), []);
+  } finally { board.restore(); }
 });
 
 test('#11805 CONTROL: a close with no --note records no message', { skip: SKIP_POSIX_SHELL }, async () => {
