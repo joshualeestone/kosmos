@@ -105,7 +105,12 @@ function probe(stdin) {
       const f = path.join(TMP, 'fifo-' + Math.random().toString(16).slice(2)); fs.writeFileSync(f, stdin.fifo);
       cmd = '/bin/sh'; argv = ['-c', 'cat "$1" | "$2" -e "$3"', 'sh', f, process.execPath, PROBE];
     } else if (stdin.producer !== undefined) {
-      cmd = '/bin/sh'; argv = ['-c', stdin.producer + ' | { "$1" -e "$2"; echo; echo PROBE_DONE_9238; }', 'sh', process.execPath, PROBE];
+      // kosmos#11818: the probe must not start before the writer has written, or a runner slow to start `yes` makes the
+      // peek see an empty pipe and this tests process start-up, not stdinHasText. The shell's own printf puts the
+      // writer's first line in the pipe, THEN the ready file is made, THEN `exec` hands over to the never-ending writer;
+      // the reader starts the probe only once the ready file exists, so the first bytes are already waiting.
+      const ready = path.join(TMP, 'ready-' + Math.random().toString(16).slice(2));
+      cmd = '/bin/sh'; argv = ['-c', '{ printf "%s\\n" "$4"; : > "$3"; exec ' + stdin.producer + '; } | { while [ ! -e "$3" ]; do sleep 0.02; done; "$1" -e "$2"; echo; echo PROBE_DONE_9238; }', 'sh', process.execPath, PROBE, ready, stdin.first];
     } else if (stdin.fifoIdle !== undefined) {
       cmd = '/bin/sh'; argv = ['-c', 'sleep "$1" | { "$2" -e "$3"; echo; echo PROBE_DONE_9238; }', 'sh', String(stdin.fifoIdle), process.execPath, PROBE];
     }
@@ -135,12 +140,12 @@ test('#9238 stdinHasText: a shell pipe whose writer sends nothing answers false 
   assert.ok(typeof r.doneAt === 'number' && r.doneAt >= 250 && r.doneAt < 2500, 'the probe answered after ' + r.doneAt + ' ms (the peek is ' + cli.PIPED_PEEK_MS + ' ms)');
 });
 test('#9238 stdinHasText: a writer that never stops (yes) is text at once, not a hold', { skip: SKIP_SHELL }, async () => {
-  const r = await probe({ producer: 'yes' });
+  const r = await probe({ producer: 'yes', first: 'y' });
   assert.equal(r.value, 'true', r.out);
   assert.ok(typeof r.doneAt === 'number' && r.doneAt < 2500, 'the probe answered after ' + r.doneAt + ' ms');
 });
 test('#9238 stdinHasText: a writer of spaces that never stops is not text, and the peek ends on time', { skip: SKIP_SHELL }, async () => {
-  const r = await probe({ producer: "yes ' '" });
+  const r = await probe({ producer: "yes ' '", first: ' ' });
   assert.equal(r.value, 'false', r.out);
   assert.ok(typeof r.doneAt === 'number' && r.doneAt >= 250 && r.doneAt < 2500, 'the probe answered after ' + r.doneAt + ' ms (the peek is ' + cli.PIPED_PEEK_MS + ' ms in all)');
 });
