@@ -30,8 +30,11 @@ to lightly review if the messaging and stuff makes sense." Stacked on addwait-11
 - Step 1 cannot know before sign-in whether this is a first computer, and the sign-in link is already at its top.
 
 ## Tests (docs/browser-checks/render-plus-bought-4756.js, paid-by-focus)
-- The lead has no "no room"; the hint says "This window carries on by itself." and no "Come back".
-- Against #11807's page both fail; the existing price check still passes.
+- The lead has no "no room" (any case); the hint says "This window picks it up when you come back." and not "come back
+  to this window" (any case).
+- Measured against #11807's page (its web/index.html with this test): both new checks fail, the price check passes.
+- Edge not covered by the hint: a web view that sends no focus and no visibilitychange, more than 20 minutes after the
+  panel's last focus or press, does not re-read. Every path the page can see does.
 
 ## Weakest premise
 That the add panel and the sign-in heading are what Josh read as first-time setup. He did not say which screen. If he
