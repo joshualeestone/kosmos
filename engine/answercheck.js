@@ -180,7 +180,8 @@ function fromRecord(row, s, runsNow, seenRunning) {
 
 /**
  * view(id, asker, statusOf, runsNow, sessionAnswer, seenRunning) -> { ok, id, done, agents: [{ name, session, kind, unsure, secs, words }] } or { ok:false, status, because }
- * Only the agent that started a check reads it. `done`: nothing more can change by waiting. `runsNow(session)`, when
+ * Only the agent that started a check reads it. `done`: nothing more can change by waiting, an alive-and-asking row counted
+ * as settled (its person may yet answer, and the check does not wait for that). `runsNow(session)`, when
  * given, says whether that agent is a running agent window right now (false: it is not).
  * `sessionAnswer(session, needle, since)`, when given, reads that agent's own session file for the check's message (fromSession).
  * `seenRunning(session)`, when given, is true only when the roster just read lists that session as a running agent (kosmos#11825).
@@ -289,10 +290,13 @@ function waitSeconds(v) {
 }
 
 /* kosmos#11825: seenRunning for view(), from the roster just read: true only for a session IN it as a running agent. Never
-   runsNow's reading, which takes a session missing from a partial read as running: that is no sign of life. */
+   runsNow's reading, which takes a session missing from a partial read as running: that is no sign of life. Nor is a card
+   the roster itself reads as unable to go on (out of usage, signed out, its connection lost, stopped, restarting,
+   blocked): its process is there, and it is not alive to its person in the sense the check means. */
+const NOT_ALIVE_STATES = new Set(['rate_limited', 'auth_failed', 'connection_lost', 'stopped', 'restarting', 'blocked']);
 function seenIn(roster) {
   const list = Array.isArray(roster) ? roster : [];
-  return (session) => list.some((c) => c && c.sessionName === session && c.isAgentSession === true);
+  return (session) => list.some((c) => c && c.sessionName === session && c.isAgentSession === true && !NOT_ALIVE_STATES.has(c.state));
 }
 
 function resetForTests() { checks.clear(); starts = []; }
