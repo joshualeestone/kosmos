@@ -29,10 +29,14 @@ in memory) nor chatEpoch, and the test passed on that PR's base. Not yet seen on
 - The race in the wait: isHittable is asked only after exists reads true, but the band can vanish between the two reads,
   and hittability asked of a gone element may record a failure (from memory, not measured). The window is two queries
   wide; if a run shows it, the next step is a wait on "exists" first and hittable only while it holds.
+- isHittable asked of the very element the card says is stale (in the tree, off the screen) may record "Failed to
+  determine hittability" instead of returning false (from memory, not measured). A red run with that message means this
+  premise failed, not the dismiss; the next step would be to judge "off screen" another way (its frame against the
+  window's, which has the same open question). Kept because the repo asks isHittable of scrolled-off rows elsewhere.
 - Not reproduced: the slow runner cannot be summoned, so a green run shows the new wait passes where the old one passed,
   not that it passes where the old one failed. The control (hittable before the tap) at least shows the new check can fail.
 
 ## Steps
 1. UnsentDraftUITests.swift: the waited control, the off-screen wait at 20 s via XCTWaiter with standalone block-predicate
-   XCTNSPredicateExpectations (the repo's pattern, ComposerSendUITests), the shot before the assertion. Written; not yet run.
+   XCTNSPredicateExpectations (the repo's pattern, ComposerSendUITests), the shot before the assertion. Written; the hosted run is outstanding.
 2. Review loop, validation, draft PR, hosted run; then out of draft to Baron's pool.
