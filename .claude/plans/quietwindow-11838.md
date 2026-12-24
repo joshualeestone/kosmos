@@ -28,8 +28,13 @@ The reason is at most 200 characters.
   owner's open window is refused, naming it.
 - `GET /api/project/<id>/quiet[?site=<site>]` answers `{ windows: [...] }` (open ones only).
 - `POST /api/project/<id>/quiet` with `{ site, until, because }` sets; with `{ site, end: true }` ends.
-- `by` is the calling agent's card name, resolved from its agent token the way an agent's project pause names it
-  (`sendertoken.resolve`). A call with no resolvable agent is "the person" from the screen, "Someone" otherwise.
+- The caller is worked out as task add and records do (`processCaller`, header token first). An agent named that way
+  must be on the project to set or end a window (`notOnProjectRefusal`, 403). `by` is its display name; ownership is
+  compared on its session name (`owner`, never listed), so a display rename keeps the window its own. The screen is
+  "the person", an unnamed process "Someone".
+- Both methods are on `AGENT_TOKEN_ROUTE_PATTERNS`, so a helper running with only its agent token can use them. The read
+  narrows such a caller to its own projects (`agentTokenOnlyCaller`, `tokenOnlyOnProject`), as the room and records
+  reads do; `server.agent-token-sender-570.test.js` pins the pattern and the ninth narrowing call site.
 - The room is told when a window is set and when one is ended early, with `messages.roomNote`, as a project pause is.
 
 ## Not in this card

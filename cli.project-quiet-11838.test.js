@@ -42,6 +42,7 @@ let base;
 let board;
 let tokenA;   // the window's owner
 let tokenB;   // another agent
+let members;  // both are on every project here
 test.before(async () => {
   board = fleet.install([fleet.agent('qa-owner', { state: 'idle', displayName: 'Owner Q' }), fleet.agent('qa-other', { state: 'idle', displayName: 'Other Q' })]);
   await start(0);
@@ -52,6 +53,7 @@ test.before(async () => {
   assert.ok(a.ok && b.ok, 'fixture: no token was minted');
   tokenA = a.token;
   tokenB = b.token;
+  members = [sess('qa-owner'), sess('qa-other')];
 });
 test.after(() => {
   try { board.restore(); } catch { /* best effort */ }
@@ -71,7 +73,7 @@ async function win(argv, token = null) {
 }
 
 test('#11838 Windows: set, check refuses with owner and end, another agent cannot end it, the owner can, check opens', async () => {
-  const p = projects.create({ name: 'Win Quiet' });
+  const p = projects.create({ name: 'Win Quiet', agents: members });
   const open0 = await win(['project', 'quiet', p.id, '--check', 'staging']);
   assert.equal(open0.code, 0, open0.err);
   assert.equal(open0.out, 'open: no quiet window on staging right now');
@@ -96,7 +98,7 @@ test('#11838 Windows: set, check refuses with owner and end, another agent canno
 });
 
 test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unknown project is 1, never 0', async () => {
-  const p = projects.create({ name: 'Win Quiet Bad' });
+  const p = projects.create({ name: 'Win Quiet Bad', agents: members });
   for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
     [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
     [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)]]) {
@@ -131,7 +133,7 @@ function mac(args, token = '', port = server.address().port) {
 const MAC = { skip: process.platform === 'win32' && 'the Mac CLI' };
 
 test('#11838 Mac: set, check refuses with owner and end, another agent cannot end it, the owner can, check opens', MAC, async () => {
-  const p = projects.create({ name: 'Mac Quiet' });
+  const p = projects.create({ name: 'Mac Quiet', agents: members });
   const open0 = await mac(['project', 'quiet', p.id, '--check', 'staging']);
   assert.equal(open0.code, 0, open0.out);
   assert.equal(open0.out, 'open: no quiet window on staging right now');
@@ -156,7 +158,7 @@ test('#11838 Mac: set, check refuses with owner and end, another agent cannot en
 });
 
 test('#11838 Mac: usage errors are 2 and send nothing; a bad end, an unknown project or a stopped board is 1, never 0', MAC, async () => {
-  const p = projects.create({ name: 'Mac Quiet Bad' });
+  const p = projects.create({ name: 'Mac Quiet Bad', agents: members });
   for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
     [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
     [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)]]) {

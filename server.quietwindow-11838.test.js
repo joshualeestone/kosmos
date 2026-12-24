@@ -40,17 +40,23 @@ let base;
 let board;
 let baronToken;
 let aprilToken;
+let outsiderToken;
+let members;
 test.before(async () => {
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
   assert.equal(boardAuthState.on, false, 'a fully-sandboxed board must not enforce');
-  board = fleet.install([fleet.agent('qw-baron', { state: 'idle', displayName: 'Baron Q' }), fleet.agent('qw-april', { state: 'idle', displayName: 'April Q' })]);
+  board = fleet.install([fleet.agent('qw-baron', { state: 'idle', displayName: 'Baron Q' }), fleet.agent('qw-april', { state: 'idle', displayName: 'April Q' }),
+    fleet.agent('qw-outsider', { state: 'idle', displayName: 'Outsider Q' })]);
   const sess = (prefix) => (board.agents.find((c) => (c.sessionName || '').startsWith(prefix)) || {}).sessionName;
   const b = sendertoken.mint(sess('qw-baron'));
   const a = sendertoken.mint(sess('qw-april'));
-  assert.ok(b.ok && a.ok, 'fixture: no token was minted');
+  const o = sendertoken.mint(sess('qw-outsider'));
+  assert.ok(b.ok && a.ok && o.ok, 'fixture: no token was minted');
   baronToken = b.token;
   aprilToken = a.token;
+  outsiderToken = o.token;
+  members = [sess('qw-baron'), sess('qw-april')];   // the outsider is on no project
 });
 test.after(() => {
   try { board.restore(); } catch { /* best effort */ }
@@ -69,10 +75,12 @@ const quiet = async (id, { token, screen, method = 'POST', body, query = '' } = 
   try { json = JSON.parse(text); } catch { json = null; }
   return { status: r.status, json, text };
 };
+/* A project Baron Q and April Q are on (the outsider is not). */
+const project = (name) => projects.create({ name, agents: members });
 const notes = (pid) => messages.record().rows.filter((m) => m.kind === 'note' && m.project === pid).map((m) => m.text);
 
 test('#11838 an agent sets a window; the helper\'s question sees it on that site and not on another', async () => {
-  const p = projects.create({ name: 'Quiet Set' });
+  const p = project('Quiet Set');
   const set = await quiet(p.id, { token: baronToken, body: { site: 'staging', until: '90m', because: '0.8.76 staging cut' } });
   assert.equal(set.status, 200, set.text);
   assert.equal(set.json.window.site, 'staging');
@@ -97,7 +105,7 @@ test('#11838 an agent sets a window; the helper\'s question sees it on that site
 });
 
 test('#11838 another agent cannot move or end the window; its owner and the screen can end it, and the room is told', async () => {
-  const p = projects.create({ name: 'Quiet Owner' });
+  const p = project('Quiet Owner');
   assert.equal((await quiet(p.id, { token: baronToken, body: { site: 'staging', until: '1h' } })).status, 200);
   const steal = await quiet(p.id, { token: aprilToken, body: { site: 'staging', until: '2h' } });
   assert.equal(steal.status, 409, steal.text);
@@ -123,7 +131,7 @@ test('#11838 another agent cannot move or end the window; its owner and the scre
 });
 
 test('#11838 bad input and an unknown project are refused, and nothing is written', async () => {
-  const p = projects.create({ name: 'Quiet Bad' });
+  const p = project('Quiet Bad');
   const cases = [
     [{ site: 'a b', until: '1h' }, 400, /a site is 1 to 40/],
     [{ site: 'staging', until: 'later' }, 400, /with its zone/],
@@ -143,8 +151,45 @@ test('#11838 bad input and an unknown project are refused, and nothing is writte
 });
 
 test('#11838 a call that names no agent and is not the screen is "Someone"', async () => {
-  const p = projects.create({ name: 'Quiet Someone' });
+  const p = project('Quiet Someone');
   const r = await quiet(p.id, { body: { site: 'staging', until: '30m' } });
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.window.by, 'Someone');
+});
+
+test('#11838 an agent not on the project can neither set a window there nor end one', async () => {
+  const p = project('Quiet Outsider');
+  const set = await quiet(p.id, { token: outsiderToken, body: { site: 'staging', until: '1h' } });
+  assert.equal(set.status, 403, set.text);
+  assert.match(set.json.error, /^that agent is not on this project, so it cannot set or end its quiet windows/);
+  assert.equal(projects.get(p.id).quietWindows, undefined);
+  assert.equal((await quiet(p.id, { token: baronToken, body: { site: 'staging', until: '1h' } })).status, 200, 'CONTROL: a member can');
+  const end = await quiet(p.id, { token: outsiderToken, body: { site: 'staging', end: true } });
+  assert.equal(end.status, 403, end.text);
+  assert.equal((await quiet(p.id, { method: 'GET', query: '?site=staging' })).json.windows.length, 1);
+});
+
+test('#11838 an enforcing board: an agent\'s own token alone sets and reads a window on its project, and reads none on another', async () => {
+  const p = project('Quiet Token Only');
+  const elsewhere = projects.create({ name: 'Quiet Not Mine' });
+  const was = { on: boardAuthState.on, token: boardAuthState.token };
+  boardAuthState.on = true;
+  boardAuthState.token = 'BOARDTOKEN_test_11838_quietwindow_0123456789';
+  try {
+    assert.equal((await quiet(p.id, { method: 'GET' })).status, 403, 'CONTROL: no token at all is refused on an enforcing board');
+    const set = await quiet(p.id, { token: baronToken, body: { site: 'staging', until: '45m', because: 'promote' } });
+    assert.equal(set.status, 200, set.text);
+    assert.equal(set.json.window.by, 'Baron Q');
+    const read = await quiet(p.id, { token: aprilToken, method: 'GET', query: '?site=staging' });
+    assert.equal(read.status, 200, read.text);
+    assert.equal(read.json.windows[0].by, 'Baron Q');
+    const notMine = await quiet(elsewhere.id, { token: aprilToken, method: 'GET' });
+    assert.equal(notMine.status, 403, notMine.text);
+    assert.match(notMine.json.error, /^that agent is not on this project, so it cannot read its quiet windows/);
+    const outsider = await quiet(p.id, { token: outsiderToken, method: 'GET' });
+    assert.equal(outsider.status, 403, outsider.text);
+  } finally {
+    boardAuthState.on = was.on;
+    boardAuthState.token = was.token;
+  }
 });
