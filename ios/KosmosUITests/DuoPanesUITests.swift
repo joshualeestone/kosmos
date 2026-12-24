@@ -437,8 +437,11 @@ final class DuoPanesUITests: DuoPanesCase {
             let p: CGRect = chatPane(app)
             for _ in 0..<3 {
                 let query = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Post 6 of 9, a tall one"))
-                let frames: [CGRect] = query.allElementsBoundByIndex.map { $0.frame }
-                    .filter { (f: CGRect) -> Bool in f.height > 1 && f.minX >= p.minX - 1 && f.maxX <= p.maxX + 1 }
+                // Read by snapshot, as RoomListUITests' frame(): a cell recycled between the count and the read gives no frame
+                // here, where a plain .frame read records a failure of its own.
+                let frames: [CGRect] = query.allElementsBoundByIndex
+                    .compactMap { (e: XCUIElement) -> CGRect? in try? e.snapshot().frame }
+                    .filter { (f: CGRect) -> Bool in !f.isNull && !f.isInfinite && f.height > 1 && f.minX >= p.minX - 1 && f.maxX <= p.maxX + 1 }
                 if let post = frames.min(by: { (a: CGRect, b: CGRect) -> Bool in a.width * a.height < b.width * b.height }) {
                     return (post.height, post.width, post.minX, frames.count, p.width)
                 }
@@ -455,7 +458,8 @@ final class DuoPanesUITests: DuoPanesCase {
             while r.h == 0 && drags < 3 {
                 let p: CGRect = chatPane(app)
                 let start = app.coordinate(withNormalizedOffset: CGVector(dx: p.midX / app.frame.width, dy: 0.45))
-                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 120)))
+                // Slow and held at the end, so the drag moves the list by about its length and does not fling.
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.3)
                 sleep(1)
                 r = tall()
                 drags += 1
@@ -463,7 +467,8 @@ final class DuoPanesUITests: DuoPanesCase {
             return r
         }
         func note(_ state: String, _ r: (h: CGFloat, w: CGFloat, x: CGFloat, n: Int, pane: CGFloat)) {
-            let list: CGRect = app.collectionViews["room-list-uikit"].frame
+            let listEl = app.collectionViews["room-list-uikit"]
+            let list: CGRect = listEl.exists ? listEl.frame : .zero   // zero: the list was not there to read
             print("UI-NOTE kosmos#11791 tall post \(state): \(Int(r.h)) tall, \(Int(r.w)) wide at x\(Int(r.x)), of \(r.n) matches, pane \(Int(r.pane)), list x\(Int(list.minX)) w\(Int(list.width))")
         }
         XCTAssertTrue(roomBox.waitForExistence(timeout: 30) && holds(8) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded, the room is not beside the list")
@@ -472,25 +477,29 @@ final class DuoPanesUITests: DuoPanesCase {
         note("unfolded", open)
         shot(app, "room long post")   // before the checks, so a red run still has the picture
         XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the room's pane was not measured apart from the list")
-        // 30 lines on one line each are already about 600 pt; a short post is under 100. So over 400 is the tall post.
-        XCTAssertGreaterThan(open.h, 400, "CONTROL: unfolded, the tall post was not found in the room's pane")
+        // The tall post is about 740 pt folded (31 lines of about 22 pt, with its padding, name and time) and about twice that
+        // unfolded; a short post is under 100. The floor is also above the sideways window's height, so a frame clipped to the
+        // window reads under it and fails here, as a CONTROL, never as the fold check.
+        let floor: CGFloat = max(500, app.frame.height * 1.25)
+        XCTAssertGreaterThan(open.h, floor, "CONTROL: unfolded, the tall post was not found whole in the room's pane")
         fold(app, "sample folded")
-        XCTAssertTrue(holds(10) { self.atLeft(app, roomBox) }, "CONTROL: folded, the room is not alone")
+        XCTAssertTrue(holds(50) { self.atLeft(app, roomBox) }, "CONTROL: folded, the room is not alone")   // the project page's fold wait
         sleep(3)
         let folded = reveal()
         note("folded", folded)
         shot(app, "room long post folded")   // before the check, so a red run still has the picture
-        XCTAssertGreaterThan(folded.h, 400, "CONTROL: folded, the tall post was not found in the room's pane")
+        XCTAssertGreaterThan(folded.h, floor, "CONTROL: folded, the tall post was not found whole in the room's pane")
         // Each line back on one line is about half the height; a bubble still on the unfolded width keeps the same height.
         XCTAssertLessThan(folded.h, open.h * 0.8, "folded, the room's tall post kept the narrow pane's width (as tall as unfolded)")
         fold(app, "sample unfolded")
-        XCTAssertTrue(holds(10) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
+        XCTAssertTrue(holds(60) { self.pastMiddle(app, roomBox) }, "CONTROL: unfolded again, the room is not beside the list")
         sleep(3)
         let again = reveal()
         note("unfolded again", again)
         shot(app, "room long post unfolded again")
-        XCTAssertGreaterThan(again.h, 400, "CONTROL: unfolded again, the tall post was not found in the room's pane")
-        // A bubble that kept the folded width stays about as short as folded.
-        XCTAssertGreaterThan(again.h, folded.h * 1.25, "unfolded again, the room's tall post kept the folded width (as short as folded)")
+        XCTAssertGreaterThan(again.h, floor, "CONTROL: unfolded again, the tall post was not found whole in the room's pane")
+        // Unfolded again the row is narrow, so a bubble on a stale wide width is squeezed to it and wraps the same: this cannot
+        // see that lag. It sees a row that was not laid out again at the narrow pane, which stays as short as folded.
+        XCTAssertGreaterThan(again.h, folded.h * 1.25, "unfolded again, the tall post's row was not laid out again at the narrow pane (as short as folded)")
     }
 }
