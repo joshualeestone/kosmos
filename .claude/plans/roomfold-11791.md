@@ -12,7 +12,7 @@ folded, RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs
 1. Worktree roomfold-11791 off main after #11781 merges.
 2. Test first, no app change: `testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold`, a copy of the chat's fold test with the
    room's launch values and controls (the room's box, "Post to everyone on this project": past the middle unfolded, near the left edge folded).
-   The test reads only the tall post ("Post 6 of 9, a tall one") in the right-most navigation bar's pane, the same pane rule as the chat's check. A room post is one combined row that can come back as the row, its words, or both, so a reading counts only when both come back and the inner frame (the words) is measured (kosmos#10294). The tall post can sit off the screen below three short posts, so the room is dragged until it is read. The workflow expects 11 DuoPanes tests.
+   The test reads only the tall post ("Post 6 of 9, a tall one") in the right-most navigation bar's pane, the same pane rule as the chat's check. A room post is one combined row that can come back as the row, its words, or both, so a reading counts only when both come back and the inner frame (the words) is measured (kosmos#10294). The tall post can sit off the screen below three short posts, so the room is dragged until it is read. The room is drawn by the UIKit list a phone uses (KOSMOS_SAMPLE_ROOMLIST=1, asserted): a sample run that names no list draws the old SwiftUI one. The unfolded-again check compares with the first unfolded reading, since the row's margins keep the words under the pane's share even at a stale width; only the folded check and that comparison can see a lag. The workflow expects 11 DuoPanes tests.
    Shot before each check.
 3. ios-duo runs only on a pull request, so the test goes through the challenge loop and validation first, then a draft PR with ui-ready asked of Baron; one ios-duo run measures it.
    - Red folded: give RoomView's ChatList the inputs (the chat's pattern, RoomView.swift:1419), run again, then two counting runs.
@@ -25,5 +25,6 @@ folded, RoomView hands its ChatList the same `paneWidth:` and `twoPanes:` inputs
 - Building on #11781's branch: stacking (Splinter 12-23 09:02).
 
 ## Weakest premise
+The element shape (row, words, or both) may differ on the hosted runner; a run that never reads the words fails its CONTROL rather than passing, and the plan then takes a Debug width reading instead.
 The chat's lag showed on some runs and not others with the same code. A room that reads green twice may still lag on a third
 run, so a green "no fix needed" outcome is weaker evidence than a red-then-green one.

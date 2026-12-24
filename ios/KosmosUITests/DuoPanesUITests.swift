@@ -424,12 +424,14 @@ final class DuoPanesUITests: DuoPanesCase {
     // sixth one tall with lines wider than the pane's share, so the folded room has room to draw it wider.
     func testARoomsLongPostFollowsItsPaneThroughAFoldAndAnUnfold() throws {
         let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
-                                     "KOSMOS_SAMPLE_ROOM_LONG": "9", "KOSMOS_SAMPLE_ROOM_TALL": "1"])
+                                     "KOSMOS_SAMPLE_ROOM_LONG": "9", "KOSMOS_SAMPLE_ROOM_TALL": "1", "KOSMOS_SAMPLE_ROOMLIST": "1"])
+        // The room list people get: a sample run that names no list draws the old SwiftUI one (RoomView.uikitRoomChosen).
+        XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForExistence(timeout: 30), "CONTROL: the room was not drawn by the UIKit list, the one a phone draws")
         let roomBox = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         // The width of the tall post's words inside the room's pane, as RoomQuickSendsUITests' wordsRead reads a post
         // (kosmos#10294): a room row is a static text with the same words that spans the list, and one read can return the
-        // row, the words, or both. A read counts only when it has both, a frame holding another, so the inner one is the
-        // words; a read with the row alone is retried and then reads 0, which fails a CONTROL, never the fold check.
+        // row, the words, or both. With both, the inner frame is the words; the words alone start right of the avatar slot.
+        // A read with the row alone is retried and then reads 0, which fails a CONTROL, never the fold check.
         func tall() -> (text: CGFloat, pane: CGFloat) {
             let p: CGRect = chatPane(app)
             for _ in 0..<3 {
@@ -440,6 +442,8 @@ final class DuoPanesUITests: DuoPanesCase {
                 if inner.count < frames.count, let words = inner.min(by: { (a: CGRect, b: CGRect) -> Bool in a.width < b.width }) {
                     return (words.width, p.width)
                 }
+                // The words alone: they start after the 28 pt avatar slot, where the row starts at the list's edge.
+                if frames.count == 1, let only = frames.first, only.minX > p.minX + 40 { return (only.width, p.width) }
                 sleep(1)
             }
             return (0, p.width)
@@ -481,6 +485,8 @@ final class DuoPanesUITests: DuoPanesCase {
         let again = reveal()
         shot(app, "room long post unfolded again")
         XCTAssertGreaterThan(again.text, again.pane * 0.6, "CONTROL: unfolded again, the tall post was not measured in the room's pane")
-        XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the room's tall post kept the whole screen's width")
+        // The row's margins keep the words under the pane's share even at a stale full-screen width, so the check is against
+        // the first unfolded reading: a post that kept the folded width reads wider than that.
+        XCTAssertLessThanOrEqual(again.text, open.text + 20, "unfolded again, the room's tall post kept the folded width")
     }
 }
