@@ -104,10 +104,9 @@ function store(d) {
 
 /* "2026-12-24 10:00" on this computer's clock, which is the person's: the board runs on their computer. */
 function localStamp(at) {
-  const t = new Date(at);
-  if (Number.isNaN(t.getTime())) return null;
-  const two = (n) => String(n).padStart(2, '0');
-  return t.getFullYear() + '-' + two(t.getMonth() + 1) + '-' + two(t.getDate()) + ' ' + two(t.getHours()) + ':' + two(t.getMinutes());
+  const dl = require('./dailylog');   // the daily log's own local day and time, so the two never differ
+  const day = dl.localDayOf(at);
+  return day === null ? null : day + ' ' + dl.localTimeOf(at);
 }
 
 function delivered(d) {

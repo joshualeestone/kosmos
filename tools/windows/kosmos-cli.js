@@ -294,7 +294,7 @@ const USAGE = {
   attachments: 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)',   // kosmos#9836
   find: 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)',
   update: 'Usage: kosmos update --status [--json]   (what this board says about its updates: the version running, what is out, the rollback target, and how the last attempt ended; it changes nothing. On Windows the app installs updates.)',
-  'after-restart': 'Usage: kosmos after-restart [--check [--wait <seconds>]]   (after a restart: this version, the Windows sign-in and watchdog tasks, which agents start on their own, this start\'s check of Kosmos\'s own files and the last message delivered; it reads the board\'s answer and starts or stops nothing. --check then asks every running agent to answer, as kosmos agent check, which uses some of each one\'s limit. Exit 0 when nothing is wrong, 1 when something is, 4 when nothing is known to be wrong but some part could not be read; with --check, 2 and 3 are the agent check\'s own)',   // kosmos#11825
+  'after-restart': 'Usage: kosmos after-restart [--check [--wait <seconds>]]   (after a restart: this version, the Windows sign-in and watchdog tasks, which agents start on their own, this start\'s check of Kosmos\'s own files and the last message delivered; it reads the board\'s answer and starts or stops nothing. --check then asks every running agent to answer, as kosmos agent check, which uses some of each one\'s limit. Exit 0 when nothing is wrong, 1 when something is, 4 when nothing is known to be wrong but some part could not be read; with --check, when the read found nothing wrong, 2 and 3 are the agent check\'s own)',   // kosmos#11825
   'start-check': 'Usage: kosmos start-check   (what this start\'s check of Kosmos\'s own files found: how many it looked at, which are damaged and what each holds, and whether a good copy is kept; it reads the board\'s answer and changes nothing)',   // kosmos#8865
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
@@ -5815,9 +5815,14 @@ async function verbAfterRestart(ctx, args) {
   const a = args || [];
   const check = a[0] === '--check';
   const rest = a.slice(1);
-  /* The shape of --check's own options is refused before anything is read; agentCheck still judges the number. */
+  /* --check's options, the number too (the agent check's own rule), are refused before anything is read. */
   const restOk = rest.length === 0 || (rest.length === 2 && rest[0] === '--wait') || (rest.length === 1 && /^--wait=./.test(rest[0]));
   if ((!check && a.length) || (check && !restOk)) { ctx.err(USAGE['after-restart']); return 2; }
+  if (check && rest.length) {
+    let waitOk = false;
+    try { waitOk = ctx.engine('answercheck').waitSeconds(rest[0] === '--wait' ? rest[1] : rest[0].slice('--wait='.length)) !== null; } catch { waitOk = true; /* agentCheck says it */ }
+    if (!waitOk) { ctx.err(USAGE['after-restart']); return 2; }
+  }
   let words;
   try { words = ctx.engine('afterrestartwords'); } catch { ctx.err('Kosmos could not find its own reader for what it knows after a restart; this install looks incomplete.'); return 1; }
   /* 45 s, as the Mac CLI's: on Windows this read asks Task Scheduler (one shared budget) and lists the agents' tasks. */
@@ -5829,8 +5834,9 @@ async function verbAfterRestart(ctx, args) {
   for (const l of got.lines) ctx.out(l);
   if (!check) { ctx.out(words.CHECK_HINT); return got.code; }
   const c = await agentCheck(ctx, rest);
+  /* A wrong read is 1 whatever the check says; then the check's own 2 and 3; a code it never gives is not fine. */
+  if (got.code === 1 || c === 1 || ![0, 2, 3, 4].includes(c)) return 1;
   if (c === 2 || c === 3) return c;
-  if (c === 1 || ![0, 1, 4].includes(c) || got.code === 1) return 1;   // as the Mac CLI: a code the check never gives is not fine
   return c === 4 || got.code === 4 ? 4 : 0;
 }
 
