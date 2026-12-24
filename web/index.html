@@ -22322,8 +22322,8 @@ window.kosmosMeasureScrollbarWidth();
                  their account"): framed as adding THIS computer to the account, and it says what that costs before
                  anyone is sent to pay. The figure is never written here: it is Stripe's, read with the list
                  (plusSiAddPrice), so the page and the website cannot disagree. -->
-            <p class="plus-si-lead" id="plus-si-bought-none-lead">This account has no room for this computer yet.</p>
-            <p class="fhint" id="plus-si-bought-none-hint">Paying opens the Kosmos+ website. Come back to this window when you are done.</p>
+            <p class="plus-si-lead" id="plus-si-bought-none-lead">Each computer you add has a fee, shown before you pay.</p>
+            <p class="fhint" id="plus-si-bought-none-hint">Pay on the Kosmos+ website. This window carries on by itself.</p>
             <div class="frow">
               <a class="btn uprime" id="plus-si-bought-buy" style="text-decoration:none" href="#" target="_blank" rel="noreferrer noopener">Add this computer</a>
               <button class="btn" type="button" id="plus-si-bought-recheck">Check again</button>
@@ -69242,8 +69242,9 @@ function plusSiBoughtPick(b, opts) {
   const cost = plusSiAddPrice(b.price);
   document.getElementById('plus-si-bought-none-lead').textContent = pending
     ? 'An address on this account is waiting for its payment.'
-    : 'This account has no room for this computer yet. '
-      + (cost ? 'Each computer you add is ' + cost + '.' : 'Each computer you add has a fee, shown before you pay.');
+    /* #11802 (Josh 17:28, the add steps read as setting up a first computer): under "Add this computer to your account"
+       the line says only what it costs; "This account has no room for this computer yet" went. */
+    : (cost ? 'Each computer you add is ' + cost + '.' : 'Each computer you add has a fee, shown before you pay.');
   /* A computer set up before and then reset (or signed out and forgotten) is no longer known here, so its old address
      reads as another computer's: say how to free it, beside the way to buy one. */
   const own = PLUS_SI_SESSION && /^([a-z0-9-]{3,32}\.[a-z0-9.-]+)$/.exec(String(PLUS_SI_SESSION.account_address || ''));
@@ -69251,7 +69252,7 @@ function plusSiBoughtPick(b, opts) {
   /* A pending address is a checkout under way, or one cancelled (its hold ends by itself), so both ways on. */
   document.getElementById('plus-si-bought-none-hint').textContent = (pending
     ? 'If you finished paying, it can take a moment. If not, finish on the Kosmos+ website.'
-    : 'Paying opens the Kosmos+ website. Come back to this window when you are done.')
+    : 'Pay on the Kosmos+ website. This window carries on by itself.')   // #11802: it does (#11807's pace and re-reads)
     + (ownHeld ? ' If this computer used to be ' + own[1] + ', retire it on your account page first, then check again.' : '');
   const buy = document.getElementById('plus-si-bought-buy');
   buy.href = b.buy_url || (PLUS_ACCOUNT_URL + 'signin#add-computer');
