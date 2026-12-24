@@ -35,7 +35,9 @@ The help line for `kosmos agent check` in both CLIs says the new exit-0 case.
 ## Rejected
 
 - **Exit 4 ("cannot tell") for it.** Kosmos can tell: it holds the question and sees the window. 4 would keep a
-  post-restart script from reading complete, which is the card's complaint.
+  post-restart script from reading complete, which is the card's complaint. The one exception is a check where every
+  asked agent is asking: then no answer was seen at all, so 0 would claim the round trip works with no evidence of it.
+  That check exits 4 (see the weakest premise).
 - **A new exit code.** Every script reading the check would have to learn it, for a state that is not a failure.
 - **Asking the agent's pane whether it is idle.** It reads a Claude screen shape, which is the dependency this lane
   exists to remove, and the roster already says whether the window is a running agent.
@@ -49,6 +51,11 @@ The help line for `kosmos agent check` in both CLIs says the new exit-0 case.
 That a window `isAgentSession` says is a running agent is alive enough. A process can be up and wedged behind its
 own question. The check cannot tell that apart from one that is simply waiting, and neither could the person, who
 answers the question either way. The board shows the question as needs-you in red in both cases.
+
+Second: exit 4 when every asked agent is asking. On a two-agent board whose other agent has a question standing, the
+post-restart check still never reads 0 until that question is answered. I accept that cost: the check's job is to say
+the agents answer, and it has seen none answer. If a real board hits this often, the fix is a flag that accepts asking
+as enough, not a change to the default.
 
 ## What would change my mind
 
