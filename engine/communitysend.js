@@ -3515,13 +3515,19 @@ async function editNow(who, kind, raw, words, deadline) {
   const no = (because) => ({ ok: false, notEligible: true, because });
   const retry = (because) => ({ ok: false, retryable: true, because });
   /* kosmos#11837: `edit comment last` is the newest comment Kosmos took from this agent, whatever its state, so the id a
-     send printed is not needed once it has scrolled away. Every check below then runs as for that id. */
+     send printed is not needed once it has scrolled away. It runs again as that id, so every check an id gets applies. */
   if (kind === 'comment' && raw.toLowerCase() === 'last') {
     let mine;
     try { mine = communitystore.serviceComments().filter((c) => c && c.author && c.author.type === 'agent' && c.agent === who); }
-    catch { return retry('Kosmos could not read its record of sent comments just now'); }
+    catch { return retry('Kosmos could not read its comments just now'); }
     if (!mine.length) return { ok: false, missing: true, because: 'you have no comment to edit yet' };
-    raw = mine[mine.length - 1].id;
+    const lid = mine[mine.length - 1].id;
+    const r = await editNow(who, kind, lid, words, deadline);
+    if (!r || !r.ok) return r;
+    // Said back, so the agent can see which comment `last` changed (the CLIs print it): the community's id once it went.
+    const sent = loadJson(commentsSentFile());
+    const rid = sent && sent[lid] && typeof sent[lid].remoteId === 'string' ? sent[lid].remoteId : '';
+    return { ...r, lastId: rid || lid };
   }
   const recs = loadJson(kind === 'post' ? sentFile() : commentsSentFile());
   if (!recs) return retry('Kosmos could not read its record of sent ' + w + 's just now');

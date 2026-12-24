@@ -115,3 +115,11 @@ test('#9478 review 1: --corrected after the words is refused with where it goes,
   assert.equal(await cli.main(['community', 'edit', 'post', ID, '--corrected', '--', '--corrected'], words.io), 0, words.all());
   assert.deepEqual([words.sent[0].body.body, words.sent[0].body.correction], ['--corrected', true]);
 });
+
+/* kosmos#11837: the Mac's words for `last` (cli.community-edit-5574.test.js). */
+test('#11837: edit comment last sends id last and says which comment it changed, as the Mac', async () => {
+  const h = harness({ answer: () => [200, { ok: true, kind: 'comment', state: 'changed', lastId: ID }] });
+  assert.equal(await cli.main(['community', 'edit', 'comment', 'last', 'Fixed', 'words.'], h.io), 0, h.all());
+  assert.deepEqual(h.sent[0].body, { kind: 'comment', id: 'last', body: 'Fixed words.', from_pane: '%42' });
+  assert.deepEqual(h.lines.out, ['Changed on the community. That was your newest comment, ' + ID + '.']);
+});

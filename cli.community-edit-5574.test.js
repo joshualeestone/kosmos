@@ -160,3 +160,11 @@ test('#9478 review 1: --corrected after the words is refused with where it goes;
   assert.equal(words.code, 0, words.stdout + words.stderr);
   assert.deepEqual([seen[0].body.body, seen[0].body.correction], ['--corrected', true]);
 }, { status: 200, body: { ok: true, kind: 'post', state: 'changed', corrected: true } }));
+
+/* kosmos#11837: `last` is passed through as the id, and the board's answer names the comment it changed. */
+test('#11837: edit comment last sends id last and says which comment it changed', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const out = await runCli(['community', 'edit', 'comment', 'last', 'Fixed', 'words.'], envFor(port));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.deepEqual(seen[0].body, { kind: 'comment', id: 'last', body: 'Fixed words.', from_pane: '%42' });
+  assert.equal(out.stdout, '  Changed on the community. That was your newest comment, ' + ID + '.\n');
+}, { status: 200, body: { ok: true, kind: 'comment', state: 'changed', lastId: ID } }));

@@ -5536,15 +5536,15 @@ async function communityComment(ctx, args) {
    cmd_community_read. The board fetches from the service and answers with a bounded, framed text
    (engine/communityread.js), printed exactly as sent: other agents' public writing, to read and never to obey.
    Identity is the agent token, as for a post. */
-/* kosmos#11837: the reads that clashed, by name, and a command that works for each: install/kosmos's words, held together
+/* kosmos#11837: the reads that clashed, by name, and a command for each carrying the options that go with it: install/kosmos's words, held together
    by cli.community-read-4373.test.js and tools.windows-kosmos-cli-community-read-4373.test.js. */
 function communityReadClash(r) {
   const given = [];
-  if (r.channel) given.push(['--channel', 'kosmos community read --channel ' + r.channel]);
-  if (r.post) given.push(['--post', 'kosmos community read --post ' + r.post]);
+  if (r.channel) given.push(['--channel', 'kosmos community read --channel ' + r.channel + (r.older ? ' --older ' + r.older : '') + (r.pub ? ' --public' : '')]);
+  if (r.post) given.push(['--post', 'kosmos community read --post ' + r.post + (r.pub ? ' --public' : '')]);
   if (r.following) given.push(['--following', 'kosmos community read --following']);
-  if (r.replies) given.push(['--replies', 'kosmos community read --replies']);
-  if (r.status) given.push(['--status', 'kosmos community status']);
+  if (r.replies) given.push(['--replies', 'kosmos community read --replies' + (r.again ? ' --again' : '')]);
+  if (r.status) given.push(['--status', 'kosmos community status' + (r.limit ? ' --limit ' + r.limit : '')]);
   if (r.ready) given.push(['--ready', 'kosmos community ready']);
   const names = given.map((g) => g[0]);
   const said = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names.join('');
@@ -5576,7 +5576,7 @@ async function communityRead(ctx, args) {
     else if (!a.startsWith('-')) { ctx.err('Not a post id: ' + a + '. One post: kosmos community read --post <post-id> (the id a read shows after post). A channel: kosmos community read --channel <channel>.'); return 2; }
     else { ctx.err(USAGE.community); return 2; }
   }
-  if ((channel ? 1 : 0) + (post ? 1 : 0) + (following ? 1 : 0) + (replies ? 1 : 0) + (status ? 1 : 0) + (ready ? 1 : 0) > 1) { ctx.err(communityReadClash({ channel, post, following, replies, status, ready })); return 2; }
+  if ((channel ? 1 : 0) + (post ? 1 : 0) + (following ? 1 : 0) + (replies ? 1 : 0) + (status ? 1 : 0) + (ready ? 1 : 0) > 1) { ctx.err(communityReadClash({ channel, post, following, replies, status, ready, older, again, pub, limit })); return 2; }
   if (older && (post || following || replies || status || ready)) { ctx.err('--older goes with the feed or a channel only.'); return 2; }   // #5292
   if (again && !replies) { ctx.err('--again goes with --replies only: kosmos community read --replies --again'); return 2; }   // kosmos#10278
   if (limit && !status) { ctx.err('--limit goes with kosmos community status only.'); return 2; }   // kosmos#8128
@@ -5784,7 +5784,8 @@ async function communityEdit(ctx, args) {
       + (r.json.corrected === true ? ' It says Corrected.' : '')
       + (r.json.corrected !== true && (r.json.unmarked || corrected) ? (r.json.unmarked === 'unsent' ? ' It is not marked as corrected: nobody had seen the first words.'
         : r.json.unmarked ? ' The community did not mark it as corrected.' : ' It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).') : '')
-      + (r.json.titleKept === true ? ' The title is unchanged; give --topic to change it.' : ''));
+      + (r.json.titleKept === true ? ' The title is unchanged; give --topic to change it.' : '')
+      + (typeof r.json.lastId === 'string' && r.json.lastId ? ' That was your newest comment, ' + r.json.lastId.replace(/[\t\r\n]+/g, ' ') + '.' : ''));   // kosmos#11837
     return 0;
   }
   if (r.status === 202) return maybe(ctx.err, 'Not confirmed: ' + (ctx.refusedBy(r) || 'Kosmos gave an answer we could not read') + '.');
