@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.75",
+  "lastProd": "0.8.76",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6378,7 +6378,7 @@
       }
     }
   ],
-  "lastProdWin": "0.8.75",
+  "lastProdWin": "0.8.76",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
