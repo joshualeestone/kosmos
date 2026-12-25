@@ -92,7 +92,7 @@ test('kosmos#11852: a file no longer stored is still listed by name, size and id
   const r = await room(pid, '&post=' + id);
   assert.equal(r.status, 200, r.text);
   assert.ok(r.text.includes('[kosmos] [' + id + '] has 1 attachment:'), r.text);
-  assert.ok(r.text.includes('1. "gone.txt", 10 bytes, id ' + rec.id + ', no longer stored, so not hashed'), r.text);
+  assert.ok(r.text.includes('1. "gone.txt", 10 bytes, id ' + rec.id + ', not in this room\'s store, so not hashed'), r.text);
 });
 
 test('kosmos#11852: a post with no files gets no attachment line (control)', async () => {
@@ -102,4 +102,54 @@ test('kosmos#11852: a post with no files gets no attachment line (control)', asy
   assert.equal(r.status, 200, r.text);
   assert.ok(r.text.includes('Read by id: post ' + id + ':\n'), r.text);
   assert.ok(!r.text.includes('attachment'), r.text);
+});
+
+test('kosmos#11852: a file held by another room is listed but never hashed from that room\'s store', async () => {
+  const pid = newRoom('PostAttach11852d');
+  const other = newRoom('PostAttach11852e');
+  const rec = attachments.save('project', other, { name: 'theirs.txt', type: 'text/plain', bytes: Buffer.from('another room\n'), by: 'agent' });
+  const id = post(pid, attachments.rowFields([rec]));
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "theirs.txt", 13 bytes, id ' + rec.id + ', not in this room\'s store, so not hashed'), r.text);
+  assert.ok(!r.text.includes('sha256'), r.text);
+});
+
+test('kosmos#11852: one read hashes at most 16 MB in all; the file past it is listed without a hash, sizes with commas', async () => {
+  const pid = newRoom('PostAttach11852f');
+  const big = Buffer.alloc(9 * 1024 * 1024, 7);
+  const a = attachments.save('project', pid, { name: 'big.bin', type: 'application/octet-stream', bytes: big, by: 'agent' });
+  const b = attachments.save('project', pid, { name: 'big.bin', type: 'application/octet-stream', bytes: big, by: 'agent' });
+  const id = post(pid, attachments.rowFields([a, b]));
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "big.bin", 9,437,184 bytes, id ' + a.id + ', sha256 ' + sha(big)), r.text);
+  assert.ok(r.text.includes('2. "big.bin", 9,437,184 bytes, id ' + b.id + ', not hashed here (this read hashes at most 16 MB)'), r.text);
+});
+
+test('kosmos#11852: an older row with a single attachment field is listed; a stored copy that is not a plain file is not hashed', async () => {
+  const pid = newRoom('PostAttach11852g');
+  const rec = attachments.save('project', pid, { name: 'odd.txt', type: 'text/plain', bytes: Buffer.from('x'), by: 'agent' });
+  const id = post(pid, { attachment: attachments.rowField(rec) });
+  const ok = await room(pid, '&post=' + id);
+  assert.ok(ok.text.includes('[kosmos] [' + id + '] has 1 attachment:'), ok.text);
+  assert.ok(ok.text.includes('1. "odd.txt", 1 byte, id ' + rec.id + ', sha256 ' + sha(Buffer.from('x'))), ok.text);
+  fs.rmSync(rec.file); fs.mkdirSync(rec.file);   // a folder where the file was: found, but not an ordinary file
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "odd.txt", 1 byte, id ' + rec.id + ', could not be hashed'), r.text);
+});
+
+test('kosmos#11852: a stored copy whose size no longer matches the post says so', async () => {
+  const pid = newRoom('PostAttach11852h');
+  const rec = attachments.save('project', pid, { name: 'moved.txt', type: 'text/plain', bytes: Buffer.from('abc'), by: 'agent' });
+  const id = post(pid, attachments.rowFields([rec]));
+  fs.writeFileSync(rec.file, 'abcdef');
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "moved.txt", 3 bytes, id ' + rec.id + ', sha256 ' + sha(Buffer.from('abcdef')) + '; the stored copy is now 6 bytes'), r.text);
+});
+
+test('kosmos#11852: control characters in a name, C1 and line separators included, are flattened onto one line', async () => {
+  const pid = newRoom('PostAttach11852i');
+  const rec = attachments.save('project', pid, { name: 'a.txt', type: 'text/plain', bytes: Buffer.from('y'), by: 'agent' });
+  const id = post(pid, { attachments: [{ ...attachments.rowField(rec), name: 'two\u0085line\u2028name.txt' }] });
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "two line name.txt", 1 byte, id ' + rec.id), r.text);
 });
