@@ -45,6 +45,10 @@ The reason is at most 200 characters.
   reads do; `server.agent-token-sender-570.test.js` pins the pattern and the ninth narrowing call site.
 - The room is told when a window is set and when one is ended early, with `messages.roomNote`, as a project pause is.
 
+- The route lets the screen (a request the page sends) end any window, but the page has no quiet-window control yet,
+  so the refusals name only the owner: a window whose owner is gone runs out by itself within MAX_HOURS. A page control
+  for the person is the follow-up that would make "the screen can end it" true to say.
+
 ## Not in this card
 A web or iPhone view of the window, and wiring the fleet's own merge and push helpers to call `--check` (they live
 outside this repo).

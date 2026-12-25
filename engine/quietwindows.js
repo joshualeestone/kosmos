@@ -23,7 +23,7 @@ function siteOf(raw) {
 }
 /* Characters a reason may not hold: control characters (terminal escapes included), the Unicode line breaks, and the
    invisible ones that reorder or hide text (bidi marks, overrides and isolates, zero-width characters). */
-const UNPRINTABLE_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const UNPRINTABLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]|\udb40[\udc00-\udc7f]/;
 const UNPRINTABLE_ALL = new RegExp(UNPRINTABLE_RE.source, 'g');
 
 /* The end of a window asked for at `now` (a Date), as a Date, or an Error naming what is wrong. Two forms: a length
@@ -48,7 +48,7 @@ function untilOf(raw, now) {
       && typed.getUTCHours() === h && typed.getUTCMinutes() === mi;
     if (!real || Number.isNaN(at.getTime())) return new Error('that end time is not a real time: ' + s);
   } else {
-    return new Error('read the end as a length (90m, 3h) or a time with its zone (2026-12-24T23:00Z), not: ' + s);
+    return new Error('read the end as a length (90m, 3h) or a time with its zone (2026-12-24T23:00Z), not: ' + s.slice(0, 40).replace(/[^\x20-\x7e]/g, '?').replace(/"/g, "'"));
   }
   if (at.getTime() <= now.getTime()) return new Error('that end time has already passed');
   if (at.getTime() - now.getTime() > MAX_HOURS * 3600000) {
@@ -110,7 +110,7 @@ function setWindow(project, { site, until, because, by, owner }, now) {
   const held = open.find((w) => w.site === s);
   if (held && held.owner !== ownerKey) {
     throw refused(held.by + ' already holds a quiet window on ' + s + ' until ' + held.until
-      + (held.because ? ' (' + held.because + ')' : '') + '; only they can change it (the screen can end it)', 409);
+      + (held.because ? ' (' + held.because + ')' : '') + '; only they can change it, and it ends by itself then', 409);
   }
   const entry = { site: s, from: held ? held.from : now.toISOString(), until: end.toISOString(), by: who, owner: ownerKey, because: plain(why) };
   const next = { ...project, quietWindows: [...open.filter((w) => w.site !== s), entry] };
@@ -129,7 +129,7 @@ function endWindow(project, { site, by, owner, viaScreen }, now) {
   const who = typeof by === 'string' && by.trim() ? by.trim() : 'Someone';
   const ownerKey = typeof owner === 'string' && owner.trim() ? owner.trim() : who;
   if (viaScreen !== true && held.owner !== ownerKey) {
-    throw refused(held.by + ' set the quiet window on ' + s + '; only they, or the screen, can end it early (it ends by itself at ' + held.until + ')', 403);
+    throw refused(held.by + ' set the quiet window on ' + s + '; only they can end it early (it ends by itself at ' + held.until + ')', 403);
   }
   return { project: { ...project, quietWindows: open.filter((w) => w.site !== s) }, window: shown(held) };
 }
