@@ -83,5 +83,8 @@ test('told on a for-you hold from the person\'s screen is not the hold path (the
     headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: '{}' });
   const j = await r.json();
   assert.equal(j.hold_told, undefined, JSON.stringify(j));
+  // The repeating-reading path answered (a task that does not repeat keeps no reading), not the hold path's refusal.
+  assert.equal(r.status, 400, JSON.stringify(j));
+  assert.match(j.error, /does not repeat/);
   assert.equal(tasks.byNumber(projects.get(p.id), t.number).onHoldToldAt, undefined);
 });
