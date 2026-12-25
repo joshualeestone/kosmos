@@ -15,8 +15,12 @@ An explicit mark, not a looser automatic link. `kosmos task told <project> <task
 for-you hold records it told by the agent's latest message to the person in their direct
 conversation.
 
-- It counts only when that message is no older than an hour before the hold was marked for the
-  person (asking, then holding, in one turn is common).
+- It counts only when that message is no older than ten minutes before the question now standing
+  was put: the for-you mark, or a later new reason (asking, then holding, in one turn is common).
+  A new reason records no history event, so `tasks.setOnHold` stamps `onHoldAskedSince` when it
+  drops the told marks.
+- Residual, accepted: a message about the OLD question sent in the ten minutes before a new reason
+  still counts for the new one. Only reading the words could tell them apart.
 - It refuses with why when there is no such message, the hold is not for-you, or the caller holds
   no open part of the task.
 
@@ -49,6 +53,9 @@ usually telling people in rooms, which would mean accepting a room post too.
 Each new branch was taken out once and its test went red, then restored.
 
 ## Not done
+
+- A for-you hold on a repeating task: `told` there keeps its #5836 meaning (what the person was
+  told of the reading), and the help line says the hold use is for a task that does not repeat.
 
 - A room post as the tell: rooms already count when the post names the task.
 - A hint in `task hold --for-you`'s own output: the "not asked" state on the board already says it.

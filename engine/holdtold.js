@@ -156,14 +156,15 @@ function noteTold(who, msg, o = {}) {
   }
 }
 
-/* kosmos#11853: how long before the hold was marked for the person a direct message may be and still be its tell (an
-   agent often asks, then sets the hold, in the same turn). */
-const MARK_TOLD_BEFORE_MS = 60 * 60 * 1000;
+/* kosmos#11853: how long before the question was put a direct message may be and still be its tell (an agent often
+   asks, then sets the hold, in the same turn). */
+const MARK_TOLD_BEFORE_MS = 10 * 60 * 1000;
 
 /**
  * kosmos#11853: `kosmos task told <project> <n>`. The agent told the person about for-you hold `n` in a direct message
  * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's latest message to the
- * person, as a reply tell, and only when that message is no older than an hour before the hold was marked for them.
+ * person, as a reply tell, and only when that message is no older than ten minutes before the question now standing was put (the hold's mark, or a
+ * later new reason: tasks.setOnHold's onHoldAskedSince).
  * Returns { ok: true, at, first } or { ok: false, status, because }. `o.projects`, `o.events`, `o.messages` replace the
  * reads (tests).
  */
@@ -181,7 +182,9 @@ function markTold(who, projectId, n, o = {}) {
   if (!holdsPart(t, who)) return { ok: false, status: 403, because: 'you hold no open part of this task' };
   let events;
   try { events = Array.isArray(o.events) ? o.events : require('./taskchat').read(projectId, num); } catch { events = []; }
-  const since = require('./askwait').markedSince(events);
+  const markedMs = require('./askwait').markedSince(events);
+  const askedMs = Date.parse(t.onHoldAskedSince);
+  const since = Number.isFinite(askedMs) ? Math.max(askedMs, markedMs === null ? askedMs : markedMs) : markedMs;
   if (since === null) return { ok: false, status: 409, because: 'Kosmos has no record of when this task was put on hold for your person' };
   let messages;
   try {
@@ -192,7 +195,7 @@ function markTold(who, projectId, n, o = {}) {
     .filter((m) => m && m.from === who && m.kosmos !== true && Number.isFinite(Date.parse(m.at)));
   const last = mine.reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
   if (!last || Date.parse(last.at) < since - MARK_TOLD_BEFORE_MS) {
-    return { ok: false, status: 409, because: 'you have sent your person no message since this task was put on hold for them, so tell them first (kosmos reply)' };
+    return { ok: false, status: 409, because: 'you have sent your person no message since this question was put to them on hold, so tell them first (kosmos reply)' };
   }
   const at = new Date(Date.parse(last.at)).toISOString();
   // Already told by this message or a later one: marking it again would count a new ask and could reopen an answer.
