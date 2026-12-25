@@ -14,7 +14,9 @@
  *   - in the project's room (`kosmos post`): the post names the task (#12, or task 12);
  *   - to the person directly (`kosmos reply`): the reply says "task 12" (a bare #12 there is more often a card number),
  *     and exactly one of that agent's for-you holds, across its projects, has that number (two would be a guess, so
- *     neither is marked).
+ *     neither is marked);
+ *   - kosmos#11853: or the holder marks it itself (`kosmos task told <p> <n>`, markTold): its latest direct message is the
+ *     tell, whatever its words.
  *
  * Answered: the person writes in that task's conversation, or (once the task was told there) to the holder directly, or in
  * the room naming the task. The line the holder is typed gets one more sentence (clauseFor): the task is on hold waiting
@@ -176,6 +178,7 @@ function markTold(who, projectId, n, o = {}) {
   catch { return { ok: false, status: 500, because: 'we could not read the projects on this computer' }; }
   const p = (list || []).find((x) => x && x.id === projectId);
   if (!p) return { ok: false, status: 404, because: 'there is no project by that name' };
+  if (p.archived === true) return { ok: false, status: 409, because: 'that project is archived' };
   const t = (Array.isArray(p.tasks) ? p.tasks : []).find((x) => x && x.number === num);
   if (!t) return { ok: false, status: 404, because: 'there is no task by that number' };
   if (!isForYou(t)) return { ok: false, status: 409, because: 'this task is not on hold waiting on your person' };
@@ -209,7 +212,13 @@ function markTold(who, projectId, n, o = {}) {
     if (again && Array.isArray(again.onHoldToldIds) && again.onHoldToldIds.includes('reply@' + at)) return { ok: true, at, first: false, already: true };
     return { ok: false, status: 500, because: 'we could not mark this task as told just now' };
   }
-  return { ok: true, at, first: marked[0].first === true };
+  // The person may have answered after that message and before this mark; nothing recorded it then (an answer by direct
+  // message counts only once the hold was told there), so it is recorded now, or the hold would read as still waiting.
+  const theirs = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m && !m.from && m.kosmos !== true && (!m.kind || m.kind === 'operator') && Date.parse(m.at) > Date.parse(at));
+  const answer = theirs.reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
+  if (answer) markAnswered([{ projectId, n: num, holders: [who] }], Date.parse(answer.at));
+  return { ok: true, at, first: marked[0].first === true, ...(answer ? { answered: true } : {}) };
 }
 
 /* Whether an answer would be new: none recorded, or the agent asked again after the last one (onHoldLastToldAt; a hold

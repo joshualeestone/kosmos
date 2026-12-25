@@ -35,6 +35,7 @@ function makeHome() {
 /* The board's answers, by what the stub is asked to say. */
 const ANSWERS = {
   first: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: true, already: false } }],
+  answered: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: true, already: false, answered: true } }],
   already: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: false, already: true } }],
   refused: [409, { error: 'you have sent your person no message since this question was put to them on hold, so tell them first (kosmos reply)' }],
 };
@@ -85,8 +86,9 @@ async function win(answer, argv) {
 const MARKED = /Marked task 3 on p1 as told: your person was asked in your latest message to them/;
 const ALREADY = /Task 3 on p1 was already marked as told by that message or a later one, so nothing changed\./;
 for (const [answer, code, want, not] of [
-  ['first', 0, MARKED, /Recorded what the person was told/],
+  ['first', 0, MARKED, /Recorded what the person was told|They have written to you since/],
   ['already', 0, ALREADY, MARKED],
+  ['answered', 0, /as told: your person was asked[\s\S]*They have written to you since that message: read it, and take the task off hold if it answers\./, ALREADY],
   ['refused', 1, /no message since this question was put to them on hold, so tell them first \(kosmos reply\)/, MARKED],
 ]) {
   test('install/kosmos: task told on a for-you hold, board answers ' + answer, { skip: SKIP_POSIX_SHELL }, async () => {

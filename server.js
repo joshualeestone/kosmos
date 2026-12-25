@@ -33709,7 +33709,7 @@ const server = http.createServer(async (req, res) => {
             if (held && !held.repeat && tasks.isOnHold(held) && held.onHoldForPerson === true) {
               const out = require('./engine/holdtold').markTold(by, id, Number(taskRepeat[2]));
               if (!out.ok) { sendJson(res, out.status || 400, { error: out.because }); return; }
-              sendJson(res, 200, { hold_told: { at: out.at, first: out.first === true, already: out.already === true } });
+              sendJson(res, 200, { hold_told: { at: out.at, first: out.first === true, already: out.already === true, answered: out.answered === true } });
               return;
             }
           }

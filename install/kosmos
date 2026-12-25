@@ -10808,7 +10808,8 @@ KOSMOS_PIECES
           case "$body" in
             *'"already":true'*) say "Task $num on ${project:-the project} was already marked as told by that message or a later one, so nothing changed." ;;
             *) say "Marked task $num on ${project:-the project} as told: your person was asked in your latest message to them, so it no longer shows as not asked." ;;
-          esac ;;
+          esac
+          case "$body" in *'"answered":true'*) say "They have written to you since that message: read it, and take the task off hold if it answers." ;; esac ;;
         '{"task":'*)
           local words; words=$(printf '%s' "$body" | sed -n 's/.*"words":"\([^"]*\)".*/\1/p')
           if [ "$sub" = told ]; then say "Recorded what the person was told about task $num on ${project:-the project}. The next run's --value is checked against it."
