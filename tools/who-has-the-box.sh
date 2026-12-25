@@ -11,9 +11,8 @@
 #
 # Read-only. Consulting the claim self-cleans a dead-holder or expired claim (the
 # same safe cleanup every gate consult does), so a stale claim left by a crashed
-# cut is swept the first time anyone looks. Since kosmos#11851 a cut that is still
-# running with no reservation naming it (its reservation ran out, the box went to another
-# turn, or it never took one) is read from its own run marker and said, never "free".
+# cut is swept the first time anyone looks. Since kosmos#11851 it also reports a
+# marked release cut that runs while no release reservation is live.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO/tools/lib/cut-guard.sh"

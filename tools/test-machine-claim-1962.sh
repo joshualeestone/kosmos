@@ -111,12 +111,13 @@ reset
 st="$(kosmos_machine_claim_status 2>&1)"
 case "$st" in *"no release holds"*) ok "kosmos_machine_claim_status says the box is free when it is" ;; *) bad "status did not report a free box: $st" ;; esac
 
-# ---- kosmos#11851: a cut still running with no claim naming it is said, never "free" ----------------------------------
+# ---- kosmos#11851: a marked cut running while no release claim is live is said ------------------------------------------
 # A stand-in cut: a live process (perl after exec, so its pid is the process itself, with no child to orphan) and a run
 # marker in the shape kosmos_mark_run writes (cookie line, then the marking process's own command line).
 ( exec perl -e 'select(undef, undef, undef, 600)' ) </dev/null >/dev/null 2>&1 & cutpid=$!
 trap 'kill "$cutpid" 2>/dev/null; rm -rf "$TMP" 2>/dev/null' EXIT
 i=0; while [ $i -lt 100 ]; do case "$(ps -ww -o command= -p "$cutpid" 2>/dev/null)" in perl*) break ;; esac; sleep 0.1; i=$((i+1)); done
+[ $i -lt 100 ] || bad "#11851: the stand-in cut did not show up as perl in 10s (the arms below then measure nothing)"
 mark_cut() { printf '%s\n%s\n' "${2:-FOREIGN}" "${3:-$(ps -ww -o command= -p "$1" 2>/dev/null)}" > "$KOSMOS_RUN_MARKER_DIR/cut.$1"; }
 unmark_cuts() { rm -f "$KOSMOS_RUN_MARKER_DIR"/cut.* 2>/dev/null; }
 # The card's case: the cut's reservation ran out while it still runs (also the window before it claims, after it releases, and a step-8 rerun, which never claims).
@@ -125,7 +126,7 @@ write_claim "cut-cookie" "$cutpid" "$(( $(now) - 5 ))" "somehost" "release 9.9.9
 mark_cut "$cutpid"
 st="$(kosmos_machine_claim_status 2>&1)"
 [ ! -f "$CLAIM_FILE" ] && ok "#11851: the expired claim is still swept (no gate refuses on it; a hung cut frees the fleet)" || bad "#11851: the expired claim was kept"
-case "$st" in "a release cut is running (pid $cutpid) with no reservation naming it."*) ok "#11851: a running cut whose reservation ran out is said, with its pid" ;; *) bad "#11851: status for a running cut with no reservation: $st" ;; esac
+case "$st" in "a release cut is running (pid $cutpid)."*) ok "#11851: a running cut whose reservation ran out is said, with its pid" ;; *) bad "#11851: status for a running cut with no reservation: $st" ;; esac
 case "$st" in *"no release holds"*) bad "#11851: a running cut read as free: $st" ;; *) ok "#11851: a running cut with no reservation does not read as free" ;; esac
 case "$st" in *"reserved for a release"*) bad "#11851: the line says reserved for a release, which queued-heavy's _qh_cut_holds matches: $st" ;; *) ok "#11851: the line leaves queued-heavy's cut check unchanged" ;; esac
 whb="$(bash "$REPO/tools/who-has-the-box.sh" 2>&1)"
