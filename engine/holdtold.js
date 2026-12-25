@@ -90,9 +90,11 @@ function stamp(projectId, n, ok, fields) {
 }
 
 /* Which tasks a message from agent `who` tells the person about. `projectList` as projects.readAll() gives it. */
-function toldTargets(projectList, who, { via, projectId, task, text }) {
+function toldTargets(projectList, who, { via, projectId, task, text, marked }) {
   const mine = forYouHoldsOf(projectList, who);
   if (via === 'task') return mine.filter((x) => x.p.id === projectId && x.t.number === Number(task));
+  // kosmos#11853: the agent named the task itself (markTold), so the message's words are not read for a number.
+  if (marked === true) return mine.filter((x) => x.p.id === projectId && x.t.number === Number(task));
   const named = namedNumbers(text, via === 'reply');
   if (!named.size) return [];
   if (via === 'room') return mine.filter((x) => x.p.id === projectId && named.has(x.t.number));
@@ -152,6 +154,59 @@ function noteTold(who, msg, o = {}) {
   } catch {
     return [];
   }
+}
+
+/* kosmos#11853: how long before the hold was marked for the person a direct message may be and still be its tell (an
+   agent often asks, then sets the hold, in the same turn). */
+const MARK_TOLD_BEFORE_MS = 60 * 60 * 1000;
+
+/**
+ * kosmos#11853: `kosmos task told <project> <n>`. The agent told the person about for-you hold `n` in a direct message
+ * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's latest message to the
+ * person, as a reply tell, and only when that message is no older than an hour before the hold was marked for them.
+ * Returns { ok: true, at, first } or { ok: false, status, because }. `o.projects`, `o.events`, `o.messages` replace the
+ * reads (tests).
+ */
+function markTold(who, projectId, n, o = {}) {
+  const num = Number(n);
+  if (typeof who !== 'string' || !who) return { ok: false, status: 400, because: 'only an agent marks its own hold as told' };
+  let list;
+  try { list = Array.isArray(o.projects) ? o.projects : require('./projects').readAll(); }
+  catch { return { ok: false, status: 500, because: 'we could not read the projects on this computer' }; }
+  const p = (list || []).find((x) => x && x.id === projectId);
+  if (!p) return { ok: false, status: 404, because: 'there is no project by that name' };
+  const t = (Array.isArray(p.tasks) ? p.tasks : []).find((x) => x && x.number === num);
+  if (!t) return { ok: false, status: 404, because: 'there is no task by that number' };
+  if (!isForYou(t)) return { ok: false, status: 409, because: 'this task is not on hold waiting on your person' };
+  if (!holdsPart(t, who)) return { ok: false, status: 403, because: 'you hold no open part of this task' };
+  let events;
+  try { events = Array.isArray(o.events) ? o.events : require('./taskchat').read(projectId, num); } catch { events = []; }
+  const since = require('./askwait').markedSince(events);
+  if (since === null) return { ok: false, status: 409, because: 'Kosmos has no record of when this task was put on hold for your person' };
+  let messages;
+  try {
+    const chat = require('./chat');
+    messages = Array.isArray(o.messages) ? o.messages : chat.readThread(chat.DIRECT, who).messages;
+  } catch { return { ok: false, status: 500, because: 'we could not read your conversation with your person' }; }
+  const mine = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m && m.from === who && m.kosmos !== true && Number.isFinite(Date.parse(m.at)));
+  const last = mine.reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
+  if (!last || Date.parse(last.at) < since - MARK_TOLD_BEFORE_MS) {
+    return { ok: false, status: 409, because: 'you have sent your person no message since this task was put on hold for them, so tell them first (kosmos reply)' };
+  }
+  const at = new Date(Date.parse(last.at)).toISOString();
+  // Already told by this message or a later one: marking it again would count a new ask and could reopen an answer.
+  const toldMs = Math.max(Date.parse(t.onHoldLastToldAt) || 0, Date.parse(t.onHoldToldAt) || 0);
+  if (toldMs >= Date.parse(at)) return { ok: true, at: new Date(toldMs).toISOString(), first: false, already: true };
+  // The message's time is its id: running this again for the same message is not a second ask (noteTold's seen ids).
+  const marked = noteTold(who, { via: 'reply', marked: true, projectId, task: num, at, id: 'reply@' + at }, { projects: list });
+  if (!marked.length) {
+    const now = (Array.isArray(o.projects) ? o.projects : require('./projects').readAll()).find((x) => x && x.id === projectId);
+    const again = now && (now.tasks || []).find((x) => x && x.number === num);
+    if (again && Array.isArray(again.onHoldToldIds) && again.onHoldToldIds.includes('reply@' + at)) return { ok: true, at, first: false, already: true };
+    return { ok: false, status: 500, because: 'we could not mark this task as told just now' };
+  }
+  return { ok: true, at, first: marked[0].first === true };
 }
 
 /* Whether an answer would be new: none recorded, or the agent asked again after the last one (onHoldLastToldAt; a hold
@@ -287,4 +342,4 @@ function clauseFor(answered, who) {
     + shown.map(off).join(', ') + (more ? '; the rest: kosmos task list' : '') + '). For the rest, tell them what you still need, naming the task.';
 }
 
-module.exports = { CLAUSE_SHOWN, answeredOpen, namedNumbers, forYouHoldsOf, toldTargets, noteTold, answeredTargets, noteAnswered, markAnswered, markShown, waitsOnPerson, clauseFor };
+module.exports = { CLAUSE_SHOWN, answeredOpen, namedNumbers, forYouHoldsOf, toldTargets, noteTold, markTold, MARK_TOLD_BEFORE_MS, answeredTargets, noteAnswered, markAnswered, markShown, waitsOnPerson, clauseFor };

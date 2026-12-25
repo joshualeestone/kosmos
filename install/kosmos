@@ -9218,6 +9218,7 @@ cmd_task() {
       say "      --value \"<reading>\"                                      what it found, checked against what the person was last told"
       say "      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed since the run before"
       say "  kosmos task told <project-id> <task-number> [--value \"<what you said>\"]  record what you just told the person (default: the last --value)"
+      say "      ...or, on a task on hold for your person: you asked them in a message that did not say \"task N\", so mark it as asked"
       say "  kosmos task wake <project-id> <task-number> --pr <owner/name#123>  tell you once when it merges or closes (also --branch owner/name:main, --file <path>, --at 2h|HH:MM; --clear)"
       say "  kosmos task --how   (how the task commands work for one situation each: a task that repeats, a file, a code fix, fixing a task's words, listing across projects)"
       say "  (project ids are in your instructions' Your projects section.)"
@@ -10802,6 +10803,12 @@ KOSMOS_PIECES
         exit 3
       fi
       case "$body" in
+        # kosmos#11853: a for-you hold on a task that does not repeat, marked told by the agent's latest direct message.
+        '{"hold_told":'*)
+          case "$body" in
+            *'"already":true'*) say "Task $num on ${project:-the project} was already marked as told by that message or a later one, so nothing changed." ;;
+            *) say "Marked task $num on ${project:-the project} as told: your person was asked in your latest message to them, so it no longer shows as not asked." ;;
+          esac ;;
         '{"task":'*)
           local words; words=$(printf '%s' "$body" | sed -n 's/.*"words":"\([^"]*\)".*/\1/p')
           if [ "$sub" = told ]; then say "Recorded what the person was told about task $num on ${project:-the project}. The next run's --value is checked against it."
