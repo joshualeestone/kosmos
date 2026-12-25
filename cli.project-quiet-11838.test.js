@@ -101,7 +101,9 @@ test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unkno
   const p = projects.create({ name: 'Win Quiet Bad', agents: members });
   for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
     [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
-    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)], [p.id, '--check', '--json'], [p.id, '--check', '-x'], [p.id, '.hidden', '--end'], [p.id, 'stag\u00e9', '--end']]) {
+    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)], [p.id, '--check', '--json'], [p.id, '--check', '-x'], [p.id, '.hidden', '--end'], [p.id, 'stag\u00e9', '--end'],
+    // kosmos#11843: a help flag inside a --check is a usage error, never the help's exit 0; an option is never the end or the project.
+    [p.id, '--check', '-h'], [p.id, '--check', '--help'], [p.id, '-h', '--check'], ['-h', '--check'], ['--check', '-h'], [p.id, 'staging', '--until', '--end']]) {
     const r = await win(['project', 'quiet', ...argv]);
     assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.err);
   }
@@ -114,6 +116,19 @@ test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unkno
   assert.match(unknown.err, /This is not a go\.$/);
   const help = await win(['project']);
   assert.match(help.out + help.err, /kosmos project quiet <project-id> --check \[<site>\]/);
+  // CONTROL for the --check carve-out: help without --check is still help, exit 0.
+  const plainHelp = await win(['project', 'quiet', p.id, '--help']);
+  assert.equal(plainHelp.code, 0, plainHelp.err);
+});
+
+test('#11843 Windows: the why is counted in characters, as the board counts it', async () => {
+  const p = projects.create({ name: 'Win Quiet Count', agents: members });
+  const ok = await win(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(200)], tokenA);
+  assert.equal(ok.code, 0, '200 characters of four bytes each must be taken: ' + ok.err);
+  assert.equal((await win(['project', 'quiet', p.id, 'staging', '--end'], tokenA)).code, 0);
+  const over = await win(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(201)], tokenA);
+  assert.equal(over.code, 2, over.err);
+  assert.match(over.err, /The why is 201 characters/);
 });
 
 // ── Mac: install/kosmos (bash 3.2) ─────────────────────────────────────────
@@ -163,7 +178,9 @@ test('#11838 Mac: usage errors are 2 and send nothing; a bad end, an unknown pro
   const p = projects.create({ name: 'Mac Quiet Bad', agents: members });
   for (const argv of [[], [p.id], [p.id, 'staging'], [p.id, 'staging', '--until'], [p.id, '--until', '1h'],
     [p.id, 'staging', '--end', 'x'], [p.id, '--check', 'a', 'b'], [p.id, 'a b', '--until', '1h'], [p.id, 'x'.repeat(41), '--until', '1h'],
-    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)], [p.id, '--check', '--json'], [p.id, '--check', '-x'], [p.id, '.hidden', '--end'], [p.id, 'stag\u00e9', '--end']]) {
+    [p.id, 'staging', '--until', '1h', '--because'], [p.id, 'staging', '--until', '1h', 'x'.repeat(201)], [p.id, '--check', '--json'], [p.id, '--check', '-x'], [p.id, '.hidden', '--end'], [p.id, 'stag\u00e9', '--end'],
+    // kosmos#11843: a help flag inside a --check is a usage error, never the help's exit 0; an option is never the end or the project.
+    [p.id, '--check', '-h'], [p.id, '--check', '--help'], [p.id, '-h', '--check'], ['-h', '--check'], ['--check', '-h'], [p.id, 'staging', '--until', '--end']]) {
     const r = await mac(['project', 'quiet', ...argv]);
     assert.equal(r.code, 2, JSON.stringify(argv) + ' ' + r.out);
   }
@@ -178,7 +195,24 @@ test('#11838 Mac: usage errors are 2 and send nothing; a bad end, an unknown pro
   const down = await mac(['project', 'quiet', p.id, '--check', 'staging'], '', 9);
   assert.notEqual(down.code, 0, 'a stopped board read as open: ' + down.out);
   assert.notEqual(down.code, 4);
+  assert.match(down.out, /This is not a go\.$/, 'kosmos#11843: the unreachable answer says it is not a go');
   const help = await mac(['project']);
   assert.match(help.out, /kosmos project quiet <project-id> --check \[<site>\]/);
   assert.match((await mac(['project', 'nope'])).out, /\| remove-member \| quiet/);
+  const plainHelp = await mac(['project', 'quiet', p.id, '--help']);
+  assert.equal(plainHelp.code, 0, 'CONTROL: help without --check is still help: ' + plainHelp.out);
+});
+
+test('#11843 Mac: the why is counted in characters whatever the locale, as the board counts it', MAC, async () => {
+  const p = projects.create({ name: 'Mac Quiet Count', agents: members });
+  const saved = process.env.LC_ALL;
+  process.env.LC_ALL = 'C';   // a bare helper's locale, where bash's own length counts bytes
+  try {
+    const ok = await mac(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(200)], tokenA);
+    assert.equal(ok.code, 0, '200 characters of four bytes each must be taken: ' + ok.out);
+    assert.equal((await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenA)).code, 0);
+    const over = await mac(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(201)], tokenA);
+    assert.equal(over.code, 2, over.out);
+    assert.match(over.out, /The why is 201 characters/);
+  } finally { if (saved === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = saved; }
 });

@@ -81,6 +81,9 @@ test('#11838 bad input is refused with 400 before anything is written', () => {
     assert.throws(() => qw.setWindow({}, { ...args, by: 'April' }, NOW), (e) => e.status === 400 && re.test(e.message), JSON.stringify(args));
   }
   assert.equal(qw.setWindow({}, { site: 'staging', until: '1h', because: 'x'.repeat(200), by: 'April' }, NOW).window.because.length, 200);
+  // kosmos#11843: counted in characters, as both CLIs count them, not in UTF-16 units (an emoji is two).
+  assert.equal(Array.from(qw.setWindow({}, { site: 'staging', until: '1h', because: '\u{1F600}'.repeat(200), by: 'April' }, NOW).window.because).length, 200);
+  assert.throws(() => qw.setWindow({}, { site: 'staging', until: '1h', because: '\u{1F600}'.repeat(201), by: 'April' }, NOW), /201 characters; up to 200/);
 });
 
 test('#11838 a malformed entry in a hand-edited file is skipped, never listed', () => {

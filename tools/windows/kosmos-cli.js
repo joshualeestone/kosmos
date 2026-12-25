@@ -3966,7 +3966,7 @@ async function projectTest(ctx, args) {
 const QUIET_USAGE = 'Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)';
 const QUIET_SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;   // engine/quietwindows.js SITE_RE
 async function projectQuiet(ctx, args) {
-  if (!args.length || !args[0]) { ctx.err(QUIET_USAGE); return 2; }
+  if (!args.length || !args[0] || args[0].startsWith('-')) { ctx.err(QUIET_USAGE); return 2; }   // kosmos#11843: an option is never the project
   const project = args[0];
   const slug = projectSlug(project);
   if (slug !== project || !slug.replace(/\./g, '')) { ctx.err('there is no project by that name'); return 1; }
@@ -3983,11 +3983,12 @@ async function projectQuiet(ctx, args) {
       if (args.length !== 3) { ctx.err(QUIET_USAGE); return 2; }
       mode = 'end';
     } else if (args[2] === '--until') {
-      if (args.length < 4 || args.length > 5 || !args[3]) { ctx.err(QUIET_USAGE); return 2; }
+      if (args.length < 4 || args.length > 5 || !args[3] || args[3].startsWith('-')) { ctx.err(QUIET_USAGE); return 2; }   // kosmos#11843: --until --end
       // As the Mac's _task_check_json: other control characters dropped, a tab or line break a space.
       mode = 'set'; until = args[3]; why = (args[4] || '').replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/[\t\r\n]/g, ' ');
       if (why.startsWith('--')) { refuseOption(ctx, 'project quiet', QUIET_USAGE, why, 'target'); return 2; }
-      if (why.length > 200) { ctx.err('The why is ' + why.length + ' characters; up to 200. Nothing was set.'); return 2; }
+      const whyLen = Array.from(why).length;   // kosmos#11843: characters, as the board and the Mac count them
+      if (whyLen > 200) { ctx.err('The why is ' + whyLen + ' characters; up to 200. Nothing was set.'); return 2; }
     } else { ctx.err(QUIET_USAGE); return 2; }
   }
   if (site && !QUIET_SITE_RE.test(site)) {
@@ -6681,7 +6682,10 @@ async function main(argv, io) {
   }
   let verb = args.shift();
   if (verb === '--version' || verb === '-v') verb = 'version';   // kosmos#8309, as install/kosmos (#6084)
-  const asksForHelp = args.some((a) => HELP_FLAGS.has(a));
+  /* kosmos#11843, as install/kosmos: a help flag inside `project quiet ... --check` is not help. A merge or push helper reads
+     exit 0 as a go, so it goes on to projectQuiet, which refuses it (usage, exit 2) before anything is sent. */
+  const quietCheck = verb === 'project' && args[0] === 'quiet' && args.includes('--check');
+  const asksForHelp = !quietCheck && args.some((a) => HELP_FLAGS.has(a));
 
   if (!Object.prototype.hasOwnProperty.call(VERB_HANDLERS, verb)) {
     /* `kosmos`, `kosmos --help`, `kosmos help`: the list, and nothing is sent. */
