@@ -70,10 +70,10 @@ check(E.afterLost(meEmail: "third@example.com", to: to, shown: "old@example.com"
 check(E.afterLost(meEmail: nil, to: to, shown: "old@example.com") == nil && E.afterLost(meEmail: " ", to: to, shown: nil) == nil, "no address read: nothing")
 
 // MARK: the lines shown
-check(E.sent(to: to, again: false) == "We sent a code to new@example.com.", "the sent line names the address only")
-check(E.sent(to: to, again: true) == "We sent a new code to new@example.com.", "the sent-again line")
-check(!E.sent(to: to, again: false).contains("unless") && !E.sent(to: to, again: false).contains("minutes"),
-      "the simplification ruling: no caveat, no minutes")
+check(E.sent(to: to, again: false) == "We sent a code to new@example.com, unless another Kosmos+ account already uses that address.",
+      "the sent line keeps the taken-address clause (Kosmos+ answers the same either way)")
+check(E.sent(to: to, again: true).hasPrefix("We sent a new code to new@example.com, unless "), "the sent-again line")
+check(!E.sent(to: to, again: false).contains("minutes"), "the simplification ruling: no minutes")
 
 // MARK: the page's words, when kosmos-relay is at hand
 // KOSMOS_RELAY: a folder holding coordinator/src/signin.html. Otherwise ~/work/kosmos-relay's origin/main through git.
@@ -103,10 +103,14 @@ if let page = relayPage() {
                    ("company", E.company), ("sso", E.sso), ("reach", E.reach), ("sendFailed", E.sendFailed),
                    ("unavailable", E.unavailable), ("changeFailed", E.changeFailed),
                    ("changed", E.changed("X").replacingOccurrences(of: "Your email address is now X. ", with: "")),
-                   ("sent", "We sent a code to "), ("sentAgain", "We sent a new code to ")] {
+                   ("sent", "We sent a code to "), ("sentAgain", "We sent a new code to "),
+                   ("sentClause", ", unless another Kosmos+ account already uses that address.")] {
         check(page.contains(w), "\(n) is the page's own words")
     }
-    check(page.contains("Your email address was changed somewhere else while this was open. "), "moved starts as the page's")
+    check(page.contains(E.moved + " "), "moved is the page's first sentence")
+    check(page.contains("Kosmos+ could not be reached, so this page cannot tell whether your address changed.")
+          && E.lost.hasPrefix("Kosmos+ could not be reached, so this screen cannot tell whether your address changed."),
+          "lost is the page's sentence, with this screen for the page")
     check(page.contains("Your email address has not changed yet. Send a new code to try again"), "notYet starts as the page's")
 } else {
     let skipped = ProcessInfo.processInfo.environment["KOSMOS_RELAY"].map { $0.isEmpty } ?? false

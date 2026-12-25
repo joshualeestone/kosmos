@@ -13,8 +13,13 @@ Rejected: a Settings row that opens the web page (the screen went native so Sett
 Android in this slice (Android has no account screen at all: a missing screen, its own card).
 
 Josh 12-17 ("absolute simplification", relayed by Splinter 12-25): the section is the address and the change step
-only, no explainer text. So the app drops two of the page's clauses: "unless another Kosmos+ account already uses that
-address" and "It works for N minutes".
+only, no explainer text. So the app drops the page's "It works for N minutes".
+
+Kept, decided in review round 2: the sent line's "unless another Kosmos+ account already uses that address". Kosmos+
+answers a start the same whether or not the address is taken (no existence oracle) and sends no code for a taken one,
+so without the clause the sentence is untrue for that person, who then waits for a code that never comes. That is a
+true statement the screen needs, not explainer text. Weakest premise: that the ruling was about explanation, not
+about every clause; if Josh reads it as covering this one, it is a one-line change to drop.
 
 ## Routes (kosmos-relay coordinator/src/account_email.rs), this iPhone's session as the bearer
 
@@ -27,7 +32,7 @@ address" and "It works for N minutes".
 
 1. ios/Kosmos/AccountEmailLogic.swift: request builders, the refusal words (the page's aeWords), the sent line, the
    success line, what a confirm answer means (changed / back to ask / moved / lost / refused).
-2. ios/LogicTests/accountemail/main.swift + run-accountemail.sh: the logic proven, with mutants, and the words
+2. ios/LogicTests/accountemail/main.swift + run-accountemail.sh: the logic proven (the runner takes a source folder, so mutants run against a changed copy), and the words
    compared with signin.html when KOSMOS_RELAY is not empty.
 3. ios/Kosmos/AccountView.swift: the section under "Signed in as": Change; then the new address and Send a code;
    then the code and Change my email address; Send a new code; Keep my current address. After a change, the screen's
