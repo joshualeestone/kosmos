@@ -362,9 +362,9 @@ archive.sh uses).
 
 **What to have settled before the first upload (decisions are named where they are someone's; the facts are checked):**
 - **Version.** The version comes from `MARKETING_VERSION` in `ios/Kosmos.xcodeproj/project.pbxproj`
-  (1.2 since kosmos#11840), and the build number from `ios/tools/archive.sh --build N`. Josh can change the
+  (1.2 since 2026-12-25; 1.1 since kosmos#11260), and the build number from `ios/tools/archive.sh --build N`. Josh can change the
   version the store shows at submission; the build must then carry the same one. Once Apple has approved a
-  version (1.0 has been on sale since 2026-12-10; 1.1, build 97, is approved and waits for its release), raise
+  version (1.0 has been on sale since 2026-12-10; 1.1 was approved as build 97), raise
   `MARKETING_VERSION` before the next upload: Apple takes no new build under an approved version. The build
   number must go up on every upload.
 - **Export compliance (encryption).** Set in the code since #6262: `ITSAppUsesNonExemptEncryption
