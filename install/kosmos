@@ -11121,7 +11121,8 @@ cmd_project() {
           esac ;;
       esac
       if [ -n "$_qsite" ]; then
-        case "$_qsite" in -*|.*|_*|*[!A-Za-z0-9._-]*) say "A site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main), not: $_qsite"; exit 2 ;; esac
+        # The letters spelled out: a bash range matches accented letters too under a UTF-8 locale.
+        case "$_qsite" in -*|.*|_*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) say "A site is 1 to 40 letters, digits, dots, underscores or dashes (staging, kosmos-relay, main), not: $_qsite"; exit 2 ;; esac
         [ "${#_qsite}" -le 40 ] || { say "A site is at most 40 characters. Nothing was sent."; exit 2; }
       fi ;;
     *)
@@ -11286,7 +11287,7 @@ cmd_project() {
       # it, and so does the pane (from_pane) for an agent without one, as project role does. The board token is the one
       # agent_board_token gives (none for a token-only agent). A helper merges or pushes only on exit 0.
       local _qtok="" _qbt rc=0 body because _qnode _qout _qrc=0 _quntil_said _qpane _qtold _qline
-      case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _qtok="$KOSMOS_AGENT_TOKEN" ;; esac
+      case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0123456789abcdef]*) ;; *) _qtok="$KOSMOS_AGENT_TOKEN" ;; esac   # spelled out, as project role
       _qbt="$(agent_board_token || true)"
       _qpane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
       if [ "$_qmode" = check ]; then
