@@ -9,7 +9,8 @@
 #
 # Exit 0: clear. Exit 1: busy. Exit 2: usage error, which also means do not start.
 # Busy means either of:
-#   - a release reservation holds the machine (tools/who-has-the-box.sh), or
+#   - a release reservation holds the machine, or a marked release cut runs with no reservation naming
+#     it, such as a step-8 rerun (kosmos#11851; both read from tools/who-has-the-box.sh), or
 #   - a REAL tools/release.sh, tools/browser-checks.sh or tools/test-install.sh is running.
 #     (#4410: the install harness boots real boards on test ports and checks that they let go of
 #     them, so a full suite started beside it can make its port checks red.)

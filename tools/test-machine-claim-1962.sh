@@ -155,6 +155,16 @@ for arm in dead recycled own none; do
   if [ "$arm" = own ]; then st="$(KOSMOS_RUN_COOKIE_CUT=MINE kosmos_machine_claim_status 2>&1)"; else st="$(kosmos_machine_claim_status 2>&1)"; fi
   case "$st" in *"no release holds"*) ok "#11851 control ($arm marker): reads free" ;; *) bad "#11851 control ($arm marker) did not read free: $st" ;; esac
 done
+# The status never deletes a marker, even one it does not count (a sandbox with ps denied must not erase a live cut's).
+reset; unmark_cuts; mark_cut "$cutpid" FOREIGN "not-the-command-that-marked-this"
+kosmos_machine_claim_status >/dev/null 2>&1
+[ -f "$KOSMOS_RUN_MARKER_DIR/cut.$cutpid" ] && ok "#11851: the status leaves a marker it does not count in place" || bad "#11851: the status deleted a cut marker"
+# A light run's side turn alongside a cut with no reservation: both lines.
+reset; unmark_cuts; mark_cut "$cutpid"
+printf 's-%s-1 %s %s one check\n' "$(now)" "$$" "$(( $(now) + 600 ))" > "$KOSMOS_RUN_MARKER_DIR/light-side-claim"
+st="$(kosmos_machine_claim_status 2>&1)"
+case "$st" in "a release cut is running (pid $cutpid)"*"a light run has a side turn"*) ok "#11851: a cut with no reservation and a side turn says both" ;; *) bad "#11851: cut plus side turn: $st" ;; esac
+rm -f "$KOSMOS_RUN_MARKER_DIR/light-side-claim"
 unmark_cuts; kill "$cutpid" 2>/dev/null; wait "$cutpid" 2>/dev/null
 trap 'rm -rf "$TMP" 2>/dev/null' EXIT
 

@@ -1,4 +1,4 @@
-# boxoverrun-11851: who-has-the-box says "overran, still running" instead of free (kosmos#11851)
+# boxoverrun-11851: who-has-the-box says a release cut is running instead of free (kosmos#11851)
 
 ## Finished looks like
 While a release cut is running, `tools/who-has-the-box.sh` (kosmos_machine_claim_status) never prints "no release holds the machine right now.", even when its reservation has run out, the queue has handed the box to an ordinary turn, or no reservation was taken. It says "a release cut is running (pid N) with no reservation naming it." instead. With no live cut it reads exactly as before. Nothing that refuses changes.
@@ -12,6 +12,7 @@ The status line reads the cut's own run marker (`kosmos_mark_run cut`, written b
 - "reserved for a release" in the new line: queued-heavy.sh `_qh_cut_holds` matches that phrase; the queue's behaviour stays as it was (it reads the cut's process itself).
 
 ## Who is affected
+- The status reads the marker without deleting it (`_kosmos_marker_other_live cut keep`): who-has-the-box.sh is run from anywhere, sandboxes included, where a denied `ps` or `kill -0` would otherwise delete a live cut's only marker. The refusing gates keep their deleting read.
 - heavy-gate.sh compares the status with the free line, so a running cut with no reservation now reads held. For release.sh this adds no new wait (heavy-gate's own process check already matches it). For tools/release-step8-rerun.sh it is new: heavy-gate's process match does not name that script, so a heavy one-off now waits for a step-8 rerun to end. That is deliberate (a rerun builds and uploads, which is what heavy-gate keeps others off).
 - tools.heavy-gate-3805.test.js reads the real status in every default suite and accepts only known wordings; the new wording is added there, with a made arm (a private marker folder and a stand-in cut) so the two cannot drift.
 - No claim-file reader changes: the claim code is untouched.
