@@ -9151,14 +9151,15 @@ const PINNED_HEAD = 'Pinned in this room:';   // kosmos#11035
 /* kosmos#11852: reading ONE room post (`kosmos room <id> --post mN`) lists its attachments under it, one line each, with
    the file name, the size the post recorded and its id, so two files with the same name can be told apart and the
    delivered copy found without the delivery record. A file still in this room's own store also gets its sha256, to
-   compare with a local copy. The read is synchronous, so the files hashed in one read share a POST_FILE_HASH_MAX
+   compare with a local copy of the stored file (an agent may have been handed a smaller copy of a large picture,
+   which hashes differently). The read is synchronous, so the files hashed in one read share a POST_FILE_HASH_MAX
    budget; a file past it is listed without a hash. Only the one-post read: a room read stays one line per post. */
 const POST_FILE_HASH_MAX = 16 * 1024 * 1024;
 function postFileLines(m, when, project) {
   const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
   const shown = files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
   if (!shown.length) return [];
-  const flat = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  const flat = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
   const bytes = (n) => n.toLocaleString('en-US') + (n === 1 ? ' byte' : ' bytes');
   const out = [when + '  [kosmos] [' + m.id + '] has ' + shown.length + (shown.length === 1 ? ' attachment:' : ' attachments:')];
   let budget = POST_FILE_HASH_MAX;
@@ -9170,16 +9171,17 @@ function postFileLines(m, when, project) {
       if (!rec || rec.scope !== 'project' || String(rec.owner) !== String(project)) hash = 'not in this room\'s store, so not hashed';
       else {
         const st = fs.statSync(rec.file);
+        const moved = st.isFile() && Number.isSafeInteger(f.size) && st.size !== f.size ? '; the stored copy is now ' + bytes(st.size) : '';
         if (!st.isFile()) hash = 'could not be hashed';
-        else if (st.size > budget) hash = 'not hashed here (this read hashes at most ' + (POST_FILE_HASH_MAX / (1024 * 1024)) + ' MB)';
+        else if (st.size > budget) hash = 'not hashed here (this read hashes at most ' + (POST_FILE_HASH_MAX / (1024 * 1024)) + ' MB)' + moved;
         else {
           budget -= st.size;
-          hash = 'sha256 ' + crypto.createHash('sha256').update(fs.readFileSync(rec.file)).digest('hex')
-            + (Number.isSafeInteger(f.size) && st.size !== f.size ? '; the stored copy is now ' + bytes(st.size) : '');
+          hash = 'sha256 ' + crypto.createHash('sha256').update(fs.readFileSync(rec.file)).digest('hex') + moved;
         }
       }
     } catch { hash = 'could not be hashed'; }
-    out.push(when + '  [kosmos]   ' + (n + 1) + '. ' + JSON.stringify(flat(f.name) || 'unnamed') + ', ' + size + ', id ' + f.id + ', ' + hash);
+    const whole = f.incomplete === true ? '; it did not arrive whole' : '';   // kosmos#9016: a cut-short file says so here too
+    out.push(when + '  [kosmos]   ' + (n + 1) + '. ' + JSON.stringify(flat(f.name) || 'unnamed') + ', ' + size + ', id ' + f.id + ', ' + hash + whole);
   });
   return out;
 }

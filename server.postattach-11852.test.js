@@ -1,8 +1,8 @@
 'use strict';
 /**
  * kosmos#11852 (daily feedback 12-25): reading one room post (`kosmos room <id> --post mN`) lists its attachments under
- * it, each with its name, exact size and id, and the sha256 of a file still stored, so two files that share a name can be
- * told apart and the delivered copy checked against a local one. A plain room read is unchanged.
+ * it, each with its name, the size the post recorded and its id, and the sha256 of a plain file still in this room's
+ * store, so two files that share a name can be told apart. A plain room read and a --since read are unchanged.
  */
 require('./test-support/tmpscope');
 const test = require('node:test');
@@ -82,6 +82,14 @@ test('kosmos#11852: one post with two files of the same name lists both, each wi
   const plain = await room(pid, '');
   assert.ok(plain.text.includes('[' + id + ']'), 'CONTROL: the post is in the plain read:\n' + plain.text);
   assert.ok(!plain.text.includes('attachments:') && !plain.text.includes(a.id), 'CONTROL: a plain read lists files:\n' + plain.text);
+  // CONTROL: a --since read from an earlier post reaches this one and lists no files either.
+  const before = post(pid, {});
+  fs.writeFileSync(messages.LOG, fs.readFileSync(messages.LOG, 'utf8').split('\n').filter(Boolean)
+    .map((l) => JSON.parse(l)).map((row) => (row.id === before ? { ...row, at: new Date(Date.now() - 60000).toISOString() } : row))
+    .map((row) => JSON.stringify(row)).join('\n') + '\n');
+  const since = await room(pid, '&since=' + before);
+  assert.ok(since.text.includes('[' + id + ']'), 'CONTROL: the post is in the --since read:\n' + since.text);
+  assert.ok(!since.text.includes('attachments:') && !since.text.includes(a.id), 'CONTROL: a --since read lists files:\n' + since.text);
 });
 
 test('kosmos#11852: a file no longer stored is still listed by name, size and id, and says it was not hashed', async () => {
@@ -146,10 +154,10 @@ test('kosmos#11852: a stored copy whose size no longer matches the post says so'
   assert.ok(r.text.includes('1. "moved.txt", 3 bytes, id ' + rec.id + ', sha256 ' + sha(Buffer.from('abcdef')) + '; the stored copy is now 6 bytes'), r.text);
 });
 
-test('kosmos#11852: control characters in a name, C1 and line separators included, are flattened onto one line', async () => {
+test('kosmos#11852: control and format characters in a name are flattened onto one line, and a cut-short file says so', async () => {
   const pid = newRoom('PostAttach11852i');
   const rec = attachments.save('project', pid, { name: 'a.txt', type: 'text/plain', bytes: Buffer.from('y'), by: 'agent' });
-  const id = post(pid, { attachments: [{ ...attachments.rowField(rec), name: 'two\u0085line\u2028name.txt' }] });
+  const id = post(pid, { attachments: [{ ...attachments.rowField(rec), name: 'two\u0085line\u2028name\u202e.txt', incomplete: true }] });
   const r = await room(pid, '&post=' + id);
-  assert.ok(r.text.includes('1. "two line name.txt", 1 byte, id ' + rec.id), r.text);
+  assert.ok(r.text.includes('1. "two line name.txt", 1 byte, id ' + rec.id + ', sha256 ' + sha(Buffer.from('y')) + '; it did not arrive whole'), r.text);
 });
