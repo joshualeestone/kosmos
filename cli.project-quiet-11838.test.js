@@ -206,7 +206,9 @@ test('#11838 Mac: usage errors are 2 and send nothing; a bad end, an unknown pro
 test('#11843 Mac: the why is counted in characters whatever the locale, as the board counts it', MAC, async () => {
   const p = projects.create({ name: 'Mac Quiet Count', agents: members });
   const saved = process.env.LC_ALL;
-  process.env.LC_ALL = 'C';   // a bare helper's locale, where bash's own length counts bytes
+  // A bare helper's locale, where bash's own length counts bytes. Set on this process, so it relies on this file's tests
+  // running one after another (node:test's default); restored in finally.
+  process.env.LC_ALL = 'C';
   try {
     const ok = await mac(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(200)], tokenA);
     assert.equal(ok.code, 0, '200 characters of four bytes each must be taken: ' + ok.out);
@@ -214,5 +216,18 @@ test('#11843 Mac: the why is counted in characters whatever the locale, as the b
     const over = await mac(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(201)], tokenA);
     assert.equal(over.code, 2, over.out);
     assert.match(over.out, /The why is 201 characters/);
+    // Control characters are dropped before the count, as Windows drops them, so 200 characters and a bell are taken.
+    const bell = await mac(['project', 'quiet', p.id, 'staging', '--until', '1h', 'x'.repeat(200) + '\u0007'], tokenA);
+    assert.equal(bell.code, 0, bell.out);
+    assert.equal((await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenA)).code, 0);
+    // Text that is not UTF-8 is refused (2) before anything is sent; argv cannot carry it from node, so bash prints it.
+    const bad = await new Promise((resolve) => {
+      const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: tokenA };
+      execFile('/bin/bash', ['-c', 'exec "$0" project quiet "$1" staging --until 1h "$(printf \'\\200\\200\\200\')"', path.join(__dirname, 'install', 'kosmos'), p.id], { env, timeout: 20000 },
+        (err, stdout, stderr) => resolve({ code: err ? err.code : 0, out: ((stdout || '') + (stderr || '')).trim() }));
+    });
+    assert.equal(bad.code, 2, bad.out);
+    assert.match(bad.out, /not UTF-8 text/);
+    assert.equal(projects.readAll().find((x) => x.id === p.id).quietWindows.length, 0, 'text that is not UTF-8 set a window');
   } finally { if (saved === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = saved; }
 });

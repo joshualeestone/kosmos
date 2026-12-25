@@ -11143,9 +11143,19 @@ cmd_project() {
               case "$4" in -*) say "$_quiet_usage"; exit 2 ;; esac   # kosmos#11843: --until --end, an option where the end belongs
               _qmode=set; _quntil="$4"; _qwhy="${5:-}"
               case "$_qwhy" in --*) _refuse_option "project quiet" "$_quiet_usage" "$_qwhy" target ;; esac
-              # kosmos#11843: counted in characters whatever the locale (a bare helper's C locale counts bytes): every byte
-              # but a UTF-8 continuation byte starts one. The board and Windows count the same way.
-              _qwhylen=$(printf '%s' "$_qwhy" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')
+              # kosmos#11843: counted in characters (code points) whatever the locale (a bare helper's C locale counts
+              # bytes), after dropping the control characters _task_check_json drops, as Windows counts. Text that is not
+              # UTF-8 is refused here, as a body file is. If node cannot run, lead bytes are counted instead (exact for
+              # UTF-8 text; the board still refuses an over-long why).
+              _qwhylen=$(printf '%s' "$_qwhy" | "$NODE" -e '
+                const b = require("fs").readFileSync(0); let t;
+                try { t = new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { process.stdout.write("bad"); process.exit(0); }
+                process.stdout.write(String(Array.from(t.replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")).length));
+              ' 2>/dev/null) || _qwhylen=""
+              case "$_qwhylen" in
+                bad) say "The why is not UTF-8 text. Nothing was set."; exit 2 ;;
+                ''|*[!0123456789]*) _qwhylen=$(printf '%s' "$_qwhy" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ') ;;
+              esac
               [ "$_qwhylen" -le 200 ] || { say "The why is $_qwhylen characters; up to 200. Nothing was set."; exit 2; } ;;
             *) say "$_quiet_usage"; exit 2 ;;
           esac ;;
