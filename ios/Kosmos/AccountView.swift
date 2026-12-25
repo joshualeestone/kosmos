@@ -101,6 +101,17 @@ struct AccountView: View {
     @State private var plan: String?          // slice B2: Account.planActive, or nil (no line)
     @State private var standing: Account.StandingNote?   // slice B2: the server's sentence when the plan is not good
     @State private var email: String?                    // slice B3: who is signed in, from /me
+    // kosmos#11801: changing the account's email (AccountEmailLogic.swift). The step shown, what was typed, the address the
+    // live code went to, one press out at a time (for the sign-in that made it), and the lines under the row.
+    @State private var aeStep: EmailStep = .view
+    @State private var aeNew = ""
+    @State private var aeCode = ""
+    @State private var aeTo: String?
+    @State private var aeBusy = false
+    @State private var aeFor: String?
+    @State private var aeSent: String?
+    @State private var aeNote: String?
+    @State private var aeSaid: String?
     @State private var meComputers: Account.Computers?   // slice B3 review 3: /me's own word on computers, nil until read
     @State private var nameState: Account.NameState = .none   // slice B3: the address line, or the offer of one
     @State private var naming = false                    // the name sheet is open
@@ -117,6 +128,7 @@ struct AccountView: View {
         List {
             if signOutFirst { signOutSection }   // kosmos#9471: opened by Settings > Sign out
             planSection
+            emailSection
             nameSection
             computers
             secondSection
@@ -143,6 +155,7 @@ struct AccountView: View {
             removingFor = nil; notMeAskedFor = nil; heldAdd = nil; renewedFrom = [:]; passkeyListNote = nil
             plan = nil; standing = nil; email = nil; nameState = .none; naming = false; nameBusy = false; nameFor = nil
             meComputers = nil
+            aeStep = .view; aeNew = ""; aeCode = ""; aeTo = nil; aeBusy = false; aeFor = nil; aeSent = nil; aeNote = nil; aeSaid = nil
             nameError = nil; nameSaved = nil; nameText = ""; nameWasSuggested = false; nameSuggestion = ""
             load = .reading
             Task { await read() }
@@ -197,6 +210,47 @@ struct AccountView: View {
                         .foregroundColor(standing.calm ? Palette.secondary : Palette.dangerWord)
                         .accessibilityIdentifier("account-standing")
                 }
+            }
+        }
+    }
+
+    // MARK: Email address (kosmos#11801)
+
+    private enum EmailStep: Equatable { case view, ask, confirm }
+
+    // The web page's Email address row (signin.html #acct-email), with only the address and the change step (Josh's
+    // simplification ruling): Change; the new address and Send a code; the code and Change my email address.
+    @ViewBuilder private var emailSection: some View {
+        if let email {
+            Section(header: Text(AccountEmail.title)) {
+                Text(email).foregroundColor(Palette.primary).accessibilityIdentifier("account-email-now")
+                switch aeStep {
+                case .view:
+                    Button(AccountEmail.changeButton) { aeSaid = nil; aeNote = nil; aeNew = ""; aeStep = .ask }
+                        .accessibilityLabel("Change email address").accessibilityIdentifier("account-email-change")
+                case .ask:
+                    TextField(AccountEmail.newLabel, text: $aeNew)
+                        .keyboardType(.emailAddress).textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.send).onSubmit { Task { await sendEmailCode(again: false) } }
+                        .accessibilityIdentifier("account-email-new")
+                    Button(AccountEmail.sendButton) { Task { await sendEmailCode(again: false) } }
+                        .disabled(aeBusy).accessibilityIdentifier("account-email-send")
+                case .confirm:
+                    if let aeSent { Text(aeSent).font(.subheadline).foregroundColor(Palette.secondary).accessibilityIdentifier("account-email-sent") }
+                    TextField(AccountEmail.codeLabel, text: $aeCode)
+                        .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        .accessibilityIdentifier("account-email-code")
+                    Button(AccountEmail.goButton) { Task { await confirmEmail() } }
+                        .disabled(aeBusy).accessibilityIdentifier("account-email-go")
+                    Button(AccountEmail.resendButton) { Task { await sendEmailCode(again: true) } }
+                        .disabled(aeBusy).accessibilityIdentifier("account-email-resend")
+                }
+                if aeStep != .view {
+                    Button(AccountEmail.keepButton) { endEmailFlow() }.accessibilityIdentifier("account-email-keep")
+                }
+                if let aeNote { Text(aeNote).font(.footnote).foregroundColor(Palette.dangerWord).accessibilityIdentifier("account-email-error") }
+                if let aeSaid { Text(aeSaid).font(.footnote).foregroundColor(Palette.secondary).accessibilityIdentifier("account-email-status") }
             }
         }
     }
@@ -943,6 +997,64 @@ struct AccountView: View {
     private func closeSetup(force: Bool = false) {
         guard force || !setupBusy else { return }
         setup = nil; setupFor = nil; setupNote = nil; code = ""
+    }
+
+    // MARK: Email address, asking Kosmos+ (kosmos#11801, the page's aeSend, aeConfirm and aeLost)
+
+    private func endEmailFlow() {
+        aeStep = .view; aeNew = ""; aeCode = ""; aeTo = nil; aeSent = nil; aeNote = nil
+    }
+
+    /// Send a code to the typed address, or (`again`) a new one to the address the live code went to.
+    @MainActor private func sendEmailCode(again: Bool) async {
+        guard !aeBusy, let session = sample ? "sample" : currentSession() else { return }
+        aeNote = nil; aeSaid = nil
+        guard let to = again ? aeTo : AccountEmail.typed(aeNew) else { aeNote = AccountEmail.needAddress; return }
+        if sample { aeTo = to; aeSent = AccountEmail.sent(to: to, again: again); aeCode = ""; aeStep = .confirm; return }
+        aeBusy = true; aeFor = session
+        let (status, data) = await send(AccountEmail.startRequest(coordinator: coordinator, session: session, email: to))
+        if aeFor == session { aeBusy = false; aeFor = nil }
+        guard currentSession() == session else { return }   // another sign-in since: its screen is not this answer's
+        guard let status else { aeNote = AccountEmail.reach; return }
+        guard (200..<300).contains(status) else {
+            aeNote = AccountEmail.refusal(json: data.flatMap { try? JSONSerialization.jsonObject(with: $0) }, fallback: AccountEmail.sendFailed)
+            return
+        }
+        aeTo = to; aeSent = AccountEmail.sent(to: to, again: again); aeCode = ""; aeStep = .confirm
+    }
+
+    @MainActor private func confirmEmail() async {
+        guard !aeBusy, let to = aeTo, let session = sample ? "sample" : currentSession() else { return }
+        aeNote = nil
+        let code = aeCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { aeNote = AccountEmail.needCode; return }
+        if sample { apply(.changed(to)); return }
+        aeBusy = true; aeFor = session
+        let (status, data) = await send(AccountEmail.confirmRequest(coordinator: coordinator, session: session, email: to, code: code))
+        if aeFor == session { aeBusy = false; aeFor = nil }
+        guard currentSession() == session else { return }
+        let answer = AccountEmail.confirmed(status: status, data: data, to: to)
+        apply(answer)
+        // No usable answer: it may have changed. Ask Kosmos+ which address the account has now, as the page does.
+        guard answer == .lost else { return }
+        let shown = email
+        let (ms, md) = await send(Account.meRequest(coordinator: coordinator, session: session))
+        guard currentSession() == session, aeNote == AccountEmail.lost else { return }
+        if case .show(_, _, _, let who) = Account.planAnswer(status: ms, data: md),
+           let after = AccountEmail.afterLost(meEmail: who, to: to, shown: shown) { apply(after) }
+    }
+
+    private func apply(_ answer: AccountEmail.Confirmed) {
+        switch answer {
+        case .changed(let now):
+            email = now
+            endEmailFlow()
+            aeSaid = AccountEmail.changed(now)
+        case .backToAddress(let words): aeTo = nil; aeStep = .ask; aeNote = words
+        case .moved: endEmailFlow(); aeNote = AccountEmail.moved
+        case .lost: aeNote = AccountEmail.lost
+        case .refused(let words): aeNote = words
+        }
     }
 
     // MARK: Passkeys and new places, asking Kosmos+
