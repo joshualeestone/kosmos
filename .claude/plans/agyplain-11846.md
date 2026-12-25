@@ -23,6 +23,10 @@ The guarded bug still fails, by construction: a deadline restarted after the pro
 the bound after the proof request, past 1.2. Measured with that mutant in bin/agy-report-bridge.js (the deadline
 moved after mayCarry): both agy arms fail at about 1980 ms against 1800.
 
+What the test now lets through, accepted: a proof cutoff shrunk to anything above 0.3 of the bound, and a report
+timer padded by up to about 0.2 of the bound less the exit time. The restarted deadline is still caught with 0.1 of
+the bound to spare (150 ms for agy and muse, 500 ms for codex), and load only adds to that.
+
 Not changed: the keep arms (0.45, an in-process fetch stub with no real listener, so no socket under load), and
 the product.
 
