@@ -81,6 +81,7 @@ final class AccountScreenUITests: XCTestCase {
         // Slice B3: who is signed in, shown once, in the Email address section (kosmos#11801 moved it there; the
         // simplification ruling); and the sample's account has no name yet, so it is offered one.
         XCTAssertFalse(app.staticTexts["Signed in as ada@example.com"].exists, "the address is shown twice again")
+        XCTAssertFalse(app.staticTexts["account-email"].exists, "the old Signed in as line is back")
         let who = app.staticTexts["account-email-now"]
         reveal(app, who)
         XCTAssertEqual(who.label, "ada@example.com", "the account's address is not shown")
@@ -271,7 +272,9 @@ final class AccountScreenUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Change did not open the address step")
         field.tap()
         field.typeText("ada.new@example.com")
-        app.buttons["account-email-send"].tap()
+        let send = app.buttons["account-email-send"]
+        reveal(app, send)
+        send.tap()
 
         let sent = app.staticTexts["account-email-sent"]
         XCTAssertTrue(sent.waitForExistence(timeout: 5), "Send a code did not move to the code step")
@@ -282,7 +285,9 @@ final class AccountScreenUITests: XCTestCase {
         code.tap()
         code.typeText("123456")
         shot(app, "account-email-code")
-        app.buttons["account-email-go"].tap()
+        let go = app.buttons["account-email-go"]
+        reveal(app, go)
+        go.tap()
 
         XCTAssertTrue(app.staticTexts["account-email-status"].waitForExistence(timeout: 5), "no line after the change")
         XCTAssertEqual(now.label, "ada.new@example.com", "the row does not show the new address after the change")

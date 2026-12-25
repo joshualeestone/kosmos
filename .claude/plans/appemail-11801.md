@@ -34,7 +34,7 @@ about every clause; if Josh reads it as covering this one, it is a one-line chan
    success line, what a confirm answer means (changed / back to ask / moved / lost / refused).
 2. ios/LogicTests/accountemail/main.swift + run-accountemail.sh: the logic proven (the runner takes a source folder, so mutants run against a changed copy), and the words
    compared with signin.html when KOSMOS_RELAY is not empty.
-3. ios/Kosmos/AccountView.swift: the section under "Signed in as": Change; then the new address and Send a code;
+3. ios/Kosmos/AccountView.swift: the Email address section (the only place the address is shown, since the follow-up commit c80c191595): Change; then the new address and Send a code;
    then the code and Change my email address; Send a new code; Keep my current address. After a change, the screen's
    `email` is the new one.
 4. .github/workflows/ios.yml: the runner's step.
