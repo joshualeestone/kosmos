@@ -233,10 +233,13 @@ test('#11843 Mac: the why is counted in characters whatever the locale, as the b
     assert.equal(bell.code, 0, bell.out);
     assert.equal((await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenA)).code, 0);
     // Text that is not UTF-8 is refused (2) before anything is sent; argv cannot carry it from node, so bash prints it.
-    const bad = await new Promise((resolve) => {
+    const bad = await new Promise((resolve, reject) => {
       const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: tokenA };
       execFile('/bin/bash', ['-c', 'exec "$0" project quiet "$1" staging --until 1h "$(printf \'\\200\\200\\200\')"', path.join(__dirname, 'install', 'kosmos'), p.id], { env, timeout: 20000 },
-        (err, stdout, stderr) => resolve({ code: err ? err.code : 0, out: ((stdout || '') + (stderr || '')).trim() }));
+        (err, stdout, stderr) => {
+          if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
+          resolve({ code: err ? err.code : 0, out: ((stdout || '') + (stderr || '')).trim() });
+        });
     });
     assert.equal(bad.code, 2, bad.out);
     assert.match(bad.out, /not UTF-8 text/);
@@ -273,9 +276,12 @@ test('#11843 Mac: with no usable node the why is still counted in characters, af
   fs.writeFileSync(stub, '#!/bin/sh\nfor a in "$@"; do case "$a" in *ignoreBOM:\\ true*) exit 1 ;; esac; done\nexec ' + JSON.stringify(process.execPath) + ' "$@"\n');
   fs.chmodSync(stub, 0o755);
   const p = projects.create({ name: 'Mac Quiet NoNode', agents: members });
-  const run = (args) => new Promise((resolve) => {
+  const run = (args) => new Promise((resolve, reject) => {
     const env = { ...process.env, LC_ALL: 'C', KOSMOS_HOME: home, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: tokenA };
-    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, out: ((stdout || '') + (stderr || '')).trim() }));
+    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
+      resolve({ code: err ? err.code : 0, out: ((stdout || '') + (stderr || '')).trim() });
+    });
   });
   const ok = await run(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(200) + '\u0007']);
   assert.equal(ok.code, 0, '200 four-byte characters and a bell must be taken by the fallback: ' + ok.out);
