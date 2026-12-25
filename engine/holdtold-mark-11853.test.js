@@ -86,9 +86,9 @@ test('no message to the person since the hold: refused, nothing marked', () => {
   assert.equal(read(h.id, h.n).onHoldToldAt, undefined);
 });
 
-test('a message up to an hour before the hold counts (asked, then held); an older one does not', () => {
+test('a message up to ten minutes before the hold counts (asked, then held); an older one does not', () => {
   const ok = held();
-  const near = markedAt(ok) - 30 * 60 * 1000;
+  const near = markedAt(ok) - 5 * 60 * 1000;
   assert.equal(holdtold.markTold('leo', ok.id, ok.n, { messages: [msg('leo', near)] }).ok, true);
   assert.equal(read(ok.id, ok.n).onHoldToldAt, new Date(near).toISOString());
   const old = held();
@@ -127,9 +127,43 @@ test('refusals: not a for-you hold, a holder of no part, no such task or project
   assert.equal(read(h.id, h.n).onHoldToldAt, undefined, 'none of them marked anything');
 });
 
-test('a hold with no for-you mark in its history is refused, not dated by a guess', () => {
+test('a hold with no record of when it was put (no history mark, no question date) is refused, not dated by a guess', () => {
   const h = held();
-  const out = holdtold.markTold('leo', h.id, h.n, { events: [], messages: [msg('leo', Date.now())] });
+  const p = projects.get(h.id);
+  const bare = [{ ...p, tasks: p.tasks.map((x) => (x.number === h.n ? { ...x, onHoldAskedSince: undefined } : x)) }];
+  const out = holdtold.markTold('leo', h.id, h.n, { projects: bare, events: [], messages: [msg('leo', Date.now())] });
   assert.equal(out.status, 409);
   assert.match(out.because, /no record of when/);
+  // CONTROL: the question's own date stands in for a missing history.
+  assert.equal(holdtold.markTold('leo', h.id, h.n, { events: [], messages: [msg('leo', Date.now() + 1000)] }).ok, true);
+});
+
+test('a new reason is a new question: a message from before it never marks it told', () => {
+  const h = held();
+  tasks.setOnHold(h.id, h.n, true, { forPerson: true, because: 'a different question now' });
+  const asked = Date.parse(read(h.id, h.n).onHoldAskedSince);
+  assert.ok(Number.isFinite(asked), 'CONTROL: the new question is dated');
+  // The hold was first marked two hours ago; the agent's last message, half an hour ago, asked the OLD question.
+  const events = [{ kind: 'hold-set', forPerson: true, at: new Date(asked - 2 * 3600e3).toISOString() }];
+  const old = [msg('leo', asked - 30 * 60 * 1000)];
+  const out = holdtold.markTold('leo', h.id, h.n, { events, messages: old });
+  assert.equal(out.ok, false, 'a message from before the new question is not its tell: ' + JSON.stringify(out));
+  assert.equal(read(h.id, h.n).onHoldToldAt, undefined);
+  // CONTROL: the same message with no new reason (no onHoldAskedSince newer than the mark) would have marked it,
+  // so the refusal above is the new question's date at work.
+  const plain = held();
+  const p2 = projects.get(plain.id);
+  const t2 = tasks.byNumber(p2, plain.n);
+  const listed = [{ ...p2, tasks: p2.tasks.map((x) => (x.number === plain.n ? { ...t2, onHoldAskedSince: undefined } : x)) }];
+  assert.equal(holdtold.markTold('leo', plain.id, plain.n, { projects: listed, events, messages: [msg('leo', asked - 30 * 60 * 1000)] }).ok, true);
+  // And a message after the new question marks it.
+  assert.equal(holdtold.markTold('leo', h.id, h.n, { events, messages: [msg('leo', asked + 1000)] }).ok, true);
+});
+
+test('a re-hold with the same reason keeps the question\'s date (the same ask)', () => {
+  const h = held();
+  const first = read(h.id, h.n).onHoldAskedSince;
+  assert.ok(first, 'CONTROL: the first mark is dated');
+  tasks.setOnHold(h.id, h.n, true, { forPerson: true, because: 'needs your yes' });
+  assert.equal(read(h.id, h.n).onHoldAskedSince, first);
 });

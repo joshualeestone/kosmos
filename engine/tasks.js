@@ -2361,7 +2361,11 @@ function setOnHold(projectId, n, onHold, { viaScreen = false, until = null, beca
          changed condition is the same ask), dropped when the mark comes off, is newly put on, or the reason changes (a
          new question, not yet asked). */
       if (changed.onHoldForPerson !== true || !(isOnHold(t) && t.onHoldForPerson === true)
-        || (changed.onHoldBecause || null) !== (t.onHoldBecause || null)) { dropHoldTold(changed); delete changed.onHoldSuggest; }
+        || (changed.onHoldBecause || null) !== (t.onHoldBecause || null)) {
+        dropHoldTold(changed); delete changed.onHoldSuggest;
+        // kosmos#11853: when the question now standing began (a new mark or a new reason), for holdtold.markTold.
+        if (changed.onHoldForPerson === true) changed.onHoldAskedSince = new Date().toISOString(); else delete changed.onHoldAskedSince;
+      }
       /* kosmos#8395: the suggested answer belongs to the question, so it went just above with the told marks when the
          question did (and a bare re-hold keeps it). One sent in this call is for the question as it now stands, and only
          a hold that waits on the person has a question to answer. */

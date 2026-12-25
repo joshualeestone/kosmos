@@ -36,7 +36,7 @@ function makeHome() {
 const ANSWERS = {
   first: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: true, already: false } }],
   already: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: false, already: true } }],
-  refused: [409, { error: 'you have sent your person no message since this task was put on hold for them, so tell them first (kosmos reply)' }],
+  refused: [409, { error: 'you have sent your person no message since this question was put to them on hold, so tell them first (kosmos reply)' }],
 };
 function withStub(answer, fn) {
   const seen = [];
@@ -87,7 +87,7 @@ const ALREADY = /Task 3 on p1 was already marked as told by that message or a la
 for (const [answer, code, want, not] of [
   ['first', 0, MARKED, /Recorded what the person was told/],
   ['already', 0, ALREADY, MARKED],
-  ['refused', 1, /no message since this task was put on hold for them, so tell them first \(kosmos reply\)/, MARKED],
+  ['refused', 1, /no message since this question was put to them on hold, so tell them first \(kosmos reply\)/, MARKED],
 ]) {
   test('install/kosmos: task told on a for-you hold, board answers ' + answer, { skip: SKIP_POSIX_SHELL }, async () => {
     await withStub(answer, async (port, seen) => {
@@ -108,6 +108,6 @@ for (const [answer, code, want, not] of [
 }
 
 test('both CLIs: the help names told for a hold your person was asked about', () => {
-  assert.match(fs.readFileSync(CLI, 'utf8'), /on a task on hold for your person: you asked them in a message that did not say/);
-  assert.match(fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8'), /on a task on hold for your person: you asked them in a message that did not say/);
+  assert.match(fs.readFileSync(CLI, 'utf8'), /on a task that does not repeat, on hold for your person: you asked them in a message that did not say/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8'), /on a task that does not repeat, on hold for your person: you asked them in a message that did not say/);
 });

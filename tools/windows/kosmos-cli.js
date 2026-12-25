@@ -200,7 +200,7 @@ const USAGE = {
     '      --value "<reading>"                                      what it found, checked against what the person was last told',
     '      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed since the run before',
     '  kosmos task told <project-id> <task-number> [--value "<what you said>"]  record what you just told the person (default: the last --value)',
-    '      ...or, on a task on hold for your person: you asked them in a message that did not say "task N", so mark it as asked',
+    '      ...or, on a task that does not repeat, on hold for your person: you asked them in a message that did not say "task N", so mark it as asked',
     '  kosmos task wake <project-id> <task-number> --pr <owner/name#123>  tell you once when it merges or closes (also --branch owner/name:main, --file <path>, --at 2h|HH:MM; --clear)',
     '  kosmos task --how   (how the task commands work for one situation each: a task that repeats, a file, a code fix, fixing a task\'s words, listing across projects)',
     '  (project ids are in your instructions\' Your projects section.)',
