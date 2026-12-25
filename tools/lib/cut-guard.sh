@@ -1192,7 +1192,8 @@ kosmos_wait_until_clear() {
 # this exists to keep working. Only a well-formed, live-holder, unexpired,
 # FOREIGN claim refuses. A malformed line is treated as no claim and left in
 # place (a concurrent writer will overwrite it); a well-formed but dead/expired
-# claim is self-cleaned, the same posture as the run markers' dead-pid unlink.
+# claim is self-cleaned, the same posture as the run markers' dead-pid unlink,
+# except a release's expired claim whose holder still runs (kosmos#11851, below).
 _kosmos_machine_claim_file() { printf '%s' "$(_kosmos_marker_dir)/machine-claim"; }
 _kosmos_now_epoch() { date +%s 2>/dev/null || echo 0; }
 
@@ -1209,23 +1210,33 @@ _kosmos_epoch_hhmm() {
 }
 
 # _kosmos_machine_claim_active  -- echo "<cookie> <pid> <expires> <host> <label>"
-# of the ACTIVE claim, or nothing. Self-cleans a claim whose holder pid is dead.
-# An expired claim is not active either (point 3 above: a hung cut frees the
-# fleet), but while its holder is still alive it is OVERRUNNING, and since
-# kosmos#11851 it stays on disk so tools/who-has-the-box.sh can say so instead of
-# "free" (_kosmos_machine_claim_overrun). It is swept once the holder dies, or
-# once it is KOSMOS_CLAIM_OVERRUN_MAX_S past its expiry (default 6 hours), so a
-# pid the OS has handed to an unrelated process cannot hold it there for ever.
+# of the ACTIVE claim, or nothing. Self-cleans a claim whose holder pid is dead or
+# whose expiry has passed, with one exception (kosmos#11851): a RELEASE's claim
+# that expired while its holder still runs release.sh or queued-heavy.sh is kept,
+# though still not active (no gate refuses on it), so tools/who-has-the-box.sh can
+# say "overran, still running" instead of free (_kosmos_machine_claim_overrun).
+# An ordinary queued turn's expired claim is swept as before: queued-heavy.sh stops
+# renewing on purpose so a hung command lapses. A kept claim is swept once its
+# holder ends, or once it is KOSMOS_CLAIM_OVERRUN_MAX_S seconds past expiry
+# (default 21600; a non-number means the default).
 # A malformed/partial line -> nothing, file left in place (fail-open; a writer
 # mid-mv will publish a complete line). Read-only with respect to a live foreign
 # claim.
 _kosmos_machine_claim_active() { _kosmos_machine_claim_lookup active; }
-# _kosmos_machine_claim_overrun  -- the same five fields for a claim that has
-# EXPIRED while its holder pid is still alive (kosmos#11851), or nothing. Nothing
-# refuses on it: only kosmos_machine_claim_status reads it.
+# _kosmos_machine_claim_overrun  -- the same five fields for the kept overrun claim
+# described above, or nothing. Only kosmos_machine_claim_status reads it.
 _kosmos_machine_claim_overrun() { _kosmos_machine_claim_lookup overrun; }
 _kosmos_claim_overrun_max_s() {
   case "${KOSMOS_CLAIM_OVERRUN_MAX_S:-}" in ''|*[!0-9]*) printf '%s' 21600 ;; *) printf '%s' "$KOSMOS_CLAIM_OVERRUN_MAX_S" ;; esac
+}
+# _kosmos_claim_holder_runs_release <pid> <label>: 0 when the label is not an ordinary queued turn's and the pid's
+# command line names release.sh or queued-heavy.sh (a cut run through a queued turn holds under queued-heavy's pid).
+_kosmos_claim_holder_runs_release() {
+  local cmd
+  case "$2" in "queued run"*) return 1 ;; esac
+  cmd="$(ps -o command= -p "$1" 2>/dev/null)" || return 1
+  case "$cmd" in *release.sh*|*queued-heavy.sh*) return 0 ;; esac
+  return 1
 }
 _kosmos_machine_claim_lookup() {
   local want="$1" f line cookie pid exp host label now
@@ -1259,10 +1270,8 @@ _kosmos_machine_claim_lookup() {
     rm -f "$f" 2>/dev/null
     return 0
   fi
-  # Expired with a live holder: not active (no gate refuses on it), but overrunning.
-  # Kept for the status line until the holder dies or the overrun bound passes.
   if [ "$exp" -le "$now" ] 2>/dev/null; then
-    if [ $((now - exp)) -gt "$(_kosmos_claim_overrun_max_s)" ] 2>/dev/null; then
+    if [ $((now - exp)) -gt "$(_kosmos_claim_overrun_max_s)" ] 2>/dev/null || ! _kosmos_claim_holder_runs_release "$pid" "$label"; then
       rm -f "$f" 2>/dev/null
       return 0
     fi
