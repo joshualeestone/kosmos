@@ -264,7 +264,7 @@ test('#11843 Mac: a check whose request fails after the board answered its healt
     assert.equal(cut.code, 1, cut.out);
     assert.match(cut.out, /This is not a go\.$/);
     assert.doesNotMatch(cut.out, /not running/, 'CONTROL: this must be the failed-request path, not the stopped-board one');
-  } finally { proxy.close(); }
+  } finally { proxy.closeAllConnections(); await new Promise((resolve) => proxy.close(resolve)); }
 });
 
 test('#11843 Mac: with no usable node the why is still counted in characters, after control characters go', MAC, async () => {
@@ -273,7 +273,8 @@ test('#11843 Mac: with no usable node the why is still counted in characters, af
   fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
   fs.symlinkSync(path.join(__dirname, 'engine'), path.join(home, 'engine'));
   const stub = path.join(home, 'runtime', 'bin', 'node');
-  fs.writeFileSync(stub, '#!/bin/sh\nfor a in "$@"; do case "$a" in *ignoreBOM:\\ true*) exit 1 ;; esac; done\nexec ' + JSON.stringify(process.execPath) + ' "$@"\n');
+  const refused = path.join(home, 'counting-script-refused');   // proves the fallback ran, not the node count
+  fs.writeFileSync(stub, '#!/bin/sh\nfor a in "$@"; do case "$a" in *ignoreBOM:\\ true*) : > ' + JSON.stringify(refused) + '; exit 1 ;; esac; done\nexec ' + JSON.stringify(process.execPath) + ' "$@"\n');
   fs.chmodSync(stub, 0o755);
   const p = projects.create({ name: 'Mac Quiet NoNode', agents: members });
   const run = (args) => new Promise((resolve, reject) => {
@@ -285,6 +286,7 @@ test('#11843 Mac: with no usable node the why is still counted in characters, af
   });
   const ok = await run(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(200) + '\u0007']);
   assert.equal(ok.code, 0, '200 four-byte characters and a bell must be taken by the fallback: ' + ok.out);
+  assert.ok(fs.existsSync(refused), 'CONTROL: the stub never refused the counting script, so the fallback did not run');
   assert.equal((await run(['project', 'quiet', p.id, 'staging', '--end'])).code, 0);
   const over = await run(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(201)]);
   assert.equal(over.code, 2, over.out);
