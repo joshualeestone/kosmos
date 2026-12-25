@@ -9170,18 +9170,27 @@ function postFileLines(m, when, project) {
       const held = attachments.storedIn('project', project, f.id);
       if (!held) hash = 'not found in this room\'s store, so not hashed';
       else {
-        const st = fs.lstatSync(held.file);   // a link in the store is not hashed from wherever it points
-        const moved = st.isFile() && Number.isSafeInteger(f.size) && st.size !== f.size ? '; the stored copy is now ' + bytes(st.size) : '';
-        if (!st.isFile()) hash = 'could not be hashed';
-        else if (st.size > budget) hash = 'not hashed here (this read hashes at most ' + (POST_FILE_HASH_MAX / (1024 * 1024)) + ' MB)' + moved;
-        else {
-          budget -= st.size;
-          hash = 'sha256 ' + crypto.createHash('sha256').update(fs.readFileSync(held.file)).digest('hex') + moved;
-        }
+        // One open, not a stat then a read: the file is checked and read through the same descriptor, a link in the
+        // file's own place is refused (O_NOFOLLOW, where the platform has it), and a FIFO cannot block the open.
+        const c = fs.constants;
+        const fd = fs.openSync(held.file, c.O_RDONLY | (c.O_NOFOLLOW || 0) | (c.O_NONBLOCK || 0));
+        try {
+          const st = fs.fstatSync(fd);
+          const moved = st.isFile() && Number.isSafeInteger(f.size) && st.size !== f.size ? '; the stored copy is now ' + bytes(st.size) : '';
+          if (!st.isFile()) hash = 'could not be hashed';
+          else if (st.size > budget) hash = 'not hashed here (this read hashes at most ' + (POST_FILE_HASH_MAX / (1024 * 1024)) + ' MB)' + moved;
+          else {
+            budget -= st.size;
+            const buf = Buffer.alloc(st.size);
+            let got = 0;
+            while (got < st.size) { const n = fs.readSync(fd, buf, got, st.size - got, got); if (!n) break; got += n; }
+            hash = 'sha256 ' + crypto.createHash('sha256').update(buf.subarray(0, got)).digest('hex') + moved;
+          }
+        } finally { try { fs.closeSync(fd); } catch { /* closed already */ } }
       }
     } catch { hash = 'could not be hashed'; }
     const whole = f.incomplete === true ? '; it did not arrive whole' : '';   // kosmos#9016: a cut-short file says so here too
-    out.push(when + '  [kosmos]   ' + (n + 1) + '. ' + JSON.stringify(flat(f.name) || 'unnamed') + ', ' + size + ', id ' + f.id + ', ' + hash + whole);
+    out.push(when + '  [kosmos]   ' + (n + 1) + '. ' + JSON.stringify(Array.from(flat(f.name)).slice(0, 160).join('') || 'unnamed') + ', ' + size + ', id ' + f.id + ', ' + hash + whole);
   });
   return out;
 }
