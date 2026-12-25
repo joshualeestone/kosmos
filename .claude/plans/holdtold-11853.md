@@ -45,7 +45,7 @@ usually telling people in rooms, which would mean accepting a room post too.
 
 ## Tests
 
-- `engine/holdtold-mark-11853.test.js`: marks, idempotent, never after a later tell, the hour
+- `engine/holdtold-mark-11853.test.js`: marks, idempotent, never after a later tell, the ten-minute
   window, only the agent's own words, refusals.
 - `server.holdtold-mark-11853.test.js`: the route end to end through `/api/reply`.
 - `cli.task-told-hold-11853.test.js`: both CLIs' answers and help line.

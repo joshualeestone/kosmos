@@ -167,3 +167,26 @@ test('a re-hold with the same reason keeps the question\'s date (the same ask)',
   tasks.setOnHold(h.id, h.n, true, { forPerson: true, because: 'needs your yes' });
   assert.equal(read(h.id, h.n).onHoldAskedSince, first);
 });
+
+test('the person answered after the message and before the mark: the answer is recorded, so it never reads as still waiting', () => {
+  const h = held();
+  const since = markedAt(h);
+  const person = { at: new Date(since + 5000).toISOString(), text: 'yes, 40' };   // the person's own line has no from
+  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000), person] });
+  assert.equal(out.ok, true);
+  assert.equal(out.answered, true);
+  assert.equal(read(h.id, h.n).onHoldAnsweredAt, person.at);
+  // CONTROL: with no later line from the person, nothing is recorded as answered.
+  const h2 = held();
+  const out2 = holdtold.markTold('leo', h2.id, h2.n, { messages: [msg('leo', markedAt(h2) + 1000), { ...person, at: new Date(markedAt(h2)).toISOString() }] });
+  assert.equal(out2.answered, undefined);
+  assert.equal(read(h2.id, h2.n).onHoldAnsweredAt, undefined);
+});
+
+test('a hold in an archived project is refused plainly, not as a failure', () => {
+  const h = held();
+  const p = projects.get(h.id);
+  const out = holdtold.markTold('leo', h.id, h.n, { projects: [{ ...p, archived: true }], messages: [msg('leo', Date.now() + 1000)] });
+  assert.equal(out.status, 409);
+  assert.match(out.because, /archived/);
+});

@@ -3810,6 +3810,7 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
     ctx.out(r.json.hold_told.already === true
       ? 'Task ' + num + ' on ' + project + ' was already marked as told by that message or a later one, so nothing changed.'
       : 'Marked task ' + num + ' on ' + project + ' as told: your person was asked in your latest message to them, so it no longer shows as not asked.');
+    if (r.json.hold_told.answered === true) ctx.out('They have written to you since that message: read it, and take the task off hold if it answers.');
     return 0;
   }
   if (r.json && r.json.task) {
