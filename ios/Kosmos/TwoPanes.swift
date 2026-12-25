@@ -30,8 +30,15 @@ struct ListAndOpen<ListPage: View, Open: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             if twoPanes {
-                NavigationView { list() }
+                // kosmos#11836: the list's pane never reaches the window's trailing edge, so it should take no trailing safe area.
+                // On the Duo held sideways the window's 84 pt trailing inset still reached the list's page (its NavigationView
+                // read 0, the page inside it 84), and the rows stopped 100 pt short of the divider. Ignored on the page's content
+                // and on the pane; the one on the pane is probably idle (its NavigationView already reads 0) and stays until a
+                // phone report lets one be dropped. Unconfirmed until a phone layout report (LayoutProbe) shows the rows about
+                // 16 pt short of the divider.
+                NavigationView { list().ignoresSafeArea(.container, edges: .trailing) }
                     .navigationViewStyle(.stack)
+                    .ignoresSafeArea(.container, edges: .trailing)
                     .frame(width: min(360, max(280, width * 0.4)))
                 Divider().ignoresSafeArea()
             }

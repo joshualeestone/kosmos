@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-// kosmos#9002 (Josh's Duo, 12-23 02:25): unfolded and sideways, the agent list beside a chat drew its rows about 84 points
-// short of the divider (the width of the strip the tabs stand in there), while upright, also two panes, it was right.
+// kosmos#9002 (Josh's Duo, 12-23 02:25): unfolded and sideways, the agent list beside a chat drew its rows short of the
+// divider, while upright, also two panes, it was right. The reports of 12-24 measured 100 pt: the window's 84 pt trailing
+// safe inset, which reached the list's page, plus the row's 16 pt margin (kosmos#11836).
 // Three readings of how the strip reaches the list were each wrong, and no simulator makes the strip, so this measures it
 // on the phone itself: one report per launch, sent to the person's own computer on the chat diagnostic's road
 // (engine/chatdiags.js, list "layout"), read by an agent there.
@@ -134,7 +135,9 @@ struct LayoutProbe: UIViewControllerRepresentable {
             vc = c.parent; depth += 1
         }
         if let top = nav.topViewController {
-            lines.append("page frame \(rect(top.view.convert(top.view.bounds, to: nil))) safe \(ins(top.view.safeAreaInsets)) margins \(ins(top.view.layoutMargins))")
+            // kosmos#11836: the page's own extra inset too, which tells a trailing inset set on the page apart from one
+            // handed down to it.
+            lines.append("page frame \(rect(top.view.convert(top.view.bounds, to: nil))) safe \(ins(top.view.safeAreaInsets)) extra \(ins(top.additionalSafeAreaInsets)) margins \(ins(top.view.layoutMargins))")
         }
         let bar = nav.navigationBar
         lines.append("bar frame \(rect(bar.convert(bar.bounds, to: nil))) margins \(ins(bar.layoutMargins))")
