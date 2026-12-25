@@ -9,7 +9,7 @@
  * `onHoldToldVia` ('task', 'room' or 'reply', where it last asked) and, when that message has one, `onHoldToldId`.
  * kosmos#8389: `onHoldToldCount` is how many tells, and `onHoldToldIds` the last few counted message ids, so the same
  * message again is not a new ask. Only a room post carries an id (it keeps it across a retried send); a reply or a task
- * message is a new row each time, so it has none to repeat. About the task means:
+ * message is a new row each time, so it has none to repeat (markTold's own mark is keyed by its message's time instead). About the task means:
  *   - in the task's own conversation (`kosmos task message <p> <n>`): always;
  *   - in the project's room (`kosmos post`): the post names the task (#12, or task 12);
  *   - to the person directly (`kosmos reply`): the reply says "task 12" (a bare #12 there is more often a card number),
@@ -167,7 +167,7 @@ const MARK_TOLD_BEFORE_MS = 10 * 60 * 1000;
  * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's latest message to the
  * person, as a reply tell, and only when that message is no older than ten minutes before the question now standing was put (the hold's mark, or a
  * later new reason: tasks.setOnHold's onHoldAskedSince).
- * Returns { ok: true, at, first } or { ok: false, status, because }. `o.projects`, `o.events`, `o.messages` replace the
+ * Returns { ok: true, at, first, already?, answered? } or { ok: false, status, because }. `o.projects`, `o.events`, `o.messages` replace the
  * reads (tests).
  */
 function markTold(who, projectId, n, o = {}) {
