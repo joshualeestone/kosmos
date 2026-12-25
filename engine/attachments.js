@@ -499,6 +499,20 @@ function withPresence(field, owner, scope) {
   } catch { return field; }
 }
 
+/** kosmos#11852: one stored file by its owner and id, looked up in that owner's own folder only (never the store-wide
+ *  walk `read` does), as { rec, file }; null when that owner holds no such file. Never throws. */
+function storedIn(scope, owner, id) {
+  try {
+    if (!/^[0-9a-f]{24}$/.test(String(id || ''))) return null;
+    const dir = path.join(ownerDir(scope === 'agent' ? 'agent' : 'project', owner), String(id));
+    const rec = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8'));
+    if (!rec || rec.id !== id || typeof rec.name !== 'string' || !rec.name) return null;
+    let file = path.join(dir, safeName(rec.name));
+    if (!fs.existsSync(file) && storedAsIs(rec.name)) file = path.join(dir, rec.name);
+    return fs.existsSync(file) ? { rec, file } : null;
+  } catch { return null; }
+}
+
 /** kosmos#11014: a message row with each of its files read through withPresence (its single `attachment` and its
  *  `attachments` list), for the routes that serve whole rows; any other row, or a row with no files, comes back as it
  *  came. */
@@ -934,4 +948,4 @@ function rowFields(recs) {
   return { attachment: list[0], attachments: list };
 }
 
-module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, sweepUnnamed, purgeUnsent, namedIds, UNNAMED_AGE_MS, UNSENT_KEEP_MS, UNSENT_ROOT, NAME_HOLDERS, SWEPT_UNSENT, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, withPresence, rowWithPresence, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer, marksFor };   // kosmos#11488: sweepUnnamed and its parts. kosmos#10471: marksFor. #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
+module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, sweepUnnamed, purgeUnsent, namedIds, UNNAMED_AGE_MS, UNSENT_KEEP_MS, UNSENT_ROOT, NAME_HOLDERS, SWEPT_UNSENT, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, storedIn, rowField, rowFields, withPresence, rowWithPresence, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer, marksFor };   // kosmos#11488: sweepUnnamed and its parts. kosmos#10471: marksFor. #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
