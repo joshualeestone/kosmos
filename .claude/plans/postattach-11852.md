@@ -9,7 +9,9 @@ From the daily feedback of 2026-12-25 (0.8.76, mac): `kosmos room <id> --post mN
   - the size the post recorded, in bytes
   - the id
   - the file's sha256, so it can be compared with a local copy
-- The sha256 is given only when the file is a plain file (not a link) in this room's own store. The file is looked up only in this room's folder (`attachments.storedIn`), never by searching the whole store, so one read stays cheap and a file held elsewhere is never hashed. A file not found there is listed as not found, whether it was removed or never belonged to this room. So is anything that is not a plain file, and any file that could not be read.
+- The sha256 is given only when the file is a plain file in this room's own store. The file is looked up only in this room's folder (`attachments.storedIn`), never by searching the whole store, so one read stays cheap and a file held elsewhere is never hashed. A file not found there is listed as not found, whether it was removed or never belonged to this room.
+- The file is opened once, with `O_NOFOLLOW` where the platform has it and `O_NONBLOCK`, then checked with `fstat` and read through the same descriptor, at most the size it was charged. A link in the file's own place, anything that is not a plain file, and any file that could not be opened or read are listed as "could not be hashed". Not covered: a link higher up (the owner or id folder); only Kosmos writes the store.
+- A name is cut to 160 characters on its line.
 - One read hashes at most 16 MB in all, because the read is synchronous. A file past that is listed without a hash.
 - If the stored copy's size no longer matches what the post recorded, the line says so, whether or not it was hashed.
 - A file the post marks as cut short says it did not arrive whole (kosmos#9016).
@@ -33,6 +35,7 @@ From the daily feedback of 2026-12-25 (0.8.76, mac): `kosmos room <id> --post mN
 - A folder in a stored file's place is not hashed.
 - A stored copy whose size changed says so.
 - Control and format characters in a name (zero-width space, bidi override, a tag character) are flattened, and a cut-short file says so. Joiners in an emoji name are kept.
+- A link in a stored file's place is not hashed; a long name is cut to 160 characters.
 - A post with no files gets no attachment line (control).
 
 Mutants, each run against its own test:
@@ -41,6 +44,7 @@ Mutants, each run against its own test:
 - Not spending the shared limit fails its test.
 - Listing files on `--since` reads too fails the `--since` control.
 - Removing the format-character strip fails its test.
+- Dropping `O_NOFOLLOW` fails the link test (skipped on Windows, where a symlink needs extra rights).
 
 The plain-file check has no mutant of its own: a folder also fails the read, which is caught and gives the same line. The check is there for a FIFO, which would block the read, and a test of that would hang the suite when the check is missing.
 

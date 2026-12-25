@@ -166,3 +166,24 @@ test('kosmos#11852: zero-width joiners in a name are kept, so an emoji sequence 
   const r = await room(pid, '&post=' + id);
   assert.ok(r.text.includes('1. "team \u{1F469}\u200D\u{1F4BB}.txt", 1 byte, id ' + rec.id), r.text);
 });
+
+test('kosmos#11852: a link in a stored file\'s place is not followed or hashed', { skip: process.platform === 'win32' ? 'a symlink needs extra rights on Windows' : false }, async () => {
+  const pid = newRoom('PostAttach11852k');
+  const rec = attachments.save('project', pid, { name: 'linked.txt', type: 'text/plain', bytes: Buffer.from('mine'), by: 'agent' });
+  const id = post(pid, attachments.rowFields([rec]));
+  const elsewhere = path.join(path.dirname(rec.file), '..', 'elsewhere-11852.txt');
+  fs.writeFileSync(elsewhere, 'mine');
+  fs.rmSync(rec.file); fs.symlinkSync(elsewhere, rec.file);
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "linked.txt", 4 bytes, id ' + rec.id + ', could not be hashed'), r.text);
+  assert.ok(!r.text.includes('sha256'), r.text);
+});
+
+test('kosmos#11852: a very long name is cut to 160 characters on its line', async () => {
+  const pid = newRoom('PostAttach11852l');
+  const rec = attachments.save('project', pid, { name: 'c.txt', type: 'text/plain', bytes: Buffer.from('q'), by: 'agent' });
+  const id = post(pid, { attachments: [{ ...attachments.rowField(rec), name: 'n'.repeat(500) }] });
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "' + 'n'.repeat(160) + '", 1 byte'), r.text);
+  assert.ok(!r.text.includes('n'.repeat(161)), r.text);
+});
