@@ -94,8 +94,11 @@ func relayPage() -> String? {
     return git.terminationStatus == 0 ? String(data: d, encoding: .utf8) : nil
 }
 if let page = relayPage() {
-    for (n, w) in [("title", E.title), ("changeButton", E.changeButton), ("newLabel", E.newLabel), ("sendButton", E.sendButton),
-                   ("codeLabel", E.codeLabel), ("goButton", E.goButton), ("resendButton", E.resendButton), ("keepButton", E.keepButton),
+    // The short words, with the page's own markup around them, so a near match elsewhere on the page cannot pass.
+    for (n, w) in [("title", ">" + E.title + "</h2>"), ("changeButton", "aria-label=\"" + E.changeSpoken + "\">" + E.changeButton + "</button>"),
+                   ("newLabel", ">" + E.newLabel + "</label>"), ("sendButton", ">" + E.sendButton + "</button>"),
+                   ("codeLabel", ">" + E.codeLabel + "</label>"), ("goButton", ">" + E.goButton + "</button>"),
+                   ("resendButton", ">" + E.resendButton + "</button>"), ("keepButton", ">" + E.keepButton + "</button>"),
                    ("wait", E.wait), ("needAddress", E.needAddress), ("needCode", E.needCode), ("notAllowed", E.notAllowed),
                    ("company", E.company), ("sso", E.sso), ("reach", E.reach), ("sendFailed", E.sendFailed),
                    ("unavailable", E.unavailable), ("changeFailed", E.changeFailed),

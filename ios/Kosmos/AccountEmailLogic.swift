@@ -19,6 +19,7 @@ enum AccountEmail {
 
     static let title = "Email address"
     static let changeButton = "Change"
+    static let changeSpoken = "Change email address"
     static let newLabel = "New email address"
     static let sendButton = "Send a code"
     static let codeLabel = "The code"
