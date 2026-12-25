@@ -367,6 +367,73 @@ final class DuoPanesUITests: DuoPanesCase {
         }
     }
 
+    // kosmos#11836 (item 1 of #9002, Josh 12-24): beside the open page, a list's rows fill their pane, ending a row's own margin
+    // short of the divider; folded to one column, the list keeps clear of the camera. On the Duo held sideways the window's
+    // trailing safe area reached the list's page and its rows stopped about 100 pt short of the divider. The simulators here do
+    // not show that (the hosted Duo does not turn, and in two panes this stand-in's list page takes no trailing inset), so these guard the
+    // layout around the fix in TwoPanes.swift; the phone's layout report (LayoutProbe) is what saw the bug.
+    // The pane is the left-most list (a collection) on the screen; the row is the top cell in it (an inset-grouped card).
+    func listRead(_ app: XCUIApplication, _ what: String) -> (row: CGRect, pane: CGRect)? {
+        let lists: [XCUIElement] = app.collectionViews.allElementsBoundByIndex.filter { (e: XCUIElement) -> Bool in e.frame.width > 0 && e.frame.minX >= -1 }
+        guard let list = lists.min(by: { (a: XCUIElement, b: XCUIElement) -> Bool in a.frame.minX < b.frame.minX }) else { return nil }
+        let pane = list.frame
+        let frames: [CGRect] = list.cells.allElementsBoundByIndex.map { (c: XCUIElement) -> CGRect in c.frame }
+        let cards: [CGRect] = frames.filter { (f: CGRect) -> Bool in f.width > 0 && f.height >= 40 && f.minY >= 0 }
+        guard let row = cards.min(by: { (a: CGRect, b: CGRect) -> Bool in a.minY < b.minY }) else { return nil }
+        print("UI-NOTE kosmos#11836 \(what): row \(row), pane \(pane), left \(row.minX - pane.minX), right \(pane.maxX - row.maxX), window \(app.frame)")
+        return (row, pane)
+    }
+    // The list's rows load on their own: read until a row is there (or 10 s).
+    func listReadWhenLoaded(_ app: XCUIApplication, _ what: String) -> (row: CGRect, pane: CGRect)? {
+        var got: (row: CGRect, pane: CGRect)?
+        _ = holds(10) { got = self.listRead(app, what); return got != nil }
+        return got
+    }
+    // Beside: the row ends 8 to 28 pt short of the pane's right edge (its own 16 pt margin, and slack), and no more than 30 pt
+    // short of the open page's left edge (the right-most navigation bar), so a list narrower than its pane fails too. When the
+    // list fills its pane the two are expected to differ only by the Divider (under 1 pt; the UI-NOTE line shows it): tighten
+    // one bound, tighten both. The phone showed 100.
+    func assertFillsItsPane(_ app: XCUIApplication, _ what: String) {
+        guard let r = listReadWhenLoaded(app, what) else { XCTFail("CONTROL, \(what): no list with a row in it"); return }
+        XCTAssertLessThan(r.pane.width, app.frame.width * 0.6, "CONTROL, \(what): the list is not a pane beside the open page (\(r.pane))")
+        let right = r.pane.maxX - r.row.maxX
+        XCTAssertLessThanOrEqual(right, 28, "\(what): the rows stop \(right) pt short of the list's right edge")
+        XCTAssertGreaterThanOrEqual(right, 8, "\(what): the rows run to the list's right edge (\(right) pt to spare)")
+        let open = chatPane(app)
+        XCTAssertGreaterThan(open.minX, r.pane.minX + 100, "CONTROL, \(what): the right-most bar is not the open page's (\(open))")
+        let toDivider = open.minX - r.row.maxX
+        print("UI-NOTE kosmos#11836 \(what): open page's bar \(open), rows end \(toDivider) pt short of it")
+        XCTAssertLessThanOrEqual(toDivider, 30, "\(what): the rows stop \(toDivider) pt short of the open page")
+    }
+
+    func testTheAgentListFillsItsPaneAndKeepsClearOfTheCameraFolded() throws {
+        let app = try launch("tap")
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(15) { self.beside(app) }, "CONTROL: the list is not beside the chat")
+        sleep(2)
+        shot(app, "list rows, agents")
+        assertFillsItsPane(app, "agents")
+        // Folded: one column, the chat over the list; back to the list, whose rows keep the window's inset on the right (the
+        // stand-in's sideways inset is about 60 pt, so more than 40 pt is kept), as the phone keeps its camera's room.
+        fold(app, "sample folded")
+        XCTAssertTrue(holds(50) { self.alone(app) } && holds(5) { self.backShows(app) }, "CONTROL: folded, the chat is not alone with a way back")
+        back(app)
+        XCTAssertTrue(holds(10) { self.atLeft(app, self.row(app)) && !self.box(app).exists }, "CONTROL: folded, back did not show the list")
+        sleep(2)
+        shot(app, "list rows, folded")
+        guard let f = listReadWhenLoaded(app, "agents, folded") else { XCTFail("CONTROL: folded, no list with a row in it"); return }
+        XCTAssertGreaterThan(f.pane.width, app.frame.width * 0.8, "CONTROL: folded, the list is not the whole width (\(f.pane))")
+        XCTAssertGreaterThanOrEqual(app.frame.maxX - f.row.maxX, 40, "folded, the rows run under the camera (\(app.frame.maxX - f.row.maxX) pt kept on the right)")
+    }
+
+    func testTheProjectListFillsItsPane() throws {
+        let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
+        let add = app.buttons["Add a file to this conversation"]
+        XCTAssertTrue(add.waitForExistence(timeout: 30) && holds(15) { self.pastMiddle(app, add) }, "CONTROL: the room is not beside the project list")
+        sleep(2)
+        shot(app, "list rows, projects")
+        assertFillsItsPane(app, "projects")
+    }
+
     // The tab bar floats over the list: its last row can still be read above it.
     func testTheListsLastRowClearsTheTabBar() throws {
         let app = try launch("1")
