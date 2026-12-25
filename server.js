@@ -32877,7 +32877,9 @@ const server = http.createServer(async (req, res) => {
         // The stored record (readAll), whose members are names: projects.get is the board's view, with member objects.
         const p = projects.readAll().find((x) => x && x.id === id) || null;
         if (!p) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
-        if (tokenOnly && !tokenOnlyOnProject(p, tokenOnly)) {
+        // The one exception notOnProjectRefusal makes for a write: a project a process made that lists nobody.
+        const madeEmpty = Array.isArray(p.agents) && p.agents.length === 0 && !!p.made && p.made.via === 'process';
+        if (tokenOnly && !madeEmpty && !tokenOnlyOnProject(p, tokenOnly)) {
           sendJson(res, 403, { error: 'that agent is not on this project, so it cannot read its quiet windows' + NOT_ON_PROJECT_FIX });
           return;
         }

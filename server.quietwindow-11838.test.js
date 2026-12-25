@@ -189,6 +189,13 @@ test('#11838 an enforcing board: an agent\'s own token alone sets and reads a wi
     assert.match(notMine.json.error, /^that agent is not on this project, so it cannot read its quiet windows/);
     const outsider = await quiet(p.id, { token: outsiderToken, method: 'GET' });
     assert.equal(outsider.status, 403, outsider.text);
+    // A project a process made that lists nobody takes a window from any agent (notOnProjectRefusal's exception), so
+    // its read is open to a token-only agent too: a helper can read back the window its own agent set there.
+    const open = projects.create({ name: 'Quiet Made Empty', agents: [], made: { via: 'process' } });
+    assert.equal((await quiet(open.id, { token: outsiderToken, body: { site: 'staging', until: '1h' } })).status, 200);
+    const back = await quiet(open.id, { token: outsiderToken, method: 'GET', query: '?site=staging' });
+    assert.equal(back.status, 200, back.text);
+    assert.equal(back.json.windows.length, 1);
   } finally {
     boardAuthState.on = was.on;
     boardAuthState.token = was.token;
