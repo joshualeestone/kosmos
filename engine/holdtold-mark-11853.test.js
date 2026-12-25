@@ -171,7 +171,7 @@ test('a re-hold with the same reason keeps the question\'s date (the same ask)',
 test('the person answered after the message and before the mark: the answer is recorded, so it never reads as still waiting', () => {
   const h = held();
   const since = markedAt(h);
-  const person = { at: new Date(since + 5000).toISOString(), text: 'yes, 40' };   // the person's own line has no from
+  const person = { at: new Date(since + 5000).toISOString(), text: 'yes, 40', delivery: { state: 'placed' } };   // the person's own line has no from
   const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000), person] });
   assert.equal(out.ok, true);
   assert.equal(out.answered, true);
@@ -189,4 +189,30 @@ test('a hold in an archived project is refused plainly, not as a failure', () =>
   const out = holdtold.markTold('leo', h.id, h.n, { projects: [{ ...p, archived: true }], messages: [msg('leo', Date.now() + 1000)] });
   assert.equal(out.status, 409);
   assert.match(out.because, /archived/);
+});
+
+test('only a line the person wrote and the agent got counts as their answer: not a menu keystroke, a row sent for them, or one never delivered', () => {
+  const placed = { state: 'placed' };
+  for (const [name, row] of [
+    ['a menu answer', { text: '1', wire: '1', delivery: placed }],
+    ['the board\'s automatic hello', { text: 'hello', automatic: true, delivery: placed }],
+    ['a line never delivered', { text: 'yes, 40', delivery: { state: 'queued' } }],
+  ]) {
+    const h = held();
+    const since = markedAt(h);
+    const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000), { ...row, at: new Date(since + 5000).toISOString() }] });
+    assert.equal(out.ok, true, name);
+    assert.equal(out.answered, undefined, name);
+    assert.equal(read(h.id, h.n).onHoldAnsweredAt, undefined, name);
+  }
+});
+
+test('the question\'s date goes with the mark: unhold, or the mark taken off, leaves none behind', () => {
+  const a = held();
+  assert.ok(read(a.id, a.n).onHoldAskedSince, 'CONTROL: dated while for-you');
+  tasks.setOnHold(a.id, a.n, false);
+  assert.equal(read(a.id, a.n).onHoldAskedSince, undefined, 'unhold');
+  const b = held();
+  tasks.setOnHold(b.id, b.n, true, { forPerson: false });
+  assert.equal(read(b.id, b.n).onHoldAskedSince, undefined, 'the mark taken off, still on hold');
 });
