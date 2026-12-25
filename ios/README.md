@@ -198,7 +198,8 @@ older Xcode, and checks the archive it signs again before the export.
 Build 90 was the first made this way. A hosted Mac compiles, and this Mac only signs and uploads:
 
 1. Pick a commit on main whose iOS CI is green, and a build number above the newest one. The version comes from
-   `MARKETING_VERSION`, which must be above the version on sale (`docs/phone-push-go-live.md`, "Version").
+   `MARKETING_VERSION`, which must be above the newest version Apple has approved, on sale or not
+   (`docs/phone-push-go-live.md`, "Version").
 2. Ask Apple before compiling, with the key settings `--upload` uses (it only reads):
    `node ios/tools/asc-open.js "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID" io.kosmos.app <version> <N>`.
 3. `gh workflow run ios-archive.yml -f commit=<40-character commit> -f build=<N>`, and when it is green,
