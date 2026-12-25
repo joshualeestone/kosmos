@@ -182,9 +182,11 @@ const REPORT_BOUNDS = {
 for (const [name, send] of Object.entries(REPORTS)) {
   test(`#1765 ${name}: a slow proof and a stalled report still end within the report's bound`, async () => {
     const bound = REPORT_BOUNDS[name];
-    // 0.4, not 0.45: the proof's own cutoff is half the bound, and a real listener's answer needs room under it on a
-    // loaded machine (review 5); the old timing still lands well past the threshold.
-    const l = await slowProofListener(Math.floor(bound * 0.4));
+    // 0.3: the proof's own cutoff is half the bound, and a real listener's answer needs room under it on a loaded
+    // machine. At 0.4 the agy report's 150 ms of room was not enough at a 2.09x time scale, so the bridge gave up on the
+    // proof and never sent the report (kosmos#11846). A deadline that restarted after the proof still lands past the
+    // threshold: 0.3 + 1 of the bound against 1.15.
+    const l = await slowProofListener(Math.floor(bound * 0.3));
     try { await send(l.port); } finally { l.server.closeAllConnections(); l.server.close(); }
     const ended = Date.now();
     assert.ok(l.seen.includes('/api/report'), `${name} never attempted the report, so the timing below measures a refusal`);
