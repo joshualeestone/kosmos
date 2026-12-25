@@ -1,7 +1,7 @@
 // kosmos#11801: changing the account's email address on the native Kosmos+ account screen (AccountView.swift). The web
 // account page's Email address row (kosmos-relay coordinator/src/signin.html: aeWords, aeSend, aeConfirm, aeLost,
 // acctEmailChanged) is the model, and its words are used, less what Josh's simplification ruling (12-17) leaves out of
-// the app: the page's "unless another Kosmos+ account already uses that address" and "It works for N minutes".
+// the app: the page's "It works for N minutes".
 //
 // Routes (kosmos-relay coordinator/src/account_email.rs), with this iPhone's own session as the bearer:
 //   POST /v1/account/email/start    { email }        -> { expires_in }
@@ -36,12 +36,15 @@ enum AccountEmail {
     static let sendFailed = "A code could not be sent just now. Try again in a moment."
     static let unavailable = "That address cannot be used for this account. Try another."
     static let changeFailed = "Your email address could not be changed just now. Try again in a moment."
-    static let moved = "Your email address was changed somewhere else while this was open. Close this screen and open it again to see it."
+    static let moved = "Your email address was changed somewhere else while this was open."
     static let lost = "Kosmos+ could not be reached, so this screen cannot tell whether your address changed. Close it and open it again to see it."
     static let notYet = "Your email address has not changed yet. Send a new code to try again."
 
-    /// What a sent code says: the address it went to, nothing more (the simplification ruling).
-    static func sent(to: String, again: Bool) -> String { (again ? "We sent a new code to " : "We sent a code to ") + to + "." }
+    /// What a sent code says. Kosmos+ answers the same whether or not another account has the address (no code is sent
+    /// then), so the sentence keeps the page's clause; without it, it would be untrue for a taken address.
+    static func sent(to: String, again: Bool) -> String {
+        (again ? "We sent a new code to " : "We sent a code to ") + to + ", unless another Kosmos+ account already uses that address."
+    }
     /// What a change says once it is made.
     static func changed(_ now: String) -> String {
         "Your email address is now \(now). Sign in with it from now on. We sent a note about the change to your old address."
@@ -86,7 +89,7 @@ enum AccountEmail {
         guard let status else { return .lost }
         let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
         let body = json as? [String: Any]
-        if (200..<300).contains(status) {
+        if (200..<300).contains(status) {   // as the page's r.ok: a 2xx is a change, with or without a body
             let now = (body?["email"] as? String).map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
             return .changed(now.isEmpty ? to : now)
         }

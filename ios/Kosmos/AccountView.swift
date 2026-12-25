@@ -112,6 +112,7 @@ struct AccountView: View {
     @State private var aeSent: String?
     @State private var aeNote: String?
     @State private var aeSaid: String?
+    @State private var aeWaiting = false   // Keep was pressed while a press is out: "One moment." until it is answered
     @State private var aeFlow = 0   // each Change or Keep starts a new flow; an answer for an older one is dropped
     @State private var meComputers: Account.Computers?   // slice B3 review 3: /me's own word on computers, nil until read
     @State private var nameState: Account.NameState = .none   // slice B3: the address line, or the offer of one
@@ -157,6 +158,7 @@ struct AccountView: View {
             plan = nil; standing = nil; email = nil; nameState = .none; naming = false; nameBusy = false; nameFor = nil
             meComputers = nil
             aeStep = .view; aeNew = ""; aeCode = ""; aeTo = nil; aeBusy = false; aeFor = nil; aeSent = nil; aeNote = nil; aeSaid = nil
+            aeFlow += 1; aeWaiting = false
             nameError = nil; nameSaved = nil; nameText = ""; nameWasSuggested = false; nameSuggestion = ""
             load = .reading
             Task { await read() }
@@ -249,10 +251,11 @@ struct AccountView: View {
                 }
                 if aeStep != .view {
                     // As the page: a press still out is not cancelled under it; it says to wait.
-                    Button(AccountEmail.keepButton) { if aeBusy { aeNote = AccountEmail.wait } else { endEmailFlow() } }
+                    Button(AccountEmail.keepButton) { if aeBusy { aeWaiting = true } else { endEmailFlow() } }
                         .accessibilityIdentifier("account-email-keep")
                 }
                 if let aeNote { Text(aeNote).font(.footnote).foregroundColor(Palette.dangerWord).accessibilityIdentifier("account-email-error") }
+                if aeBusy && aeWaiting { Text(AccountEmail.wait).font(.footnote).foregroundColor(Palette.secondary).accessibilityIdentifier("account-email-wait") }
                 if let aeSaid { Text(aeSaid).font(.footnote).foregroundColor(Palette.secondary).accessibilityIdentifier("account-email-status") }
             }
             .onChange(of: aeNote) { if let s = $0 { UIAccessibility.post(notification: .announcement, argument: s) } }
@@ -1019,7 +1022,7 @@ struct AccountView: View {
         guard let to = again ? aeTo : AccountEmail.typed(aeNew) else { aeNote = AccountEmail.needAddress; return }
         if sample { aeTo = to; aeSent = AccountEmail.sent(to: to, again: again); aeCode = ""; aeStep = .confirm; return }
         let flow = aeFlow
-        aeBusy = true; aeFor = session
+        aeBusy = true; aeFor = session; aeWaiting = false
         let (status, data) = await send(AccountEmail.startRequest(coordinator: coordinator, session: session, email: to))
         if aeFor == session { aeBusy = false; aeFor = nil }
         // Another sign-in since (a renewal of this one is the same sign-in), or another flow: not this answer's screen.
@@ -1039,12 +1042,14 @@ struct AccountView: View {
         guard !code.isEmpty else { aeNote = AccountEmail.needCode; return }
         if sample { apply(.changed(to)); return }
         let flow = aeFlow
-        aeBusy = true; aeFor = session
+        aeBusy = true; aeFor = session; aeWaiting = false
         // Busy until the answer is shown, the /me read below included: nothing is pressed under it.
         defer { if aeFor == session { aeBusy = false; aeFor = nil } }
         let (status, data) = await send(AccountEmail.confirmRequest(coordinator: coordinator, session: session, email: to, code: code))
-        guard flow == aeFlow, let held = stillHeld(session) else { return }
+        guard let held = stillHeld(session) else { return }
         let answer = AccountEmail.confirmed(status: status, data: data, to: to)
+        if case .changed = answer { apply(answer); return }   // shown for this sign-in even after a reset: it did change
+        guard flow == aeFlow else { return }
         apply(answer)
         // No usable answer: it may have changed. Ask Kosmos+ which address the account has now.
         guard answer == .lost else { return }
@@ -1063,7 +1068,7 @@ struct AccountView: View {
             endEmailFlow()
             aeSaid = AccountEmail.changed(now)
         case .backToAddress(let words): aeTo = nil; aeStep = .ask; aeNote = words
-        case .moved: endEmailFlow(); aeNote = AccountEmail.moved
+        case .moved: endEmailFlow(); aeNote = AccountEmail.moved; Task { await readPlan() }
         case .lost: aeNote = AccountEmail.lost
         case .refused(let words): aeNote = words
         }

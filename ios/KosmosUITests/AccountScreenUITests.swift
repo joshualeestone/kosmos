@@ -243,8 +243,8 @@ final class AccountScreenUITests: XCTestCase {
     }
 
     // kosmos#11801: the Email address section, walked through the sample (no network): Change, a new address, Send a
-    // code, the code, Change my email address; the row then shows the new address. Only the address and the change
-    // step are on screen (Josh's simplification ruling): the sent line names the address and says nothing more.
+    // code, the code, Change my email address; the row then shows the new address. The sent line names the address
+    // and the page's taken-address clause, and no minutes (Josh's simplification ruling).
     func testEmailChangeSample() {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account"]
@@ -272,7 +272,8 @@ final class AccountScreenUITests: XCTestCase {
 
         let sent = app.staticTexts["account-email-sent"]
         XCTAssertTrue(sent.waitForExistence(timeout: 5), "Send a code did not move to the code step")
-        XCTAssertEqual(sent.label, "We sent a code to ada.new@example.com.", "the sent line says more than the address")
+        XCTAssertEqual(sent.label, "We sent a code to ada.new@example.com, unless another Kosmos+ account already uses that address.",
+                       "the sent line is not the address and the taken-address clause")
         let code = app.textFields["account-email-code"]
         reveal(app, code)
         code.tap()
