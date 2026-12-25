@@ -78,9 +78,12 @@ final class AccountScreenUITests: XCTestCase {
         XCTAssertEqual(plan.label, "Kosmos+, Active", "VoiceOver does not read the plan line as words")
         XCTAssertFalse(app.staticTexts["account-standing"].exists, "a standing note for a plan in good standing")
         noSelling(app, "the plan, again")
-        // Slice B3: who is signed in, and the sample's account has no name yet, so it is offered one.
-        XCTAssertTrue(app.staticTexts["account-email"].exists, "no Signed in as line")
-        XCTAssertEqual(app.staticTexts["account-email"].label, "Signed in as ada@example.com", "the Signed in as words")
+        // Slice B3: who is signed in, shown once, in the Email address section (kosmos#11801 moved it there; the
+        // simplification ruling); and the sample's account has no name yet, so it is offered one.
+        XCTAssertFalse(app.staticTexts["Signed in as ada@example.com"].exists, "the address is shown twice again")
+        let who = app.staticTexts["account-email-now"]
+        reveal(app, who)
+        XCTAssertEqual(who.label, "ada@example.com", "the account's address is not shown")
         let offer = app.buttons["account-name-offer"]
         reveal(app, offer)
         XCTAssertTrue(offer.waitForExistence(timeout: 3) && offer.label == "Choose your Kosmos+ address", "no offer of an address")
