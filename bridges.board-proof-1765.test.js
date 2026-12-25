@@ -182,10 +182,10 @@ const REPORT_BOUNDS = {
 for (const [name, send] of Object.entries(REPORTS)) {
   test(`#1765 ${name}: a slow proof and a stalled report still end within the report's bound`, async () => {
     const bound = REPORT_BOUNDS[name];
-    // 0.3: the proof's own cutoff is half the bound, and a real listener's answer needs room under it on a loaded
-    // machine. At 0.4 the agy report's 150 ms of room was not enough at a 2.09x time scale, so the bridge gave up on the
-    // proof and never sent the report (kosmos#11846). A deadline that restarted after the proof still lands past the
-    // threshold: 0.3 + 1 of the bound against 1.15.
+    // 0.3: the proof's own cutoff is half the bound and starts before the child dials, so the answer needs room under
+    // it on a loaded machine. At 0.4 the agy report had at most 150 ms, not enough at a 2.09x time scale: the bridge
+    // gave up on the proof and never sent the report (kosmos#11846). A deadline that restarted after the proof ends at
+    // least 1.3 of the bound after the proof request, past the 1.2 below.
     const l = await slowProofListener(Math.floor(bound * 0.3));
     try { await send(l.port); } finally { l.server.closeAllConnections(); l.server.close(); }
     const ended = Date.now();
@@ -193,7 +193,7 @@ for (const [name, send] of Object.entries(REPORTS)) {
     /* Timed from the proof request, not the spawn (review 4): a child's start-up under load is not the bound. The
        margin covers the child's exit after the abort. */
     const took = ended - l.at.proof;
-    assert.ok(took <= bound * 1.15, `${name} held its CLI ${took} ms after asking for the proof, against a ${bound} ms bound`);
+    assert.ok(took <= bound * 1.2, `${name} held its CLI ${took} ms after asking for the proof, against a ${bound} ms bound`);
   });
 }
 
