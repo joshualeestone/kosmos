@@ -272,7 +272,8 @@ kosmos_mark_run() {
 # can prove are not a live marking run as it goes: a dead pid, a pid whose command
 # no longer matches the one recorded at mark time (a recycled pid, #2215), or a
 # pre-#2215 marker with no recorded command. Read-only w.r.t. a run it CAN verify
-# is live (pid alive AND command matches).
+# is live (pid alive AND command matches). With a second argument "keep" it unlinks
+# nothing (kosmos_machine_claim_status reads it that way).
 # #4911: true when KOSMOS_EXCLUDE_PGID names <pid>'s process group. Set only by browser-checks.sh's pre-wait check, so
 # the live side turn's OWN page layer (its command runs in its own group, published beside the side claim) does not make
 # a heavy holder's page layer refuse: that one waits for the side turn instead. Unset, nothing is excluded.
@@ -1572,7 +1573,7 @@ kosmos_holds_machine_claim() {
 # claim, else the all-clear; a marked cut with no release claim live adds or (in place of the all-clear) says its own
 # line (kosmos#11851); then (#4911) one more line while a light run's side turn is live.
 kosmos_machine_claim_status() {
-  local active pid exp host label side
+  local active pid exp host label side cut
   active="$(_kosmos_machine_claim_active)"
   # #4911 (review 10): a light run's side turn is a tenant too. Said on its own line, so the status is never the bare
   # free line while one runs (heavy-gate compares the whole answer with that line, and who-has-the-box prints it).
@@ -1586,10 +1587,9 @@ kosmos_machine_claim_status() {
   # when the queue hands the box to an ordinary turn, not be taken yet or already given back, or never be taken (a
   # step-8 rerun). Said whenever no release claim is live; worded without "reserved for a release", which
   # queued-heavy.sh's _qh_cut_holds matches.
-  local cut=""
   cut="$(_kosmos_marker_other_live cut keep)"
   cut="${cut#a marked cut run (}"; cut="${cut%)}"
-  [ -n "$cut" ] && cut="a release cut is running ($cut) with no reservation naming it. Treat the box as busy until it ends."
+  [ -n "$cut" ] && cut="a release cut is running ($cut). Treat the box as busy until it ends."
   if [ -z "$active" ]; then
     if [ -n "$cut" ]; then echo "$cut"; else echo "no release holds the machine right now."; fi
     [ -n "$side" ] && echo "$side"

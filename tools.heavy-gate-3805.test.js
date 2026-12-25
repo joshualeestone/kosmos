@@ -351,12 +351,13 @@ test('#4911 the real tool prints the held wordings the live test accepts', { ski
   r = spawnSync('bash', [TOOL], { encoding: 'utf8', env });
   assert.match(r.stdout, /HELD \(no release holds the machine right now\.\na light run has a side turn/, r.stdout);
   assert.match(r.stdout, LIVE_RESERVATION, r.stdout);
-  /* kosmos#11851: a marked cut with no reservation naming it (its claim ran out, or it never took one). */
+  /* kosmos#11851: a marked cut running while no release claim is live. */
   fs.rmSync(path.join(dir, 'light-side-claim'));
   const cmd = spawnSync('ps', ['-ww', '-o', 'command=', '-p', String(holder.pid)], { encoding: 'utf8' }).stdout.trim();
   fs.writeFileSync(path.join(dir, 'cut.' + holder.pid), `FOREIGN\n${cmd}\n`);
   r = spawnSync('bash', [TOOL], { encoding: 'utf8', env: { ...env, KOSMOS_RUN_COOKIE_CUT: '' } });
-  assert.match(r.stdout, /HELD \(a release cut is running \(pid \d+\) with no reservation naming it/, r.stdout);
+  assert.match(r.stdout, /HELD \(a release cut is running \(pid \d+\)\./, r.stdout);
+  assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, LIVE_RESERVATION, r.stdout);
 });
 
