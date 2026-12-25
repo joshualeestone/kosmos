@@ -61,7 +61,7 @@ test('#11838 the same owner moves its window; another owner is refused, named, w
 test('#11838 only the owner, or the screen, ends a window early', () => {
   const p = qw.setWindow({}, { site: 'staging', until: '1h', by: 'Baron Draxum' }, NOW).project;
   assert.throws(() => qw.endWindow(p, { site: 'staging', by: 'April' }, later(1)),
-    (e) => e.status === 403 && /Baron Draxum set the quiet window on staging; only they, or the screen/.test(e.message));
+    (e) => e.status === 403 && /Baron Draxum set the quiet window on staging; only they can end it early/.test(e.message));
   const byOwner = qw.endWindow(p, { site: 'staging', by: 'Baron Draxum' }, later(1));
   assert.equal(byOwner.window.by, 'Baron Draxum');
   assert.deepEqual(qw.openWindows(byOwner.project, later(2)), []);
@@ -135,4 +135,12 @@ test('#11838 a reason with an invisible character that reorders or hides text is
     assert.throws(() => qw.setWindow({}, { site: 'main', until: '1h', because: bad, by: 'A' }, NOW), (e) => e.status === 400, JSON.stringify(bad));
   }
   assert.equal(qw.setWindow({}, { site: 'main', until: '1h', because: 'ok', by: 'Ba\u202eron' }, NOW).window.by, 'Baron');
+});
+
+test('#11838 the Arabic letter mark, a soft hyphen and a tag character are refused too; a mistyped end is echoed safely', () => {
+  for (const bad of ['a\u061cb', 'a\u00adb', 'a\udb40\udc41b']) {
+    assert.throws(() => qw.setWindow({}, { site: 'main', until: '1h', because: bad, by: 'A' }, NOW), (e) => e.status === 400, JSON.stringify(bad));
+  }
+  const e = qw.untilOf('soon "x" ' + 'y'.repeat(80), NOW);
+  assert.ok(e instanceof Error && !/"/.test(e.message) && e.message.length < 160, e.message);
 });

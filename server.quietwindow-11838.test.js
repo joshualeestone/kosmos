@@ -113,7 +113,7 @@ test('#11838 another agent cannot move or end the window; its owner and the scre
   assert.match(steal.json.error, /^Baron Q already holds a quiet window on staging until /);
   const endOther = await quiet(p.id, { token: aprilToken, body: { site: 'staging', end: true } });
   assert.equal(endOther.status, 403, endOther.text);
-  assert.match(endOther.json.error, /^Baron Q set the quiet window on staging; only they, or the screen, can end it early/);
+  assert.match(endOther.json.error, /^Baron Q set the quiet window on staging; only they can end it early/);
   assert.equal((await quiet(p.id, { method: 'GET', query: '?site=staging' })).json.windows.length, 1, 'still open after both refusals');
 
   const ended = await quiet(p.id, { token: baronToken, body: { site: 'staging', end: true } });

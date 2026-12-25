@@ -3962,7 +3962,7 @@ async function projectTest(ctx, args) {
 /* kosmos#11838, as install/kosmos cmd_project quiet: set, end or check a quiet window on a site. Sent as
    `project role` sends (no person option), so an agent running token-only sends its own token alone. The board reads
    the end time, so this passes it through. --check exits 0 when no window covers the site and 4 when one does; a helper
-   merges or pushes only on 0, so every error here is 1 or 2. */
+   merges or pushes only on 0, so every --check error is 1 or 2 (a set or end that may have been done is 3, as elsewhere). */
 const QUIET_USAGE = 'Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)';
 const QUIET_SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;   // engine/quietwindows.js SITE_RE
 async function projectQuiet(ctx, args) {
@@ -3986,7 +3986,7 @@ async function projectQuiet(ctx, args) {
       if (args.length < 4 || args.length > 5 || !args[3]) { ctx.err(QUIET_USAGE); return 2; }
       // As the Mac's _task_check_json: other control characters dropped, a tab or line break a space.
       mode = 'set'; until = args[3]; why = (args[4] || '').replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/[\t\r\n]/g, ' ');
-      if (why.startsWith('--')) { ctx.err(QUIET_USAGE); return 2; }
+      if (why.startsWith('--')) { refuseOption(ctx, 'project quiet', QUIET_USAGE, why, 'target'); return 2; }
       if (why.length > 200) { ctx.err('The why is ' + why.length + ' characters; up to 200. Nothing was set.'); return 2; }
     } else { ctx.err(QUIET_USAGE); return 2; }
   }

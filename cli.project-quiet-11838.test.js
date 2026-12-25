@@ -90,7 +90,7 @@ test('#11838 Windows: set, check refuses with owner and end, another agent canno
 
   const steal = await win(['project', 'quiet', p.id, 'staging', '--end'], tokenB);
   assert.equal(steal.code, 1);
-  assert.match(steal.err, /^Kosmos could not change that quiet window: Owner Q set the quiet window on staging; only they, or the screen, can end it early/);
+  assert.match(steal.err, /^Kosmos could not change that quiet window: Owner Q set the quiet window on staging; only they can end it early/);
   const ended = await win(['project', 'quiet', p.id, 'staging', '--end'], tokenA);
   assert.equal(ended.code, 0, ended.err);
   assert.equal(ended.out, 'Ended the quiet window on staging. The room is told.');
@@ -119,8 +119,10 @@ test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unkno
 // ── Mac: install/kosmos (bash 3.2) ─────────────────────────────────────────
 const MAC_HOME = path.join(SANDBOX, 'kosmos-home');
 fs.mkdirSync(path.join(MAC_HOME, 'runtime', 'bin'), { recursive: true });
-fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node'));
-fs.symlinkSync(path.join(__dirname, 'engine'), path.join(MAC_HOME, 'engine'));
+if (process.platform !== 'win32') {   // the Mac half only; a Windows computer may have no right to make links
+  fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node'));
+  fs.symlinkSync(path.join(__dirname, 'engine'), path.join(MAC_HOME, 'engine'));
+}
 function mac(args, token = '', port = server.address().port) {
   const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: token };
   return new Promise((resolve, reject) => {
@@ -150,7 +152,7 @@ test('#11838 Mac: set, check refuses with owner and end, another agent cannot en
 
   const steal = await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenB);
   assert.equal(steal.code, 1, steal.out);
-  assert.match(steal.out, /^Kosmos could not change that quiet window: Owner Q set the quiet window on staging; only they, or the screen, can end it early/);
+  assert.match(steal.out, /^Kosmos could not change that quiet window: Owner Q set the quiet window on staging; only they can end it early/);
   const ended = await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenA);
   assert.equal(ended.code, 0, ended.out);
   assert.equal(ended.out, 'Ended the quiet window on staging. The room is told.');
