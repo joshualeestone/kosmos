@@ -282,8 +282,8 @@ _kosmos_in_excluded_pgid() {
   pg="$(ps -o pgid= -p "$1" 2>/dev/null | tr -d '[:space:]')"
   [ -n "$pg" ] && [ "$pg" = "$want" ]
 }
-_kosmos_marker_other_live() {
-  local type="${1:-}" dir uc self f pid cookie stored_cmd live_cmd
+_kosmos_marker_other_live() {   # <type> [keep]: with "keep" (the status line, kosmos#11851) it never deletes a marker
+  local type="${1:-}" keep="${2:-}" dir uc self f pid cookie stored_cmd live_cmd
   [ -n "$type" ] || return 0
   dir="$(_kosmos_marker_dir)"
   [ -d "$dir" ] || return 0
@@ -294,7 +294,7 @@ _kosmos_marker_other_live() {
     pid="${f##*.}"
     case "$pid" in ''|*[!0-9]*) continue ;; esac   # not a <type>.<pid> file
     if ! kill -0 "$pid" 2>/dev/null; then
-      rm -f "$f" 2>/dev/null                        # stale: the marking run is gone
+      [ "$keep" = keep ] || rm -f "$f" 2>/dev/null  # stale: the marking run is gone
       continue
     fi
     # #2215: a live pid is NOT proof the marking run is alive. The OS reuses pids,
@@ -310,7 +310,7 @@ _kosmos_marker_other_live() {
     stored_cmd="$(sed -n '2p' "$f" 2>/dev/null)"
     live_cmd="$(ps -ww -o command= -p "$pid" 2>/dev/null)"
     if [ -z "$stored_cmd" ] || [ "$stored_cmd" != "$live_cmd" ]; then
-      rm -f "$f" 2>/dev/null
+      [ "$keep" = keep ] || rm -f "$f" 2>/dev/null
       continue
     fi
     cookie="$(sed -n '1p' "$f" 2>/dev/null)"
@@ -1569,7 +1569,8 @@ kosmos_holds_machine_claim() {
 }
 
 # kosmos_machine_claim_status  -- the "who has the box?" answer to stdout: the holder + until for an active
-# claim, else the all-clear, then (#4911) one more line while a light run's side turn is live.
+# claim, else the all-clear; a marked cut with no release claim live adds or (in place of the all-clear) says its own
+# line (kosmos#11851); then (#4911) one more line while a light run's side turn is live.
 kosmos_machine_claim_status() {
   local active pid exp host label side
   active="$(_kosmos_machine_claim_active)"
@@ -1586,7 +1587,7 @@ kosmos_machine_claim_status() {
   # step-8 rerun). Said whenever no release claim is live; worded without "reserved for a release", which
   # queued-heavy.sh's _qh_cut_holds matches.
   local cut=""
-  cut="$(_kosmos_marker_other_live cut)"
+  cut="$(_kosmos_marker_other_live cut keep)"
   cut="${cut#a marked cut run (}"; cut="${cut%)}"
   [ -n "$cut" ] && cut="a release cut is running ($cut) with no reservation naming it. Treat the box as busy until it ends."
   if [ -z "$active" ]; then
