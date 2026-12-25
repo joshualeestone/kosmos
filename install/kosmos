@@ -11149,12 +11149,12 @@ cmd_project() {
               # that is not UTF-8 goes to the board, which refuses an over-long why (exit 1).
               _qwhylen=$(printf '%s' "$_qwhy" | "$(kosmos_engine_node || echo node)" -e '
                 const b = require("fs").readFileSync(0); let t;
-                try { t = new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { process.stdout.write("bad"); process.exit(0); }
+                try { t = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); } catch { process.stdout.write("bad"); process.exit(0); }
                 process.stdout.write(String(Array.from(t.replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")).length));
               ' 2>/dev/null) || _qwhylen=""
               case "$_qwhylen" in
                 bad) say "The why is not UTF-8 text. Nothing was set."; exit 2 ;;
-                ''|*[!0123456789]*) _qwhylen=$(printf '%s' "$_qwhy" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ') ;;
+                ''|*[!0123456789]*) _qwhylen=$(printf '%s' "$_qwhy" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177\200-\277' | wc -c | tr -d ' ') ;;
               esac
               [ "$_qwhylen" -le 200 ] || { say "The why is $_qwhylen characters; up to 200. Nothing was set."; exit 2; } ;;
             *) say "$_quiet_usage"; exit 2 ;;
