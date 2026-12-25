@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnpool-0877
-diff_hash: 407451b7af2ac5ce4480a71dbb89c358e51b2a278cb93585d87ba05a840ba718
+diff_hash: 1dc637eaf542f5ab6bc1a342e8098b09a050ca3ef8fd441711dfce47b4626305
 validation: passed (prod-check exits 0; the six whats-new-pool test files 95/95; yarn test:pre-pr 734 pass, 0 fail)
 subdir_audit: passed
-timestamp: 2026-12-25T17:46:23Z
+timestamp: 2026-12-25T17:46:55Z
 iterations: 1
 converged: true
 ---
