@@ -5,11 +5,11 @@ From the daily feedback of 2026-12-25 (0.8.76, mac): `kosmos room <id> --post mN
 ## Change
 
 - `server.js`, the room's text read (`?as=text&post=mN`, both CLIs): under the one post, `postFileLines` adds a `[kosmos] [mN] has N attachment(s):` line, then one line per file. Each line gives:
-  - the file name, quoted and flattened onto one line (C0 and C1 controls, line separators and format characters removed)
+  - the file name, quoted and flattened onto one line (C0 and C1 controls and line separators made spaces; bidi overrides and isolates and U+FEFF removed; joiners kept, since emoji and some scripts need them)
   - the size the post recorded, in bytes
   - the id
   - the file's sha256, so it can be compared with a local copy
-- The sha256 is given only when the file is a plain file in this room's own store. A file another owner holds, or one no longer stored, is listed without a hash. So is anything that is not a plain file, and any file that could not be read.
+- The sha256 is given only when the file is a plain file in this room's own store. The file is looked up only in this room's folder (`attachments.storedIn`), never by searching the whole store, so one read stays cheap and a file held elsewhere is never hashed. A file not found there is listed as not found, whether it was removed or never belonged to this room. So is anything that is not a plain file, and any file that could not be read.
 - One read hashes at most 16 MB in all, because the read is synchronous. A file past that is listed without a hash.
 - If the stored copy's size no longer matches what the post recorded, the line says so, whether or not it was hashed.
 - A file the post marks as cut short says it did not arrive whole (kosmos#9016).

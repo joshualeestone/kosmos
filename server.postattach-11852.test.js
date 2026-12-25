@@ -83,10 +83,7 @@ test('kosmos#11852: one post with two files of the same name lists both, each wi
   assert.ok(plain.text.includes('[' + id + ']'), 'CONTROL: the post is in the plain read:\n' + plain.text);
   assert.ok(!plain.text.includes('attachments:') && !plain.text.includes(a.id), 'CONTROL: a plain read lists files:\n' + plain.text);
   // CONTROL: a --since read from an earlier post reaches this one and lists no files either.
-  const before = post(pid, {});
-  fs.writeFileSync(messages.LOG, fs.readFileSync(messages.LOG, 'utf8').split('\n').filter(Boolean)
-    .map((l) => JSON.parse(l)).map((row) => (row.id === before ? { ...row, at: new Date(Date.now() - 60000).toISOString() } : row))
-    .map((row) => JSON.stringify(row)).join('\n') + '\n');
+  const before = post(pid, { at: new Date(Date.now() - 60000).toISOString() });
   const since = await room(pid, '&since=' + before);
   assert.ok(since.text.includes('[' + id + ']'), 'CONTROL: the post is in the --since read:\n' + since.text);
   assert.ok(!since.text.includes('attachments:') && !since.text.includes(a.id), 'CONTROL: a --since read lists files:\n' + since.text);
@@ -100,7 +97,7 @@ test('kosmos#11852: a file no longer stored is still listed by name, size and id
   const r = await room(pid, '&post=' + id);
   assert.equal(r.status, 200, r.text);
   assert.ok(r.text.includes('[kosmos] [' + id + '] has 1 attachment:'), r.text);
-  assert.ok(r.text.includes('1. "gone.txt", 10 bytes, id ' + rec.id + ', not in this room\'s store, so not hashed'), r.text);
+  assert.ok(r.text.includes('1. "gone.txt", 10 bytes, id ' + rec.id + ', not found in this room\'s store, so not hashed'), r.text);
 });
 
 test('kosmos#11852: a post with no files gets no attachment line (control)', async () => {
@@ -118,7 +115,7 @@ test('kosmos#11852: a file held by another room is listed but never hashed from 
   const rec = attachments.save('project', other, { name: 'theirs.txt', type: 'text/plain', bytes: Buffer.from('another room\n'), by: 'agent' });
   const id = post(pid, attachments.rowFields([rec]));
   const r = await room(pid, '&post=' + id);
-  assert.ok(r.text.includes('1. "theirs.txt", 13 bytes, id ' + rec.id + ', not in this room\'s store, so not hashed'), r.text);
+  assert.ok(r.text.includes('1. "theirs.txt", 13 bytes, id ' + rec.id + ', not found in this room\'s store, so not hashed'), r.text);
   assert.ok(!r.text.includes('sha256'), r.text);
 });
 

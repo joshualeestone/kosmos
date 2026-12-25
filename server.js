@@ -700,7 +700,7 @@ async function tellBuiltMark(projectId, t, by, byKey, roster, admit, replaced = 
   const WAITS_ON_WORDS = { person: 'the person', review: 'a review', release: 'a release' };   // kosmos#8934
   /* kosmos#9105: a file's name in a line typed into panes: single-quoted, without format characters (a direction
      override) or a quote that would close it, cut to 80 characters; at most 5 named, then how many more. */
-  const fileWord = (x) => (!x ? 'without a name' : "'" + Array.from(clean(x).replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'");
+  const fileWord = (x) => (!x ? 'without a name' : "'" + Array.from(clean(x).replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'");
   const someFiles = (list, each) => list.slice(0, 5).map(each).join(', ') + (list.length > 5 ? ' and ' + (list.length - 5) + ' more (kosmos task show ' + clean(projectId) + ' ' + t.number + ')' : '');
   /* kosmos#9105: the files THIS mark sent (sentNow, from setBuilt), not every file by its marker. The route always passes
      a list; null is a direct caller from before #9105, which names the one file as #6330 did. A checker's mark sends
@@ -9159,7 +9159,7 @@ function postFileLines(m, when, project) {
   const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
   const shown = files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
   if (!shown.length) return [];
-  const flat = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
+  const flat = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
   const bytes = (n) => n.toLocaleString('en-US') + (n === 1 ? ' byte' : ' bytes');
   const out = [when + '  [kosmos] [' + m.id + '] has ' + shown.length + (shown.length === 1 ? ' attachment:' : ' attachments:')];
   let budget = POST_FILE_HASH_MAX;
@@ -9167,9 +9167,10 @@ function postFileLines(m, when, project) {
     const size = Number.isSafeInteger(f.size) && f.size >= 0 ? bytes(f.size) : 'size unknown';
     let hash;
     try {
-      const rec = attachments.read(f.id);
-      if (!rec || rec.scope !== 'project' || String(rec.owner) !== String(project)) hash = 'not in this room\'s store, so not hashed';
+      const held = attachments.storedIn('project', project, f.id);
+      if (!held) hash = 'not found in this room\'s store, so not hashed';
       else {
+        const rec = held;
         const st = fs.statSync(rec.file);
         const moved = st.isFile() && Number.isSafeInteger(f.size) && st.size !== f.size ? '; the stored copy is now ' + bytes(st.size) : '';
         if (!st.isFile()) hash = 'could not be hashed';
@@ -34029,12 +34030,12 @@ const server = http.createServer(async (req, res) => {
       const withdrawnFiles = Array.isArray(out.replacedFiles) ? out.replacedFiles.filter((x) => x && x.kind === 'withdrawn') : [];
       if (!viaScreen && body.clear !== true && withdrawnFiles.length > 1) {
         summary = (summary ? summary + ' ' : '') + 'The ' + withdrawnFiles.length + ' files you sent are taken off the task ('
-          + withdrawnFiles.slice(0, 5).map((x) => "'" + Array.from(String(x.name || '').replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'").join(', ')
+          + withdrawnFiles.slice(0, 5).map((x) => "'" + Array.from(String(x.name || '').replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'").join(', ')
           + (withdrawnFiles.length > 5 ? ' and ' + (withdrawnFiles.length - 5) + ' more' : '') + ').'
           + ' To put them back, mark it again with --file and each path.';
       } else if (!viaScreen && body.clear !== true && withdrawnFiles.length === 1 && out.task && tasks.filesOf(out.task).some((e) => e.fingerprint)) {
         // kosmos#9105: one of several files withdrawn is named, since the task still names others.
-        summary = (summary ? summary + ' ' : '') + "'" + Array.from(String(withdrawnFiles[0].name || 'a file').replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'"
+        summary = (summary ? summary + ' ' : '') + "'" + Array.from(String(withdrawnFiles[0].name || 'a file').replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'"
           + ', which you sent, is taken off the task; the other files stay. To put it back, mark it again with --file and its path.';
       } else if (!viaScreen && body.clear !== true && out.replaced && out.replaced.kind === 'withdrawn') {
         summary = (summary ? summary + ' ' : '') + 'The file you sent is taken off the task.'
@@ -34046,7 +34047,7 @@ const server = http.createServer(async (req, res) => {
       const keptOwn = !viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true && Array.isArray(out.keptOwn) ? out.keptOwn : [];
       if (keptOwn.length) {
         const one = keptOwn.length === 1;
-        const shown = keptOwn.filter(Boolean).slice(0, 5).map((x) => "'" + Array.from(String(x).replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'").join(', ');
+        const shown = keptOwn.filter(Boolean).slice(0, 5).map((x) => "'" + Array.from(String(x).replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'").join(', ');
         summary = (summary ? summary + ' ' : '') + 'The task keeps ' + (one ? 'the file you sent before' : 'the ' + keptOwn.length + ' files you sent before')
           + (shown ? ' (' + shown + (keptOwn.length > 5 ? ' and ' + (keptOwn.length - 5) + ' more' : '') + ')' : '')
           + '. If ' + (one ? 'it has' : 'one has') + ' changed since, send it again with --file; to take ' + (one ? 'it' : 'them') + ' off, mark it with --no-file.';
@@ -34092,7 +34093,7 @@ const server = http.createServer(async (req, res) => {
          says that in place of a built mark's words (the CLI prints `summary`). No double quote, backslash or control
          character in it: a file name is kept to its plain form. */
       if (out.closedFiles) {
-        const plain = (xs) => xs.map((x) => String(x).replace(/["\\\u0000-\u001f\u007f]/g, '').replace(/\p{Cf}/gu, '')).join(', ');
+        const plain = (xs) => xs.map((x) => String(x).replace(/["\\\u0000-\u001f\u007f]/g, '').replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '')).join(', ');
         const rec = out.closedFiles.recorded || [];
         const same = (out.closedFiles.sent || []).filter((x) => !rec.includes(x));
         summary = 'Task ' + out.task.number + ' is closed, so it stays closed and is not marked built.'
