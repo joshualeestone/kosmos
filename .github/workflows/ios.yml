@@ -482,6 +482,14 @@ jobs:
           KOSMOS_RELAY= ios/LogicTests/run-accountsecurity.sh | tee "$RUNNER_TEMP/accountsecurity.log"
           grep -q '^VERDICT: PASS' "$RUNNER_TEMP/accountsecurity.log"
 
+      # kosmos#11801: changing the account's email on the account screen (the requests, the refusals, what a confirm's
+      # answer means). Words compared with the web page only where kosmos-relay is checked out beside it (not on CI).
+      - name: Account email change logic tests
+        run: |
+          set -o pipefail
+          KOSMOS_RELAY= ios/LogicTests/run-accountemail.sh | tee "$RUNNER_TEMP/accountemail.log"
+          grep -q '^VERDICT: PASS' "$RUNNER_TEMP/accountemail.log"
+
       # kosmos#8959 slice D1a: the computer's Automation settings (each box's request, answer and refusal). Its words are
       # compared with web/index.html and its routes with server.js, both in this checkout.
       - name: Automation settings logic tests
