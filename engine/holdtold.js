@@ -215,7 +215,8 @@ function markTold(who, projectId, n, o = {}) {
   // The person may have answered after that message and before this mark; nothing recorded it then (an answer by direct
   // message counts only once the hold was told there), so it is recorded now, or the hold would read as still waiting.
   const theirs = (Array.isArray(messages) ? messages : [])
-    .filter((m) => m && !m.from && m.kosmos !== true && (!m.kind || m.kind === 'operator') && Date.parse(m.at) > Date.parse(at));
+    .filter((m) => m && !m.from && m.kosmos !== true && m.automatic !== true && !(typeof m.wire === 'string' && m.wire)
+      && m.delivery && m.delivery.state === require('./chat').DELIVERY.PLACED && Date.parse(m.at) > Date.parse(at));
   const answer = theirs.reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
   if (answer) markAnswered([{ projectId, n: num, holders: [who] }], Date.parse(answer.at));
   return { ok: true, at, first: marked[0].first === true, ...(answer ? { answered: true } : {}) };
