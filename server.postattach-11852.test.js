@@ -154,7 +154,15 @@ test('kosmos#11852: a stored copy whose size no longer matches the post says so'
 test('kosmos#11852: control and format characters in a name are flattened onto one line, and a cut-short file says so', async () => {
   const pid = newRoom('PostAttach11852i');
   const rec = attachments.save('project', pid, { name: 'a.txt', type: 'text/plain', bytes: Buffer.from('y'), by: 'agent' });
-  const id = post(pid, { attachments: [{ ...attachments.rowField(rec), name: 'two\u0085line\u2028name\u202e.txt', incomplete: true }] });
+  const id = post(pid, { attachments: [{ ...attachments.rowField(rec), name: 'two\u0085line\u2028na\u200bme\u202e\u{E0041}.txt', incomplete: true }] });
   const r = await room(pid, '&post=' + id);
   assert.ok(r.text.includes('1. "two line name.txt", 1 byte, id ' + rec.id + ', sha256 ' + sha(Buffer.from('y')) + '; it did not arrive whole'), r.text);
+});
+
+test('kosmos#11852: zero-width joiners in a name are kept, so an emoji sequence prints as stored', async () => {
+  const pid = newRoom('PostAttach11852j');
+  const rec = attachments.save('project', pid, { name: 'b.txt', type: 'text/plain', bytes: Buffer.from('z'), by: 'agent' });
+  const id = post(pid, { attachments: [{ ...attachments.rowField(rec), name: 'team \u{1F469}\u200D\u{1F4BB}.txt' }] });
+  const r = await room(pid, '&post=' + id);
+  assert.ok(r.text.includes('1. "team \u{1F469}\u200D\u{1F4BB}.txt", 1 byte, id ' + rec.id), r.text);
 });

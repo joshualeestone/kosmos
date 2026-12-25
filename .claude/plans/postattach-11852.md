@@ -5,11 +5,11 @@ From the daily feedback of 2026-12-25 (0.8.76, mac): `kosmos room <id> --post mN
 ## Change
 
 - `server.js`, the room's text read (`?as=text&post=mN`, both CLIs): under the one post, `postFileLines` adds a `[kosmos] [mN] has N attachment(s):` line, then one line per file. Each line gives:
-  - the file name, quoted and flattened onto one line (C0 and C1 controls and line separators made spaces; bidi overrides and isolates and U+FEFF removed; joiners kept, since emoji and some scripts need them)
+  - the file name, quoted and flattened onto one line (C0 and C1 controls and line separators made spaces; every format character removed except the two joiners, U+200C and U+200D, which emoji and some scripts need)
   - the size the post recorded, in bytes
   - the id
   - the file's sha256, so it can be compared with a local copy
-- The sha256 is given only when the file is a plain file in this room's own store. The file is looked up only in this room's folder (`attachments.storedIn`), never by searching the whole store, so one read stays cheap and a file held elsewhere is never hashed. A file not found there is listed as not found, whether it was removed or never belonged to this room. So is anything that is not a plain file, and any file that could not be read.
+- The sha256 is given only when the file is a plain file (not a link) in this room's own store. The file is looked up only in this room's folder (`attachments.storedIn`), never by searching the whole store, so one read stays cheap and a file held elsewhere is never hashed. A file not found there is listed as not found, whether it was removed or never belonged to this room. So is anything that is not a plain file, and any file that could not be read.
 - One read hashes at most 16 MB in all, because the read is synchronous. A file past that is listed without a hash.
 - If the stored copy's size no longer matches what the post recorded, the line says so, whether or not it was hashed.
 - A file the post marks as cut short says it did not arrive whole (kosmos#9016).
@@ -32,7 +32,7 @@ From the daily feedback of 2026-12-25 (0.8.76, mac): `kosmos room <id> --post mN
 - A row with only the older single `attachment` field is still listed.
 - A folder in a stored file's place is not hashed.
 - A stored copy whose size changed says so.
-- Control and format characters in a name are flattened, and a cut-short file says so.
+- Control and format characters in a name (zero-width space, bidi override, a tag character) are flattened, and a cut-short file says so. Joiners in an emoji name are kept.
 - A post with no files gets no attachment line (control).
 
 Mutants, each run against its own test:
@@ -40,6 +40,7 @@ Mutants, each run against its own test:
 - Removing the own-room check fails its test.
 - Not spending the shared limit fails its test.
 - Listing files on `--since` reads too fails the `--since` control.
+- Removing the format-character strip fails its test.
 
 The plain-file check has no mutant of its own: a folder also fails the read, which is caught and gives the same line. The check is there for a FIFO, which would block the read, and a test of that would hang the suite when the check is missing.
 
