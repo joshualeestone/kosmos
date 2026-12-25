@@ -9148,6 +9148,34 @@ const UNANSWERED_HEAD = 'Waiting on an answer from you: ';
    gives posts 'm' and a number). */
 const ROOM_BY_ID_HEAD = 'Read by id: ';
 const PINNED_HEAD = 'Pinned in this room:';   // kosmos#11035
+/* kosmos#11852: reading ONE room post (`kosmos room <id> --post mN`) lists its attachments under it, one line each, with
+   the file name, its exact size and its id, so two files with the same name can be told apart and the delivered copy
+   found without the delivery record. A file still in the room's store also gets its sha256, to compare with a local
+   copy; a large one is not hashed here (the read is synchronous, so a cap keeps one read from holding up the board),
+   and one no longer stored says so. Only the one-post read: a room read stays one line per post. Never throws. */
+const POST_FILE_HASH_MAX = 16 * 1024 * 1024;
+function postFileLines(m, when) {
+  const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
+  const shown = files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
+  if (!shown.length) return [];
+  const flat = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const out = [when + '  [kosmos] [' + m.id + '] has ' + shown.length + (shown.length === 1 ? ' attachment:' : ' attachments:')];
+  shown.forEach((f, n) => {
+    const size = Number.isSafeInteger(f.size) && f.size >= 0 ? f.size.toLocaleString('en-US') + (f.size === 1 ? ' byte' : ' bytes') : 'size unknown';
+    let hash;
+    try {
+      const rec = attachments.read(f.id);
+      if (!rec) hash = 'no longer stored, so not hashed';
+      else {
+        const st = fs.statSync(rec.file);
+        hash = st.size > POST_FILE_HASH_MAX ? 'not hashed here (over 16 MB)'
+          : 'sha256 ' + crypto.createHash('sha256').update(fs.readFileSync(rec.file)).digest('hex');
+      }
+    } catch { hash = 'could not be hashed'; }
+    out.push(when + '  [kosmos]   ' + (n + 1) + '. ' + JSON.stringify(flat(f.name) || 'unnamed') + ', ' + size + ', id ' + f.id + ', ' + hash);
+  });
+  return out;
+}
 /* kosmos#11115: a direct conversation's pin ({ at, from, by, setAt, excerpt }) as the thread read and `kosmos inbox` serve
    it, or null. `guideName`: the setup guide's thread, whose words are masked as read (#3769). Never throws. */
 function dmPinnedOf(name, guideName) {
@@ -30843,7 +30871,8 @@ const server = http.createServer(async (req, res) => {
                 ? 'If that answered it, cite it with --in-reply-to to take it off your list (one reply can cite several: --in-reply-to m12,m15; only the first one\'s author is told).'
                 : 'If that answered it, it needs nothing more.')]
             : [];
-          return [line, ...youAnswered, ...youPosted, ...reacted, ...claimed, ...owed.map((name) => when + '  [kosmos] ' + name + ' has not answered here yet.')];
+          const filed = readPost !== null ? postFileLines(m, when) : [];   // kosmos#11852: one post's files, under it
+          return [line, ...filed, ...youAnswered, ...youPosted, ...reacted, ...claimed, ...owed.map((name) => when + '  [kosmos] ' + name + ' has not answered here yet.')];
         };
         const lines = tail.flatMap((m) => {
           const own = rowLines(m);
