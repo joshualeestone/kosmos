@@ -243,3 +243,44 @@ test('#11843 Mac: the why is counted in characters whatever the locale, as the b
     assert.equal(projects.readAll().find((x) => x.id === p.id).quietWindows.length, 0, 'text that is not UTF-8 set a window');
   } finally { if (saved === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = saved; }
 });
+
+test('#11843 Mac: a check whose request fails after the board answered its health check is not a go', MAC, async () => {
+  const http = require('node:http');
+  const p = projects.create({ name: 'Mac Quiet Cut', agents: members });
+  // Health goes to the real board; the quiet read has its connection cut, so curl fails after a healthy board.
+  const port = server.address().port;
+  const proxy = http.createServer((req, res) => {
+    if (!req.url.startsWith('/api/health')) { req.socket.destroy(); return; }
+    const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    up.on('error', () => res.destroy());
+    req.pipe(up);
+  });
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  try {
+    const cut = await mac(['project', 'quiet', p.id, '--check', 'staging'], '', proxy.address().port);
+    assert.equal(cut.code, 1, cut.out);
+    assert.match(cut.out, /This is not a go\.$/);
+    assert.doesNotMatch(cut.out, /not running/, 'CONTROL: this must be the failed-request path, not the stopped-board one');
+  } finally { proxy.close(); }
+});
+
+test('#11843 Mac: with no usable node the why is still counted in characters, after control characters go', MAC, async () => {
+  // A node that refuses only the counting script, so the rest of the command runs as usual and the count falls back.
+  const home = path.join(SANDBOX, 'kosmos-home-nonode');
+  fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
+  fs.symlinkSync(path.join(__dirname, 'engine'), path.join(home, 'engine'));
+  const stub = path.join(home, 'runtime', 'bin', 'node');
+  fs.writeFileSync(stub, '#!/bin/sh\nfor a in "$@"; do case "$a" in *ignoreBOM:\\ true*) exit 1 ;; esac; done\nexec ' + JSON.stringify(process.execPath) + ' "$@"\n');
+  fs.chmodSync(stub, 0o755);
+  const p = projects.create({ name: 'Mac Quiet NoNode', agents: members });
+  const run = (args) => new Promise((resolve) => {
+    const env = { ...process.env, LC_ALL: 'C', KOSMOS_HOME: home, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: tokenA };
+    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, out: ((stdout || '') + (stderr || '')).trim() }));
+  });
+  const ok = await run(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(200) + '\u0007']);
+  assert.equal(ok.code, 0, '200 four-byte characters and a bell must be taken by the fallback: ' + ok.out);
+  assert.equal((await run(['project', 'quiet', p.id, 'staging', '--end'])).code, 0);
+  const over = await run(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(201)]);
+  assert.equal(over.code, 2, over.out);
+  assert.match(over.out, /The why is 201 characters/, 'the fallback count, not the board, refused it');
+});
