@@ -33747,6 +33747,19 @@ const server = http.createServer(async (req, res) => {
           task = tasks.recordRun(id, taskRepeat[2], viaScreen ? null : by, typeof body.note === 'string' ? guideMasked(viaScreen ? null : by, body.note) : undefined, Date.now(), { person: viaScreen, unchanged: body.unchanged === true, ...(runFile ? { file: runFile } : {}), runId: typeof body.run_id === 'string' ? body.run_id : null, value: typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined });
         } else if (taskRepeat[3] === 'told') {
           if (body.value !== undefined && typeof body.value !== 'string') throw new Error('what the person was told has to be text');
+          /* kosmos#11853: an agent's for-you hold on a task that does not repeat (setTold keeps a reading only for a repeating
+             one): the agent told its person about the hold in a direct message that did not name the task, so this marks
+             the hold told by that message (holdtold.markTold), or refuses with why. Any words sent are not kept. */
+          if (!viaScreen) {
+            let held = null;
+            try { const pt = projects.readAll().find((x) => x && x.id === id); held = pt ? tasks.byNumber(pt, taskRepeat[2]) : null; } catch { held = null; }
+            if (held && !held.repeat && tasks.isOnHold(held) && held.onHoldForPerson === true) {
+              const out = require('./engine/holdtold').markTold(by, id, Number(taskRepeat[2]));
+              if (!out.ok) { sendJson(res, out.status || 400, { error: out.because }); return; }
+              sendJson(res, 200, { hold_told: { at: out.at, first: out.first === true, already: out.already === true } });
+              return;
+            }
+          }
           task = tasks.setTold(id, taskRepeat[2], viaScreen ? null : by, typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined, Date.now(), { person: viaScreen });
         } else {
           const rule = body.clear === true ? null

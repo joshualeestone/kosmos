@@ -200,6 +200,7 @@ const USAGE = {
     '      --value "<reading>"                                      what it found, checked against what the person was last told',
     '      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed since the run before',
     '  kosmos task told <project-id> <task-number> [--value "<what you said>"]  record what you just told the person (default: the last --value)',
+    '      ...or, on a task on hold for your person: you asked them in a message that did not say "task N", so mark it as asked',
     '  kosmos task wake <project-id> <task-number> --pr <owner/name#123>  tell you once when it merges or closes (also --branch owner/name:main, --file <path>, --at 2h|HH:MM; --clear)',
     '  kosmos task --how   (how the task commands work for one situation each: a task that repeats, a file, a code fix, fixing a task\'s words, listing across projects)',
     '  (project ids are in your instructions\' Your projects section.)',
@@ -3803,6 +3804,13 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
       ? 'Kosmos was slow to answer and we stopped waiting. The run may have been recorded; check the task (kosmos task list ' + project + ') before recording it again.'
       : 'Kosmos was slow to answer and we stopped waiting. It may have been done; check the task (kosmos task list ' + project + ') before doing it again.')
       : ctx.unreachable('change that task');
+  }
+  // kosmos#11853: as install/kosmos: a for-you hold on a task that does not repeat, marked told by the agent's latest message.
+  if (which === 'told' && r.status === 200 && r.json && r.json.hold_told && typeof r.json.hold_told === 'object') {
+    ctx.out(r.json.hold_told.already === true
+      ? 'Task ' + num + ' on ' + project + ' was already marked as told by that message or a later one, so nothing changed.'
+      : 'Marked task ' + num + ' on ' + project + ' as told: your person was asked in your latest message to them, so it no longer shows as not asked.');
+    return 0;
   }
   if (r.json && r.json.task) {
     if (which === 'told') { ctx.out('Recorded what the person was told about task ' + num + ' on ' + project + ". The next run's --value is checked against it."); return 0; }
