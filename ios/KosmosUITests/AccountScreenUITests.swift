@@ -242,6 +242,51 @@ final class AccountScreenUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
     }
 
+    // kosmos#11801: the Email address section, walked through the sample (no network): Change, a new address, Send a
+    // code, the code, Change my email address; the row then shows the new address. Only the address and the change
+    // step are on screen (Josh's simplification ruling): the sent line names the address and says nothing more.
+    func testEmailChangeSample() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account"]
+        app.launch()
+        defer { app.terminate() }
+        let row = app.buttons["settings-account"]
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "no Your Kosmos+ account row in Settings")
+        untilDone(6, { row.isHittable }) { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Kosmos+ account"].waitForExistence(timeout: 10), "the native account screen did not open")
+
+        let now = app.staticTexts["account-email-now"]
+        XCTAssertTrue(now.waitForExistence(timeout: 10), "no Email address section")
+        XCTAssertEqual(now.label, "ada@example.com", "the section does not show the account's address")
+        let change = app.buttons["account-email-change"]
+        reveal(app, change)
+        XCTAssertEqual(change.label, "Change email address", "Change does not say what it changes")
+        change.tap()
+
+        let field = app.textFields["account-email-new"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Change did not open the address step")
+        field.tap()
+        field.typeText("ada.new@example.com")
+        app.buttons["account-email-send"].tap()
+
+        let sent = app.staticTexts["account-email-sent"]
+        XCTAssertTrue(sent.waitForExistence(timeout: 5), "Send a code did not move to the code step")
+        XCTAssertEqual(sent.label, "We sent a code to ada.new@example.com.", "the sent line says more than the address")
+        let code = app.textFields["account-email-code"]
+        reveal(app, code)
+        code.tap()
+        code.typeText("123456")
+        shot(app, "account-email-code")
+        app.buttons["account-email-go"].tap()
+
+        XCTAssertTrue(app.staticTexts["account-email-status"].waitForExistence(timeout: 5), "no line after the change")
+        XCTAssertEqual(now.label, "ada.new@example.com", "the row does not show the new address after the change")
+        XCTAssertTrue(app.buttons["account-email-change"].exists, "the section did not go back to its first step")
+        XCTAssertFalse(app.textFields["account-email-code"].exists, "the code step stayed open after the change")
+        shot(app, "account-email-changed")
+    }
+
     /// Scrolls until `element` exists and can be tapped (rows below the fold are not built until they come near).
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {
         untilDone(swipes, { element.exists && element.isHittable }) { app.swipeUp() }
