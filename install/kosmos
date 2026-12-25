@@ -11125,7 +11125,8 @@ cmd_project() {
       set -- "${_rmmw[0]}" "${_rmmw[1]}" ;;
     # kosmos#11838: a quiet window on a site. Validated before the health check, as pause is; the board reads the end.
     quiet)
-      case "${1:-}" in ''|-*) say "$_quiet_usage"; exit 2 ;; esac   # kosmos#11843: an option is never the project
+      # kosmos#11843: a help flag or a quiet option is never the project (a project id may itself start with a dash).
+      case "${1:-}" in ''|-h|--help|--check|--until|--end) say "$_quiet_usage"; exit 2 ;; esac
       require_valid_project_id "$1"
       case "$1" in *[!.]*) ;; *) say "there is no project by that name"; exit 1 ;; esac
       case "${2:-}" in

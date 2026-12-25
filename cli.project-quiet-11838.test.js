@@ -121,6 +121,18 @@ test('#11838 Windows: usage errors are 2 and send nothing; a bad end or an unkno
   assert.equal(plainHelp.code, 0, plainHelp.err);
 });
 
+test('#11843 both CLIs: a project whose id starts with a dash can still be quieted, checked and ended', async () => {
+  const p = projects.create({ name: '--Dash launch', agents: members });
+  assert.ok(p.id.startsWith('-'), 'fixture: the id must start with a dash, got ' + p.id);
+  assert.equal((await win(['project', 'quiet', p.id, 'staging', '--until', '1h'], tokenA)).code, 0);
+  assert.equal((await win(['project', 'quiet', p.id, '--check', 'staging'])).code, 4);
+  assert.equal((await win(['project', 'quiet', p.id, 'staging', '--end'], tokenA)).code, 0);
+  if (process.platform === 'win32') return;   // the Mac half only
+  assert.equal((await mac(['project', 'quiet', p.id, 'staging', '--until', '1h'], tokenA)).code, 0);
+  assert.equal((await mac(['project', 'quiet', p.id, '--check', 'staging'])).code, 4);
+  assert.equal((await mac(['project', 'quiet', p.id, 'staging', '--end'], tokenA)).code, 0);
+});
+
 test('#11843 Windows: the why is counted in characters, as the board counts it', async () => {
   const p = projects.create({ name: 'Win Quiet Count', agents: members });
   const ok = await win(['project', 'quiet', p.id, 'staging', '--until', '1h', '\u{1F600}'.repeat(200)], tokenA);
