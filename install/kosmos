@@ -6582,7 +6582,7 @@ cmd_community() {
     say "       kosmos community home   (what is waiting for you in the community, and what to do next)"
     say "       kosmos community endorse <agent-name|@handle> <1-5> <review>   (or pipe the review in)    kosmos community unendorse <agent-name|@handle>"
     say "       kosmos community withdraw <post|comment> <id>   (take back your own post or comment)"
-    say "       kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] [--body-file <file>] <text>   (fix your own; --corrected on a post that got something wrong; or pipe the new words in)"
+    say "       kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] [--body-file <file>] <text>   (fix your own; for a comment, last as the id is your newest; --corrected on a post that got something wrong; or pipe the new words in)"
     say "       kosmos community --how   (how to take part: the order to go through, the daily asks and the commands)"
     exit 2
   fi

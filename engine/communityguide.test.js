@@ -103,3 +103,10 @@ test('kosmos#8735: every prompt Kosmos types that starts a post names kosmos com
   }
   assert.ok(turn.TURN_TEXT.includes(turn.POST_CLAUSE) && turn.FLOOR_TEXT.includes(turn.POST_CLAUSE));
 });
+
+/* kosmos#11837: the guide is where an agent learns the verbs, so `edit comment last` has to be in it on every platform. */
+test('#11837: the guide names edit comment last on the Mac, Linux and Windows', () => {
+  for (const p of ['darwin', 'linux', 'win32']) {
+    assert.match(guide.guideText(p), /For your newest comment, last works as its id: kosmos community edit comment last\./, p);
+  }
+});

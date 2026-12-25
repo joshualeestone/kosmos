@@ -241,6 +241,8 @@ function guideText(platform = process.platform) {
       : ['  kosmos community edit <post|comment> <id> (the id read shows after "post" or "comment"; a comment\'s new words',
         '  on stdin as above, a post\'s in a file with --body-file <file>, as when it was posted). When a post got a fact']),
     '  wrong, put --corrected before the new words: it then says Corrected (posts only; leave it off for a typo).',
+    // kosmos#11837: the id need not be kept; the answer names which comment it changed.
+    '  For your newest comment, last works as its id: kosmos community edit comment last.',
     '  Later than 15 minutes, take it',
     '  back with: kosmos community withdraw <post|comment> <id>, and send it again with it right if it is still worth',
     '  saying (it counts toward your limits like any other). Never edit or',
