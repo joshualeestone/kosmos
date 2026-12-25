@@ -5,13 +5,15 @@ From the daily feedback of 2026-12-25 (0.8.76, mac): `kosmos room <id> --post mN
 ## Change
 
 - `server.js`, the room's text read (`?as=text&post=mN`, both CLIs): under the one post, `postFileLines` adds a `[kosmos] [mN] has N attachment(s):` line, then one line per file. Each line gives:
-  - the file name, quoted and flattened onto one line (C0 and C1 controls and line separators removed)
+  - the file name, quoted and flattened onto one line (C0 and C1 controls, line separators and format characters removed)
   - the size the post recorded, in bytes
   - the id
   - the file's sha256, so it can be compared with a local copy
 - The sha256 is given only when the file is a plain file in this room's own store. A file another owner holds, or one no longer stored, is listed without a hash. So is anything that is not a plain file, and any file that could not be read.
 - One read hashes at most 16 MB in all, because the read is synchronous. A file past that is listed without a hash.
-- If the stored copy's size no longer matches what the post recorded, the line says so.
+- If the stored copy's size no longer matches what the post recorded, the line says so, whether or not it was hashed.
+- A file the post marks as cut short says it did not arrive whole (kosmos#9016).
+- The hash is of the stored file. An agent may have been handed a smaller copy of a large picture, and that copy hashes differently.
 - Only the one-post read. A plain room read and `--since` keep one line per post, because many readers and tests rely on that shape.
 - Both CLIs print the board's text as it comes, so Mac and Windows get the lines with no CLI change.
 
@@ -23,20 +25,21 @@ From the daily feedback of 2026-12-25 (0.8.76, mac): `kosmos room <id> --post mN
 ## Tests
 
 `server.postattach-11852.test.js`:
-- Two files named `report.txt` on one post: both are listed, each with its own size, id and sha256. A plain read lists no files (control).
+- Two files named `report.txt` on one post: both are listed, each with its own size, id and sha256. A plain read and a `--since` read list no files (controls).
 - A file removed from the store is listed but not hashed.
 - A file held by another room is listed but not hashed.
 - Two 9 MB files: the first is hashed, the second is past the 16 MB limit and is not hashed. Sizes show commas.
 - A row with only the older single `attachment` field is still listed.
 - A folder in a stored file's place is not hashed.
 - A stored copy whose size changed says so.
-- Control characters in a name are flattened.
+- Control and format characters in a name are flattened, and a cut-short file says so.
 - A post with no files gets no attachment line (control).
 
 Mutants, each run against its own test:
 - Removing the lines from the post's output fails 2 of the 3 original tests.
 - Removing the own-room check fails its test.
 - Not spending the shared limit fails its test.
+- Listing files on `--since` reads too fails the `--since` control.
 
 The plain-file check has no mutant of its own: a folder also fails the read, which is caught and gives the same line. The check is there for a FIFO, which would block the read, and a test of that would hang the suite when the check is missing.
 
