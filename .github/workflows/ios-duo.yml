@@ -153,7 +153,7 @@ jobs:
           fi
           [ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
 
-      # kosmos#11770: DuoPanesUITests (10 tests then, 13 now: the two-pane layout, and what a fold keeps) had never
+      # kosmos#11770: DuoPanesUITests (13 tests now: the two-pane layout, and what a fold keeps) had never
       # run on CI (ios/tools/ui-not-on-ci.txt said "not yet sized"). It needs a sideways phone with the regular-size stand-in
       # (KOSMOS_SAMPLE_REGULAR, a Debug build), which is this arm's simulator, not the Duo's (the hosted Duo does not rotate).
       # Its own step and count, so a red here is its own line apart from DuoTabsUITests'. Never sized before this, and its

@@ -24,7 +24,7 @@ These guard the layout around the fix. None has run yet (the hosted run in step 
 
 ## Steps
 1. Worktree listgap-11836 off main. Done.
-2. Fix and checks above; ios-duo count 11 to 13 (rebased over #11826, which added the twelfth). Done.
+2. Fix and checks above; ios-duo count 11 to 13 (main's #11826 added an eleventh; this branch adds two). Done.
 3. Review loop, validation, PR (Addresses #11836), ui-ready from Baron, hosted run green.
 4. Done in this branch: LayoutProbe's page line now records the page's own extra inset, so the next report says whether the inset is set on the page or handed down.
 5. After it ships in an iPhone build: read the phone's next layout report: the rows' right margin decides it; page safe right and page extra say which path; the bar's right margin, if still 84, becomes its own card. If the rows are right, one of the two modifiers is probably idle: drop one at a time in a follow-up and read a report after each. The report comes from the Agents list only; the Projects and Tasks lists (Tasks also uses ListAndOpen) are left to Josh's eye. Close #11836 only on that report and Josh's eye.
