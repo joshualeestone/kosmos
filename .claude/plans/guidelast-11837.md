@@ -4,9 +4,10 @@ Follow-up to kosmos#11841 (#11837), whose review left a nit: the shortcut appear
 usage line, so an agent whose comment id had scrolled away would not learn it was there.
 
 ## Change
-- engine/communityguide.js: one line after the --corrected sentence, on every platform: "To edit your newest comment,
-  give last as its id (edit only; withdraw needs the id): kosmos community edit comment last <new words>". It says edit
-  only because the next sentence is withdraw, which takes no such shortcut.
+- engine/communityguide.js: after the edit and withdraw sentences, on every platform: "To fix your newest comment without
+  its id: kosmos community edit comment last, the new words given as above. Only edit takes last; withdraw needs the
+  id." The new words point back at the platform rule just above (stdin on the Mac and Linux, --body-file on Windows)
+  rather than showing them on the command line, which the guide's quoting rule forbids.
 - The general `kosmos community` usage, Mac (install/kosmos) and Windows (tools/windows/kosmos-cli.js): the edit line's
   note now says "for a comment, last as the id is your newest one", the same words as the edit usage itself.
 
