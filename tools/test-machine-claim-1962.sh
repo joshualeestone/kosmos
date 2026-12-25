@@ -51,37 +51,11 @@ if kosmos_refuse_if_machine_claimed 'the holder itself' >/dev/null 2>&1; then ok
 lines="$(wc -l < "$CLAIM_FILE" | tr -d ' ')"
 if [ "$lines" = "1" ] && [ "$(awk 'NF>=4{print "ok"}' "$CLAIM_FILE")" = "ok" ]; then ok "kosmos_claim_machine writes one well-formed line"; else bad "claim file is not one well-formed line ($lines lines)"; fi
 
-# ---- Expiry: a past-expiry claim proceeds; a RELEASE's whose holder still runs is kept as overrunning (kosmos#11851) --
-# A stand-in holder whose command line names release.sh, as a real cut's does (its claim carries release.sh's own pid).
-printf 'sleep 60\n' > "$TMP/release.sh"
-bash "$TMP/release.sh" </dev/null >/dev/null 2>&1 & relpid=$!
+# ---- Expiry: a past-expiry claim proceeds AND is self-cleaned ----------------
 reset
-write_claim "foreign-cookie-exp" "$relpid" "$(( $(now) - 5 ))" "somehost" "release old"
+write_claim "foreign-cookie-exp" "$$" "$(( $(now) - 5 ))" "somehost" "release old"
 if kosmos_refuse_if_machine_claimed 'this test run' >/dev/null 2>&1; then ok "an EXPIRED claim does not refuse (fail-safe)"; else bad "an expired claim still refused -- a hung cut would park the fleet"; fi
-[ -f "$CLAIM_FILE" ] && ok "a release's expired claim whose release.sh is alive is kept (#11851)" || bad "a release's expired claim with a live release.sh was swept, so who-has-the-box says free while it runs (#11851)"
-st="$(kosmos_machine_claim_status 2>&1)"
-case "$st" in *"pid $relpid"*"overran, still running"*) ok "status says the release overran, still running, naming its pid (#11851)" ;; *) bad "status for an overrunning release: $st" ;; esac
-case "$st" in *"no release holds"*) bad "status read an overrunning release as free (#11851): $st" ;; *) ok "status does not read an overrunning release as free (#11851)" ;; esac
-case "$st" in *"reserved for a release"*) bad "the overrun line says reserved for a release, which queued-heavy's _qh_cut_holds matches: $st" ;; *) ok "the overrun line does not change queued-heavy's cut check (#11851)" ;; esac
-whb="$(bash "$REPO/tools/who-has-the-box.sh" 2>&1)"
-[ "$whb" = "$st" ] && ok "who-has-the-box.sh prints the same overrun line (#11851)" || bad "who-has-the-box.sh did not print the overrun line: $whb"
-# Controls, each the same expired release claim with one thing changed, each must read free and be swept (#11851):
-# a dead holder; a live holder that is not running release.sh or queued-heavy.sh (a reused pid, or a shell that
-# claimed by hand); an ordinary queued turn's label (queued-heavy stops renewing on purpose so a hung turn lapses);
-# and a claim past KOSMOS_CLAIM_OVERRUN_MAX_S.
-expired_reads_free() {   # <what> <pid> <label> [VAR=value]: the claim reads free and is swept
-  reset
-  write_claim "foreign-cookie-ctl" "$2" "$(( $(now) - 120 ))" "somehost" "$3"
-  if [ -n "${4:-}" ]; then st="$(export "$4"; kosmos_machine_claim_status 2>&1)"; else st="$(kosmos_machine_claim_status 2>&1)"; fi
-  case "$st" in *"no release holds"*) ok "$1 reads free (#11851)" ;; *) bad "$1 did not read free: $st" ;; esac
-  [ ! -f "$CLAIM_FILE" ] && ok "$1 is swept (#11851)" || bad "$1 was kept"
-}
-sh -c 'exit 0' & deadexp=$!; wait "$deadexp" 2>/dev/null
-expired_reads_free "an expired release claim with a DEAD holder" "$deadexp" "release old"
-expired_reads_free "an expired release claim whose live holder is not release.sh" "$$" "release old"
-expired_reads_free "an expired queued turn's claim, even with a live release.sh holder" "$relpid" "queued run (not a cut): x"
-expired_reads_free "an expired release claim past KOSMOS_CLAIM_OVERRUN_MAX_S" "$relpid" "release old" "KOSMOS_CLAIM_OVERRUN_MAX_S=60"
-kill "$relpid" 2>/dev/null; wait "$relpid" 2>/dev/null
+[ ! -f "$CLAIM_FILE" ] && ok "an expired claim is self-cleaned" || bad "an expired claim was not cleaned up"
 
 # ---- Dead holder: a dead-pid claim proceeds AND is self-cleaned --------------
 reset
@@ -136,6 +110,53 @@ case "$st" in *"pid $$"*until*) ok "kosmos_machine_claim_status names holder + u
 reset
 st="$(kosmos_machine_claim_status 2>&1)"
 case "$st" in *"no release holds"*) ok "kosmos_machine_claim_status says the box is free when it is" ;; *) bad "status did not report a free box: $st" ;; esac
+
+# ---- kosmos#11851: a cut still running with no claim naming it is said, never "free" ----------------------------------
+# A stand-in cut: a live process (perl after exec, so its pid is the process itself, with no child to orphan) and a run
+# marker in the shape kosmos_mark_run writes (cookie line, then the marking process's own command line).
+( exec perl -e 'select(undef, undef, undef, 60)' ) </dev/null >/dev/null 2>&1 & cutpid=$!
+trap 'kill "$cutpid" 2>/dev/null; rm -rf "$TMP" 2>/dev/null' EXIT
+i=0; while [ $i -lt 100 ]; do case "$(ps -ww -o command= -p "$cutpid" 2>/dev/null)" in perl*) break ;; esac; sleep 0.1; i=$((i+1)); done
+mark_cut() { printf '%s\n%s\n' "${2:-FOREIGN}" "${3:-$(ps -ww -o command= -p "$1" 2>/dev/null)}" > "$KOSMOS_RUN_MARKER_DIR/cut.$1"; }
+unmark_cuts() { rm -f "$KOSMOS_RUN_MARKER_DIR"/cut.* 2>/dev/null; }
+# The card's case: the cut's reservation ran out while it still runs.
+reset; unmark_cuts
+write_claim "cut-cookie" "$cutpid" "$(( $(now) - 5 ))" "somehost" "release 9.9.9"
+mark_cut "$cutpid"
+st="$(kosmos_machine_claim_status 2>&1)"
+[ ! -f "$CLAIM_FILE" ] && ok "#11851: the expired claim is still swept (no gate refuses on it; a hung cut frees the fleet)" || bad "#11851: the expired claim was kept"
+case "$st" in *"pid $cutpid"*"overran, still running"*) ok "#11851: a running cut whose reservation ran out reads overran, still running, with its pid" ;; *) bad "#11851: status for a running cut with no reservation: $st" ;; esac
+case "$st" in *"no release holds"*) bad "#11851: a running cut read as free: $st" ;; *) ok "#11851: a running cut with no reservation does not read as free" ;; esac
+case "$st" in *"reserved for a release"*) bad "#11851: the line says reserved for a release, which queued-heavy's _qh_cut_holds matches: $st" ;; *) ok "#11851: the line leaves queued-heavy's cut check unchanged" ;; esac
+whb="$(bash "$REPO/tools/who-has-the-box.sh" 2>&1)"
+[ "$whb" = "$st" ] && ok "#11851: who-has-the-box.sh prints the same line" || bad "#11851: who-has-the-box.sh printed: $whb"
+# The box handed to an ordinary queued turn while the cut runs: both are said.
+reset; unmark_cuts; mark_cut "$cutpid"
+write_claim "queued-cookie" "$$" "$(( $(now) + 600 ))" "somehost" "queued run (not a cut): x"
+st="$(kosmos_machine_claim_status 2>&1)"
+case "$st" in *"ordinary queued turn"*"overran, still running"*) ok "#11851: a queued turn holding the box while a cut runs says both" ;; *) bad "#11851: queued turn plus running cut: $st" ;; esac
+# A release claim that names the cut: said once, as before.
+reset; unmark_cuts; mark_cut "$cutpid"
+write_claim "cut-cookie" "$cutpid" "$(( $(now) + 600 ))" "somehost" "release 9.9.9"
+st="$(kosmos_machine_claim_status 2>&1)"
+case "$st" in *"reserved for a release"*) case "$st" in *"overran"*) bad "#11851: a live release claim also said overran: $st" ;; *) ok "#11851: a live release claim reads as before, with no overran line" ;; esac ;; *) bad "#11851: a live release claim: $st" ;; esac
+# Controls, each must read free: a marker whose process is gone, a marker whose stored command is not the live one (a
+# reused pid), the cut's own steps asking (their cookie), and no marker at all.
+sh -c 'exit 0' & deadcut=$!; wait "$deadcut" 2>/dev/null
+for arm in dead recycled own none; do
+  reset; unmark_cuts
+  write_claim "cut-cookie" "$cutpid" "$(( $(now) - 5 ))" "somehost" "release 9.9.9"
+  case "$arm" in
+    dead) mark_cut "$deadcut" ;;
+    recycled) mark_cut "$cutpid" FOREIGN "not-the-command-that-marked-this" ;;
+    own) mark_cut "$cutpid" MINE ;;
+    none) : ;;
+  esac
+  if [ "$arm" = own ]; then st="$(KOSMOS_RUN_COOKIE_CUT=MINE kosmos_machine_claim_status 2>&1)"; else st="$(kosmos_machine_claim_status 2>&1)"; fi
+  case "$st" in *"no release holds"*) ok "#11851 control ($arm marker): reads free" ;; *) bad "#11851 control ($arm marker) did not read free: $st" ;; esac
+done
+unmark_cuts; kill "$cutpid" 2>/dev/null; wait "$cutpid" 2>/dev/null
+trap 'rm -rf "$TMP" 2>/dev/null' EXIT
 
 # ---- kosmos#9978: a claim tells the board what holds the machine, and at least until when ----------------------------
 # A stand-in kosmos on PATH records its arguments, one call per line. The board call is detached, so each arm waits

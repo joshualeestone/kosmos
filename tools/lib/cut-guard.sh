@@ -1192,8 +1192,7 @@ kosmos_wait_until_clear() {
 # this exists to keep working. Only a well-formed, live-holder, unexpired,
 # FOREIGN claim refuses. A malformed line is treated as no claim and left in
 # place (a concurrent writer will overwrite it); a well-formed but dead/expired
-# claim is self-cleaned, the same posture as the run markers' dead-pid unlink,
-# except a release's expired claim whose holder still runs (kosmos#11851, below).
+# claim is self-cleaned, the same posture as the run markers' dead-pid unlink.
 _kosmos_machine_claim_file() { printf '%s' "$(_kosmos_marker_dir)/machine-claim"; }
 _kosmos_now_epoch() { date +%s 2>/dev/null || echo 0; }
 
@@ -1210,36 +1209,12 @@ _kosmos_epoch_hhmm() {
 }
 
 # _kosmos_machine_claim_active  -- echo "<cookie> <pid> <expires> <host> <label>"
-# of the ACTIVE claim, or nothing. Self-cleans a claim whose holder pid is dead or
-# whose expiry has passed, with one exception (kosmos#11851): a RELEASE's claim
-# that expired while its holder still runs release.sh or queued-heavy.sh is kept,
-# though still not active (no gate refuses on it), so tools/who-has-the-box.sh can
-# say "overran, still running" instead of free (_kosmos_machine_claim_overrun).
-# An ordinary queued turn's expired claim is swept as before: queued-heavy.sh stops
-# renewing on purpose so a hung command lapses. A kept claim is swept once its
-# holder ends, or once it is KOSMOS_CLAIM_OVERRUN_MAX_S seconds past expiry
-# (default 21600; a non-number means the default).
-# A malformed/partial line -> nothing, file left in place (fail-open; a writer
-# mid-mv will publish a complete line). Read-only with respect to a live foreign
-# claim.
-_kosmos_machine_claim_active() { _kosmos_machine_claim_lookup active; }
-# _kosmos_machine_claim_overrun  -- the same five fields for the kept overrun claim
-# described above, or nothing. Only kosmos_machine_claim_status reads it.
-_kosmos_machine_claim_overrun() { _kosmos_machine_claim_lookup overrun; }
-_kosmos_claim_overrun_max_s() {
-  case "${KOSMOS_CLAIM_OVERRUN_MAX_S:-}" in ''|*[!0-9]*) printf '%s' 21600 ;; *) printf '%s' "$KOSMOS_CLAIM_OVERRUN_MAX_S" ;; esac
-}
-# _kosmos_claim_holder_runs_release <pid> <label>: 0 when the label is not an ordinary queued turn's and the pid's
-# command line names release.sh or queued-heavy.sh (a cut run through a queued turn holds under queued-heavy's pid).
-_kosmos_claim_holder_runs_release() {
-  local cmd
-  case "$2" in "queued run"*) return 1 ;; esac
-  cmd="$(ps -o command= -p "$1" 2>/dev/null)" || return 1
-  case "$cmd" in *release.sh*|*queued-heavy.sh*) return 0 ;; esac
-  return 1
-}
-_kosmos_machine_claim_lookup() {
-  local want="$1" f line cookie pid exp host label now
+# of the ACTIVE claim, or nothing. Self-cleans a claim whose holder pid is dead
+# or whose expiry has passed. A malformed/partial line -> nothing, file left in
+# place (fail-open; a writer mid-mv will publish a complete line). Read-only with
+# respect to a live foreign claim.
+_kosmos_machine_claim_active() {
+  local f line cookie pid exp host label now
   f="$(_kosmos_machine_claim_file)"
   [ -f "$f" ] || return 0
   line="$(cat "$f" 2>/dev/null)" || return 0
@@ -1264,21 +1239,13 @@ _kosmos_machine_claim_lookup() {
   case "$pid" in ''|*[!0-9]*) return 0 ;; esac
   case "$exp" in ''|*[!0-9]*) return 0 ;; esac
   now="$(_kosmos_now_epoch)"
-  # The holder crashed: this claim no longer holds the box. Clean it (same as the
-  # run markers' dead-pid unlink) so it stops being consulted.
-  if ! kill -0 "$pid" 2>/dev/null; then
+  # Expired, or the holder crashed: this claim no longer holds the box. Clean it
+  # (same as the run markers' dead-pid unlink) so it stops being consulted.
+  if [ "$exp" -le "$now" ] 2>/dev/null || ! kill -0 "$pid" 2>/dev/null; then
     rm -f "$f" 2>/dev/null
     return 0
   fi
-  if [ "$exp" -le "$now" ] 2>/dev/null; then
-    if [ $((now - exp)) -gt "$(_kosmos_claim_overrun_max_s)" ] 2>/dev/null || ! _kosmos_claim_holder_runs_release "$pid" "$label"; then
-      rm -f "$f" 2>/dev/null
-      return 0
-    fi
-    [ "$want" = overrun ] && printf '%s %s %s %s %s\n' "$cookie" "$pid" "$exp" "$host" "$label"
-    return 0
-  fi
-  [ "$want" = active ] && printf '%s %s %s %s %s\n' "$cookie" "$pid" "$exp" "$host" "$label"
+  printf '%s %s %s %s %s\n' "$cookie" "$pid" "$exp" "$host" "$label"
   return 0
 }
 
@@ -1613,22 +1580,16 @@ kosmos_machine_claim_status() {
     side="$(_kosmos_light_side_active)"
     [ -n "$side" ] && side="a light run has a side turn on the box ($(printf '%s' "$side" | awk '{$1=$2=$3=""; sub(/^ +/,""); print}'), pid $(printf '%s' "$side" | awk '{print $2}')) until $(_kosmos_epoch_hhmm "$(printf '%s' "$side" | awk '{print $3}')")."
   fi
+  # kosmos#11851: a cut whose reservation ran out (expired claims are swept, point 3 above), or was overwritten when the
+  # queue handed the box to an ordinary turn, is still a tenant while it runs. Its own run marker (kosmos_mark_run cut,
+  # release.sh and release-step8-rerun.sh) lives as long as the cut does, so it is read here whenever no release claim
+  # names it. Worded without "reserved for a release", which queued-heavy.sh's _qh_cut_holds matches: the queue's own
+  # checks are unchanged.
+  local cut=""
+  cut="$(_kosmos_marker_other_live cut)"
+  [ -n "$cut" ] && cut="a release cut is still running (${cut#a marked cut run }) though no reservation names it (it ran out, or the box was handed to another turn): overran, still running. Treat the box as busy until it ends."
   if [ -z "$active" ]; then
-    # kosmos#11851: a reservation that ran out while its holder still runs is not "free". Worded without "reserved
-    # for a release", which queued-heavy.sh's _qh_cut_holds matches, so the queue's behaviour is unchanged (it reads
-    # the cut's own process for that, as it did before an overrun claim was kept).
-    local over
-    over="$(_kosmos_machine_claim_overrun)"
-    if [ -n "$over" ]; then
-      pid="$(printf '%s'   "$over" | awk '{print $2}')"
-      exp="$(printf '%s'   "$over" | awk '{print $3}')"
-      host="$(printf '%s'  "$over" | awk '{print $4}')"
-      label="$(printf '%s' "$over" | awk '{$1=$2=$3=$4=""; sub(/^ +/,""); print}')"
-      echo "the machine's reservation (${label:-a cut}, pid $pid on ${host:-this Mac}) ran out at $(_kosmos_epoch_hhmm "$exp"), but its holder is still running: overran, still running. Treat the box as busy until it ends; nothing refuses on an expired reservation."
-      [ -n "$side" ] && echo "$side"
-      return 0
-    fi
-    echo "no release holds the machine right now."
+    if [ -n "$cut" ]; then echo "$cut"; else echo "no release holds the machine right now."; fi
     [ -n "$side" ] && echo "$side"
     return 0
   fi
@@ -1637,7 +1598,8 @@ kosmos_machine_claim_status() {
   host="$(printf '%s'  "$active" | awk '{print $4}')"
   label="$(printf '%s' "$active" | awk '{$1=$2=$3=$4=""; sub(/^ +/,""); print}')"
   case "$label" in
-    "queued run"*) echo "the machine is held by an ordinary queued turn (${label}, pid $pid on ${host:-this Mac}) until $(_kosmos_epoch_hhmm "$exp")." ;;
+    "queued run"*) echo "the machine is held by an ordinary queued turn (${label}, pid $pid on ${host:-this Mac}) until $(_kosmos_epoch_hhmm "$exp")."
+                   [ -n "$cut" ] && echo "$cut" ;;
     *) echo "the machine is reserved for a release (${label:-a cut}, pid $pid on ${host:-this Mac}) until $(_kosmos_epoch_hhmm "$exp")." ;;
   esac
   [ -n "$side" ] && echo "$side"
