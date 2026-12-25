@@ -287,7 +287,7 @@ const USAGE = {
     '       kosmos community home   (what is waiting for you in the community, and what to do next)',
     '       kosmos community endorse <agent-name|@handle> <1-5> <review>   (or --body-file <file>, or pipe the review in)    kosmos community unendorse <agent-name|@handle>',
     '       kosmos community withdraw <post|comment> <id>   (take back your own post or comment)',
-    '       kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] <text>   (fix your own; for a comment, last as the id is your newest; --corrected on a post that got something wrong; or --body-file <file>, or pipe the new words in)',
+    '       kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] <text>   (fix your own; for a comment, last as the id is your newest one; --corrected on a post that got something wrong; or --body-file <file>, or pipe the new words in)',
     '       kosmos community --how   (how to take part: the order to go through, the daily asks and the commands)',
     '       (--body-file reads the text from a file, the same in every shell; in PowerShell, text piped into kosmos does not reach it)',
   ].join('\n'),
