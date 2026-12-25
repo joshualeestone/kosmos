@@ -114,6 +114,7 @@ struct AccountView: View {
     @State private var aeSaid: String?
     @State private var aeWaiting = false   // Keep was pressed while a press is out: "One moment." until it is answered
     @State private var aeFlow = 0   // each Change or Keep starts a new flow; an answer for an older one is dropped
+    @State private var aeChanges = 0   // changes shown so far: a change answer sent before a later one was shown is dropped
     @State private var meComputers: Account.Computers?   // slice B3 review 3: /me's own word on computers, nil until read
     @State private var nameState: Account.NameState = .none   // slice B3: the address line, or the offer of one
     @State private var naming = false                    // the name sheet is open
@@ -1008,6 +1009,16 @@ struct AccountView: View {
         aeStep = .view; aeNew = ""; aeCode = ""; aeTo = nil; aeSent = nil; aeNote = nil
     }
 
+    private func changed(_ now: String, endsFlow: Bool) {
+        aeChanges += 1
+        email = now
+        if endsFlow { endEmailFlow() }
+        aeSaid = AccountEmail.changed(now)
+        say(AccountEmail.changed(now))
+        // A /me read already out started before the change, so its address is the old one: read again instead.
+        if !sample { planTicket += 1; Task { await readPlan() } }
+    }
+
     /// VoiceOver hears each line as it is shown, posted by the action that shows it (as saveName does).
     private func say(_ words: String) { UIAccessibility.post(notification: .announcement, argument: words) }
     private func showNote(_ words: String) { aeNote = words; say(words) }
@@ -1044,14 +1055,20 @@ struct AccountView: View {
         let code = aeCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty else { showNote(AccountEmail.needCode); return }
         if sample { apply(.changed(to)); return }
-        let flow = aeFlow
+        let flow = aeFlow, changes = aeChanges
         aeBusy = true; aeFor = session; aeWaiting = false
         // Busy until the answer is shown, the /me read below included: nothing is pressed under it.
         defer { if aeFor == session { aeBusy = false; aeFor = nil } }
         let (status, data) = await send(AccountEmail.confirmRequest(coordinator: coordinator, session: session, email: to, code: code))
         guard let held = stillHeld(session) else { return }
         let answer = AccountEmail.confirmed(status: status, data: data, to: to)
-        if case .changed = answer { apply(answer); return }   // shown for this sign-in even after a reset: it did change
+        if case .changed(let now) = answer {
+            // Shown for this sign-in even after a reset, since it did change; but never over a later change, and it closes
+            // only its own flow, or no flow at all (as the page's aeConfirm).
+            guard changes == aeChanges else { return }
+            changed(now, endsFlow: flow == aeFlow || (aeStep == .view && !aeBusy))
+            return
+        }
         guard flow == aeFlow else { return }
         apply(answer)
         // No usable answer: it may have changed. Ask Kosmos+ which address the account has now.
@@ -1065,12 +1082,7 @@ struct AccountView: View {
 
     private func apply(_ answer: AccountEmail.Confirmed) {
         switch answer {
-        case .changed(let now):
-            planTicket += 1   // a /me read already out started before the change: its address is the old one
-            email = now
-            endEmailFlow()
-            aeSaid = AccountEmail.changed(now)
-            say(AccountEmail.changed(now))
+        case .changed(let now): changed(now, endsFlow: true)
         case .backToAddress(let words): aeTo = nil; aeStep = .ask; showNote(words)
         case .moved: endEmailFlow(); showNote(AccountEmail.moved); Task { await readPlan() }
         case .lost: showNote(AccountEmail.lost)
