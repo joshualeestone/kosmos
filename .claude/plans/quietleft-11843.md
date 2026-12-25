@@ -16,7 +16,8 @@ The review leftovers from #11838 (PR #11842, merged as ec2e3fe8ee).
    - Windows already said it on both paths.
 4. **The reason is counted in characters (code points) on the board and on both CLIs.**
    - The board and Windows used to count UTF-16 units, so an emoji counted as two.
-   - The Mac counted with `${#var}`, which under a bare helper's C locale counts bytes. It now counts bytes that are not UTF-8 continuation bytes (`LC_ALL=C tr -d '\200-\277' | wc -c`), which needs no locale.
+   - The Mac counted with `${#var}`, which under a bare helper's C locale counts bytes. It now decodes the reason with node's strict UTF-8 decoder and counts code points after dropping the control characters Windows drops, whatever the locale. Text that is not UTF-8 is refused (exit 2), as a body file is.
+   - With no node at all, the Mac counts lead bytes after dropping the same control characters (`LC_ALL=C tr`). That is exact for UTF-8 text, and the board refuses anything over-long.
 5. **The route comment in server.js** said the screen "moves or ends" a window. It can only end one.
 
 ## Rejected
