@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: listgap-11836
-diff_hash: 9d3470a58a50f6e72786539fa7c19c30f48d01e0f447adcda6f3d2cb739584d9
+diff_hash: 820ff1599c1c61ae088dff663fd4f254d67144965a83e4be2f543c192dad9369
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-24T23:37:09Z
+timestamp: 2026-12-25T00:32:09Z
 iterations: 8
 converged: false
 ---
@@ -85,6 +85,16 @@ Initial validation (6.0): both helpers exit 0 on 729ec252e0 (val-lg1).
 - [NIT] outer modifier doubt wording (fixed); [NIT] workflow "12 tests had never run" (fixed); [NIT] "in two panes" (fixed); [NIT] Divider bound stated as measured (fixed)
 
 Final validation (6j) on 652cc7b238: validation_log_run_or_skip exit 0, audit exit 0; TEST BUILD SUCCEEDED (build-for-testing, generic simulator destination, no boot).
+
+#### Rebase over #11826 (main e4a4570931)
+The reviewed branch (8 rounds above) was squashed to one commit and rebased once; the only conflict was the ios-duo.yml counts, resolved to want=13 (13 `func test` methods after main's #11826 added an eleventh). Plan count updated (cc72d205e5).
+**Reviewer model:** opus (a blind round on the conflict resolution, not a ninth loop round)
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1
+- [WARNING] .github/workflows/ios-duo.yml:156 - "(10 tests then, 13 now)" misstated the history (the step landed with 9) --> FIXED (e5fe8a7fbd): "13 tests now"
+- [NIT] plan:27 - "#11826 added the twelfth" was wrong (it added the eleventh) --> FIXED (e5fe8a7fbd)
+- [NIT] DuoPanesUITests.swift:373 - one comment line wraps at 139 characters
+Validation on e5fe8a7fbd: helper exit 0, audit exit 0; build-for-testing succeeded on the rebased head.
 
 ### Deferred
 - Iteration 1 WARNING (safe insets in the UI-NOTE): the phone report is the measurement.
