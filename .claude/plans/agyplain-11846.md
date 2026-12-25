@@ -13,10 +13,15 @@ Under a 2x load that was not enough: the proof timed out, so the bridge refused 
 the report. Measured: answering at 0.52 of the bound gives the nightly's exact message.
 
 ## Change
-bridges.board-proof-1765.test.js: the report arms' listener answers the proof at 0.3 of the bound (450 ms, 300 ms
-of room for agy and muse, 1000 ms for codex). The guarded bug still fails: a deadline restarted after the proof
-lands at 0.3 + 1 of the bound against the 1.15 threshold. Measured with that mutant in bin/agy-report-bridge.js
-(the deadline moved after mayCarry): both agy arms fail at about 1980 ms against 1725.
+bridges.board-proof-1765.test.js, the report arms only:
+- The listener answers the proof at 0.3 of the bound (450 ms): at most 300 ms of room for agy and muse, at most
+  1000 ms for codex. "At most" because the bridge's cutoff starts before the child dials, and that dial time grows
+  with load too.
+- The bound check allows 1.2 of the bound, up from 1.15 (225 ms to 300 ms for agy), for the child's exit after the
+  abort, which is the second load-sensitive margin in the same test.
+The guarded bug still fails, by construction: a deadline restarted after the proof cannot end before 0.3 + 1 of
+the bound after the proof request, past 1.2. Measured with that mutant in bin/agy-report-bridge.js (the deadline
+moved after mayCarry): both agy arms fail at about 1980 ms against 1800.
 
 Not changed: the keep arms (0.45, an in-process fetch stub with no real listener, so no socket under load), and
 the product.
