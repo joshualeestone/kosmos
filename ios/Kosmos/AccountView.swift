@@ -112,6 +112,7 @@ struct AccountView: View {
     @State private var aeSent: String?
     @State private var aeNote: String?
     @State private var aeSaid: String?
+    @State private var aeFlow = 0   // each Change or Keep starts a new flow; an answer for an older one is dropped
     @State private var meComputers: Account.Computers?   // slice B3 review 3: /me's own word on computers, nil until read
     @State private var nameState: Account.NameState = .none   // slice B3: the address line, or the offer of one
     @State private var naming = false                    // the name sheet is open
@@ -226,8 +227,8 @@ struct AccountView: View {
                 Text(email).foregroundColor(Palette.primary).accessibilityIdentifier("account-email-now")
                 switch aeStep {
                 case .view:
-                    Button(AccountEmail.changeButton) { aeSaid = nil; aeNote = nil; aeNew = ""; aeStep = .ask }
-                        .accessibilityLabel("Change email address").accessibilityIdentifier("account-email-change")
+                    Button(AccountEmail.changeButton) { aeFlow += 1; aeSaid = nil; aeNote = nil; aeNew = ""; aeStep = .ask }
+                        .accessibilityLabel(AccountEmail.changeSpoken).accessibilityIdentifier("account-email-change")
                 case .ask:
                     TextField(AccountEmail.newLabel, text: $aeNew)
                         .keyboardType(.emailAddress).textContentType(.emailAddress)
@@ -247,11 +248,16 @@ struct AccountView: View {
                         .disabled(aeBusy).accessibilityIdentifier("account-email-resend")
                 }
                 if aeStep != .view {
-                    Button(AccountEmail.keepButton) { endEmailFlow() }.accessibilityIdentifier("account-email-keep")
+                    // As the page: a press still out is not cancelled under it; it says to wait.
+                    Button(AccountEmail.keepButton) { if aeBusy { aeNote = AccountEmail.wait } else { endEmailFlow() } }
+                        .accessibilityIdentifier("account-email-keep")
                 }
                 if let aeNote { Text(aeNote).font(.footnote).foregroundColor(Palette.dangerWord).accessibilityIdentifier("account-email-error") }
                 if let aeSaid { Text(aeSaid).font(.footnote).foregroundColor(Palette.secondary).accessibilityIdentifier("account-email-status") }
             }
+            .onChange(of: aeNote) { if let s = $0 { UIAccessibility.post(notification: .announcement, argument: s) } }
+            .onChange(of: aeSent) { if let s = $0 { UIAccessibility.post(notification: .announcement, argument: s) } }
+            .onChange(of: aeSaid) { if let s = $0 { UIAccessibility.post(notification: .announcement, argument: s) } }
         }
     }
 
@@ -1002,6 +1008,7 @@ struct AccountView: View {
     // MARK: Email address, asking Kosmos+ (kosmos#11801, the page's aeSend, aeConfirm and aeLost)
 
     private func endEmailFlow() {
+        aeFlow += 1
         aeStep = .view; aeNew = ""; aeCode = ""; aeTo = nil; aeSent = nil; aeNote = nil
     }
 
@@ -1011,10 +1018,12 @@ struct AccountView: View {
         aeNote = nil; aeSaid = nil
         guard let to = again ? aeTo : AccountEmail.typed(aeNew) else { aeNote = AccountEmail.needAddress; return }
         if sample { aeTo = to; aeSent = AccountEmail.sent(to: to, again: again); aeCode = ""; aeStep = .confirm; return }
+        let flow = aeFlow
         aeBusy = true; aeFor = session
         let (status, data) = await send(AccountEmail.startRequest(coordinator: coordinator, session: session, email: to))
         if aeFor == session { aeBusy = false; aeFor = nil }
-        guard currentSession() == session else { return }   // another sign-in since: its screen is not this answer's
+        // Another sign-in since (a renewal of this one is the same sign-in), or another flow: not this answer's screen.
+        guard flow == aeFlow, stillHeld(session) != nil else { return }
         guard let status else { aeNote = AccountEmail.reach; return }
         guard (200..<300).contains(status) else {
             aeNote = AccountEmail.refusal(json: data.flatMap { try? JSONSerialization.jsonObject(with: $0) }, fallback: AccountEmail.sendFailed)
@@ -1029,17 +1038,19 @@ struct AccountView: View {
         let code = aeCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty else { aeNote = AccountEmail.needCode; return }
         if sample { apply(.changed(to)); return }
+        let flow = aeFlow
         aeBusy = true; aeFor = session
+        // Busy until the answer is shown, the /me read below included: nothing is pressed under it.
+        defer { if aeFor == session { aeBusy = false; aeFor = nil } }
         let (status, data) = await send(AccountEmail.confirmRequest(coordinator: coordinator, session: session, email: to, code: code))
-        if aeFor == session { aeBusy = false; aeFor = nil }
-        guard currentSession() == session else { return }
+        guard flow == aeFlow, let held = stillHeld(session) else { return }
         let answer = AccountEmail.confirmed(status: status, data: data, to: to)
         apply(answer)
-        // No usable answer: it may have changed. Ask Kosmos+ which address the account has now, as the page does.
+        // No usable answer: it may have changed. Ask Kosmos+ which address the account has now.
         guard answer == .lost else { return }
         let shown = email
-        let (ms, md) = await send(Account.meRequest(coordinator: coordinator, session: session))
-        guard currentSession() == session, aeNote == AccountEmail.lost else { return }
+        let (ms, md) = await send(Account.meRequest(coordinator: coordinator, session: held))
+        guard flow == aeFlow, stillHeld(held) != nil else { return }
         if case .show(_, _, _, let who) = Account.planAnswer(status: ms, data: md),
            let after = AccountEmail.afterLost(meEmail: who, to: to, shown: shown) { apply(after) }
     }
@@ -1047,6 +1058,7 @@ struct AccountView: View {
     private func apply(_ answer: AccountEmail.Confirmed) {
         switch answer {
         case .changed(let now):
+            planTicket += 1   // a /me read already out started before the change: its address is the old one
             email = now
             endEmailFlow()
             aeSaid = AccountEmail.changed(now)
