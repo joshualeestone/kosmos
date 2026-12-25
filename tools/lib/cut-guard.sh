@@ -1580,14 +1580,15 @@ kosmos_machine_claim_status() {
     side="$(_kosmos_light_side_active)"
     [ -n "$side" ] && side="a light run has a side turn on the box ($(printf '%s' "$side" | awk '{$1=$2=$3=""; sub(/^ +/,""); print}'), pid $(printf '%s' "$side" | awk '{print $2}')) until $(_kosmos_epoch_hhmm "$(printf '%s' "$side" | awk '{print $3}')")."
   fi
-  # kosmos#11851: a cut whose reservation ran out (expired claims are swept, point 3 above), or was overwritten when the
-  # queue handed the box to an ordinary turn, is still a tenant while it runs. Its own run marker (kosmos_mark_run cut,
-  # release.sh and release-step8-rerun.sh) lives as long as the cut does, so it is read here whenever no release claim
-  # names it. Worded without "reserved for a release", which queued-heavy.sh's _qh_cut_holds matches: the queue's own
-  # checks are unchanged.
+  # kosmos#11851: a marked cut (kosmos_mark_run cut: release.sh, release-step8-rerun.sh) is a tenant for as long as it
+  # runs, whether or not a claim is live: its claim can expire (point 3 of the machine-claim header), be overwritten
+  # when the queue hands the box to an ordinary turn, not be taken yet or already given back, or never be taken (a
+  # step-8 rerun). Said whenever no release claim is live; worded without "reserved for a release", which
+  # queued-heavy.sh's _qh_cut_holds matches.
   local cut=""
   cut="$(_kosmos_marker_other_live cut)"
-  [ -n "$cut" ] && cut="a release cut is still running (${cut#a marked cut run }) though no reservation names it (it ran out, or the box was handed to another turn): overran, still running. Treat the box as busy until it ends."
+  cut="${cut#a marked cut run (}"; cut="${cut%)}"
+  [ -n "$cut" ] && cut="a release cut is running ($cut) with no reservation naming it. Treat the box as busy until it ends."
   if [ -z "$active" ]; then
     if [ -n "$cut" ]; then echo "$cut"; else echo "no release holds the machine right now."; fi
     [ -n "$side" ] && echo "$side"

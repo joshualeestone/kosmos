@@ -318,7 +318,7 @@ test('live (opt-in, KOSMOS_HG_LIVE=1): a real release.sh outside any test ancest
    claim in the real run-markers folder: the one place the default suite touches live state. */
 /* #4911 review 12: ONE copy of the wordings the tool reads, shared by the live test and the made one below, so
    narrowing it in one place cannot leave the other green. */
-const LIVE_RESERVATION = /^reservation: (none \(no release holds|HELD \((the machine is reserved for a release|the machine is held by an ordinary queued turn|no release holds the machine right now\.\na light run has a side turn))/m;
+const LIVE_RESERVATION = /^reservation: (none \(no release holds|HELD \((the machine is reserved for a release|the machine is held by an ordinary queued turn|a release cut is running|no release holds the machine right now\.\na light run has a side turn))/m;
 /* #4911: two more real answers. An ordinary queued turn's claim says "held by an ordinary queued turn" (it is not a
    release), and a light run's side turn adds its own line after the status, so the free line alone with a side turn
    live reads as HELD. Missing these turned this test red in any suite that is itself a queued turn's holder. */
@@ -350,6 +350,13 @@ test('#4911 the real tool prints the held wordings the live test accepts', { ski
   fs.writeFileSync(path.join(dir, 'light-side-claim'), `s-${now}-1 ${holder.pid} ${now + 600} one check\n`);
   r = spawnSync('bash', [TOOL], { encoding: 'utf8', env });
   assert.match(r.stdout, /HELD \(no release holds the machine right now\.\na light run has a side turn/, r.stdout);
+  assert.match(r.stdout, LIVE_RESERVATION, r.stdout);
+  /* kosmos#11851: a marked cut with no reservation naming it (its claim ran out, or it never took one). */
+  fs.rmSync(path.join(dir, 'light-side-claim'));
+  const cmd = spawnSync('ps', ['-ww', '-o', 'command=', '-p', String(holder.pid)], { encoding: 'utf8' }).stdout.trim();
+  fs.writeFileSync(path.join(dir, 'cut.' + holder.pid), `FOREIGN\n${cmd}\n`);
+  r = spawnSync('bash', [TOOL], { encoding: 'utf8', env: { ...env, KOSMOS_RUN_COOKIE_CUT: '' } });
+  assert.match(r.stdout, /HELD \(a release cut is running \(pid \d+\) with no reservation naming it/, r.stdout);
   assert.match(r.stdout, LIVE_RESERVATION, r.stdout);
 });
 

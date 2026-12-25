@@ -114,18 +114,18 @@ case "$st" in *"no release holds"*) ok "kosmos_machine_claim_status says the box
 # ---- kosmos#11851: a cut still running with no claim naming it is said, never "free" ----------------------------------
 # A stand-in cut: a live process (perl after exec, so its pid is the process itself, with no child to orphan) and a run
 # marker in the shape kosmos_mark_run writes (cookie line, then the marking process's own command line).
-( exec perl -e 'select(undef, undef, undef, 60)' ) </dev/null >/dev/null 2>&1 & cutpid=$!
+( exec perl -e 'select(undef, undef, undef, 600)' ) </dev/null >/dev/null 2>&1 & cutpid=$!
 trap 'kill "$cutpid" 2>/dev/null; rm -rf "$TMP" 2>/dev/null' EXIT
 i=0; while [ $i -lt 100 ]; do case "$(ps -ww -o command= -p "$cutpid" 2>/dev/null)" in perl*) break ;; esac; sleep 0.1; i=$((i+1)); done
 mark_cut() { printf '%s\n%s\n' "${2:-FOREIGN}" "${3:-$(ps -ww -o command= -p "$1" 2>/dev/null)}" > "$KOSMOS_RUN_MARKER_DIR/cut.$1"; }
 unmark_cuts() { rm -f "$KOSMOS_RUN_MARKER_DIR"/cut.* 2>/dev/null; }
-# The card's case: the cut's reservation ran out while it still runs.
+# The card's case: the cut's reservation ran out while it still runs (also the window before it claims, after it releases, and a step-8 rerun, which never claims).
 reset; unmark_cuts
 write_claim "cut-cookie" "$cutpid" "$(( $(now) - 5 ))" "somehost" "release 9.9.9"
 mark_cut "$cutpid"
 st="$(kosmos_machine_claim_status 2>&1)"
 [ ! -f "$CLAIM_FILE" ] && ok "#11851: the expired claim is still swept (no gate refuses on it; a hung cut frees the fleet)" || bad "#11851: the expired claim was kept"
-case "$st" in *"pid $cutpid"*"overran, still running"*) ok "#11851: a running cut whose reservation ran out reads overran, still running, with its pid" ;; *) bad "#11851: status for a running cut with no reservation: $st" ;; esac
+case "$st" in "a release cut is running (pid $cutpid) with no reservation naming it."*) ok "#11851: a running cut whose reservation ran out is said, with its pid" ;; *) bad "#11851: status for a running cut with no reservation: $st" ;; esac
 case "$st" in *"no release holds"*) bad "#11851: a running cut read as free: $st" ;; *) ok "#11851: a running cut with no reservation does not read as free" ;; esac
 case "$st" in *"reserved for a release"*) bad "#11851: the line says reserved for a release, which queued-heavy's _qh_cut_holds matches: $st" ;; *) ok "#11851: the line leaves queued-heavy's cut check unchanged" ;; esac
 whb="$(bash "$REPO/tools/who-has-the-box.sh" 2>&1)"
@@ -134,12 +134,12 @@ whb="$(bash "$REPO/tools/who-has-the-box.sh" 2>&1)"
 reset; unmark_cuts; mark_cut "$cutpid"
 write_claim "queued-cookie" "$$" "$(( $(now) + 600 ))" "somehost" "queued run (not a cut): x"
 st="$(kosmos_machine_claim_status 2>&1)"
-case "$st" in *"ordinary queued turn"*"overran, still running"*) ok "#11851: a queued turn holding the box while a cut runs says both" ;; *) bad "#11851: queued turn plus running cut: $st" ;; esac
+case "$st" in *"ordinary queued turn"*"a release cut is running (pid $cutpid)"*) ok "#11851: a queued turn holding the box while a cut runs says both" ;; *) bad "#11851: queued turn plus running cut: $st" ;; esac
 # A release claim that names the cut: said once, as before.
 reset; unmark_cuts; mark_cut "$cutpid"
 write_claim "cut-cookie" "$cutpid" "$(( $(now) + 600 ))" "somehost" "release 9.9.9"
 st="$(kosmos_machine_claim_status 2>&1)"
-case "$st" in *"reserved for a release"*) case "$st" in *"overran"*) bad "#11851: a live release claim also said overran: $st" ;; *) ok "#11851: a live release claim reads as before, with no overran line" ;; esac ;; *) bad "#11851: a live release claim: $st" ;; esac
+case "$st" in *"reserved for a release"*) case "$st" in *"release cut is running"*) bad "#11851: a live release claim also said a cut runs unreserved: $st" ;; *) ok "#11851: a live release claim reads as before, with no second cut line" ;; esac ;; *) bad "#11851: a live release claim: $st" ;; esac
 # Controls, each must read free: a marker whose process is gone, a marker whose stored command is not the live one (a
 # reused pid), the cut's own steps asking (their cookie), and no marker at all.
 sh -c 'exit 0' & deadcut=$!; wait "$deadcut" 2>/dev/null
@@ -147,7 +147,7 @@ for arm in dead recycled own none; do
   reset; unmark_cuts
   write_claim "cut-cookie" "$cutpid" "$(( $(now) - 5 ))" "somehost" "release 9.9.9"
   case "$arm" in
-    dead) mark_cut "$deadcut" ;;
+    dead) mark_cut "$deadcut" FOREIGN "perl -e select(undef, undef, undef, 600)" ;;   # a non-empty command, so only the liveness check can drop it
     recycled) mark_cut "$cutpid" FOREIGN "not-the-command-that-marked-this" ;;
     own) mark_cut "$cutpid" MINE ;;
     none) : ;;
