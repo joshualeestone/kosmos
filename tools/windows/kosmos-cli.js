@@ -3966,7 +3966,8 @@ async function projectTest(ctx, args) {
 const QUIET_USAGE = 'Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)';
 const QUIET_SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;   // engine/quietwindows.js SITE_RE
 async function projectQuiet(ctx, args) {
-  if (!args.length || !args[0] || args[0].startsWith('-')) { ctx.err(QUIET_USAGE); return 2; }   // kosmos#11843: an option is never the project
+  // kosmos#11843: a help flag or a quiet option is never the project (a project id may itself start with a dash).
+  if (!args.length || !args[0] || ['-h', '--help', '--check', '--until', '--end'].includes(args[0])) { ctx.err(QUIET_USAGE); return 2; }
   const project = args[0];
   const slug = projectSlug(project);
   if (slug !== project || !slug.replace(/\./g, '')) { ctx.err('there is no project by that name'); return 1; }

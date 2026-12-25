@@ -9,7 +9,7 @@ The review leftovers from #11838 (PR #11842, merged as ec2e3fe8ee).
    - A merge or push helper reads exit 0 as a go. So when the arguments are `project quiet` and include `--check`, both guards (install/kosmos's `_kosmos_help` loop and the Windows `asksForHelp`) let the command through to the quiet parser. The parser already refuses an option where a site or project belongs, with the usage and exit 2, before anything is sent.
    - Help without `--check` (`kosmos project quiet <id> --help`) is still help, exit 0. A control in the tests checks this.
 2. **An option is never the project or the end time.**
-   - `project quiet -h --check` used to pass the Mac's id check and send a read for a project called "-h". Both CLIs now refuse a project id starting with `-` (usage, exit 2).
+   - `project quiet -h --check` used to pass the Mac's id check and send a read for a project called "-h". Both CLIs now refuse a help flag or a quiet option (`--check`, `--until`, `--end`) as the project id (usage, exit 2). Other ids starting with a dash are still taken: the id-maker keeps leading dashes, so such a project exists.
    - `--until --end` is refused the same way, on both CLIs, before anything is sent.
 3. **A check that cannot reach the board says "This is not a go."**
    - On the Mac this covers both the stopped-board health path (`say_not_up`) and a failed curl.
@@ -34,4 +34,5 @@ The review leftovers from #11838 (PR #11842, merged as ec2e3fe8ee).
   - the not-a-go line for a stopped board;
   - a characters test per CLI (200 four-byte characters taken, 201 refused), with the Mac's run under `LC_ALL=C`.
 - `engine/quietwindows-11838.test.js`: 200 emoji are taken, 201 refused.
-- Mutant check: removing the carve-out in either guard makes both usage tests fail, as measured.
+- Mutant check: removing both carve-outs made both usage tests fail (each guard is tested by its own CLI's test).
+- A project whose id starts with a dash can still be quieted, checked and ended on both CLIs.
