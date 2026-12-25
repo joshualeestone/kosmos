@@ -11145,9 +11145,9 @@ cmd_project() {
               case "$_qwhy" in --*) _refuse_option "project quiet" "$_quiet_usage" "$_qwhy" target ;; esac
               # kosmos#11843: counted in characters (code points) whatever the locale (a bare helper's C locale counts
               # bytes), after dropping the control characters _task_check_json drops, as Windows counts. Text that is not
-              # UTF-8 is refused here, as a body file is. If node cannot run, lead bytes are counted instead (exact for
-              # UTF-8 text; the board still refuses an over-long why).
-              _qwhylen=$(printf '%s' "$_qwhy" | "$NODE" -e '
+              # UTF-8 is refused here, as a body file is. With no node at all, lead bytes are counted instead and text
+              # that is not UTF-8 goes to the board, which refuses an over-long why (exit 1).
+              _qwhylen=$(printf '%s' "$_qwhy" | "$(kosmos_engine_node || echo node)" -e '
                 const b = require("fs").readFileSync(0); let t;
                 try { t = new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { process.stdout.write("bad"); process.exit(0); }
                 process.stdout.write(String(Array.from(t.replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")).length));
@@ -11176,7 +11176,7 @@ cmd_project() {
       test) say_not_up "the project cannot be marked" ;;
       role) say_not_up "the role cannot be set" ;;
       remove-member) say_not_up "nobody can be taken off a project" ;;
-      quiet) say_not_up "no quiet window can be set or read"; [ "$_qmode" = check ] && say "This is not a go." ;;   # kosmos#11843, as every --check error
+      quiet) say_not_up "no quiet window can be set or read"; [ "$_qmode" = check ] && say "This is not a go." ;;   # kosmos#11843
       *) say_not_up "its projects cannot be read" ;;
     esac
     exit 1
