@@ -196,13 +196,9 @@ struct AccountView: View {
     // active, the server's own sentence when it is not, no section when there is neither, and never a way to buy, change
     // or cancel the plan here.
     @ViewBuilder private var planSection: some View {
-        if plan != nil || standing != nil || email != nil {
+        if plan != nil || standing != nil {
             Section {
-                // Slice B3: the page's "Signed in as <email>".
-                if let email {
-                    Text("Signed in as \(email)").foregroundColor(Palette.secondary).font(.subheadline)
-                        .accessibilityIdentifier("account-email")
-                }
+                // The account's address is shown once, in the Email address section (Josh's simplification ruling).
                 if let plan {
                     // Review 2: VoiceOver reads the dot as "middle dot"; the label says it as a pause.
                     Text(plan).foregroundColor(Palette.primary)
@@ -251,16 +247,13 @@ struct AccountView: View {
                 }
                 if aeStep != .view {
                     // As the page: a press still out is not cancelled under it; it says to wait.
-                    Button(AccountEmail.keepButton) { if aeBusy { aeWaiting = true } else { endEmailFlow() } }
+                    Button(AccountEmail.keepButton) { if aeBusy { aeWaiting = true; say(AccountEmail.wait) } else { endEmailFlow() } }
                         .accessibilityIdentifier("account-email-keep")
                 }
                 if let aeNote { Text(aeNote).font(.footnote).foregroundColor(Palette.dangerWord).accessibilityIdentifier("account-email-error") }
                 if aeBusy && aeWaiting { Text(AccountEmail.wait).font(.footnote).foregroundColor(Palette.secondary).accessibilityIdentifier("account-email-wait") }
                 if let aeSaid { Text(aeSaid).font(.footnote).foregroundColor(Palette.secondary).accessibilityIdentifier("account-email-status") }
             }
-            .onChange(of: aeNote) { if let s = $0 { UIAccessibility.post(notification: .announcement, argument: s) } }
-            .onChange(of: aeSent) { if let s = $0 { UIAccessibility.post(notification: .announcement, argument: s) } }
-            .onChange(of: aeSaid) { if let s = $0 { UIAccessibility.post(notification: .announcement, argument: s) } }
         }
     }
 
@@ -1015,31 +1008,41 @@ struct AccountView: View {
         aeStep = .view; aeNew = ""; aeCode = ""; aeTo = nil; aeSent = nil; aeNote = nil
     }
 
+    /// VoiceOver hears each line as it is shown, posted by the action that shows it (as saveName does).
+    private func say(_ words: String) { UIAccessibility.post(notification: .announcement, argument: words) }
+    private func showNote(_ words: String) { aeNote = words; say(words) }
+
     /// Send a code to the typed address, or (`again`) a new one to the address the live code went to.
     @MainActor private func sendEmailCode(again: Bool) async {
         guard !aeBusy, let session = sample ? "sample" : currentSession() else { return }
         aeNote = nil; aeSaid = nil
-        guard let to = again ? aeTo : AccountEmail.typed(aeNew) else { aeNote = AccountEmail.needAddress; return }
-        if sample { aeTo = to; aeSent = AccountEmail.sent(to: to, again: again); aeCode = ""; aeStep = .confirm; return }
+        guard let to = again ? aeTo : AccountEmail.typed(aeNew) else { showNote(AccountEmail.needAddress); return }
+        if sample { codeSent(to: to, again: again); return }
         let flow = aeFlow
         aeBusy = true; aeFor = session; aeWaiting = false
         let (status, data) = await send(AccountEmail.startRequest(coordinator: coordinator, session: session, email: to))
         if aeFor == session { aeBusy = false; aeFor = nil }
         // Another sign-in since (a renewal of this one is the same sign-in), or another flow: not this answer's screen.
         guard flow == aeFlow, stillHeld(session) != nil else { return }
-        guard let status else { aeNote = AccountEmail.reach; return }
+        guard let status else { showNote(AccountEmail.reach); return }
         guard (200..<300).contains(status) else {
-            aeNote = AccountEmail.refusal(json: data.flatMap { try? JSONSerialization.jsonObject(with: $0) }, fallback: AccountEmail.sendFailed)
+            showNote(AccountEmail.refusal(json: data.flatMap { try? JSONSerialization.jsonObject(with: $0) }, fallback: AccountEmail.sendFailed))
             return
         }
-        aeTo = to; aeSent = AccountEmail.sent(to: to, again: again); aeCode = ""; aeStep = .confirm
+        codeSent(to: to, again: again)
+    }
+
+    private func codeSent(to: String, again: Bool) {
+        let words = AccountEmail.sent(to: to, again: again)
+        aeTo = to; aeSent = words; aeCode = ""; aeStep = .confirm
+        say(words)
     }
 
     @MainActor private func confirmEmail() async {
         guard !aeBusy, let to = aeTo, let session = sample ? "sample" : currentSession() else { return }
         aeNote = nil
         let code = aeCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { aeNote = AccountEmail.needCode; return }
+        guard !code.isEmpty else { showNote(AccountEmail.needCode); return }
         if sample { apply(.changed(to)); return }
         let flow = aeFlow
         aeBusy = true; aeFor = session; aeWaiting = false
@@ -1067,10 +1070,11 @@ struct AccountView: View {
             email = now
             endEmailFlow()
             aeSaid = AccountEmail.changed(now)
-        case .backToAddress(let words): aeTo = nil; aeStep = .ask; aeNote = words
-        case .moved: endEmailFlow(); aeNote = AccountEmail.moved; Task { await readPlan() }
-        case .lost: aeNote = AccountEmail.lost
-        case .refused(let words): aeNote = words
+            say(AccountEmail.changed(now))
+        case .backToAddress(let words): aeTo = nil; aeStep = .ask; showNote(words)
+        case .moved: endEmailFlow(); showNote(AccountEmail.moved); Task { await readPlan() }
+        case .lost: showNote(AccountEmail.lost)
+        case .refused(let words): showNote(words)
         }
     }
 
