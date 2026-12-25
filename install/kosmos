@@ -8415,6 +8415,11 @@ done
 # kosmos#4785: `kosmos help` is the next guess after --help; it answered "Unknown" (Windows already treats it as
 # help). Only as the FIRST word, so a message that says "help" is still sent.
 [ "${1:-}" = help ] && _kosmos_help=1
+# kosmos#11843: a help flag inside `project quiet ... --check` is not help. A merge or push helper reads exit 0 as a go, so
+# it goes on to the quiet parser, which refuses it (usage, exit 2) before anything is sent.
+if [ "$_kosmos_help" = 1 ] && [ "${1:-}" = project ] && [ "${2:-}" = quiet ]; then
+  for _a in "$@"; do [ "$_a" = --check ] && _kosmos_help=0; done
+fi
 if [ "$_kosmos_help" = 1 ]; then
   case "${1:-}" in
     msg|reply|post|react|report|room|feedback|community|task|project|agent|connect|update|reply-channel|claim|records|notice)
@@ -11013,7 +11018,7 @@ KOSMOS_PIECES
 cmd_project() {
   local sub; sub="${1:-}"; shift 2>/dev/null || true
   local _plmine=""   # kosmos#11008: project list --mine
-  local _qmode="" _qsite="" _quntil="" _qwhy=""   # kosmos#11838: project quiet
+  local _qmode="" _qsite="" _quntil="" _qwhy="" _qwhylen   # kosmos#11838: project quiet
   local _quiet_usage='Usage: kosmos project quiet <project-id> <site> --until <90m|3h|2026-12-24T23:00Z> ["<why>"]  |  <site> --end  |  --check [<site>]   (the why: up to 200 characters)'
   case "$sub" in
     ''|help|-h|--help)
@@ -11120,7 +11125,7 @@ cmd_project() {
       set -- "${_rmmw[0]}" "${_rmmw[1]}" ;;
     # kosmos#11838: a quiet window on a site. Validated before the health check, as pause is; the board reads the end.
     quiet)
-      [ -n "${1:-}" ] || { say "$_quiet_usage"; exit 2; }
+      case "${1:-}" in ''|-*) say "$_quiet_usage"; exit 2 ;; esac   # kosmos#11843: an option is never the project
       require_valid_project_id "$1"
       case "$1" in *[!.]*) ;; *) say "there is no project by that name"; exit 1 ;; esac
       case "${2:-}" in
@@ -11135,9 +11140,13 @@ cmd_project() {
             --end) [ $# -eq 3 ] || { say "$_quiet_usage"; exit 2; }; _qmode=end ;;
             --until)
               { [ $# -ge 4 ] && [ $# -le 5 ] && [ -n "${4:-}" ]; } || { say "$_quiet_usage"; exit 2; }
+              case "$4" in -*) say "$_quiet_usage"; exit 2 ;; esac   # kosmos#11843: --until --end, an option where the end belongs
               _qmode=set; _quntil="$4"; _qwhy="${5:-}"
               case "$_qwhy" in --*) _refuse_option "project quiet" "$_quiet_usage" "$_qwhy" target ;; esac
-              [ "${#_qwhy}" -le 200 ] || { say "The why is ${#_qwhy} characters; up to 200. Nothing was set."; exit 2; } ;;
+              # kosmos#11843: counted in characters whatever the locale (a bare helper's C locale counts bytes): every byte
+              # but a UTF-8 continuation byte starts one. The board and Windows count the same way.
+              _qwhylen=$(printf '%s' "$_qwhy" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')
+              [ "$_qwhylen" -le 200 ] || { say "The why is $_qwhylen characters; up to 200. Nothing was set."; exit 2; } ;;
             *) say "$_quiet_usage"; exit 2 ;;
           esac ;;
       esac
@@ -11157,7 +11166,7 @@ cmd_project() {
       test) say_not_up "the project cannot be marked" ;;
       role) say_not_up "the role cannot be set" ;;
       remove-member) say_not_up "nobody can be taken off a project" ;;
-      quiet) say_not_up "no quiet window can be set or read" ;;
+      quiet) say_not_up "no quiet window can be set or read"; [ "$_qmode" = check ] && say "This is not a go." ;;   # kosmos#11843, as every --check error
       *) say_not_up "its projects cannot be read" ;;
     esac
     exit 1
@@ -11313,7 +11322,7 @@ cmd_project() {
       _qpane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
       if [ "$_qmode" = check ]; then
         body=$(kosmos_curl "$_qbt" "$_qtok" -sS -m 15 "$URL/api/project/$1/quiet${_qsite:+?site=$_qsite}" 2>/dev/null) || rc=$?
-        [ "$rc" -eq 0 ] || { say_unreached "read that project's quiet windows" "$rc"; exit 1; }
+        [ "$rc" -eq 0 ] || { say_unreached "read that project's quiet windows" "$rc"; say "This is not a go."; exit 1; }
         _qnode="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to read the board's answer, so this is not a go."; exit 1; }
         _qout=$(printf '%s' "$body" | "$_qnode" -e '
           let d; try { d = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch { process.exit(3); }

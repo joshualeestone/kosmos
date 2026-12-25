@@ -98,7 +98,8 @@ function setWindow(project, { site, until, because, by, owner }, now) {
   if (end instanceof Error) throw refused(end.message, 400);
   if (because !== undefined && because !== null && typeof because !== 'string') throw refused('the reason is text', 400);
   const why = typeof because === 'string' ? because.trim() : '';
-  if (why.length > BECAUSE_MAX) throw refused('the reason is ' + why.length + ' characters; up to ' + BECAUSE_MAX, 400);
+  const whyLen = Array.from(why).length;   // kosmos#11843: characters (code points), as both CLIs count them
+  if (whyLen > BECAUSE_MAX) throw refused('the reason is ' + whyLen + ' characters; up to ' + BECAUSE_MAX, 400);
   if (UNPRINTABLE_RE.test(why)) throw refused('the reason is one line of printable text', 400);
   // Square brackets are kept as round ones (every Kosmos marker starts with `[`, and a reason or a name is printed in
   // lines agents read as Kosmos's own: --check, this refusal), and double quotes as single ones (the reason is quoted
