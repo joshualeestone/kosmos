@@ -51,11 +51,29 @@ if kosmos_refuse_if_machine_claimed 'the holder itself' >/dev/null 2>&1; then ok
 lines="$(wc -l < "$CLAIM_FILE" | tr -d ' ')"
 if [ "$lines" = "1" ] && [ "$(awk 'NF>=4{print "ok"}' "$CLAIM_FILE")" = "ok" ]; then ok "kosmos_claim_machine writes one well-formed line"; else bad "claim file is not one well-formed line ($lines lines)"; fi
 
-# ---- Expiry: a past-expiry claim proceeds AND is self-cleaned ----------------
+# ---- Expiry: a past-expiry claim proceeds; with a LIVE holder it is kept as overrunning (kosmos#11851) ----------
 reset
 write_claim "foreign-cookie-exp" "$$" "$(( $(now) - 5 ))" "somehost" "release old"
 if kosmos_refuse_if_machine_claimed 'this test run' >/dev/null 2>&1; then ok "an EXPIRED claim does not refuse (fail-safe)"; else bad "an expired claim still refused -- a hung cut would park the fleet"; fi
-[ ! -f "$CLAIM_FILE" ] && ok "an expired claim is self-cleaned" || bad "an expired claim was not cleaned up"
+[ -f "$CLAIM_FILE" ] && ok "an expired claim whose holder is alive is kept (#11851)" || bad "an expired claim with a live holder was swept, so who-has-the-box will say free while it runs (#11851)"
+st="$(kosmos_machine_claim_status 2>&1)"
+case "$st" in *"overran, still running"*"pid $$"*|*"pid $$"*"overran, still running"*) ok "status says an expired claim with a live holder overran, naming the pid (#11851)" ;; *) bad "status for an overrunning claim: $st" ;; esac
+case "$st" in *"no release holds"*) bad "status read an overrunning claim as free (#11851): $st" ;; *) ok "status does not read an overrunning claim as free (#11851)" ;; esac
+case "$st" in *"reserved for a release"*) bad "the overrun line says reserved for a release, which queued-heavy's _qh_cut_holds matches: $st" ;; *) ok "the overrun line does not change queued-heavy's cut check (#11851)" ;; esac
+[ "$(bash "$REPO/tools/who-has-the-box.sh" 2>&1)" = "$st" ] && ok "who-has-the-box.sh prints the same overrun line (#11851)" || bad "who-has-the-box.sh did not print the overrun line: $(bash "$REPO/tools/who-has-the-box.sh" 2>&1)"
+# The control: the SAME expired claim with a DEAD holder still reads free and is swept (#11851).
+reset
+sh -c 'exit 0' & deadexp=$!; wait "$deadexp" 2>/dev/null
+write_claim "foreign-cookie-exp-dead" "$deadexp" "$(( $(now) - 5 ))" "somehost" "release old"
+st="$(kosmos_machine_claim_status 2>&1)"
+case "$st" in *"no release holds"*) ok "an expired claim with a DEAD holder reads free (the #11851 control)" ;; *) bad "an expired claim with a dead holder did not read free: $st" ;; esac
+[ ! -f "$CLAIM_FILE" ] && ok "an expired claim with a dead holder is self-cleaned" || bad "an expired claim with a dead holder was not cleaned up"
+# Past the overrun bound, even a live pid is swept: the OS may have handed it to something else (#11851).
+reset
+write_claim "foreign-cookie-exp-old" "$$" "$(( $(now) - 120 ))" "somehost" "release old"
+st="$(KOSMOS_CLAIM_OVERRUN_MAX_S=60 kosmos_machine_claim_status 2>&1)"
+case "$st" in *"no release holds"*) ok "an overrun past KOSMOS_CLAIM_OVERRUN_MAX_S reads free (#11851)" ;; *) bad "an overrun past the bound did not read free: $st" ;; esac
+[ ! -f "$CLAIM_FILE" ] && ok "an overrun past the bound is swept (#11851)" || bad "an overrun past the bound was kept"
 
 # ---- Dead holder: a dead-pid claim proceeds AND is self-cleaned --------------
 reset
