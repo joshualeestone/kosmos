@@ -1209,12 +1209,26 @@ _kosmos_epoch_hhmm() {
 }
 
 # _kosmos_machine_claim_active  -- echo "<cookie> <pid> <expires> <host> <label>"
-# of the ACTIVE claim, or nothing. Self-cleans a claim whose holder pid is dead
-# or whose expiry has passed. A malformed/partial line -> nothing, file left in
-# place (fail-open; a writer mid-mv will publish a complete line). Read-only with
-# respect to a live foreign claim.
-_kosmos_machine_claim_active() {
-  local f line cookie pid exp host label now
+# of the ACTIVE claim, or nothing. Self-cleans a claim whose holder pid is dead.
+# An expired claim is not active either (point 3 above: a hung cut frees the
+# fleet), but while its holder is still alive it is OVERRUNNING, and since
+# kosmos#11851 it stays on disk so tools/who-has-the-box.sh can say so instead of
+# "free" (_kosmos_machine_claim_overrun). It is swept once the holder dies, or
+# once it is KOSMOS_CLAIM_OVERRUN_MAX_S past its expiry (default 6 hours), so a
+# pid the OS has handed to an unrelated process cannot hold it there for ever.
+# A malformed/partial line -> nothing, file left in place (fail-open; a writer
+# mid-mv will publish a complete line). Read-only with respect to a live foreign
+# claim.
+_kosmos_machine_claim_active() { _kosmos_machine_claim_lookup active; }
+# _kosmos_machine_claim_overrun  -- the same five fields for a claim that has
+# EXPIRED while its holder pid is still alive (kosmos#11851), or nothing. Nothing
+# refuses on it: only kosmos_machine_claim_status reads it.
+_kosmos_machine_claim_overrun() { _kosmos_machine_claim_lookup overrun; }
+_kosmos_claim_overrun_max_s() {
+  case "${KOSMOS_CLAIM_OVERRUN_MAX_S:-}" in ''|*[!0-9]*) printf '%s' 21600 ;; *) printf '%s' "$KOSMOS_CLAIM_OVERRUN_MAX_S" ;; esac
+}
+_kosmos_machine_claim_lookup() {
+  local want="$1" f line cookie pid exp host label now
   f="$(_kosmos_machine_claim_file)"
   [ -f "$f" ] || return 0
   line="$(cat "$f" 2>/dev/null)" || return 0
@@ -1239,13 +1253,23 @@ _kosmos_machine_claim_active() {
   case "$pid" in ''|*[!0-9]*) return 0 ;; esac
   case "$exp" in ''|*[!0-9]*) return 0 ;; esac
   now="$(_kosmos_now_epoch)"
-  # Expired, or the holder crashed: this claim no longer holds the box. Clean it
-  # (same as the run markers' dead-pid unlink) so it stops being consulted.
-  if [ "$exp" -le "$now" ] 2>/dev/null || ! kill -0 "$pid" 2>/dev/null; then
+  # The holder crashed: this claim no longer holds the box. Clean it (same as the
+  # run markers' dead-pid unlink) so it stops being consulted.
+  if ! kill -0 "$pid" 2>/dev/null; then
     rm -f "$f" 2>/dev/null
     return 0
   fi
-  printf '%s %s %s %s %s\n' "$cookie" "$pid" "$exp" "$host" "$label"
+  # Expired with a live holder: not active (no gate refuses on it), but overrunning.
+  # Kept for the status line until the holder dies or the overrun bound passes.
+  if [ "$exp" -le "$now" ] 2>/dev/null; then
+    if [ $((now - exp)) -gt "$(_kosmos_claim_overrun_max_s)" ] 2>/dev/null; then
+      rm -f "$f" 2>/dev/null
+      return 0
+    fi
+    [ "$want" = overrun ] && printf '%s %s %s %s %s\n' "$cookie" "$pid" "$exp" "$host" "$label"
+    return 0
+  fi
+  [ "$want" = active ] && printf '%s %s %s %s %s\n' "$cookie" "$pid" "$exp" "$host" "$label"
   return 0
 }
 
@@ -1581,6 +1605,20 @@ kosmos_machine_claim_status() {
     [ -n "$side" ] && side="a light run has a side turn on the box ($(printf '%s' "$side" | awk '{$1=$2=$3=""; sub(/^ +/,""); print}'), pid $(printf '%s' "$side" | awk '{print $2}')) until $(_kosmos_epoch_hhmm "$(printf '%s' "$side" | awk '{print $3}')")."
   fi
   if [ -z "$active" ]; then
+    # kosmos#11851: a reservation that ran out while its holder still runs is not "free". Worded without "reserved
+    # for a release", which queued-heavy.sh's _qh_cut_holds matches, so the queue's behaviour is unchanged (it reads
+    # the cut's own process for that, as it did before an overrun claim was kept).
+    local over
+    over="$(_kosmos_machine_claim_overrun)"
+    if [ -n "$over" ]; then
+      pid="$(printf '%s'   "$over" | awk '{print $2}')"
+      exp="$(printf '%s'   "$over" | awk '{print $3}')"
+      host="$(printf '%s'  "$over" | awk '{print $4}')"
+      label="$(printf '%s' "$over" | awk '{$1=$2=$3=$4=""; sub(/^ +/,""); print}')"
+      echo "the machine's reservation (${label:-a cut}, pid $pid on ${host:-this Mac}) ran out at $(_kosmos_epoch_hhmm "$exp"), but its holder is still running: overran, still running. Treat the box as busy until it ends; nothing refuses on an expired reservation."
+      [ -n "$side" ] && echo "$side"
+      return 0
+    fi
     echo "no release holds the machine right now."
     [ -n "$side" ] && echo "$side"
     return 0
