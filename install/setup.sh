@@ -504,8 +504,8 @@ sealed_requirement() {
 }
 # #6468 ask 1: an update must come from whoever signed the build already installed. Each signed part of the new build
 # in the stage ($1) must satisfy the designated requirement of the same part installed at $2: the identifier and the
-# signing team, read from the installed copy, so no Team ID is spelled here (runtime/bin/node is Node's own team, the
-# rest are ours). Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
+# signing team, read from the installed copy, so no Team ID is spelled here (runtime/bin/node is Node's own team until
+# kosmos#11865, the rest are ours). Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
 # (the stage's own gates refuse a missing node or connector, and the app falls back to wrapping kosmos-app, which is;
 # kosmos#7116: kosmos-se, and kosmos#10228: kosmos-kc, are missing from every install before the release that first
 # ships each, so that first update's copy is held to no installed signer, only to the signed manifest that covers its bytes).
@@ -519,8 +519,9 @@ sealed_requirement() {
 # finds the installed copy too), so such a release must first ship one that relaxes the check for that part. The
 # refusal does not tell the person to uninstall and reinstall: a fresh install has no copy to hold the update to, so
 # that is exactly the way around this check for a forged build. KNOWN GAP: a swap interrupted after the old app/ was
-# removed leaves those parts missing, and the rerun holds only the runtime to its installed signer (with no installed
-# Kosmos.app, node_ours_req has no team to offer, so not even the swapped team is accepted).
+# removed leaves those parts missing, and the rerun holds only the runtime to its installed signer. With no installed
+# Kosmos.app, node_ours_req has no team to offer, so a swap interrupted that way during the release that first ships
+# our node leaves an install that refuses every such update until it is reinstalled.
 # kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
 # it is also accepted when it satisfies node_ours_req, the installed node's requirement with only its team swapped.
 update_signer_ok() {
