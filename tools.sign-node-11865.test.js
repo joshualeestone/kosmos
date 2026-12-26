@@ -1,0 +1,99 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11865 step 2: tools/lib/sign-node.sh signs the runtime node with identifier node, hardened runtime and
+ * native-app/node.entitlements, and checks it still runs; tools/build-kosmos-bundle.sh calls it only when the cut sets
+ * KOSMOS_SIGN_NODE_OURS=1.
+ *
+ * Signs ad-hoc ("-"), never with the release key, so no keychain is asked for anything. A copy of a standalone node
+ * (the installed Kosmos runtime, or the node running this test) stands in for Node's download.
+ *
+ *   node --test tools.sign-node-11865.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+// A standalone node, as the cut ships (nodejs.org's, one file): a launcher that loads a separate libnode (Homebrew's)
+// stops running once copied, which would answer a different question. The installed Kosmos runtime, else this node.
+const standalone = (f) => fs.existsSync(f) && !/libnode/.test(spawnSync('/usr/bin/otool', ['-L', f], { encoding: 'utf8' }).stdout || 'libnode');
+const SOURCE = process.platform !== 'darwin' ? null
+  : [path.join(os.homedir(), '.local', 'share', 'kosmos', 'runtime', 'bin', 'node'), process.execPath].find(standalone) || null;
+const MAC = process.platform !== 'darwin' ? 'macOS codesign' : SOURCE ? true : 'no standalone node here (a Homebrew node loads a separate libnode)';
+const it = (name, fn) => test(name, { skip: MAC === true ? false : MAC }, fn);
+const REPO = __dirname;
+const ENT = path.join(REPO, 'native-app', 'node.entitlements');
+const BUILD = fs.readFileSync(path.join(REPO, 'tools', 'build-kosmos-bundle.sh'), 'utf8');
+
+let tmp;
+test.before(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-signnode-11865-')); });
+test.after(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+function copyNode() {
+  // Not named node, so the identifier comes from sign_node_ours's -i node and not from the file's name.
+  const dst = path.join(fs.mkdtempSync(path.join(tmp, 'n-')), 'runtime-bin');
+  fs.copyFileSync(SOURCE, dst);
+  fs.chmodSync(dst, 0o755);
+  return dst;
+}
+function sign(node, ent = ENT) {
+  const script = '. "$1/tools/lib/codesign-retry.sh"; . "$1/tools/lib/sign-node.sh"; sign_node_ours "$2" - "$3"';
+  const r = spawnSync('/bin/bash', ['-c', script, 'bash', REPO, node, ent], { encoding: 'utf8', env: { ...process.env, KOSMOS_CODESIGN_TS_DELAYS: '' } });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+const desc = (f) => spawnSync('/usr/bin/codesign', ['-dv', f], { encoding: 'utf8' }).stderr;
+const ents = (f) => spawnSync('/usr/bin/codesign', ['-d', '--entitlements', '-', '--xml', f], { encoding: 'utf8' }).stdout;
+const HOT = 'let s = 0; for (let i = 0; i < 5e7; i++) s += i % 7; process.exit(s > 0 ? 0 : 1)';
+
+it('signs node with identifier node, hardened runtime, the JIT entitlements and no get-task-allow, and it runs', () => {
+  const node = copyNode();
+  const r = sign(node);
+  assert.equal(r.code, 0, r.out);
+  const d = desc(node);
+  assert.match(d, /^Identifier=node$/m);
+  assert.match(d, /flags=0x[0-9a-f]+\([a-z,]*runtime[a-z,]*\)/);
+  const e = ents(node);
+  for (const k of ['allow-jit', 'allow-unsigned-executable-memory', 'disable-library-validation']) assert.match(e, new RegExp(`com\\.apple\\.security\\.cs\\.${k}`));
+  assert.doesNotMatch(e, /get-task-allow/);
+  assert.equal(spawnSync(node, ['-e', HOT]).status, 0);
+});
+
+it('CONTROL: the same node with hardened runtime and no entitlements does not run, so the entitlements are what make it run', () => {
+  const node = copyNode();
+  assert.equal(spawnSync('/usr/bin/codesign', ['--force', '--options', 'runtime', '-s', '-', '-i', 'node', node]).status, 0);
+  assert.notEqual(spawnSync(node, ['-e', HOT]).status, 0);
+});
+
+it('refuses, naming why, when the signed node does not run (empty entitlements)', () => {
+  const node = copyNode();
+  const empty = path.join(tmp, 'empty.entitlements');
+  fs.writeFileSync(empty, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n');
+  const r = sign(node, empty);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /the signed node does not run/);
+});
+
+it('refuses a symlink and a missing entitlements file without signing anything', () => {
+  const node = copyNode();
+  const before = fs.readFileSync(node);
+  const link = path.join(path.dirname(node), 'link');
+  fs.symlinkSync(node, link);
+  assert.match(sign(link).out, /is not a file/);
+  assert.match(sign(node, path.join(tmp, 'nope.entitlements')).out, /no entitlements at/);
+  assert.ok(fs.readFileSync(node).equals(before), 'the node was re-signed anyway');
+});
+
+test('the bundle build signs node only behind KOSMOS_SIGN_NODE_OURS, fails loud when on, and notarises it only then', () => {
+  const at = BUILD.indexOf('if [ "${KOSMOS_SIGN_NODE_OURS:-0}" = 1 ]; then');
+  assert.notEqual(at, -1, 'the switch is gone from tools/build-kosmos-bundle.sh');
+  const block = BUILD.slice(at, BUILD.indexOf('\nfi\n', at));
+  assert.match(block, /sign_node_ours "\$STAGE\/runtime\/bin\/node" "\$_codesign_id" "\$REPO\/native-app\/node\.entitlements" \|\| \{/);
+  assert.match(block, /exit 1; \}/);
+  assert.equal((BUILD.match(/sign_node_ours /g) || []).length, 1, 'sign_node_ours is called outside the switch');
+  assert.ok(BUILD.indexOf('chmod +x "$STAGE/runtime/bin/node"') < at && at < BUILD.indexOf('"$STAGE/runtime/bin/node" --version >/dev/null'), 'signed before the runtime is first proven to run');
+  assert.match(BUILD, /notarize_binaries [^\n]*\$\{_node_ours:\+"\$_node_ours"\}/);
+});
