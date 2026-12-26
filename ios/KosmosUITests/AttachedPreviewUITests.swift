@@ -35,4 +35,38 @@ final class AttachedPreviewUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Remove Catalogue pages 1-8.pdf"].exists, "CONTROL: Remove took the other file too")
         shot(app, "after-remove")
     }
+
+    // kosmos#10470: a caption typed on a waiting picture is kept on that file. The sheet reads the file's caption each
+    // time it opens, so closing and opening it again shows whether the typing reached the file. (The request that
+    // carries it is covered by the logic tests, and the agent's note by server.attachment-marks-10471.test.js.)
+    func testACaptionTypedOnAWaitingPictureIsKeptWithIt() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_ATTACHED": "1"]
+        app.launch()
+        let photo = "Photo 2026-10-24 at 18.30.05.jpg"
+        let words = "Second proof page"
+        let open = app.buttons.matching(identifier: "attached-preview-open").firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "the waiting photo shows no picture to tap")
+        open.tap()
+        let field = app.textFields["attached-preview-caption"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the preview has no caption field")
+        field.tap()
+        field.typeText(words + "\n")
+        shot(app, "caption-typed")
+        XCTAssertTrue(app.staticTexts[photo].exists, "the preview does not name the file")
+        let gone = NSPredicate(format: "exists == false")
+        var closed = false
+        for _ in 0..<3 where !closed {
+            app.swipeDown(velocity: .fast)
+            closed = XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: field)], timeout: 5) == .completed
+        }
+        XCTAssertTrue(closed, "the preview did not close")
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "the photo left the composer when its preview closed")
+        open.tap()
+        let again = app.textFields["attached-preview-caption"]
+        XCTAssertTrue(again.waitForExistence(timeout: 5), "the preview did not open again")
+        XCTAssertEqual(again.value as? String, words, "the caption was not kept on the waiting picture")
+        shot(app, "caption-kept")
+    }
 }

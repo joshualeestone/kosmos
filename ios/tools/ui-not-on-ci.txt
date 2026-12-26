@@ -28,7 +28,6 @@ ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI
   it off.
 BoardHandoffUITests: not yet sized.
 CentredWaitsUITests: not yet sized.
-AttachedPreviewUITests: not yet sized.
 BoardCheckTests: not yet run. In SignInUITests.swift; one launch of the sample board, no account needed, so cheap.
 TOTPTests: not yet run. In SignInUITests.swift; maths only, no app launch, so time is no obstacle: the first
   candidate for a half once one run shows it passes there.
