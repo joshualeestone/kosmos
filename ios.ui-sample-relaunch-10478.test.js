@@ -595,7 +595,7 @@ function withLimitFn() {
   assert.ok(a > 0 && b > a, 'with_limit moved in ui-sample.sh: re-anchor this test');
   return SCRIPT.slice(a, b + 3);
 }
-test('#11855: with_limit never outlives a quick command, still stops a slow one, and keeps its status', { ...MAC_ONLY, timeout: 240000 }, () => {
+test('#11855: with_limit never outlives a quick command, still stops a slow one (a limit of 08 too), and keeps its status', { ...MAC_ONLY, timeout: 240000 }, () => {
   const fn = withLimitFn();
   const code = fn.split('\n').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');   // its comments may name the old shape
   assert.ok(!/\btrap\b/.test(code), 'with_limit traps a signal again: a trapped TERM before its wait runs only when the sleep ends (kosmos#11855)');
@@ -604,14 +604,17 @@ slow=0
 for i in $(seq 1 400); do t0=$SECONDS; with_limit 5 true; [ $((SECONDS - t0)) -ge 3 ] && slow=$((slow + 1)); done
 t0=$SECONDS; with_limit 2 sleep 30 2>/dev/null; rc=$?; took=$((SECONDS - t0))
 with_limit 5 sh -c 'exit 3'; kept=$?
-echo "SLOW=$slow RC=$rc TOOK=$took KEPT=$kept"
+t0=$SECONDS; with_limit 08 sleep 30 2>/dev/null; zrc=$?; ztook=$((SECONDS - t0))
+echo "SLOW=$slow RC=$rc TOOK=$took KEPT=$kept ZRC=$zrc ZTOOK=$ztook"
 `;
   const r = spawnSync('/bin/bash', ['-c', sh], { env: CLEAN_ENV, encoding: 'utf8', timeout: 200000 });
   const last = String(r.stdout || '').trim().split('\n').pop();
-  const m = /^SLOW=(\d+) RC=(\d+) TOOK=(\d+) KEPT=(\d+)$/.exec(last || '');
+  const m = /^SLOW=(\d+) RC=(\d+) TOOK=(\d+) KEPT=(\d+) ZRC=(\d+) ZTOOK=(\d+)$/.exec(last || '');
   assert.ok(m, 'no result line: ' + JSON.stringify({ out: r.stdout, err: r.stderr, status: r.status, signal: r.signal }));
   assert.equal(m[1], '0', 'a quick command waited out the limit');
   assert.ok(Number(m[2]) >= 128, 'the limit gave status ' + m[2] + ', not 128 or more');
   assert.ok(Number(m[3]) >= 1 && Number(m[3]) <= 4, 'a 2 s limit stopped the slow command after ' + m[3] + ' s');
   assert.equal(m[4], '3', 'the command\'s own status was not kept');
+  // A limit written with a leading zero is still a limit in seconds (08 is not an octal error).
+  assert.ok(Number(m[5]) >= 128 && Number(m[6]) >= 7 && Number(m[6]) <= 10, 'a limit of 08 gave status ' + m[5] + ' after ' + m[6] + ' s');
 });

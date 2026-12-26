@@ -721,7 +721,8 @@ with_limit() {   # $1 seconds, then the command: its status, or not 0 when the t
   # kosmos#11855: the watcher sleeps a second at a time and has no trap. A trapped TERM that came just before its `wait`
   # began was run only when the sleep ended, so a quick command waited out the whole limit (4 in 1500 under /bin/bash
   # 3.2). Untrapped, the kill ends it at once; the one-second sleep it was in ends by itself.
-  ( n="$s"; while [ "$n" -gt 0 ]; do sleep 1; n=$((n - 1)); done; kill "$p" 2>/dev/null ) >/dev/null 2>&1 </dev/null & w=$!
+  # 10#: a limit written 08 is eight seconds, not an octal error that would leave no limit at all.
+  ( n=$((10#$s)); while [ "$n" -gt 0 ]; do sleep 1; n=$((n - 1)); done; kill "$p" 2>/dev/null ) >/dev/null 2>&1 </dev/null & w=$!
   wait "$p"; r=$?
   kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
   return "$r"
