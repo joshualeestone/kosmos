@@ -24,6 +24,7 @@
  * date passing, never as the event happening. Once a condition is met, each owner is told once (its own
  * holdMetTold mark) that the task can come off hold, whatever its age or the owner's posts; after that the hold is
  * treated as any other, so the posts rule can still tell about it. The two reasons are never told in one line.
+ * kosmos#11877: with the Prompter off, only the met line is told (forPrompter); the posts rule waits for the Prompter.
  */
 
 const MAX_TRIES = 3;
@@ -334,8 +335,9 @@ function sweep(o) {
 
 /* kosmos#11877: which owed items are told, given the Prompter. The posts rule's line was asked for by nobody, so it waits
    for the Prompter as the reply nudge and the community turn do (review 5 of #6209): a person who turned the Prompter off
-   gets no unprompted lines. A met condition is different: the holder set the date (or named the task) to be asked on, as
-   a reminder (kosmos#11037) is, so it is told whether the Prompter is on or not. Without this, a board whose Prompter is
+   gets no unprompted lines. A met condition is different: someone set the date (or named the task) to be asked on, as a
+   reminder (kosmos#11037) is, so it is told whether the Prompter is on or not. That includes the person's own hold, whose
+   line asks the owner to ask the person. Without this, a board whose Prompter is
    off (the fleet Mac: night-shift prompts there) never told any holder its date had passed. */
 function forPrompter(items, prompterOn) {
   const list = Array.isArray(items) ? items : [];
