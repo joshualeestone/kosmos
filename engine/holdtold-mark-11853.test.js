@@ -3,8 +3,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 
 /**
  * kosmos#11853: `kosmos task told <project> <n>` on a for-you hold. An agent told its person about the hold in a direct
- * message that did not say "task N", so noteTold could not see it; markTold marks the hold told by that agent's first
- * message to the person since the question (or the last tell), or refuses with why.
+ * message that did not say "task N", so noteTold could not see it; markTold marks the hold told by one of that
+ * agent's direct messages to the person, or refuses with why.
  *
  * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
  *

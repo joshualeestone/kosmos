@@ -37,10 +37,11 @@ usually telling people in rooms, which would mean accepting a room post too.
 ## Pieces
 
 1. `engine/holdtold.js` `markTold(who, projectId, n)`: checks the hold, reads when it was marked
-   for the person (`askwait.markedSince` on the task's history) and the agent's first direct
-   message since then (or since the last tell), then stamps through `noteTold` as a reply tell (`marked: true` names the task, so the
-   words are not read for a number). Running it again for the same or an older message changes
-   nothing (`already`), so it never counts a second ask or reopens an answer.
+   for the person (`askwait.markedSince` on the task's history) and picks the agent's direct
+   message that asked (the rule in the Decided section above), then stamps through `noteTold` as a reply tell (`marked: true` names the task, so the
+   words are not read for a number). Running it again with no newer message changes nothing
+   (`already`). Any newer direct message counts as asking again and reopens an answer, whatever
+   its words, which is why the help says to mark again only after asking again.
 2. `server.js`: the existing `POST .../task/<n>/told` route (#5836, a repeating task's reading)
    takes the hold path first when an agent calls it on a for-you hold of a task that does not
    repeat. Answer `{ hold_told: { at, first, already } }` or the refusal's status and words.
