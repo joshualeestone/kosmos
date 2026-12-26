@@ -7499,8 +7499,8 @@ function scanCompactLine(scan, line) {
   if (m) scan.model = m[1];
 }
 /* This transcript's scan, brought up to date with what was appended since the last one, or null when it cannot be
-   read: { scannedTo, model, point, partial }. A file shorter than what was scanned, or grown by more than scanBytes
-   since, is scanned again from scanBytes before its end. */
+   read: { scannedTo, model, point, partial }. A file shorter than what was scanned is scanned again from scanBytes
+   before its end; so is one grown by more than scanBytes since, keeping its point. */
 function compactionScan(file) {
   if (!file) return null;
   let fd;
@@ -7510,14 +7510,15 @@ function compactionScan(file) {
     let scan = autoCompactSeen.scans.get(file);
     if (!scan || size < scan.scannedTo || size - scan.scannedTo > autoCompactSeen.scanBytes) {
       const from = Math.max(0, size - autoCompactSeen.scanBytes);
-      scan = { scannedTo: from, model: null, point: null, partial: from > 0 };
+      const kept = scan && size >= scan.scannedTo ? scan.point : null;
+      scan = { scannedTo: from, model: null, point: kept, partial: from > 0 };
     }
     if (size > scan.scannedTo) {
       const buf = Buffer.allocUnsafe(size - scan.scannedTo);
-      fs.readSync(fd, buf, 0, buf.length, scan.scannedTo);
-      const end = buf.lastIndexOf(10);
+      const got = buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, scan.scannedTo));
+      const end = got.lastIndexOf(10);
       if (end >= 0) {
-        const lines = buf.subarray(0, end).toString('utf8').split('\n');
+        const lines = got.subarray(0, end).toString('utf8').split('\n');
         for (let i = scan.partial ? 1 : 0; i < lines.length; i++) scanCompactLine(scan, lines[i]);
         scan.partial = false;
         scan.scannedTo += end + 1;
