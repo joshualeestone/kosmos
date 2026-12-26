@@ -141,9 +141,35 @@ test('#6209 part 3: the board runs the sweep on its own minute timer, with the r
   assert.match(body, /holdstale\.sweep\(\{/, 'the timer does not run the sweep');
   assert.match(body, /agentnudge\.nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/, 'not gated like the other tells');
   assert.match(body, /sent: AGENT_NUDGE_SENT/, 'not counted against Agent Communication\'s hour');
-  assert.match(body, /if \(!allowed \|\| heartbeatSetting\.read\(\)\.on !== true\) return;\s*(?:\/\*[\s\S]*?\*\/\s*)?const rec = messages\.record\(\);/, 'the log is read before the typing and Prompter gates are checked');
+  assert.match(body, /if \(!allowed\) return;\s*const prompterOn = heartbeatSetting\.read\(\)\.on === true;\s*(?:\/\*[\s\S]*?\*\/\s*)?const rec = messages\.record\(\);/, 'the log is read before the typing gate is checked, or the Prompter is not read');
+  // kosmos#11877: the Prompter no longer stops the sweep; it picks which items are told.
+  assert.match(body, /const owed = holdstale\.forPrompter\(holdstale\.owed\(projs, rows\), prompterOn\);/, 'the owed items are not filtered by the Prompter');
+  assert.doesNotMatch(body, /heartbeatSetting\.read\(\)\.on !== true\) return/, 'the Prompter still stops the whole sweep, so a passed date is never told with it off');
   assert.match(body, /\ballowed,\s/, 'the gate is not handed to the sweep');
   assert.match(body, /book: HOLD_STALE_BOOK, idleSeen: HOLD_STALE_IDLE/, 'the sweep does not keep its own tries and idle record');
+});
+
+test('kosmos#11877: with the Prompter off, a hold whose condition came true is still told, and the posts rule is not', () => {
+  const met = { owner: REX, projectId: 'p', n: 1, met: '2026-12-21 10:00' };
+  const event = { owner: REX, projectId: 'p', n: 2, met: '2026-12-22 09:00', metEvent: 'PR 1 merges' };
+  const posts = { owner: REX, projectId: 'p', n: 3, posts: 4 };
+  assert.deepEqual(hs.forPrompter([met, event, posts], false).map((x) => x.n), [1, 2], 'with the Prompter off, a passed date was dropped or a posts line was kept');
+  assert.deepEqual(hs.forPrompter([met, event, posts], true).map((x) => x.n), [1, 2, 3], 'with the Prompter on, an item was dropped');
+  assert.deepEqual(hs.forPrompter([posts], undefined), [], 'an unread Prompter (undefined) let the posts line through');
+  assert.deepEqual(hs.forPrompter([posts], 'on'), [], 'a Prompter that is not exactly true let the posts line through');
+  assert.deepEqual(hs.forPrompter(null, true), [], 'a missing list did not read as empty');
+});
+
+test('kosmos#11877: a time hold whose date has passed comes out of owed() as met, so the Prompter-off path tells it', () => {
+  const { id, n } = fixture();
+  const until = (at) => projects.mutate(id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, onHoldUntil: { at } } : t)) }));
+  until(iso(NOW - HOUR));
+  const mine = hs.forPrompter(hs.owed(only(id), [], NOW, { read: holdAt(5 * HOUR) }), false);
+  assert.equal(mine.length, 1, 'a passed date was not owed with the Prompter off');
+  assert.equal(typeof mine[0].met, 'string');
+  // CONTROL: a date still to come is owed to nobody.
+  until(iso(NOW + 24 * HOUR));
+  assert.equal(hs.forPrompter(hs.owed(only(id), [], NOW, { read: holdAt(5 * HOUR) }), false).length, 0, 'a future date was told');
 });
 
 test('#6209 part 3 review 4: Kosmos\'s hold-stale note does not count as the task\'s last activity', () => {

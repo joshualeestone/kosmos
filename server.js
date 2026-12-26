@@ -37689,7 +37689,8 @@ function start(port = PORT) {
       if (keepAwakeSweep && typeof keepAwakeSweep.unref === 'function') keepAwakeSweep.unref();
       /* kosmos#6209 part 3: an owner that keeps posting in a held task's project room is asked, once per hold, whether the
          hold still stands (engine/holdstale.js holds the rules and is tested there). The same gates as the missed-run tell;
-         the message log is read only when some open task is on hold, Kosmos may type into agents and the Prompter is on. */
+         the message log is read only when some open task is on hold and Kosmos may type into agents. kosmos#11877: with the
+         Prompter off, only a hold's own condition coming true is told (holdstale.forPrompter). */
       const HOLD_STALE_BOOK = new Map();
       const HOLD_STALE_IDLE = new Map();
       const holdStaleTick = setInterval(() => {
@@ -37699,15 +37700,14 @@ function start(port = PORT) {
           if (!anyHeld) return;
           // Nothing is told while Kosmos may not type into agents, so the log is not read then either.
           const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
-          /* Review 5: nobody asked for this line (unlike the missed-run reviewer), so it waits for the Prompter like the
-             reply nudge and the community turn: a person who turned the Prompter off gets no unprompted lines. */
-          if (!allowed || heartbeatSetting.read().on !== true) return;
+          if (!allowed) return;
+          const prompterOn = heartbeatSetting.read().on === true;
           /* #7367: the rows with the stamps they were filtered by: read while the stamps were unknown, they hold a deleted
              same-id project's posts, and the stamps can come back before owed() checks its own. */
           const rec = messages.record();
           if (rec.stampsUnknown) return;
           const rows = rec.rows;
-          const owed = holdstale.owed(projs, rows);
+          const owed = holdstale.forPrompter(holdstale.owed(projs, rows), prompterOn);
           if (!owed.length) return;
           const r = owed.some((x) => !x.swarmOff && x.members.includes(x.owner)) ? safeRoster() : null;
           holdstale.sweep({
