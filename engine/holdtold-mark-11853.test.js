@@ -108,11 +108,27 @@ test('only the agent\'s own words count: another agent\'s message and Kosmos\'s 
   assert.equal(holdtold.markTold('leo', h.id, h.n, { messages: [msg('mara', since + 1000), msg('leo', since + 3000)] }).ok, true);
 });
 
-test('the latest message is the one used', () => {
+test('the first message since the question is the ask; a later "ok, noted" is not, and the answer between is recorded', () => {
   const h = held();
   const since = markedAt(h);
-  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 9000), msg('leo', since + 1000)] });
-  assert.equal(out.at, new Date(since + 9000).toISOString());
+  const answer = { text: '40', at: new Date(since + 5000).toISOString(), delivery: { state: 'placed' } };
+  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 9000, { text: 'ok, noted' }), answer, msg('leo', since + 1000)] });
+  assert.equal(out.at, new Date(since + 1000).toISOString());
+  assert.equal(out.said, 'Which price do you want?');
+  assert.equal(out.answered, true);
+  assert.equal(read(h.id, h.n).onHoldAnsweredAt, answer.at);
+});
+
+test('asking again after a tell: the first message since that tell is a new ask (count 2), and an older one is not', () => {
+  const h = held();
+  const since = markedAt(h);
+  holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000)] });
+  assert.equal(read(h.id, h.n).onHoldToldCount, 1, 'CONTROL: the first ask');
+  const again = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000), msg('leo', since + 60000, { text: 'any thoughts on the price?' })] });
+  assert.equal(again.ok, true);
+  assert.equal(again.already, undefined);
+  assert.equal(again.at, new Date(since + 60000).toISOString());
+  assert.equal(read(h.id, h.n).onHoldToldCount, 2);
 });
 
 test('refusals: not a for-you hold, a holder of no part, no such task or project, no agent', () => {

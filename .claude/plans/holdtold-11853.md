@@ -12,8 +12,10 @@ although the person was asked.
 ## The call (written on the card, comment 8078997564)
 
 An explicit mark, not a looser automatic link. `kosmos task told <project> <task-number>` on a
-for-you hold records it told by the agent's latest message to the person in their direct
-conversation.
+for-you hold records it told by the agent's first message to the person in their direct
+conversation since the question was put, or since the hold was last marked told. That is the
+ask, both when the agent asks and then holds and when it asks again; a later "ok, noted" is not,
+and an answer the person sent after the ask is recorded too.
 
 - It counts only when that message is no older than ten minutes before the question now standing
   was put: the for-you mark, or a later new reason (asking, then holding, in one turn is common).
@@ -27,7 +29,7 @@ conversation.
 Rejected: a looser automatic match, because a wrong match hides a question that was never asked.
 Rejected: pointing at a message id, because direct messages have no stable ids.
 
-Weakest premise: the latest message is the one that told them. What would change it: agents
+Weakest premise: the first message since the question (or the last tell) is the one that asked. What would change it: agents
 usually telling people in rooms, which would mean accepting a room post too.
 
 ## Pieces

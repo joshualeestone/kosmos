@@ -10803,12 +10803,12 @@ KOSMOS_PIECES
         exit 3
       fi
       case "$body" in
-        # kosmos#11853: a for-you hold on a task that does not repeat, marked told by the agent's latest direct message.
+        # kosmos#11853: a for-you hold on a task that does not repeat, marked told by the agent's direct message that asked.
         '{"hold_told":'*)
           case "$body" in
             *'"already":true'*) say "Task $num on ${project:-the project} was already marked as told by that message or a later one, so nothing changed." ;;
             *) local _said; _said=$(printf '%s' "$body" | LC_ALL=C perl -ne 'if (/"said":"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v =~ s/\\(.)/$1/g; print $v }' 2>/dev/null)
-               say "Marked task $num on ${project:-the project} as told, by your latest message to them${_said:+: \"$_said\"}. It no longer shows as not asked." ;;
+               say "Marked task $num on ${project:-the project} as told, by your message to them${_said:+: \"$_said\"}. It no longer shows as not asked." ;;
           esac
           case "$body" in *'"answered":true'*) say "They have written to you since that message: read it, and take the task off hold if it answers." ;; esac ;;
         '{"task":'*)

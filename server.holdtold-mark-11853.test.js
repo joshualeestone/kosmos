@@ -3,7 +3,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 /**
  * kosmos#11853: POST .../task/<n>/told on a for-you hold of a task that does not repeat marks the hold told by the
- * agent's latest direct message to the person (holdtold.markTold), and refuses with why when there is none.
+ * agent's direct message that asked (holdtold.markTold), and refuses with why when there is none.
  *
  *   node --test server.holdtold-mark-11853.test.js
  */
