@@ -69,7 +69,7 @@ test('#2864: the team the policy allows is the one the installed runtime node ca
   const r = spawnSync('/usr/bin/codesign', ['-dv', node], { encoding: 'utf8' });
   const out = String(r.stderr || '') + String(r.stdout || '');
   const team = (out.match(/^TeamIdentifier=(\S+)$/m) || [])[1];
-  if (!team || team === 'not') { t.skip('the installed runtime node carries no team (a local or ad-hoc build)'); return; }
+  if (!team) { t.skip('the installed runtime node carries no team (a local or ad-hoc build)'); return; }
   assert.equal(team, NODE_TEAM);
   assert.equal((out.match(/^Identifier=(\S+)$/m) || [])[1], NODE_IDENT);
 });

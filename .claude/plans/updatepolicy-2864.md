@@ -52,8 +52,17 @@ harness's real launcher into its GUI session.
 
 ## Seen when
 
-An update on a stamped Mac (Mortals, per #10082) to a build carrying this key, with no App Management refusal
-in its system log. Then slice 2: revive the Contents swap on current main.
+macOS reads the key from the bundle being CHANGED, which is the installed one. So the update that DELIVERS the
+key is judged by the old, keyless bundle and gains nothing from it. The test is two updates on a marked Mac
+(one whose app carries `com.apple.macl`): first a build carrying the key is installed, then the board updates
+it to a later build, and the system log shows no App Management refusal for `runtime/bin/node`. A refusal on the
+first, delivering update says nothing about the key.
+
+A Mac already marked and refused (#10082) stays held (`appManagementHold`) until someone pastes the install line
+in Terminal once. That paste installs the keyed build; the next automatic update is the one that should go
+through. This release does not repair those Macs on its own.
+
+Then slice 2: revive the Contents swap on current main.
 
 ## Validation
 
