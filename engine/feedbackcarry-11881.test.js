@@ -155,12 +155,11 @@ test('#11881 nothing is carried with the digest brake on, from an unreadable que
 
 test('#11881 nothing is carried while a digest pass is typing, so a kind is never typed twice', async () => {
   reset();
-  const s = 'ivy';
+  const cards = fleet.install([fleet.agent('ivy')]).agents;
+  const s = cards[0].sessionName;
   held(s, ['post'], Date.now() - 2 * nd.HOLD_MS);
   let during = null;
-  const fleetCards = fleet.install([fleet.agent('ivy')]).agents;
-  const card = fleetCards[0];
-  const o = { roster: () => [{ ...card, sessionName: s }], isIdle: () => true, busy: () => false, allowed: () => true, wanted: () => true,
+  const o = { roster: () => cards, isIdle: () => true, busy: () => false, allowed: () => true, wanted: () => true,
     capOk: () => true, took: () => {}, env: {}, idleSince: new Map(),
     deliver: async () => { during = nd.carryFor(s, () => true, { env: {} }); return { state: 'placed' }; } };
   const start = Date.now() - nd.IDLE_MS;
