@@ -562,4 +562,56 @@ final class DesignShotsUITests: XCTestCase {
         keep(app, "11662-signin-new-phone", dark: false)
         app.terminate()
     }
+
+    // kosmos#10724: a built repeating task's page with Accept the build beside Mark as done, then the page after the press
+    // (the board's words that it keeps repeating). TaskPageActionsUITests holds what the press sends; this keeps the two
+    // screens for a person's eye, light and dark.
+    func testAcceptTheBuildBeforeAndAfter() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1"], dark: dark, chat: false)
+            let tasks = app.tabBars.buttons["Tasks"]
+            XCTAssertTrue(tasks.waitForExistence(timeout: 30), "no Tasks tab")
+            tasks.tap()
+            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Pages 1 to 8")).firstMatch
+            untilDone(8, { row.exists && row.isHittable }) { app.swipeUp() }
+            XCTAssertTrue(row.exists && row.isHittable, "no sample task 4 on Tasks")
+            row.tap()
+            XCTAssertTrue(app.navigationBars["Task 4"].waitForExistence(timeout: 20), "task 4's page did not open")
+            let accept = app.buttons["taskpage.accept"]
+            untilDone(6, { accept.exists && accept.isHittable }) { app.swipeUp() }
+            XCTAssertTrue(accept.exists && accept.isHittable && app.buttons["Mark as done"].exists, "no Accept the build beside Mark as done")
+            keep(app, "10724-accept-the-build", dark: dark)
+            accept.tap()
+            XCTAssertTrue(app.staticTexts["Build accepted. Task 4 keeps repeating."].waitForExistence(timeout: 20), "no words after the accept")
+            XCTAssertTrue(accept.waitForNonExistence(timeout: 10), "Accept the build is still offered after the accept")
+            keep(app, "10724-build-accepted", dark: dark)
+            app.terminate()
+        }
+    }
+
+    // kosmos#10514: the native Automation screen of a board held after a restore (KOSMOS_SAMPLE_RESTORE=1): under the
+    // Community switch, the board's sentence and where Start again is. CommunityRestoreUITests holds the words and their
+    // control; this keeps the screen, light and dark.
+    func testCommunityHeldAfterARestore() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account",
+                              "KOSMOS_SAMPLE_RESTORE": "1"], dark: dark, chat: false)
+            let row = app.buttons["settings-automation"]
+            untilDone(10, { row.exists && row.isHittable }) { app.swipeUp() }
+            XCTAssertTrue(row.exists && row.isHittable, "no Automation row in Settings")
+            row.tap()
+            XCTAssertTrue(app.navigationBars["Automation"].waitForExistence(timeout: 10), "the native Automation screen did not open")
+            let said = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH %@", "This Kosmos came back from a backup without its community sign-in")).firstMatch
+            untilDone(10, { said.exists && said.isHittable }) { app.swipeUp() }
+            XCTAssertTrue(said.exists, "a held board's sentence is not on the Automation screen")
+            // The switch above it in the picture too, so the shot shows whose footer the sentence is.
+            let community = app.switches["automation-community-on"]
+            untilDone(3, { community.exists && community.isHittable }) { app.swipeDown() }
+            keep(app, "10514-community-held", dark: dark)
+            app.terminate()
+        }
+    }
 }
