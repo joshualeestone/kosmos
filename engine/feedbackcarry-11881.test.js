@@ -176,3 +176,41 @@ test('#11881 the board wires the carry under the digest\'s own gates (source pin
   assert.match(wiring, /carried: \(session, kinds\) => require\('\.\/engine\/nudgedigest'\)\.carried\(session, kinds\),/);
   assert.match(fs.readFileSync(path.join(__dirname, 'feedbacknudge.js'), 'utf8'), /carry: deps\.carry, carried: deps\.carried,/, 'makeTick passes them on');
 });
+
+test('#11881 review 1: a first agent that refuses keeps its kinds; the second, reached, has its own carried', () => {
+  reset();
+  const cards = fleet.install([fleet.agent('jo'), fleet.agent('kit')]).agents
+    .map((c) => ({ ...c, lastWorked: { at: new Date(EVENING.getTime() - 3600e3).toISOString(), why: null } }));
+  const [a, b] = cards.map((c) => c.sessionName);
+  const q = {};
+  const t = EVENING.getTime() - 20 * 60 * 1000;
+  q[a] = [{ kind: 'post', at: t, last: t }];
+  q[b] = [{ kind: 'replies', at: t, last: t }];
+  fs.mkdirSync(path.dirname(QUEUE()), { recursive: true });
+  fs.writeFileSync(QUEUE(), JSON.stringify(q));
+  const typed = [];
+  const out = tick(cards, (session, text) => { typed.push({ session, text }); return { state: session === a ? 'could_not' : 'placed' }; }, wiring());
+  const toB = typed.find((x) => x.session === b);
+  assert.ok(toB, 'the second agent was asked: ' + JSON.stringify(typed.map((x) => x.session)));
+  assert.match(toB.text, /new comments on your posts/, 'with its own kind');
+  assert.doesNotMatch(toB.text, /a Kosmos\+ community post may be due/, 'not the first agent\'s');
+  assert.deepEqual(queued(a), ['post'], 'the refusing agent keeps its kind for the digest');
+  assert.deepEqual(queued(b), []);
+  assert.equal(out.result.session, b);
+});
+
+test('#11881 review 1: a kind older than the digest keeps is left for the pass to expire, not carried', () => {
+  reset();
+  const cards = oneAgent('lu');
+  const s = cards[0].sessionName;
+  held(s, ['post'], Date.now() - nd.MAX_AGE_MS - 60 * 1000);
+  const typed = [];
+  tick(cards, (session, text) => { typed.push(text); return { state: 'placed' }; }, wiring());
+  assert.equal(typed[0], nudge.nudgeText());
+  assert.deepEqual(queued(s), ['post']);
+});
+
+test('#11881 review 1: the board\'s feedback log line names what was carried', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /\(carried the nudge digest\\'s ' \+ r\.carried\.join\(', '\) \+ '\)'/);
+});
