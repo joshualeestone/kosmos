@@ -371,6 +371,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['both answer 403: both gone, no index, the same naming key', { forbid: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
     ['a gone (404) and b 403: both gone', { gone: ['a'], forbid: ['b'] }, (i) => assert.equal(i.index, undefined)],
     ['b answers 500: unclear, only a, which was confirmed, is reused, and b stays in the file', { fail: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
+    ['a gone (404) and b 500: nothing confirmed, the file loses a and keeps b', { gone: ['a'], fail: ['b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['plain http links: never fetched, no index this try', { http: true }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['links carrying credentials: never fetched, no index this try', { creds: true }, (i) => assert.equal(i.index, undefined), 'kept'],
@@ -411,10 +412,14 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       if (store.http || store.creds) assert.equal(fetched, 0, why);
       // A try that stores nothing (as here) leaves an index whose check may pass later; one shown wrong is removed.
       if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), dropped === 'kept', why);
-      // The file keeps every entry but those seen gone (a 404), including any not yet confirmed.
+      // The file keeps every entry but those seen gone (a 404 or a 403), including any not yet confirmed.
       if (why.startsWith('b answers 500')) {
         const j = JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8'));
         assert.deepEqual([j.bucket, j.entries.map((x) => x[1])], ['b1', ['handover/org1/hhead/oa', 'handover/org1/hhead/ob']], why + ': b, unconfirmed, stays');
+      }
+      if (why.startsWith('a gone (404) and b 500')) {
+        const j = JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8'));
+        assert.deepEqual([j.bucket, j.entries.map((x) => x[1])], ['b1', ['handover/org1/hhead/ob']], why);
       }
       if (why.startsWith('both answer 403') || why.startsWith('a gone (404) and b 403')) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), false, why + ': nothing left to name');
       if (why.startsWith('all gone')) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), false, why + ': nothing left to name');
