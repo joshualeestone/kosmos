@@ -371,7 +371,13 @@ test('the senders opt in with the right kinds, and the board gates the pass (sou
   assert.match(server, /setInterval\(\(\) => \{ nudgeDigestPass\(\); \}/);
   assert.match(server, /const AGENT_NUDGE_SENT = \[\];[^\n]*\n\s*nudgeDigestSent = AGENT_NUDGE_SENT;/, 'the digest counts in the shared hourly log');
   const at = server.indexOf('async function nudgeDigestPass');
-  const pass = server.slice(at, at + 7000);
+  /* kosmos#11881: the typing-time reading moved into nudgeDigestWanted, which the pass and the feedback ask's carry share;
+     its gates are read from there, and the pass must still use it. */
+  const wAt = server.indexOf('function nudgeDigestWanted()');
+  assert.ok(wAt > 0 && wAt < at, 'the shared reading is defined before the pass');
+  assert.match(server.slice(at, at + 7000), /wanted: nudgeDigestWanted\(\),/, 'the pass reads through the shared reading');
+  assert.match(server, /return require\('\.\/engine\/nudgedigest'\)\.carryFor\(session, nudgeDigestWanted\(\)\);/, 'and so does the carry');
+  const pass = server.slice(at, at + 7000) + server.slice(wAt, at);
   assert.equal((pass.slice(0, pass.indexOf('deliver: (s, text, r) =>')).match(/safeRoster\(\)/g) || []).length, 0, 'review 7: no blocking roster read to decide');
   for (const gate of [/heartbeatSetting\.read\(\)\.on === true/, /communitysend\.switchOn\(\) === true/, /communityswitch\.participating\(\) === true/,
     /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /if \(since\) return 'stale'/,

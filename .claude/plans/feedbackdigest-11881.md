@@ -1,0 +1,30 @@
+# feedbackdigest-11881: the daily feedback ask carries the agent's held community nudges (kosmos#11881)
+
+## Why
+On 0.8.77 an agent was woken three times by Kosmos on a quiet day. #10642's nudge digest gathers community kinds
+(replies, post, post-task) into one turn after an hour, but the daily feedback ask (engine/feedbacknudge.js, 17:00 on)
+is a separate turn, so an agent with both due inside the hour takes two.
+
+## Change
+- engine/nudgedigest.js: `carryFor(session, wanted)` returns the kinds held for that agent that `wanted` answers true for
+  now, with the digest's line worded as the second half of another message (`digestText(kinds, { also: true })`).
+  `carried(session, kinds)` takes them out of the queue. Nothing is carried with the brake on, from an unreadable
+  queue, or while a digest pass is delivering (`inFlight`).
+- engine/feedbacknudge.js: when an agent is about to be asked, its carried text rides after the feedback text in the
+  same delivery; the kinds leave the queue only when that delivery counts as reached (placed, unconfirmed, or a throw),
+  as the digest counts its own. A refused, held, busy, quiet or capped ask leaves them for the digest. The result
+  names what was carried.
+- server.js: the pass's typing-time reading moved into `nudgeDigestWanted()`, shared by the pass and the carry. The
+  carry is wired under the digest's gates: not while a pass runs, and only with the Prompter's nudges on.
+
+## Rejected
+A fourth digest kind for the feedback ask: the digest answers "placed" at once, so a later digest failure would lose
+the day's report with nobody else asked; it would hold the ask an hour; and the digest stores no words, while the
+feedback text carries the report's privacy rules.
+
+## Checks
+- engine/feedbackcarry-11881.test.js (10): done-when (one turn carrying both), controls (nothing held, another agent's
+  kinds), unreached asks keep the kinds, unconfirmed and throw count as reached, only `true` kinds carried, brake /
+  unreadable / unwired, no carry during a pass, wiring pins.
+- engine/nudgedigest-10642.test.js source pin follows the moved gates.
+- Mutants: no inFlight, carried before reaching, text not carried, stale carried, no running check: each turns it red.
