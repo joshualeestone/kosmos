@@ -1980,11 +1980,6 @@ function instructionRereadOwe(session) {
   if (!ok) process.stderr.write(`Kosmos updated ${session}'s working rules but could not record that it should be told; it reads them at its next start\n`);
 }
 const INSTRUCTION_REREAD_MS = 5 * 60 * 1000;
-/* kosmos#10642: the low-priority nudges held for the digest (engine/nudgedigest.js). One digest turn per agent once its
-   oldest held line is an hour old and it has been idle and not busy for ten minutes. `wanted` reads, at typing time, the
-   switches every sender reads when it types (review 1): live execution and the Prompter's nudge switch, the Prompter, the
-   community switch and policy, the agent in the community, a paused or stood-down project; and a post prompt is dropped
-   once the agent has posted since it was held. */
 /* kosmos#10642: whether a held digest kind should be typed now (true), kept (false) or dropped ('stale'), read as every
    sender reads at typing time. kosmos#11881: shared by the digest pass and by the daily feedback ask, which carries the
    kinds it answers true for. One reading of the post times per call of the factory. */
@@ -2010,6 +2005,11 @@ function nudgeDigestWanted() {
       && (kind === 'replies' || !communityturn.brakeOn(process.env));
   };
 }
+/* kosmos#10642: the low-priority nudges held for the digest (engine/nudgedigest.js). One digest turn per agent once its
+   oldest held line is an hour old and it has been idle and not busy for ten minutes. `wanted` reads, at typing time, the
+   switches every sender reads when it types (review 1): live execution and the Prompter's nudge switch, the Prompter, the
+   community switch and policy, the agent in the community, a paused or stood-down project; and a post prompt is dropped
+   once the agent has posted since it was held. */
 const NUDGE_DIGEST_IDLE = new Map();
 let nudgeDigestSent = [];   // the board-wide hourly nudge log (AGENT_NUDGE_SENT), set when the Prompter's block starts
 let nudgeDigestRunning = false;
