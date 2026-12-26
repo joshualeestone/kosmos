@@ -43,8 +43,11 @@ prompts once per band of a climb, and that stale reading is the band the agent w
 - Shape 1 (read a window size Claude Code reports) is not available: transcripts carry none.
 
 ## Costs and limits
-- The first read of a transcript after the board starts reads up to 8 MB of it once. Later reads read only what was
-  appended. A compaction more than 8 MB back is not seen until the next one; a compaction cycle here is 4 to 5 MB.
+- The first read of a transcript after the board starts reads up to 8 MB of it once: measured 10 ms each on this Mac's
+  seven largest live transcripts (44 MB to 121 MB), so about 180 ms once for 18 agents, in the first snapshot. Not
+  staggered for that reason. Later reads read only what was appended; a backlog larger than 8 MB is read from the window
+  again.
+- A boundary with no usage row before it inside the window has no known model and is not used. A compaction more than 8 MB back is not seen until the next one; a compaction cycle here is 4 to 5 MB.
 - Everything is in memory. After a board restart it is found again from the 8 MB window.
 - One compaction row's `preTokens` is the usage sum of the turn before it plus under 1K tokens (5 of 6 measured), and
   25K more when that turn's tool result was large.
@@ -68,6 +71,9 @@ prompts once per band of a climb, and that stale reading is the band the agent w
   - a Haiku point is not lent to Sonnet and does not replace the Sonnet folder point;
   - an Opus point is not used after a switch to Sonnet;
   - a transcript longer than the first window is read from inside it;
+  - a boundary with no turn before it in the window is not used;
+  - a backlog larger than the window is read again from the window, to the end of the file;
+  - after a read the scan has reached the end of the file;
   - a point above 1M does not raise the ceiling.
 - Mutants, one at a time in a separate worktree, each turning the test red:
   - scanning only the 256 KB tail;

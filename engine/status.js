@@ -7478,8 +7478,8 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    it before the next turn (measured 12-26). So each transcript is scanned on its own, forward, from where its last scan
    stopped; the first scan starts autoCompactSeen.scanBytes before its end. A point is kept per transcript, and per model
    and Claude config folder (the folder above `projects`, so one account's window is not lent to another's). Only
-   `trigger: "auto"` counts, a point is kept only for the model of the last turn before it, and a newer point replaces
-   an older one. A reading more than COMPACT_OVERSHOOT past the agent's own point drops it; a folder point an agent
+   `trigger: "auto"` counts, a point is kept only for the model of the last turn before it (none when no turn before it
+   was scanned), and a newer point replaces an older one. A reading more than COMPACT_OVERSHOOT past the agent's own point drops it; a folder point an agent
    reads past is skipped for that agent only. A folder point too low for one agent makes auto-save ask it for a
    handoff early, which is a prompt it can answer later, not a loss. */
 const COMPACT_OVERSHOOT = 1.25;
@@ -7499,7 +7499,8 @@ function scanCompactLine(scan, line) {
   if (m) scan.model = m[1];
 }
 /* This transcript's scan, brought up to date with what was appended since the last one, or null when it cannot be
-   read: { scannedTo, model, point }. A file shorter than what was scanned is scanned again from the start. */
+   read: { scannedTo, model, point, partial }. A file shorter than what was scanned, or grown by more than scanBytes
+   since, is scanned again from scanBytes before its end. */
 function compactionScan(file) {
   if (!file) return null;
   let fd;
@@ -7507,18 +7508,18 @@ function compactionScan(file) {
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
     let scan = autoCompactSeen.scans.get(file);
-    let partialFirst = false;
-    if (!scan || size < scan.scannedTo) {
-      scan = { scannedTo: Math.max(0, size - autoCompactSeen.scanBytes), model: null, point: null };
-      partialFirst = scan.scannedTo > 0;
+    if (!scan || size < scan.scannedTo || size - scan.scannedTo > autoCompactSeen.scanBytes) {
+      const from = Math.max(0, size - autoCompactSeen.scanBytes);
+      scan = { scannedTo: from, model: null, point: null, partial: from > 0 };
     }
     if (size > scan.scannedTo) {
-      const buf = Buffer.alloc(size - scan.scannedTo);
+      const buf = Buffer.allocUnsafe(size - scan.scannedTo);
       fs.readSync(fd, buf, 0, buf.length, scan.scannedTo);
       const end = buf.lastIndexOf(10);
       if (end >= 0) {
         const lines = buf.subarray(0, end).toString('utf8').split('\n');
-        for (let i = partialFirst ? 1 : 0; i < lines.length; i++) scanCompactLine(scan, lines[i]);
+        for (let i = scan.partial ? 1 : 0; i < lines.length; i++) scanCompactLine(scan, lines[i]);
+        scan.partial = false;
         scan.scannedTo += end + 1;
       }
     }
