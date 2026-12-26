@@ -167,7 +167,7 @@ const MARK_TOLD_BEFORE_MS = 10 * 60 * 1000;
  * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's latest message to the
  * person, as a reply tell, and only when that message is no older than ten minutes before the question now standing was put (the hold's mark, or a
  * later new reason: tasks.setOnHold's onHoldAskedSince).
- * Returns { ok: true, at, first, already?, answered? } or { ok: false, status, because }. `o.projects`, `o.events`, `o.messages` replace the
+ * Returns { ok: true, at, first, said?, already?, answered? } or { ok: false, status, because }; said is the message's first words. `o.projects`, `o.events`, `o.messages` replace the
  * reads (tests).
  */
 function markTold(who, projectId, n, o = {}) {
@@ -216,10 +216,12 @@ function markTold(who, projectId, n, o = {}) {
   // message counts only once the hold was told there), so it is recorded now, or the hold would read as still waiting.
   const theirs = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && !m.from && m.kosmos !== true && m.automatic !== true && !(typeof m.wire === 'string' && m.wire)
-      && m.delivery && m.delivery.state === require('./chat').DELIVERY.PLACED && Date.parse(m.at) > Date.parse(at));
+      && m.delivery && m.delivery.state === require('./chat').DELIVERY.PLACED && Date.parse(m.at) > Math.max(Date.parse(at), since));
   const answer = theirs.reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
   if (answer) markAnswered([{ projectId, n: num, holders: [who] }], Date.parse(answer.at));
-  return { ok: true, at, first: marked[0].first === true, ...(answer ? { answered: true } : {}) };
+  const words = String(last.text || '').replace(/\s+/g, ' ').trim();
+  const said = words.length > 60 ? words.slice(0, 57) + '...' : words;
+  return { ok: true, at, first: marked[0].first === true, ...(said ? { said } : {}), ...(answer ? { answered: true } : {}) };
 }
 
 /* Whether an answer would be new: none recorded, or the agent asked again after the last one (onHoldLastToldAt; a hold

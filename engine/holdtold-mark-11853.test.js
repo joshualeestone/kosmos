@@ -48,7 +48,7 @@ test('a direct message after the hold marks it told, by that message, as a reply
   assert.equal(read(h.id, h.n).onHoldToldAt, undefined, 'CONTROL: not told before');
   const at = since + 60 * 1000;
   const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', at)] });
-  assert.deepEqual(out, { ok: true, at: new Date(at).toISOString(), first: true });
+  assert.deepEqual(out, { ok: true, at: new Date(at).toISOString(), first: true, said: 'Which price do you want?' });
   const t = read(h.id, h.n);
   assert.equal(t.onHoldToldAt, new Date(at).toISOString(), 'the tell is dated by the message');
   assert.equal(t.onHoldToldVia, 'reply');
@@ -215,4 +215,23 @@ test('the question\'s date goes with the mark: unhold, or the mark taken off, le
   const b = held();
   tasks.setOnHold(b.id, b.n, true, { forPerson: false });
   assert.equal(read(b.id, b.n).onHoldAskedSince, undefined, 'the mark taken off, still on hold');
+});
+
+test('a line from the person sent before the question was put is not its answer (it cannot answer it)', () => {
+  const h = held();
+  const since = markedAt(h);
+  // asked, the person wrote, and only then was the hold put: their line came before the question it would answer.
+  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since - 4 * 60 * 1000), { text: 'hm', at: new Date(since - 60 * 1000).toISOString(), delivery: { state: 'placed' } }] });
+  assert.equal(out.ok, true);
+  assert.equal(out.answered, undefined);
+  assert.equal(read(h.id, h.n).onHoldAnsweredAt, undefined);
+});
+
+test('the answer names the message it took, by its first words', () => {
+  const h = held();
+  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', markedAt(h) + 1000, { text: 'Which price\n  do you want?' })] });
+  assert.equal(out.said, 'Which price do you want?');
+  const h2 = held();
+  const long = 'x'.repeat(80);
+  assert.equal(holdtold.markTold('leo', h2.id, h2.n, { messages: [msg('leo', markedAt(h2) + 1000, { text: long })] }).said, 'x'.repeat(57) + '...');
 });
