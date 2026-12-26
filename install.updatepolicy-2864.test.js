@@ -41,7 +41,9 @@ test('#2864: the app plist allows Node\'s signer, identifier node, to update it,
   assert.equal((plist.match(/<key>NSUpdateSecurityPolicy<\/key>/g) || []).length, 1, 'expected exactly one NSUpdateSecurityPolicy');
   // Every team the policy names, and every identifier: exactly Node's team and node.
   const block = plist.slice(plist.indexOf('<key>NSUpdateSecurityPolicy</key>'));
-  const allow = block.slice(0, block.indexOf('</dict>\n  </dict>'));
+  const end = block.indexOf('</dict>\n  </dict>');
+  assert.notEqual(end, -1, 'the policy block no longer ends with its two closing dicts at this indentation');
+  const allow = block.slice(0, end);
   const teams = [...allow.matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1]).filter((k) => k !== 'NSUpdateSecurityPolicy' && k !== 'AllowProcesses');
   assert.deepEqual(teams, [NODE_TEAM]);
   assert.deepEqual([...allow.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]), [NODE_IDENT]);

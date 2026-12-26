@@ -28,6 +28,22 @@ Consequences today:
 - Repairing the person's Dock after install: edits their settings, treats the symptom.
 - Closing as a macOS limitation: the limit is one signer, and macOS has a key for exactly that.
 
+## Accepted residual, and the follow-up that removes it
+
+Team plus signing identifier is the narrowest form Apple's key allows, so any copy of Node's own signed `node`
+on the Mac (a nodejs.org pkg, an nvm or volta download) may change the Kosmos app, not only the board's
+`runtime/bin/node`. Node is a general interpreter, so that is any local process willing to run it. It is still
+narrower than the current advice for a refused update (#10082: allow Terminal under App Management).
+Follow-up that removes it: sign the shipped node with Kosmos's own team, so the same-team rule applies and the
+key can go. That needs a release that first relaxes `update_signer_ok` for `runtime/bin/node` (the script's
+own RECOVERY note), then the re-signed node, then this key's removal. Recorded on #2864.
+
+## Which process macOS judges
+
+`beginInstall` spawns `/bin/sh` -> `run-setup` from the board's node, and the board is launchd's job, so that
+node is the responsible process. A person pasting the install line in Terminal gets nothing from this key:
+there the responsible process is Terminal, as before.
+
 ## Weakest premise
 
 That App Management honours `NSUpdateSecurityPolicy` for a bare command-line binary (node under a LaunchAgent)
@@ -41,6 +57,6 @@ in its system log. Then slice 2: revive the Contents swap on current main.
 
 ## Validation
 
-Focused: the new test, its four mutants (no key, extra identifier, wrong team, key outside the top dict), and
-every test that reads `install/setup.sh` or `tools/build-kosmos-bundle.sh`, plus repo guards. Not run:
+Focused: the new test, its four mutants (no key, extra identifier, wrong team, key outside the top dict),
+`tools.node-platform-10135.test.js` (the Mac-only list), and every test that reads `install/setup.sh` or `tools/build-kosmos-bundle.sh`, plus repo guards. Not run:
 `tools/test-install.sh` (it launches the real launcher; not on this fleet Mac).
