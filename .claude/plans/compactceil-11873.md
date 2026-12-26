@@ -24,36 +24,42 @@ reviewer's sample of 111 boundaries). So `compactionScan(file)` scans each trans
 It keeps the model of the last usage row it has passed. On an automatic boundary row (parsed as JSON, type checked,
 `trigger` `auto`, positive `preTokens`) it records `{ pre, at, model }` as that transcript's point.
 
-**Using it.** The rules:
-- the agent's own point is used when its model is the agent's current model;
-- it is also kept per model and Claude config folder (the folder above `projects`), where a newer point replaces an older
-  one, never the reverse;
-- a reading more than 25% past the agent's own point drops it, from the folder too when it is the folder point;
-- a folder point that an agent reads past is skipped for that agent only;
-- no folder key is used when a path has no `projects` segment;
-- only a point below `limitFor`'s limit is used, and the reading keeps `limitFor`'s assumed flag.
+**Using it.**
+- The transcript's own point is used when its model is the agent's current model.
+- A reading more than 25% past the point drops it.
+- Only a point below `limitFor`'s limit is used, and the reading keeps `limitFor`'s assumed flag.
+- A point is never lent to another transcript.
+- Sidechain (subagent) rows do not set the model.
 
 **Not done:** the reading right after a compaction, before the next turn, is unchanged. The tail then holds no usage
 row, so it reads as no reading, which auto-save skips. The compaction's `postTokens` was measured 100K to 150K below the
 first turn after it, so it is not used as one either.
 
 ## Decided and rejected (also on the card)
-- Rejected: lowering the default threshold, a fixed 400K for Opus, and a running maximum (status.js already explains
-  why a running maximum fails).
+- Rejected:
+  - lowering the default threshold;
+  - a fixed 400K for Opus;
+  - a running maximum (status.js already explains why it fails).
 - Shape 1 (read a window size Claude Code reports) is not available: transcripts carry none.
+- Removed in review: a point shared per model and Claude config folder, which an agent with no compaction of its own
+  would borrow.
+  - Why: nothing keys the window itself, so one agent on a smaller window would make another read full, and send the
+    room note and the "memory is nearly full" line falsely. Four review rounds found defects in that shared path.
+  - The cost: a new session's first climb, before its first compaction, gets no prompt. Every later climb does. So does
+    a session whose last 8 MB holds a compaction when the board starts.
+  - Weakest premise: that a false "nearly full" in a room is worse than a missed prompt on a session's first climb.
 
 ## Costs and limits
-- The first read of a transcript after the board starts reads up to 8 MB of it once: measured 10 ms each on this Mac's
+- The first read of a transcript after the board starts reads up to 8 MB of it once. Measured 10 ms each on this Mac's
   seven largest live transcripts (44 MB to 121 MB), so about 180 ms once for 18 agents, in the first snapshot. Not
-  staggered for that reason. Later reads read only what was appended; a backlog larger than 8 MB is read from the window
-  again, keeping the transcript's point.
-- A boundary with no usage row before it inside the window has no known model and is not used. A compaction more than 8 MB back is not seen until the next one; a compaction cycle here is 4 to 5 MB.
+  staggered for that reason.
+- Later reads read only what was appended. A backlog larger than 8 MB is read from the window again, keeping the
+  transcript's point.
+- A compaction more than 8 MB back is not seen until the next one; a compaction cycle here is 4 to 5 MB.
+- A boundary with no usage row before it inside the window has no known model and is not used.
 - Everything is in memory. After a board restart it is found again from the 8 MB window.
 - One compaction row's `preTokens` is the usage sum of the turn before it plus under 1K tokens (5 of 6 measured), and
   25K more when that turn's tool result was large.
-- The folder key keeps one account's window off another's. Two agents on one account and one model are assumed to share
-  a window. If one agent's window is larger, a folder point makes auto-save ask it for a handoff early (up to 25% past the
-  point), until its own compaction gives it its own point. That costs an early prompt, not lost work.
 - Only `trigger: "auto"` counts. No manual compaction was found on this Mac (1974 rows, all auto), so how a manual
   `/compact` is labelled is not measured here. The test assumes the label "manual".
 
@@ -67,27 +73,30 @@ first turn after it, so it is not used as one either.
   growing transcript is appended to. The cases:
   - a manual compaction leaves 1M;
   - an automatic one gives 85%;
-  - another agent takes the folder point;
-  - the own point comes first, and an older point does not replace a newer folder point;
-  - the own point is kept as the file grows;
-  - a compaction appended later is found and becomes the folder point;
-  - a reading past the own point drops it, from the folder too when it is the folder point;
+  - another agent is not lent the point;
+  - the point is kept as the file grows, and the scan reaches the end;
+  - a compaction appended later is found;
+  - a reading past the point drops it;
+  - a Haiku point is not used for Sonnet, nor an Opus point after a switch to Sonnet;
+  - a subagent row does not set the model;
   - a row that only mentions `compact_boundary` still gives its turn's model;
-  - an agent past the folder point skips it, and the point stays for the others;
-  - a Haiku point is not lent to Sonnet and does not replace the Sonnet folder point;
-  - an Opus point is not used after a switch to Sonnet;
+  - a half-written last line is read once whole;
+  - a file that got shorter is read again;
   - a transcript longer than the first window is read from inside it;
   - a boundary with no turn before it in the window is not used;
-  - a backlog larger than the window is read again from the window, to the end of the file, and keeps its point;
-  - the folder point is keyed by model and config folder, and another folder's point is not used;
-  - after a read the scan has reached the end of the file;
+  - a backlog larger than the window is read from the window and keeps its point;
   - a point above 1M does not raise the ceiling.
-- Mutants, one at a time in a separate worktree, each turning the test red:
+- Twelve mutants, one at a time in a separate worktree, each turned the test red:
   - scanning only the 256 KB tail;
   - no overshoot drop;
-  - no overshoot skip for the folder point;
-  - no newest-wins;
-  - no model check on the own point;
+  - no model check;
   - manual compactions counted;
-  - a point above the limit used.
+  - a point above the limit used;
+  - sidechain rows counted;
+  - a half line consumed;
+  - no rescan of a shorter file;
+  - no backlog restart;
+  - the point not kept on restart;
+  - an unknown model filled in;
+  - a mention row returning early.
 - `engine.reachable.test.js` excuses the test seam `autoCompactSeenForTests`, as it does its siblings.

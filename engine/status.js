@@ -7476,26 +7476,23 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    auto-save's 85% was never reached.
    The row is not in the 256 KB tail readContext reads: Claude Code writes about 1.6 MB of summary and attachments after
    it before the next turn (measured 12-26). So each transcript is scanned on its own, forward, from where its last scan
-   stopped; the first scan starts autoCompactSeen.scanBytes before its end. A point is kept per transcript, and per model
-   and Claude config folder (the folder above `projects`, so one account's window is not lent to another's). Only
-   `trigger: "auto"` counts, a point is kept only for the model of the last turn before it (none when no turn before it
-   was scanned), and a newer point replaces an older one. A reading more than COMPACT_OVERSHOOT past the agent's own
-   point drops it, and drops it as the folder point too; a folder point another agent reads past is skipped for that
-   agent only. A folder point too low for one agent makes auto-save ask it for a
-   handoff early, which is a prompt it can answer later, not a loss. */
+   stopped; the first scan starts autoCompactSeen.scanBytes before its end. Each transcript keeps its own last
+   `trigger: "auto"` point, for the model of the last main-chain turn before it (none when no turn before it was
+   scanned). A point is not lent to another transcript: agents on one model can run different windows. A reading more
+   than COMPACT_OVERSHOOT past the point drops it. */
 const COMPACT_OVERSHOOT = 1.25;
 const COMPACT_FILES_KEPT = 500;
-const autoCompactSeen = { scans: new Map(), byPlace: new Map(), scanBytes: 8 * 1024 * 1024 };
+const autoCompactSeen = { scans: new Map(), scanBytes: 8 * 1024 * 1024 };
 function scanCompactLine(scan, line) {
   if (line.includes('"compact_boundary"')) {
     let row = null;
     try { row = JSON.parse(line); } catch { row = null; }
     const meta = row && row.type === 'system' && row.subtype === 'compact_boundary' ? row.compactMetadata : null;
     const pre = meta ? Number(meta.preTokens) : 0;
-    if (meta && meta.trigger === 'auto' && pre > 0) scan.point = { pre, at: Date.parse(row.timestamp) || 0, model: scan.model };
+    if (meta && meta.trigger === 'auto' && pre > 0) scan.point = { pre, model: scan.model };
     if (meta) return;
   }
-  if (!line.includes('"usage":{')) return;
+  if (!line.includes('"usage":{') || line.includes('"isSidechain":true')) return;
   const m = /"model":"([^"<][^"]*)"/.exec(line);
   if (m) scan.model = m[1];
 }
@@ -7535,34 +7532,19 @@ function compactionScan(file) {
     if (fd !== undefined) try { fs.closeSync(fd); } catch { /* ignore */ }
   }
 }
-function claudeConfigOf(file) {
-  const f = String(file || '');
-  const i = Math.max(f.lastIndexOf('/projects/'), f.lastIndexOf('\\projects\\'));
-  return i < 0 ? '' : f.slice(0, i);
-}
-/* The ceiling a fill of `tokens` in `file` is measured against: limitFor's, or a lower automatic compaction point
-   from this transcript, or failing that from this model and config folder. Never higher than limitFor's, and it keeps
-   limitFor's assumed flag. */
+/* The ceiling a fill of `tokens` in `file` is measured against: limitFor's, or this transcript's lower automatic
+   compaction point. Never higher than limitFor's, and it keeps limitFor's assumed flag. */
 function ceilingFor(model, file, tokens) {
   const found = limitFor(model);
   if (!found) return null;
-  const lower = (pre) => (pre < found.limit ? { limit: pre, assumed: found.assumed } : found);
-  const config = claudeConfigOf(file);
-  const place = config ? model + '\n' + config : null;
   const scan = compactionScan(file);
   const own = scan && scan.point && scan.point.model === model ? scan.point : null;
-  if (own && tokens > own.pre * COMPACT_OVERSHOOT) {
+  if (!own) return found;
+  if (tokens > own.pre * COMPACT_OVERSHOOT) {
     scan.point = null;
-    if (place && autoCompactSeen.byPlace.get(place) === own) autoCompactSeen.byPlace.delete(place);
+    return found;
   }
-  else if (own) {
-    const was = place ? autoCompactSeen.byPlace.get(place) : null;
-    if (place && (!was || own.at >= was.at)) autoCompactSeen.byPlace.set(place, own);
-    return lower(own.pre);
-  }
-  const shared = place ? autoCompactSeen.byPlace.get(place) : null;
-  if (shared && tokens <= shared.pre * COMPACT_OVERSHOOT) return lower(shared.pre);
-  return found;
+  return own.pre < found.limit ? { limit: own.pre, assumed: found.assumed } : found;
 }
 function limitFor(model) {
   if (!model) return null;
