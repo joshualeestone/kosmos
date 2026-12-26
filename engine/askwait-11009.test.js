@@ -111,7 +111,11 @@ test('#11009 the list is oldest first, an undated item last; the text gives each
   assert.match(lines[1], /^- waiting 3 hours: your needs_you report, "Which account \? line two"/, 'its words were not made plain: ' + lines[1]);
   assert.match(lines[2], /^- waiting 30 minutes: 1 direct message you sent them since they last wrote \(kosmos inbox shows them; Kosmos cannot tell which are questions\)$/);
   assert.equal(lines[3], 'On hold for them, but Kosmos has not seen you ask them (ask in the task, or name the task number when you ask):');
-  assert.equal(lines[4], '- marked at a time not recorded: task 7 of site, on hold for them: "Ship it" (kosmos task show site 7)');
+  assert.equal(lines[4], '- marked at a time not recorded: task 7 of site, on hold for them: "Ship it" (kosmos task show site 7); if you already asked without naming it: kosmos task told site 7');
+  // kosmos#11859: a repeating task is not offered told (it records a reading), and an id that is not one gets no command.
+  assert.doesNotMatch(askwait.text([{ kind: 'unasked', projectId: 'site', number: 8, title: 'R', because: '', atMs: null, markedMs: null, repeats: true }], NOW), /task told/);
+  assert.doesNotMatch(askwait.text([{ kind: 'unasked', projectId: 'a b', number: 9, title: 'B', because: '', atMs: null, markedMs: null }], NOW), /task told/);
+  assert.equal(askwait.heldForPerson([{ id: 'site', tasks: [{ number: 3, sentence: 'R', onHold: true, onHoldForPerson: true, repeat: { every: 'daily' }, parts: [{ who: 'leo' }] }] }], () => true, () => [])[0].repeats, true, 'repeats not carried');
   // A held question (#7915) says so.
   assert.match(askwait.text([{ kind: 'question', atMs: NOW - H, words: 'q', held: true }], NOW), /\(held until they are back; a later report/);
   // A hold they answered is not counted as waiting, and is said apart.

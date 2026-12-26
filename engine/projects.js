@@ -4546,9 +4546,10 @@ function holdsOf(block) {
     /* kosmos#9187: every hold mark held() prints, not only the plain one: "[on hold: ...]", "[on hold until <what it
        waits for>: ...]" (#7180) and "[on hold, waiting on your person: ...]" (#7788). Matching only the first meant a
        hold that waits, or one that waits on the person, set or lifted on a task an agent holds owed it no re-read. */
-    const m = / \[on hold(?:[:,]| until )[^\]]*\]$/.exec(line);
-    // kosmos#11859: the task told clause carries the command's spelling, which alone is not a changed rule (#10451).
-    out.set(task[1], [...(out.get(task[1]) || []), m ? m[0].replace(/; if you already asked without naming it: `[^`\]]*`/, '') : ''].sort());
+    // kosmos#11859: the task told clause carries the command's spelling, which alone is not a changed rule (#10451), and
+    // its path may hold a "]": strip it before reading the mark.
+    const m = / \[on hold(?:[:,]| until )[^\]]*\]$/.exec(line.replace(/; if you already asked without naming it: `[^`]*`/, ''));
+    out.set(task[1], [...(out.get(task[1]) || []), m ? m[0] : ''].sort());
   }
   return out;
 }
