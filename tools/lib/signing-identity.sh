@@ -5,6 +5,9 @@
 # here: the app bundle's codesign (build-kosmos-bundle.sh), the installer .pkg and its notarisation
 # (build-installer-pkg.sh), the cut's signing preflight (lib/cut-sign-preflight.sh), and the
 # served-pkg signer check (verify-served.sh). Before this file there were four hard-coded copies.
+# One copy is NOT read from here: the app's Info.plist (install/setup.sh, NSUpdateSecurityPolicy, #2864)
+# spells the team ID literally, because a plist cannot read this file. install.updatepolicy-2864.test.js
+# fails when the two differ.
 # Not covered: no check reads the served APP binaries' signing team (kosmos-artifact-check.sh accepts
 # any Developer ID), so after a switch confirm the app with `codesign -dv` by hand.
 #
@@ -21,10 +24,15 @@
 #
 # What a team switch changes for people who already have Kosmos: macOS privacy grants are keyed to
 # the signer, so Files and Folders, Automation (Terminal) and Accessibility for the bundled tmux may
-# each ask once more. Say so in that release's notes. Updates are unaffected (the updater does not
-# check the signing team). The installer's bundle identifier (com.stonesyndicate.kosmos.installer,
-# in build-installer-pkg.sh) is not a signing value and is deliberately left alone: changing it
-# changes installer receipts.
+# each ask once more. Say so in that release's notes. Updates check the team twice: the installer's
+# update_signer_ok (install/setup.sh, #6468) holds the app and its signed helpers to the installed
+# copy's signing requirement, team included, and macOS may hold the app to the team its installed
+# NSUpdateSecurityPolicy names (#2864). So a switch takes a release BEFORE it that both relaxes
+# update_signer_ok (its RECOVERY note) and names both teams in the plist (install/setup.sh's policy,
+# and the team lists install.updatepolicy-2864.test.js expects); then the switch. An install that
+# skips that release still holds the old checks and the old plist. The installer's bundle
+# identifier (com.stonesyndicate.kosmos.installer, in build-installer-pkg.sh) is not a signing value
+# and is deliberately left alone: changing it changes installer receipts.
 #
 # At the BUILD call sites each value stays overridable by its existing environment variable:
 # KOSMOS_CODESIGN_ID, KOSMOS_INSTALLER_CERT, KOSMOS_NOTARY_KEY_ID, KOSMOS_NOTARY_ISSUER.

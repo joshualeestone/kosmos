@@ -1828,8 +1828,10 @@ install_kosmos() {
     [ -z "$_stuck_at" ] || _stuck_why=permissions
   done
   # kosmos#10082: macOS App Management. macOS can mark an app bundle (the com.apple.macl attribute) so that from then
-  # on only a program allowed to manage apps may change what is inside it. The board's own node can never be allowed
-  # (macOS does not ask on its behalf), so an automatic update is refused every time; Terminal can be allowed. Two
+  # on only a program allowed to manage apps may change what is inside it. The board's own node can never be GRANTED
+  # that (macOS does not ask on its behalf), so an automatic update is refused every time; Terminal can be allowed. A
+  # bundle installed with kosmos#2864's NSUpdateSecurityPolicy names node instead (the key is read from the bundle
+  # being changed, so it helps from the update AFTER the one that delivered it; unmeasured on a marked Mac). Two
   # cases are named for what they are, so the advice points at Terminal and the board stops retrying (engine/update.js):
   #   - a permissions refusal at or inside a marked bundle, when this account owns what is stuck (another owner is a
   #     plain permissions problem that Terminal would not fix, and it keeps the give-it-back advice);
@@ -5600,6 +5602,19 @@ build_app_bundle() {
   # Kosmos, you need to install Rosetta" for a fully native app).
   # LSArchitecturePriority arm64 + LSRequiresNativeExecution tell it the
   # truth and the prompt never appears.
+  # kosmos#2864 (and #10082): the plist's NSUpdateSecurityPolicy. Once the app has run, macOS App Management lets
+  # only its own developer, a signer it names here, or a program the person allowed to manage apps change it. An
+  # update is made by the board's runtime/bin/node, signed by Node's team (HX7739G8FX), not ours. So a marked Mac
+  # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
+  # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, the signer
+  # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team
+  # (tools/lib/signing-identity.sh) for packages and for the app's own identifier: Apple's page says the key
+  # changes the same-team default, which may mean it replaces it, and our signed pkg must keep working either
+  # way. tools/test-cut-sign-preflight.sh allows the team literal on those two lines only. macOS reads the key
+  # from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured on a
+  # marked Mac, and on the per-install fallback bundle, which is signed ad hoc (no team at all) and so never had
+  # a same-team default. Accepted: Node's signed node can be downloaded by anyone, so any local process willing
+  # to run it may change the app; #11865 removes that.
   cat > "$target/Info.plist" <<PLIST || return 1
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -5643,6 +5658,14 @@ build_app_bundle() {
   <key>NSMicrophoneUsageDescription</key><string>Kosmos listens only while the microphone button is on, and turns your words into text on this computer. No audio is kept or sent anywhere.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Kosmos turns what you say into text on this computer, only while the microphone button is on. No audio is kept or sent anywhere.</string>
   <key>NSAppleEventsUsageDescription</key><string>Kosmos uses this so you can allow tmux (the tool that runs your agents) in your Accessibility settings, and to open a Terminal window with your agent's session when you choose Open Terminal.</string>
+  <!-- kosmos#2864: who may update this app (see the shell comment above build_app_bundle's plist). -->
+  <key>NSUpdateSecurityPolicy</key><dict>
+    <key>AllowPackages</key><array><string>864QZ69GF2</string></array>
+    <key>AllowProcesses</key><dict>
+      <key>864QZ69GF2</key><array><string>com.chaoskosmos.kosmos</string></array>
+      <key>HX7739G8FX</key><array><string>node</string></array>
+    </dict>
+  </dict>
 </dict></plist>
 PLIST
 
