@@ -9,11 +9,16 @@ agent that had already asked in plain words would ask the person again with the 
 
 ## The call
 One clause added to each, nothing else:
-- `engine/tasklist.js` `toldWords` (the agent's task list and task show): "...or name task N when
+- `engine/tasklist.js` `toldWords` (the agent's task show; list rows do not carry these words): "...or name task N when
   you ask; if you already asked without naming it: kosmos task told <id> N". The project id is
   printed only when it is one (the same check holdtold.clauseFor uses), else `<project-id>`.
 - `engine/projects.js`, the for-you hold line in the agent's instructions: the same clause, with
   the CLI as this agent runs it (`cliShown`), only when the project has an id.
+
+Not on a repeating task: there `told` records its reading (#5836), so offering it would record a
+reading as told when only the hold question was asked (review 1 BLOCKER).
+The re-read detector (`holdsOf`) strips the clause, so a change in how the command is spelled is not
+a changed hold (#10451), and the upgrade adding the clause owes no re-read.
 
 Rejected: a separate line or a help pointer (more text for every agent, and "absolute
 simplification" asks for less); changing the CLI (both CLIs read these words already).

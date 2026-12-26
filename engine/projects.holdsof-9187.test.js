@@ -75,6 +75,22 @@ for (const [name, opts, shape] of FORMS) {
   });
 }
 
+test('kosmos#11859: the task told clause in a hold mark changing only its command spelling owes no re-read', () => {
+  const s = setup();
+  assert.notEqual(tasks.setOnHold(s.p.id, s.k.number, true, { forPerson: true }).ok, false);
+  projects.syncAgent('otto', board.roster);
+  const before = lineOf(s.file, s.k, s.p);
+  assert.match(before, /; if you already asked without naming it: `[^`]*task told /, 'fixture: the clause is shown: ' + before);
+  const respell = (from, to) => fs.writeFileSync(s.file, fs.readFileSync(s.file, 'utf8').replace(from, to));
+  respell(/`[^`]*task told /, '`/some/other/place/kosmos task told ');
+  clear();
+  assert.equal(projects.syncAgent('otto', board.roster).rulesChanged, false, 'a spelling-only change was read as a changed hold');
+  // CONTROL: any other change to the same mark is still a changed hold.
+  respell('do not start it until they answer', 'do not begin it until they answer');
+  clear();
+  assert.equal(projects.syncAgent('otto', board.roster).rulesChanged, true, 'CONTROL: a changed hold mark was not read as one');
+});
+
 test('CONTROL: a sync that changes nothing about a hold owes no re-read', () => {
   const s = setup();
   assert.notEqual(tasks.setOnHold(s.p.id, s.k.number, true, { until: { task: s.other.number } }).ok, false);

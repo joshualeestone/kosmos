@@ -299,6 +299,8 @@ test('the agent\'s task show says whether the person was told, and how to tell t
   assert.ok(words().includes('if you already asked without naming it: kosmos task told ' + id + ' ' + n + ')'), words());
   const bad = tasklist.showLines({ tasks: [{ ...read(id, n), projectId: 'a b', isClosed: false }] }, n, id).lines.join('\n');
   assert.ok(bad.includes('kosmos task told <project-id> ' + n + ')'), 'CONTROL: an id that is not one prints the placeholder: ' + bad);
+  const rep = tasklist.showLines({ tasks: [{ ...read(id, n), projectId: id, isClosed: false, repeat: { every: 'daily' } }] }, n, id).lines.join('\n');
+  assert.ok(rep.includes('name task ' + n + ' when you ask)') && !rep.includes('task told'), 'a repeating task is not offered told (it records a reading): ' + rep);
   holdtold.noteTold('leo', { via: 'task', projectId: id, task: n });
   assert.match(words(), /waiting on the person \(you told them /);
   holdtold.markAnswered([{ projectId: id, n, holders: ['leo'] }], Date.now() + 1000);

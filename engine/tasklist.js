@@ -487,7 +487,9 @@ function toldWords(x) {
   // kosmos#8389: how many times, when it was counted; a hold told before the count was kept says the latest time alone.
   const times = Number.isInteger(x.onHoldToldCount) && x.onHoldToldCount > 1 ? x.onHoldToldCount + ' times, last ' : '';
   if (told) return ' (you told them ' + times + told + ')';
-  // kosmos#11859: an ask that never named the task is marked with task told (engine/holdtold.js markTold).
+  // kosmos#11859: an ask that never named the task is marked with task told (engine/holdtold.js markTold); on a
+  // repeating task told records its reading instead, so it is not offered there.
+  if (x.repeat || x.repeatWords) return ' (Kosmos has not seen you tell them: ask them in the task, or name task ' + x.number + ' when you ask)';
   const pid = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) && /[^.]/.test(x.projectId) ? x.projectId : '<project-id>';
   return ' (Kosmos has not seen you tell them: ask them in the task, or name task ' + x.number + ' when you ask; if you already asked without naming it: kosmos task told ' + pid + ' ' + x.number + ')';
 }
