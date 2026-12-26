@@ -145,7 +145,7 @@ function compactLines(body, state, project) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x)
-    + (group === 'built' ? builtWaitWords(x) + seenWords(x) : '')
+    + (group === 'built' ? builtWaitWords(x) + seenAndStaleWords(x) : '')
     + (group === 'held' ? shownWords(x, '  (') : '')   // kosmos#11611
     + ((group === 'open' || group === 'held') && x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt ? '  (marked built, but not for you: your part is still open)' : '')   // kosmos#10640
     + (group === 'built' || group === 'held' ? inputWords(x, group) : ''));   // kosmos#9945: a held row that carries a mark says it too
@@ -193,6 +193,32 @@ function seenWords(x) {
   const built = typeof x.builtAt === 'string' ? Date.parse(x.builtAt) : NaN;
   if (Number.isFinite(seen) && (!Number.isFinite(built) || seen >= built)) return '  (seen by the person since built)';
   return '  (not seen by the person since built)';
+}
+/* kosmos#11880 (feedback: tasks sat built for weeks with their checks never reported and nobody having looked, and an
+   agent found them by comparing build dates by eye): "M of T checks not reported in N days" when the mark covers
+   the reader, was made STALE_BUILT_DAYS or more ago (engine/builtunseentell.js UNSEEN_DAYS, so the row and the tell
+   agree), the board sent builtChecks (tasks.checkCounts) with checks still unreported, and the row says the person has
+   not seen it since built (which also leaves out the person's own mark and an older board). Anything else: null. A check
+   reported NOT met is reported, so it is not counted here. Days are elapsed whole days, as the tell counts them. */
+const STALE_BUILT_DAYS = 14;
+function staleBuiltPhrase(x, now = Date.now()) {
+  if (!x || x.builtForCaller === false || typeof x.builtAt !== 'string' || !x.builtAt) return null;
+  const built = Date.parse(x.builtAt);
+  if (!Number.isFinite(built) || !Number.isFinite(now)) return null;
+  const days = Math.floor((now - built) / DAY_MS);
+  if (days < STALE_BUILT_DAYS) return null;
+  const c = x.builtChecks;
+  if (!c || !Number.isInteger(c.total) || !Number.isInteger(c.reported) || c.total < 1 || c.reported < 0 || c.reported >= c.total) return null;
+  if (!/not seen by the person/.test(seenWords(x))) return null;
+  return (c.total - c.reported) + ' of ' + c.total + ' check' + (c.total === 1 ? '' : 's') + ' not reported in ' + days + ' days';
+}
+/* On a --built, --mine or --all row the phrase goes INSIDE the seen bracket, "(not seen by the person since built; 2 of 3
+   checks not reported in 20 days)": it is only ever said when that bracket is, and a bracket of its own would be words a
+   task title could print unquoted (cli.task-listmarks-render-9203.test.js), where "built" is a mark word markwords catches. */
+function seenAndStaleWords(x, now) {
+  const seen = seenWords(x);
+  const stale = staleBuiltPhrase(x, now);
+  return stale && seen.endsWith(')') ? seen.slice(0, -1) + '; ' + stale + ')' : seen;
 }
 /* kosmos#9945: on a built row, that new input has arrived on the task since its latest built mark (the board's
    builtInputAt, tasks.builtInputSinceOf: a message or a change that is not the marker's own, cleared by the next mark
@@ -293,7 +319,8 @@ function builtTag(x) {
   /* kosmos#11206 item 2 (feedback): the plain list said how long work had been built and not that nobody had looked. Only
      the worrying half is said here; --built says both. Nothing from an older board (no seenByPerson field). */
   const unseen = /not seen by the person/.test(seenWords(x)) ? ', not seen by the person' : '';
-  return '[built' + on + (since ? (on ? ',' : '') + since : '') + unseen + '] ';
+  const stale = staleBuiltPhrase(x);   // kosmos#11880: only ever with "not seen by the person" before it
+  return '[built' + on + (since ? (on ? ',' : '') + since : '') + unseen + (stale ? ', ' + stale : '') + '] ';
 }
 // What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
 /* kosmos#10975 (feedback #10942 item 1): the board found the mark's commit on the main branch (landedInMain), so the row
@@ -375,7 +402,7 @@ function acrossLines(body, flag, opts = {}) {
   const doneTotal = everyState && Number.isInteger(body.doneCount) && body.doneCount >= doneSent ? body.doneCount : doneSent;
   const lines = shownRows.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + rowStateWords(x, wordOf(x), groupOf(x))
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x, now) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + lastSaidWords(x) + ')' : '')
-    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenWords(x) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
+    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenAndStaleWords(x, now) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length + (doneTotal - doneSent);   // every task the list covers, the done ones the board did not send too
   // The project the board answered for, as builtMineWords names it (as typed, the Windows CLI may have narrowed it).
   const answeredFor = typeof body.project === 'string' && body.project ? body.project : opts.project;
@@ -1170,4 +1197,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, staleBuiltPhrase, STALE_BUILT_DAYS, STALE_DAYS_DEFAULT: 7 };
