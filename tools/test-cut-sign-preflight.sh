@@ -135,8 +135,8 @@ else
   # ios/Signing.xcconfig is where Xcode reads the iOS app's own team (#4089, #6262). Xcode reads it there
   # literally, so it cannot come from this lib.
   # "For the team only" in the message below holds because of the notary-key check on that file further down.
-  if setup_sh_names_team_only_in_policy "$REPO/install/setup.sh" "$KOSMOS_SIGN_TEAM_ID" "$KOSMOS_SIGN_TEAM_NAME" "$KOSMOS_NOTARY_KEY_ID_DEFAULT" "$KOSMOS_NOTARY_ISSUER_DEFAULT"; then _setup_skip='/install/setup\.sh$'; else _setup_skip='^$'; fi
-  _team_hits="$(printf '%s\n' "$_team_all" | grep -v '/tools/lib/signing-identity.sh$' | grep -v '/ios/Signing.xcconfig$' | grep -v "$_setup_skip" | grep -v '/tools/test-' | grep -v '\.test\.js$' || true)"
+  if setup_sh_names_team_only_in_policy "$REPO/install/setup.sh" "$KOSMOS_SIGN_TEAM_ID" "$KOSMOS_SIGN_TEAM_NAME" "$KOSMOS_NOTARY_KEY_ID_DEFAULT" "$KOSMOS_NOTARY_ISSUER_DEFAULT"; then _setup_skip="$REPO/install/setup.sh"; else _setup_skip="$WORK/no-such-file"; fi
+  _team_hits="$(printf '%s\n' "$_team_all" | grep -v '/tools/lib/signing-identity.sh$' | grep -v '/ios/Signing.xcconfig$' | grep -vxF "$_setup_skip" | grep -v '/tools/test-' | grep -v '\.test\.js$' || true)"
   [ -z "$_team_hits" ] && ok "only lib/signing-identity.sh (and, for the team only, ios/Signing.xcconfig) names the signing team or its notary key" || bad "the signing team or notary key is named outside lib/signing-identity.sh: $_team_hits"
 fi
 # The sweep above looks for the CURRENT values, so right after a team switch it would be blind to a
@@ -169,8 +169,8 @@ ios_xcconfig_may_name_stone "$WORK/ios-real.xcconfig" && bad "an io.kosmos.app x
 # The same narrow allowance for setup.sh's policy lines, but only while the lib still signs as Stone Syndicate:
 # a switch's first release names both teams there, and once the lib's team changes, a Stone Syndicate id left
 # on a policy line is a leftover and is caught like any other.
-if [ "$KOSMOS_SIGN_TEAM_ID" = "$_retired" ] && setup_sh_names_team_only_in_policy "$REPO/install/setup.sh" "$_retired" "$_retired_name" "$_retired_key" "$_retired_iss"; then _setup_ret_skip='/install/setup\.sh$'; else _setup_ret_skip='^$'; fi
-_ret_hits="$(grep -rlIF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.claude -e "$_retired" -e "$_retired_name" -e "$_retired_key" -e "$_retired_iss" "$REPO" | grep -v '/tools/lib/signing-identity.sh$' | grep -v "$_ios_skip" | grep -v "$_setup_ret_skip" || true)"
+if [ "$KOSMOS_SIGN_TEAM_ID" = "$_retired" ] && setup_sh_names_team_only_in_policy "$REPO/install/setup.sh" "$_retired" "$_retired_name" "$_retired_key" "$_retired_iss"; then _setup_ret_skip="$REPO/install/setup.sh"; else _setup_ret_skip="$WORK/no-such-file"; fi
+_ret_hits="$(grep -rlIF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.claude -e "$_retired" -e "$_retired_name" -e "$_retired_key" -e "$_retired_iss" "$REPO" | grep -v '/tools/lib/signing-identity.sh$' | grep -v "$_ios_skip" | grep -vxF "$_setup_ret_skip" || true)"
 [ -z "$_ret_hits" ] && ok "the Stone Syndicate team id, name and notary key appear nowhere but the lib (and the iOS team file), tests included" || bad "the Stone Syndicate team id is named outside lib/signing-identity.sh: $_ret_hits (ios/Signing.xcconfig may name it only while its KOSMOS_BUNDLE_ID is io.kosmos.app.preview)"
 # The iOS exception admits the TEAM only: a notary key id or issuer there is still refused (#4089).
 _ios_keys="$(grep -nF -e "$KOSMOS_NOTARY_KEY_ID_DEFAULT" -e "$KOSMOS_NOTARY_ISSUER_DEFAULT" -e "$_retired_key" -e "$_retired_iss" "$REPO/ios/Signing.xcconfig" 2>/dev/null || true)"

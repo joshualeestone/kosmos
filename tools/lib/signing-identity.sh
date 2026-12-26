@@ -24,11 +24,13 @@
 #
 # What a team switch changes for people who already have Kosmos: macOS privacy grants are keyed to
 # the signer, so Files and Folders, Automation (Terminal) and Accessibility for the bundled tmux may
-# each ask once more. Say so in that release's notes. The updater does not check the signing team,
-# but macOS may: an installed app's NSUpdateSecurityPolicy (#2864) names the team allowed to update
-# it, and where App Management protects the app that may be the only team allowed. So switch in two
-# releases: first one whose plist names BOTH teams (install/setup.sh's policy, and the team lists
-# install.updatepolicy-2864.test.js expects), then the switch itself. The installer's bundle
+# each ask once more. Say so in that release's notes. Updates check the team twice: the installer's
+# update_signer_ok (install/setup.sh, #6468) holds the app and its signed helpers to the installed
+# copy's signing requirement, team included, and macOS may hold the app to the team its installed
+# NSUpdateSecurityPolicy names (#2864). So a switch takes a release BEFORE it that both relaxes
+# update_signer_ok (its RECOVERY note) and names both teams in the plist (install/setup.sh's policy,
+# and the team lists install.updatepolicy-2864.test.js expects); then the switch. An install that
+# skips that release still holds the old checks and the old plist. The installer's bundle
 # identifier (com.stonesyndicate.kosmos.installer, in build-installer-pkg.sh) is not a signing value
 # and is deliberately left alone: changing it changes installer receipts.
 #
