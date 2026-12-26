@@ -6991,3 +6991,58 @@ test('kosmos#8321: snapshot puts the second session on the agent card; one sessi
   assert.equal(run([named, second]).twinSession, 'twin8321');
   assert.equal(run([named]).twinSession, null, 'CONTROL: one session');
 });
+
+test('kosmos#11873: the fill is measured against where Claude Code compacts by itself, once a transcript shows it', () => {
+  /* Measured on the fleet Mac 12-26: Opus 5.5 agents compacted at 355K to 413K while the board divided by the assumed
+     1M, so a full agent read about 40% and auto-save's 85% never fired. Each case asserts the ceiling and the percent:
+     "a percentage renders" is exactly what a wrong denominator also does. */
+  const status = require('./status');
+  const root = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
+  const boundary = (trigger, pre) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger, preTokens: pre, postTokens: 70000 } });
+  const turn = (tokens) => JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', usage: { input_tokens: 10, cache_read_input_tokens: tokens - 10 } } });
+  const agentWith = (name, lines) => {
+    const dir = nodePath.join(process.env.AGENT_WORKFORCE_WORKERS, name);
+    fs.mkdirSync(dir, { recursive: true });
+    const projects = nodePath.join(root, 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
+    fs.mkdirSync(projects, { recursive: true });
+    fs.writeFileSync(nodePath.join(projects, `sess-${name}.jsonl`),
+      [JSON.stringify({ type: 'summary', sessionId: `sess-${name}` }), JSON.stringify({ cwd: dir, message: { model: 'claude-opus-5-5', usage: { input_tokens: 1 } } }), ...lines].join('\n') + '\n', 'utf8');
+  };
+  const cardOf = (name) => {
+    setPaneSource(() => `${name}\t0.0\t2.1.227\t0\t${name}\t✳ Claude Code`);
+    setPaneCapture(() => 'Worked for 1m\n> \n');
+    try { return snapshot().agents.find((a) => a.sessionName === name); } finally { setPaneSource(null); setPaneCapture(null); }
+  };
+  const seen = status._autoCompactSeenForTests();
+  seen.byFile.clear(); seen.byModel.clear();
+  try {
+    // A manual /compact says nothing about where Claude would have compacted: the 1M assumption stands (34%).
+    agentWith('compactmanual', [turn(500000), boundary('manual', 400000), turn(340000)]);
+    let card = cardOf('compactmanual');
+    assert.ok(card, 'the fixture did not produce a card at all');
+    assert.equal(card.context.ceiling, 1000000, 'a manual compaction moved the ceiling');
+    assert.equal(card.context.percent, 34);
+
+    // Its own automatic compaction at 400K: 340K is 85%, auto-save's default, where at 1M it read 34%.
+    agentWith('compactauto', [turn(399000), boundary('auto', 400000), turn(340000)]);
+    card = cardOf('compactauto');
+    assert.equal(card.context.ceiling, 400000, 'the automatic compaction point is not the ceiling');
+    assert.equal(card.context.percent, 85);
+    assert.equal(card.context.ceilingAssumed, true, 'a compaction point is still not a published window');
+
+    // Another agent on the same model whose tail shows no compaction takes the one this computer saw.
+    agentWith('compactnone', [turn(200000)]);
+    card = cardOf('compactnone');
+    assert.equal(card.context.ceiling, 400000, 'the model-wide compaction point was not used');
+    assert.equal(card.context.percent, 50);
+
+    // A compaction point above the assumed window never raises the ceiling.
+    seen.byFile.clear(); seen.byModel.clear();
+    agentWith('compacthigh', [boundary('auto', 1200000), turn(500000)]);
+    card = cardOf('compacthigh');
+    assert.equal(card.context.ceiling, 1000000, 'a compaction point raised the ceiling past the assumed window');
+    assert.equal(card.context.percent, 50);
+  } finally {
+    seen.byFile.clear(); seen.byModel.clear();
+  }
+});

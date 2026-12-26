@@ -7469,6 +7469,39 @@ const HAIKU_MODELS = /^claude-haiku-/;
    and its -v1:0 version suffix. Group 1 is that Claude model's own id. */
 const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+?)(?:-v\d+(?::\d+)?)?$/;
 
+/* kosmos#11873: where Claude Code compacts by itself is the ceiling that matters. Each automatic compaction writes a
+   `compact_boundary` row whose compactMetadata carries `trigger: "auto"` and `preTokens`, the context size it compacted
+   at. Auto-save (and the #11532 room note) must ask for a handoff BEFORE that point, so a fill measured against a
+   window the agent never reaches never asks at all: measured on the fleet Mac 12-26, Opus 5.5 agents compacted at
+   355K to 413K against the 1M assumed above, so a full agent read about 40% and auto-save's 85% was never reached.
+   The board reads only a transcript's tail, which holds a boundary only for a while after it, so what was seen is kept
+   for as long as the board runs: per transcript first (the agent's own compaction point), then per model on this
+   computer. Only `trigger: "auto"` counts: a person's own /compact says nothing about where Claude would have. */
+const autoCompactSeen = { byFile: new Map(), byModel: new Map() };
+function autoCompactPoint(text) {
+  let point = null;
+  for (const line of String(text || '').split('\n')) {
+    if (!line.includes('"compact_boundary"')) continue;
+    const trigger = /"trigger":"([a-z]+)"/.exec(line);
+    const pre = /"preTokens":(\d+)/.exec(line);
+    if (trigger && trigger[1] === 'auto' && pre && Number(pre[1]) > 0) point = Number(pre[1]);
+  }
+  return point;
+}
+/* The ceiling a fill is measured against: the model's own (limitFor), or a lower automatic compaction point this
+   transcript, or failing that this model, was seen at. Never higher than limitFor's: a compaction can only show the
+   window is smaller than assumed, and the reading keeps limitFor's assumed flag. */
+function ceilingFor(model, file, text) {
+  const found = limitFor(model);
+  if (!found) return null;
+  const point = autoCompactPoint(text);
+  if (point) {
+    if (file) autoCompactSeen.byFile.set(file, point);
+    if (model) autoCompactSeen.byModel.set(model, point);
+  }
+  const seen = (file && autoCompactSeen.byFile.get(file)) || (model && autoCompactSeen.byModel.get(model)) || null;
+  return seen && seen < found.limit ? { limit: seen, assumed: found.assumed, compactedAt: true } : found;
+}
 function limitFor(model) {
   if (!model) return null;
   const bedrock = BEDROCK_MODEL_ID.exec(model);
@@ -8231,7 +8264,7 @@ function readContext(agentName, model, exactSession) {
     return { tokens: null, percent: null, confidence: CONFIDENCE.NONE, notYet: false, because: 'usage data was empty' };
   }
 
-  const found = limitFor(model);
+  const found = ceilingFor(model, file, text);   // kosmos#11873
   const ceiling = found && found.limit;
 
   if (!ceiling) {
@@ -12939,6 +12972,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   BACKGROUND_AGENT_WAIT,   // kosmos#10775: its test checks it matches what the old two-run form matched
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
+  autoCompactPoint, _autoCompactSeenForTests: () => autoCompactSeen,   // kosmos#11873
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: a card's waitingSince from the self-report's askedAt (#5943)
   screenWaitStartFrom, screenWaitStart,   // kosmos#11534: a screen-read question's start, from the transcript
