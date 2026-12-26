@@ -232,6 +232,7 @@ function oursReq(dest, req) {
   const r = spawnSync('/bin/sh', ['-c', script, 'sh', dest, req], { encoding: 'utf8' });
   return { code: r.status, out: r.stdout.trim() };
 }
+// Node's own release requirement, team HX7739G8FX as Node.js signs it today; if Node changes team, update it here.
 const NODE_REQ = 'identifier node and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = HX7739G8FX';
 function adhocApp() {
   const root = fs.mkdtempSync(path.join(tmpRoot, 'adhoc-app-'));
