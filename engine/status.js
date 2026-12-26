@@ -7484,9 +7484,9 @@ const COMPACT_OVERSHOOT = 1.25;
 const COMPACT_FILES_KEPT = 500;
 /* kosmos#11874: a row under COMPACT_FLOOR of its model's limitFor limit does not become the point (1976 automatic
    rows on the fleet Mac 12-26: smallest 200,074 against 1M). A scan reads chunkBytes at a time. A line longer than
-   longLineBytes is never read, finished or not; only a line that spans chunks is measured, so longLineBytes must be
+   longLineBytes is never parsed, finished or not; only a line that spans chunks is measured, so longLineBytes must be
    larger than chunkBytes. */
-const COMPACT_FLOOR = 0.1;
+const COMPACT_FLOOR = 0.02;
 const autoCompactSeen = { scans: new Map(), scanBytes: 8 * 1024 * 1024, chunkBytes: 1024 * 1024, longLineBytes: 4 * 1024 * 1024 };
 function scanCompactLine(scan, line) {
   if (line.includes('"compact_boundary"')) {
@@ -7504,8 +7504,8 @@ function scanCompactLine(scan, line) {
   if (m) scan.model = m[1];
 }
 /* This transcript's scan, brought up to date with what was appended since the last one, or null when it cannot be
-   read: { scannedTo, model, point, partial }. `partial`: the bytes at scannedTo are the middle of a line to skip. A file
-   shorter than what was scanned is scanned again from scanBytes
+   read: { scannedTo, model, point, partial }. `partial`: the bytes at scannedTo are the middle of a line to skip.
+   A file shorter than what was scanned is scanned again from scanBytes
    before its end; so is one grown by more than scanBytes since, keeping its point. */
 function compactionScan(file) {
   if (!file) return null;

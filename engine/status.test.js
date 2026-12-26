@@ -7172,18 +7172,18 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
   const saved = { chunkBytes: seen.chunkBytes, longLineBytes: seen.longLineBytes };
   seen.scans.clear();
   try {
-    // A point under a tenth of the window is not believed: the 1M assumption stands.
-    agentWith('floorlow', [turn(59000), boundary(60000), filler(), turn(50000)]);
+    // A point under 2% of the window is not believed: the 1M assumption stands.
+    agentWith('floorlow', [turn(14000), boundary(15000), filler(), turn(50000)]);
     let c = ctx('floorlow');
-    assert.equal(c.ceiling, 1000000, 'a compaction point under a tenth of the window was used');
+    assert.equal(c.ceiling, 1000000, 'a compaction point under 2% of the window was used');
     assert.equal(c.percent, 5);
-    // At the floor it is used.
-    agentWith('floorok', [turn(99000), boundary(100000), filler(), turn(50000)]);
+    // At the floor it is used: a window set that small on purpose still counts.
+    agentWith('floorok', [turn(19000), boundary(20000), filler(), turn(10000)]);
     c = ctx('floorok');
-    assert.equal(c.ceiling, 100000, 'a compaction point at the floor was not used');
+    assert.equal(c.ceiling, 20000, 'a compaction point at the floor was not used');
     assert.equal(c.percent, 50);
     // A low row after a good point does not replace it.
-    agentWith('floorafter', [turn(399000), boundary(400000), filler(), turn(59000), boundary(60000), filler(), turn(200000)]);
+    agentWith('floorafter', [turn(399000), boundary(400000), filler(), turn(14000), boundary(15000), filler(), turn(200000)]);
     c = ctx('floorafter');
     assert.equal(c.ceiling, 400000, 'a row under the floor replaced the good point before it');
     assert.equal(c.percent, 50);

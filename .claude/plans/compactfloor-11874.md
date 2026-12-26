@@ -12,19 +12,23 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   of 4 MB or less still is; Claude Code writes whole lines, so that is a moment, not a pattern.)
 
 ## Change (`engine/status.js`)
-- `COMPACT_FLOOR = 0.1`: an automatic row below a tenth of its model's `limitFor` limit does not become the point,
+- `COMPACT_FLOOR = 0.02`: an automatic row below 2% of its model's `limitFor` limit does not become the point,
   so it neither becomes the ceiling nor replaces a good point before it. On the fleet Mac 12-26 the smallest of 1976
   automatic rows was 200,074 against 1M, so no real one is near it.
 - The scan reads `chunkBytes` (1 MB) at a time into one reused buffer. The pieces of a row that spans chunks are kept
   and joined once, at its newline.
-- A line longer than `longLineBytes` (4 MB) is never read, finished or not. Unfinished, the scan moves past it and drops
+- A line longer than `longLineBytes` (4 MB) is never parsed, finished or not. Unfinished, the scan moves past it and drops
   the rest of it when it is finished, so it is not read again on every snapshot. This holds because `longLineBytes` is
   larger than `chunkBytes`: a line that long always spans chunks.
 
 ## Decided and rejected (also on the card)
 - Rejected for the lower bound: requiring the turn before the boundary to be near `preTokens`. It would need a JSON
   parse of every usage row in up to 8 MB.
-  - Weakest premise: that no real window is smaller than a tenth of its published size.
+- The floor is 2%, not 10% (changed in review): a person can set Claude Code to compact well below its window, and a
+  point from that is real. 10% would have thrown such a window away and left auto-save silent, the failure #11873
+  fixes. A point too low is corrected anyway: a reading 25% past it drops it.
+  - Not measured: the smallest window Claude Code allows. Searching the installed binary for it failed its control.
+  - Weakest premise: that nobody sets a window under 2% of their model's limit.
 - Backlog restart, no code change. A transcript grown by more than 8 MB since its last scan keeps its old point and
   does not see a boundary in the skipped part.
   - A boundary in the new window with no known model replaces the kept point with one that is not used, so the
