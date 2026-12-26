@@ -196,13 +196,15 @@ function markTold(who, projectId, n, o = {}) {
   } catch { return { ok: false, status: 500, because: 'we could not read your conversation with your person' }; }
   const mine = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && m.from === who && m.kosmos !== true && Number.isFinite(Date.parse(m.at)));
-  /* The tell is the FIRST message since the question was put (or since the hold was last marked told): that is the ask,
-     in an ask-then-hold turn and in a re-ask alike, and a later "ok, noted" in the same turn is not. After a tell, any
-     newer message is taken as asking again (it reopens an answer), which is why the help says to mark again only after
-     asking again. With none since the last tell, it is already told and nothing changes. */
+  /* Never told: the latest message at or before the question was put (ask, then hold) within the look-back, else the
+     first one after it (hold, then ask). After a tell: the first message since it, and any newer message is taken as
+     asking again (it reopens an answer), which is why the help says to mark again only after asking again. With none
+     since the last tell, it is already told and nothing changes. */
   const toldMs = Math.max(Date.parse(t.onHoldLastToldAt) || 0, Date.parse(t.onHoldToldAt) || 0);
-  const candidates = toldMs > 0 ? mine.filter((m) => Date.parse(m.at) > toldMs) : mine.filter((m) => Date.parse(m.at) >= since - MARK_TOLD_BEFORE_MS);
-  const ask = candidates.reduce((a, m) => (!a || Date.parse(m.at) < Date.parse(a.at) ? m : a), null);
+  const earliest = (xs) => xs.reduce((a, m) => (!a || Date.parse(m.at) < Date.parse(a.at) ? m : a), null);
+  const before = mine.filter((m) => Date.parse(m.at) >= since - MARK_TOLD_BEFORE_MS && Date.parse(m.at) <= since);
+  const ask = toldMs > 0 ? earliest(mine.filter((m) => Date.parse(m.at) > toldMs))
+    : before.reduce((a, m) => (!a || Date.parse(m.at) > Date.parse(a.at) ? m : a), null) || earliest(mine.filter((m) => Date.parse(m.at) > since));
   if (!ask && toldMs > 0) return { ok: true, at: new Date(toldMs).toISOString(), first: false, already: true };
   if (!ask) {
     return { ok: false, status: 409, because: 'you have sent your person no message since this question was put to them on hold, so tell them first (kosmos reply)' };

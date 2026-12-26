@@ -31,7 +31,7 @@ message, and recording it would hide the question); the agent is told they wrote
 Rejected: a looser automatic match, because a wrong match hides a question that was never asked.
 Rejected: pointing at a message id, because direct messages have no stable ids.
 
-Weakest premise: the first message since the question (or the last tell) is the one that asked. What would change it: agents
+Weakest premise: the latest message just before the question was put (ask, then hold), else the first after it, is the one that asked; an unrelated message right before a hold-then-ask is taken instead, and the agent sees which in the quoted words. Review rounds 9 and 10 (after the CI fix) moved the never-told choice from the earliest message in the look-back to this, which fails in a subset of the old rule's cases. What would change it: agents
 usually telling people in rooms, which would mean accepting a room post too.
 
 ## Pieces
