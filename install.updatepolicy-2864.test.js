@@ -32,7 +32,8 @@ function sealedPlist() {
   assert.ok(awk, 'tools/build-kosmos-bundle.sh no longer reads the Info.plist with the awk this test mirrors');
   const raw = execFileSync('awk', [awk[1], SETUP], { encoding: 'utf8' });
   assert.match(raw, /<key>CFBundleIdentifier<\/key><string>com\.chaoskosmos\.kosmos<\/string>/, 'the awk read nothing like the app plist');
-  return raw.replace(/\$MACOS_FLOOR_MAJOR\.\$MACOS_FLOOR_MINOR/, '13.5').replace(/\$ver</g, '0.0.0<');
+  const floor = fs.readFileSync(path.join(REPO, 'tools', 'macos-floor'), 'utf8').trim();   // the build's fill
+  return raw.replace(/\$MACOS_FLOOR_MAJOR\.\$MACOS_FLOOR_MINOR/, floor).replace(/\$ver</g, '0.0.0<');
 }
 
 test('#2864: the app plist allows Node\'s signer, identifier node, to update it, and nothing else', () => {
