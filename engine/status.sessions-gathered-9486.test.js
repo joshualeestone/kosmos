@@ -303,13 +303,23 @@ exit 0
   process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
   const realNow = Date.now;
   const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
-  let offset = 20 * 60 * 1000;   // past anything an earlier test kept
-  Date.now = () => realNow() + offset;
+  /* kosmos#11860: the clock moves only when this test moves it. With real time in it, more than 500 ms of runner time
+     between the read's return and the next reader (once, on a Linux CI shard) aged the list and read it twice. */
+  const base = realNow() + 20 * 60 * 1000;   // past anything an earlier test kept
+  let offset = 0;
+  Date.now = () => base + offset;
+  let duringRead = false;
   try {
+    // The 0.6 s read takes 600 ms of the test's clock too: moved while it runs, so a stamp taken when the read began
+    // and one taken when it returned are 600 ms apart. Timers run before a finished child's callback in the same
+    // turn of the loop, so the move lands before the read returns; `duringRead` says it did.
+    const moving = setTimeout(() => { offset += 600; duringRead = true; }, 300);
     await st.sessionsForGather();
+    clearTimeout(moving);
+    assert.ok(duringRead, 'CONTROL: the clock did not move while the read ran, so start and return stamps are the same');
     const first = spawned();
-    // Stamped on return: the 0.6 s read is not counted against the list's age, so 1.5 s after the read RETURNED a
-    // plain reader still has it (a start stamp would make it 2.1 s old). Review 2: 500 ms of slack for real time.
+    // Stamped on return: 1.5 s after the read RETURNED a plain reader still has the list (a start stamp makes it 2.1 s
+    // old, past SESSION_CACHE_MS).
     offset += 1500;
     st.sessionStartedAtFromTmux('one-discord');
     assert.equal(spawned(), first, 'the list was stamped when the read began, so it aged during the read');
