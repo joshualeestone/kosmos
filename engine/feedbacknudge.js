@@ -284,15 +284,17 @@ function sweepOnce(o) {
       let r = null;
       let state = null;
       /* kosmos#11881: the community kinds held for this agent's digest ride in the same message, so it takes one turn for
-         both. They leave the digest's queue only once this message counts as reached (placed, unconfirmed or a throw,
-         as the digest counts its own); a refused or held ask leaves them for the digest. */
+         both. They leave the digest's queue only once this message counts as placed or unconfirmed; a throw, or a refused
+         or held ask, leaves them for the digest. */
       let carry = { kinds: [], text: '' };
       if (typeof o.carry === 'function') {
         try { const c = o.carry(session); if (c && Array.isArray(c.kinds) && c.kinds.length && typeof c.text === 'string' && c.text) carry = c; } catch { /* nothing carried */ }
       }
       const done = () => { if (carry.kinds.length && typeof o.carried === 'function') { try { o.carried(session, carry.kinds); } catch { /* the digest may type them again: one turn, nothing lost */ } } };
       try { r = o.deliver(session, nudgeText() + (carry.text ? ' ' + carry.text : ''), live); state = r && r.state; }
-      catch (err) { done(); reached = { session, name, delivered: false, delivery: 'threw: ' + String((err && err.message) || err), carried: carry.kinds }; break; }
+      // Review 3: a throw may have reached nothing (chat.deliverAutomatic gives its cap slot back), so the carried kinds stay
+      // for the digest: at worst it types them later, one turn, and nothing is lost.
+      catch (err) { reached = { session, name, delivered: false, delivery: 'threw: ' + String((err && err.message) || err) }; break; }
       if (r && (r.quiet === true || r.capped === true)) { paused = (r.quiet === true ? 'quiet hours' : 'the usage cap') + (r.because ? ': ' + r.because : ''); break; }
       if (r && (r.held === true || r.busy === true)) { heldOnes.push(name + (r.held === true ? (r.heldBy ? ' (' + r.heldBy + ')' : '') : ' (busy)')); continue; }
       const delivered = D.PLACED != null && state === D.PLACED;

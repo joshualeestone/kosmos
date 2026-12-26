@@ -11,8 +11,9 @@ is a separate turn, so an agent with both due inside the hour takes two.
   `carried(session, kinds)` takes them out of the queue. Nothing is carried with the brake on, from an unreadable
   queue, or while a digest pass is delivering (`inFlight`).
 - engine/feedbacknudge.js: when an agent is about to be asked, its carried text rides after the feedback text in the
-  same delivery; the kinds leave the queue only when that delivery counts as reached (placed, unconfirmed, or a throw),
-  as the digest counts its own. A refused, held, busy, quiet or capped ask leaves them for the digest. The result
+  same delivery; the kinds leave the queue only when that delivery counts as placed or unconfirmed. A throw (it may
+  have reached nothing), or a refused, held, busy, quiet or capped ask, leaves them for the digest. Carried kinds take
+  no slot of the hourly nudge log: they add no turn, and the digest turn they replace would have taken one. The result
   names what was carried.
 - server.js: the pass's typing-time reading moved into `nudgeDigestWanted()`, shared by the pass and the carry. The
   carry is wired under the digest's gates: not while a pass runs, and only with the Prompter's nudges on.
