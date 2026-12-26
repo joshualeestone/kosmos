@@ -7173,10 +7173,10 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
   seen.scans.clear();
   try {
     // A point under 2% of the window is not believed: the 1M assumption stands.
-    agentWith('floorlow', [turn(14000), boundary(15000), filler(), turn(50000)]);
+    agentWith('floorlow', [turn(14000), boundary(15000), filler(), turn(16000)]);
     let c = ctx('floorlow');
     assert.equal(c.ceiling, 1000000, 'a compaction point under 2% of the window was used');
-    assert.equal(c.percent, 5);
+    assert.equal(c.percent, 2);
     // At the floor it is used: a window set that small on purpose still counts.
     agentWith('floorok', [turn(19000), boundary(20000), filler(), turn(10000)]);
     c = ctx('floorok');
@@ -7186,6 +7186,18 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
     agentWith('floorafter', [turn(399000), boundary(400000), filler(), turn(14000), boundary(15000), filler(), turn(200000)]);
     c = ctx('floorafter');
     assert.equal(c.ceiling, 400000, 'a row under the floor replaced the good point before it');
+    assert.equal(c.percent, 50);
+
+    // A boundary with no known model (none before it in the first window after a backlog) does not replace a kept
+    // point whose model is known.
+    const savedScan = seen.scanBytes;
+    seen.scanBytes = 400 * 1024;
+    agentWith('keepknown', [turn(399000), boundary(400000), filler(), turn(200000)]);
+    assert.equal(ctx('keepknown').ceiling, 400000);
+    fs.appendFileSync(fileOf('keepknown').file, [filler(), filler(), boundary(300000), filler(), turn(200000)].join('\n') + '\n', 'utf8');
+    c = ctx('keepknown');
+    seen.scanBytes = savedScan;
+    assert.equal(c.ceiling, 400000, 'a boundary with no known model replaced the kept point');
     assert.equal(c.percent, 50);
 
     // Read in chunks smaller than its lines: the boundary is still found and the scan reaches the end.
@@ -7235,6 +7247,16 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
       assert.equal(c.ceiling, 1000000, `a ${kb} KB row longer than longLineBytes was read`);
       assert.equal(c.percent, 8);
     }
+
+    // The limit is never below the chunk size, so a row that fits in one chunk is parsed the same way wherever it
+    // starts: with 64 KB chunks and a 40 KB limit, a 50 KB row is read.
+    seen.chunkBytes = 64 * 1024;
+    agentWith('longchunk', [turn(100000)]);
+    ctx('longchunk');
+    fs.appendFileSync(fileOf('longchunk').file, JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger: 'auto', preTokens: 150000 }, pad: 'z'.repeat(50 * 1024) }) + '\n' + turn(75000) + '\n', 'utf8');
+    c = ctx('longchunk');
+    assert.equal(c.ceiling, 150000, 'a row that fits in one chunk was dropped as too long');
+    assert.equal(c.percent, 50);
   } finally {
     Object.assign(seen, saved);
     seen.scans.clear();

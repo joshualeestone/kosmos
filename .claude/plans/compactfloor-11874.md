@@ -18,8 +18,8 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
 - The scan reads `chunkBytes` (1 MB) at a time into one reused buffer. The pieces of a row that spans chunks are kept
   and joined once, at its newline.
 - A line longer than `longLineBytes` (4 MB) is never parsed, finished or not. Unfinished, the scan moves past it and drops
-  the rest of it when it is finished, so it is not read again on every snapshot. This holds because `longLineBytes` is
-  larger than `chunkBytes`: a line that long always spans chunks.
+  the rest of it when it is finished, so it is not read again on every snapshot. The limit used is the larger of
+  `longLineBytes` and `chunkBytes`, so a line that long always spans chunks and is measured.
 
 ## Decided and rejected (also on the card)
 - Rejected for the lower bound: requiring the turn before the boundary to be near `preTokens`. It would need a JSON
@@ -31,20 +31,24 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   - Weakest premise: that nobody sets a window under 2% of their model's limit.
 - Backlog restart, no code change. A transcript grown by more than 8 MB since its last scan keeps its old point and
   does not see a boundary in the skipped part.
-  - A boundary in the new window with no known model replaces the kept point with one that is not used, so the
-    reading falls back to 1M. That is the safe direction: a missed prompt, never a false "nearly full".
+  - A boundary in the new window with no known model does not replace a kept point whose model is known (changed in
+    review). With nothing kept, it is stored but never used, so the reading falls back to 1M.
   - Skipping more than 8 MB needs the board to miss about two compaction cycles of one transcript.
 - The "assumed" wording on the memory panel is copy the person reads. It goes to a design review on the card and is
   not changed here.
 
 ## Checks
 - `engine/status.test.js`, test `kosmos#11874`:
-  - a point under the floor leaves 1M, one at the floor is used, and a low row after a good point does not replace it;
+  - a point under the floor leaves 1M (with a reading the 25% rule would not drop), one at the floor is used, and a
+    low row after a good point does not replace it;
+  - after a backlog, a boundary with no known model does not replace the kept point;
   - with 64 KB chunks and 300 KB rows, a boundary is found and the scan reaches the end;
   - with 64-byte chunks every row spans chunks and is still read;
   - an unfinished line over the limit is skipped and marked so its rest is dropped, more of it is passed over without
     being read again, and what follows it is read;
-  - a finished line over the limit is not read, both when dropped unfinished and when it ends in the crossing chunk.
+  - a finished line over the limit is not read, both when dropped unfinished and when it ends in the crossing chunk;
+  - with a chunk larger than the limit, a row that fits in one chunk is read.
 - Mutants, one at a time in a separate worktree, each turned the test red: no floor at store time, no long-line drop,
   no length check on the first line, the leftover dropped after a newline, the rest of a dropped line read as a line,
-  and the rest of a dropped line kept and read again.
+  the rest of a dropped line kept and read again, an unknown-model row replacing a known point, and the limit allowed
+  below the chunk size.

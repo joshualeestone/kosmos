@@ -7484,8 +7484,8 @@ const COMPACT_OVERSHOOT = 1.25;
 const COMPACT_FILES_KEPT = 500;
 /* kosmos#11874: a row under COMPACT_FLOOR of its model's limitFor limit does not become the point (1976 automatic
    rows on the fleet Mac 12-26: smallest 200,074 against 1M). A scan reads chunkBytes at a time. A line longer than
-   longLineBytes is never parsed, finished or not; only a line that spans chunks is measured, so longLineBytes must be
-   larger than chunkBytes. */
+   longLineBytes (or chunkBytes, if larger) is never parsed, finished or not. A row whose model is not known does not
+   replace a point whose model is. */
 const COMPACT_FLOOR = 0.02;
 const autoCompactSeen = { scans: new Map(), scanBytes: 8 * 1024 * 1024, chunkBytes: 1024 * 1024, longLineBytes: 4 * 1024 * 1024 };
 function scanCompactLine(scan, line) {
@@ -7496,7 +7496,7 @@ function scanCompactLine(scan, line) {
     const pre = meta ? Number(meta.preTokens) : 0;
     const limit = meta && scan.model ? limitFor(scan.model) : null;
     const low = limit ? pre < limit.limit * COMPACT_FLOOR : false;
-    if (meta && meta.trigger === 'auto' && pre > 0 && !low) scan.point = { pre, model: scan.model };
+    if (meta && meta.trigger === 'auto' && pre > 0 && !low && (scan.model || !scan.point)) scan.point = { pre, model: scan.model };
     if (meta) return;
   }
   if (!line.includes('"usage":{') || line.includes('"isSidechain":true')) return;
@@ -7522,6 +7522,7 @@ function compactionScan(file) {
     if (size > scan.scannedTo) {
       const buf = Buffer.allocUnsafe(Math.min(autoCompactSeen.chunkBytes, size - scan.scannedTo));
       let at = scan.scannedTo;
+      const longLine = Math.max(autoCompactSeen.longLineBytes, autoCompactSeen.chunkBytes);
       let pieces = [];
       let pending = 0;
       while (at < size) {
@@ -7533,7 +7534,7 @@ function compactionScan(file) {
         if (end < 0) {
           if (scan.partial) { scan.scannedTo = at; continue; }
           pending += n;
-          if (pending > autoCompactSeen.longLineBytes) {
+          if (pending > longLine) {
             scan.partial = true;
             scan.scannedTo = at;
             pieces = [];
@@ -7541,7 +7542,7 @@ function compactionScan(file) {
           } else pieces.push(Buffer.from(view));
           continue;
         }
-        const skipFirst = scan.partial || pending + view.indexOf(10) > autoCompactSeen.longLineBytes;
+        const skipFirst = scan.partial || pending + view.indexOf(10) > longLine;
         const head = skipFirst ? [] : pieces;
         const text = head.length ? Buffer.concat([...head, view.subarray(0, end)]) : view.subarray(0, end);
         const lines = text.toString('utf8').split('\n');
