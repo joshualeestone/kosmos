@@ -36,7 +36,7 @@ on the Mac (a nodejs.org pkg, an nvm or volta download) may change the Kosmos ap
 narrower than the current advice for a refused update (#10082: allow Terminal under App Management).
 Follow-up that removes it: sign the shipped node with Kosmos's own team, so the same-team rule applies and the
 key can go. That needs a release that first relaxes `update_signer_ok` for `runtime/bin/node` (the script's
-own RECOVERY note), then the re-signed node, then this key's removal. Recorded on #2864.
+own RECOVERY note), then the re-signed node, then this key's removal. Tracked as #11865.
 
 ## Which process macOS judges
 

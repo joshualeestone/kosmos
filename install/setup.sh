@@ -5603,12 +5603,13 @@ build_app_bundle() {
   # LSArchitecturePriority arm64 + LSRequiresNativeExecution tell it the
   # truth and the prompt never appears.
   # kosmos#2864 (and #10082): the plist's NSUpdateSecurityPolicy. Once the app has run, macOS App Management lets
-  # only the app's own developer change it, and an update is made by the board's runtime/bin/node, signed by Node's
-  # team (HX7739G8FX), not ours. So a marked Mac refused updates (#10082, the refusal named runtime/bin/node), and the
-  # in-place Contents swap that keeps a kept Dock icon valid was refused with EPERM (#2864). The key allows Node's
+  # only its own developer, a signer it names here, or a program the person allowed to manage apps change it. An
+  # update is made by the board's runtime/bin/node, signed by Node's team (HX7739G8FX), not ours. So a marked Mac
+  # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
+  # Dock icon valid was refused with EPERM (#2864). The key allows Node's
   # signer with identifier node, the signer update_signer_ok holds runtime/bin/node to on a release install. macOS
-  # reads it from the bundle being CHANGED, so it helps from the update after the one that delivered it. Accepted:
-  # any copy of Node's own node on this computer may change the app; the follow-up that removes that is on #2864.
+  # reads it from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured
+  # on a marked Mac. Accepted: any copy of Node's own node on this computer may change the app; #11865 removes that.
   cat > "$target/Info.plist" <<PLIST || return 1
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
