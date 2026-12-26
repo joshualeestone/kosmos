@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: nodesigner-11865
-diff_hash: ae8957f289f7f1cd817f87709686b87b148c9f99059f163273f97376aaebd903
+diff_hash: fb5da4055e78036092ec004d69677e0aed747dea1de566ecfdcb70a71130a77c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-26T18:49:11Z
-iterations: 4
+timestamp: 2026-12-26T19:39:11Z
+iterations: 6
 converged: true
 ---
 
@@ -84,3 +84,31 @@ Converged by 6d; the NITs were applied anyway, so a further round reviewed the c
 - No Team ID spelled in setup.sh; the cut-sign preflight's one-place team guard holds (all iterations)
 - Once node is ours it is held to ours alone with no later release (all iterations)
 - Real controls: REAL INSTALL arms against our signed kosmos-tunnel and Node's node; stub arms prove the plumbing on any Mac (iterations 3, 4)
+
+## Re-run after the rebase onto a5d9ecd926 (#11871 merged NSUpdateSecurityPolicy)
+
+The rebase was clean and the reviewed hunks were byte-identical (only one index line changed), but main had changed
+install/setup.sh, so two more blind rounds ran on the rebased branch.
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] install/setup.sh:5693 - NSUpdateSecurityPolicy names node only under Node's team; a node signed by our team needs it under ours, installed one release earlier --> FIXED (commit 069739551b): node added under our team; preflight pattern and install.updatepolicy-2864.test.js updated, with a new arm refusing a third identifier
+- [WARNING] install/setup.sh:577 - node_ours_req takes the installed app's team, so the release that first ships our node must not also switch teams --> FIXED (commit 069739551b): stated in setup.sh's known gap and the plan
+- [NIT] install/setup.sh:5640 - plist comment named only Node's signer --> FIXED (069739551b)
+- [NIT] install.update-signer-6468.test.js:257 - REAL_TEAM exec could throw at load --> FIXED (069739551b)
+- [NIT] install/setup.sh:567 - repeated symlink test (harmless, kept explicit)
+- [NIT] install.update-signer-6468.test.js:290 - ad-hoc arm could also assert the alt was built
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] install/setup.sh:5641 - the policy key is reasoned, not measured on a marked Mac --> DEFERRED: no code can measure it here; written on kosmos#11865 (comment 8101539629) as a check before step 3 turns the switch on
+- [WARNING] install/setup.sh:520 - interrupted swap with no installed app refuses until reinstalled --> DEFERRED: already the documented known gap, fails safe; carried to step 3's release notes on the card
+- [NIT] install/setup.sh:507 - one long reflowed comment line
+- [NIT] install.update-signer-6468.test.js:285 - REAL INSTALL arms skip without a signed install (stub arms cover the plumbing)
+**Converged** - no new actionable findings.
+
+Final validation (iteration 6 HEAD 069739551b): PASSED, stack typescript, 640 tests (639 pass, 0 fail, 1 skipped), subdir audit passed.
