@@ -137,11 +137,13 @@ test('#6209 part 3: the board runs the sweep on its own minute timer, with the r
   const at = src.indexOf('const holdStaleTick = setInterval(');
   assert.notEqual(at, -1, 'server.js has no hold-stale timer');
   const body = src.slice(at, src.indexOf('}, 60000);', at));
-  assert.match(body, /const rec = messages\.record\(\);\s*if \(rec\.stampsUnknown\) return;\s*const rows = rec\.rows;/, 'the sweep is not given the room log, or not with the stamps it was filtered by (#7367)');
+  assert.match(body, /let rows = \[\];\s*if \(prompterOn\) \{\s*const rec = messages\.record\(\);\s*if \(rec\.stampsUnknown\) return;\s*rows = rec\.rows;\s*\}/, 'the sweep is not given the room log with the Prompter on, or not with the stamps it was filtered by (#7367)');
+  assert.match(body, /recentTyped: TELL_TYPED,/, 'the sweep does not see the other tells\' minute (kosmos#11877)');
+  assert.match(body, /log: \(x\) => \{ TELL_TYPED\.set\(x\.owner, Date\.now\(\)\);/, 'the sweep does not mark the owner it typed into for the other tells');
   assert.match(body, /holdstale\.sweep\(\{/, 'the timer does not run the sweep');
   assert.match(body, /agentnudge\.nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/, 'not gated like the other tells');
   assert.match(body, /sent: AGENT_NUDGE_SENT/, 'not counted against Agent Communication\'s hour');
-  assert.match(body, /if \(!allowed\) return;\s*const prompterOn = heartbeatSetting\.read\(\)\.on === true;\s*(?:\/\*[\s\S]*?\*\/\s*)?const rec = messages\.record\(\);/, 'the log is read before the typing gate is checked, or the Prompter is not read');
+  assert.match(body, /if \(!allowed\) return;\s*const prompterOn = heartbeatSetting\.read\(\)\.on === true;\s*(?:\/\*[\s\S]*?\*\/\s*)?let rows = \[\];/, 'the log is read before the typing gate is checked, or the Prompter is not read');
   // kosmos#11877: the Prompter no longer stops the sweep; it picks which items are told.
   assert.match(body, /const owed = holdstale\.forPrompter\(holdstale\.owed\(projs, rows\), prompterOn\);/, 'the owed items are not filtered by the Prompter');
   assert.doesNotMatch(body, /heartbeatSetting\.read\(\)\.on !== true\) return/, 'the Prompter still stops the whole sweep, so a passed date is never told with it off');
@@ -170,6 +172,19 @@ test('kosmos#11877: a time hold whose date has passed comes out of owed() as met
   // CONTROL: a date still to come is owed to nobody.
   until(iso(NOW + 24 * HOUR));
   assert.equal(hs.forPrompter(hs.owed(only(id), [], NOW, { read: holdAt(5 * HOUR) }), false).length, 0, 'a future date was told');
+});
+
+test('kosmos#11877: an owner another tell typed into this last minute is held, and told once that minute has gone', () => {
+  const { id, n } = fixture();
+  const rows = [post(id, REX, 2 * HOUR), post(id, REX, HOUR), post(id, REX, 0.5 * HOUR)];
+  const read = holdAt(3 * HOUR);
+  const busy = pass(id, rows, read, { recentTyped: new Map([[REX, NOW - 30 * 1000]]) });
+  assert.equal(busy.sent.length, 0, 'typed into an owner another tell typed into 30 s ago');
+  assert.match(busy.out.results[0].because, /one line to an owner per minute/);
+  assert.equal(stored(id, n).holdStaleTold, undefined, 'a held owner was marked told');
+  // CONTROL: the same pass once that line is 61 s old is told.
+  const later = pass(id, rows, read, { recentTyped: new Map([[REX, NOW - 61 * 1000]]) });
+  assert.equal(later.sent.length, 1, JSON.stringify(later.out.results));
 });
 
 test('#6209 part 3 review 4: Kosmos\'s hold-stale note does not count as the task\'s last activity', () => {
