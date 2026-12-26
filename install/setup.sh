@@ -5643,6 +5643,17 @@ build_app_bundle() {
   <key>NSMicrophoneUsageDescription</key><string>Kosmos listens only while the microphone button is on, and turns your words into text on this computer. No audio is kept or sent anywhere.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Kosmos turns what you say into text on this computer, only while the microphone button is on. No audio is kept or sent anywhere.</string>
   <key>NSAppleEventsUsageDescription</key><string>Kosmos uses this so you can allow tmux (the tool that runs your agents) in your Accessibility settings, and to open a Terminal window with your agent's session when you choose Open Terminal.</string>
+  <!-- kosmos#2864 (and #10082): who may UPDATE this app. Once the app has run, macOS App Management lets only
+       the app's own developer change it, and an update is made by the board's runtime/bin/node, which is signed
+       by Node's own team (HX7739G8FX), not ours. So a stamped Mac refused updates (#10082, the refusal named
+       runtime/bin/node), and the in-place Contents swap that would keep a kept Dock icon valid was refused
+       with EPERM (#2864). This allows exactly that signer, identifier node, the same one update_signer_ok
+       already holds runtime/bin/node to. Nothing else is allowed. Read by macOS 13 and later (our floor). -->
+  <key>NSUpdateSecurityPolicy</key><dict>
+    <key>AllowProcesses</key><dict>
+      <key>HX7739G8FX</key><array><string>node</string></array>
+    </dict>
+  </dict>
 </dict></plist>
 PLIST
 
