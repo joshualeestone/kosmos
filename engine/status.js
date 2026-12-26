@@ -7479,8 +7479,9 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    stopped; the first scan starts autoCompactSeen.scanBytes before its end. A point is kept per transcript, and per model
    and Claude config folder (the folder above `projects`, so one account's window is not lent to another's). Only
    `trigger: "auto"` counts, a point is kept only for the model of the last turn before it (none when no turn before it
-   was scanned), and a newer point replaces an older one. A reading more than COMPACT_OVERSHOOT past the agent's own point drops it; a folder point an agent
-   reads past is skipped for that agent only. A folder point too low for one agent makes auto-save ask it for a
+   was scanned), and a newer point replaces an older one. A reading more than COMPACT_OVERSHOOT past the agent's own
+   point drops it, and drops it as the folder point too; a folder point another agent reads past is skipped for that
+   agent only. A folder point too low for one agent makes auto-save ask it for a
    handoff early, which is a prompt it can answer later, not a loss. */
 const COMPACT_OVERSHOOT = 1.25;
 const COMPACT_FILES_KEPT = 500;
@@ -7492,7 +7493,7 @@ function scanCompactLine(scan, line) {
     const meta = row && row.type === 'system' && row.subtype === 'compact_boundary' ? row.compactMetadata : null;
     const pre = meta ? Number(meta.preTokens) : 0;
     if (meta && meta.trigger === 'auto' && pre > 0) scan.point = { pre, at: Date.parse(row.timestamp) || 0, model: scan.model };
-    return;
+    if (meta) return;
   }
   if (!line.includes('"usage":{')) return;
   const m = /"model":"([^"<][^"]*)"/.exec(line);
@@ -7550,7 +7551,10 @@ function ceilingFor(model, file, tokens) {
   const place = config ? model + '\n' + config : null;
   const scan = compactionScan(file);
   const own = scan && scan.point && scan.point.model === model ? scan.point : null;
-  if (own && tokens > own.pre * COMPACT_OVERSHOOT) scan.point = null;
+  if (own && tokens > own.pre * COMPACT_OVERSHOOT) {
+    scan.point = null;
+    if (place && autoCompactSeen.byPlace.get(place) === own) autoCompactSeen.byPlace.delete(place);
+  }
   else if (own) {
     const was = place ? autoCompactSeen.byPlace.get(place) : null;
     if (place && (!was || own.at >= was.at)) autoCompactSeen.byPlace.set(place, own);

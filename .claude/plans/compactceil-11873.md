@@ -28,7 +28,7 @@ It keeps the model of the last usage row it has passed. On an automatic boundary
 - the agent's own point is used when its model is the agent's current model;
 - it is also kept per model and Claude config folder (the folder above `projects`), where a newer point replaces an older
   one, never the reverse;
-- a reading more than 25% past the agent's own point drops it;
+- a reading more than 25% past the agent's own point drops it, from the folder too when it is the folder point;
 - a folder point that an agent reads past is skipped for that agent only;
 - no folder key is used when a path has no `projects` segment;
 - only a point below `limitFor`'s limit is used, and the reading keeps `limitFor`'s assumed flag.
@@ -57,6 +57,11 @@ first turn after it, so it is not used as one either.
 - Only `trigger: "auto"` counts. No manual compaction was found on this Mac (1974 rows, all auto), so how a manual
   `/compact` is labelled is not measured here. The test assumes the label "manual".
 
+## Left for a follow-up card
+- A ceiling taken from a compaction point keeps `limitFor`'s assumed flag, so the memory panel still says the limit is
+  assumed. For an agent's own point it was in fact watched. The wording is the person's to read, so it goes through a
+  design review on its own card, not this one.
+
 ## Checks
 - `engine/status.test.js`, one test. Every boundary is followed by 300 KB of attachment rows, more than the tail, and a
   growing transcript is appended to. The cases:
@@ -66,7 +71,8 @@ first turn after it, so it is not used as one either.
   - the own point comes first, and an older point does not replace a newer folder point;
   - the own point is kept as the file grows;
   - a compaction appended later is found and becomes the folder point;
-  - a reading past the own point drops it;
+  - a reading past the own point drops it, from the folder too when it is the folder point;
+  - a row that only mentions `compact_boundary` still gives its turn's model;
   - an agent past the folder point skips it, and the point stays for the others;
   - a Haiku point is not lent to Sonnet and does not replace the Sonnet folder point;
   - an Opus point is not used after a switch to Sonnet;

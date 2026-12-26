@@ -7131,6 +7131,23 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     assert.equal(c.ceiling, 330000);
     seen.scanBytes = scanBytes;
 
+    // An agent reading past its own point, which is also the folder point, drops it from the folder too.
+    seen.scans.clear(); seen.byPlace.clear();
+    agentWith('compactgrew', [turn(399000), boundary('auto', 400000, T2), filler(), turn(200000)]);
+    assert.equal(ctx('compactgrew').ceiling, 400000);
+    assert.equal(ctx('compactnone').ceiling, 400000);
+    appendTo('compactgrew', [turn(520000)]);
+    assert.equal(ctx('compactgrew').ceiling, 1000000);
+    c = ctx('compactnone');
+    assert.equal(c.ceiling, 1000000, 'a point its own agent read past was still lent to the folder');
+    assert.equal(c.percent, 20);
+
+    // A row that only mentions compact_boundary (a tool call's input) still gives the model of its turn.
+    agentWith('compactmention', [turn(100000, sonnet), JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', content: [{ type: 'tool_use', input: { pattern: 'compact_boundary' } }], usage: { input_tokens: 289000 } } }), boundary('auto', 290000, T2), filler(), turn(145000)]);
+    c = ctx('compactmention');
+    assert.equal(c.ceiling, 290000, 'the turn that mentioned compact_boundary was not counted as the turn before it');
+    assert.equal(c.percent, 50);
+
     // A compaction point above the assumed window never raises the ceiling.
     seen.scans.clear(); seen.byPlace.clear();
     agentWith('compacthigh', [turn(1100000), boundary('auto', 1200000, T1), filler(), turn(500000)]);
