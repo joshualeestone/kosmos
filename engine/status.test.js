@@ -6993,19 +6993,26 @@ test('kosmos#8321: snapshot puts the second session on the agent card; one sessi
 });
 
 test('kosmos#11873: the fill is measured against where Claude Code compacts by itself, once a transcript shows it', () => {
-  /* Each case asserts the ceiling and the percent: "a percentage renders" is what a wrong denominator also does. */
+  /* Each case asserts the ceiling and the percent: "a percentage renders" is what a wrong denominator also does. Every
+     boundary is followed by more than the 256 KB tail readContext reads, as in real transcripts (about 1.6 MB, 12-26),
+     and a transcript that grows is appended to, as Claude Code does. */
   const status = require('./status');
   const root = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
-  const boundary = (trigger, pre, at, post = 70000) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: at, compactMetadata: { trigger, preTokens: pre, postTokens: post } });
+  const boundary = (trigger, pre, at) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: at, compactMetadata: { trigger, preTokens: pre, postTokens: 70000 } });
   const turn = (tokens, model = 'claude-opus-5-5') => JSON.stringify({ type: 'assistant', message: { model, usage: { input_tokens: 10, cache_read_input_tokens: tokens - 10 } } });
-  const agentWith = (name, lines) => {
+  const filler = () => JSON.stringify({ type: 'attachment', attachment: { content: 'x'.repeat(300 * 1024) } });
+  const fileOf = (name) => {
     const dir = nodePath.join(process.env.AGENT_WORKFORCE_WORKERS, name);
     fs.mkdirSync(dir, { recursive: true });
     const projects = nodePath.join(root, 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
     fs.mkdirSync(projects, { recursive: true });
-    fs.writeFileSync(nodePath.join(projects, `sess-${name}.jsonl`),
-      [JSON.stringify({ type: 'summary', sessionId: `sess-${name}` }), JSON.stringify({ cwd: dir }), ...lines].join('\n') + '\n', 'utf8');
+    return { dir, file: nodePath.join(projects, `sess-${name}.jsonl`) };
   };
+  const agentWith = (name, lines) => {
+    const { dir, file } = fileOf(name);
+    fs.writeFileSync(file, [JSON.stringify({ type: 'summary', sessionId: `sess-${name}` }), JSON.stringify({ cwd: dir }), ...lines].join('\n') + '\n', 'utf8');
+  };
+  const appendTo = (name, lines) => fs.appendFileSync(fileOf(name).file, lines.join('\n') + '\n', 'utf8');
   const ctx = (name) => {
     setPaneSource(() => `${name}\t0.0\t2.1.227\t0\t${name}\t✳ Claude Code`);
     setPaneCapture(() => 'Worked for 1m\n> \n');
@@ -7016,84 +7023,99 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     } finally { setPaneSource(null); setPaneCapture(null); }
   };
   const seen = status.autoCompactSeenForTests();
+  const scanBytes = seen.scanBytes;
   const T0 = '2026-12-26T10:00:00.000Z';
   const T1 = '2026-12-26T11:00:00.000Z';
-  seen.byFile.clear(); seen.byPlace.clear();
+  const T2 = '2026-12-26T12:00:00.000Z';
+  const sonnet = 'claude-sonnet-5-5';
+  seen.scans.clear(); seen.byPlace.clear();
   try {
     // A manual /compact says nothing about where Claude would have compacted: the 1M assumption stands.
-    agentWith('compactmanual', [turn(500000), boundary('manual', 400000, T1), turn(340000)]);
+    agentWith('compactmanual', [turn(500000), boundary('manual', 400000, T1), filler(), turn(340000)]);
     let c = ctx('compactmanual');
     assert.equal(c.ceiling, 1000000, 'a manual compaction moved the ceiling');
     assert.equal(c.percent, 34);
 
-    // Its own automatic compaction at 400K: 340K is 85%, auto-save's default.
-    agentWith('compactauto', [turn(399000), boundary('auto', 400000, T1), turn(340000)]);
+    // Its own automatic compaction at 400K, outside the tail: 340K is 85%, auto-save's default.
+    agentWith('compactauto', [turn(399000), boundary('auto', 400000, T1), filler(), turn(340000)]);
     c = ctx('compactauto');
     assert.equal(c.ceiling, 400000, 'the automatic compaction point is not the ceiling');
     assert.equal(c.percent, 85);
     assert.equal(c.ceilingAssumed, true, 'a compaction point is still not a published window');
 
-    // Another agent on the same model and config folder, with no compaction in its tail, takes that point.
+    // Another agent on the same model and config folder, with no compaction of its own, takes that point.
     agentWith('compactnone', [turn(200000)]);
     c = ctx('compactnone');
     assert.equal(c.ceiling, 400000, 'the config folder point was not used');
     assert.equal(c.percent, 50);
 
-    // An OLDER compaction elsewhere does not replace the newer folder point, and an agent's own point comes first.
-    agentWith('compactown', [turn(299000), boundary('auto', 300000, T0), turn(150000)]);
+    // An agent's own point comes first, and an OLDER one does not replace the newer folder point.
+    agentWith('compactown', [turn(299000), boundary('auto', 300000, T0), filler(), turn(150000)]);
     assert.equal(ctx('compactown').ceiling, 300000, 'the agent\u2019s own point did not come first');
     assert.equal(ctx('compactnone').ceiling, 400000, 'an older compaction replaced a newer one');
 
-    // The agent's own point is kept after the boundary has left the tail it reads.
-    agentWith('compactown', [turn(150000)]);
+    // Kept while the transcript grows with no new compaction.
+    appendTo('compactown', [filler(), turn(150000)]);
     c = ctx('compactown');
-    assert.equal(c.ceiling, 300000, 'the agent\u2019s own point was lost when its boundary left the tail');
+    assert.equal(c.ceiling, 300000, 'the agent\u2019s own point was lost as its transcript grew');
     assert.equal(c.percent, 50);
 
+    // A compaction appended later is found, and replaces the folder point as the newer one.
+    agentWith('compactlater', [turn(100000)]);
+    assert.equal(ctx('compactlater').ceiling, 400000);
+    appendTo('compactlater', [turn(349000), boundary('auto', 350000, T2), filler(), turn(175000)]);
+    c = ctx('compactlater');
+    assert.equal(c.ceiling, 350000, 'a compaction appended after the first read was not found');
+    assert.equal(c.percent, 50);
+    assert.equal(ctx('compactnone').ceiling, 350000, 'the newer compaction did not replace the folder point');
+
     // A reading more than 25% past its own point drops that point, and the folder point is used.
-    agentWith('compactown', [turn(380000)]);
+    appendTo('compactown', [turn(380000)]);
     c = ctx('compactown');
-    assert.equal(c.ceiling, 400000, 'a disproved point was kept');
-    assert.equal(c.percent, 95);
+    assert.equal(c.ceiling, 350000, 'a disproved own point was kept');
 
     // An agent reading more than 25% past the folder point skips it for itself, and it stays for the others.
     agentWith('compactbig', [turn(520000)]);
     c = ctx('compactbig');
     assert.equal(c.ceiling, 1000000, 'a folder point was used for an agent reading well past it');
     assert.equal(c.percent, 52);
-    assert.equal(ctx('compactnone').ceiling, 400000, 'one agent reading past the folder point took it from the others');
-
-    // Just compacted, with no turn since: the reading is what the compaction left, not the turn before it.
-    agentWith('compactjust', [turn(399000), boundary('auto', 400000, T1, 80000)]);
-    c = ctx('compactjust');
-    assert.equal(c.ceiling, 400000);
-    assert.equal(c.percent, 20, 'an agent that has just compacted reads as full');
+    assert.equal(ctx('compactnone').ceiling, 350000, 'one agent reading past the folder point took it from the others');
 
     // A compaction under another model is not lent to the model the agent switched to, and does not replace that
     // model's own point in the folder (sonnetnone keeps the 500K one compactsonnet left).
-    agentWith('compactsonnet', [turn(499000, 'claude-sonnet-5-5'), boundary('auto', 500000, T0), turn(100000, 'claude-sonnet-5-5')]);
+    agentWith('compactsonnet', [turn(499000, sonnet), boundary('auto', 500000, T0), filler(), turn(100000, sonnet)]);
     assert.equal(ctx('compactsonnet').ceiling, 500000);
-    agentWith('compactswitch', [turn(169000, 'claude-haiku-4-5-20251001'), boundary('auto', 170000, T1), turn(100000, 'claude-sonnet-5-5')]);
+    agentWith('compactswitch', [turn(169000, 'claude-haiku-4-5-20251001'), boundary('auto', 170000, T1), filler(), turn(100000, sonnet)]);
     c = ctx('compactswitch');
     assert.equal(c.ceiling, 500000, 'a compaction under Haiku moved the Sonnet ceiling (500K is the Sonnet folder point)');
     assert.equal(c.percent, 20);
-    // An agent's own Opus point is not used once it runs Sonnet: compactauto takes the Sonnet folder point instead.
-    agentWith('compactauto', [turn(100000, 'claude-sonnet-5-5')]);
-    c = ctx('compactauto');
-    assert.equal(c.ceiling, 500000, 'an Opus point was used for the Sonnet model the agent switched to');
-    assert.equal(c.percent, 20);
-    agentWith('sonnetnone', [turn(250000, 'claude-sonnet-5-5')]);
+    agentWith('sonnetnone', [turn(250000, sonnet)]);
     c = ctx('sonnetnone');
     assert.equal(c.ceiling, 500000, 'a compaction under Haiku replaced the Sonnet point in the folder');
     assert.equal(c.percent, 50);
 
+    // An agent's own Opus point is not used once it runs Sonnet: compactauto takes the Sonnet folder point instead.
+    appendTo('compactauto', [turn(100000, sonnet)]);
+    c = ctx('compactauto');
+    assert.equal(c.ceiling, 500000, 'an Opus point was used for the Sonnet model the agent switched to');
+    assert.equal(c.percent, 20);
+
+    // A transcript longer than the first scan's window: its first line there is partial, and the rest is read.
+    seen.scanBytes = 400 * 1024;
+    agentWith('compactcut', [filler(), turn(329000, sonnet), boundary('auto', 330000, T2), filler(), turn(165000, sonnet)]);
+    c = ctx('compactcut');
+    assert.equal(c.ceiling, 330000, 'a compaction inside the first scan window of a long transcript was not found');
+    assert.equal(c.percent, 50);
+    seen.scanBytes = scanBytes;
+
     // A compaction point above the assumed window never raises the ceiling.
-    seen.byFile.clear(); seen.byPlace.clear();
-    agentWith('compacthigh', [turn(1100000), boundary('auto', 1200000, T1), turn(500000)]);
+    seen.scans.clear(); seen.byPlace.clear();
+    agentWith('compacthigh', [turn(1100000), boundary('auto', 1200000, T1), filler(), turn(500000)]);
     c = ctx('compacthigh');
     assert.equal(c.ceiling, 1000000, 'a compaction point raised the ceiling past the assumed window');
     assert.equal(c.percent, 50);
   } finally {
-    seen.byFile.clear(); seen.byPlace.clear();
+    seen.scanBytes = scanBytes;
+    seen.scans.clear(); seen.byPlace.clear();
   }
 });

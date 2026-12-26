@@ -7470,76 +7470,92 @@ const HAIKU_MODELS = /^claude-haiku-/;
 const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+?)(?:-v\d+(?::\d+)?)?$/;
 
 /* kosmos#11873: where Claude Code compacts by itself is the ceiling that matters. Each automatic compaction writes a
-   `compact_boundary` row whose compactMetadata carries `trigger: "auto"`, `preTokens` (the context size it compacted
-   at) and `postTokens`. Auto-save (and the #11532 room note) must ask for a handoff BEFORE that point. Measured on the
-   fleet Mac 12-26: Opus 5.5 agents compacted at 355K to 413K against the 1M assumed above, so a full agent read about
-   40% and auto-save's 85% was never reached.
-   The board reads only a transcript's tail, so a point is kept while the board runs: per transcript, and per model and
-   Claude config folder (the folder above `projects`, so one account's window is not lent to another's). Only
-   `trigger: "auto"` counts, a point is kept only for the model of the turn before it, and a newer point replaces an
-   older one. A reading more than COMPACT_OVERSHOOT past the agent's own point drops it; a folder point an agent reads
-   past is skipped for that agent only. A folder point too low for one agent makes auto-save ask it for a handoff
-   early, which is a prompt it can answer later, not a loss. */
+   `compact_boundary` row whose compactMetadata carries `trigger: "auto"` and `preTokens`, the context size it compacted
+   at. Auto-save (and the #11532 room note) must ask for a handoff BEFORE that point. Measured on the fleet Mac 12-26:
+   Opus 5.5 agents compacted at 355K to 413K against the 1M assumed above, so a full agent read about 40% and
+   auto-save's 85% was never reached.
+   The row is not in the 256 KB tail readContext reads: Claude Code writes about 1.6 MB of summary and attachments after
+   it before the next turn (measured 12-26). So each transcript is scanned on its own, forward, from where its last scan
+   stopped; the first scan starts autoCompactSeen.scanBytes before its end. A point is kept per transcript, and per model
+   and Claude config folder (the folder above `projects`, so one account's window is not lent to another's). Only
+   `trigger: "auto"` counts, a point is kept only for the model of the last turn before it, and a newer point replaces
+   an older one. A reading more than COMPACT_OVERSHOOT past the agent's own point drops it; a folder point an agent
+   reads past is skipped for that agent only. A folder point too low for one agent makes auto-save ask it for a
+   handoff early, which is a prompt it can answer later, not a loss. */
 const COMPACT_OVERSHOOT = 1.25;
 const COMPACT_FILES_KEPT = 500;
-const autoCompactSeen = { byFile: new Map(), byPlace: new Map() };
-/* The last automatic compaction in a transcript tail, or null: { pre, post, at, model, usageAfter }. `model` is the
-   model of the last turn with usage before it; `usageAfter` says whether a turn with usage came after it. */
-function autoCompactIn(text) {
-  let found = null;
-  let model = null;
-  for (const line of String(text || '').split('\n')) {
-    if (line.includes('"compact_boundary"')) {
-      let row = null;
-      try { row = JSON.parse(line); } catch { row = null; }
-      const meta = row && row.type === 'system' && row.subtype === 'compact_boundary' ? row.compactMetadata : null;
-      const pre = meta ? Number(meta.preTokens) : 0;
-      if (meta && meta.trigger === 'auto' && pre > 0) {
-        found = { pre, post: Number(meta.postTokens) || null, at: Date.parse(row.timestamp) || 0, model, usageAfter: false };
-      }
-      continue;
-    }
-    if (!line.includes('"usage":{')) continue;
-    const m = /"model":"([^"<][^"]*)"/.exec(line);
-    if (!m) continue;
-    model = m[1];
-    if (found) found.usageAfter = true;
+const autoCompactSeen = { scans: new Map(), byPlace: new Map(), scanBytes: 8 * 1024 * 1024 };
+function scanCompactLine(scan, line) {
+  if (line.includes('"compact_boundary"')) {
+    let row = null;
+    try { row = JSON.parse(line); } catch { row = null; }
+    const meta = row && row.type === 'system' && row.subtype === 'compact_boundary' ? row.compactMetadata : null;
+    const pre = meta ? Number(meta.preTokens) : 0;
+    if (meta && meta.trigger === 'auto' && pre > 0) scan.point = { pre, at: Date.parse(row.timestamp) || 0, model: scan.model };
+    return;
   }
-  return found;
+  if (!line.includes('"usage":{')) return;
+  const m = /"model":"([^"<][^"]*)"/.exec(line);
+  if (m) scan.model = m[1];
+}
+/* This transcript's scan, brought up to date with what was appended since the last one, or null when it cannot be
+   read: { scannedTo, model, point }. A file shorter than what was scanned is scanned again from the start. */
+function compactionScan(file) {
+  if (!file) return null;
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    let scan = autoCompactSeen.scans.get(file);
+    let partialFirst = false;
+    if (!scan || size < scan.scannedTo) {
+      scan = { scannedTo: Math.max(0, size - autoCompactSeen.scanBytes), model: null, point: null };
+      partialFirst = scan.scannedTo > 0;
+    }
+    if (size > scan.scannedTo) {
+      const buf = Buffer.alloc(size - scan.scannedTo);
+      fs.readSync(fd, buf, 0, buf.length, scan.scannedTo);
+      const end = buf.lastIndexOf(10);
+      if (end >= 0) {
+        const lines = buf.subarray(0, end).toString('utf8').split('\n');
+        for (let i = partialFirst ? 1 : 0; i < lines.length; i++) scanCompactLine(scan, lines[i]);
+        scan.scannedTo += end + 1;
+      }
+    }
+    autoCompactSeen.scans.delete(file);
+    autoCompactSeen.scans.set(file, scan);
+    if (autoCompactSeen.scans.size > COMPACT_FILES_KEPT) autoCompactSeen.scans.delete(autoCompactSeen.scans.keys().next().value);
+    return scan;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch { /* ignore */ }
+  }
 }
 function claudeConfigOf(file) {
   const f = String(file || '');
   const i = Math.max(f.lastIndexOf('/projects/'), f.lastIndexOf('\\projects\\'));
   return i < 0 ? '' : f.slice(0, i);
 }
-/* The ceiling a fill of `tokens` is measured against: limitFor's, or a lower automatic compaction point kept for this
-   transcript, or failing that for this model and config folder. Never higher than limitFor's, and it keeps
+/* The ceiling a fill of `tokens` in `file` is measured against: limitFor's, or a lower automatic compaction point
+   from this transcript, or failing that from this model and config folder. Never higher than limitFor's, and it keeps
    limitFor's assumed flag. */
-function ceilingFor(model, file, compacted, tokens) {
+function ceilingFor(model, file, tokens) {
   const found = limitFor(model);
   if (!found) return null;
+  const lower = (pre) => (pre < found.limit ? { limit: pre, assumed: found.assumed } : found);
   const config = claudeConfigOf(file);
   const place = config ? model + '\n' + config : null;
-  const keep = (map, key) => {
-    const was = map.get(key);
-    if (!was || compacted.at >= was.at) map.set(key, compacted);
-  };
-  if (compacted && compacted.model === model) {
-    if (file) {
-      keep(autoCompactSeen.byFile, file);
-      if (autoCompactSeen.byFile.size > COMPACT_FILES_KEPT) autoCompactSeen.byFile.delete(autoCompactSeen.byFile.keys().next().value);
-    }
-    if (place) keep(autoCompactSeen.byPlace, place);
+  const scan = compactionScan(file);
+  const own = scan && scan.point && scan.point.model === model ? scan.point : null;
+  if (own && tokens > own.pre * COMPACT_OVERSHOOT) scan.point = null;
+  else if (own) {
+    const was = place ? autoCompactSeen.byPlace.get(place) : null;
+    if (place && (!was || own.at >= was.at)) autoCompactSeen.byPlace.set(place, own);
+    return lower(own.pre);
   }
-  for (const [map, key, own] of [[autoCompactSeen.byFile, file, true], [autoCompactSeen.byPlace, place, false]]) {
-    const point = key ? map.get(key) : null;
-    if (!point || point.model !== model) continue;
-    if (tokens > point.pre * COMPACT_OVERSHOOT) {
-      if (own) map.delete(key);
-      continue;
-    }
-    return point.pre < found.limit ? { limit: point.pre, assumed: found.assumed } : found;
-  }
+  const shared = place ? autoCompactSeen.byPlace.get(place) : null;
+  if (shared && tokens <= shared.pre * COMPACT_OVERSHOOT) return lower(shared.pre);
   return found;
 }
 function limitFor(model) {
@@ -8304,8 +8320,7 @@ function readContext(agentName, model, exactSession) {
     return { tokens: null, percent: null, confidence: CONFIDENCE.NONE, notYet: false, because: 'usage data was empty' };
   }
 
-  const compacted = autoCompactIn(text);   // kosmos#11873
-  const found = ceilingFor(model, file, compacted, tokens);
+  const found = ceilingFor(model, file, tokens);   // kosmos#11873
   const ceiling = found && found.limit;
 
   if (!ceiling) {
@@ -8318,9 +8333,7 @@ function readContext(agentName, model, exactSession) {
     return noCeilingResult(tokens, model);
   }
 
-  // kosmos#11873: no turn since an automatic compaction, so the memory now holds what the compaction left.
-  const now = compacted && !compacted.usageAfter && compacted.post ? compacted.post : tokens;
-  return measuredResult(now, ceiling, found.assumed);
+  return measuredResult(tokens, ceiling, found.assumed);
 }
 
 /**
