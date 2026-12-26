@@ -81,6 +81,18 @@ it('refuses, naming why, when the signed node does not run (empty entitlements)'
   assert.match(r.out, /the signed node does not run/);
 });
 
+it('refuses a node signed by any team but KOSMOS_SIGN_TEAM_ID (a named identity that signed ad-hoc stands in)', () => {
+  const node = copyNode();
+  // The seam swaps the named identity for ad-hoc, so the signature carries no team, as a wrong team would not match.
+  const seam = path.join(path.dirname(node), 'cs-adhoc');
+  fs.writeFileSync(seam, '#!/bin/bash\na=(); while [ $# -gt 0 ]; do case "$1" in -s) a+=(-s -); shift 2 ;; --timestamp) a+=(--timestamp=none); shift ;; *) a+=("$1"); shift ;; esac; done; exec /usr/bin/codesign "${a[@]}"\n');
+  fs.chmodSync(seam, 0o755);
+  const script = '. "$1/tools/lib/codesign-retry.sh"; . "$1/tools/lib/sign-node.sh"; sign_node_ours "$2" "Developer ID Application: Someone (AAAAAAAAAA)" "$3"';
+  const r = spawnSync('/bin/bash', ['-c', script, 'bash', REPO, node, ENT], { encoding: 'utf8', env: { ...process.env, KOSMOS_CODESIGN_TS_DELAYS: '', KOSMOS_CODESIGN_CMD: seam, KOSMOS_SIGN_TEAM_ID: 'BBBBBBBBBB' } });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /team is not BBBBBBBBBB/);
+});
+
 it('refuses a symlink and a missing entitlements file without signing anything', () => {
   const node = copyNode();
   const before = fs.readFileSync(node);

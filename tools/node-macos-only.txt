@@ -204,5 +204,5 @@ tools.site-deploy-kick-6266.test.js
 engine/signinend-10229.test.js
 # #10779: the watch is for one Mac; its signature test skips elsewhere. The others run anywhere.
 tools.claude-redraw.test.js
-# #11865 step 2: four of its five tests sign a node with macOS codesign and skip elsewhere.
+# #11865 step 2: its signing tests use macOS codesign and skip elsewhere; the build-text tests run anywhere.
 tools.sign-node-11865.test.js

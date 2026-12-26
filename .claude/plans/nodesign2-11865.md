@@ -23,6 +23,10 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
 - The build refuses the switch on unless install/setup.sh in the same tree carries step 1 (node_ours_req), and refuses
   any value but 0 or 1. Served-on-every-channel stays the cut operator's check.
 - Tests sign ad-hoc, never with the release key, so no keychain dialog can reach anyone.
+- sign_node_ours refuses a real identity whose signature does not carry KOSMOS_SIGN_TEAM_ID, so a wrong
+  KOSMOS_CODESIGN_ID cannot ship a node step 1 refuses.
+- Kept: the step-1 check greps setup.sh for the exact line `node_ours_req() {`. If step 1 is reformatted the build
+  refuses the switch, loudly, which is the safe side.
 
 ## Weakest premise
 A Developer ID signature behaves like the ad-hoc one the tests use. The flags, identifier and entitlements are the
