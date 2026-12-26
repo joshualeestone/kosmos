@@ -7103,7 +7103,7 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     assert.equal(c.ceiling, 300000, 'a boundary row finished after a read was lost');
     assert.equal(c.percent, 50);
 
-    // A transcript that got shorter is read again from the start.
+    // A transcript that got shorter is scanned again.
     agentWith('compacthalf', [turn(100000)]);
     c = ctx('compacthalf');
     assert.equal(c.ceiling, 1000000, 'a point from before the file got shorter was kept');

@@ -18,11 +18,11 @@ about 1.6 MB of summary and attachments after it before the next turn (measured 
 reviewer's sample of 111 boundaries). So `compactionScan(file)` scans each transcript forward on its own:
 - the first time, from `autoCompactSeen.scanBytes` (8 MB) before its end, skipping the first, partial line;
 - after that, only the bytes appended since, up to the last whole line;
-- again from the start if the file got shorter;
+- again from 8 MB before its end if the file got shorter;
 - for at most 500 transcripts, the most recently read kept.
 
 It keeps the model of the last usage row it has passed. On an automatic boundary row (parsed as JSON, type checked,
-`trigger` `auto`, positive `preTokens`) it records `{ pre, at, model }` as that transcript's point.
+`trigger` `auto`, positive `preTokens`) it records `{ pre, model }` as that transcript's point.
 
 **Using it.**
 - The transcript's own point is used when its model is the agent's current model.
@@ -50,8 +50,8 @@ first turn after it, so it is not used as one either.
   - Weakest premise: that a false "nearly full" in a room is worse than a missed prompt on a session's first climb.
 
 ## Costs and limits
-- The first read of a transcript after the board starts reads up to 8 MB of it once. Measured 10 ms each on this Mac's
-  seven largest live transcripts (44 MB to 121 MB), so about 180 ms once for 18 agents, in the first snapshot. Not
+- The first read of a transcript after the board starts reads up to 8 MB of it once. Measured 10 to 15 ms each on this
+  Mac's seven largest live transcripts (44 MB to 121 MB), so about 270 ms once for 18 agents, in the first snapshot. Not
   staggered for that reason.
 - Later reads read only what was appended. A backlog larger than 8 MB is read from the window again, keeping the
   transcript's point.
@@ -63,7 +63,13 @@ first turn after it, so it is not used as one either.
 - Only `trigger: "auto"` counts. No manual compaction was found on this Mac (1974 rows, all auto), so how a manual
   `/compact` is labelled is not measured here. The test assumes the label "manual".
 
-## Left for a follow-up card
+## Left for a follow-up card (review round 8 was the cap)
+- No lower bound on a point: a small `preTokens` would become the ceiling. Measured on this Mac: 1976 automatic rows,
+  smallest 200,074, 1st percentile 205K, median 368K.
+- The first read allocates up to 8 MB per transcript at once, so about 150 MB in short-lived buffers across 18 agents in
+  the first snapshot. A final line longer than 8 MB with no newline yet would be read again on every snapshot.
+- A backlog restart keeps the old point and skips any boundary in the bytes it skips, and a boundary with no known model
+  in the new window replaces the kept point.
 - A ceiling taken from a compaction point keeps `limitFor`'s assumed flag, so the memory panel still says the limit is
   assumed. For an agent's own point it was in fact watched. The wording is the person's to read, so it goes through a
   design review on its own card, not this one.
