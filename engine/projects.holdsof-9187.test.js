@@ -80,7 +80,7 @@ test('kosmos#11859: the task told clause in a hold mark changing only its comman
   assert.notEqual(tasks.setOnHold(s.p.id, s.k.number, true, { forPerson: true }).ok, false);
   projects.syncAgent('otto', board.roster);
   const before = lineOf(s.file, s.k, s.p);
-  assert.match(before, /; if you already asked without naming it: `[^`]*task told /, 'fixture: the clause is shown: ' + before);
+  assert.match(before, /; if you already asked them directly without naming it: `[^`]*task told /, 'fixture: the clause is shown: ' + before);
   const respell = (from, to) => fs.writeFileSync(s.file, fs.readFileSync(s.file, 'utf8').replace(from, to));
   respell(/`[^`]*task told /, '`/some/other place [2]/kosmos task told ');   // a path may hold a "]"
   clear();
