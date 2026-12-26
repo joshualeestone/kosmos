@@ -75,6 +75,35 @@ test('told on a for-you hold: refused before any message, then marked by a reply
   }
 });
 
+test('told on a REPEATING task on a for-you hold keeps the reading meaning (#5836), never the hold path', async () => {
+  const board = fleet.install([fleet.agent('dee', { state: 'idle' })]);
+  chat.setRunner((args) => (args[0] === 'display-message'
+    ? { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t\t0\n', err: '' }
+    : { ran: true, spawnFailed: false, status: 0, out: '', err: '' }));
+  chat.setDryRun(false);
+  chat.setPauser(() => {});
+  const agent = { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('dee').token };
+  try {
+    const p = projects.create({ name: 'Told Repeat' });
+    projects.addAgent(p.id, 'dee', board.agents);
+    const t = tasks.create(p.id, { sentence: 'read the price', who: 'dee' }, board.agents);
+    const rep = await fetch(`${base}/api/project/${encodeURIComponent(p.id)}/task/${t.number}/repeat`, { method: 'POST', headers: agent, body: JSON.stringify({ every: 'daily', at: '09:00' }) });
+    assert.equal(rep.status, 200, await rep.text());
+    tasks.setOnHold(p.id, t.number, true, { forPerson: true });
+    const now = () => tasks.byNumber(projects.get(p.id), t.number);
+    assert.ok(now().repeat, 'CONTROL: the task repeats');
+    assert.equal(now().onHoldForPerson, true, 'CONTROL: and is on hold for the person');
+    const reply = await fetch(`${base}/api/reply`, { method: 'POST', headers: agent, body: JSON.stringify({ text: 'Is 40 still the price?' }) });
+    assert.equal(reply.status, 200, await reply.text());
+    const r = await fetch(`${base}/api/project/${encodeURIComponent(p.id)}/task/${t.number}/told`, { method: 'POST', headers: agent, body: '{}' });
+    const j = await r.json();
+    assert.equal(j.hold_told, undefined, JSON.stringify(j));
+    assert.equal(now().onHoldToldAt, undefined, 'the hold is not marked: told on a repeating task is about its reading');
+  } finally {
+    chat.setRunner(null); chat.setDryRun(true); board.restore();
+  }
+});
+
 test('told on a for-you hold from the person\'s screen is not the hold path (the screen has nothing to mark)', async () => {
   const p = projects.create({ name: 'Told Screen' });
   const t = tasks.create(p.id, { sentence: 'pick a price' });
