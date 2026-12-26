@@ -7059,6 +7059,8 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     c = ctx('compactown');
     assert.equal(c.ceiling, 300000, 'the agent\u2019s own point was lost as its transcript grew');
     assert.equal(c.percent, 50);
+    const ownFile = fileOf('compactown').file;
+    assert.equal(seen.scans.get(ownFile).scannedTo, fs.statSync(ownFile).size, 'the scan did not reach the end of the file');
 
     // A compaction appended later is found, and replaces the folder point as the newer one.
     agentWith('compactlater', [turn(100000)]);
@@ -7106,6 +7108,21 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     c = ctx('compactcut');
     assert.equal(c.ceiling, 330000, 'a compaction inside the first scan window of a long transcript was not found');
     assert.equal(c.percent, 50);
+
+    // A compaction with no turn before it inside that window has no known model, and is not used.
+    agentWith('compactnomodel', [turn(100000, 'claude-haiku-5-5'), filler(), boundary('auto', 300000, T2), filler(), turn(150000, 'claude-haiku-5-5')]);
+    c = ctx('compactnomodel');
+    assert.equal(c.ceiling, 1000000, 'a compaction whose model was not seen was used');
+    assert.equal(c.percent, 15);
+
+    // A transcript grown by more than the window since its last scan is read again from the window, not all of it:
+    // its 330K boundary is then outside what was read, and the folder point still holds it.
+    const cutFile = fileOf('compactcut').file;
+    appendTo('compactcut', [filler(), filler(), turn(100000, sonnet)]);
+    c = ctx('compactcut');
+    assert.equal(seen.scans.get(cutFile).point, null, 'the whole backlog was read, not the window');
+    assert.equal(seen.scans.get(cutFile).scannedTo, fs.statSync(cutFile).size, 'the grown transcript was not read to its end');
+    assert.equal(c.ceiling, 330000, 'the folder point was lost with the own point');
     seen.scanBytes = scanBytes;
 
     // A compaction point above the assumed window never raises the ceiling.
