@@ -584,15 +584,24 @@ final class DesignShotsUITests: XCTestCase {
                 }
                 let app = launch(["KOSMOS_SAMPLE_SIGNIN": "code"], dark: dark, chat: false, arguments: text)
                 let boxes = app.textFields["Six-digit code"], pad = app.keyboards.firstMatch
-                XCTAssertTrue(boxes.waitForExistence(timeout: 30), "\(name): the code step is not showing")
-                XCTAssertTrue(pad.waitForExistence(timeout: 20), "\(name): the number pad did not show")
+                // No picture of the wrong screen: without the code step and its pad this shape is failed and skipped.
+                guard boxes.waitForExistence(timeout: 30), pad.waitForExistence(timeout: 20) else {
+                    XCTFail("\(name): the code step with its number pad did not show, so no picture was kept")
+                    app.terminate(); continue
+                }
                 Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and the scroll after it have finished
                 if side {
                     XCUIDevice.shared.orientation = .landscapeLeft
                     Thread.sleep(forTimeInterval: 2)   // the turn, the pad's new height, and any scroll after them
                     let window = app.windows.firstMatch.frame
                     XCTAssertTrue(window.width > window.height, "\(name): the window is not on its side")
-                    XCTAssertTrue(pad.exists, "\(name): the number pad went away on the turn")
+                    guard pad.exists else {
+                        XCTFail("\(name): the number pad went away on the turn, so no picture was kept")
+                        app.terminate(); continue
+                    }
+                    // kosmos#10986: on its side the frame is the drawn pad, so the row's 6 pt gap is checked here too.
+                    let row = app.buttons["Sign in"]
+                    XCTAssertGreaterThanOrEqual(pad.frame.minY - row.frame.maxY, 6, "\(name): Sign in is less than 6 pt above the number pad")
                 }
                 let back = app.buttons["signin-back"]
                 XCTAssertTrue(back.exists, "\(name): no Back bar to measure the top against")
@@ -622,7 +631,7 @@ final class DesignShotsUITests: XCTestCase {
                     }
                 }
                 func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
-                print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between")
+                print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between\(side ? "" : " (frames; upright the pad is drawn higher)")")
                 keep(app, "10937-signin-code-\(name)", dark: dark)
                 app.terminate()
             }
