@@ -296,7 +296,7 @@ test('the agent\'s task show says whether the person was told, and how to tell t
   };
   assert.match(words(), new RegExp('Kosmos has not seen you tell them: ask them in the task, or name task ' + n));
   // kosmos#11859: and how to mark an ask that never named the task, with this project's id.
-  assert.ok(words().includes('if you already asked without naming it: kosmos task told ' + id + ' ' + n + ')'), words());
+  assert.ok(words().includes('if you already asked them directly without naming it: kosmos task told ' + id + ' ' + n + ')'), words());
   const bad = tasklist.showLines({ tasks: [{ ...read(id, n), projectId: 'a b', isClosed: false }] }, n, id).lines.join('\n');
   assert.ok(bad.includes('kosmos task told <project-id> ' + n + ')'), 'CONTROL: an id that is not one prints the placeholder: ' + bad);
   const rep = tasklist.showLines({ tasks: [{ ...read(id, n), projectId: id, isClosed: false, repeat: { every: 'daily' } }] }, n, id).lines.join('\n');

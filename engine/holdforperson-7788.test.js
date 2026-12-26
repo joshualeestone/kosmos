@@ -156,15 +156,18 @@ test('review 4: an agent restating the person\'s hold with forPerson false is no
 test('review 4: the agent\'s own list says a hold waits on its person; a plain hold keeps its mark (control)', () => {
   const task = (number, extra) => Object.assign({ number, sentence: 'task ' + number, who: 'ada' }, extra);
   const body = projects.blockBody([
-    { id: 'w', name: 'Waits', folder: '/tmp/waits', tasks: [task(1, { onHold: true, onHoldForPerson: true }), task(2, { onHold: true }), task(3, { onHold: true, onHoldForPerson: true, repeat: { every: 'daily' } })] },
+    { id: 'w', name: 'Waits', folder: '/tmp/waits', tasks: [task(1, { onHold: true, onHoldForPerson: true }), task(2, { onHold: true }), task(3, { onHold: true, onHoldForPerson: true, repeat: { every: 'daily' } }), task(4, { onHold: true, onHoldForPerson: true, onHoldToldAt: '2026-12-25T12:00:00.000Z' })] },
   ], 'ada');
   const line = (n) => body.split('\n').find((l) => l.includes('task ' + n + ' of Waits:')) || '';
   // kosmos#8259: and it says to name the task when asking, so the person's Tasks row can show it was asked.
-  assert.match(line(1), /\[on hold, waiting on your person: do not start it until they answer and it is taken off hold\. When you ask them, name task 1, so Kosmos shows them you asked; if you already asked without naming it: `[^`\n]*task told w 1`\]/, body);
+  assert.match(line(1), /\[on hold, waiting on your person: do not start it until they answer and it is taken off hold\. When you ask them, name task 1, so Kosmos shows them you asked; if you already asked them directly without naming it: `[^`\n]*task told w 1`\]/, body);
   assert.match(line(2), /\[on hold: do not start it until it is taken off hold\]/, 'CONTROL: a plain hold');
   // kosmos#11859: told on a repeating task records its reading, so it is not offered there.
   assert.match(line(3), /so Kosmos shows them you asked\]/, body);
   assert.doesNotMatch(line(3), /task told/, body);
+  // Once told, a rerun would take any newer message as asking again, so it is not offered then.
+  assert.match(line(4), /so Kosmos shows them you asked\]/, body);
+  assert.doesNotMatch(line(4), /task told/, body);
 });
 
 test('review 5: heldForPersonCount counts open held-for-you tasks in live projects only', () => {

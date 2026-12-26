@@ -4322,7 +4322,7 @@ function blockBody(projects, sessionName) {
       if (isPaused(p) && T.isOnHold(t)) return ' [on hold: the project is paused and the task is on hold; do not start it until both are lifted]';
       if (isPaused(p)) return ' [on hold: the project is paused; do not start it until your person resumes it]';
       // kosmos#7788 review 4: an agent's hold that waits on its person says so, and what lifts it.
-      if (T.isOnHold(t) && t.onHoldForPerson === true) return ' [on hold' + waits + ', waiting on your person: do not start it until they answer and it is taken off hold. When you ask them, name task ' + Number(t.number) + ', so Kosmos shows them you asked' + (p.id && !t.repeat ? `; if you already asked without naming it: \`${cliShown} task told ${oneLine(String(p.id))} ${Number(t.number)}\`` : '') + ']';
+      if (T.isOnHold(t) && t.onHoldForPerson === true) return ' [on hold' + waits + ', waiting on your person: do not start it until they answer and it is taken off hold. When you ask them, name task ' + Number(t.number) + ', so Kosmos shows them you asked' + (p.id && !t.repeat && !t.onHoldToldAt && !t.onHoldLastToldAt ? `; if you already asked them directly without naming it: \`${cliShown} task told ${oneLine(String(p.id))} ${Number(t.number)}\`` : '') + ']';
       return ' [on hold' + waits + ': do not start it until it is taken off hold]';
     };
     /* kosmos#9176: a task marked built by the person (builtFreesAll) or by this agent (builtWho) is listed with a mark.
@@ -4548,7 +4548,7 @@ function holdsOf(block) {
        hold that waits, or one that waits on the person, set or lifted on a task an agent holds owed it no re-read. */
     // kosmos#11859: the task told clause carries the command's spelling, which alone is not a changed rule (#10451), and
     // its path may hold a "]": strip it before reading the mark.
-    const m = / \[on hold(?:[:,]| until )[^\]]*\]$/.exec(line.replace(/; if you already asked without naming it: `[^`]*`/, ''));
+    const m = / \[on hold(?:[:,]| until )[^\]]*\]$/.exec(line.replace(/; if you already asked them directly without naming it: `[^`]*`/, ''));
     out.set(task[1], [...(out.get(task[1]) || []), m ? m[0] : ''].sort());
   }
   return out;

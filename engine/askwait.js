@@ -161,7 +161,7 @@ function itemLine(x, now) {
     // "up to": markedSince can date from an earlier hold when a hold-cleared record failed to write, never later.
     // kosmos#11859: never asked, and told marks the hold (a repeating task's told records its reading instead).
     if (x.kind === 'unasked') return '- marked ' + (Number.isFinite(x.markedMs) ? 'up to ' + ageWords(now - x.markedMs) + ' ago' : 'at a time not recorded') + ': ' + what
-      + (id && x.repeats !== true ? '; if you already asked without naming it: kosmos task told ' + id + ' ' + x.number : '');
+      + (id && x.repeats !== true ? '; if you already asked them directly without naming it: kosmos task told ' + id + ' ' + x.number : '');
     // Asked again after their answer: dated from the latest ask, which can be later than the wait began, so "at least".
     return '- ' + (x.askedAgain === true && Number.isFinite(x.atMs) ? 'waiting at least ' + ageWords(now - x.atMs) : age) + ': ' + what;
   }

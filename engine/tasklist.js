@@ -491,7 +491,7 @@ function toldWords(x) {
   // repeating task told records its reading instead, so it is not offered there.
   if (x.repeat || x.repeatWords) return ' (Kosmos has not seen you tell them: ask them in the task, or name task ' + x.number + ' when you ask)';
   const pid = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) && /[^.]/.test(x.projectId) ? x.projectId : '<project-id>';
-  return ' (Kosmos has not seen you tell them: ask them in the task, or name task ' + x.number + ' when you ask; if you already asked without naming it: kosmos task told ' + pid + ' ' + x.number + ')';
+  return ' (Kosmos has not seen you tell them: ask them in the task, or name task ' + x.number + ' when you ask; if you already asked them directly without naming it: kosmos task told ' + pid + ' ' + x.number + ')';
 }
 /* kosmos#8271: how fresh a hold is, in calendar days. Nothing for a hold made before this was recorded or a time ahead of this clock. */
 function confirmedWords(x) {
