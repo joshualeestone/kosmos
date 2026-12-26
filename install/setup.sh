@@ -504,8 +504,8 @@ sealed_requirement() {
 }
 # #6468 ask 1: an update must come from whoever signed the build already installed. Each signed part of the new build
 # in the stage ($1) must satisfy the designated requirement of the same part installed at $2: the identifier and the
-# signing team, read from the installed copy, so no Team ID is spelled here (runtime/bin/node is Node's own team, the
-# rest are ours). Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
+# signing team, read from the installed copy, so no Team ID is spelled here (runtime/bin/node is Node's own team until
+# kosmos#11865, the rest are ours). Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
 # (the stage's own gates refuse a missing node or connector, and the app falls back to wrapping kosmos-app, which is;
 # kosmos#7116: kosmos-se, and kosmos#10228: kosmos-kc, are missing from every install before the release that first
 # ships each, so that first update's copy is held to no installed signer, only to the signed manifest that covers its bytes).
@@ -519,9 +519,13 @@ sealed_requirement() {
 # finds the installed copy too), so such a release must first ship one that relaxes the check for that part. The
 # refusal does not tell the person to uninstall and reinstall: a fresh install has no copy to hold the update to, so
 # that is exactly the way around this check for a forged build. KNOWN GAP: a swap interrupted after the old app/ was
-# removed leaves those parts missing, and the rerun holds only the runtime to its signer.
+# removed leaves those parts missing, and the rerun holds only the runtime to its installed signer. With no installed
+# Kosmos.app, node_ours_req has no team to offer, so a swap interrupted that way during the release that first ships
+# our node leaves an install that refuses every such update until it is reinstalled.
+# kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
+# it is also accepted when it satisfies node_ours_req, the installed node's requirement with only its team swapped.
 update_signer_ok() {
-  local stage="$1" dest="$2" part req deep d desc unheld=""
+  local stage="$1" dest="$2" part req deep d desc alt unheld=""
   # kosmos#7116: and kosmos-se, which signs admin approvals; kosmos#10228: and kosmos-kc, the keychain lock check.
   # Each is skipped like the others where it is not installed.
   for part in app/Kosmos.app runtime/bin/node app/bin/kosmos-tunnel app/bin/kosmos-app app/bin/kosmos-se app/bin/kosmos-kc; do
@@ -555,12 +559,39 @@ Signature=adhoc
     deep=""; case "$part" in *.app) deep="--deep";; esac
     # shellcheck disable=SC2086  # $deep is one flag or nothing
     if [ -L "$stage/$part" ] || ! /usr/bin/codesign --verify $deep --strict "-R=$req" "$stage/$part" >/dev/null 2>&1; then
-      info "the update's $part is not signed by the same developer as this install, so it was not installed. Nothing on this computer was changed; please report this."
-      return 1
+      alt=""
+      if [ "$part" = runtime/bin/node ]; then alt="$(node_ours_req "$dest" "$req")" || alt=""; fi
+      if [ -z "$alt" ] || [ -L "$stage/$part" ] || ! /usr/bin/codesign --verify --strict "-R=$alt" "$stage/$part" >/dev/null 2>&1; then
+        info "the update's $part is not signed by the same developer as this install, so it was not installed. Nothing on this computer was changed; please report this."
+        return 1
+      fi
     fi
   done
   [ -z "$unheld" ] || info "this install was not signed for release (local build or older:$unheld), so the update's signatures were not checked"
   return 0
+}
+# kosmos#11865 step 1: print the installed node's designated requirement ($2) with its team clause swapped for the
+# team in the installed Kosmos.app's own designated requirement under $1, so no Team ID is spelled here. Fails,
+# printing nothing, unless the requirement is for identifier node, both requirements end in their one team clause,
+# and the two teams differ (once node is ours, it is held to ours).
+node_ours_req() {
+  local dest="$1" req="$2" app_req ours theirs
+  [ ! -L "$dest/app" ] && [ -d "$dest/app/Kosmos.app" ] && [ ! -L "$dest/app/Kosmos.app" ] || return 1
+  app_req="$(/usr/bin/codesign -d -r- "$dest/app/Kosmos.app" 2>&1 | /usr/bin/sed -n 's/^#* *designated => //p')" || return 1
+  case "$req" in 'identifier node and '*|'identifier "node" and '*) ;; *) return 1 ;; esac
+  ours="$(node_req_team "$app_req")" && theirs="$(node_req_team "$req")" || return 1
+  [ "$ours" != "$theirs" ] || return 1
+  printf '%s\n' "${req%certificate leaf*}certificate leaf[subject.OU] = \"$ours\""
+}
+# The team of a one-line designated requirement ($1) that ends in its one team clause, quoted or not; fails otherwise.
+node_req_team() {
+  local t
+  case "$1" in *"
+"*|*"subject.OU]"*"subject.OU]"*) return 1 ;; esac
+  t="$(printf '%s\n' "$1" | /usr/bin/sed -n 's/.* and certificate leaf\[subject\.OU\] = "\{0,1\}\([A-Z0-9]\{10\}\)"\{0,1\}$/\1/p')"
+  case "$t" in [A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]) ;; *) return 1 ;; esac
+  case "$1" in *"and certificate leaf[subject.OU] = $t"|*"and certificate leaf[subject.OU] = \"$t\"") ;; *) return 1 ;; esac
+  printf '%s\n' "$t"
 }
 # Does the account's own config (slice 1, write_install_config) name THIS install? Same anchored match as the
 # uninstall's removal of that file.

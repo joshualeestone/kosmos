@@ -54,7 +54,7 @@ function tree(node, tunnel, { adhoc = [] } = {}) {
 
 function check(stage, dest) {
   const script = ['set -eu', '(set -o pipefail) 2>/dev/null && set -o pipefail', 'info() { printf "%s\\n" "$*"; }', fnSource('update_signer_ok'),
-    'update_signer_ok "$1" "$2"'].join('\n');
+    fnSource('node_ours_req'), fnSource('node_req_team'), 'update_signer_ok "$1" "$2"'].join('\n');
   const r = spawnSync('/bin/sh', ['-c', script, 'sh', stage, dest], { encoding: 'utf8' });
   return { code: r.status, out: r.stdout + r.stderr };
 }
@@ -220,4 +220,125 @@ it('#10228: an installed kosmos-kc holds the update\'s copy to its signer; one s
   assert.match(r.out, /kosmos-kc is not signed by the same developer/);
   // An install from before kosmos-kc shipped has none, so the first update carrying it is not held.
   assert.equal(check(withKc(tree('/bin/ls', '/bin/cat'), '/bin/ls'), tree('/bin/ls', '/bin/cat')).code, 0);
+});
+
+/* kosmos#11865 step 1: runtime/bin/node may move from Node's team to ours, so it is also accepted against
+   node_ours_req: the installed node's requirement with only its team swapped for the installed Kosmos.app's team.
+   LIMIT: no node signed by our team exists yet, so no arm accepts one. The REAL INSTALL arms prove the swapped
+   requirement's form against a part we already sign (kosmos-tunnel, with the identifier changed to its own), and that
+   Node's own node, and an ad-hoc one, still fail it. */
+function oursReq(dest, req) {
+  const script = ['set -eu', fnSource('node_ours_req'), fnSource('node_req_team'), 'node_ours_req "$1" "$2"'].join('\n');
+  const r = spawnSync('/bin/sh', ['-c', script, 'sh', dest, req], { encoding: 'utf8' });
+  return { code: r.status, out: r.stdout.trim() };
+}
+// Node's own release requirement, team HX7739G8FX as Node.js signs it today; if Node changes team, update it here.
+const NODE_REQ = 'identifier node and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = HX7739G8FX';
+function adhocApp() {
+  const root = fs.mkdtempSync(path.join(tmpRoot, 'adhoc-app-'));
+  const app = path.join(root, 'app', 'Kosmos.app', 'Contents', 'MacOS');
+  fs.mkdirSync(app, { recursive: true });
+  fs.copyFileSync('/bin/ls', path.join(app, 'Kosmos'));
+  fs.writeFileSync(path.join(root, 'app', 'Kosmos.app', 'Contents', 'Info.plist'),
+    '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Kosmos</string><key>CFBundleIdentifier</key><string>test.kosmos</string></dict></plist>');
+  execFileSync('/usr/bin/codesign', ['--force', '--deep', '-s', '-', path.join(root, 'app', 'Kosmos.app')], { stdio: 'ignore' });
+  return root;
+}
+it('#11865: an ad-hoc installed Kosmos.app has no team, so node gets no second requirement', () => {
+  const r = oursReq(adhocApp(), NODE_REQ);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.out, '');
+});
+it('#11865: no installed Kosmos.app, no second requirement', () => {
+  const r = oursReq(tree('/bin/ls', '/bin/cat'), NODE_REQ);
+  assert.equal(r.code, 1);
+  assert.equal(r.out, '');
+});
+const REAL_TEAM = realSigned ? /TeamIdentifier=([A-Z0-9]{10})/.exec(spawnSync('/usr/bin/codesign', ['-dv', REAL], { encoding: 'utf8' }).stderr)[1] : '';
+real('REAL INSTALL #11865: the second requirement is the node one with only the team swapped, quoted', () => {
+  const r = oursReq(realTree(), NODE_REQ);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out, NODE_REQ.replace('= HX7739G8FX', `= "${REAL_TEAM}"`));
+});
+real('REAL INSTALL #11865: no second requirement when it is not for node, has two team clauses, or the teams match', () => {
+  const dest = realTree();
+  assert.equal(oursReq(dest, NODE_REQ.replace('identifier node', 'identifier nodex')).out, '');
+  assert.equal(oursReq(dest, NODE_REQ.replace('anchor apple generic', 'certificate leaf[subject.OU] = HX7739G8FX and anchor apple generic')).out, '');
+  assert.equal(oursReq(dest, NODE_REQ.replace('HX7739G8FX', REAL_TEAM)).out, '');
+  // CONTROL: the same call with the real inputs does build one.
+  assert.notEqual(oursReq(dest, NODE_REQ).out, '');
+});
+const REAL_TUNNEL = path.join(os.homedir(), '.local', 'share', 'kosmos', 'app', 'bin', 'kosmos-tunnel');
+const REAL_NODE = path.join(os.homedir(), '.local', 'share', 'kosmos', 'runtime', 'bin', 'node');
+const realParts = (name, fn) => test(name, { skip: realSigned && fs.existsSync(REAL_TUNNEL) && fs.existsSync(REAL_NODE) ? false : 'no signed Kosmos with its tunnel and runtime here' }, fn);
+const verifies = (file, req) => spawnSync('/usr/bin/codesign', ['--verify', '--strict', `-R=${req}`, file]).status === 0;
+realParts('REAL INSTALL #11865: a part we sign satisfies the swapped requirement, and Node\'s own node does not', () => {
+  const alt = oursReq(realTree(), NODE_REQ).out;
+  assert.ok(alt, 'no second requirement was built');
+  assert.ok(verifies(REAL_TUNNEL, alt.replace('identifier node', 'identifier "kosmos-tunnel"')), 'our own signed tunnel fails the swapped requirement');
+  assert.ok(!verifies(REAL_NODE, alt), 'Node\'s node passes the requirement meant for ours');
+  assert.ok(verifies(REAL_NODE, NODE_REQ), 'CONTROL failed: Node\'s node does not satisfy its own requirement');
+});
+realParts('REAL INSTALL #11865: with the second requirement in reach, a Node node is still accepted and an ad-hoc one refused', () => {
+  const withNode = (root, adhoc) => {
+    const dst = path.join(root, 'runtime', 'bin', 'node');
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(REAL_NODE, dst);
+    if (adhoc) execFileSync('/usr/bin/codesign', ['--force', '-s', '-', dst], { stdio: 'ignore' });
+    return root;
+  };
+  const dest = withNode(realTree(), false);
+  assert.equal(check(withNode(realTree(), false), dest).code, 0, 'CONTROL: the same Node node is refused');
+  const r = check(withNode(realTree(), true), dest);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /runtime\/bin\/node is not signed by the same developer/);
+});
+
+/* kosmos#11865 review 1: the plumbing inside update_signer_ok, decided by the second requirement alone. node_ours_req
+   is replaced by a stub that records what it was given and prints a requirement of the test's choosing, so these
+   arms run on any Mac, with or without a signed Kosmos. */
+function checkStub(stage, dest, printed) {
+  const log = path.join(fs.mkdtempSync(path.join(tmpRoot, 'stub-')), 'args');
+  const stub = 'node_ours_req() { printf "%s|%s\\n" "$1" "$2" >> "$STUB_LOG"; [ -n "$STUB_REQ" ] || return 1; printf "%s\\n" "$STUB_REQ"; }';
+  const script = ['set -eu', '(set -o pipefail) 2>/dev/null && set -o pipefail', 'info() { printf "%s\\n" "$*"; }', fnSource('update_signer_ok'), stub, 'update_signer_ok "$1" "$2"'].join('\n');
+  const r = spawnSync('/bin/sh', ['-c', script, 'sh', stage, dest], { encoding: 'utf8', env: { ...process.env, STUB_LOG: log, STUB_REQ: printed } });
+  return { code: r.status, out: r.stdout + r.stderr, args: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [] };
+}
+const CAT_REQ = 'identifier "com.apple.cat" and anchor apple';
+it('#11865: a node that fails the installed requirement is accepted when it satisfies the second one', () => {
+  const dest = tree('/bin/ls', '/bin/cat');
+  const r = checkStub(tree('/bin/cat', '/bin/cat'), dest, CAT_REQ);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.args.length, 1, 'asked once, for node only');
+  assert.match(r.args[0], new RegExp('^' + dest.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\|identifier "com\\.apple\\.ls" and anchor apple$'), r.args[0]);
+});
+it('#11865: with no second requirement, the same node is refused', () => {
+  const r = checkStub(tree('/bin/cat', '/bin/cat'), tree('/bin/ls', '/bin/cat'), '');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /runtime\/bin\/node is not signed by the same developer/);
+});
+it('#11865: a node that satisfies neither requirement is refused', () => {
+  const r = checkStub(tree('/bin/cat', '/bin/cat', { adhoc: ['runtime/bin/node'] }), tree('/bin/ls', '/bin/cat'), CAT_REQ);
+  assert.equal(r.code, 1, r.out);
+});
+it('#11865: no other part is offered the second requirement', () => {
+  const r = checkStub(tree('/bin/ls', '/bin/ls'), tree('/bin/ls', '/bin/cat'), 'identifier "com.apple.ls" and anchor apple');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /kosmos-tunnel is not signed by the same developer/);
+  assert.equal(r.args.length, 0, 'the tunnel asked node_ours_req');
+});
+it('#11865: a node that already passes the installed requirement never asks for the second', () => {
+  const r = checkStub(tree('/bin/ls', '/bin/cat'), tree('/bin/ls', '/bin/cat'), CAT_REQ);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.args.length, 0);
+});
+it('#11865: a symlinked node is refused even when its target satisfies the second requirement', () => {
+  const stage = tree(null, '/bin/cat');
+  fs.mkdirSync(path.join(stage, 'runtime/bin'), { recursive: true });
+  fs.symlinkSync('/bin/cat', path.join(stage, 'runtime/bin/node'));
+  const r = checkStub(stage, tree('/bin/ls', '/bin/cat'), CAT_REQ);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /runtime\/bin\/node is not signed by the same developer/);
+  // CONTROL: the same target as a real file is accepted through the second requirement.
+  assert.equal(checkStub(tree('/bin/cat', '/bin/cat'), tree('/bin/ls', '/bin/cat'), CAT_REQ).code, 0);
 });
