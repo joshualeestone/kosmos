@@ -13,7 +13,7 @@
 # node_desc_ok accepts its description, and the signed node runs JavaScript hot enough to be compiled. An identity of
 # "-" (ad-hoc, for tests only) signs with no timestamp. Needs codesign_ts_retry (tools/lib/codesign-retry.sh).
 sign_node_ours() {
-  local node="$1" id="$2" ent="$3" ts="--timestamp" team=""
+  local node="$1" id="$2" ent="$3" ts="--timestamp" team="" ents
   [ -f "$node" ] && [ ! -L "$node" ] || { echo "sign_node_ours: $node is not a file" >&2; return 1; }
   [ -f "$ent" ] || { echo "sign_node_ours: no entitlements at $ent" >&2; return 1; }
   if [ "$id" = - ]; then ts="--timestamp=none"; else
@@ -24,6 +24,10 @@ sign_node_ours() {
   # The checks use the real codesign, never the KOSMOS_CODESIGN_CMD test seam the signing goes through.
   /usr/bin/codesign -v --strict "$node" >/dev/null 2>&1 || { echo "sign_node_ours: the signed node does not verify" >&2; return 1; }
   node_desc_ok "$(/usr/bin/codesign -dvv "$node" 2>&1)" "$team" || return 1
+  # Exactly allow-jit embedded, nothing more (a wider set would let a dylib into a node with rights over the app).
+  ents="$(/usr/bin/codesign -d --entitlements - --xml "$node" 2>/dev/null)" || ents=""
+  case "$ents" in *'<key>com.apple.security.cs.allow-jit</key>'*) ;; *) echo "sign_node_ours: the signed node does not carry allow-jit" >&2; return 1 ;; esac
+  case "${ents#*<key>}" in *'<key>'*) echo "sign_node_ours: the signed node carries more than allow-jit" >&2; return 1 ;; esac
   "$node" -e 'let s = 0; for (let i = 0; i < 5e7; i++) s += i % 7; process.exit(s > 0 ? 0 : 1)' \
     || { echo "sign_node_ours: the signed node does not run" >&2; return 1; }
 }
@@ -44,11 +48,8 @@ $desc
 " in *"
 TeamIdentifier=$team
 "*) ;; *) echo "sign_node_ours: the signed node's team is not $team" >&2; return 1 ;; esac
-    case "
-$desc
-" in *"
-Authority=Developer ID Application: "*"($team)
-"*) ;; *) echo "sign_node_ours: the signed node's certificate is not a Developer ID Application" >&2; return 1 ;; esac
+    printf '%s\n' "$desc" | /usr/bin/awk -v t="($team)" 'index($0, "Authority=Developer ID Application: ") == 1 && substr($0, length($0) - length(t) + 1) == t { f = 1 } END { exit !f }' \
+      || { echo "sign_node_ours: the signed node's certificate is not a Developer ID Application" >&2; return 1; }
     case "
 $desc
 " in *"

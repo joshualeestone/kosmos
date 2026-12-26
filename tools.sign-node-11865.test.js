@@ -33,7 +33,7 @@ let tmp;
 test.before(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-signnode-11865-')); });
 // This file is on the macOS-only list so these run there: on a Mac with no standalone node, fail rather than skip.
 it('a standalone node to test with is on this Mac (the installed Kosmos runtime, or a nodejs.org node running this test)', () => {
-  assert.ok(SOURCE, 'none found: every arm below would test nothing');
+  assert.ok(SOURCE, 'none found, so every arm below would test nothing: install Kosmos here, or run the test under a nodejs.org node (a Homebrew node loads a separate libnode)');
 });
 test.after(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
@@ -72,13 +72,13 @@ it('CONTROL: the same node with hardened runtime and no entitlements does not ru
   assert.notEqual(spawnSync(node, ['-e', HOT]).status, 0);
 });
 
-it('refuses, naming why, when the signed node does not run (empty entitlements)', () => {
+it('refuses, naming why, a node signed without allow-jit (empty entitlements)', () => {
   const node = copyNode();
   const empty = path.join(tmp, 'empty.entitlements');
   fs.writeFileSync(empty, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n');
   const r = sign(node, empty);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /the signed node does not run/);
+  assert.match(r.out, /does not carry allow-jit/);
 });
 
 it('refuses a node signed by any team but KOSMOS_SIGN_TEAM_ID (a named identity that signed ad-hoc stands in)', () => {
@@ -91,6 +91,15 @@ it('refuses a node signed by any team but KOSMOS_SIGN_TEAM_ID (a named identity 
   const r = spawnSync('/bin/bash', ['-c', script, 'bash', REPO, node, ENT], { encoding: 'utf8', env: { ...process.env, KOSMOS_CODESIGN_TS_DELAYS: '', KOSMOS_CODESIGN_CMD: seam, KOSMOS_SIGN_TEAM_ID: 'BBBBBBBBBB' } });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /team is not BBBBBBBBBB/);
+});
+
+it('refuses a node signed with more than allow-jit', () => {
+  const node = copyNode();
+  const wide = path.join(tmp, 'wide.entitlements');
+  fs.writeFileSync(wide, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>\n');
+  const r = sign(node, wide);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /carries more than allow-jit/);
 });
 
 it('refuses a symlink and a missing entitlements file without signing anything', () => {
@@ -121,18 +130,21 @@ test('the bundle build calls sign_node_ours once, inside the switch, before the 
    or does not carry step 1. */
 function runSwitch(value, withStep1, id = 'X') {
   // From the build's own _node_ours="" line through esac, so the lifted part starts as the build does.
-  const at = BUILD.indexOf('_node_ours=""\ncase "${KOSMOS_SIGN_NODE_OURS:-0}" in');
-  assert.notEqual(at, -1, 'the switch no longer follows _node_ours=""');
+  const at = BUILD.indexOf('_node_ours=""\n_node_sha=""\ncase "${KOSMOS_SIGN_NODE_OURS:-0}" in');
+  assert.notEqual(at, -1, 'the switch no longer follows _node_ours="" and _node_sha=""');
   const block = BUILD.slice(at, BUILD.indexOf('\nesac\n', at) + 6);
   const repo = fs.mkdtempSync(path.join(tmp, 'repo-'));
   fs.mkdirSync(path.join(repo, 'install'));
   const step1 = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n}\n';
-  const policy = (names) => `      <key>BBBBBBBBBB</key><array>${names.map((n) => `<string>${n}</string>`).join('')}</array>\n`;
+  const line = (names) => `      <key>BBBBBBBBBB</key><array>${names.map((n) => `<string>${n}</string>`).join('')}</array>\n`;
+  const policy = (names) => `    <key>AllowProcesses</key><dict>\n${line(names)}    </dict>\n`;
   fs.writeFileSync(path.join(repo, 'install', 'setup.sh'), {
     true: step1 + policy(['com.chaoskosmos.kosmos', 'node']),
     false: 'update_signer_ok() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     uncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     nopolicy: step1 + policy(['com.chaoskosmos.kosmos']),
+    outside: 'update_signer_ok() {\n}\nnode_ours_req() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
+    elsewhere: step1 + policy(['com.chaoskosmos.kosmos']) + line(['com.chaoskosmos.kosmos', 'node']),
   }[String(withStep1)]);
   const stage = fs.mkdtempSync(path.join(tmp, 'stage-'));
   fs.mkdirSync(path.join(stage, 'runtime', 'bin'), { recursive: true });
@@ -164,7 +176,10 @@ test('the switch: unset or 0 signs nothing; 1 signs only with a Developer ID in 
   const nopolicy = runSwitch('1', 'nopolicy');
   assert.equal(nopolicy.code, 1, nopolicy.out);
   assert.match(nopolicy.out, /does not name node under BBBBBBBBBB/);
-  assert.doesNotMatch(uncalled.out + nopolicy.out, /SIGNED/);
+  const outside = runSwitch('1', 'outside'), elsewhere = runSwitch('1', 'elsewhere');
+  assert.equal(outside.code, 1, outside.out); assert.match(outside.out, /does not call it/);
+  assert.equal(elsewhere.code, 1, elsewhere.out); assert.match(elsewhere.out, /does not name node under/);
+  assert.doesNotMatch(uncalled.out + nopolicy.out + outside.out + elsewhere.out, /SIGNED/);
   const adhoc = runSwitch('1', true, '-');
   assert.equal(adhoc.code, 1, adhoc.out);
   assert.match(adhoc.out, /needs a Developer ID/);
@@ -201,6 +216,8 @@ test('node_desc_ok: accepts our team on a timestamped Developer ID with runtime;
   assert.equal(dev.code, 1); assert.match(dev.err, /not a Developer ID Application/);
   const nots = descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBB', undefined, 'Signed Time=Dec 26, 2026'), 'BBBBBBBBBB');
   assert.equal(nots.code, 1); assert.match(nots.err, /no secure timestamp/);
+  const split = descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBB', 'Developer ID Application: Someone\nAuthority=Other (BBBBBBBBBB)'), 'BBBBBBBBBB');
+  assert.equal(split.code, 1, 'the team must be on the Developer ID Application line itself');
   const rt = descOk(DESC('node', '0x0(none)', 'BBBBBBBBBB'), 'BBBBBBBBBB');
   assert.equal(rt.code, 1); assert.match(rt.err, /no hardened runtime/);
 });
