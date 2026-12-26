@@ -578,10 +578,10 @@ final class DesignShotsUITests: XCTestCase {
         let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         for dark in [false, true] {
             for (name, text, side) in [("upright", [String](), false), ("upright-large-text", large, false), ("side", [String](), true)] {
-                if XCUIDevice.shared.orientation != .portrait {
-                    XCUIDevice.shared.orientation = .portrait
-                    Thread.sleep(forTimeInterval: 2)   // the turn back has finished before the next launch
-                }
+                // Portrait every time, as TextSetupUITests does, with time to finish the turn when it did not read upright.
+                let was = XCUIDevice.shared.orientation
+                XCUIDevice.shared.orientation = .portrait
+                if was != .portrait { Thread.sleep(forTimeInterval: 2) }
                 let app = launch(["KOSMOS_SAMPLE_SIGNIN": "code"], dark: dark, chat: false, arguments: text)
                 let boxes = app.textFields["Six-digit code"], pad = app.keyboards.firstMatch
                 // No picture of the wrong screen: without the code step and its pad this shape is failed and skipped.
@@ -590,6 +590,13 @@ final class DesignShotsUITests: XCTestCase {
                     app.terminate(); continue
                 }
                 Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and the scroll after it have finished
+                if !side {
+                    let window = app.windows.firstMatch.frame
+                    guard window.height > window.width else {
+                        XCTFail("\(name): the window is on its side, so no picture was kept")
+                        app.terminate(); continue
+                    }
+                }
                 if side {
                     XCUIDevice.shared.orientation = .landscapeLeft
                     Thread.sleep(forTimeInterval: 2)   // the turn, the pad's new height, and any scroll after them
@@ -631,7 +638,7 @@ final class DesignShotsUITests: XCTestCase {
                     }
                 }
                 func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
-                print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between\(side ? "" : " (frames; upright the pad is drawn higher)")")
+                print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between\(side ? "" : " (frames; upright on iOS 27 the pad is drawn higher)")")
                 keep(app, "10937-signin-code-\(name)", dark: dark)
                 app.terminate()
             }
