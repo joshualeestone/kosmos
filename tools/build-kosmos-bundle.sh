@@ -1098,8 +1098,11 @@ case "${KOSMOS_SIGN_NODE_OURS:-0}" in
     # Ad-hoc is for sign_node_ours's tests only: step 1 accepts our team's node, never an ad-hoc one.
     [ "$_codesign_id" != - ] || { echo "KOSMOS_SIGN_NODE_OURS=1 needs a Developer ID, not KOSMOS_CODESIGN_ID=-" >&2; exit 1; }
     # The tree must carry step 1, or this release's own setup.sh refuses the node it ships.
-    grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" || {
-      echo "KOSMOS_SIGN_NODE_OURS=1 but install/setup.sh has no node_ours_req (kosmos#11865 step 1): every install would refuse this node." >&2; exit 1; }
+    { grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" && grep -q 'alt="$(node_ours_req ' "$REPO/install/setup.sh"; } || {
+      echo "KOSMOS_SIGN_NODE_OURS=1 but install/setup.sh has no node_ours_req, or update_signer_ok does not call it (kosmos#11865 step 1): every install would refuse this node." >&2; exit 1; }
+    # And the app's NSUpdateSecurityPolicy (kosmos#2864) must let our team's node change it, as it lets Node's.
+    grep -F "<key>$KOSMOS_SIGN_TEAM_ID</key><array>" "$REPO/install/setup.sh" | grep -qF '<string>node</string>' || {
+      echo "KOSMOS_SIGN_NODE_OURS=1 but setup.sh's NSUpdateSecurityPolicy does not name node under $KOSMOS_SIGN_TEAM_ID: a Mac that marked the app would refuse updates from this node." >&2; exit 1; }
     echo "==> signing the runtime node with Kosmos's Developer ID (kosmos#11865)"
     sign_node_ours "$STAGE/runtime/bin/node" "$_codesign_id" "$REPO/native-app/node.entitlements" || {
       printf '%s\n' "could not sign the runtime node as \"$_codesign_id\". NOT shipping Node's signature in its place." >&2; exit 1; }
