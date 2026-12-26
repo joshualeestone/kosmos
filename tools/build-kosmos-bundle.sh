@@ -1092,16 +1092,21 @@ chmod +x "$STAGE/runtime/bin/node"
 # runtime ships with Node's own signature as before. FAIL LOUD when on: Node's signature never ships in its place.
 . "$REPO/tools/lib/sign-node.sh"
 _node_ours=""
+_node_sha=""
 case "${KOSMOS_SIGN_NODE_OURS:-0}" in
   0) ;;
   1)
     # Ad-hoc is for sign_node_ours's tests only: step 1 accepts our team's node, never an ad-hoc one.
     [ "$_codesign_id" != - ] || { echo "KOSMOS_SIGN_NODE_OURS=1 needs a Developer ID, not KOSMOS_CODESIGN_ID=-" >&2; exit 1; }
     # The tree must carry step 1, or this release's own setup.sh refuses the node it ships.
-    { grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" && grep -q 'alt="$(node_ours_req ' "$REPO/install/setup.sh"; } || {
+    # Read inside update_signer_ok only, and inside AllowProcesses only, so text elsewhere in setup.sh cannot pass.
+    _us="$(/usr/bin/awk '/^update_signer_ok\(\) \{$/,/^\}$/' "$REPO/install/setup.sh")"
+    case "$_us" in *'alt="$(node_ours_req '*) ;; *) _us="" ;; esac
+    { /usr/bin/grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" && [ -n "$_us" ]; } || {
       echo "KOSMOS_SIGN_NODE_OURS=1 but install/setup.sh has no node_ours_req, or update_signer_ok does not call it (kosmos#11865 step 1): every install would refuse this node." >&2; exit 1; }
     # And the app's NSUpdateSecurityPolicy (kosmos#2864) must let our team's node change it, as it lets Node's.
-    grep -F "<key>$KOSMOS_SIGN_TEAM_ID</key><array>" "$REPO/install/setup.sh" | grep -qF '<string>node</string>' || {
+    /usr/bin/awk -v k="<key>$KOSMOS_SIGN_TEAM_ID</key><array>" '/<key>AllowProcesses<\/key>/ { a = 1 }
+      a && index($0, k) && index($0, "<string>node</string>") { f = 1 }  a && /<\/dict>/ { a = 0 }  END { exit !f }' "$REPO/install/setup.sh" || {
       echo "KOSMOS_SIGN_NODE_OURS=1 but setup.sh's NSUpdateSecurityPolicy does not name node under $KOSMOS_SIGN_TEAM_ID: a Mac that marked the app would refuse updates from this node." >&2; exit 1; }
     echo "==> signing the runtime node with Kosmos's Developer ID (kosmos#11865)"
     sign_node_ours "$STAGE/runtime/bin/node" "$_codesign_id" "$REPO/native-app/node.entitlements" || {
