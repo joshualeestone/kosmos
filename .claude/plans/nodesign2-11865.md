@@ -5,8 +5,7 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
 ## The change
 - tools/lib/sign-node.sh: sign_node_ours signs node in place with identifier node, hardened runtime, a secure
   timestamp and native-app/node.entitlements, then checks: verifies, identifier node, runtime flag, and runs hot JS.
-- native-app/node.entitlements: Node's own entitlements (read from its signature) less get-task-allow, which
-  notarisation refuses.
+- native-app/node.entitlements: allow-jit only.
 - tools/build-kosmos-bundle.sh: calls it right after the runtime is staged, before it is first proven to run, only
   when KOSMOS_SIGN_NODE_OURS=1; fails loud when on; adds node to the notarisation submission only then.
 - tools.sign-node-11865.test.js (macOS list entry added).
@@ -16,13 +15,19 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
   setup.sh, the install line included. The switch makes this branch safe to merge at any time; the cut turns it on
   only once a release carrying step 1 is served on every channel. Rejected: holding the branch unmerged until then
   (it rots, and an accidental merge would break every update).
-- Entitlements copied from Node's own signature, less get-task-allow. Measured: hardened runtime with no
-  entitlements and node dies at start (V8 cannot reserve its code range), so they are required.
+- Entitlements: allow-jit only. Measured: with none, node dies at start under hardened runtime (V8 cannot reserve
+  its code range); with allow-jit alone, hot JS, WebAssembly, crypto, zlib, worker threads, child processes and two
+  repo test files run. Node's other keys (dyld environment variables, library validation off, page protection off,
+  unsigned executable memory, get-task-allow) are dropped: under our team this node has rights over the Kosmos app,
+  so it should not accept injected dylibs. The installed app ships no native addons.
+- The build refuses the switch on unless install/setup.sh in the same tree carries step 1 (node_ours_req), and refuses
+  any value but 0 or 1. Served-on-every-channel stays the cut operator's check.
 - Tests sign ad-hoc, never with the release key, so no keychain dialog can reach anyone.
 
 ## Weakest premise
 A Developer ID signature behaves like the ad-hoc one the tests use. The flags, identifier and entitlements are the
-same; the team and timestamp are not exercised. The first cut with the switch on proves it (the build runs the signed
+same; the team and timestamp are not exercised. And allow-jit alone was measured on this Mac's workloads, not on
+every path the board runs; the build's own smoke run starts the staged server on the signed node. The first cut with the switch on proves it (the build runs the signed
 node, and notarisation checks it).
 
 ## Finished means
