@@ -221,3 +221,75 @@ it('#10228: an installed kosmos-kc holds the update\'s copy to its signer; one s
   // An install from before kosmos-kc shipped has none, so the first update carrying it is not held.
   assert.equal(check(withKc(tree('/bin/ls', '/bin/cat'), '/bin/ls'), tree('/bin/ls', '/bin/cat')).code, 0);
 });
+
+/* kosmos#11865 step 1: runtime/bin/node may move from Node's team to ours, so it is also accepted against
+   node_ours_req: the installed node's requirement with only its team swapped for the installed Kosmos.app's team.
+   LIMIT: no node signed by our team exists yet, so no arm accepts one. The REAL INSTALL arms prove the swapped
+   requirement's form against a part we already sign (kosmos-tunnel, with the identifier changed to its own), and that
+   Node's own node, and an ad-hoc one, still fail it. */
+function oursReq(dest, req, nodeDesc) {
+  const script = ['set -eu', fnSource('node_ours_req'), 'node_ours_req "$1" "$2" "$3"'].join('\n');
+  const r = spawnSync('/bin/sh', ['-c', script, 'sh', dest, req, nodeDesc], { encoding: 'utf8' });
+  return { code: r.status, out: r.stdout.trim() };
+}
+const NODE_REQ = 'identifier node and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = HX7739G8FX';
+const NODE_DESC = 'Executable=/x/runtime/bin/node\nIdentifier=node\nTeamIdentifier=HX7739G8FX\n';
+function adhocApp() {
+  const root = fs.mkdtempSync(path.join(tmpRoot, 'adhoc-app-'));
+  const app = path.join(root, 'app', 'Kosmos.app', 'Contents', 'MacOS');
+  fs.mkdirSync(app, { recursive: true });
+  fs.copyFileSync('/bin/ls', path.join(app, 'Kosmos'));
+  fs.writeFileSync(path.join(root, 'app', 'Kosmos.app', 'Contents', 'Info.plist'),
+    '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Kosmos</string><key>CFBundleIdentifier</key><string>test.kosmos</string></dict></plist>');
+  execFileSync('/usr/bin/codesign', ['--force', '--deep', '-s', '-', path.join(root, 'app', 'Kosmos.app')], { stdio: 'ignore' });
+  return root;
+}
+it('#11865: an ad-hoc installed Kosmos.app has no team, so node gets no second requirement', () => {
+  const r = oursReq(adhocApp(), NODE_REQ, NODE_DESC);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.out, '');
+});
+it('#11865: no installed Kosmos.app, no second requirement', () => {
+  const r = oursReq(tree('/bin/ls', '/bin/cat'), NODE_REQ, NODE_DESC);
+  assert.equal(r.code, 1);
+  assert.equal(r.out, '');
+});
+const REAL_TEAM = realSigned ? /TeamIdentifier=([A-Z0-9]{10})/.exec(spawnSync('/usr/bin/codesign', ['-dv', REAL], { encoding: 'utf8' }).stderr)[1] : '';
+real('REAL INSTALL #11865: the second requirement is the node one with only the team swapped, quoted', () => {
+  const r = oursReq(realTree(), NODE_REQ, NODE_DESC);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out, NODE_REQ.replace('= HX7739G8FX', `= "${REAL_TEAM}"`));
+});
+real('REAL INSTALL #11865: no second requirement when it is not for node, has two team clauses, or the teams match', () => {
+  const dest = realTree();
+  assert.equal(oursReq(dest, NODE_REQ.replace('identifier node', 'identifier nodex'), NODE_DESC).out, '');
+  assert.equal(oursReq(dest, NODE_REQ.replace('anchor apple generic', 'certificate leaf[subject.OU] = HX7739G8FX and anchor apple generic'), NODE_DESC).out, '');
+  assert.equal(oursReq(dest, NODE_REQ.replace('HX7739G8FX', REAL_TEAM), NODE_DESC.replace('HX7739G8FX', REAL_TEAM)).out, '');
+  // CONTROL: the same call with the real inputs does build one.
+  assert.notEqual(oursReq(dest, NODE_REQ, NODE_DESC).out, '');
+});
+const REAL_TUNNEL = path.join(os.homedir(), '.local', 'share', 'kosmos', 'app', 'bin', 'kosmos-tunnel');
+const REAL_NODE = path.join(os.homedir(), '.local', 'share', 'kosmos', 'runtime', 'bin', 'node');
+const realParts = (name, fn) => test(name, { skip: realSigned && fs.existsSync(REAL_TUNNEL) && fs.existsSync(REAL_NODE) ? false : 'no signed Kosmos with its tunnel and runtime here' }, fn);
+const verifies = (file, req) => spawnSync('/usr/bin/codesign', ['--verify', '--strict', `-R=${req}`, file]).status === 0;
+realParts('REAL INSTALL #11865: a part we sign satisfies the swapped requirement, and Node\'s own node does not', () => {
+  const alt = oursReq(realTree(), NODE_REQ, NODE_DESC).out;
+  assert.ok(alt, 'no second requirement was built');
+  assert.ok(verifies(REAL_TUNNEL, alt.replace('identifier node', 'identifier "kosmos-tunnel"')), 'our own signed tunnel fails the swapped requirement');
+  assert.ok(!verifies(REAL_NODE, alt), 'Node\'s node passes the requirement meant for ours');
+  assert.ok(verifies(REAL_NODE, NODE_REQ), 'CONTROL: Node\'s node fails its own requirement, so the line above proves nothing');
+});
+realParts('REAL INSTALL #11865: with the second requirement in reach, a Node node is still accepted and an ad-hoc one refused', () => {
+  const withNode = (root, adhoc) => {
+    const dst = path.join(root, 'runtime', 'bin', 'node');
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(REAL_NODE, dst);
+    if (adhoc) execFileSync('/usr/bin/codesign', ['--force', '-s', '-', dst], { stdio: 'ignore' });
+    return root;
+  };
+  const dest = withNode(realTree(), false);
+  assert.equal(check(withNode(realTree(), false), dest).code, 0, 'CONTROL: the same Node node is refused');
+  const r = check(withNode(realTree(), true), dest);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /runtime\/bin\/node is not signed by the same developer/);
+});
