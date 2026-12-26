@@ -7211,10 +7211,14 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
     seen.longLineBytes = 40 * 1024;
     agentWith('longline', [turn(100000)]);
     const longFile = fileOf('longline').file;
-    fs.appendFileSync(longFile, '{"type":"attachment","attachment":{"content":"' + 'y'.repeat(60 * 1024), 'utf8');
+    fs.appendFileSync(longFile, '{"type":"attachment","attachment":{"content":"' + 'y'.repeat(41 * 1024), 'utf8');
     ctx('longline');
     assert.equal(seen.scans.get(longFile).scannedTo, fs.statSync(longFile).size, 'an unfinished long line will be read again on every snapshot');
     assert.equal(seen.scans.get(longFile).partial, true, 'the rest of a skipped line will be read as a line');
+    // More of that line, still no newline: passed over, not kept and read again.
+    fs.appendFileSync(longFile, 'y'.repeat(8 * 1024), 'utf8');
+    ctx('longline');
+    assert.equal(seen.scans.get(longFile).scannedTo, fs.statSync(longFile).size, 'the rest of a skipped line is read again on every snapshot');
     fs.appendFileSync(longFile, 'y"}}\n' + [turn(299000), boundary(300000), filler(), turn(150000)].join('\n') + '\n', 'utf8');
     c = ctx('longline');
     assert.equal(c.ceiling, 300000, 'what followed a skipped long line was not read');
