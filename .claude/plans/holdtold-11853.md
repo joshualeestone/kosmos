@@ -12,9 +12,9 @@ although the person was asked.
 ## The call (written on the card, comment 8078997564)
 
 An explicit mark, not a looser automatic link. `kosmos task told <project> <task-number>` on a
-for-you hold records it told by the agent's first message to the person in their direct
-conversation since the question was put, or since the hold was last marked told. That is the
-ask, both when the agent asks and then holds and when it asks again; a later "ok, noted" is not,
+for-you hold records it told by one message to the person in their direct conversation: never
+told, the latest one at or before the question was put (within ten minutes), else the first one
+after it; already told, the first one since that tell (asking again). A later "ok, noted" is not,
 and a line the person sent after the agent's newest message is recorded as the answer. A line
 between the ask and a later message of the agent's is not recorded (it may answer that later
 message, and recording it would hide the question); the agent is told they wrote, and decides.
