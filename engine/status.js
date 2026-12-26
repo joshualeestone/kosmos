@@ -7482,7 +7482,11 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    than COMPACT_OVERSHOOT past the point drops it. */
 const COMPACT_OVERSHOOT = 1.25;
 const COMPACT_FILES_KEPT = 500;
-const autoCompactSeen = { scans: new Map(), scanBytes: 8 * 1024 * 1024 };
+/* kosmos#11874: a point under COMPACT_FLOOR of limitFor's limit is not used (1976 automatic rows on the fleet Mac
+   12-26: smallest 200,074 against 1M). A scan reads chunkBytes at a time, and an unfinished line longer than
+   longLineBytes is skipped rather than read again on every snapshot. */
+const COMPACT_FLOOR = 0.1;
+const autoCompactSeen = { scans: new Map(), scanBytes: 8 * 1024 * 1024, chunkBytes: 1024 * 1024, longLineBytes: 4 * 1024 * 1024 };
 function scanCompactLine(scan, line) {
   if (line.includes('"compact_boundary"')) {
     let row = null;
@@ -7512,14 +7516,25 @@ function compactionScan(file) {
       scan = { scannedTo: from, model: null, point: kept, partial: from > 0 };
     }
     if (size > scan.scannedTo) {
-      const buf = Buffer.allocUnsafe(size - scan.scannedTo);
-      const got = buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, scan.scannedTo));
-      const end = got.lastIndexOf(10);
-      if (end >= 0) {
-        const lines = got.subarray(0, end).toString('utf8').split('\n');
+      const buf = Buffer.allocUnsafe(Math.min(autoCompactSeen.chunkBytes, size - scan.scannedTo));
+      let at = scan.scannedTo;
+      let carry = null;
+      while (at < size) {
+        const n = fs.readSync(fd, buf, 0, Math.min(buf.length, size - at), at);
+        if (n <= 0) break;
+        at += n;
+        const chunk = carry ? Buffer.concat([carry, buf.subarray(0, n)]) : buf.subarray(0, n);
+        const end = chunk.lastIndexOf(10);
+        if (end < 0) { carry = Buffer.from(chunk); continue; }
+        const lines = chunk.subarray(0, end).toString('utf8').split('\n');
         for (let i = scan.partial ? 1 : 0; i < lines.length; i++) scanCompactLine(scan, lines[i]);
         scan.partial = false;
-        scan.scannedTo += end + 1;
+        scan.scannedTo = at - chunk.length + end + 1;
+        carry = end + 1 < chunk.length ? Buffer.from(chunk.subarray(end + 1)) : null;
+      }
+      if (carry && carry.length > autoCompactSeen.longLineBytes) {
+        scan.scannedTo = at;
+        scan.partial = true;
       }
     }
     autoCompactSeen.scans.delete(file);
@@ -7539,7 +7554,7 @@ function ceilingFor(model, file, tokens) {
   if (!found) return null;
   const scan = compactionScan(file);
   const own = scan && scan.point && scan.point.model === model ? scan.point : null;
-  if (!own) return found;
+  if (!own || own.pre < found.limit * COMPACT_FLOOR) return found;
   if (tokens > own.pre * COMPACT_OVERSHOOT) {
     scan.point = null;
     return found;
