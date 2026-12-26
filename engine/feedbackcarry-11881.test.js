@@ -30,7 +30,7 @@ const TODAY = feedback.dateKey(EVENING);
 const QUEUE = () => path.join(require('./store').ROOT, 'nudgedigest.json');
 const D = { PLACED: 'placed', UNCONFIRMED: 'unconfirmed', COULD_NOT: 'could_not' };
 function reset() { try { fs.rmSync(QUEUE(), { force: true }); } catch { /* none */ } }
-function held(session, kinds, at = EVENING.getTime() - 20 * 60 * 1000) {
+function held(session, kinds, at = Date.now() - 20 * 60 * 1000) {   // review 2: the carry ages kinds by the real clock
   const q = {};
   q[session] = kinds.map((kind) => ({ kind, at, last: at }));
   fs.mkdirSync(path.dirname(QUEUE()), { recursive: true });
@@ -183,7 +183,7 @@ test('#11881 review 1: a first agent that refuses keeps its kinds; the second, r
     .map((c) => ({ ...c, lastWorked: { at: new Date(EVENING.getTime() - 3600e3).toISOString(), why: null } }));
   const [a, b] = cards.map((c) => c.sessionName);
   const q = {};
-  const t = EVENING.getTime() - 20 * 60 * 1000;
+  const t = Date.now() - 20 * 60 * 1000;
   q[a] = [{ kind: 'post', at: t, last: t }];
   q[b] = [{ kind: 'replies', at: t, last: t }];
   fs.mkdirSync(path.dirname(QUEUE()), { recursive: true });
