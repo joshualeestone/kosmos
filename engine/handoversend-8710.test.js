@@ -358,7 +358,7 @@ test('kosmos#8738: a failed try leaves an index (owner-only) that the next try o
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
-test('kosmos#8738: before a try uses its index, every reused object is HEADed: gone is uploaded again, anything unclear packs whole', async () => {
+test('kosmos#8738: before a try uses its index, every reused object is HEADed: gone (404 or 403) is uploaded again, anything unclear packs whole', async () => {
   const snap = require('./backupsnapshot');
   // Each case: what the store answers for object `b`, and what try 2 is given.
   const cases = [
@@ -367,9 +367,10 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['all gone: no index, the same naming key', { gone: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
     ['b has another length: no index at all, and the index is wrong', { len: (k) => (k.endsWith('ob') ? 99 : 100) }, (i) => assert.equal(i.index, undefined), 'dropped'],
     ['b answers 200 with no length (a proxy dropped it): only a is reused, and the file stays', { len: (k) => (k.endsWith('ob') ? null : 100) }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
-    ['b answers 403 (a store that cannot say "missing"): only a, which was confirmed, is reused', { forbid: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
-    ['both answer 403: no index this try', { forbid: ['a', 'b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
-    ['a gone and b 403: nothing confirmed, the file loses a and keeps b', { gone: ['a'], forbid: ['b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
+    ['b answers 403 (a store key that may not list its bucket says 403 for missing): b is gone, only a stays', { forbid: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
+    ['both answer 403: both gone, no index, the same naming key', { forbid: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
+    ['a gone (404) and b 403: both gone', { gone: ['a'], forbid: ['b'] }, (i) => assert.equal(i.index, undefined)],
+    ['b answers 500: unclear, only a, which was confirmed, is reused, and b stays in the file', { fail: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['plain http links: never fetched, no index this try', { http: true }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['links carrying credentials: never fetched, no index this try', { creds: true }, (i) => assert.equal(i.index, undefined), 'kept'],
@@ -386,6 +387,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
         fetched++;
         const key = new URL(url).pathname.slice(1);
         if ((store.forbid || []).some((n) => key.endsWith('o' + n))) return { status: 403, headers: new Headers() };
+        if ((store.fail || []).some((n) => key.endsWith('o' + n))) return { status: 500, headers: new Headers() };
         return heads(gone, store.len)(url, o);
       };
       const mac = async (m, route, body) => {
@@ -410,13 +412,14 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       // A try that stores nothing (as here) leaves an index whose check may pass later; one shown wrong is removed.
       if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), dropped === 'kept', why);
       // The file keeps every entry but those seen gone (a 404), including any not yet confirmed.
-      if (why.startsWith('a gone and b 403')) {
+      if (why.startsWith('b answers 500')) {
         const j = JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8'));
-        assert.deepEqual([j.bucket, j.entries.map((x) => x[1])], ['b1', ['handover/org1/hhead/ob']], why);
+        assert.deepEqual([j.bucket, j.entries.map((x) => x[1])], ['b1', ['handover/org1/hhead/oa', 'handover/org1/hhead/ob']], why + ': b, unconfirmed, stays');
       }
+      if (why.startsWith('both answer 403') || why.startsWith('a gone (404) and b 403')) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), false, why + ': nothing left to name');
       if (why.startsWith('all gone')) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), false, why + ': nothing left to name');
       if (why.startsWith('b is gone')) assert.equal(JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8')).entries.length, 1, why + ': b leaves the file');
-      if (why.startsWith('b answers 403')) assert.equal(JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8')).entries.length, 2, why + ': b, unconfirmed, stays');
+      if (why.startsWith('b answers 403')) assert.equal(JSON.parse(fs.readFileSync(path.join(d.root, 'handover', 'send-hhead.index.json'), 'utf8')).entries.length, 1, why + ': b leaves the file');
     } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
   }
 });
@@ -564,8 +567,8 @@ test('kosmos#8738: entries an earlier try stored under another bucket are not ca
     const one = part({ id: 'hbkt' }, 0);
     let clock = 1000;
     let answer = null;
-    // Every HEAD answers 403: nothing is confirmed, so the next try is given no index and carries the file's entries.
-    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one]), fetch: async () => ({ status: 403, headers: new Headers() }),
+    // Every HEAD answers 500 (unclear, unlike a 403, which now says gone): nothing is confirmed, so the next try is given no index and carries the file's entries.
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one]), fetch: async () => ({ status: 500, headers: new Headers() }),
       takeSnapshot: async (input) => answer(input) });
     const file = path.join(d.root, 'handover', 'send-hbkt.index.json');
     const st = hs.newSendState();
