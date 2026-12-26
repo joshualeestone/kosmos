@@ -148,13 +148,14 @@ for arm in dead recycled own none; do
   reset; unmark_cuts
   write_claim "cut-cookie" "$cutpid" "$(( $(now) - 5 ))" "somehost" "release 9.9.9"
   case "$arm" in
-    dead) mark_cut "$deadcut" FOREIGN "perl -e select(undef, undef, undef, 600)" ;;   # a non-empty command, so only the liveness check can drop it
+    dead) mark_cut "$deadcut" FOREIGN "perl -e select(undef, undef, undef, 600)" ;;
     recycled) mark_cut "$cutpid" FOREIGN "not-the-command-that-marked-this" ;;
     own) mark_cut "$cutpid" MINE ;;
     none) : ;;
   esac
   if [ "$arm" = own ]; then st="$(KOSMOS_RUN_COOKIE_CUT=MINE kosmos_machine_claim_status 2>&1)"; else st="$(kosmos_machine_claim_status 2>&1)"; fi
   case "$st" in *"no release holds"*) ok "#11851 control ($arm marker): reads free" ;; *) bad "#11851 control ($arm marker) did not read free: $st" ;; esac
+  if [ "$arm" = dead ]; then [ -f "$KOSMOS_RUN_MARKER_DIR/cut.$deadcut" ] && ok "#11851: the status leaves a dead holder's marker in place" || bad "#11851: the status deleted a dead holder's marker"; fi
 done
 # The status never deletes a marker, even one it does not count (a sandbox with ps denied must not erase a live cut's).
 reset; unmark_cuts; mark_cut "$cutpid" FOREIGN "not-the-command-that-marked-this"
