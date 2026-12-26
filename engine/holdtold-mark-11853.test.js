@@ -121,6 +121,19 @@ test('the first message since the question is the ask; a later "ok, noted" is no
   assert.equal(read(h.id, h.n).onHoldAnsweredAt, undefined);
 });
 
+test('ask then hold: the latest message before the hold is the ask, not an unrelated one minutes earlier', () => {
+  const h = held();
+  const since = markedAt(h);
+  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since - 5 * 60 * 1000, { text: 'done with the logo' }), msg('leo', since - 1000), msg('leo', since + 4000, { text: 'ok, noted' })] });
+  assert.equal(out.at, new Date(since - 1000).toISOString());
+  assert.equal(out.said, 'Which price do you want?');
+  // CONTROL: with nothing before the hold, the first message after it is the ask (hold, then ask).
+  const h2 = held();
+  const s2 = markedAt(h2);
+  const out2 = holdtold.markTold('leo', h2.id, h2.n, { messages: [msg('leo', s2 + 9000, { text: 'ok, noted' }), msg('leo', s2 + 1000)] });
+  assert.equal(out2.at, new Date(s2 + 1000).toISOString());
+});
+
 test('an unrelated message, their reply to it, then the real ask: the reply is never recorded as the answer', () => {
   const h = held();
   const since = markedAt(h);
