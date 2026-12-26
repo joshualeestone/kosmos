@@ -28,10 +28,13 @@ func footOfCommunity(_ app: XCUIApplication) -> (fold: XCUIElement, language: XC
 func showFootOfCommunity(_ app: XCUIApplication) -> Bool {
     let (fold, language) = footOfCommunity(app)
     untilDone(60, { fold.exists && fold.isHittable }) { dragList(app) }
-    if fold.exists {
+    // How far, as a fraction of the window, the row sits below a fifth of the way down; each drag is capped at a third,
+    // so a row found low on the screen takes more than one.
+    func below() -> CGFloat {
+        guard fold.exists else { return 0 }
         let window = app.windows.firstMatch.frame
-        let below = (fold.frame.midY - (window.minY + window.height * 0.2)) / window.height
-        if below > 0.05 { dragList(app, by: min(below, 1.0 / 3)) }
+        return (fold.frame.midY - (window.minY + window.height * 0.2)) / window.height
     }
+    untilDone(4, { below() <= 0.05 }) { dragList(app, by: min(below(), 1.0 / 3)) }
     return fold.exists && fold.isHittable && language.exists && language.isHittable
 }

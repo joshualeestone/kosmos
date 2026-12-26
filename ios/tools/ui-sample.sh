@@ -131,9 +131,10 @@ classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:12"
 # kosmos#8959 slice D1a: AutomationUITests, Settings' Automation row opening the native screen, a switch saved, and the
 #   Recommender's guards under the page's heading (1 check; no chat list, so this plain-arm run only). Its own line, as above.
 classes="$classes AutomationUITests:1"
-# kosmos#10514: CommunityRestoreUITests, a board held after a restore says so under the Community switch on the
-#   native Automation screen, and the control (a board holding nothing) says neither line (2 checks; no chat list, so
-#   this plain-arm run only). Its own line, as above.
+# kosmos#10514: CommunityRestoreUITests, a board held after a restore says so at the foot of the Community box on
+#   the native Automation screen, and the control (a board holding nothing) says neither line (2 checks; no chat list,
+#   so this plain-arm run only; not in lazyfirst). It moves in slow drags, so read its time on the first hosted run.
+#   Its own line, as above.
 classes="$classes CommunityRestoreUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"
