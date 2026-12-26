@@ -200,7 +200,7 @@ const USAGE = {
     '      --value "<reading>"                                      what it found, checked against what the person was last told',
     '      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed since the run before',
     '  kosmos task told <project-id> <task-number> [--value "<what you said>"]  record what you just told the person (default: the last --value)',
-    '      ...or, on a task that does not repeat, on hold for your person: you asked them in a message that did not say "task N", so mark it as asked',
+    '      ...or, on a task that does not repeat, on hold for your person: you asked them in a message that did not say "task N", so mark it as asked (again only after you ask again)',
     '  kosmos task wake <project-id> <task-number> --pr <owner/name#123>  tell you once when it merges or closes (also --branch owner/name:main, --file <path>, --at 2h|HH:MM; --clear)',
     '  kosmos task --how   (how the task commands work for one situation each: a task that repeats, a file, a code fix, fixing a task\'s words, listing across projects)',
     '  (project ids are in your instructions\' Your projects section.)',
@@ -3811,7 +3811,7 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
       ? 'Task ' + num + ' on ' + project + ' was already marked as told by that message or a later one, so nothing changed.'
       : 'Marked task ' + num + ' on ' + project + ' as told, by your message to them'
         + (typeof r.json.hold_told.said === 'string' && r.json.hold_told.said ? ': "' + r.json.hold_told.said + '"' : '') + '. It no longer shows as not asked.');
-    if (r.json.hold_told.answered === true) ctx.out('They have written to you since that message: read it, and take the task off hold if it answers.');
+    if (r.json.hold_told.answered === true || r.json.hold_told.wrote === true) ctx.out('They have written to you since that message: read it, and take the task off hold if it answers.');
     return 0;
   }
   if (r.json && r.json.task) {

@@ -108,15 +108,41 @@ test('only the agent\'s own words count: another agent\'s message and Kosmos\'s 
   assert.equal(holdtold.markTold('leo', h.id, h.n, { messages: [msg('mara', since + 1000), msg('leo', since + 3000)] }).ok, true);
 });
 
-test('the first message since the question is the ask; a later "ok, noted" is not, and the answer between is recorded', () => {
+test('the first message since the question is the ask; a later "ok, noted" is not, and a line between is reported, not recorded', () => {
   const h = held();
   const since = markedAt(h);
   const answer = { text: '40', at: new Date(since + 5000).toISOString(), delivery: { state: 'placed' } };
   const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 9000, { text: 'ok, noted' }), answer, msg('leo', since + 1000)] });
   assert.equal(out.at, new Date(since + 1000).toISOString());
   assert.equal(out.said, 'Which price do you want?');
-  assert.equal(out.answered, true);
-  assert.equal(read(h.id, h.n).onHoldAnsweredAt, answer.at);
+  // Their line sits before the agent's newest message, so it may answer that one: told, never recorded as the answer.
+  assert.equal(out.answered, undefined);
+  assert.equal(out.wrote, true);
+  assert.equal(read(h.id, h.n).onHoldAnsweredAt, undefined);
+});
+
+test('an unrelated message, their reply to it, then the real ask: the reply is never recorded as the answer', () => {
+  const h = held();
+  const since = markedAt(h);
+  const reply = { text: 'sure', at: new Date(since + 2000).toISOString(), delivery: { state: 'placed' } };
+  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000, { text: 'lunch at noon?' }), reply, msg('leo', since + 3000)] });
+  assert.equal(out.ok, true);
+  assert.equal(out.answered, undefined);
+  assert.equal(read(h.id, h.n).onHoldAnsweredAt, undefined);
+  // CONTROL: a line after the agent's newest message is recorded.
+  const h2 = held();
+  const s2 = markedAt(h2);
+  const later = { text: '40', at: new Date(s2 + 4000).toISOString(), delivery: { state: 'placed' } };
+  const out2 = holdtold.markTold('leo', h2.id, h2.n, { messages: [msg('leo', s2 + 1000, { text: 'lunch at noon?' }), msg('leo', s2 + 3000), later] });
+  assert.equal(out2.answered, true);
+  assert.equal(read(h2.id, h2.n).onHoldAnsweredAt, later.at);
+});
+
+test('the quoted words are cut by character, never through an emoji', () => {
+  const h = held();
+  const text = 'a'.repeat(56) + '\u{1F600}\u{1F600}' + 'b'.repeat(10);
+  const out = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', markedAt(h) + 1000, { text })] });
+  assert.equal(out.said, 'a'.repeat(56) + '\u{1F600}...');
 });
 
 test('asking again after a tell: the first message since that tell is a new ask (count 2), and an older one is not', () => {

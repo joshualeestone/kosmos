@@ -36,6 +36,7 @@ function makeHome() {
 const ANSWERS = {
   first: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: true, already: false, said: 'Which "price" do you want?' } }],
   answered: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: true, already: false, answered: true } }],
+  wrote: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: true, already: false, answered: false, wrote: true } }],
   already: [200, { hold_told: { at: '2026-12-25T23:00:00.000Z', first: false, already: true } }],
   refused: [409, { error: 'you have sent your person no message since this question was put to them on hold, so tell them first (kosmos reply)' }],
 };
@@ -88,6 +89,7 @@ const ALREADY = /Task 3 on p1 was already marked as told by that message or a la
 for (const [answer, code, want, not] of [
   ['first', 0, /Marked task 3 on p1 as told, by your message to them: "Which "price" do you want\?"\. It no longer shows as not asked\./, /Recorded what the person was told|They have written to you since/],
   ['already', 0, ALREADY, MARKED],
+  ['wrote', 0, /as told, by your message to them\. It no longer shows as not asked\.[\s\S]*They have written to you since that message/, ALREADY],
   ['answered', 0, /as told, by your message to them\. It no longer shows as not asked\.[\s\S]*They have written to you since that message: read it, and take the task off hold if it answers\./, ALREADY],
   ['refused', 1, /no message since this question was put to them on hold, so tell them first \(kosmos reply\)/, MARKED],
 ]) {

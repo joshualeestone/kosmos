@@ -15,7 +15,9 @@ An explicit mark, not a looser automatic link. `kosmos task told <project> <task
 for-you hold records it told by the agent's first message to the person in their direct
 conversation since the question was put, or since the hold was last marked told. That is the
 ask, both when the agent asks and then holds and when it asks again; a later "ok, noted" is not,
-and an answer the person sent after the ask is recorded too.
+and a line the person sent after the agent's newest message is recorded as the answer. A line
+between the ask and a later message of the agent's is not recorded (it may answer that later
+message, and recording it would hide the question); the agent is told they wrote, and decides.
 
 - It counts only when that message is no older than ten minutes before the question now standing
   was put: the for-you mark, or a later new reason (asking, then holding, in one turn is common).
@@ -35,8 +37,8 @@ usually telling people in rooms, which would mean accepting a room post too.
 ## Pieces
 
 1. `engine/holdtold.js` `markTold(who, projectId, n)`: checks the hold, reads when it was marked
-   for the person (`askwait.markedSince` on the task's history) and the agent's latest direct
-   message, then stamps through `noteTold` as a reply tell (`marked: true` names the task, so the
+   for the person (`askwait.markedSince` on the task's history) and the agent's first direct
+   message since then (or since the last tell), then stamps through `noteTold` as a reply tell (`marked: true` names the task, so the
    words are not read for a number). Running it again for the same or an older message changes
    nothing (`already`), so it never counts a second ask or reopens an answer.
 2. `server.js`: the existing `POST .../task/<n>/told` route (#5836, a repeating task's reading)

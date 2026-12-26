@@ -167,7 +167,7 @@ const MARK_TOLD_BEFORE_MS = 10 * 60 * 1000;
  * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's first message to the
  * person since the question was put or the hold was last marked told, as a reply tell, and only when that message is no older than ten minutes before the question now standing was put (the hold's mark, or a
  * later new reason: tasks.setOnHold's onHoldAskedSince).
- * Returns { ok: true, at, first, said?, already?, answered? } or { ok: false, status, because }; said is the message's first words. `o.projects`, `o.events`, `o.messages` replace the
+ * Returns { ok: true, at, first, said?, already?, answered?, wrote? } or { ok: false, status, because }; said is the message's first words. `o.projects`, `o.events`, `o.messages` replace the
  * reads (tests).
  */
 function markTold(who, projectId, n, o = {}) {
@@ -200,13 +200,13 @@ function markTold(who, projectId, n, o = {}) {
      in an ask-then-hold turn and in a re-ask alike, and a later "ok, noted" is not. With none since the last tell, it is
      already told: marking it again would count a new ask and could reopen an answer. */
   const toldMs = Math.max(Date.parse(t.onHoldLastToldAt) || 0, Date.parse(t.onHoldToldAt) || 0);
-  const since_ = toldMs > 0 ? mine.filter((m) => Date.parse(m.at) > toldMs) : mine.filter((m) => Date.parse(m.at) >= since - MARK_TOLD_BEFORE_MS);
-  const last = since_.reduce((a, m) => (!a || Date.parse(m.at) < Date.parse(a.at) ? m : a), null);
-  if (!last && toldMs > 0) return { ok: true, at: new Date(toldMs).toISOString(), first: false, already: true };
-  if (!last) {
+  const candidates = toldMs > 0 ? mine.filter((m) => Date.parse(m.at) > toldMs) : mine.filter((m) => Date.parse(m.at) >= since - MARK_TOLD_BEFORE_MS);
+  const ask = candidates.reduce((a, m) => (!a || Date.parse(m.at) < Date.parse(a.at) ? m : a), null);
+  if (!ask && toldMs > 0) return { ok: true, at: new Date(toldMs).toISOString(), first: false, already: true };
+  if (!ask) {
     return { ok: false, status: 409, because: 'you have sent your person no message since this question was put to them on hold, so tell them first (kosmos reply)' };
   }
-  const at = new Date(Date.parse(last.at)).toISOString();
+  const at = new Date(Date.parse(ask.at)).toISOString();
   // The message's time is its id: running this again for the same message is not a second ask (noteTold's seen ids).
   const marked = noteTold(who, { via: 'reply', marked: true, projectId, task: num, at, id: 'reply@' + at }, { projects: list });
   if (!marked.length) {
@@ -215,16 +215,20 @@ function markTold(who, projectId, n, o = {}) {
     if (again && Array.isArray(again.onHoldToldIds) && again.onHoldToldIds.includes('reply@' + at)) return { ok: true, at, first: false, already: true };
     return { ok: false, status: 500, because: 'we could not mark this task as told just now' };
   }
-  // The person may have answered after that message and before this mark; nothing recorded it then (an answer by direct
-  // message counts only once the hold was told there), so it is recorded now, or the hold would read as still waiting.
+  /* The person may have written after the ask and before this mark; nothing recorded it then (an answer by direct message
+     counts only once the hold was told there). Only a line newer than every message of the agent's is recorded as the
+     answer: one between the ask and a later message of the agent's may answer that later message instead, and recording
+     it would hide the question. Either way the agent is told they wrote (wrote), so it reads them and decides. */
   const theirs = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && !m.from && m.kosmos !== true && m.automatic !== true && !(typeof m.wire === 'string' && m.wire)
       && m.delivery && m.delivery.state === require('./chat').DELIVERY.PLACED && Date.parse(m.at) > Math.max(Date.parse(at), since));
-  const answer = theirs.reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
+  const newestMine = mine.reduce((a, m) => Math.max(a, Date.parse(m.at)), 0);
+  const answer = theirs.filter((m) => Date.parse(m.at) > newestMine).reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
   if (answer) markAnswered([{ projectId, n: num, holders: [who] }], Date.parse(answer.at));
-  const words = String(last.text || '').replace(/\s+/g, ' ').trim();
-  const said = words.length > 60 ? words.slice(0, 57) + '...' : words;
-  return { ok: true, at, first: marked[0].first === true, ...(said ? { said } : {}), ...(answer ? { answered: true } : {}) };
+  const words = Array.from(String(ask.text || '').replace(/\s+/g, ' ').trim());   // by character, never half an emoji
+  const said = words.length > 60 ? words.slice(0, 57).join('') + '...' : words.join('');
+  return { ok: true, at, first: marked[0].first === true, ...(said ? { said } : {}), ...(answer ? { answered: true } : {}),
+    ...(theirs.length ? { wrote: true } : {}) };
 }
 
 /* Whether an answer would be new: none recorded, or the agent asked again after the last one (onHoldLastToldAt; a hold
