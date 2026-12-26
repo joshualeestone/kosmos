@@ -369,7 +369,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['b answers 200 with no length (a proxy dropped it): only a is reused, and the file stays', { len: (k) => (k.endsWith('ob') ? null : 100) }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['b answers 403 (a store key that may not list its bucket says 403 for missing): b is gone, only a stays', { forbid: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['both answer 403: both gone, no index, the same naming key', { forbid: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
-    ['a gone (404) and b 403: both gone', { gone: ['a'], forbid: ['b'] }, (i) => assert.equal(i.index, undefined)],
+    ['a gone (404) and b 403: both gone, the same naming key', { gone: ['a'], forbid: ['b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
     ['b answers 500: unclear, only a, which was confirmed, is reused, and b stays in the file', { fail: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
     ['a gone (404) and b 500: nothing confirmed, the file loses a and keeps b', { gone: ['a'], fail: ['b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],

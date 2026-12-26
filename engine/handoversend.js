@@ -206,10 +206,9 @@ function keepIndex(id, root, key, org, p, r, now) {
    are random per grant and written once, so it is that chunk). 404 or 403: gone, so dropped from the index and
    uploaded again. A 403 counts as gone because a store key that may not list its bucket (S3 without s3:ListBucket)
    answers 403, not 404, for a missing object; read as unclear, that object would never leave the index and would stop
-   every later try's check. The cost: a 403 for another reason (an expired or revoked store credential, a policy that
-   denies reads) also reads as gone, so those objects are uploaded again, and when every entry goes that way the index
-   file is removed with them: a later try, after the fault has cleared, packs whole and the old objects count against
-   the pack's cap once more (see below). Anything else packs this try whole, so a cleared store costs a re-upload, never a pack the successor
+   every later try's check. A 403 for another reason (a key that may not read objects, an expired link) reads as gone
+   too, so those objects are uploaded again. Anything else packs this try whole, so a cleared store costs a re-upload,
+   never a pack the successor
    cannot open: another length says the index is wrong ({ drop: true }: it is removed, the try packs whole); no route
    on an older Kosmos+, a refusal, a 5xx, no answer, or the check past HAVE_TOTAL_MS (checked before each request,
    so a slow coordinator call can run past it by its own timeout) stops the check ({ kept, partial }): the try uses only

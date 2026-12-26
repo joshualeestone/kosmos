@@ -18,8 +18,17 @@ The decision and its weakest premise are on kosmos#8738 (comment 8099645125, 12-
 - The other-bucket test used "every HEAD answers 403" to stand for "nothing confirmed". It now answers 500, so it still
   tests what it names.
 
+## Costs, stated here rather than in the code comment
+- A 403 for another reason now reads as gone, so those objects are uploaded again. Examples: a key without
+  s3:GetObject, an expired presigned link (5 minutes, coordinator clock), a deny policy.
+- If that try also stores nothing, nothing is left to name and the index file goes. Example: an expired key that
+  refuses the uploads too. A later try then packs whole, and the old objects count against the pack's cap once more.
+- A key without s3:GetObject turns reuse off and nothing on the computer reports it. Neither the hand-over modules nor
+  their neighbours log anything, so no log line was added. s3:GetObject is on the switch-on list instead (kosmos#8738).
+
 ## Not changed
-- The relay. The coordinator still signs the same HEADs.
+- The relay. The coordinator still signs the same HEADs. Its `mac_have` and `presign_head` comments still say a 403
+  packs whole; that comment fix rides with the next relay change on #8738 (noted on the card).
 - Hand-over stays off (KOSMOS_ORG_HANDOVER).
 - The signed /handover/have from a real Mac is still owed.
 

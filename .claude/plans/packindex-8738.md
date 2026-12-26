@@ -1,5 +1,7 @@
 # packindex-8738: a hand-over pack index across tries
 
+> **Superseded on one point (kosmos#8738, 12-26):** a 403 from the store now reads as gone, not unclear. See `forbidgone-8738.md`; what this plan says about a 403 describes the code before that change.
+
 Card: kosmos#8738, item "Whole pack per try". Decision on the card (comment 7966538286, Splinter 14:27 asked for it built
 behind KOSMOS_ORG_HANDOVER). Stacked on walkyield-8738 (itself on sessionwhole-8738, PR #11724); rebased onto main
 once those merge.
