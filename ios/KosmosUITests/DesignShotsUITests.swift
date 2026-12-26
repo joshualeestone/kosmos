@@ -567,10 +567,12 @@ final class DesignShotsUITests: XCTestCase {
     // (the DEBUG "code" sample, ada@example.com; nothing is sent). Upright: the card with "No code yet?" and New to
     // Kosmos+? above the pad. Upright at a large text size, and on its side: Send again and Sign in scrolled into view
     // above the pad. Light and dark. Each prints where Sign in ends and where the pad's frame starts; upright, an iOS 27
-    // pad is drawn about 17 pt above its frame (#10986), so only the side figure is the gap a person sees. A simulator is
+    // pad is drawn about 17 pt above its frame (#10946), so only the side figure is the gap a person sees. A simulator is
     // not a phone: these are for a person's eye before the look on a phone the cards ask for, not instead of it.
     func testTheSignInCodeStep() throws {
         try gate()
+        // Each failed check is recorded and the other pictures are still taken: the cards need all six.
+        continueAfterFailure = true
         // A teardown block, not a defer: a failed assertion ends the test without running a defer, and the next test (or
         // the retry) must start upright.
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2) }
@@ -595,18 +597,24 @@ final class DesignShotsUITests: XCTestCase {
                 }
                 let back = app.buttons["signin-back"]
                 XCTAssertTrue(back.exists, "\(name): no Back bar to measure the top against")
-                for button in [app.buttons["Send again"], app.buttons["Sign in"]] {
-                    XCTAssertTrue(button.exists && button.isHittable, "\(name): \(button.label) is not in view on the code step")
-                    XCTAssertGreaterThanOrEqual(button.frame.minY, back.frame.maxY, "\(name): \(button.label) is under the Back bar")
-                    XCTAssertLessThanOrEqual(button.frame.maxY, pad.frame.minY + 1, "\(name): \(button.label) is under the number pad")
+                for (what, button) in [("Send again", app.buttons["Send again"]), ("Sign in", app.buttons["Sign in"])] {
+                    XCTAssertTrue(button.exists && button.isHittable, "\(name): \(what) is not in view on the code step")
+                    XCTAssertGreaterThanOrEqual(button.frame.minY, back.frame.maxY, "\(name): \(what) is under the Back bar")
+                    XCTAssertLessThanOrEqual(button.frame.maxY, pad.frame.minY + 1, "\(name): \(what) is under the number pad")
                 }
                 let signIn = app.buttons["Sign in"]
-                if name == "upright" {
+                // Upright, the card is checked only where the whole step fits above the pad (its title below the Back
+                // bar), as TextSetupUITests does: on a smaller iPhone the row is scrolled up and the card goes under
+                // the bar by design (#10946).
+                let fits = app.staticTexts["Check your email"].exists && app.staticTexts["Check your email"].frame.minY >= back.frame.maxY
+                if name == "upright" && !fits {
+                    XCTContext.runActivity(named: "upright: the whole step does not fit above the pad on this iPhone; the card is not checked") { _ in }
+                } else if name == "upright" {
                     let check = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No code yet?'")).firstMatch
                     for (what, el) in [("No code yet?", check), ("New to Kosmos+?", app.buttons["New to Kosmos+?"])] {
                         XCTAssertTrue(el.exists, "upright: \(what) is not in the card")
                         XCTAssertGreaterThanOrEqual(el.frame.minY, back.frame.maxY, "upright: \(what) is under the Back bar")
-                        XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY, "upright: \(what) is under the number pad")
+                        XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY + 1, "upright: \(what) is under the number pad")
                     }
                 }
                 func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
