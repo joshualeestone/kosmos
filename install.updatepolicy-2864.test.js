@@ -3,10 +3,11 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#2864 (and #10082): the Kosmos app names who may update it.
  *
- * Once the app has run, macOS App Management lets only the app's own developer change it. An update is made
- * by the board's runtime/bin/node (engine/update.js beginInstall spawns run-setup from process.execPath), and
- * that node is signed by Node's own team, not ours. So the app's Info.plist carries an NSUpdateSecurityPolicy
- * that allows exactly that signer.
+ * Once the app has run, macOS App Management lets only the app's own developer, or a signer it names, change
+ * it. An update is made by the board's runtime/bin/node (engine/update.js beginInstall spawns run-setup from
+ * process.execPath), and that node is signed by Node's own team, not ours. So the app's Info.plist carries an
+ * NSUpdateSecurityPolicy that names Node's signer with identifier node, and our own team (for packages and the
+ * app's own identifier) in case the key replaces the same-team default.
  *
  * The plist is built here the way tools/build-kosmos-bundle.sh builds the sealed bundle's (the same awk over
  * setup.sh's heredoc, the same two fills), so this reads the bytes a release ships, not a regex over the
@@ -44,7 +45,7 @@ test('#2864: the app plist\'s AllowPackages and AllowProcesses name exactly our 
   const plist = sealedPlist();
   assert.ok(!plist.includes('$'), 'the sealed plist would hold an unfilled $ value, which the build refuses');
   assert.equal((plist.match(/<key>NSUpdateSecurityPolicy<\/key>/g) || []).length, 1, 'expected exactly one NSUpdateSecurityPolicy');
-  // Every team the policy names, and every identifier: exactly Node's team and node.
+  // Every key, team and identifier the policy names: our team (packages, and the app), and Node's team with node.
   const block = plist.slice(plist.indexOf('<key>NSUpdateSecurityPolicy</key>'));
   const end = block.indexOf('</dict>\n  </dict>');
   assert.notEqual(end, -1, 'the policy block no longer ends with its two closing dicts at this indentation');
