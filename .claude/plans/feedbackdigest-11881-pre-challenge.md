@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: feedbackdigest-11881
-diff_hash: f8dc897fccb0d1b8dab2a27b7fb52b932d807ff81882021b5ccef3f63219296c
-validation: passed (yarn test:pre-pr rc 0 on 12b77c6910; engine/feedbackcarry-11881.test.js 14/14, also with the clock shifted 3 days; mutants for inFlight, carried-on-refusal, text not carried, stale carried, age filter and the running check each turn it red)
+diff_hash: 3dfff1dd4a812cc5d441ad3c0c06210a8cf58c468009cc04b5c101eb5f1e8868
+validation: passed (yarn test:pre-pr rc 0 before a clean rebase onto 691964d636, where the 5 named test files pass 96/96; engine/feedbackcarry-11881.test.js 14/14, also with the clock shifted 3 days; mutants for inFlight, carried-on-refusal, text not carried, stale carried, age filter and the running check each turn it red)
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-26T23:34:36Z
 iterations: 4
