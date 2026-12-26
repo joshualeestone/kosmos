@@ -584,40 +584,37 @@ final class DesignShotsUITests: XCTestCase {
                 if was != .portrait { Thread.sleep(forTimeInterval: 2) }
                 let app = launch(["KOSMOS_SAMPLE_SIGNIN": "code"], dark: dark, chat: false, arguments: text)
                 let boxes = app.textFields["Six-digit code"], pad = app.keyboards.firstMatch
+                // A skipped shape keeps a plain picture (not a design shot) of what was on screen, as TextSetupUITests does.
+                func skip(_ why: String) {
+                    XCTFail("\(name): \(why), so no design shot was kept")
+                    let a = XCTAttachment(screenshot: app.screenshot()); a.name = "signin-code-\(name)-skipped"; a.lifetime = .keepAlways; add(a)
+                    app.terminate()
+                }
                 // No picture of the wrong screen: without the code step and its pad this shape is failed and skipped.
                 guard boxes.waitForExistence(timeout: 30), pad.waitForExistence(timeout: 20) else {
-                    XCTFail("\(name): the code step with its number pad did not show, so no picture was kept")
-                    app.terminate(); continue
+                    skip("the code step with its number pad did not show"); continue
                 }
                 Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and the scroll after it have finished
                 if !side {
                     let window = app.windows.firstMatch.frame
-                    guard window.height > window.width else {
-                        XCTFail("\(name): the window is on its side, so no picture was kept")
-                        app.terminate(); continue
-                    }
+                    guard window.height > window.width else { skip("the window is on its side"); continue }
                 }
                 if side {
                     XCUIDevice.shared.orientation = .landscapeLeft
                     Thread.sleep(forTimeInterval: 2)   // the turn, the pad's new height, and any scroll after them
                     let window = app.windows.firstMatch.frame
-                    XCTAssertTrue(window.width > window.height, "\(name): the window is not on its side")
-                    guard pad.exists else {
-                        XCTFail("\(name): the number pad went away on the turn, so no picture was kept")
-                        app.terminate(); continue
-                    }
-                    // kosmos#10986: on its side the frame is the drawn pad, so the row's 6 pt gap is checked here too.
-                    let row = app.buttons["Sign in"]
-                    XCTAssertGreaterThanOrEqual(pad.frame.minY - row.frame.maxY, 6, "\(name): Sign in is less than 6 pt above the number pad")
+                    guard window.width > window.height else { skip("the window did not turn on its side"); continue }
+                    guard pad.exists else { skip("the number pad went away on the turn"); continue }
                 }
-                let back = app.buttons["signin-back"]
+                let back = app.buttons["signin-back"], again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
                 XCTAssertTrue(back.exists, "\(name): no Back bar to measure the top against")
-                for (what, button) in [("Send again", app.buttons["Send again"]), ("Sign in", app.buttons["Sign in"])] {
+                for (what, button) in [("Send again", again), ("Sign in", signIn)] {
                     XCTAssertTrue(button.exists && button.isHittable, "\(name): \(what) is not in view on the code step")
                     XCTAssertGreaterThanOrEqual(button.frame.minY, back.frame.maxY, "\(name): \(what) is under the Back bar")
                     XCTAssertLessThanOrEqual(button.frame.maxY, pad.frame.minY + 1, "\(name): \(what) is under the number pad")
+                    // kosmos#10986: on its side the frame is the drawn pad, so the row's 6 pt gap is checked too.
+                    if side { XCTAssertGreaterThanOrEqual(pad.frame.minY - button.frame.maxY, 6, "\(name): \(what) is less than 6 pt above the number pad") }
                 }
-                let signIn = app.buttons["Sign in"]
                 // Upright, the card is checked only where the whole step fits above the pad (its title below the Back
                 // bar), as TextSetupUITests does: on a smaller iPhone the row is scrolled up and the card goes under
                 // the bar by design (#10946).
@@ -639,7 +636,9 @@ final class DesignShotsUITests: XCTestCase {
                 }
                 func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
                 print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between\(side ? "" : " (frames; upright on iOS 27 the pad is drawn higher)")")
-                keep(app, "10937-signin-code-\(name)", dark: dark)
+                // On its side the picture's stored top half may be a side of the screen, half number pad, so its
+                // brightness is not judged; the upright shots of the same theme, from the same launch path, are.
+                keep(app, "10937-signin-code-\(name)", dark: dark, side: !side)
                 app.terminate()
             }
         }
