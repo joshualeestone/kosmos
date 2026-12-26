@@ -7049,6 +7049,12 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     assert.equal(c.ceiling, 400000, 'the config folder point was not used');
     assert.equal(c.percent, 50);
 
+    // The folder point is kept under the model and the config folder, and another folder's point is not used.
+    assert.deepEqual([...seen.byPlace.keys()], [`claude-opus-5-5\n${root}`], 'the folder point is not keyed by model and config folder');
+    seen.byPlace.set('claude-opus-5-5\n/another/claude/config', { pre: 250000, at: Date.parse(T2), model: 'claude-opus-5-5' });
+    assert.equal(ctx('compactnone').ceiling, 400000, 'another config folder\u2019s point was used');
+    seen.byPlace.delete('claude-opus-5-5\n/another/claude/config');
+
     // An agent's own point comes first, and an OLDER one does not replace the newer folder point.
     agentWith('compactown', [turn(299000), boundary('auto', 300000, T0), filler(), turn(150000)]);
     assert.equal(ctx('compactown').ceiling, 300000, 'the agent\u2019s own point did not come first');
@@ -7115,14 +7121,14 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     assert.equal(c.ceiling, 1000000, 'a compaction whose model was not seen was used');
     assert.equal(c.percent, 15);
 
-    // A transcript grown by more than the window since its last scan is read again from the window, not all of it:
-    // its 330K boundary is then outside what was read, and the folder point still holds it.
+    // A transcript grown by more than the window since its last scan is read again from the window, not all of it,
+    // and keeps its point: the 320K boundary in the skipped part is not read.
     const cutFile = fileOf('compactcut').file;
-    appendTo('compactcut', [filler(), filler(), turn(100000, sonnet)]);
+    appendTo('compactcut', [turn(319000, sonnet), boundary('auto', 320000, T2), filler(), filler(), turn(100000, sonnet)]);
     c = ctx('compactcut');
-    assert.equal(seen.scans.get(cutFile).point, null, 'the whole backlog was read, not the window');
+    assert.equal((seen.scans.get(cutFile).point || {}).pre, 330000, 'the whole backlog was read, not the window, or the point was lost');
     assert.equal(seen.scans.get(cutFile).scannedTo, fs.statSync(cutFile).size, 'the grown transcript was not read to its end');
-    assert.equal(c.ceiling, 330000, 'the folder point was lost with the own point');
+    assert.equal(c.ceiling, 330000);
     seen.scanBytes = scanBytes;
 
     // A compaction point above the assumed window never raises the ceiling.

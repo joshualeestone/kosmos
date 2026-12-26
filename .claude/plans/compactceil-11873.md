@@ -33,9 +33,9 @@ It keeps the model of the last usage row it has passed. On an automatic boundary
 - no folder key is used when a path has no `projects` segment;
 - only a point below `limitFor`'s limit is used, and the reading keeps `limitFor`'s assumed flag.
 
-**Not done:** the reading right after a compaction, before the next turn, is the turn before it, as it was before this
-change. Its `postTokens` was measured 100K to 150K below the first turn after it, so it is not a usable reading. Auto-save
-prompts once per band of a climb, and that stale reading is the band the agent was already asked in.
+**Not done:** the reading right after a compaction, before the next turn, is unchanged. The tail then holds no usage
+row, so it reads as no reading, which auto-save skips. The compaction's `postTokens` was measured 100K to 150K below the
+first turn after it, so it is not used as one either.
 
 ## Decided and rejected (also on the card)
 - Rejected: lowering the default threshold, a fixed 400K for Opus, and a running maximum (status.js already explains
@@ -46,7 +46,7 @@ prompts once per band of a climb, and that stale reading is the band the agent w
 - The first read of a transcript after the board starts reads up to 8 MB of it once: measured 10 ms each on this Mac's
   seven largest live transcripts (44 MB to 121 MB), so about 180 ms once for 18 agents, in the first snapshot. Not
   staggered for that reason. Later reads read only what was appended; a backlog larger than 8 MB is read from the window
-  again.
+  again, keeping the transcript's point.
 - A boundary with no usage row before it inside the window has no known model and is not used. A compaction more than 8 MB back is not seen until the next one; a compaction cycle here is 4 to 5 MB.
 - Everything is in memory. After a board restart it is found again from the 8 MB window.
 - One compaction row's `preTokens` is the usage sum of the turn before it plus under 1K tokens (5 of 6 measured), and
@@ -72,7 +72,8 @@ prompts once per band of a climb, and that stale reading is the band the agent w
   - an Opus point is not used after a switch to Sonnet;
   - a transcript longer than the first window is read from inside it;
   - a boundary with no turn before it in the window is not used;
-  - a backlog larger than the window is read again from the window, to the end of the file;
+  - a backlog larger than the window is read again from the window, to the end of the file, and keeps its point;
+  - the folder point is keyed by model and config folder, and another folder's point is not used;
   - after a read the scan has reached the end of the file;
   - a point above 1M does not raise the ceiling.
 - Mutants, one at a time in a separate worktree, each turning the test red:
