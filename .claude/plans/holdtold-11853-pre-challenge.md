@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: holdtold-11853
-diff_hash: e69c8689b1674a4a8145cccca4dd7fa2a52915ff7dbd9c804368ce7c040ed590
+diff_hash: be3fe9baa96a521fa5063477976da8ed9dd3c64356c1afd730885f9ae42fec88
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-26T00:15:39Z
-iterations: 8
-converged: false
+timestamp: 2026-12-26T01:45:23Z
+iterations: 12
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the 8-round cap from the fleet's standing usage rule (Splinter, 10-22 and 10-26: "stop at 8 unless a BLOCKER is open"). No BLOCKER was ever open. Round 8's two WARNINGs were fixed (e95e93a5ee) with tests and a mutant, and validated, but no ninth blind round reviewed that fix.
-**Total findings:** 15 actionable (0 BLOCKERs, 14 WARNINGs, 1 CONVENTION), plus NITs
-**Fixed:** 15 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 12 (8 before the PR, 4 after CI found a red)
+**Converged:** Yes, at iteration 12. The first proof stopped at the 8-round cap with round 8's fix unreviewed. CI then went red on PR #11858 (cli.twostops-11401's sweep tracks reasons by variable name, and the new CLI line reused `_said`): renamed in a49704ef80. That commit came after the proof, so the loop resumed: iterations 9 to 11 each found warnings (fixed), and iteration 12 found none. Validation (2190 pass) and the full tools/run-tests.sh suite (40785 tests, 0 fail, all shell shards green) ran on the final code, 74886014bb.
+**Total findings:** 21 actionable (0 BLOCKERs, 20 WARNINGs, 1 CONVENTION), plus NITs
+**Fixed:** 21 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -80,7 +80,41 @@ converged: false
 - [WARNING] engine/holdtold.js: a reply after the ask but before the hold gave no sign to the agent --> FIXED (e95e93a5ee: wrote covers any line after the ask)
 - [WARNING] engine/holdtold.js comment claimed a later "ok, noted" never counts --> FIXED (e95e93a5ee: comment corrected, test pins the re-ask)
 - [NIT] test header said latest (fixed); thread rollover; board's not-told words name only "task N"
-**Not reviewed by a further round:** the 8-round cap was reached.
+**Not reviewed by a further round at the time:** the 8-round cap was reached; iteration 9 later reviewed it.
+
+#### CI red after the PR (synthetic, not a review round)
+- [BLOCKER] final-validation (CI): cli.twostops-11401.test.js CONTROL counted `_said` twice --> FIXED (a49704ef80: the variable is `_quoted`). The local helper does not run that guard; the full suite does, and now ran.
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] install/kosmos:10810: the perl read of the quoted words could end the CLI under set -e after the mark was recorded --> FIXED (b7028bc91d: || true)
+- [WARNING] server.js: the `!held.repeat` guard had no test --> FIXED (b7028bc91d: a repeating task on a for-you hold keeps the reading meaning)
+- [WARNING] engine/holdtold.js: the earliest message in the look-back can be an unrelated one --> FIXED at iteration 10 (2d72f21c2f)
+- [NIT] words dropped on the hold path; board words name only "task N" (card #11859 filed for it); readAll outside a try; \uXXXX decoded as uXXXX
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING (same as iteration 9's third, independently), 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [WARNING] engine/holdtold.js:202: an unrelated message minutes before an ask-then-hold wins --> FIXED (2d72f21c2f: never told, the latest message at or before the hold within ten minutes, else the first after it; a test with an unrelated earlier message, which the old rule reds; plan 254669dde9)
+- [NIT] held/unconfirmed person lines not counted; plan answer shape; header field count
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 2 of the above (prose left from the old rule)
+- [WARNING] engine/holdtold.js header and docblock, test header, plan piece 1 still said "first message" --> FIXED (74886014bb: they point at the one comment that states the rule, which a test pins)
+- [WARNING] plan: claimed a rerun never counts a second ask --> FIXED (74886014bb: any newer message does, as the help says)
+- [NIT] ESC in said on Windows; a 500 that could name the true 409; board words (card #11859)
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [NIT] plan points at "the Decided section" (it is headed "The call"); "already ... by that message" when the tell was a room post; words dropped on the hold path; a comment omits the after-the-question condition
+**Converged:** no new actionable findings.
 
 ### Final Ledger
 
@@ -100,6 +134,12 @@ converged: false
 | 12 | 7 | CONVENTION | .claude/plans/holdtold-11853.md | SELF | piece 1 said latest | FIXED | 0f5251f7fc |
 | 13 | 8 | WARNING | engine/holdtold.js wrote | BRANCH | reply before hold not reported | FIXED | e95e93a5ee |
 | 14 | 8 | WARNING | engine/holdtold.js comment | SELF | comment overstated "ok, noted" | FIXED | e95e93a5ee |
+| 15 | CI | BLOCKER | install/kosmos:10810 | BRANCH | `_said` collides with twostops sweep | FIXED | a49704ef80 |
+| 16 | 9 | WARNING | install/kosmos:10810 | SELF | perl read can end the CLI | FIXED | b7028bc91d |
+| 17 | 9 | WARNING | server.js repeat guard | BRANCH | guard untested | FIXED | b7028bc91d |
+| 18 | 9-10 | WARNING | engine/holdtold.js:202 | BRANCH | unrelated earlier message taken | FIXED | 2d72f21c2f |
+| 19 | 11 | WARNING | engine/holdtold.js header, docblock | SELF | stale "first message" prose | FIXED | 74886014bb |
+| 20 | 11 | WARNING | .claude/plans/holdtold-11853.md | SELF | rerun claim too strong | FIXED | 74886014bb |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
@@ -111,6 +151,10 @@ None.
 - No test reaches the fallback re-read after an empty noteTold (iteration 5)
 - Close paths drop onHoldAskedSince without their own test (iteration 5)
 - The help test greps the CLI sources (iterations 3, 5)
+- The board's not-asked words do not name `kosmos task told` (iterations 9, 11; card #11859)
+- A person's held or unconfirmed line is not counted as writing (iteration 10)
+- The plan points at a "Decided" section headed "The call" (iteration 12)
+- "already ... by that message" reads oddly when the tell was a room post (iteration 12)
 
 ### Strengths (across all iterations)
 - Only an agent holding an open part of the task can mark it; the screen and repeating tasks keep their old told meaning
