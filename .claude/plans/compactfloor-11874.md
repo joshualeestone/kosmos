@@ -23,7 +23,8 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
 
 - A ceiling from the agent's own compaction is reported as watched (`ceilingAssumed: false`), so its `because` is
   "measured, against a limit we have watched it hit" and the memory panel's "assumed rather than watched" sentence is
-  silent for it. A reading against the plain 1M assumption keeps the sentence. Mona Lisa's ruling, 12-26 15:04
+  silent for it. A reading against the plain 1M assumption keeps the sentence, and so does a reading past the point
+  (changed in review): that is when the point is in doubt, since Claude Code would have compacted there. Mona Lisa's ruling, 12-26 15:04
   (m19049): the sentence would be untrue, and a line a person does not need is cut.
 
 ## Decided and rejected (also on the card)
@@ -52,7 +53,7 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   - a finished line over the limit is not read, both when dropped unfinished and when it ends in the crossing chunk;
   - with a chunk larger than the limit, a row that fits in one chunk is read;
   - (in the #11873 test) a ceiling from the agent's own compaction reads `ceilingAssumed: false` with the watched
-    `because`.
+    `because`, and (in this test) a reading past the point is assumed again.
 - Mutants, one at a time in a separate worktree, each turned the test red: no floor at store time, no long-line drop,
   no length check on the first line, the leftover dropped after a newline, the rest of a dropped line read as a line,
   the rest of a dropped line kept and read again, an unknown-model row replacing a known point, and the limit allowed
