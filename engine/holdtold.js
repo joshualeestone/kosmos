@@ -15,8 +15,8 @@
  *   - to the person directly (`kosmos reply`): the reply says "task 12" (a bare #12 there is more often a card number),
  *     and exactly one of that agent's for-you holds, across its projects, has that number (two would be a guess, so
  *     neither is marked);
- *   - kosmos#11853: or the holder marks it itself (`kosmos task told <p> <n>`, markTold): its first direct message since
- *     the question (or the last tell) is the tell, whatever its words.
+ *   - kosmos#11853: or the holder marks it itself (`kosmos task told <p> <n>`, markTold), by one of its direct
+ *     messages, whatever its words (markTold's comment on the ask says which).
  *
  * Answered: the person writes in that task's conversation, or (once the task was told there) to the holder directly, or in
  * the room naming the task. The line the holder is typed gets one more sentence (clauseFor): the task is on hold waiting
@@ -164,9 +164,9 @@ const MARK_TOLD_BEFORE_MS = 10 * 60 * 1000;
 
 /**
  * kosmos#11853: `kosmos task told <project> <n>`. The agent told the person about for-you hold `n` in a direct message
- * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's first message to the
- * person since the question was put or the hold was last marked told, as a reply tell, and only when that message is no older than ten minutes before the question now standing was put (the hold's mark, or a
- * later new reason: tasks.setOnHold's onHoldAskedSince).
+ * that did not say "task N", so noteTold could not see it. Marks the hold told by one of that agent's messages to the
+ * person (chosen below, at the ask), as a reply tell, never one older than ten minutes before the question now
+ * standing was put (the hold's mark, or a later new reason: tasks.setOnHold's onHoldAskedSince).
  * Returns { ok: true, at, first, said?, already?, answered?, wrote? } or { ok: false, status, because }; said is the message's first words. `o.projects`, `o.events`, `o.messages` replace the
  * reads (tests).
  */
