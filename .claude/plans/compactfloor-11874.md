@@ -11,12 +11,14 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
 - An unfinished last line was read again on every snapshot until its newline arrived.
 
 ## Change (`engine/status.js`)
-- `COMPACT_FLOOR = 0.1`: a point below a tenth of `limitFor`'s limit is not used, and the reading keeps the assumed
-  limit. On the fleet Mac 12-26 the smallest of 1976 automatic rows was 200,074 against 1M, so no real one is near it.
-- The scan reads `chunkBytes` (1 MB) at a time into one reused buffer. The part of a chunk after its last newline is
-  carried into the next.
-- An unfinished line longer than `longLineBytes` (4 MB) is skipped. The scan moves past it and drops the rest of it
-  when it is finished, so it is not read again on every snapshot.
+- `COMPACT_FLOOR = 0.1`: an automatic row below a tenth of its model's `limitFor` limit does not become the point,
+  so it neither becomes the ceiling nor replaces a good point before it. On the fleet Mac 12-26 the smallest of 1976
+  automatic rows was 200,074 against 1M, so no real one is near it.
+- The scan reads `chunkBytes` (1 MB) at a time into one reused buffer. The pieces of a row that spans chunks are kept
+  and joined once, at its newline.
+- A line longer than `longLineBytes` (4 MB) is never read, finished or not. Unfinished, the scan moves past it and drops
+  the rest of it when it is finished, so it is not read again on every snapshot. This holds because `longLineBytes` is
+  larger than `chunkBytes`: a line that long always spans chunks.
 
 ## Decided and rejected (also on the card)
 - Rejected for the lower bound: requiring the turn before the boundary to be near `preTokens`. It would need a JSON
@@ -32,9 +34,11 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
 
 ## Checks
 - `engine/status.test.js`, test `kosmos#11874`:
-  - a point under the floor leaves 1M, and one just above it is used;
+  - a point under the floor leaves 1M, one at the floor is used, and a low row after a good point does not replace it;
   - with 64 KB chunks and 300 KB rows, a boundary is found and the scan reaches the end;
   - with 64-byte chunks every row spans chunks and is still read;
-  - an unfinished line over the limit is skipped, and what follows it is read.
-- Four mutants, one at a time in a separate worktree, each turned the test red: no floor, no long-line skip, the
-  carry dropped after a newline, and no carry into the next chunk.
+  - an unfinished line over the limit is skipped and marked so its rest is dropped, and what follows it is read;
+  - a finished line over the limit is not read, both when dropped unfinished and when it ends in the crossing chunk.
+- Mutants, one at a time in a separate worktree, each turned the test red: no floor at store time, no long-line drop,
+  no length check on the first line, the leftover dropped after a newline, the pieces not joined, and the rest of a
+  dropped line read as a line.
