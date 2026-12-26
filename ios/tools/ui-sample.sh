@@ -704,7 +704,7 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # kosmos#11514: xcresulttool gets UI_SAMPLE_XCRESULT_LIMIT seconds (60; it takes a second or so on a large bundle), and
 # running out is the safe answer. Not pin_report's `perl -e 'alarm 20; exec @ARGV'`: that exec runs the program on PATH,
 # never a shell function, so the tests' fake xcrun would be bypassed. The command runs in the background and a watchdog
-# ends it. The watchdog's output goes to /dev/null, so a sleep of its that outlives it holds no pipe. On a real Mac the
+# ends it. The watchdog's output goes to /dev/null, so a sleep of its that outlives it (one second at most) holds no pipe. On a real Mac the
 # process ended is xcrun's; anything it started may outlive it, writing to a file this script removes anyway. Once a
 # read has ended with status 128 or more (the watchdog's signal, a crash, or such an exit code), xcresult_gave_up is 1 and launch_hung answers
 # false at once for the rest of the run (review 5: otherwise every red test with an allowance stop would wait out the
@@ -718,7 +718,10 @@ xcresult_give_up() {   # said once, so a reader can tell bundles skipped from bu
 with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
   local s="$1" p w r; shift
   "$@" & p=$!
-  ( z=""; trap '[ -n "$z" ] && kill "$z" 2>/dev/null; exit 0' TERM; sleep "$s" & z=$!; wait "$z"; kill "$p" 2>/dev/null ) >/dev/null 2>&1 </dev/null & w=$!
+  # kosmos#11855: the watcher sleeps a second at a time and has no trap. A trapped TERM that came just before its `wait`
+  # began was run only when the sleep ended, so a quick command waited out the whole limit (4 in 1500 under /bin/bash
+  # 3.2). Untrapped, the kill ends it at once; the one-second sleep it was in ends by itself.
+  ( n="$s"; while [ "$n" -gt 0 ]; do sleep 1; n=$((n - 1)); done; kill "$p" 2>/dev/null ) >/dev/null 2>&1 </dev/null & w=$!
   wait "$p"; r=$?
   kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
   return "$r"
