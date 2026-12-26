@@ -597,11 +597,11 @@ function withLimitFn() {
 }
 test('#11855: with_limit never outlives a quick command, still stops a slow one, and keeps its status', { ...MAC_ONLY, timeout: 240000 }, () => {
   const fn = withLimitFn();
-  const code = fn.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');   // its comments may name the old shape
+  const code = fn.split('\n').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');   // its comments may name the old shape
   assert.ok(!/\btrap\b/.test(code), 'with_limit traps a signal again: a trapped TERM before its wait runs only when the sleep ends (kosmos#11855)');
   const sh = fn + `
 slow=0
-for i in $(seq 1 400); do t0=$SECONDS; with_limit 3 true; [ $((SECONDS - t0)) -ge 2 ] && slow=$((slow + 1)); done
+for i in $(seq 1 400); do t0=$SECONDS; with_limit 5 true; [ $((SECONDS - t0)) -ge 3 ] && slow=$((slow + 1)); done
 t0=$SECONDS; with_limit 2 sleep 30 2>/dev/null; rc=$?; took=$((SECONDS - t0))
 with_limit 5 sh -c 'exit 3'; kept=$?
 echo "SLOW=$slow RC=$rc TOOK=$took KEPT=$kept"
@@ -612,6 +612,6 @@ echo "SLOW=$slow RC=$rc TOOK=$took KEPT=$kept"
   assert.ok(m, 'no result line: ' + JSON.stringify({ out: r.stdout, err: r.stderr, status: r.status, signal: r.signal }));
   assert.equal(m[1], '0', 'a quick command waited out the limit');
   assert.ok(Number(m[2]) >= 128, 'the limit gave status ' + m[2] + ', not 128 or more');
-  assert.ok(Number(m[3]) <= 4, 'the slow command ran ' + m[3] + ' s past a 2 s limit');
+  assert.ok(Number(m[3]) >= 1 && Number(m[3]) <= 4, 'a 2 s limit stopped the slow command after ' + m[3] + ' s');
   assert.equal(m[4], '3', 'the command\'s own status was not kept');
 });

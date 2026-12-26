@@ -24,8 +24,8 @@ sleep it was in ends by itself (its output goes to /dev/null, so it holds no pip
 
 `ios.ui-sample-relaunch-10478.test.js`, new test `#11855`. It lifts with_limit out of the script and checks:
 - the function's code (comments left out) sets no trap;
-- 400 runs of a quick command under a 3 s limit, none slow;
-- a slow command stops at a 2 s limit with status 128 or more;
+- 400 runs of a quick command under a 5 s limit, none taking 3 s or more;
+- a slow command stops at a 2 s limit (after 1 to 4 s by the shell's whole-second clock) with status 128 or more;
 - a command's own status is kept.
 
 Against main's script the test fails. The whole file passed 3 times in a row (19 tests each).
