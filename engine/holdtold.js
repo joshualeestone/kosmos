@@ -197,8 +197,9 @@ function markTold(who, projectId, n, o = {}) {
   const mine = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && m.from === who && m.kosmos !== true && Number.isFinite(Date.parse(m.at)));
   /* The tell is the FIRST message since the question was put (or since the hold was last marked told): that is the ask,
-     in an ask-then-hold turn and in a re-ask alike, and a later "ok, noted" is not. With none since the last tell, it is
-     already told: marking it again would count a new ask and could reopen an answer. */
+     in an ask-then-hold turn and in a re-ask alike, and a later "ok, noted" in the same turn is not. After a tell, any
+     newer message is taken as asking again (it reopens an answer), which is why the help says to mark again only after
+     asking again. With none since the last tell, it is already told and nothing changes. */
   const toldMs = Math.max(Date.parse(t.onHoldLastToldAt) || 0, Date.parse(t.onHoldToldAt) || 0);
   const candidates = toldMs > 0 ? mine.filter((m) => Date.parse(m.at) > toldMs) : mine.filter((m) => Date.parse(m.at) >= since - MARK_TOLD_BEFORE_MS);
   const ask = candidates.reduce((a, m) => (!a || Date.parse(m.at) < Date.parse(a.at) ? m : a), null);
@@ -222,13 +223,17 @@ function markTold(who, projectId, n, o = {}) {
   const theirs = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && !m.from && m.kosmos !== true && m.automatic !== true && !(typeof m.wire === 'string' && m.wire)
       && m.delivery && m.delivery.state === require('./chat').DELIVERY.PLACED && Date.parse(m.at) > Math.max(Date.parse(at), since));
+  // Told they wrote: any delivered line after the ask, even one before the hold was put (it may answer the ask).
+  const wrote = (Array.isArray(messages) ? messages : []).some((m) => m && !m.from && m.kosmos !== true && m.automatic !== true
+    && !(typeof m.wire === 'string' && m.wire) && m.delivery && m.delivery.state === require('./chat').DELIVERY.PLACED
+    && Date.parse(m.at) > Date.parse(at));
   const newestMine = mine.reduce((a, m) => Math.max(a, Date.parse(m.at)), 0);
   const answer = theirs.filter((m) => Date.parse(m.at) > newestMine).reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
   if (answer) markAnswered([{ projectId, n: num, holders: [who] }], Date.parse(answer.at));
   const words = Array.from(String(ask.text || '').replace(/\s+/g, ' ').trim());   // by character, never half an emoji
   const said = words.length > 60 ? words.slice(0, 57).join('') + '...' : words.join('');
   return { ok: true, at, first: marked[0].first === true, ...(said ? { said } : {}), ...(answer ? { answered: true } : {}),
-    ...(theirs.length ? { wrote: true } : {}) };
+    ...(wrote ? { wrote: true } : {}) };
 }
 
 /* Whether an answer would be new: none recorded, or the agent asked again after the last one (onHoldLastToldAt; a hold

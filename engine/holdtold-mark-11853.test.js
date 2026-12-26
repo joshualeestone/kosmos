@@ -3,8 +3,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 
 /**
  * kosmos#11853: `kosmos task told <project> <n>` on a for-you hold. An agent told its person about the hold in a direct
- * message that did not say "task N", so noteTold could not see it; markTold marks the hold told by that agent's latest
- * message to the person, or refuses with why.
+ * message that did not say "task N", so noteTold could not see it; markTold marks the hold told by that agent's first
+ * message to the person since the question (or the last tell), or refuses with why.
  *
  * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
  *
@@ -259,7 +259,7 @@ test('the question\'s date goes with the mark: unhold, or the mark taken off, le
   assert.equal(read(b.id, b.n).onHoldAskedSince, undefined, 'the mark taken off, still on hold');
 });
 
-test('a line from the person sent before the question was put is not its answer (it cannot answer it)', () => {
+test('a line from the person sent before the hold was put is not recorded as its answer; the agent is told they wrote', () => {
   const h = held();
   const since = markedAt(h);
   // asked, the person wrote, and only then was the hold put: their line came before the question it would answer.
@@ -267,6 +267,28 @@ test('a line from the person sent before the question was put is not its answer 
   assert.equal(out.ok, true);
   assert.equal(out.answered, undefined);
   assert.equal(read(h.id, h.n).onHoldAnsweredAt, undefined);
+  // It came after the ask, so it may answer it: the agent is told they wrote, and reads it.
+  assert.equal(out.wrote, true);
+  // CONTROL: a line from before the ask is not "since that message".
+  const h2 = held();
+  const s2 = markedAt(h2);
+  const out2 = holdtold.markTold('leo', h2.id, h2.n, { messages: [{ text: 'hm', at: new Date(s2 - 6 * 60 * 1000).toISOString(), delivery: { state: 'placed' } }, msg('leo', s2 - 4 * 60 * 1000)] });
+  assert.equal(out2.ok, true);
+  assert.equal(out2.wrote, undefined);
+});
+
+test('after a tell, a newer message marked again is taken as asking again, and reopens an answer', () => {
+  const h = held();
+  const since = markedAt(h);
+  const answer = { text: '40', at: new Date(since + 2000).toISOString(), delivery: { state: 'placed' } };
+  const first = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000), answer] });
+  assert.equal(first.answered, true);
+  assert.equal(read(h.id, h.n).onHoldAnsweredAt, answer.at, 'CONTROL: answered');
+  const again = holdtold.markTold('leo', h.id, h.n, { messages: [msg('leo', since + 1000), answer, msg('leo', since + 3000, { text: 'ok, noted' })] });
+  assert.equal(again.ok, true);
+  assert.equal(again.already, undefined);
+  assert.equal(read(h.id, h.n).onHoldToldCount, 2);
+  assert.ok(Date.parse(read(h.id, h.n).onHoldLastToldAt) > Date.parse(answer.at));
 });
 
 test('the answer names the message it took, by its first words', () => {
