@@ -256,6 +256,11 @@ classes="$classes DmPinFocusUITests:2"
 #   with the plain sign-in screen as its control (1 test, two short launches). In 1/2 (named in lazyfirst), the lighter
 #   half, as AgentActionsUITests and DmPinFocusUITests. Plain arm only.
 classes="$classes NewPhoneUITests:1"
+# kosmos#10470: AttachedPreviewUITests, a waiting photo tapped open large and removed (kosmos#7944, 1), and a caption typed
+#   on it kept with the file when its sheet is closed and opened again (1). Until now it was on ui-not-on-ci.txt as not
+#   yet sized: its first CI run sizes it. In 1/2 (named in lazyfirst), the lighter half, beside AttachMenuUITests. Plain
+#   arm only: the composer is the same on both lists.
+classes="$classes AttachedPreviewUITests:2"
 skip=""
 arm="plain"
 if [ "$uikit" = 1 ]; then
@@ -348,7 +353,7 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests NewPhoneUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+lazyfirst=" AgentActionsUITests AttachMenuUITests AttachedPreviewUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests NewPhoneUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
