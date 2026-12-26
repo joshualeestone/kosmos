@@ -185,8 +185,9 @@ check(state(.community, Automation.sampleAnswer(.community, restoreHeld: true)) 
       "the held sample parses to an ON board holding with that sentence")
 check(state(.community, Automation.sampleAnswer(.community)) == .community(.init(on: true, stopped: nil)),
       "the plain sample holds nothing")
-check(Automation.sampleAnswer(.dailyReport, restoreHeld: true) == Automation.sampleAnswer(.dailyReport),
-      "the switch changes only Community's answer")
+for box in Automation.Box.allCases where box != .community {
+    check(Automation.sampleAnswer(box, restoreHeld: true) == Automation.sampleAnswer(box), "\(box.rawValue): the restore switch leaves its answer alone")
+}
 check(Automation.notes(.recommender(.init(on: false, guards: [:]))) == [Automation.Words.recommenderOff], "Recommender off")
 
 section("what a save's answer means")
