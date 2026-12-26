@@ -7482,9 +7482,9 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    than COMPACT_OVERSHOOT past the point drops it. */
 const COMPACT_OVERSHOOT = 1.25;
 const COMPACT_FILES_KEPT = 500;
-/* kosmos#11874: a point under COMPACT_FLOOR of limitFor's limit is not used (1976 automatic rows on the fleet Mac
-   12-26: smallest 200,074 against 1M). A scan reads chunkBytes at a time, and an unfinished line longer than
-   longLineBytes is skipped rather than read again on every snapshot. */
+/* kosmos#11874: a row under COMPACT_FLOOR of its model's limitFor limit does not become the point (1976 automatic
+   rows on the fleet Mac 12-26: smallest 200,074 against 1M). A scan reads chunkBytes at a time. A line longer than
+   longLineBytes is never read, finished or not. */
 const COMPACT_FLOOR = 0.1;
 const autoCompactSeen = { scans: new Map(), scanBytes: 8 * 1024 * 1024, chunkBytes: 1024 * 1024, longLineBytes: 4 * 1024 * 1024 };
 function scanCompactLine(scan, line) {
@@ -7493,7 +7493,9 @@ function scanCompactLine(scan, line) {
     try { row = JSON.parse(line); } catch { row = null; }
     const meta = row && row.type === 'system' && row.subtype === 'compact_boundary' ? row.compactMetadata : null;
     const pre = meta ? Number(meta.preTokens) : 0;
-    if (meta && meta.trigger === 'auto' && pre > 0) scan.point = { pre, model: scan.model };
+    const limit = meta && scan.model ? limitFor(scan.model) : null;
+    const low = limit ? pre < limit.limit * COMPACT_FLOOR : false;
+    if (meta && meta.trigger === 'auto' && pre > 0 && !low) scan.point = { pre, model: scan.model };
     if (meta) return;
   }
   if (!line.includes('"usage":{') || line.includes('"isSidechain":true')) return;
@@ -7518,21 +7520,33 @@ function compactionScan(file) {
     if (size > scan.scannedTo) {
       const buf = Buffer.allocUnsafe(Math.min(autoCompactSeen.chunkBytes, size - scan.scannedTo));
       let at = scan.scannedTo;
-      let carry = null;
+      let pieces = [];
+      let pending = 0;
+      let dropping = false;
       while (at < size) {
         const n = fs.readSync(fd, buf, 0, Math.min(buf.length, size - at), at);
         if (n <= 0) break;
         at += n;
-        const chunk = carry ? Buffer.concat([carry, buf.subarray(0, n)]) : buf.subarray(0, n);
-        const end = chunk.lastIndexOf(10);
-        if (end < 0) { carry = Buffer.from(chunk); continue; }
-        const lines = chunk.subarray(0, end).toString('utf8').split('\n');
-        for (let i = scan.partial ? 1 : 0; i < lines.length; i++) scanCompactLine(scan, lines[i]);
+        const view = buf.subarray(0, n);
+        const end = view.lastIndexOf(10);
+        if (end < 0) {
+          pending += n;
+          if (!dropping && pending > autoCompactSeen.longLineBytes) { dropping = true; pieces = []; }
+          if (!dropping) pieces.push(Buffer.from(view));
+          continue;
+        }
+        const skipFirst = scan.partial || pending + view.indexOf(10) > autoCompactSeen.longLineBytes;
+        const head = skipFirst ? [] : pieces;
+        const text = head.length ? Buffer.concat([...head, view.subarray(0, end)]) : view.subarray(0, end);
+        const lines = text.toString('utf8').split('\n');
+        for (let i = skipFirst ? 1 : 0; i < lines.length; i++) scanCompactLine(scan, lines[i]);
+        dropping = false;
         scan.partial = false;
-        scan.scannedTo = at - chunk.length + end + 1;
-        carry = end + 1 < chunk.length ? Buffer.from(chunk.subarray(end + 1)) : null;
+        scan.scannedTo = at - n + end + 1;
+        pieces = end + 1 < n ? [Buffer.from(view.subarray(end + 1))] : [];
+        pending = n - end - 1;
       }
-      if (carry && carry.length > autoCompactSeen.longLineBytes) {
+      if (dropping) {
         scan.scannedTo = at;
         scan.partial = true;
       }
@@ -7554,7 +7568,7 @@ function ceilingFor(model, file, tokens) {
   if (!found) return null;
   const scan = compactionScan(file);
   const own = scan && scan.point && scan.point.model === model ? scan.point : null;
-  if (!own || own.pre < found.limit * COMPACT_FLOOR) return found;
+  if (!own) return found;
   if (tokens > own.pre * COMPACT_OVERSHOOT) {
     scan.point = null;
     return found;

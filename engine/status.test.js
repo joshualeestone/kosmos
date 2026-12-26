@@ -7177,10 +7177,15 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
     let c = ctx('floorlow');
     assert.equal(c.ceiling, 1000000, 'a compaction point under a tenth of the window was used');
     assert.equal(c.percent, 5);
-    // Just above the floor it is used.
-    agentWith('floorok', [turn(119000), boundary(120000), filler(), turn(60000)]);
+    // At the floor it is used.
+    agentWith('floorok', [turn(99000), boundary(100000), filler(), turn(50000)]);
     c = ctx('floorok');
-    assert.equal(c.ceiling, 120000, 'a compaction point above the floor was not used');
+    assert.equal(c.ceiling, 100000, 'a compaction point at the floor was not used');
+    assert.equal(c.percent, 50);
+    // A low row after a good point does not replace it.
+    agentWith('floorafter', [turn(399000), boundary(400000), filler(), turn(59000), boundary(60000), filler(), turn(200000)]);
+    c = ctx('floorafter');
+    assert.equal(c.ceiling, 400000, 'a row under the floor replaced the good point before it');
     assert.equal(c.percent, 50);
 
     // Read in chunks smaller than its lines: the boundary is still found and the scan reaches the end.
@@ -7209,10 +7214,23 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
     fs.appendFileSync(longFile, '{"type":"attachment","attachment":{"content":"' + 'y'.repeat(60 * 1024), 'utf8');
     ctx('longline');
     assert.equal(seen.scans.get(longFile).scannedTo, fs.statSync(longFile).size, 'an unfinished long line will be read again on every snapshot');
+    assert.equal(seen.scans.get(longFile).partial, true, 'the rest of a skipped line will be read as a line');
     fs.appendFileSync(longFile, 'y"}}\n' + [turn(299000), boundary(300000), filler(), turn(150000)].join('\n') + '\n', 'utf8');
     c = ctx('longline');
     assert.equal(c.ceiling, 300000, 'what followed a skipped long line was not read');
     assert.equal(c.percent, 50);
+
+    // A finished line longer than longLineBytes is not read either, both when it is dropped while unfinished (a 60 KB
+    // row) and when it ends in the chunk that takes it past the limit (a 43 KB row from a chunk start: 32 KB pending
+    // after two 16 KB chunks, then its newline).
+    for (const [name, kb] of [['longdone', 60], ['longcross', 43]]) {
+      agentWith(name, [turn(100000)]);
+      ctx(name);
+      fs.appendFileSync(fileOf(name).file, JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger: 'auto', preTokens: 150000 }, pad: 'z'.repeat(kb * 1024) }) + '\n' + turn(75000) + '\n', 'utf8');
+      c = ctx(name);
+      assert.equal(c.ceiling, 1000000, `a ${kb} KB row longer than longLineBytes was read`);
+      assert.equal(c.percent, 8);
+    }
   } finally {
     Object.assign(seen, saved);
     seen.scans.clear();
