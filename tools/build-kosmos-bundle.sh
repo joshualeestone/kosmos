@@ -1105,8 +1105,9 @@ case "${KOSMOS_SIGN_NODE_OURS:-0}" in
     { /usr/bin/grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" && [ -n "$_us" ]; } || {
       echo "KOSMOS_SIGN_NODE_OURS=1 but install/setup.sh has no node_ours_req, or update_signer_ok does not call it (kosmos#11865 step 1): every install would refuse this node." >&2; exit 1; }
     # And the app's NSUpdateSecurityPolicy (kosmos#2864) must let our team's node change it, as it lets Node's.
-    /usr/bin/awk -v k="<key>$KOSMOS_SIGN_TEAM_ID</key><array>" '/<key>AllowProcesses<\/key>/ { a = 1 }
-      a && index($0, k) && index($0, "<string>node</string>") { f = 1 }  a && /<\/dict>/ { a = 0 }  END { exit !f }' "$REPO/install/setup.sh" || {
+    _pol="$(/usr/bin/awk -v k="<key>$KOSMOS_SIGN_TEAM_ID</key><array>" '/<key>AllowProcesses<\/key>/ { a = 1 }
+      a && index($0, k) && index($0, "<string>node</string>") { f = 1 }  a && /<\/dict>/ { a = 0 }  END { if (f) print "named" }' "$REPO/install/setup.sh")"
+    [ "$_pol" = named ] || {
       echo "KOSMOS_SIGN_NODE_OURS=1 but setup.sh's NSUpdateSecurityPolicy does not name node under $KOSMOS_SIGN_TEAM_ID: a Mac that marked the app would refuse updates from this node." >&2; exit 1; }
     echo "==> signing the runtime node with Kosmos's Developer ID (kosmos#11865)"
     sign_node_ours "$STAGE/runtime/bin/node" "$_codesign_id" "$REPO/native-app/node.entitlements" || {
