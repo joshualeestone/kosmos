@@ -82,7 +82,7 @@ test('kosmos#11859: the task told clause in a hold mark changing only its comman
   const before = lineOf(s.file, s.k, s.p);
   assert.match(before, /; if you already asked without naming it: `[^`]*task told /, 'fixture: the clause is shown: ' + before);
   const respell = (from, to) => fs.writeFileSync(s.file, fs.readFileSync(s.file, 'utf8').replace(from, to));
-  respell(/`[^`]*task told /, '`/some/other/place/kosmos task told ');
+  respell(/`[^`]*task told /, '`/some/other place [2]/kosmos task told ');   // a path may hold a "]"
   clear();
   assert.equal(projects.syncAgent('otto', board.roster).rulesChanged, false, 'a spelling-only change was read as a changed hold');
   // CONTROL: any other change to the same mark is still a changed hold.

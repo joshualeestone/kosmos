@@ -90,7 +90,7 @@ function heldForPerson(projects, isMine, read) {
       const open = require('./holdtold').answeredOpen(t);
       const answered = typeof t.onHoldAnsweredAt === 'string' && !open && Number.isFinite(told) ? Date.parse(t.onHoldAnsweredAt) : NaN;
       const askedAgain = open && Number.isFinite(Date.parse(t.onHoldAnsweredAt)) ? Date.parse(t.onHoldLastToldAt) : NaN;
-      out.push({ projectId: p.id, number: t.number, title: t.sentence || t.title || '', because: t.onHoldBecause || '',
+      out.push({ projectId: p.id, number: t.number, title: t.sentence || t.title || '', because: t.onHoldBecause || '', repeats: !!t.repeat,
         atMs: Number.isFinite(askedAgain) ? askedAgain : Number.isFinite(told) ? told : null, askedAgain: Number.isFinite(askedAgain), markedMs: markedSince(events), answeredMs: Number.isFinite(answered) ? answered : null });
     }
   }
@@ -159,7 +159,9 @@ function itemLine(x, now) {
       + (why ? ', because "' + why + '"' : '') + (id ? ' (kosmos task show ' + id + ' ' + x.number + ')' : '');
     if (x.kind === 'answered') return '- answered ' + ageWords(now - x.answeredMs) + ' ago: ' + what;
     // "up to": markedSince can date from an earlier hold when a hold-cleared record failed to write, never later.
-    if (x.kind === 'unasked') return '- marked ' + (Number.isFinite(x.markedMs) ? 'up to ' + ageWords(now - x.markedMs) + ' ago' : 'at a time not recorded') + ': ' + what;
+    // kosmos#11859: never asked, and told marks the hold (a repeating task's told records its reading instead).
+    if (x.kind === 'unasked') return '- marked ' + (Number.isFinite(x.markedMs) ? 'up to ' + ageWords(now - x.markedMs) + ' ago' : 'at a time not recorded') + ': ' + what
+      + (id && x.repeats !== true ? '; if you already asked without naming it: kosmos task told ' + id + ' ' + x.number : '');
     // Asked again after their answer: dated from the latest ask, which can be later than the wait began, so "at least".
     return '- ' + (x.askedAgain === true && Number.isFinite(x.atMs) ? 'waiting at least ' + ageWords(now - x.atMs) : age) + ': ' + what;
   }
