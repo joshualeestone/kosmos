@@ -14,6 +14,8 @@ The status line reads the cut's own run marker (`kosmos_mark_run cut`, written b
 ## Who is affected
 - The status reads the marker without deleting it (`_kosmos_marker_other_live cut keep`): who-has-the-box.sh is run from anywhere, sandboxes included, where a denied `ps` or `kill -0` would otherwise delete a live cut's only marker. The refusing gates keep their deleting read.
 - heavy-gate.sh compares the status with the free line, so a running cut with no reservation now reads held. For release.sh this adds no new wait (heavy-gate's own process check already matches it). For tools/release-step8-rerun.sh it is new: heavy-gate's process match does not name that script, so a heavy one-off now waits for a step-8 rerun to end. That is deliberate (a rerun builds and uploads, which is what heavy-gate keeps others off).
+- A hung step-8 rerun now holds heavy-gate busy until it ends, with no time limit, the same as a hung release.sh already does through heavy-gate's process check. To clear it, end the rerun (or remove its `cut.<pid>` marker in the run-markers folder). The refusing gates are unchanged.
+- `heavy-gate --except-cwd` skips only processes; like a live release claim, the cut line is not skipped for the caller's own worktree. A cut's own steps are excluded by its cookie instead.
 - tools.heavy-gate-3805.test.js reads the real status in every default suite and accepts only known wordings; the new wording is added there, with a made arm (a private marker folder and a stand-in cut) so the two cannot drift.
 - No claim-file reader changes: the claim code is untouched.
 
