@@ -7477,7 +7477,7 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    The row is not in the 256 KB tail readContext reads: Claude Code writes about 1.6 MB of summary and attachments after
    it before the next turn (measured 12-26). So each transcript is scanned on its own, forward, from where its last scan
    stopped; the first scan starts autoCompactSeen.scanBytes before its end. Each transcript keeps its own last
-   `trigger: "auto"` point, for the model of the last main-chain turn before it (none when no turn before it was
+   `trigger: "auto"` point (except as the #11874 note below says), for the model of the last main-chain turn before it (none when no turn before it was
    scanned). A point is not lent to another transcript: agents on one model can run different windows. A reading more
    than COMPACT_OVERSHOOT past the point drops it. */
 const COMPACT_OVERSHOOT = 1.25;
@@ -7564,8 +7564,9 @@ function compactionScan(file) {
   }
 }
 /* The ceiling a fill of `tokens` in `file` is measured against: limitFor's, or this transcript's lower automatic
-   compaction point. Never higher than limitFor's. A compaction point was watched, so it is not assumed (kosmos#11874,
-   Mona Lisa 12-26: the "assumed rather than watched" note is not true of it). */
+   compaction point. Never higher than limitFor's. Up to the point, it was watched, so it is not assumed (kosmos#11874,
+   Mona Lisa 12-26: the "assumed rather than watched" note is not true of it); past it, the point is in doubt and the
+   reading keeps limitFor's assumed flag. */
 function ceilingFor(model, file, tokens) {
   const found = limitFor(model);
   if (!found) return null;
@@ -7576,7 +7577,7 @@ function ceilingFor(model, file, tokens) {
     scan.point = null;
     return found;
   }
-  return own.pre < found.limit ? { limit: own.pre, assumed: false } : found;
+  return own.pre < found.limit ? { limit: own.pre, assumed: tokens > own.pre ? found.assumed : false } : found;
 }
 function limitFor(model) {
   if (!model) return null;

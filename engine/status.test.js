@@ -7170,7 +7170,7 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
     } finally { setPaneSource(null); setPaneCapture(null); }
   };
   const seen = status.autoCompactSeenForTests();
-  const saved = { chunkBytes: seen.chunkBytes, longLineBytes: seen.longLineBytes };
+  const saved = { chunkBytes: seen.chunkBytes, longLineBytes: seen.longLineBytes, scanBytes: seen.scanBytes };
   seen.scans.clear();
   try {
     // A point under 2% of the window is not believed: the 1M assumption stands.
@@ -7191,15 +7191,21 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
 
     // A boundary with no known model (none before it in the first window after a backlog) does not replace a kept
     // point whose model is known.
-    const savedScan = seen.scanBytes;
     seen.scanBytes = 400 * 1024;
     agentWith('keepknown', [turn(399000), boundary(400000), filler(), turn(200000)]);
     assert.equal(ctx('keepknown').ceiling, 400000);
     fs.appendFileSync(fileOf('keepknown').file, [filler(), filler(), boundary(300000), filler(), turn(200000)].join('\n') + '\n', 'utf8');
     c = ctx('keepknown');
-    seen.scanBytes = savedScan;
+    seen.scanBytes = saved.scanBytes;
     assert.equal(c.ceiling, 400000, 'a boundary with no known model replaced the kept point');
     assert.equal(c.percent, 50);
+
+    // A reading past the point is the moment the point is in doubt: it is again measured against an assumed limit.
+    agentWith('pastpoint', [turn(399000), boundary(400000), filler(), turn(450000)]);
+    c = ctx('pastpoint');
+    assert.equal(c.ceiling, 400000);
+    assert.equal(c.overCeiling, true);
+    assert.equal(c.ceilingAssumed, true, 'a reading past the watched point was called watched');
 
     // Read in chunks smaller than its lines: the boundary is still found and the scan reaches the end.
     seen.chunkBytes = 64 * 1024;
