@@ -72,5 +72,7 @@ Then slice 2: revive the Contents swap on current main.
 ## Validation
 
 Focused: the new test, its four mutants (no key, extra identifier, wrong team, key outside the top dict),
-`tools.node-platform-10135.test.js` (the Mac-only list), and every test that reads `install/setup.sh` or `tools/build-kosmos-bundle.sh`, plus repo guards. Not run:
+`tools.node-platform-10135.test.js` (the Mac-only list), `tools/test-cut-sign-preflight.sh` (the one-place
+team guard, now with a line-scoped allowance for the two policy lines and controls both ways),
+`tools/test-pkg-input-guard.sh`, and every test that reads `install/setup.sh` or `tools/build-kosmos-bundle.sh`, plus repo guards. Not run:
 `tools/test-install.sh` (it launches the real launcher; not on this fleet Mac).

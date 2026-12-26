@@ -24,12 +24,12 @@
 #
 # What a team switch changes for people who already have Kosmos: macOS privacy grants are keyed to
 # the signer, so Files and Folders, Automation (Terminal) and Accessibility for the bundled tmux may
-# each ask once more. Say so in that release's notes. The updater does not check the signing team, but
-# macOS may: an installed app's NSUpdateSecurityPolicy (#2864) names the team allowed to update it, and
-# on a Mac where App Management protects the app that may be the only team allowed. So switch in two
-# releases: first one whose plist names BOTH teams, then the switch itself. The installer's bundle identifier (com.stonesyndicate.kosmos.installer,
-# in build-installer-pkg.sh) is not a signing value and is deliberately left alone: changing it
-# changes installer receipts.
+# each ask once more. Say so in that release's notes. The updater does not check the signing team,
+# but macOS may: an installed app's NSUpdateSecurityPolicy (#2864) names the team allowed to update
+# it, and where App Management protects the app that may be the only team allowed. So switch in two
+# releases: first one whose plist names BOTH teams, then the switch itself. The installer's bundle
+# identifier (com.stonesyndicate.kosmos.installer, in build-installer-pkg.sh) is not a signing value
+# and is deliberately left alone: changing it changes installer receipts.
 #
 # At the BUILD call sites each value stays overridable by its existing environment variable:
 # KOSMOS_CODESIGN_ID, KOSMOS_INSTALLER_CERT, KOSMOS_NOTARY_KEY_ID, KOSMOS_NOTARY_ISSUER.
