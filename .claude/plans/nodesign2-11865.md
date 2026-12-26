@@ -24,6 +24,10 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
 - The build refuses the switch on unless install/setup.sh in the same tree carries step 1 (node_ours_req), and refuses
   any value but 0 or 1. Served-on-every-channel stays the cut operator's check, written on the card: no check can
   see installs that have not updated, so a mechanical one would read the channels and still not be the fact.
+- With the switch on, the build refuses KOSMOS_CODESIGN_ID=- (ad-hoc is a test-only argument to sign_node_ours).
+- Kept allow-jit alone for an x64 cut too: sign_node_ours runs the signed node on the build machine and stops the
+  build if it does not run, so a missing entitlement fails the cut, not a user. Nothing in Kosmos sets DYLD_* for node.
+  The first cut with the switch on also needs one start on a clean Mac (say so on the card).
 - Not here: a signed_sha256 for node in the manifest. It belongs with step 3, when the switch is turned on.
 - Tests sign ad-hoc, never with the release key, so no keychain dialog can reach anyone.
 - sign_node_ours refuses a real identity whose signature does not carry KOSMOS_SIGN_TEAM_ID, so a wrong
@@ -34,8 +38,8 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
 ## Weakest premise
 A Developer ID signature behaves like the ad-hoc one the tests use. The flags, identifier and entitlements are the
 same; the team and timestamp are not exercised. And allow-jit alone was measured on this Mac's workloads, not on
-every path the board runs; the build's own smoke run starts the staged server on the signed node. The first cut with the switch on proves it (the build runs the signed
-node, and notarisation checks it).
+every path the board runs; the build's own smoke run starts the staged server on the signed node. The first cut
+with the switch on proves it (the build runs the signed node, and notarisation checks it).
 
 ## Finished means
 Merged with the switch off; then a cut with KOSMOS_SIGN_NODE_OURS=1 after step 1 is served; then step 3.
