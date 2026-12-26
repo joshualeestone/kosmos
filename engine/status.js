@@ -7564,7 +7564,8 @@ function compactionScan(file) {
   }
 }
 /* The ceiling a fill of `tokens` in `file` is measured against: limitFor's, or this transcript's lower automatic
-   compaction point. Never higher than limitFor's, and it keeps limitFor's assumed flag. */
+   compaction point. Never higher than limitFor's. A compaction point was watched, so it is not assumed (kosmos#11874,
+   Mona Lisa 12-26: the "assumed rather than watched" note is not true of it). */
 function ceilingFor(model, file, tokens) {
   const found = limitFor(model);
   if (!found) return null;
@@ -7575,7 +7576,7 @@ function ceilingFor(model, file, tokens) {
     scan.point = null;
     return found;
   }
-  return own.pre < found.limit ? { limit: own.pre, assumed: found.assumed } : found;
+  return own.pre < found.limit ? { limit: own.pre, assumed: false } : found;
 }
 function limitFor(model) {
   if (!model) return null;
