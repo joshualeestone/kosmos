@@ -22,7 +22,9 @@ Measured on the fleet Mac, 12-26 (card comments 8101921637 and 8101935097):
   - a point is recorded only when its model is the agent's current model;
   - a newer point replaces an older one, never the reverse;
   - the transcript's own point is used before the folder's;
-  - a reading more than 5% past a point drops that point;
+  - a reading more than 25% past the agent's own point drops it; a folder point that an agent reads past is skipped
+    for that agent only, so it stays for the others;
+  - no folder key is used when a transcript path has no `projects` segment, and at most 500 transcript points are kept;
   - only a point below `limitFor`'s limit is used, and the reading keeps `limitFor`'s assumed flag.
 - When no turn has come since the last automatic compaction, the reading is `postTokens`, not the turn before it.
   Otherwise an agent that has just compacted would read as full.
@@ -40,7 +42,8 @@ Measured on the fleet Mac, 12-26 (card comments 8101921637 and 8101935097):
   25K more when that turn's tool result was large. So a fill can briefly read just over the learned ceiling, which
   `measuredResult` caps at 100%.
 - The folder key keeps one account's window off another's. Two agents on one account and one model are assumed to share
-  a window; a 5% overshoot drops a point that is wrong for one of them.
+  a window. If one agent's window is larger, a folder point makes auto-save ask it for a handoff early (up to 25% past the
+  point), until its own compaction gives it its own point. That costs an early prompt, not lost work.
 - Only `trigger: "auto"` counts. No manual compaction was found on this Mac (1974 rows, all auto), so how a manual
   `/compact` is labelled is not measured here. The test assumes the label "manual".
 
@@ -51,11 +54,12 @@ Measured on the fleet Mac, 12-26 (card comments 8101921637 and 8101935097):
   - another agent with no boundary takes the folder point;
   - an older point does not replace a newer one, and an agent's own point comes first;
   - the own point is kept after its boundary leaves the tail;
-  - a reading past the point drops it;
+  - a reading past the agent's own point drops it;
+  - an agent reading past the folder point skips it, and the folder point stays for the others;
   - just compacted reads `postTokens`;
   - a Haiku point is not lent to Sonnet and does not replace the Sonnet folder point;
   - an Opus point is not used after a switch to Sonnet;
   - a point above 1M does not raise the ceiling.
 - Each rule was taken out on its own in a separate worktree, and every one turned the test red: keeping the own point,
-  the overshoot drop, both model checks, newest-wins, and `postTokens`.
+  the overshoot drop, deleting only the own point (not the folder's), both model checks, newest-wins, and `postTokens`.
 - `engine.reachable.test.js` excuses the test seam `autoCompactSeenForTests`, as it does its siblings.

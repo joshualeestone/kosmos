@@ -7476,9 +7476,12 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    40% and auto-save's 85% was never reached.
    The board reads only a transcript's tail, so a point is kept while the board runs: per transcript, and per model and
    Claude config folder (the folder above `projects`, so one account's window is not lent to another's). Only
-   `trigger: "auto"` counts, a point is kept only for the model of the turn before it, a newer point replaces an older
-   one, and a reading more than COMPACT_OVERSHOOT past a point drops it. */
-const COMPACT_OVERSHOOT = 1.05;
+   `trigger: "auto"` counts, a point is kept only for the model of the turn before it, and a newer point replaces an
+   older one. A reading more than COMPACT_OVERSHOOT past the agent's own point drops it; a folder point an agent reads
+   past is skipped for that agent only. A folder point too low for one agent makes auto-save ask it for a handoff
+   early, which is a prompt it can answer later, not a loss. */
+const COMPACT_OVERSHOOT = 1.25;
+const COMPACT_FILES_KEPT = 500;
 const autoCompactSeen = { byFile: new Map(), byPlace: new Map() };
 /* The last automatic compaction in a transcript tail, or null: { pre, post, at, model, usageAfter }. `model` is the
    model of the last turn with usage before it; `usageAfter` says whether a turn with usage came after it. */
@@ -7515,20 +7518,26 @@ function claudeConfigOf(file) {
 function ceilingFor(model, file, compacted, tokens) {
   const found = limitFor(model);
   if (!found) return null;
-  const place = model + '\n' + claudeConfigOf(file);
+  const config = claudeConfigOf(file);
+  const place = config ? model + '\n' + config : null;
   const keep = (map, key) => {
     const was = map.get(key);
     if (!was || compacted.at >= was.at) map.set(key, compacted);
   };
   if (compacted && compacted.model === model) {
-    if (file) keep(autoCompactSeen.byFile, file);
-    keep(autoCompactSeen.byPlace, place);
+    if (file) {
+      keep(autoCompactSeen.byFile, file);
+      if (autoCompactSeen.byFile.size > COMPACT_FILES_KEPT) autoCompactSeen.byFile.delete(autoCompactSeen.byFile.keys().next().value);
+    }
+    if (place) keep(autoCompactSeen.byPlace, place);
   }
-  const candidates = [[autoCompactSeen.byFile, file], [autoCompactSeen.byPlace, place]];
-  for (const [map, key] of candidates) {
+  for (const [map, key, own] of [[autoCompactSeen.byFile, file, true], [autoCompactSeen.byPlace, place, false]]) {
     const point = key ? map.get(key) : null;
     if (!point || point.model !== model) continue;
-    if (tokens > point.pre * COMPACT_OVERSHOOT) { map.delete(key); continue; }
+    if (tokens > point.pre * COMPACT_OVERSHOOT) {
+      if (own) map.delete(key);
+      continue;
+    }
     return point.pre < found.limit ? { limit: point.pre, assumed: found.assumed } : found;
   }
   return found;
