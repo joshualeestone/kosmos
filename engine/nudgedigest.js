@@ -130,7 +130,7 @@ function digestText(kinds, { also = false } = {}) {
      replies digest also names the read that line named: a comment its sender recorded as told stays reachable. */
   return (also
     ? 'Also in this one message, instead of a separate nudge later: some Kosmos+ community things came up while you worked ('
-      + order.map((k) => WHAT[k]).join('; ') + '). When the report is saved, run kosmos community home: it lists what is'
+      + order.map((k) => WHAT[k]).join('; ') + '). When the report step above is done, run kosmos community home: it lists what is'
     : 'Kosmos here: some Kosmos+ community things came up while you worked, gathered into this one message instead of'
       + ' separate nudges (' + order.map((k) => WHAT[k]).join('; ') + '). Run kosmos community home: it lists what is')
     + ' waiting now, with what to do next, in one read.'
@@ -156,7 +156,10 @@ function carryFor(session, wanted, { env = process.env } = {}) {
     if (!q) return none;
     const key = Object.keys(q).find((k) => k.toLowerCase() === session.toLowerCase());
     const items = key ? q[key] : [];
-    const kinds = items.filter((i) => { try { return wanted(key, i.kind, i.last) === true; } catch { return false; } }).map((i) => i.kind);
+    const now = Date.now();
+    // Review 1: a kind the pass would expire (and hand to `dropped`) is left for it, not carried.
+    const kinds = items.filter((i) => Number.isFinite(i.last) && now - i.last < MAX_AGE_MS)
+      .filter((i) => { try { return wanted(key, i.kind, i.last) === true; } catch { return false; } }).map((i) => i.kind);
     return kinds.length ? { kinds, text: digestText(kinds, { also: true }) } : none;
   } catch { return none; }
 }

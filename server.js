@@ -36828,7 +36828,7 @@ function start(port = PORT) {
         },
         carried: (session, kinds) => require('./engine/nudgedigest').carried(session, kinds),
         DELIVERY: chat.DELIVERY,
-        log: (r) => process.stdout.write(`feedback-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`),
+        log: (r) => process.stdout.write(`feedback-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}${Array.isArray(r.carried) && r.carried.length ? ' (carried the nudge digest\'s ' + r.carried.join(', ') + ')' : ''}\n`),   // kosmos#11881 review 1
       });
       const feedbacknudgeSweep = setInterval(() => { feedbacknudgeTick().catch(() => {}); }, Number(process.env.AGENT_WORKFORCE_FEEDBACK_NUDGE_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_FEEDBACK_NUDGE_MS) : 10 * 60 * 1000); // the env is the test seam only
       if (feedbacknudgeSweep && typeof feedbacknudgeSweep.unref === 'function') feedbacknudgeSweep.unref();
