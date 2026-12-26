@@ -178,6 +178,16 @@ check(Automation.notes(.community(.init(on: true, stopped: "a policy keeps agent
       "a policy sentence is said instead of the restore one, as the page")
 check(Automation.applying(.community(false), to: .community(.init(on: true, stopped: nil, restore: heldOn))) == .community(.init(on: false, stopped: nil, restore: heldOn)),
       "a sample switch change keeps the hold (the switch never lifts it)")
+// The sample switch KOSMOS_SAMPLE_RESTORE (the UI test and design shot): the engine's own ON sentence, word for word, and
+// only when asked for, so the plain sample stays a board that holds nothing.
+check(Automation.sampleRestoreWords == heldOn, "the held sample's sentence is the engine's RESTORE_HOLD_WORDS")
+check(state(.community, Automation.sampleAnswer(.community, restoreHeld: true)) == .community(.init(on: true, stopped: nil, restore: heldOn)),
+      "the held sample parses to an ON board holding with that sentence")
+check(state(.community, Automation.sampleAnswer(.community)) == .community(.init(on: true, stopped: nil)),
+      "the plain sample holds nothing")
+for box in Automation.Box.allCases where box != .community {
+    check(Automation.sampleAnswer(box, restoreHeld: true) == Automation.sampleAnswer(box), "\(box.rawValue): the restore switch leaves its answer alone")
+}
 check(Automation.notes(.recommender(.init(on: false, guards: [:]))) == [Automation.Words.recommenderOff], "Recommender off")
 
 section("what a save's answer means")
