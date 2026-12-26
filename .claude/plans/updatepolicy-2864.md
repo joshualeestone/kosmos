@@ -16,9 +16,14 @@ Consequences today:
 
 - `install/setup.sh`, the app Info.plist heredoc (the single source for both the per-install bundle and, through
   `tools/build-kosmos-bundle.sh`, the sealed Developer ID bundle): add
-  `NSUpdateSecurityPolicy` = `{ AllowProcesses: { HX7739G8FX: [node] } }` with a comment saying why.
+  `NSUpdateSecurityPolicy` = `{ AllowPackages: [864QZ69GF2], AllowProcesses: { 864QZ69GF2: [com.chaoskosmos.kosmos],
+  HX7739G8FX: [node] } }`, with a shell comment above the heredoc saying why.
+  Our own team is named because Apple's page (read 2026-12-26) says macOS lets same-team software change the
+  app and that this key is used "to change the default behavior", and its sample lists the app's own team.
+  If the key replaces the same-team default, naming only Node's team would make a marked Mac refuse our own
+  signed pkg. Naming our team is what that default already allowed, so it widens nothing.
 - `install.updatepolicy-2864.test.js`: builds the sealed plist with the build's own awk and fills, asserts
-  exactly that team and identifier and no others, parses it with plutil on a Mac (the key must sit in the top
+  exactly those keys, teams and identifiers and no others (our team read from `tools/lib/signing-identity.sh`), parses it with plutil on a Mac (the key must sit in the top
   dict), and on a Mac with a real install checks the installed runtime node carries that team and identifier.
 
 ## Rejected

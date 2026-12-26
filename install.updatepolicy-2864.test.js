@@ -25,6 +25,10 @@ const BUILD = fs.readFileSync(path.join(REPO, 'tools', 'build-kosmos-bundle.sh')
 // Node's own signing team (nodejs.org's Developer ID), and the identifier its node binary is signed with.
 const NODE_TEAM = 'HX7739G8FX';
 const NODE_IDENT = 'node';
+// Our own team, read from where the build signs with it, and the app's own identifier.
+const OUR_TEAM = (fs.readFileSync(path.join(REPO, 'tools', 'lib', 'signing-identity.sh'), 'utf8').match(/^KOSMOS_SIGN_TEAM_ID="([0-9A-Z]{10})"$/m) || [])[1];
+const APP_IDENT = 'com.chaoskosmos.kosmos';
+const POLICY = { AllowPackages: [OUR_TEAM], AllowProcesses: { [OUR_TEAM]: [APP_IDENT], [NODE_TEAM]: [NODE_IDENT] } };
 
 /** The sealed Info.plist, produced by the build's own two commands over setup.sh. */
 function sealedPlist() {
@@ -36,7 +40,7 @@ function sealedPlist() {
   return raw.replace(/\$MACOS_FLOOR_MAJOR\.\$MACOS_FLOOR_MINOR/, floor).replace(/\$ver</g, '0.0.0<');
 }
 
-test('#2864: the app plist allows Node\'s signer, identifier node, to update it, and nothing else', () => {
+test('#2864: the app plist allows our own team, and Node\'s signer with identifier node, to update it, and nothing else', () => {
   const plist = sealedPlist();
   assert.ok(!plist.includes('$'), 'the sealed plist would hold an unfilled $ value, which the build refuses');
   assert.equal((plist.match(/<key>NSUpdateSecurityPolicy<\/key>/g) || []).length, 1, 'expected exactly one NSUpdateSecurityPolicy');
@@ -45,9 +49,10 @@ test('#2864: the app plist allows Node\'s signer, identifier node, to update it,
   const end = block.indexOf('</dict>\n  </dict>');
   assert.notEqual(end, -1, 'the policy block no longer ends with its two closing dicts at this indentation');
   const allow = block.slice(0, end);
-  const teams = [...allow.matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1]).filter((k) => k !== 'NSUpdateSecurityPolicy' && k !== 'AllowProcesses');
-  assert.deepEqual(teams, [NODE_TEAM]);
-  assert.deepEqual([...allow.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]), [NODE_IDENT]);
+  assert.ok(OUR_TEAM, 'tools/lib/signing-identity.sh no longer names KOSMOS_SIGN_TEAM_ID the way this test reads it');
+  const keys = [...allow.matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['NSUpdateSecurityPolicy', 'AllowPackages', 'AllowProcesses', OUR_TEAM, NODE_TEAM]);
+  assert.deepEqual([...allow.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]), [OUR_TEAM, APP_IDENT, NODE_IDENT]);
 });
 
 test('#2864: on a Mac, plutil parses the sealed plist and finds the policy inside the top dict', { skip: process.platform !== 'darwin' }, () => {
@@ -56,7 +61,7 @@ test('#2864: on a Mac, plutil parses the sealed plist and finds the policy insid
   fs.writeFileSync(file, sealedPlist());
   execFileSync('/usr/bin/plutil', ['-lint', file], { stdio: 'ignore' });
   const json = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8' }));
-  assert.deepEqual(json.NSUpdateSecurityPolicy, { AllowProcesses: { [NODE_TEAM]: [NODE_IDENT] } });
+  assert.deepEqual(json.NSUpdateSecurityPolicy, POLICY);
   assert.equal(json.CFBundleIdentifier, 'com.chaoskosmos.kosmos', 'the policy pushed the rest of the plist out of the top dict');
   assert.equal(json.LSUIElement, false);
 });
