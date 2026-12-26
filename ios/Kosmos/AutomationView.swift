@@ -8,6 +8,15 @@ struct AutomationView: View {
     // The computer this phone shows, with its kept sign-in (Settings.keptMac); nil when there is none.
     let mac: Settings.Mac?
     var sample = false
+    // kosmos#10514: a sample run with KOSMOS_SAMPLE_RESTORE=1 (a Debug build only) answers Community as a board held after a
+    // restore, for its UI test and design shot. A Release build never reads it.
+    private static var sampleRestoreHeld: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RESTORE"] == "1"
+        #else
+        return false
+        #endif
+    }
     // Settings is still finding the computer (its own first read), so "no computer" would not be true yet (review 6).
     var finding = false
     // Signed out of Kosmos+: what is needed is a sign-in, not a computer (review 7), as Settings itself says.
@@ -314,7 +323,7 @@ struct AutomationView: View {
 
     private func send(_ box: Automation.Box, _ request: URLRequest?) async -> (Int, Data) {
         // A sample build's computer answers reads with its sample (writes are applied in write(), below).
-        if sample { return request == nil ? (0, Data()) : (200, Data(Automation.sampleAnswer(box).utf8)) }
+        if sample { return request == nil ? (0, Data()) : (200, Data(Automation.sampleAnswer(box, restoreHeld: Self.sampleRestoreHeld).utf8)) }
         guard let request, let (data, response) = try? await Self.http.data(for: request),
               let answer = response as? HTTPURLResponse
         else { return (0, Data()) }

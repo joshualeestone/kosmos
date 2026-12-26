@@ -131,6 +131,10 @@ classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:12"
 # kosmos#8959 slice D1a: AutomationUITests, Settings' Automation row opening the native screen, a switch saved, and the
 #   Recommender's guards under the page's heading (1 check; no chat list, so this plain-arm run only). Its own line, as above.
 classes="$classes AutomationUITests:1"
+# kosmos#10514: CommunityRestoreUITests, a board held after a restore says so under the Community switch on the
+#   native Automation screen, and the control (a board holding nothing) says neither line (2 checks; no chat list, so
+#   this plain-arm run only). Its own line, as above.
+classes="$classes CommunityRestoreUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
@@ -316,7 +320,9 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#10153: a project row that says Missed run; kosmos#11550: the invite step's and the lock screen's main buttons;
   #   kosmos#11662: the sign-in screen's new-phone note;
   #   kosmos#11485: a muted agent's menu and its Agents row.
-  classes="$classes DesignShotsUITests:18"
+  #   kosmos#10724: a built repeating task's Accept the build, before and after; kosmos#10514: Automation on a board
+  #   held after a restore.
+  classes="$classes DesignShotsUITests:20"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.
