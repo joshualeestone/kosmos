@@ -519,8 +519,8 @@ sealed_requirement() {
 # finds the installed copy too), so such a release must first ship one that relaxes the check for that part. The
 # refusal does not tell the person to uninstall and reinstall: a fresh install has no copy to hold the update to, so
 # that is exactly the way around this check for a forged build. KNOWN GAP: a swap interrupted after the old app/ was
-# removed leaves those parts missing, and the rerun holds only the runtime to its signer, to its installed signer only
-# (with no installed Kosmos.app, node_ours_req has no team to offer).
+# removed leaves those parts missing, and the rerun holds only the runtime to its installed signer (with no installed
+# Kosmos.app, node_ours_req has no team to offer, so not even the swapped team is accepted).
 # kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
 # it is also accepted when it satisfies node_ours_req, the installed node's requirement with only its team swapped.
 update_signer_ok() {
@@ -559,7 +559,7 @@ Signature=adhoc
     # shellcheck disable=SC2086  # $deep is one flag or nothing
     if [ -L "$stage/$part" ] || ! /usr/bin/codesign --verify $deep --strict "-R=$req" "$stage/$part" >/dev/null 2>&1; then
       alt=""
-      [ "$part" != runtime/bin/node ] || alt="$(node_ours_req "$dest" "$req")" || alt=""
+      if [ "$part" = runtime/bin/node ]; then alt="$(node_ours_req "$dest" "$req")" || alt=""; fi
       if [ -z "$alt" ] || [ -L "$stage/$part" ] || ! /usr/bin/codesign --verify --strict "-R=$alt" "$stage/$part" >/dev/null 2>&1; then
         info "the update's $part is not signed by the same developer as this install, so it was not installed. Nothing on this computer was changed; please report this."
         return 1
