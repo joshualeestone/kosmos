@@ -578,6 +578,7 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(row.exists && row.isHittable, "no sample task 4 on Tasks")
             row.tap()
             XCTAssertTrue(app.navigationBars["Task 4"].waitForExistence(timeout: 20), "task 4's page did not open")
+            XCTAssertTrue(app.buttons["Edit title or detail"].waitForExistence(timeout: 20), "task 4's page did not draw")
             let accept = app.buttons["taskpage.accept"]
             untilDone(6, { accept.exists && accept.isHittable }) { app.swipeUp() }
             XCTAssertTrue(accept.exists && accept.isHittable && app.buttons["Mark as done"].exists, "no Accept the build beside Mark as done")
@@ -603,13 +604,22 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(row.exists && row.isHittable, "no Automation row in Settings")
             row.tap()
             XCTAssertTrue(app.navigationBars["Automation"].waitForExistence(timeout: 10), "the native Automation screen did not open")
-            let said = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label BEGINSWITH %@", "This Kosmos came back from a backup without its community sign-in")).firstMatch
-            untilDone(10, { said.exists && said.isHittable }) { app.swipeUp() }
-            XCTAssertTrue(said.exists, "a held board's sentence is not on the Automation screen")
-            // The switch above it in the picture too, so the shot shows whose footer the sentence is.
-            let community = app.switches["automation-community-on"]
-            untilDone(3, { community.exists && community.isHittable }) { app.swipeDown() }
+            // The foot of the Community box: its posts fold above the sentence and the Language box below it, all on
+            // screen, so the picture shows whose footer the sentence is (CommunityRestoreUITests checks the order).
+            let any = app.descendants(matching: .any)
+            let language = any.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
+                                                    "automation-language-choice", "The language your agents write to you in")).firstMatch
+            untilDone(25, { language.exists && language.isHittable }) { app.swipeUp() }
+            XCTAssertTrue(language.exists && language.isHittable, "the Language box after Community was not reached")
+            let fold = any.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@",
+                                                "automation-mine-fold", "View all of them here, to delete one", "Hide them")).firstMatch
+            let window = app.windows.firstMatch
+            untilDone(4, { fold.exists && fold.isHittable && language.isHittable }) {
+                window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                    .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+            }
+            let said = any.matching(NSPredicate(format: "label BEGINSWITH %@", "This Kosmos came back from a backup without its community sign-in")).firstMatch
+            XCTAssertTrue(said.exists && said.isHittable, "the held board's sentence is not on screen for the picture")
             keep(app, "10514-community-held", dark: dark)
             app.terminate()
         }
