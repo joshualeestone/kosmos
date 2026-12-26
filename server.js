@@ -1985,6 +1985,31 @@ const INSTRUCTION_REREAD_MS = 5 * 60 * 1000;
    switches every sender reads when it types (review 1): live execution and the Prompter's nudge switch, the Prompter, the
    community switch and policy, the agent in the community, a paused or stood-down project; and a post prompt is dropped
    once the agent has posted since it was held. */
+/* kosmos#10642: whether a held digest kind should be typed now (true), kept (false) or dropped ('stale'), read as every
+   sender reads at typing time. kosmos#11881: shared by the digest pass and by the daily feedback ask, which carries the
+   kinds it answers true for. One reading of the post times per call of the factory. */
+function nudgeDigestWanted() {
+  const cb = require('./engine/communityblock');
+  let posts;
+  const postedSince = (session, at) => {
+    if (posts === undefined) { try { posts = require('./engine/communitystore').postTimesAll(); } catch { posts = null; } }
+    if (posts === null) return null;   // unreadable: unknown
+    return (posts.get(String(session).trim().toLowerCase()) || []).some((t) => Date.parse(t) >= at);
+  };
+  return (s, kind, at) => {
+    if (kind === 'replies') {
+      let allow = null; try { allow = communityAllowance(s); } catch { allow = null; }
+      if (allow && allow.left === 0) return false;   // no writes left now (kosmos#10151 slice 3): wait, as the sender does
+    } else {
+      const since = postedSince(s, at);
+      if (since === null) return false;   // posts unreadable: keep it, neither typed nor dropped on a guess
+      if (since) return 'stale';          // a post made since: nothing to prompt
+    }
+    return communitysend.switchOn() === true && communityswitch.participating() === true && !cb.policyStopped()
+      && agentInCommunity(s) && !require('./engine/replynudge').stoodDown(s, projects.readAll())
+      && (kind === 'replies' || !communityturn.brakeOn(process.env));
+  };
+}
 const NUDGE_DIGEST_IDLE = new Map();
 let nudgeDigestSent = [];   // the board-wide hourly nudge log (AGENT_NUDGE_SENT), set when the Prompter's block starts
 let nudgeDigestRunning = false;
@@ -2003,17 +2028,10 @@ async function nudgeDigestPass() {
     nudgeDigestUnreadableSaid = false;
     if (!Object.keys(held).length) { NUDGE_DIGEST_IDLE.clear(); return; }
     const an = require('./engine/agentnudge');
-    const cb = require('./engine/communityblock');
     /* Review 7 (kosmos#9486): decide on the board's shared reading, never a blocking read each minute; read fresh only
        for the one agent about to get the digest, and type only if it is still idle from a live look (stillIdleIn). */
     let shared = null;
     try { shared = await sweepRosterWait(); } catch { shared = null; }
-    let posts;
-    const postedSince = (session, at) => {
-      if (posts === undefined) { try { posts = require('./engine/communitystore').postTimesAll(); } catch { posts = null; } }
-      if (posts === null) return null;   // unreadable: unknown
-      return (posts.get(String(session).trim().toLowerCase()) || []).some((t) => Date.parse(t) >= at);
-    };
     const cap = () => {
       let limit = { ...limits.DEFAULTS };
       try { const l = limits.read(); if (l && typeof l === 'object') limit = l; } catch { /* the default, which is on */ }
@@ -2025,19 +2043,7 @@ async function nudgeDigestPass() {
       busy: (s) => chat.paneBusyVerdict(s, shared) !== null,   // null: no other message is being placed
       allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true,
       // true: type it; false: a switch is off, keep it for later (its sender booked it as told); 'stale': drop it.
-      wanted: (s, kind, at) => {
-        if (kind === 'replies') {
-          let allow = null; try { allow = communityAllowance(s); } catch { allow = null; }
-          if (allow && allow.left === 0) return false;   // no writes left now (kosmos#10151 slice 3): wait, as the sender does
-        } else {
-          const since = postedSince(s, at);
-          if (since === null) return false;   // posts unreadable: keep it, neither typed nor dropped on a guess
-          if (since) return 'stale';          // a post made since: nothing to prompt
-        }
-        return communitysend.switchOn() === true && communityswitch.participating() === true && !cb.policyStopped()
-          && agentInCommunity(s) && !require('./engine/replynudge').stoodDown(s, projects.readAll())
-          && (kind === 'replies' || !communityturn.brakeOn(process.env));
-      },
+      wanted: nudgeDigestWanted(),
       // The shared hourly log every agent nudge uses (Agent Communication's limit): a digest takes one slot.
       capOk: () => { const t = Date.now(); for (let i = nudgeDigestSent.length - 1; i >= 0; i -= 1) if (t - nudgeDigestSent[i] >= 60 * 60 * 1000) nudgeDigestSent.splice(i, 1); return nudgeDigestSent.length < cap(); },
       took: () => { const t = Date.now(); let i = nudgeDigestSent.length; while (i > 0 && nudgeDigestSent[i - 1] > t) i -= 1; nudgeDigestSent.splice(i, 0, t); },
@@ -36811,6 +36817,16 @@ function start(port = PORT) {
         fresh: () => safeRoster(),
         book: FEEDBACKNUDGE_BOOK,
         deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
+        /* kosmos#11881: the asked agent's held community kinds ride in the same message (engine/nudgedigest.js carryFor),
+           under the digest's own gates: never while a digest pass runs, and only with the Prompter's nudges on. */
+        carry: (session) => {
+          if (nudgeDigestRunning) return null;
+          try {
+            if (!(require('./engine/agentnudge').nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true)) return null;
+          } catch { return null; }
+          return require('./engine/nudgedigest').carryFor(session, nudgeDigestWanted());
+        },
+        carried: (session, kinds) => require('./engine/nudgedigest').carried(session, kinds),
         DELIVERY: chat.DELIVERY,
         log: (r) => process.stdout.write(`feedback-nudge: ${r.name} (${r.session}) ${r.act} delivery=${r.delivery || '?'} - ${r.because}\n`),
       });

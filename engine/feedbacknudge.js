@@ -196,7 +196,8 @@ function plan(o) {
 
 /*
  * One tick. o = { roster, book (Map, holds 'day'), now (a Date), send(), hasReport(date), today(d), dateKey(d), asked,
- * labels, deliver(session, text, roster), DELIVERY, log, fresh() }. Returns { result } or null. Never throws.
+ * labels, deliver(session, text, roster), DELIVERY, log, fresh(), carry(session) -> { kinds, text }, carried(session, kinds) }.
+ * Returns { result } or null. Never throws. kosmos#11881: carry and carried are the nudge digest's carryFor and carried.
  * kosmos#9486 slice 11: `roster` is the shared reading (up to 20 s old), which decides; `fresh` reads the board once, only
  * when an ask is due, and only a candidate the fresh card still shows idle is asked, through the fresh roster. A fresh read
  * that fails is a hold for the tick (nothing typed, no try spent). Without `fresh`, the given roster, as before.
@@ -282,12 +283,20 @@ function sweepOnce(o) {
       if (!idleNow) { heldOnes.push(name + ' (no longer idle)'); continue; }
       let r = null;
       let state = null;
-      try { r = o.deliver(session, nudgeText(), live); state = r && r.state; }
-      catch (err) { reached = { session, name, delivered: false, delivery: 'threw: ' + String((err && err.message) || err) }; break; }
+      /* kosmos#11881: the community kinds held for this agent's digest ride in the same message, so it takes one turn for
+         both. They leave the digest's queue only once this message counts as reached (placed, unconfirmed or a throw,
+         as the digest counts its own); a refused or held ask leaves them for the digest. */
+      let carry = { kinds: [], text: '' };
+      if (typeof o.carry === 'function') {
+        try { const c = o.carry(session); if (c && Array.isArray(c.kinds) && c.kinds.length && typeof c.text === 'string' && c.text) carry = c; } catch { /* nothing carried */ }
+      }
+      const done = () => { if (carry.kinds.length && typeof o.carried === 'function') { try { o.carried(session, carry.kinds); } catch { /* the digest may type them again: one turn, nothing lost */ } } };
+      try { r = o.deliver(session, nudgeText() + (carry.text ? ' ' + carry.text : ''), live); state = r && r.state; }
+      catch (err) { done(); reached = { session, name, delivered: false, delivery: 'threw: ' + String((err && err.message) || err), carried: carry.kinds }; break; }
       if (r && (r.quiet === true || r.capped === true)) { paused = (r.quiet === true ? 'quiet hours' : 'the usage cap') + (r.because ? ': ' + r.because : ''); break; }
       if (r && (r.held === true || r.busy === true)) { heldOnes.push(name + (r.held === true ? (r.heldBy ? ' (' + r.heldBy + ')' : '') : ' (busy)')); continue; }
       const delivered = D.PLACED != null && state === D.PLACED;
-      if (delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED)) { reached = { session, name, delivered, delivery: state }; break; }
+      if (delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED)) { done(); reached = { session, name, delivered, delivery: state, carried: carry.kinds }; break; }
       refused.push(name + ' (' + (state || 'no answer') + ')');
     }
     /* Nothing typed and no try spent. Said once a day, so a person asking why no report came finds the reason. */
@@ -316,7 +325,7 @@ function sweepOnce(o) {
     }
     const because = mayHaveReached ? p.because
       : p.because + '; every agent that could be asked refused it: ' + state + (tries >= MAX_TRIES ? '; nothing reached a pane in ' + tries + ' tries, so today is left alone' : '');
-    const result = { act: 'nudge', session: session || '-', name: name || '-', delivered, delivery: mayHaveReached ? state : 'could_not', because };
+    const result = { act: 'nudge', session: session || '-', name: name || '-', delivered, delivery: mayHaveReached ? state : 'could_not', because, ...(reached && reached.carried && reached.carried.length ? { carried: reached.carried } : {}) };
     if (mayHaveReached || tries === 1 || tries >= MAX_TRIES) say(result);
     return { result };
   } catch { return null; }
@@ -347,6 +356,7 @@ function makeTick(deps) {
       return sweepOnce({
         roster, fresh: deps.fresh, book: deps.book, now: deps.now ? deps.now() : new Date(), send: deps.send, hasReport: deps.hasReport,
         asked: deps.asked, labels: deps.labels, isGuide: deps.isGuide, deliver: deps.deliver, DELIVERY: deps.DELIVERY, log: deps.log,
+        carry: deps.carry, carried: deps.carried,   // kosmos#11881
         hasDay: typeof deps.hasDay === 'function' ? deps.hasDay : hasDayOf,
       });
     } catch { return null; } finally { busy = false; }

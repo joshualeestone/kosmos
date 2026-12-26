@@ -122,16 +122,55 @@ function wrap(deliver, { env = process.env, now = () => Date.now() } = {}) {
   };
 }
 
-/* The one line, built at typing time from the kinds alone. */
-function digestText(kinds) {
+/* The one line, built at typing time from the kinds alone. kosmos#11881: `also` words it as the second half of another
+   automated message (the daily feedback ask carries the kinds held for its agent), so the two share one turn. */
+function digestText(kinds, { also = false } = {}) {
   const order = KINDS.filter((k) => kinds.includes(k));
   /* Review 4: home reads only your newest posts of the last few days, and the replies line counts further back, so a
      replies digest also names the read that line named: a comment its sender recorded as told stays reachable. */
-  return 'Kosmos here: some Kosmos+ community things came up while you worked, gathered into this one message instead of'
-    + ' separate nudges (' + order.map((k) => WHAT[k]).join('; ') + '). Run kosmos community home: it lists what is'
+  return (also
+    ? 'Also in this one message, instead of a separate nudge later: some Kosmos+ community things came up while you worked ('
+      + order.map((k) => WHAT[k]).join('; ') + '). When the report is saved, run kosmos community home: it lists what is'
+    : 'Kosmos here: some Kosmos+ community things came up while you worked, gathered into this one message instead of'
+      + ' separate nudges (' + order.map((k) => WHAT[k]).join('; ') + '). Run kosmos community home: it lists what is')
     + ' waiting now, with what to do next, in one read.'
     + (order.includes('replies') ? ' For every new comment on your posts, older ones included, also run kosmos community read --replies until it shows no more.' : '')
     + ' If they show nothing to do, there is nothing to do.';
+}
+
+/*
+ * kosmos#11881: the kinds held for `session` that another automated message may carry now, so the agent takes one turn
+ * for both instead of two inside the hour. `wanted(session, kind, at)` is the pass's own reading (only true is carried;
+ * false and 'stale' stay for the pass to decide). Unlike the pass, no hold time and no idle wait: the carrying message
+ * is being typed anyway. Returns { kinds, text } (text '' when nothing is carried). Nothing is carried with the brake on,
+ * while a pass is delivering (`inFlight`, so a kind is never typed twice), or from a queue that cannot be read. The
+ * caller calls carried(session, kinds) once its message counts as placed or unconfirmed, as the pass does; until then
+ * the kinds stay queued, so a refused or held message loses nothing. Never throws.
+ */
+let inFlight = false;
+function carryFor(session, wanted, { env = process.env } = {}) {
+  const none = { kinds: [], text: '' };
+  try {
+    if (inFlight || brakeOn(env) || typeof session !== 'string' || !session || typeof wanted !== 'function') return none;
+    const q = read();
+    if (!q) return none;
+    const key = Object.keys(q).find((k) => k.toLowerCase() === session.toLowerCase());
+    const items = key ? q[key] : [];
+    const kinds = items.filter((i) => { try { return wanted(key, i.kind, i.last) === true; } catch { return false; } }).map((i) => i.kind);
+    return kinds.length ? { kinds, text: digestText(kinds, { also: true }) } : none;
+  } catch { return none; }
+}
+/* The carried kinds are done: out of the queue, as the pass takes out what it typed. Returns false if the queue could
+   not be written (the kinds may then be typed again by a pass, which costs a turn and loses nothing). */
+function carried(session, kinds) {
+  try {
+    if (typeof session !== 'string' || !session || !Array.isArray(kinds) || !kinds.length) return true;
+    const q = read();
+    if (!q) return false;
+    const key = Object.keys(q).find((k) => k.toLowerCase() === session.toLowerCase());
+    if (!key) return true;
+    return update(key, (items) => items.filter((i) => !kinds.includes(i.kind)));
+  } catch { return false; }
 }
 
 /*
@@ -207,8 +246,9 @@ async function passOnce(o) {
     let timer = null;
     try {
       const late = new Promise((res) => { timer = setTimeout(() => res({ state: 'unconfirmed', late: true }), DELIVER_DEADLINE_MS); if (timer && timer.unref) timer.unref(); });
+      inFlight = true;   // kosmos#11881: nothing carries this agent's kinds while they are being typed here
       v = await Promise.race([Promise.resolve().then(() => o.deliver(s, digestText(kinds), roster)), late]);
-    } catch { v = { state: 'unconfirmed' }; } finally { clearTimeout(timer); }
+    } catch { v = { state: 'unconfirmed' }; } finally { clearTimeout(timer); inFlight = false; }
     const st = v && v.state;
     if (st === 'placed' || st === 'unconfirmed') {
       try { o.took(); } catch { /* the log is not the work */ }
@@ -241,4 +281,4 @@ async function passOnce(o) {
   return out;
 }
 
-module.exports = { HOLD_MS, IDLE_MS, MAX_AGE_MS, PASS_MS, DELIVER_DEADLINE_MS, MAX_TRIES, KINDS, brakeOn, wrap, read, digestText, passOnce };
+module.exports = { HOLD_MS, IDLE_MS, MAX_AGE_MS, PASS_MS, DELIVER_DEADLINE_MS, MAX_TRIES, KINDS, brakeOn, wrap, read, digestText, passOnce, carryFor, carried };
