@@ -332,4 +332,14 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, metText, markTold, sweep, holdSet, othersBelow, MAX_TRIES, MIN_POSTS, MIN_AGE_MS };   // othersBelow: engine/duepasttell.js too (kosmos#9436)
+/* kosmos#11877: which owed items are told, given the Prompter. The posts rule's line was asked for by nobody, so it waits
+   for the Prompter as the reply nudge and the community turn do (review 5 of #6209): a person who turned the Prompter off
+   gets no unprompted lines. A met condition is different: the holder set the date (or named the task) to be asked on, as
+   a reminder (kosmos#11037) is, so it is told whether the Prompter is on or not. Without this, a board whose Prompter is
+   off (the fleet Mac: night-shift prompts there) never told any holder its date had passed. */
+function forPrompter(items, prompterOn) {
+  const list = Array.isArray(items) ? items : [];
+  return prompterOn === true ? list : list.filter((x) => x && typeof x.met === 'string');
+}
+
+module.exports = { owed, forPrompter, tellText, metText, markTold, sweep, holdSet, othersBelow, MAX_TRIES, MIN_POSTS, MIN_AGE_MS };   // othersBelow: engine/duepasttell.js too (kosmos#9436)
