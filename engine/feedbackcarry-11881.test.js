@@ -101,15 +101,24 @@ test('#11881 an ask that does not reach the agent leaves the held kinds for the 
   }
 });
 
-test('#11881 an unconfirmed ask or a throw counts as reached, as the digest counts its own: the kinds are done', () => {
-  for (const deliver of [() => ({ state: 'unconfirmed' }), () => { throw new Error('after the paste'); }]) {
-    reset();
-    const cards = oneAgent('eve');
-    const s = cards[0].sessionName;
-    held(s, ['post-task']);
-    tick(cards, deliver, wiring());
-    assert.deepEqual(queued(s), []);
-  }
+test('#11881 an unconfirmed ask counts as reached, as the digest counts its own: the kinds are done', () => {
+  reset();
+  const cards = oneAgent('eve');
+  const s = cards[0].sessionName;
+  held(s, ['post-task']);
+  tick(cards, () => ({ state: 'unconfirmed' }), wiring());
+  assert.deepEqual(queued(s), []);
+});
+
+test('#11881 review 3: a delivery that threw may have reached nothing, so the carried kinds stay for the digest', () => {
+  reset();
+  const cards = oneAgent('eli');
+  const s = cards[0].sessionName;
+  held(s, ['post-task']);
+  let tried = 0;
+  tick(cards, () => { tried += 1; throw new Error('before the paste'); }, wiring());
+  assert.equal(tried, 1, 'the ask was tried');
+  assert.deepEqual(queued(s), ['post-task']);
 });
 
 test('#11881 only what the digest would type now is carried: false and stale stay for the pass', () => {
@@ -190,6 +199,7 @@ test('#11881 review 1: a first agent that refuses keeps its kinds; the second, r
   fs.writeFileSync(QUEUE(), JSON.stringify(q));
   const typed = [];
   const out = tick(cards, (session, text) => { typed.push({ session, text }); return { state: session === a ? 'could_not' : 'placed' }; }, wiring());
+  assert.deepEqual(typed.map((x) => x.session), [a, b], 'review 3: the refusing agent was really asked first');
   const toB = typed.find((x) => x.session === b);
   assert.ok(toB, 'the second agent was asked: ' + JSON.stringify(typed.map((x) => x.session)));
   assert.match(toB.text, /new comments on your posts/, 'with its own kind');
