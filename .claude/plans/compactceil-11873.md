@@ -12,13 +12,20 @@ Measured on the fleet Mac, 12-26 (card comments 8101921637 and 8101935097):
 
 ## Change
 `engine/status.js`:
-- `autoCompactPoint(text)`: the last `compact_boundary` row in a transcript tail with `trigger` `auto` and a positive
-  `preTokens`.
-- `ceilingFor(model, file, text)`, used by `readContext` in place of `limitFor`:
-  - it keeps what it has seen while the board runs, per transcript file and per model;
-  - it uses the transcript's own point first, then the model's;
-  - only a point below `limitFor`'s limit is used, so a compaction can lower the ceiling, never raise it;
-  - the reading keeps `limitFor`'s assumed flag.
+- `autoCompactIn(text)` returns the last `compact_boundary` row in a transcript tail that has `trigger` `auto` and a
+  positive `preTokens`. The row is parsed as JSON and its type is checked. It records:
+  - `preTokens`, `postTokens` and the row's time;
+  - the model of the last turn with usage before the row;
+  - whether any turn with usage comes after it.
+- `ceilingFor(model, file, compacted, tokens)` is used by `readContext` in place of `limitFor`. It keeps a point per
+  transcript file, and per model and Claude config folder (the folder above `projects`). The rules:
+  - a point is recorded only when its model is the agent's current model;
+  - a newer point replaces an older one, never the reverse;
+  - the transcript's own point is used before the folder's;
+  - a reading more than 5% past a point drops that point;
+  - only a point below `limitFor`'s limit is used, and the reading keeps `limitFor`'s assumed flag.
+- When no turn has come since the last automatic compaction, the reading is `postTokens`, not the turn before it.
+  Otherwise an agent that has just compacted would read as full.
 
 ## Decided and rejected (also on the card)
 - Rejected: lowering the default threshold, a fixed 400K for Opus, and a running maximum (status.js already explains
@@ -32,17 +39,23 @@ Measured on the fleet Mac, 12-26 (card comments 8101921637 and 8101935097):
 - One compaction row's `preTokens` is the usage sum of the turn before it plus under 1K tokens (5 of 6 measured), and
   25K more when that turn's tool result was large. So a fill can briefly read just over the learned ceiling, which
   `measuredResult` caps at 100%.
+- The folder key keeps one account's window off another's. Two agents on one account and one model are assumed to share
+  a window; a 5% overshoot drops a point that is wrong for one of them.
 - Only `trigger: "auto"` counts. No manual compaction was found on this Mac (1974 rows, all auto), so how a manual
   `/compact` is labelled is not measured here. The test assumes the label "manual".
 
 ## Checks
-- New test in `engine/status.test.js`, four cases:
-  - a manual compaction leaves 1M (34%);
-  - an automatic compaction at 400K gives 85%;
-  - another agent on the same model takes the computer's point (50%);
+- `engine/status.test.js`, one test with these cases:
+  - a manual compaction leaves 1M;
+  - an automatic compaction gives 85% at 340K of 400K;
+  - another agent with no boundary takes the folder point;
+  - an older point does not replace a newer one, and an agent's own point comes first;
+  - the own point is kept after its boundary leaves the tail;
+  - a reading past the point drops it;
+  - just compacted reads `postTokens`;
+  - a Haiku point is not lent to Sonnet and does not replace the Sonnet folder point;
+  - an Opus point is not used after a switch to Sonnet;
   - a point above 1M does not raise the ceiling.
-- Control: with `readContext` calling `limitFor` again, the test fails at "the automatic compaction point is not the
-  ceiling".
-- Every test file naming the reader passes: autohandoff-community-5307, autohandoff-log-8021, autohandoff-sweep,
-  codexsession, communityowner-7215, create.compat-7206, status.openai-ring-2257, status, usage. That is 403 tests,
-  0 failed.
+- Each rule was taken out on its own in a separate worktree, and every one turned the test red: keeping the own point,
+  the overshoot drop, both model checks, newest-wins, and `postTokens`.
+- `engine.reachable.test.js` excuses the test seam `autoCompactSeenForTests`, as it does its siblings.
