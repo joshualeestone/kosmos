@@ -573,18 +573,20 @@ final class DesignShotsUITests: XCTestCase {
             let tasks = app.tabBars.buttons["Tasks"]
             XCTAssertTrue(tasks.waitForExistence(timeout: 30), "no Tasks tab")
             tasks.tap()
+            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 20), "the Tasks list did not draw")
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Pages 1 to 8")).firstMatch
-            untilDone(8, { row.exists && row.isHittable }) { app.swipeUp() }
+            untilDone(20, { row.exists && row.isHittable }) { dragList(app, up: true) }
             XCTAssertTrue(row.exists && row.isHittable, "no sample task 4 on Tasks")
             row.tap()
             XCTAssertTrue(app.navigationBars["Task 4"].waitForExistence(timeout: 20), "task 4's page did not open")
             XCTAssertTrue(app.buttons["Edit title or detail"].waitForExistence(timeout: 20), "task 4's page did not draw")
             let accept = app.buttons["taskpage.accept"]
-            untilDone(6, { accept.exists && accept.isHittable }) { app.swipeUp() }
+            untilDone(12, { accept.exists && accept.isHittable }) { dragList(app, up: true) }
             XCTAssertTrue(accept.exists && accept.isHittable && app.buttons["Mark as done"].exists, "no Accept the build beside Mark as done")
             keep(app, "10724-accept-the-build", dark: dark)
             accept.tap()
-            XCTAssertTrue(app.staticTexts["Build accepted. Task 4 keeps repeating."].waitForExistence(timeout: 20), "no words after the accept")
+            let accepted = app.staticTexts["Build accepted. Task 4 keeps repeating."]
+            XCTAssertTrue(accepted.waitForExistence(timeout: 20) && accepted.isHittable, "no words on screen after the accept")
             XCTAssertTrue(accept.waitForNonExistence(timeout: 10), "Accept the build is still offered after the accept")
             keep(app, "10724-build-accepted", dark: dark)
             app.terminate()
@@ -604,22 +606,15 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(row.exists && row.isHittable, "no Automation row in Settings")
             row.tap()
             XCTAssertTrue(app.navigationBars["Automation"].waitForExistence(timeout: 10), "the native Automation screen did not open")
-            // The foot of the Community box: its posts fold above the sentence and the Language box below it, all on
-            // screen, so the picture shows whose footer the sentence is (CommunityRestoreUITests checks the order).
+            XCTAssertTrue(app.switches["automation-autoSave-on"].waitForExistence(timeout: 10), "the Automation screen did not draw")
+            // The foot of the Community box: its posts fold above the lines and the Language box below them, all on
+            // screen, so the picture shows whose footer they are (CommunityRestoreUITests checks the order).
+            XCTAssertTrue(showFootOfCommunity(app), "the Community box's last row and the Language box are not both on screen")
             let any = app.descendants(matching: .any)
-            let language = any.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
-                                                    "automation-language-choice", "The language your agents write to you in")).firstMatch
-            untilDone(25, { language.exists && language.isHittable }) { app.swipeUp() }
-            XCTAssertTrue(language.exists && language.isHittable, "the Language box after Community was not reached")
-            let fold = any.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@",
-                                                "automation-mine-fold", "View all of them here, to delete one", "Hide them")).firstMatch
-            let window = app.windows.firstMatch
-            untilDone(4, { fold.exists && fold.isHittable && language.isHittable }) {
-                window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-                    .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
-            }
             let said = any.matching(NSPredicate(format: "label BEGINSWITH %@", "This Kosmos came back from a backup without its community sign-in")).firstMatch
+            let pointer = any.matching(NSPredicate(format: "label == %@", "Start again is in Settings > Automation, under Community, on your computer\u{2019}s board.")).firstMatch
             XCTAssertTrue(said.exists && said.isHittable, "the held board's sentence is not on screen for the picture")
+            XCTAssertTrue(pointer.exists && pointer.isHittable, "where Start again is is not on screen for the picture")
             keep(app, "10514-community-held", dark: dark)
             app.terminate()
         }
