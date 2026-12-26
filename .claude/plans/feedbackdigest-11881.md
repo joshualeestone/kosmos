@@ -24,8 +24,9 @@ the day's report with nobody else asked; it would hold the ask an hour; and the 
 feedback text carries the report's privacy rules.
 
 ## Checks
-- engine/feedbackcarry-11881.test.js (10): done-when (one turn carrying both), controls (nothing held, another agent's
-  kinds), unreached asks keep the kinds, unconfirmed and throw count as reached, only `true` kinds carried, brake /
-  unreadable / unwired, no carry during a pass, wiring pins.
+- engine/feedbackcarry-11881.test.js (14): done-when (one turn carrying both), controls (nothing held, another agent's
+  kinds), unreached asks keep the kinds, unconfirmed counts as reached, a throw keeps the kinds, only `true` kinds
+  carried, a refused first agent keeps its own, expired kinds left for the pass, brake / unreadable / unwired, no
+  carry during a pass, wiring and log pins. Passes with the clock shifted days ahead.
 - engine/nudgedigest-10642.test.js source pin follows the moved gates.
 - Mutants: no inFlight, carried before reaching, text not carried, stale carried, no running check: each turns it red.
