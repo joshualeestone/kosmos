@@ -551,8 +551,8 @@ final class DesignShotsUITests: XCTestCase {
     }
 
     // kosmos#11662: the sign-in screen's email step of a copy restored onto another phone, with the line that says why it
-    // is signed out (the DEBUG "newphone" sample). Light only: the sample theme is applied on a sample board, not here, so
-    // the picture takes the simulator's own appearance and keep() fails it if that is not light.
+    // is signed out (the DEBUG "newphone" sample). Light only, as #11662 asked; since kosmos#10937 the sample theme is
+    // applied on the sign-in's sample screens too, and keep() still fails the picture if it is not light.
     func testTheNewPhoneNoteOnSignIn() throws {
         try gate()
         let app = launch(["KOSMOS_SAMPLE_SIGNIN": "newphone"], dark: false, chat: false)
@@ -561,5 +561,49 @@ final class DesignShotsUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Email address"].exists, "the note is not on the email step")
         keep(app, "11662-signin-new-phone", dark: false)
         app.terminate()
+    }
+
+    // kosmos#10937, #10946, #10986: the sign-in's code step with the number pad up, as a person sees it after Send code
+    // (the DEBUG "code" sample, ada@example.com; nothing is sent). Upright: the card with "No code yet?" and New to
+    // Kosmos+? above the pad. Upright at a large text size, and on its side: Send again and Sign in scrolled into view
+    // above the pad. Light and dark. Each prints where Sign in ends and where the pad's frame starts; upright, an iOS 27
+    // pad is drawn about 17 pt above its frame (#10986), so only the side figure is the gap a person sees. A simulator is
+    // not a phone: these are for a person's eye before the look on a phone the cards ask for, not instead of it.
+    func testTheSignInCodeStep() throws {
+        try gate()
+        defer { XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2) }   // the next test starts upright
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        for dark in [false, true] {
+            for (name, text, side) in [("upright", [String](), false), ("upright-large-text", large, false), ("side", [String](), true)] {
+                if XCUIDevice.shared.orientation != .portrait {
+                    XCUIDevice.shared.orientation = .portrait
+                    Thread.sleep(forTimeInterval: 2)   // the turn back has finished before the next launch
+                }
+                let app = launch(["KOSMOS_SAMPLE_SIGNIN": "code"], dark: dark, chat: false, arguments: text)
+                let boxes = app.textFields["Six-digit code"], pad = app.keyboards.firstMatch
+                XCTAssertTrue(boxes.waitForExistence(timeout: 30), "\(name): the code step is not showing")
+                XCTAssertTrue(pad.waitForExistence(timeout: 20), "\(name): the number pad did not show")
+                Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and the scroll after it have finished
+                if side {
+                    XCUIDevice.shared.orientation = .landscapeLeft
+                    Thread.sleep(forTimeInterval: 2)   // the turn, the pad's new height, and any scroll after them
+                    let window = app.windows.firstMatch.frame
+                    XCTAssertTrue(window.width > window.height, "\(name): the window is not on its side")
+                    XCTAssertTrue(pad.exists, "\(name): the number pad went away on the turn")
+                }
+                let again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
+                XCTAssertTrue(again.exists && signIn.exists, "\(name): Send again and Sign in are not on the code step")
+                XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "\(name): Sign in is under the number pad")
+                if name == "upright" {
+                    let newHere = app.buttons["New to Kosmos+?"]
+                    XCTAssertTrue(newHere.exists, "upright: New to Kosmos+? is not in the card")
+                    XCTAssertLessThanOrEqual(newHere.frame.maxY, pad.frame.minY, "upright: New to Kosmos+? is under the number pad")
+                }
+                func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
+                print("UI-NOTE kosmos#10986 design shot \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between")
+                keep(app, "10937-signin-code-\(name)", dark: dark)
+                app.terminate()
+            }
+        }
     }
 }
