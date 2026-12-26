@@ -1,0 +1,40 @@
+# kosmos#11874: limits on the compaction ceiling from #11873
+
+Follow-up to kosmos#11873 (PR #11875). That review stopped at its 8-round cap, and this card carries what it left
+open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
+
+## Why
+- A compaction point had no lower bound: one odd `trigger: "auto"` row with a small `preTokens` became the ceiling,
+  and readings between it and 1.25 times it showed full.
+- Each transcript's first scan allocated up to 8 MB at once, then a string of the same size. Across 18 agents in the
+  board's first snapshot that is about 150 MB of short-lived memory.
+- An unfinished last line was read again on every snapshot until its newline arrived.
+
+## Change (`engine/status.js`)
+- `COMPACT_FLOOR = 0.1`: a point below a tenth of `limitFor`'s limit is not used, and the reading keeps the assumed
+  limit. On the fleet Mac 12-26 the smallest of 1976 automatic rows was 200,074 against 1M, so no real one is near it.
+- The scan reads `chunkBytes` (1 MB) at a time into one reused buffer. The part of a chunk after its last newline is
+  carried into the next.
+- An unfinished line longer than `longLineBytes` (4 MB) is skipped. The scan moves past it and drops the rest of it
+  when it is finished, so it is not read again on every snapshot.
+
+## Decided and rejected (also on the card)
+- Rejected for the lower bound: requiring the turn before the boundary to be near `preTokens`. It would need a JSON
+  parse of every usage row in up to 8 MB.
+  - Weakest premise: that no real window is smaller than a tenth of its published size.
+- Backlog restart, no code change. A transcript grown by more than 8 MB since its last scan keeps its old point and
+  does not see a boundary in the skipped part.
+  - A boundary in the new window with no known model replaces the kept point with one that is not used, so the
+    reading falls back to 1M. That is the safe direction: a missed prompt, never a false "nearly full".
+  - Skipping more than 8 MB needs the board to miss about two compaction cycles of one transcript.
+- The "assumed" wording on the memory panel is copy the person reads. It goes to a design review on the card and is
+  not changed here.
+
+## Checks
+- `engine/status.test.js`, test `kosmos#11874`:
+  - a point under the floor leaves 1M, and one just above it is used;
+  - with 64 KB chunks and 300 KB rows, a boundary is found and the scan reaches the end;
+  - with 64-byte chunks every row spans chunks and is still read;
+  - an unfinished line over the limit is skipped, and what follows it is read.
+- Four mutants, one at a time in a separate worktree, each turned the test red: no floor, no long-line skip, the
+  carry dropped after a newline, and no carry into the next chunk.

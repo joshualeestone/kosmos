@@ -7141,3 +7141,80 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     seen.scans.clear();
   }
 });
+
+test('kosmos#11874: a compaction point far below the window is not used, and a transcript is read in chunks', () => {
+  const status = require('./status');
+  const root = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
+  const boundary = (pre) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: '2026-12-26T11:00:00.000Z', compactMetadata: { trigger: 'auto', preTokens: pre, postTokens: 30000 } });
+  const turn = (tokens) => JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', usage: { input_tokens: 10, cache_read_input_tokens: tokens - 10 } } });
+  const filler = () => JSON.stringify({ type: 'attachment', attachment: { content: 'x'.repeat(300 * 1024) } });
+  const fileOf = (name) => {
+    const dir = nodePath.join(process.env.AGENT_WORKFORCE_WORKERS, name);
+    fs.mkdirSync(dir, { recursive: true });
+    const projects = nodePath.join(root, 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
+    fs.mkdirSync(projects, { recursive: true });
+    return { dir, file: nodePath.join(projects, `sess-${name}.jsonl`) };
+  };
+  const agentWith = (name, lines) => {
+    const { dir, file } = fileOf(name);
+    fs.writeFileSync(file, [JSON.stringify({ type: 'summary', sessionId: `sess-${name}` }), JSON.stringify({ cwd: dir }), ...lines].join('\n') + '\n', 'utf8');
+  };
+  const ctx = (name) => {
+    setPaneSource(() => `${name}\t0.0\t2.1.227\t0\t${name}\t✳ Claude Code`);
+    setPaneCapture(() => 'Worked for 1m\n> \n');
+    try {
+      const card = snapshot().agents.find((a) => a.sessionName === name);
+      assert.ok(card, `the fixture did not produce a card for ${name}`);
+      return card.context;
+    } finally { setPaneSource(null); setPaneCapture(null); }
+  };
+  const seen = status.autoCompactSeenForTests();
+  const saved = { chunkBytes: seen.chunkBytes, longLineBytes: seen.longLineBytes };
+  seen.scans.clear();
+  try {
+    // A point under a tenth of the window is not believed: the 1M assumption stands.
+    agentWith('floorlow', [turn(59000), boundary(60000), filler(), turn(50000)]);
+    let c = ctx('floorlow');
+    assert.equal(c.ceiling, 1000000, 'a compaction point under a tenth of the window was used');
+    assert.equal(c.percent, 5);
+    // Just above the floor it is used.
+    agentWith('floorok', [turn(119000), boundary(120000), filler(), turn(60000)]);
+    c = ctx('floorok');
+    assert.equal(c.ceiling, 120000, 'a compaction point above the floor was not used');
+    assert.equal(c.percent, 50);
+
+    // Read in chunks smaller than its lines: the boundary is still found and the scan reaches the end.
+    seen.chunkBytes = 64 * 1024;
+    agentWith('chunked', [filler(), turn(399000), boundary(400000), filler(), filler(), turn(200000)]);
+    c = ctx('chunked');
+    assert.equal(c.ceiling, 400000, 'a boundary read across chunks was not found');
+    assert.equal(c.percent, 50);
+    const chunkedFile = fileOf('chunked').file;
+    assert.equal(seen.scans.get(chunkedFile).scannedTo, fs.statSync(chunkedFile).size, 'a chunked scan did not reach the end of the file');
+
+    // Chunks smaller than every row: each row spans chunks, so the part of a row after a chunk's last newline must
+    // be carried into the next.
+    seen.chunkBytes = 64;
+    agentWith('tinychunks', [turn(249000), boundary(250000), turn(125000)]);
+    c = ctx('tinychunks');
+    assert.equal(c.ceiling, 250000, 'a row split across chunks was lost');
+    assert.equal(c.percent, 50);
+
+    // An unfinished line longer than longLineBytes is skipped, not read again on every snapshot; the rest of it is
+    // skipped when it is finished, and what follows is read.
+    seen.chunkBytes = 16 * 1024;
+    seen.longLineBytes = 40 * 1024;
+    agentWith('longline', [turn(100000)]);
+    const longFile = fileOf('longline').file;
+    fs.appendFileSync(longFile, '{"type":"attachment","attachment":{"content":"' + 'y'.repeat(60 * 1024), 'utf8');
+    ctx('longline');
+    assert.equal(seen.scans.get(longFile).scannedTo, fs.statSync(longFile).size, 'an unfinished long line will be read again on every snapshot');
+    fs.appendFileSync(longFile, 'y"}}\n' + [turn(299000), boundary(300000), filler(), turn(150000)].join('\n') + '\n', 'utf8');
+    c = ctx('longline');
+    assert.equal(c.ceiling, 300000, 'what followed a skipped long line was not read');
+    assert.equal(c.percent, 50);
+  } finally {
+    Object.assign(seen, saved);
+    seen.scans.clear();
+  }
+});
