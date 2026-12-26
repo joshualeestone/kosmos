@@ -126,12 +126,19 @@ function runSwitch(value, withStep1, id = 'X') {
   const block = BUILD.slice(at, BUILD.indexOf('\nesac\n', at) + 6);
   const repo = fs.mkdtempSync(path.join(tmp, 'repo-'));
   fs.mkdirSync(path.join(repo, 'install'));
-  fs.writeFileSync(path.join(repo, 'install', 'setup.sh'), withStep1 ? 'x() {\n}\nnode_ours_req() {\n}\n' : 'update_signer_ok() {\n}\n');
+  const step1 = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n}\n';
+  const policy = (names) => `      <key>BBBBBBBBBB</key><array>${names.map((n) => `<string>${n}</string>`).join('')}</array>\n`;
+  fs.writeFileSync(path.join(repo, 'install', 'setup.sh'), {
+    true: step1 + policy(['com.chaoskosmos.kosmos', 'node']),
+    false: 'update_signer_ok() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
+    uncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
+    nopolicy: step1 + policy(['com.chaoskosmos.kosmos']),
+  }[String(withStep1)]);
   const stage = fs.mkdtempSync(path.join(tmp, 'stage-'));
   fs.mkdirSync(path.join(stage, 'runtime', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(stage, 'runtime', 'bin', 'node'), 'n');
   const script = ['set -euo pipefail', 'sign_node_ours() { echo "SIGNED $1"; }', `_codesign_id='${id}'`, block, 'echo "OURS=$_node_ours"'].join('\n');
-  const env = { ...process.env, REPO: repo, STAGE: stage };
+  const env = { ...process.env, REPO: repo, STAGE: stage, KOSMOS_SIGN_TEAM_ID: 'BBBBBBBBBB' };
   if (value === undefined) delete env.KOSMOS_SIGN_NODE_OURS; else env.KOSMOS_SIGN_NODE_OURS = value;
   const r = spawnSync('/bin/bash', ['-c', `REPO="$REPO"; STAGE="$STAGE"\n${script}`], { encoding: 'utf8', env });
   return { code: r.status, out: r.stdout + r.stderr };
@@ -151,6 +158,13 @@ test('the switch: unset or 0 signs nothing; 1 signs only with a Developer ID in 
   assert.equal(noStep1.code, 1, noStep1.out);
   assert.match(noStep1.out, /has no node_ours_req/);
   assert.doesNotMatch(noStep1.out, /SIGNED/);
+  const uncalled = runSwitch('1', 'uncalled');
+  assert.equal(uncalled.code, 1, uncalled.out);
+  assert.match(uncalled.out, /does not call it/);
+  const nopolicy = runSwitch('1', 'nopolicy');
+  assert.equal(nopolicy.code, 1, nopolicy.out);
+  assert.match(nopolicy.out, /does not name node under BBBBBBBBBB/);
+  assert.doesNotMatch(uncalled.out + nopolicy.out, /SIGNED/);
   const adhoc = runSwitch('1', true, '-');
   assert.equal(adhoc.code, 1, adhoc.out);
   assert.match(adhoc.out, /needs a Developer ID/);
@@ -172,8 +186,9 @@ function descOk(desc, team) {
   const r = spawnSync('/bin/bash', ['-c', '. "$1/tools/lib/sign-node.sh"; node_desc_ok "$2" "$3"', 'bash', REPO, desc, team], { encoding: 'utf8' });
   return { code: r.status, err: r.stderr };
 }
-const DESC = (id, flags, team) => `Executable=/x/node\nIdentifier=${id}\nFormat=Mach-O thin (arm64)\nCodeDirectory v=20500 size=1 flags=${flags} hashes=1+7 location=embedded\nTeamIdentifier=${team}\n`;
-test('node_desc_ok: accepts our team with runtime; refuses another team, another identifier, no runtime', () => {
+const DESC = (id, flags, team, auth = `Developer ID Application: Someone (${team})`, ts = 'Timestamp=Dec 26, 2026 at 1:00:00 PM') =>
+  `Executable=/x/node\nIdentifier=${id}\nFormat=Mach-O thin (arm64)\nCodeDirectory v=20500 size=1 flags=${flags} hashes=1+7 location=embedded\nAuthority=${auth}\nAuthority=Developer ID Certification Authority\nAuthority=Apple Root CA\n${ts}\nTeamIdentifier=${team}\n`;
+test('node_desc_ok: accepts our team on a timestamped Developer ID with runtime; refuses another team or certificate, no timestamp, another identifier, no runtime', () => {
   assert.equal(descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBB'), 'BBBBBBBBBB').code, 0);
   assert.equal(descOk(DESC('node', '0x10002(adhoc,runtime)', 'not set'), '').code, 0, 'ad-hoc: no team asked');
   const other = descOk(DESC('node', '0x10000(runtime)', 'CCCCCCCCCC'), 'BBBBBBBBBB');
@@ -182,6 +197,10 @@ test('node_desc_ok: accepts our team with runtime; refuses another team, another
   assert.equal(prefix.code, 1, 'a team that only starts with ours');
   const id = descOk(DESC('node-55', '0x10000(runtime)', 'BBBBBBBBBB'), 'BBBBBBBBBB');
   assert.equal(id.code, 1); assert.match(id.err, /identifier is not node/);
+  const dev = descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBB', 'Apple Development: Someone (BBBBBBBBBB)'), 'BBBBBBBBBB');
+  assert.equal(dev.code, 1); assert.match(dev.err, /not a Developer ID Application/);
+  const nots = descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBB', undefined, 'Signed Time=Dec 26, 2026'), 'BBBBBBBBBB');
+  assert.equal(nots.code, 1); assert.match(nots.err, /no secure timestamp/);
   const rt = descOk(DESC('node', '0x0(none)', 'BBBBBBBBBB'), 'BBBBBBBBBB');
   assert.equal(rt.code, 1); assert.match(rt.err, /no hardened runtime/);
 });

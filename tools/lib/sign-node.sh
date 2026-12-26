@@ -23,13 +23,14 @@ sign_node_ours() {
   codesign_ts_retry --force --options runtime "$ts" -i node --entitlements "$ent" -s "$id" "$node" || return 1
   # The checks use the real codesign, never the KOSMOS_CODESIGN_CMD test seam the signing goes through.
   /usr/bin/codesign -v --strict "$node" >/dev/null 2>&1 || { echo "sign_node_ours: the signed node does not verify" >&2; return 1; }
-  node_desc_ok "$(/usr/bin/codesign -dv "$node" 2>&1)" "$team" || return 1
+  node_desc_ok "$(/usr/bin/codesign -dvv "$node" 2>&1)" "$team" || return 1
   "$node" -e 'let s = 0; for (let i = 0; i < 5e7; i++) s += i % 7; process.exit(s > 0 ? 0 : 1)' \
     || { echo "sign_node_ours: the signed node does not run" >&2; return 1; }
 }
 
-# node_desc_ok <codesign -dv output> <team>: identifier node, hardened runtime, and, when a team is given, that team
-# (the one step 1's requirement names). An empty team is the ad-hoc case, which has none.
+# node_desc_ok <codesign -dvv output> <team>: identifier node, hardened runtime, and, when a team is given, that team
+# (the one step 1's requirement names) on a Developer ID Application certificate with a secure timestamp. An empty
+# team is the ad-hoc case, which has none of the three.
 node_desc_ok() {
   local desc="$1" team="$2" flags
   case "
@@ -43,6 +44,15 @@ $desc
 " in *"
 TeamIdentifier=$team
 "*) ;; *) echo "sign_node_ours: the signed node's team is not $team" >&2; return 1 ;; esac
+    case "
+$desc
+" in *"
+Authority=Developer ID Application: "*"($team)
+"*) ;; *) echo "sign_node_ours: the signed node's certificate is not a Developer ID Application" >&2; return 1 ;; esac
+    case "
+$desc
+" in *"
+Timestamp="*) ;; *) echo "sign_node_ours: the signed node has no secure timestamp" >&2; return 1 ;; esac
   fi
   flags="$(printf '%s\n' "$desc" | /usr/bin/sed -n 's/^CodeDirectory .* flags=0x[0-9a-f]*(\([a-z,-]*\)).*/\1/p')"
   case ",$flags," in *,runtime,*) ;; *) echo "sign_node_ours: the signed node has no hardened runtime" >&2; return 1 ;; esac
