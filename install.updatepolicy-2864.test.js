@@ -51,8 +51,9 @@ test('#2864: the app plist allows our own team, and Node\'s signer with identifi
   const allow = block.slice(0, end);
   assert.ok(OUR_TEAM, 'tools/lib/signing-identity.sh no longer names KOSMOS_SIGN_TEAM_ID the way this test reads it');
   const keys = [...allow.matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1]);
-  assert.deepEqual(keys, ['NSUpdateSecurityPolicy', 'AllowPackages', 'AllowProcesses', OUR_TEAM, NODE_TEAM]);
-  assert.deepEqual([...allow.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]), [OUR_TEAM, APP_IDENT, NODE_IDENT]);
+  const hint = 'the NSUpdateSecurityPolicy in install/setup.sh no longer matches; after a team switch see tools/lib/signing-identity.sh';
+  assert.deepEqual(keys, ['NSUpdateSecurityPolicy', 'AllowPackages', 'AllowProcesses', OUR_TEAM, NODE_TEAM], hint);
+  assert.deepEqual([...allow.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]), [OUR_TEAM, APP_IDENT, NODE_IDENT], hint);
 });
 
 test('#2864: on a Mac, plutil parses the sealed plist and finds the policy inside the top dict', { skip: process.platform !== 'darwin' }, () => {

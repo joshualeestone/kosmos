@@ -5611,7 +5611,9 @@ build_app_bundle() {
   # identity.sh) for packages and for the app's own identifier: Apple's page says the key changes the same-team
   # default, which may mean it replaces it, and our signed pkg must keep working either way. macOS reads the key
   # from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured on a
-  # marked Mac. Accepted: any copy of Node's own node on this computer may change the app; #11865 removes that.
+  # marked Mac, and on the per-install fallback bundle, which is signed ad hoc (no team at all) and so never had
+  # a same-team default. Accepted: any copy of Node's own node on this computer may change the app; #11865
+  # removes that.
   cat > "$target/Info.plist" <<PLIST || return 1
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
