@@ -164,7 +164,7 @@ test('the switch: unset or 0 signs nothing; 1 signs only with a Developer ID in 
 test('when node is signed, the build holds it to its post-signing sha after notarisation', () => {
   assert.match(BUILD, /_node_sha="\$\(shasum -a 256 "\$_node_ours"/);
   assert.match(BUILD, /\[ -z "\$_node_ours" \] \|\| \[ "\$\(shasum -a 256 "\$_node_ours" \| awk '\{print \$1\}'\)" = "\$_node_sha" \]/);
-  assert.ok(BUILD.indexOf('notarize_binaries "$STAGE/app/bin/kosmos-app"') < BUILD.indexOf('[ -z "$_node_ours" ] ||'), 'checked before notarising');
+  assert.ok(BUILD.indexOf('notarize_binaries "$STAGE/app/bin/kosmos-app"') < BUILD.indexOf('[ -z "$_node_ours" ] ||'), 'checked after notarising');
 });
 
 /* node_desc_ok on canned codesign -dv text: the accept side of the team check, which an ad-hoc signature cannot reach. */

@@ -20,7 +20,10 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
   repo test files run. Node's other keys (dyld environment variables, library validation off, page protection off,
   unsigned executable memory, get-task-allow) are dropped: under our team this node has rights over the Kosmos app,
   so it should not accept injected dylibs. No native addon ships: none in the installed app or in the
-  playwright-mcp runner, and that runner's cli.js runs under an allow-jit-only node (Chromium is its own process).
+  playwright-mcp runner or the pinned Gemini CLI (0.61.0 from npm), and both run under an allow-jit-only node:
+  playwright-mcp's cli.js and gemini.js --version (Chromium is its own process).
+- For step 3's release notes: when node's signer changes, macOS privacy grants tied to it (Files and Folders,
+  Automation, Accessibility) may each ask once more, as signing-identity.sh says for a team switch.
 - The build refuses the switch on unless install/setup.sh in the same tree carries step 1 (node_ours_req), and refuses
   any value but 0 or 1. Served-on-every-channel stays the cut operator's check, written on the card: no check can
   see installs that have not updated, so a mechanical one would read the channels and still not be the fact.
