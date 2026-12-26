@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: nodesign2-11865
-diff_hash: 0265bb096e2f29be43b7b820abe78399ff5d65cbaa3e7cdf31eb99b34eebdc98
+diff_hash: 17dddcc45ebc5e2fba562eca6bc3f34e3f0ae419f795f44ee766377b2092b561
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-26T19:43:18Z
+timestamp: 2026-12-26T20:18:51Z
 iterations: 8
 converged: true
 ---
@@ -150,4 +150,12 @@ converged: true
 - Ad hoc signing only in tests, so no keychain dialog can reach anyone
 - With the switch off, the notarise call and every other binary's checks are unchanged
 
-Final validation (HEAD 0163be2d92): PASSED, stack typescript, 1313 tests (1312 pass, 0 fail, 1 skipped), subdir audit passed.
+### After convergence: a CI red the local gate cannot see
+
+- [BLOCKER] final-validation (CI, suite shell 1/2): tools/test-exit-guard-6831.sh read the policy check's awk `END { exit !f }` in build-kosmos-bundle.sh as an exit that skips the finished mark --> FIXED (1d2233faaa): the awk prints a marker and the shell compares it. Origin BRANCH (a helper failure, no line to blame).
+- The shell shards are not part of the local validation, so after the fix every shell test that reads the build was run by hand: 21 of them, all pass, test-exit-guard-6831 included.
+- No ninth blind round: my loops are capped at 8. The change is four lines, one guard re-expressed with the same refusal, and the switch tests' policy arms (including the policy-outside-AllowProcesses arm) still pass.
+
+Earlier final validation (HEAD 0163be2d92): PASSED, stack typescript, 1313 tests (1312 pass, 0 fail, 1 skipped), subdir audit passed.
+
+Final validation after the CI fix (HEAD 1d2233faaa): PASSED, stack typescript, 1313 tests, 0 fail, subdir audit passed.
