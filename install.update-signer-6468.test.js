@@ -299,9 +299,9 @@ realParts('REAL INSTALL #11865: with the second requirement in reach, a Node nod
    arms run on any Mac, with or without a signed Kosmos. */
 function checkStub(stage, dest, printed) {
   const log = path.join(fs.mkdtempSync(path.join(tmpRoot, 'stub-')), 'args');
-  const stub = `node_ours_req() { printf '%s|%s\\n' "$1" "$2" >> '${log}'; [ -n '${printed}' ] || return 1; printf '%s\\n' '${printed}'; }`;
-  const script = ['set -eu', 'info() { printf "%s\\n" "$*"; }', fnSource('update_signer_ok'), stub, 'update_signer_ok "$1" "$2"'].join('\n');
-  const r = spawnSync('/bin/sh', ['-c', script, 'sh', stage, dest], { encoding: 'utf8' });
+  const stub = 'node_ours_req() { printf "%s|%s\\n" "$1" "$2" >> "$STUB_LOG"; [ -n "$STUB_REQ" ] || return 1; printf "%s\\n" "$STUB_REQ"; }';
+  const script = ['set -eu', '(set -o pipefail) 2>/dev/null && set -o pipefail', 'info() { printf "%s\\n" "$*"; }', fnSource('update_signer_ok'), stub, 'update_signer_ok "$1" "$2"'].join('\n');
+  const r = spawnSync('/bin/sh', ['-c', script, 'sh', stage, dest], { encoding: 'utf8', env: { ...process.env, STUB_LOG: log, STUB_REQ: printed } });
   return { code: r.status, out: r.stdout + r.stderr, args: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [] };
 }
 const CAT_REQ = 'identifier "com.apple.cat" and anchor apple';
@@ -331,4 +331,14 @@ it('#11865: a node that already passes the installed requirement never asks for 
   const r = checkStub(tree('/bin/ls', '/bin/cat'), tree('/bin/ls', '/bin/cat'), CAT_REQ);
   assert.equal(r.code, 0, r.out);
   assert.equal(r.args.length, 0);
+});
+it('#11865: a symlinked node is refused even when its target satisfies the second requirement', () => {
+  const stage = tree(null, '/bin/cat');
+  fs.mkdirSync(path.join(stage, 'runtime/bin'), { recursive: true });
+  fs.symlinkSync('/bin/cat', path.join(stage, 'runtime/bin/node'));
+  const r = checkStub(stage, tree('/bin/ls', '/bin/cat'), CAT_REQ);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /runtime\/bin\/node is not signed by the same developer/);
+  // CONTROL: the same target as a real file is accepted through the second requirement.
+  assert.equal(checkStub(tree('/bin/cat', '/bin/cat'), tree('/bin/ls', '/bin/cat'), CAT_REQ).code, 0);
 });
