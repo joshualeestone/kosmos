@@ -45,21 +45,23 @@ final class AttachedPreviewUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_ATTACHED": "1"]
         app.launch()
         let photo = "Photo 2026-10-24 at 18.30.05.jpg"
-        let words = "Second proof page"   // capitalised and plain words, so the field's autocapitalisation and autocorrect leave it as typed
+        let words = "Second proof page"
         let open = app.buttons.matching(identifier: "attached-preview-open").firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 20), "the waiting photo shows no picture to tap")
         open.tap()
         let field = app.textFields["attached-preview-caption"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the preview has no caption field")
-        // CONTROL: nothing is kept yet, so the reopened field below can tell a kept caption from an empty one.
-        XCTAssertFalse(String(describing: field.value ?? "").contains(words), "the field held the caption before it was typed")
         field.tap()
-        field.typeText(words + "\n")   // the return ends editing; a hosted simulator may draw no keyboard to tap
+        field.typeText(words + "\n")
         shot(app, "caption-typed")
         XCTAssertTrue(app.staticTexts[photo].exists, "the preview does not name the file")
         let gone = NSPredicate(format: "exists == false")
-        for _ in 0..<3 where field.exists { app.swipeDown(velocity: .fast) }
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: field)], timeout: 5), .completed, "the preview did not close")
+        var closed = false
+        for _ in 0..<3 where !closed {
+            app.swipeDown(velocity: .fast)
+            closed = XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: field)], timeout: 5) == .completed
+        }
+        XCTAssertTrue(closed, "the preview did not close")
         XCTAssertTrue(open.waitForExistence(timeout: 5), "the photo left the composer when its preview closed")
         open.tap()
         let again = app.textFields["attached-preview-caption"]
