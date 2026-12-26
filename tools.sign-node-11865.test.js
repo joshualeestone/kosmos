@@ -119,7 +119,7 @@ test('the bundle build calls sign_node_ours once, inside the switch, before the 
 
 /* The switch itself, lifted from the build and run under bash with sign_node_ours stubbed, against a tree that does
    or does not carry step 1. */
-function runSwitch(value, withStep1) {
+function runSwitch(value, withStep1, id = 'X') {
   // From the build's own _node_ours="" line through esac, so the lifted part starts as the build does.
   const at = BUILD.indexOf('_node_ours=""\ncase "${KOSMOS_SIGN_NODE_OURS:-0}" in');
   assert.notEqual(at, -1, 'the switch no longer follows _node_ours=""');
@@ -130,13 +130,13 @@ function runSwitch(value, withStep1) {
   const stage = fs.mkdtempSync(path.join(tmp, 'stage-'));
   fs.mkdirSync(path.join(stage, 'runtime', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(stage, 'runtime', 'bin', 'node'), 'n');
-  const script = ['set -euo pipefail', 'sign_node_ours() { echo "SIGNED $1"; }', '_codesign_id=X', block, 'echo "OURS=$_node_ours"'].join('\n');
+  const script = ['set -euo pipefail', 'sign_node_ours() { echo "SIGNED $1"; }', `_codesign_id='${id}'`, block, 'echo "OURS=$_node_ours"'].join('\n');
   const env = { ...process.env, REPO: repo, STAGE: stage };
   if (value === undefined) delete env.KOSMOS_SIGN_NODE_OURS; else env.KOSMOS_SIGN_NODE_OURS = value;
   const r = spawnSync('/bin/bash', ['-c', `REPO="$REPO"; STAGE="$STAGE"\n${script}`], { encoding: 'utf8', env });
   return { code: r.status, out: r.stdout + r.stderr };
 }
-test('the switch: unset or 0 signs nothing; 1 signs only in a tree carrying step 1; any other value stops the build', () => {
+test('the switch: unset or 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', () => {
   for (const v of [undefined, '0']) {
     const r = runSwitch(v, true);
     assert.equal(r.code, 0, r.out);
@@ -151,6 +151,10 @@ test('the switch: unset or 0 signs nothing; 1 signs only in a tree carrying step
   assert.equal(noStep1.code, 1, noStep1.out);
   assert.match(noStep1.out, /has no node_ours_req/);
   assert.doesNotMatch(noStep1.out, /SIGNED/);
+  const adhoc = runSwitch('1', true, '-');
+  assert.equal(adhoc.code, 1, adhoc.out);
+  assert.match(adhoc.out, /needs a Developer ID/);
+  assert.doesNotMatch(adhoc.out, /SIGNED/);
   for (const v of ['yes', 'true', 'on', '2']) {
     const r = runSwitch(v, true);
     assert.equal(r.code, 1, `${v}: ${r.out}`);

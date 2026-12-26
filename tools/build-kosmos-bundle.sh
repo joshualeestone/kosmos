@@ -1095,6 +1095,8 @@ _node_ours=""
 case "${KOSMOS_SIGN_NODE_OURS:-0}" in
   0) ;;
   1)
+    # Ad-hoc is for sign_node_ours's tests only: step 1 accepts our team's node, never an ad-hoc one.
+    [ "$_codesign_id" != - ] || { echo "KOSMOS_SIGN_NODE_OURS=1 needs a Developer ID, not KOSMOS_CODESIGN_ID=-" >&2; exit 1; }
     # The tree must carry step 1, or this release's own setup.sh refuses the node it ships.
     grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" || {
       echo "KOSMOS_SIGN_NODE_OURS=1 but install/setup.sh has no node_ours_req (kosmos#11865 step 1): every install would refuse this node." >&2; exit 1; }
