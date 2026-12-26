@@ -29,7 +29,7 @@ const NODE_IDENT = 'node';
 // Our own team, read from where the build signs with it, and the app's own identifier.
 const OUR_TEAM = (fs.readFileSync(path.join(REPO, 'tools', 'lib', 'signing-identity.sh'), 'utf8').match(/^KOSMOS_SIGN_TEAM_ID="([0-9A-Z]{10})"$/m) || [])[1];
 const APP_IDENT = 'com.chaoskosmos.kosmos';
-const POLICY = { AllowPackages: [OUR_TEAM], AllowProcesses: { [OUR_TEAM]: [APP_IDENT], [NODE_TEAM]: [NODE_IDENT] } };
+const POLICY = { AllowPackages: [OUR_TEAM], AllowProcesses: { [OUR_TEAM]: [APP_IDENT, NODE_IDENT], [NODE_TEAM]: [NODE_IDENT] } };
 
 /** The sealed Info.plist, produced by the build's own two commands over setup.sh. */
 function sealedPlist() {
@@ -45,7 +45,8 @@ test('#2864: the app plist\'s AllowPackages and AllowProcesses name exactly our 
   const plist = sealedPlist();
   assert.ok(!plist.includes('$'), 'the sealed plist would hold an unfilled $ value, which the build refuses');
   assert.equal((plist.match(/<key>NSUpdateSecurityPolicy<\/key>/g) || []).length, 1, 'expected exactly one NSUpdateSecurityPolicy');
-  // Every key, team and identifier the policy names: our team (packages, and the app), and Node's team with node.
+  // Every key, team and identifier the policy names: our team (packages, the app, and node from kosmos#11865), and
+  // Node's team with node.
   const block = plist.slice(plist.indexOf('<key>NSUpdateSecurityPolicy</key>'));
   const end = block.indexOf('</dict>\n  </dict>');
   assert.notEqual(end, -1, 'the policy block no longer ends with its two closing dicts at this indentation');
@@ -54,7 +55,7 @@ test('#2864: the app plist\'s AllowPackages and AllowProcesses name exactly our 
   const keys = [...allow.matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1]);
   const hint = 'the NSUpdateSecurityPolicy in install/setup.sh no longer matches; after a team switch see tools/lib/signing-identity.sh';
   assert.deepEqual(keys, ['NSUpdateSecurityPolicy', 'AllowPackages', 'AllowProcesses', OUR_TEAM, NODE_TEAM], hint);
-  assert.deepEqual([...allow.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]), [OUR_TEAM, APP_IDENT, NODE_IDENT], hint);
+  assert.deepEqual([...allow.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]), [OUR_TEAM, APP_IDENT, NODE_IDENT, NODE_IDENT], hint);
 });
 
 test('#2864: on a Mac, plutil parses the sealed plist and finds the policy inside the top dict', { skip: process.platform !== 'darwin' }, () => {

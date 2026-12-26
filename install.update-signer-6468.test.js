@@ -254,7 +254,7 @@ it('#11865: no installed Kosmos.app, no second requirement', () => {
   assert.equal(r.code, 1);
   assert.equal(r.out, '');
 });
-const REAL_TEAM = realSigned ? /TeamIdentifier=([A-Z0-9]{10})/.exec(spawnSync('/usr/bin/codesign', ['-dv', REAL], { encoding: 'utf8' }).stderr)[1] : '';
+const REAL_TEAM = realSigned ? (/TeamIdentifier=([A-Z0-9]{10})/.exec(spawnSync('/usr/bin/codesign', ['-dv', REAL], { encoding: 'utf8' }).stderr) || [])[1] || '' : '';
 real('REAL INSTALL #11865: the second requirement is the node one with only the team swapped, quoted', () => {
   const r = oursReq(realTree(), NODE_REQ);
   assert.equal(r.code, 0, r.out);

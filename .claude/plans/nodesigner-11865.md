@@ -32,3 +32,9 @@ requirement will not match it.
 
 ## Finished means
 A released build whose install accepts either team for runtime/bin/node, on prod; then steps 2 and 3.
+
+## After the rebase onto a5d9ecd926 (#11871, NSUpdateSecurityPolicy)
+- The policy now names node under our team too, in this release. macOS reads the key from the bundle being changed,
+  so it must be installed one release before a node signed by our team arrives; step 1 is that release. The preflight
+  allows exactly the app and node on that line, and install.updatepolicy-2864.test.js pins it.
+- The release that first ships our node must not also switch teams: node_ours_req takes the installed app's team.
