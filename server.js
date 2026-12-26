@@ -29191,7 +29191,11 @@ const server = http.createServer(async (req, res) => {
         if (!t || (listOnly !== 'built' && (t.isClosed === true || typeof t.builtAt !== 'string' || !t.builtAt))) return t;
         let at = null;
         try { at = t.projectId ? taskseen.seenAt(t.projectId, t.number) : null; } catch { at = null; }
-        return Object.assign({}, t, { seenByPerson: at });
+        /* kosmos#11880: and how many of its checks are reported (tasks.checkCounts, the board's rule), so a row built long
+           ago with checks never reported can say so (engine/tasklist.js staleBuiltPhrase); never worked out by the CLI. */
+        let builtChecks = null;
+        try { builtChecks = typeof t.builtAt === 'string' && t.builtAt ? tasks.checkCounts(t) : null; } catch { builtChecks = null; }
+        return Object.assign({}, t, { seenByPerson: at, builtChecks });
       };
       /* kosmos#8576 (feedback): on `kosmos task list --all` (all=1 with order=state, which both CLIs send for it), when each
          task last moved, by the measure --stale uses (tasks.lastActivityOf), so a coordinator can tell waiting from drift
