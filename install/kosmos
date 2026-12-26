@@ -10807,7 +10807,7 @@ KOSMOS_PIECES
         '{"hold_told":'*)
           case "$body" in
             *'"already":true'*) say "Task $num on ${project:-the project} was already marked as told by that message or a later one, so nothing changed." ;;
-            *) local _quoted; _quoted=$(printf '%s' "$body" | LC_ALL=C perl -ne 'if (/"said":"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v =~ s/\\(.)/$1/g; print $v }' 2>/dev/null)
+            *) local _quoted; _quoted=$(printf '%s' "$body" | LC_ALL=C perl -ne 'if (/"said":"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v =~ s/\\(.)/$1/g; print $v }' 2>/dev/null) || true   # no perl must not end a CLI whose mark is already recorded
                say "Marked task $num on ${project:-the project} as told, by your message to them${_quoted:+: \"$_quoted\"}. It no longer shows as not asked." ;;
           esac
           case "$body" in *'"answered":true'*|*'"wrote":true'*) say "They have written to you since that message: read it, and take the task off hold if it answers." ;; esac ;;
