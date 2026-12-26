@@ -5607,9 +5607,10 @@ build_app_bundle() {
   # update is made by the board's runtime/bin/node, signed by Node's team (HX7739G8FX), not ours. So a marked Mac
   # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
   # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, the signer
-  # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team (tools/lib/signing-
-  # identity.sh) for packages and for the app's own identifier: Apple's page says the key changes the same-team
-  # default, which may mean it replaces it, and our signed pkg must keep working either way. macOS reads the key
+  # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team
+  # (tools/lib/signing-identity.sh) for packages and for the app's own identifier: Apple's page says the key
+  # changes the same-team default, which may mean it replaces it, and our signed pkg must keep working either
+  # way. tools/test-cut-sign-preflight.sh allows the team literal on those two lines only. macOS reads the key
   # from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured on a
   # marked Mac, and on the per-install fallback bundle, which is signed ad hoc (no team at all) and so never had
   # a same-team default. Accepted: any copy of Node's own node on this computer may change the app; #11865

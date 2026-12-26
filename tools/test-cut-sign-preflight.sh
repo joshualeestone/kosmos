@@ -107,6 +107,21 @@ elif [ -n "$KOSMOS_SIGN_APP_DEFAULT" ] && [ "$KOSMOS_SIGN_APP_DEFAULT" = "$KOSMO
 else
   bad "identity drift: preflight probes [$KOSMOS_SIGN_PREFLIGHT_DEFAULT_ID], the shared default is [$KOSMOS_SIGN_APP_DEFAULT]"
 fi
+# kosmos#2864: install/setup.sh writes the app's Info.plist, and a plist cannot read this lib, so its
+# NSUpdateSecurityPolicy names our team literally. It may do so ONLY on the policy's own lines (an
+# AllowPackages team, or a team mapped to com.chaoskosmos.kosmos); a literal anywhere else in it is still
+# caught. install.updatepolicy-2864.test.js holds those lines to the lib's team.
+setup_sh_names_team_only_in_policy() {   # $1 = a setup.sh; $2.. = literals; 0 when every hit is a policy line
+  local f="$1" lit hits=""; shift
+  for lit in "$@"; do
+    hits="$hits$(grep -nF -e "$lit" "$f" 2>/dev/null | grep -vE '^[0-9]+:[[:space:]]*<key>(AllowPackages</key><array><string>[0-9A-Z]{10}</string></array>|[0-9A-Z]{10}</key><array><string>com\.chaoskosmos\.kosmos</string></array>)$' || true)"
+  done
+  [ -z "$hits" ]
+}
+printf '    <key>AllowPackages</key><array><string>%s</string></array>\n      <key>%s</key><array><string>com.chaoskosmos.kosmos</string></array>\n' "$KOSMOS_SIGN_TEAM_ID" "$KOSMOS_SIGN_TEAM_ID" > "$WORK/setup-policy.sh"
+printf '%s\nKOSMOS_TEAM=%s\n' "$(cat "$WORK/setup-policy.sh")" "$KOSMOS_SIGN_TEAM_ID" > "$WORK/setup-leak.sh"
+setup_sh_names_team_only_in_policy "$WORK/setup-policy.sh" "$KOSMOS_SIGN_TEAM_ID" && ok "setup.sh may name the team on its NSUpdateSecurityPolicy lines" || bad "setup.sh's policy lines were refused"
+setup_sh_names_team_only_in_policy "$WORK/setup-leak.sh" "$KOSMOS_SIGN_TEAM_ID" && bad "a team literal outside setup.sh's policy lines was allowed" || ok "a team literal outside setup.sh's policy lines is still caught"
 # And no other shell script names the team: one place, or a partial switch ships two teams (#3643).
 # Fixed strings (-F): a team name like "Inc." or with parentheses must not be read as a regex.
 # The whole repo (not only tools/), minus git internals, dependencies, plans and tests.
@@ -117,7 +132,8 @@ else
   # ios/Signing.xcconfig is where Xcode reads the iOS app's own team (#4089, #6262). Xcode reads it there
   # literally, so it cannot come from this lib.
   # "For the team only" in the message below holds because of the notary-key check on that file further down.
-  _team_hits="$(printf '%s\n' "$_team_all" | grep -v '/tools/lib/signing-identity.sh$' | grep -v '/ios/Signing.xcconfig$' | grep -v '/tools/test-' | grep -v '\.test\.js$' || true)"
+  if setup_sh_names_team_only_in_policy "$REPO/install/setup.sh" "$KOSMOS_SIGN_TEAM_ID" "$KOSMOS_SIGN_TEAM_NAME" "$KOSMOS_NOTARY_KEY_ID_DEFAULT" "$KOSMOS_NOTARY_ISSUER_DEFAULT"; then _setup_skip='/install/setup\.sh$'; else _setup_skip='^$'; fi
+  _team_hits="$(printf '%s\n' "$_team_all" | grep -v '/tools/lib/signing-identity.sh$' | grep -v '/ios/Signing.xcconfig$' | grep -v "$_setup_skip" | grep -v '/tools/test-' | grep -v '\.test\.js$' || true)"
   [ -z "$_team_hits" ] && ok "only lib/signing-identity.sh (and, for the team only, ios/Signing.xcconfig) names the signing team or its notary key" || bad "the signing team or notary key is named outside lib/signing-identity.sh: $_team_hits"
 fi
 # The sweep above looks for the CURRENT values, so right after a team switch it would be blind to a
@@ -147,7 +163,9 @@ ios_xcconfig_may_name_stone "$WORK/ios-preview.xcconfig" && ok "the preview iOS 
 printf 'DEVELOPMENT_TEAM = %s\nKOSMOS_BUNDLE_ID = io.kosmos.app.preview\nKOSMOS_BUNDLE_ID[sdk=iphoneos*] = io.kosmos.app\n' "$_retired" > "$WORK/ios-cond.xcconfig"
 ios_xcconfig_may_name_stone "$WORK/ios-cond.xcconfig" && bad "a conditional io.kosmos.app line was allowed beside Stone Syndicate" || ok "a conditional or second KOSMOS_BUNDLE_ID line does not count as the preview app"
 ios_xcconfig_may_name_stone "$WORK/ios-real.xcconfig" && bad "an io.kosmos.app xcconfig was allowed to name Stone Syndicate (a leftover after the iOS move)" || ok "an io.kosmos.app xcconfig may not name Stone Syndicate"
-_ret_hits="$(grep -rlIF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.claude -e "$_retired" -e "$_retired_name" -e "$_retired_key" -e "$_retired_iss" "$REPO" | grep -v '/tools/lib/signing-identity.sh$' | grep -v "$_ios_skip" || true)"
+# The same narrow allowance for setup.sh's policy lines (a team switch keeps the old team there for one release).
+if setup_sh_names_team_only_in_policy "$REPO/install/setup.sh" "$_retired" "$_retired_name" "$_retired_key" "$_retired_iss"; then _setup_ret_skip='/install/setup\.sh$'; else _setup_ret_skip='^$'; fi
+_ret_hits="$(grep -rlIF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.claude -e "$_retired" -e "$_retired_name" -e "$_retired_key" -e "$_retired_iss" "$REPO" | grep -v '/tools/lib/signing-identity.sh$' | grep -v "$_ios_skip" | grep -v "$_setup_ret_skip" || true)"
 [ -z "$_ret_hits" ] && ok "the Stone Syndicate team id, name and notary key appear nowhere but the lib (and the iOS team file), tests included" || bad "the Stone Syndicate team id is named outside lib/signing-identity.sh: $_ret_hits (ios/Signing.xcconfig may name it only while its KOSMOS_BUNDLE_ID is io.kosmos.app.preview)"
 # The iOS exception admits the TEAM only: a notary key id or issuer there is still refused (#4089).
 _ios_keys="$(grep -nF -e "$KOSMOS_NOTARY_KEY_ID_DEFAULT" -e "$KOSMOS_NOTARY_ISSUER_DEFAULT" -e "$_retired_key" -e "$_retired_iss" "$REPO/ios/Signing.xcconfig" 2>/dev/null || true)"
@@ -209,4 +227,4 @@ out="$(KOSMOS_SECURITY_BIN=sec_listfail run cs_ok)"; rc=$?
 case "$rc:$out" in 1:*"FAILED (rc=1)"*"partial enumeration"*) ok "#3647: a security command that lists the identity but exits non-zero refuses" ;; *) bad "#3647: a non-zero security exit passed on a listed identity (rc=$rc): $out" ;; esac
 
 echo "cut-sign-preflight: $passes passed, $fails failed"
-[ "$fails" = 0 ] && [ "$passes" -ge 42 ] || { echo "FAILED (or fewer arms ran than expected)"; exit 1; }
+[ "$fails" = 0 ] && [ "$passes" -ge 44 ] || { echo "FAILED (or fewer arms ran than expected)"; exit 1; }
