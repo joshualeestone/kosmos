@@ -7050,11 +7050,18 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     assert.equal(c.ceiling, 300000, 'the agent\u2019s own point was lost when its boundary left the tail');
     assert.equal(c.percent, 50);
 
-    // A reading more than 5% past its own point drops that point, and the folder point is used.
-    agentWith('compactown', [turn(350000)]);
+    // A reading more than 25% past its own point drops that point, and the folder point is used.
+    agentWith('compactown', [turn(380000)]);
     c = ctx('compactown');
     assert.equal(c.ceiling, 400000, 'a disproved point was kept');
-    assert.equal(c.percent, 88);
+    assert.equal(c.percent, 95);
+
+    // An agent reading more than 25% past the folder point skips it for itself, and it stays for the others.
+    agentWith('compactbig', [turn(520000)]);
+    c = ctx('compactbig');
+    assert.equal(c.ceiling, 1000000, 'a folder point was used for an agent reading well past it');
+    assert.equal(c.percent, 52);
+    assert.equal(ctx('compactnone').ceiling, 400000, 'one agent reading past the folder point took it from the others');
 
     // Just compacted, with no turn since: the reading is what the compaction left, not the turn before it.
     agentWith('compactjust', [turn(399000), boundary('auto', 400000, T1, 80000)]);
