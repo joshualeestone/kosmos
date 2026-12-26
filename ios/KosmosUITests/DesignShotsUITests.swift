@@ -581,7 +581,7 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Task 4"].waitForExistence(timeout: 20), "task 4's page did not open")
             XCTAssertTrue(app.buttons["Edit title or detail"].waitForExistence(timeout: 20), "task 4's page did not draw")
             let accept = app.buttons["taskpage.accept"]
-            untilDone(12, { accept.exists && accept.isHittable }) { dragList(app) }
+            untilDone(12, { accept.exists && accept.isHittable && app.buttons["Mark as done"].isHittable }) { dragList(app) }
             XCTAssertTrue(accept.exists && accept.isHittable && app.buttons["Mark as done"].isHittable, "no Accept the build beside Mark as done")
             keep(app, "10724-accept-the-build", dark: dark)
             accept.tap()
@@ -593,8 +593,8 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
-    // kosmos#10514: the native Automation screen of a board held after a restore (KOSMOS_SAMPLE_RESTORE=1): under the
-    // Community switch, the board's sentence and where Start again is. CommunityRestoreUITests holds the words and their
+    // kosmos#10514: the native Automation screen of a board held after a restore (KOSMOS_SAMPLE_RESTORE=1): at the
+    // foot of the Community box, the board's sentence and where Start again is. CommunityRestoreUITests holds the words and their
     // control; this keeps the screen, light and dark.
     func testCommunityHeldAfterARestore() throws {
         try gate()
