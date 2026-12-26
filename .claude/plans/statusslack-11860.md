@@ -11,8 +11,9 @@ aged the list and a second read followed.
 
 ## Change
 The test clock is `base + offset` with no real time in it. To keep the test able to tell a return stamp
-from a start stamp, a 300 ms timer moves the offset by 600 ms while the 0.6 s read runs; an assertion
-checks it fired before the read returned (timers run before the child's exit callback).
+from a start stamp, the offset moves by 600 ms right after `sessionsForGather()` is called (it starts tmux
+before its first await) and before the call is awaited. Round 1 replaced a 300 ms timer, which could lose
+its race to the child's completion on a stalled loop.
 
 ## Measured (mutants, run alone, file restored after)
 - 600 ms busy stall after the stamp: old test red (2 !== 1), new test green.
@@ -21,5 +22,4 @@ checks it fired before the read returned (timers run before the child's exit cal
 - the whole file: 11 of 11 pass.
 
 ## Weakest premise
-The timer must fire before execFile's callback. If the read returned in under 300 ms, the CONTROL
-assertion fails loudly rather than passing vacuously.
+That `sessionsForGather` takes any start stamp before its first await. Measured: a start-stamp mutant goes red.
