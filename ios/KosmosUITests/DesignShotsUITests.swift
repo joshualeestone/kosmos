@@ -575,14 +575,14 @@ final class DesignShotsUITests: XCTestCase {
             tasks.tap()
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 20), "the Tasks list did not draw")
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Pages 1 to 8")).firstMatch
-            untilDone(20, { row.exists && row.isHittable }) { dragList(app, up: true) }
+            untilDone(20, { row.exists && row.isHittable }) { dragList(app) }
             XCTAssertTrue(row.exists && row.isHittable, "no sample task 4 on Tasks")
             row.tap()
             XCTAssertTrue(app.navigationBars["Task 4"].waitForExistence(timeout: 20), "task 4's page did not open")
             XCTAssertTrue(app.buttons["Edit title or detail"].waitForExistence(timeout: 20), "task 4's page did not draw")
             let accept = app.buttons["taskpage.accept"]
-            untilDone(12, { accept.exists && accept.isHittable }) { dragList(app, up: true) }
-            XCTAssertTrue(accept.exists && accept.isHittable && app.buttons["Mark as done"].exists, "no Accept the build beside Mark as done")
+            untilDone(12, { accept.exists && accept.isHittable }) { dragList(app) }
+            XCTAssertTrue(accept.exists && accept.isHittable && app.buttons["Mark as done"].isHittable, "no Accept the build beside Mark as done")
             keep(app, "10724-accept-the-build", dark: dark)
             accept.tap()
             let accepted = app.staticTexts["Build accepted. Task 4 keeps repeating."]
@@ -602,7 +602,7 @@ final class DesignShotsUITests: XCTestCase {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account",
                               "KOSMOS_SAMPLE_RESTORE": "1"], dark: dark, chat: false)
             let row = app.buttons["settings-automation"]
-            untilDone(10, { row.exists && row.isHittable }) { app.swipeUp() }
+            untilDone(20, { row.exists && row.isHittable }) { dragList(app) }
             XCTAssertTrue(row.exists && row.isHittable, "no Automation row in Settings")
             row.tap()
             XCTAssertTrue(app.navigationBars["Automation"].waitForExistence(timeout: 10), "the native Automation screen did not open")
