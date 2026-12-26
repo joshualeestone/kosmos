@@ -8,7 +8,8 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   and readings between it and 1.25 times it showed full.
 - Each transcript's first scan allocated up to 8 MB at once, then a string of the same size. Across 18 agents in the
   board's first snapshot that is about 150 MB of short-lived memory.
-- An unfinished last line was read again on every snapshot until its newline arrived.
+- An unfinished line longer than 4 MB was read again on every snapshot until its newline arrived. (An unfinished line
+  of 4 MB or less still is; Claude Code writes whole lines, so that is a moment, not a pattern.)
 
 ## Change (`engine/status.js`)
 - `COMPACT_FLOOR = 0.1`: an automatic row below a tenth of its model's `limitFor` limit does not become the point,
@@ -37,8 +38,9 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   - a point under the floor leaves 1M, one at the floor is used, and a low row after a good point does not replace it;
   - with 64 KB chunks and 300 KB rows, a boundary is found and the scan reaches the end;
   - with 64-byte chunks every row spans chunks and is still read;
-  - an unfinished line over the limit is skipped and marked so its rest is dropped, and what follows it is read;
+  - an unfinished line over the limit is skipped and marked so its rest is dropped, more of it is passed over without
+    being read again, and what follows it is read;
   - a finished line over the limit is not read, both when dropped unfinished and when it ends in the crossing chunk.
 - Mutants, one at a time in a separate worktree, each turned the test red: no floor at store time, no long-line drop,
-  no length check on the first line, the leftover dropped after a newline, the pieces not joined, and the rest of a
-  dropped line read as a line.
+  no length check on the first line, the leftover dropped after a newline, the rest of a dropped line read as a line,
+  and the rest of a dropped line kept and read again.
