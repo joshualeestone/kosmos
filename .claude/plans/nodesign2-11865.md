@@ -39,6 +39,10 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
   validation stays on). None ships today; one an agent installs later would fail at runtime.
 - Kept, as before: Intel cuts rely on the build host running the signed node; served-on-every-channel stays the
   operator's check, named on the card.
+- Deferred: release.sh does not refuse or announce KOSMOS_SIGN_NODE_OURS. With the switch on and step 1 missing
+  from the tree, the build refuses. With step 1 present but not yet served everywhere, the worst case is that
+  installs refuse that update and stay on the version they have, which a fixed release repairs. The turn-on is
+  step 3's, and the card names the checks it needs.
 - Not here: a signed_sha256 for node in the manifest. It belongs with step 3, when the switch is turned on.
 - Tests sign ad-hoc, never with the release key, so no keychain dialog can reach anyone.
 - sign_node_ours refuses a real identity whose signature does not carry KOSMOS_SIGN_TEAM_ID, so a wrong
