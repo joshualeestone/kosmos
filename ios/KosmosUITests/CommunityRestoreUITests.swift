@@ -19,13 +19,12 @@ final class CommunityRestoreUITests: XCTestCase {
         let said = any.matching(NSPredicate(format: "label BEGINSWITH %@", sentence)).firstMatch
         let pointer = any.matching(NSPredicate(format: "label == %@", whereLine)).firstMatch
         let (fold, language) = atFootOfCommunity(app)
-        XCTAssertTrue(said.exists, "a held board's sentence is not at the foot of the Community box")
-        XCTAssertTrue(pointer.exists, "the line saying where Start again is is missing")
+        XCTAssertTrue(said.exists && said.isHittable, "a held board's sentence is not at the foot of the Community box")
+        XCTAssertTrue(pointer.exists && pointer.isHittable, "the line saying where Start again is is missing")
         // Between the Community box's last row and the next box (Language), in that order.
         XCTAssertGreaterThanOrEqual(said.frame.minY, fold.frame.maxY - 1, "the sentence is above the Community box's last row")
         XCTAssertGreaterThanOrEqual(pointer.frame.minY, said.frame.maxY - 1, "where Start again is comes before the sentence")
         XCTAssertLessThanOrEqual(pointer.frame.maxY, language.frame.minY + 1, "the lines are not above the Language box")
-        let a = XCTAttachment(screenshot: app.screenshot()); a.name = "community held after a restore"; a.lifetime = .keepAlways; add(a)
     }
 
     // The control: the same place on a board that holds nothing (the Community box's last row and the Language box both
@@ -47,14 +46,14 @@ final class CommunityRestoreUITests: XCTestCase {
         app.launchEnvironment = env
         app.launch()
         let row = app.buttons["settings-automation"]
-        untilDone(10, { row.exists && row.isHittable }) { app.swipeUp() }
+        untilDone(20, { row.exists && row.isHittable }) { dragList(app) }
         XCTAssertTrue(row.exists && row.isHittable, "no Automation row in Settings")
         row.tap()
         XCTAssertTrue(app.navigationBars["Automation"].waitForExistence(timeout: 10), "the native Automation screen did not open")
         XCTAssertTrue(app.switches["automation-autoSave-on"].waitForExistence(timeout: 10), "the Automation screen did not draw")
         // Community reads ON in both samples (read here, near its switch: the List drops rows scrolled far off).
         let community = app.switches["automation-community-on"]
-        untilDone(40, { community.exists && community.isHittable }) { dragList(app, up: true) }
+        untilDone(40, { community.exists && community.isHittable }) { dragList(app) }
         XCTAssertTrue(community.exists && community.isHittable, "no Community switch")
         XCTAssertEqual(community.value as? String, "1", "the sample's Community is not ON")
         return app
