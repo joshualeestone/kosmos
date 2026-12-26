@@ -522,6 +522,8 @@ sealed_requirement() {
 # removed leaves those parts missing, and the rerun holds only the runtime to its installed signer. With no installed
 # Kosmos.app, node_ours_req has no team to offer, so a swap interrupted that way during the release that first ships
 # our node leaves an install that refuses every such update until it is reinstalled.
+# And "ours" is the INSTALLED app's team: the release that first ships our node must not also switch teams
+# (tools/lib/signing-identity.sh), or its node matches neither team and every install refuses it.
 # kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
 # it is also accepted when it satisfies node_ours_req, the installed node's requirement with only its team swapped.
 update_signer_ok() {
@@ -5639,7 +5641,9 @@ build_app_bundle() {
   # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
   # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, the signer
   # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team
-  # (tools/lib/signing-identity.sh) for packages and for the app's own identifier: Apple's page says the key
+  # (tools/lib/signing-identity.sh) for packages, for the app's own identifier, and for node (kosmos#11865: a
+  # release signs node with our team only after a release carrying this line is installed, since macOS reads the
+  # key from the bundle being changed): Apple's page says the key
   # changes the same-team default, which may mean it replaces it, and our signed pkg must keep working either
   # way. tools/test-cut-sign-preflight.sh allows the team literal on those two lines only. macOS reads the key
   # from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured on a
@@ -5693,7 +5697,7 @@ build_app_bundle() {
   <key>NSUpdateSecurityPolicy</key><dict>
     <key>AllowPackages</key><array><string>864QZ69GF2</string></array>
     <key>AllowProcesses</key><dict>
-      <key>864QZ69GF2</key><array><string>com.chaoskosmos.kosmos</string></array>
+      <key>864QZ69GF2</key><array><string>com.chaoskosmos.kosmos</string><string>node</string></array>
       <key>HX7739G8FX</key><array><string>node</string></array>
     </dict>
   </dict>

@@ -115,15 +115,17 @@ fi
 setup_sh_names_team_only_in_policy() {   # $1 = a setup.sh; $2.. = literals; 0 when every hit is a policy line
   local f="$1" lit hits=""; shift
   for lit in "$@"; do
-    hits="$hits$(grep -nF -e "$lit" "$f" 2>/dev/null | grep -vE '^[0-9]+:[[:space:]]*<key>(AllowPackages</key><array>(<string>[0-9A-Z]{10}</string>)+</array>|[0-9A-Z]{10}</key><array><string>com\.chaoskosmos\.kosmos</string></array>)$' || true)"
+    hits="$hits$(grep -nF -e "$lit" "$f" 2>/dev/null | grep -vE '^[0-9]+:[[:space:]]*<key>(AllowPackages</key><array>(<string>[0-9A-Z]{10}</string>)+</array>|[0-9A-Z]{10}</key><array><string>com\.chaoskosmos\.kosmos</string>(<string>node</string>)?</array>)$' || true)"
   done
   [ -z "$hits" ]
 }
-printf '    <key>AllowPackages</key><array><string>%s</string></array>\n      <key>%s</key><array><string>com.chaoskosmos.kosmos</string></array>\n' "$KOSMOS_SIGN_TEAM_ID" "$KOSMOS_SIGN_TEAM_ID" > "$WORK/setup-policy.sh"
+printf '    <key>AllowPackages</key><array><string>%s</string></array>\n      <key>%s</key><array><string>com.chaoskosmos.kosmos</string><string>node</string></array>\n' "$KOSMOS_SIGN_TEAM_ID" "$KOSMOS_SIGN_TEAM_ID" > "$WORK/setup-policy.sh"
+printf '      <key>%s</key><array><string>com.chaoskosmos.kosmos</string><string>other</string></array>\n' "$KOSMOS_SIGN_TEAM_ID" > "$WORK/setup-other.sh"
 printf '%s\nKOSMOS_TEAM=%s\n' "$(cat "$WORK/setup-policy.sh")" "$KOSMOS_SIGN_TEAM_ID" > "$WORK/setup-leak.sh"
 printf '    <key>AllowPackages</key><array><string>%s</string><string>ABCDE12345</string></array>\n' "$KOSMOS_SIGN_TEAM_ID" > "$WORK/setup-two.sh"
 setup_sh_names_team_only_in_policy "$WORK/setup-two.sh" "$KOSMOS_SIGN_TEAM_ID" && ok "setup.sh's AllowPackages may name two teams (a team switch's first release)" || bad "a two-team AllowPackages line was refused"
 setup_sh_names_team_only_in_policy "$WORK/setup-policy.sh" "$KOSMOS_SIGN_TEAM_ID" && ok "setup.sh may name the team on its NSUpdateSecurityPolicy lines" || bad "setup.sh's policy lines were refused"
+setup_sh_names_team_only_in_policy "$WORK/setup-other.sh" "$KOSMOS_SIGN_TEAM_ID" && bad "a policy line naming another identifier under our team was allowed" || ok "under our team the policy may name only the app and node (kosmos#11865)"
 setup_sh_names_team_only_in_policy "$WORK/setup-leak.sh" "$KOSMOS_SIGN_TEAM_ID" && bad "a team literal outside setup.sh's policy lines was allowed" || ok "a team literal outside setup.sh's policy lines is still caught"
 # And no other shell script names the team: one place, or a partial switch ships two teams (#3643).
 # Fixed strings (-F): a team name like "Inc." or with parentheses must not be read as a regex.
