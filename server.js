@@ -37598,7 +37598,7 @@ function start(port = PORT) {
       if (duePassedTick && typeof duePassedTick.unref === 'function') duePassedTick.unref();
       /* kosmos#11206 item 1: built work the person has not opened for two weeks is told once to its builder, and to the
          agents it waits on for a review (engine/builtunseentell.js holds the rules and is tested there). Nobody asked for
-         this line, so it waits for the Prompter, as the hold-stale tell does. */
+         this line, so it waits for the Prompter, as the hold-stale posts line does. */
       const BUILT_UNSEEN_BOOK = new Map();
       const BUILT_UNSEEN_IDLE = new Map();
       const BUILT_UNSEEN_TOLD = new Set();   // lines sent, kept in case the task's own mark of it cannot be saved
@@ -37724,7 +37724,7 @@ function start(port = PORT) {
       }, 60000);
       if (holdStaleTick && typeof holdStaleTick.unref === 'function') holdStaleTick.unref();
       /* kosmos#11037: an agent's own reminders (`kosmos remind`), typed into its session once each is due (engine/reminders.js
-         holds the rules and is tested there). Gated as the missed-run tell is, not as the hold-stale one: the agent asked
+         holds the rules and is tested there). Gated as the missed-run tell is, not as the hold-stale posts line: the agent asked
          for the line itself, so it does not wait for the Prompter, but nothing is typed while Kosmos may not type into
          agents. The roster is read only when a reminder is due, so a quiet board costs one small file read a minute. */
       const REMIND_IDLE = new Map();
