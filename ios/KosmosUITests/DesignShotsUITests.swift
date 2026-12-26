@@ -573,8 +573,7 @@ final class DesignShotsUITests: XCTestCase {
         try gate()
         // Each failed check is recorded and the other pictures are still taken: the cards need all six.
         continueAfterFailure = true
-        // A teardown block, not a defer: a failed assertion ends the test without running a defer, and the next test (or
-        // the retry) must start upright.
+        // A teardown block, not a defer: the next test (or the retry) must start upright however this one ends.
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2) }
         let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         for dark in [false, true] {
@@ -606,13 +605,18 @@ final class DesignShotsUITests: XCTestCase {
                 // Upright, the card is checked only where the whole step fits above the pad (its title below the Back
                 // bar), as TextSetupUITests does: on a smaller iPhone the row is scrolled up and the card goes under
                 // the bar by design (#10946).
-                let fits = app.staticTexts["Check your email"].exists && app.staticTexts["Check your email"].frame.minY >= back.frame.maxY
+                let title = app.staticTexts["Check your email"]
+                XCTAssertTrue(title.exists, "\(name): no Check your email title to read the step's fit from")
+                let fits = title.exists && title.frame.minY >= back.frame.maxY
+                // The large text took (as TextSetupUITests checks it): at that size the column does not fit above the pad,
+                // so the title has gone up under the Back bar. Otherwise the picture would be of the default size.
+                if name == "upright-large-text" { XCTAssertFalse(fits, "upright-large-text: the whole step fit, so the large text size did not take") }
                 if name == "upright" && !fits {
                     XCTContext.runActivity(named: "upright: the whole step does not fit above the pad on this iPhone; the card is not checked") { _ in }
                 } else if name == "upright" {
                     let check = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No code yet?'")).firstMatch
                     for (what, el) in [("No code yet?", check), ("New to Kosmos+?", app.buttons["New to Kosmos+?"])] {
-                        XCTAssertTrue(el.exists, "upright: \(what) is not in the card")
+                        XCTAssertTrue(el.exists, "upright: \(what) is not on the code step")
                         XCTAssertGreaterThanOrEqual(el.frame.minY, back.frame.maxY, "upright: \(what) is under the Back bar")
                         XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY + 1, "upright: \(what) is under the number pad")
                     }

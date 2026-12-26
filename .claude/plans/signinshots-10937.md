@@ -10,8 +10,11 @@ fleet Mac.
 - `DesignShotsUITests.testTheSignInCodeStep`: the DEBUG "code" sample (ada@example.com, nothing is sent), number pad
   up, in three shapes (upright; upright at a large text size; on its side), light and dark: six pictures named
   `design-shot-10937-signin-code-<shape>-<light|dark>`. Each asserts it photographs the code step with the pad up,
-  that Sign in is not under the pad, and upright that New to Kosmos+? is in the card above the pad. Each prints where
-  Sign in ends and where the pad's frame starts.
+  and that Send again and Sign in are in view between the Back bar and the pad's frame (upright, the pad is drawn
+  about 17 pt above its frame, so there the check is the frame's). Upright, where the whole step fits, "No code yet?"
+  and New to Kosmos+? are in view too; at the large size, that the step does not fit, so the size took. A failed
+  check is recorded and the other pictures are still taken. Each prints where Sign in ends and where the pad's frame
+  starts.
 - `ContentView.swift` (Debug only): a launch that sets KOSMOS_SAMPLE_THEME now has it applied on the sign-in's sample
   screens too, not only on a sample board. Without it the dark set would come out light (the newphone shot's comment
   said so) and keep() would fail it.
