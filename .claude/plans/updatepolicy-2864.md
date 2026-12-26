@@ -1,0 +1,46 @@
+# updatepolicy-2864: let Node's signer update the Kosmos app (kosmos#2864 slice 1, #10082)
+
+## Why
+
+Once the Kosmos app has run, macOS App Management lets only the app's own developer change it. A real update
+is made by the board's `runtime/bin/node` (`engine/update.js` `beginInstall` spawns `run-setup` from
+`process.execPath`), which is signed by Node's own team `HX7739G8FX`, not Kosmos's `864QZ69GF2`. Measured
+12-26 on this Mac with `codesign -dv` (read-only); #10082's production refusal named the same binary.
+
+Consequences today:
+- On a stamped Mac an update is refused outright (#10082).
+- The in-place `Contents` swap that would keep a kept Dock icon valid (#4249, branch `dock-contents-2864` at
+  ed47acdfb2) is refused with EPERM after the app has run (#2864, measured 10-19 and 12-05).
+
+## Change (slice 1)
+
+- `install/setup.sh`, the app Info.plist heredoc (the single source for both the per-install bundle and, through
+  `tools/build-kosmos-bundle.sh`, the sealed Developer ID bundle): add
+  `NSUpdateSecurityPolicy` = `{ AllowProcesses: { HX7739G8FX: [node] } }` with a comment saying why.
+- `install.updatepolicy-2864.test.js`: builds the sealed plist with the build's own awk and fills, asserts
+  exactly that team and identifier and no others, parses it with plutil on a Mac (the key must sit in the top
+  dict), and on a Mac with a real install checks the installed runtime node carries that team and identifier.
+
+## Rejected
+
+- Signing node with our own team: `update_signer_ok` holds node to its installed signer, so every existing
+  install would refuse that release; it needs a relaxing release first.
+- Repairing the person's Dock after install: edits their settings, treats the symptom.
+- Closing as a macOS limitation: the limit is one signer, and macOS has a key for exactly that.
+
+## Weakest premise
+
+That App Management honours `NSUpdateSecurityPolicy` for a bare command-line binary (node under a LaunchAgent)
+as the changing process. Unmeasured: a refusal needs a stamped bundle, and this fleet Mac must not launch the
+harness's real launcher into its GUI session.
+
+## Seen when
+
+An update on a stamped Mac (Mortals, per #10082) to a build carrying this key, with no App Management refusal
+in its system log. Then slice 2: revive the Contents swap on current main.
+
+## Validation
+
+Focused: the new test, its four mutants (no key, extra identifier, wrong team, key outside the top dict), and
+every test that reads `install/setup.sh` or `tools/build-kosmos-bundle.sh`, plus repo guards. Not run:
+`tools/test-install.sh` (it launches the real launcher; not on this fleet Mac).
