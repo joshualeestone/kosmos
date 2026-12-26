@@ -15,8 +15,8 @@
  *   - to the person directly (`kosmos reply`): the reply says "task 12" (a bare #12 there is more often a card number),
  *     and exactly one of that agent's for-you holds, across its projects, has that number (two would be a guess, so
  *     neither is marked);
- *   - kosmos#11853: or the holder marks it itself (`kosmos task told <p> <n>`, markTold): its latest direct message is the
- *     tell, whatever its words.
+ *   - kosmos#11853: or the holder marks it itself (`kosmos task told <p> <n>`, markTold): its first direct message since
+ *     the question (or the last tell) is the tell, whatever its words.
  *
  * Answered: the person writes in that task's conversation, or (once the task was told there) to the holder directly, or in
  * the room naming the task. The line the holder is typed gets one more sentence (clauseFor): the task is on hold waiting
@@ -164,8 +164,8 @@ const MARK_TOLD_BEFORE_MS = 10 * 60 * 1000;
 
 /**
  * kosmos#11853: `kosmos task told <project> <n>`. The agent told the person about for-you hold `n` in a direct message
- * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's latest message to the
- * person, as a reply tell, and only when that message is no older than ten minutes before the question now standing was put (the hold's mark, or a
+ * that did not say "task N", so noteTold could not see it. Marks the hold told by that agent's first message to the
+ * person since the question was put or the hold was last marked told, as a reply tell, and only when that message is no older than ten minutes before the question now standing was put (the hold's mark, or a
  * later new reason: tasks.setOnHold's onHoldAskedSince).
  * Returns { ok: true, at, first, said?, already?, answered? } or { ok: false, status, because }; said is the message's first words. `o.projects`, `o.events`, `o.messages` replace the
  * reads (tests).
@@ -196,14 +196,17 @@ function markTold(who, projectId, n, o = {}) {
   } catch { return { ok: false, status: 500, because: 'we could not read your conversation with your person' }; }
   const mine = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && m.from === who && m.kosmos !== true && Number.isFinite(Date.parse(m.at)));
-  const last = mine.reduce((a, m) => (!a || Date.parse(m.at) >= Date.parse(a.at) ? m : a), null);
-  if (!last || Date.parse(last.at) < since - MARK_TOLD_BEFORE_MS) {
+  /* The tell is the FIRST message since the question was put (or since the hold was last marked told): that is the ask,
+     in an ask-then-hold turn and in a re-ask alike, and a later "ok, noted" is not. With none since the last tell, it is
+     already told: marking it again would count a new ask and could reopen an answer. */
+  const toldMs = Math.max(Date.parse(t.onHoldLastToldAt) || 0, Date.parse(t.onHoldToldAt) || 0);
+  const since_ = toldMs > 0 ? mine.filter((m) => Date.parse(m.at) > toldMs) : mine.filter((m) => Date.parse(m.at) >= since - MARK_TOLD_BEFORE_MS);
+  const last = since_.reduce((a, m) => (!a || Date.parse(m.at) < Date.parse(a.at) ? m : a), null);
+  if (!last && toldMs > 0) return { ok: true, at: new Date(toldMs).toISOString(), first: false, already: true };
+  if (!last) {
     return { ok: false, status: 409, because: 'you have sent your person no message since this question was put to them on hold, so tell them first (kosmos reply)' };
   }
   const at = new Date(Date.parse(last.at)).toISOString();
-  // Already told by this message or a later one: marking it again would count a new ask and could reopen an answer.
-  const toldMs = Math.max(Date.parse(t.onHoldLastToldAt) || 0, Date.parse(t.onHoldToldAt) || 0);
-  if (toldMs >= Date.parse(at)) return { ok: true, at: new Date(toldMs).toISOString(), first: false, already: true };
   // The message's time is its id: running this again for the same message is not a second ask (noteTold's seen ids).
   const marked = noteTold(who, { via: 'reply', marked: true, projectId, task: num, at, id: 'reply@' + at }, { projects: list });
   if (!marked.length) {

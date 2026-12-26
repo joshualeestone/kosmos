@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#11853: `kosmos task told <project> <n>` on a for-you hold. The board answers { hold_told: {...} } (marked by the
- * agent's latest message to the person) or a refusal; both CLIs say which. Harness as cli.task-told-5836.
+ * agent's direct message that asked) or a refusal; both CLIs say which. Harness as cli.task-told-5836.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -83,12 +83,12 @@ async function win(answer, argv) {
   return { code, calls, out: out.join('\n') + err.join('\n') };
 }
 
-const MARKED = /Marked task 3 on p1 as told, by your latest message to them/;
+const MARKED = /Marked task 3 on p1 as told, by your message to them/;
 const ALREADY = /Task 3 on p1 was already marked as told by that message or a later one, so nothing changed\./;
 for (const [answer, code, want, not] of [
-  ['first', 0, /Marked task 3 on p1 as told, by your latest message to them: "Which "price" do you want\?"\. It no longer shows as not asked\./, /Recorded what the person was told|They have written to you since/],
+  ['first', 0, /Marked task 3 on p1 as told, by your message to them: "Which "price" do you want\?"\. It no longer shows as not asked\./, /Recorded what the person was told|They have written to you since/],
   ['already', 0, ALREADY, MARKED],
-  ['answered', 0, /as told, by your latest message to them\. It no longer shows as not asked\.[\s\S]*They have written to you since that message: read it, and take the task off hold if it answers\./, ALREADY],
+  ['answered', 0, /as told, by your message to them\. It no longer shows as not asked\.[\s\S]*They have written to you since that message: read it, and take the task off hold if it answers\./, ALREADY],
   ['refused', 1, /no message since this question was put to them on hold, so tell them first \(kosmos reply\)/, MARKED],
 ]) {
   test('install/kosmos: task told on a for-you hold, board answers ' + answer, { skip: SKIP_POSIX_SHELL }, async () => {
