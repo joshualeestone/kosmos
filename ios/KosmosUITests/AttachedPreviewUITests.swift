@@ -45,7 +45,7 @@ final class AttachedPreviewUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_ATTACHED": "1"]
         app.launch()
         let photo = "Photo 2026-10-24 at 18.30.05.jpg"
-        let words = "the second proof page"
+        let words = "Second proof page"   // capitalised and plain words, so the field's autocapitalisation and autocorrect leave it as typed
         let open = app.buttons.matching(identifier: "attached-preview-open").firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 20), "the waiting photo shows no picture to tap")
         open.tap()
