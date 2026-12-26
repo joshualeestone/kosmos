@@ -1092,12 +1092,19 @@ chmod +x "$STAGE/runtime/bin/node"
 # runtime ships with Node's own signature as before. FAIL LOUD when on: Node's signature never ships in its place.
 . "$REPO/tools/lib/sign-node.sh"
 _node_ours=""
-if [ "${KOSMOS_SIGN_NODE_OURS:-0}" = 1 ]; then
-  echo "==> signing the runtime node with Kosmos's Developer ID (kosmos#11865)"
-  sign_node_ours "$STAGE/runtime/bin/node" "$_codesign_id" "$REPO/native-app/node.entitlements" || {
-    printf '%s\n' "could not sign the runtime node as \"$_codesign_id\". NOT shipping Node's signature in its place." >&2; exit 1; }
-  _node_ours="$STAGE/runtime/bin/node"
-fi
+case "${KOSMOS_SIGN_NODE_OURS:-0}" in
+  0) ;;
+  1)
+    # The tree must carry step 1, or this release's own setup.sh refuses the node it ships.
+    grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" || {
+      echo "KOSMOS_SIGN_NODE_OURS=1 but install/setup.sh has no node_ours_req (kosmos#11865 step 1): every install would refuse this node." >&2; exit 1; }
+    echo "==> signing the runtime node with Kosmos's Developer ID (kosmos#11865)"
+    sign_node_ours "$STAGE/runtime/bin/node" "$_codesign_id" "$REPO/native-app/node.entitlements" || {
+      printf '%s\n' "could not sign the runtime node as \"$_codesign_id\". NOT shipping Node's signature in its place." >&2; exit 1; }
+    _node_ours="$STAGE/runtime/bin/node"
+    _node_sha="$(shasum -a 256 "$_node_ours" | awk '{print $1}')" ;;
+  *) echo "KOSMOS_SIGN_NODE_OURS must be 0 or 1 (got \"$KOSMOS_SIGN_NODE_OURS\")" >&2; exit 1 ;;
+esac
 
 # ⚠️ VERIFY THE RUNTIME RUNS HERE, the same lesson as the tmux bundle: an
 # arm64 binary with a broken signature does not run at all, and finding that
@@ -1230,7 +1237,10 @@ fi
 # Gatekeeper, and a notarised, stapled one is accepted (measured). This is not shown to be the cause of Josh's 0.7.42
 # "Kosmos is damaged" (#5896). Stapling adds the ticket inside the bundle only.
 notarize_binaries "$STAGE/app/bin/kosmos-app" "$STAGE/app/bin/kosmos-tunnel" "$STAGE/app/bin/kosmos-se" "$STAGE/app/bin/kosmos-kc" ${_node_ours:+"$_node_ours"} "$STAGE/app/Kosmos.app" || {
-  echo "could not notarise and staple the native app, the Plus connector, the Secure Enclave admin signer, the keychain lock check and the sealed Kosmos.app (#5137, #5896, #7116, #10228). NOT shipping what Gatekeeper rejects." >&2; exit 1; }
+  echo "could not notarise and staple the native app, the Plus connector, the Secure Enclave admin signer, the keychain lock check${_node_ours:+, the runtime node} and the sealed Kosmos.app (#5137, #5896, #7116, #10228, #11865). NOT shipping what Gatekeeper rejects." >&2; exit 1; }
+# kosmos#11865: the runtime node, when signed here, is held to the sha taken after signing too.
+[ -z "$_node_ours" ] || [ "$(shasum -a 256 "$_node_ours" | awk '{print $1}')" = "$_node_sha" ] || {
+  echo "the runtime node changed between signing and packing" >&2; exit 1; }
 [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-app" | awk '{print $1}')" = "$_app_bin_sha" ] \
   && [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-tunnel" | awk '{print $1}')" = "$_tunnel_sha" ] \
   && [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-se" | awk '{print $1}')" = "$_se_sha" ] \

@@ -23,7 +23,7 @@ const { spawnSync } = require('node:child_process');
 const standalone = (f) => fs.existsSync(f) && !/libnode/.test(spawnSync('/usr/bin/otool', ['-L', f], { encoding: 'utf8' }).stdout || 'libnode');
 const SOURCE = process.platform !== 'darwin' ? null
   : [path.join(os.homedir(), '.local', 'share', 'kosmos', 'runtime', 'bin', 'node'), process.execPath].find(standalone) || null;
-const MAC = process.platform !== 'darwin' ? 'macOS codesign' : SOURCE ? true : 'no standalone node here (a Homebrew node loads a separate libnode)';
+const MAC = process.platform !== 'darwin' ? 'macOS codesign' : true;
 const it = (name, fn) => test(name, { skip: MAC === true ? false : MAC }, fn);
 const REPO = __dirname;
 const ENT = path.join(REPO, 'native-app', 'node.entitlements');
@@ -31,6 +31,10 @@ const BUILD = fs.readFileSync(path.join(REPO, 'tools', 'build-kosmos-bundle.sh')
 
 let tmp;
 test.before(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-signnode-11865-')); });
+// This file is on the macOS-only list so these run there: on a Mac with no standalone node, fail rather than skip.
+it('a standalone node to test with is on this Mac (the installed Kosmos runtime, or a nodejs.org node running this test)', () => {
+  assert.ok(SOURCE, 'none found: every arm below would test nothing');
+});
 test.after(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
 function copyNode() {
@@ -49,7 +53,7 @@ const desc = (f) => spawnSync('/usr/bin/codesign', ['-dv', f], { encoding: 'utf8
 const ents = (f) => spawnSync('/usr/bin/codesign', ['-d', '--entitlements', '-', '--xml', f], { encoding: 'utf8' }).stdout;
 const HOT = 'let s = 0; for (let i = 0; i < 5e7; i++) s += i % 7; process.exit(s > 0 ? 0 : 1)';
 
-it('signs node with identifier node, hardened runtime, the JIT entitlements and no get-task-allow, and it runs', () => {
+it('signs node with identifier node, hardened runtime and allow-jit alone, and it runs', () => {
   const node = copyNode();
   const r = sign(node);
   assert.equal(r.code, 0, r.out);
@@ -57,8 +61,8 @@ it('signs node with identifier node, hardened runtime, the JIT entitlements and 
   assert.match(d, /^Identifier=node$/m);
   assert.match(d, /flags=0x[0-9a-f]+\([a-z,]*runtime[a-z,]*\)/);
   const e = ents(node);
-  for (const k of ['allow-jit', 'allow-unsigned-executable-memory', 'disable-library-validation']) assert.match(e, new RegExp(`com\\.apple\\.security\\.cs\\.${k}`));
-  assert.doesNotMatch(e, /get-task-allow/);
+  assert.match(e, /com\.apple\.security\.cs\.allow-jit/);
+  assert.equal((e.match(/<key>/g) || []).length, 1, 'more than allow-jit: ' + e);
   assert.equal(spawnSync(node, ['-e', HOT]).status, 0);
 });
 
@@ -87,13 +91,58 @@ it('refuses a symlink and a missing entitlements file without signing anything',
   assert.ok(fs.readFileSync(node).equals(before), 'the node was re-signed anyway');
 });
 
-test('the bundle build signs node only behind KOSMOS_SIGN_NODE_OURS, fails loud when on, and notarises it only then', () => {
-  const at = BUILD.indexOf('if [ "${KOSMOS_SIGN_NODE_OURS:-0}" = 1 ]; then');
+test('the bundle build calls sign_node_ours once, inside the switch, before the runtime is first run, and notarises it only then', () => {
+  const at = BUILD.indexOf('case "${KOSMOS_SIGN_NODE_OURS:-0}" in');
   assert.notEqual(at, -1, 'the switch is gone from tools/build-kosmos-bundle.sh');
-  const block = BUILD.slice(at, BUILD.indexOf('\nfi\n', at));
+  const block = BUILD.slice(at, BUILD.indexOf('\nesac\n', at));
   assert.match(block, /sign_node_ours "\$STAGE\/runtime\/bin\/node" "\$_codesign_id" "\$REPO\/native-app\/node\.entitlements" \|\| \{/);
-  assert.match(block, /exit 1; \}/);
   assert.equal((BUILD.match(/sign_node_ours /g) || []).length, 1, 'sign_node_ours is called outside the switch');
   assert.ok(BUILD.indexOf('chmod +x "$STAGE/runtime/bin/node"') < at && at < BUILD.indexOf('"$STAGE/runtime/bin/node" --version >/dev/null'), 'signed before the runtime is first proven to run');
   assert.match(BUILD, /notarize_binaries [^\n]*\$\{_node_ours:\+"\$_node_ours"\}/);
+});
+
+/* The switch itself, lifted from the build and run under bash with sign_node_ours stubbed, against a tree that does
+   or does not carry step 1. */
+function runSwitch(value, withStep1) {
+  // From the build's own _node_ours="" line through esac, so the lifted part starts as the build does.
+  const at = BUILD.indexOf('_node_ours=""\ncase "${KOSMOS_SIGN_NODE_OURS:-0}" in');
+  assert.notEqual(at, -1, 'the switch no longer follows _node_ours=""');
+  const block = BUILD.slice(at, BUILD.indexOf('\nesac\n', at) + 6);
+  const repo = fs.mkdtempSync(path.join(tmp, 'repo-'));
+  fs.mkdirSync(path.join(repo, 'install'));
+  fs.writeFileSync(path.join(repo, 'install', 'setup.sh'), withStep1 ? 'x() {\n}\nnode_ours_req() {\n}\n' : 'update_signer_ok() {\n}\n');
+  const stage = fs.mkdtempSync(path.join(tmp, 'stage-'));
+  fs.mkdirSync(path.join(stage, 'runtime', 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(stage, 'runtime', 'bin', 'node'), 'n');
+  const script = ['set -euo pipefail', 'sign_node_ours() { echo "SIGNED $1"; }', '_codesign_id=X', block, 'echo "OURS=$_node_ours"'].join('\n');
+  const env = { ...process.env, REPO: repo, STAGE: stage };
+  if (value === undefined) delete env.KOSMOS_SIGN_NODE_OURS; else env.KOSMOS_SIGN_NODE_OURS = value;
+  const r = spawnSync('/bin/bash', ['-c', `REPO="$REPO"; STAGE="$STAGE"\n${script}`], { encoding: 'utf8', env });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+test('the switch: unset or 0 signs nothing; 1 signs only in a tree carrying step 1; any other value stops the build', () => {
+  for (const v of [undefined, '0']) {
+    const r = runSwitch(v, true);
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /SIGNED/);
+    assert.match(r.out, /^OURS=$/m);
+  }
+  const on = runSwitch('1', true);
+  assert.equal(on.code, 0, on.out);
+  assert.match(on.out, /SIGNED .*runtime\/bin\/node/);
+  assert.match(on.out, /^OURS=.*runtime\/bin\/node$/m);
+  const noStep1 = runSwitch('1', false);
+  assert.equal(noStep1.code, 1, noStep1.out);
+  assert.match(noStep1.out, /has no node_ours_req/);
+  assert.doesNotMatch(noStep1.out, /SIGNED/);
+  for (const v of ['yes', 'true', 'on', '2']) {
+    const r = runSwitch(v, true);
+    assert.equal(r.code, 1, `${v}: ${r.out}`);
+    assert.match(r.out, /must be 0 or 1/);
+  }
+});
+test('when node is signed, the build holds it to its post-signing sha after notarisation', () => {
+  assert.match(BUILD, /_node_sha="\$\(shasum -a 256 "\$_node_ours"/);
+  assert.match(BUILD, /\[ -z "\$_node_ours" \] \|\| \[ "\$\(shasum -a 256 "\$_node_ours" \| awk '\{print \$1\}'\)" = "\$_node_sha" \]/);
+  assert.ok(BUILD.indexOf('notarize_binaries "$STAGE/app/bin/kosmos-app"') < BUILD.indexOf('[ -z "$_node_ours" ] ||'), 'checked before notarising');
 });

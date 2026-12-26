@@ -8,8 +8,8 @@
 # step 1 is SERVED on every channel.
 #
 # sign_node_ours <node> <identity> <entitlements>: signs in place with identifier node (the requirement step 1
-# builds is for identifier node), hardened runtime, a secure timestamp, and native-app/node.entitlements: Node's own
-# entitlements less get-task-allow, which notarisation refuses. Then checks the result: the signature verifies, the
+# builds is for identifier node), hardened runtime, a secure timestamp, and native-app/node.entitlements: allow-jit
+# only (measured: without it V8 cannot start under hardened runtime; Node's other keys were not needed). Then checks the result: the signature verifies, the
 # identifier is node, hardened runtime is on, and the signed node runs JavaScript hot enough to be compiled. An
 # identity of "-" (ad-hoc, for tests only) signs with no timestamp. Needs codesign_ts_retry (tools/lib/codesign-retry.sh).
 sign_node_ours() {
@@ -18,6 +18,7 @@ sign_node_ours() {
   [ -f "$ent" ] || { echo "sign_node_ours: no entitlements at $ent" >&2; return 1; }
   [ "$id" != - ] || ts="--timestamp=none"
   codesign_ts_retry --force --options runtime "$ts" -i node --entitlements "$ent" -s "$id" "$node" || return 1
+  # The checks use the real codesign, never the KOSMOS_CODESIGN_CMD test seam the signing goes through.
   /usr/bin/codesign -v --strict "$node" >/dev/null 2>&1 || { echo "sign_node_ours: the signed node does not verify" >&2; return 1; }
   desc="$(/usr/bin/codesign -dv "$node" 2>&1)" || :
   case "
