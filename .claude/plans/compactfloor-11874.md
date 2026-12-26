@@ -21,6 +21,11 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   the rest of it when it is finished, so it is not read again on every snapshot. The limit used is the larger of
   `longLineBytes` and `chunkBytes`, so a line that long always spans chunks and is measured.
 
+- A ceiling from the agent's own compaction is reported as watched (`ceilingAssumed: false`), so its `because` is
+  "measured, against a limit we have watched it hit" and the memory panel's "assumed rather than watched" sentence is
+  silent for it. A reading against the plain 1M assumption keeps the sentence. Mona Lisa's ruling, 12-26 15:04
+  (m19049): the sentence would be untrue, and a line a person does not need is cut.
+
 ## Decided and rejected (also on the card)
 - Rejected for the lower bound: requiring the turn before the boundary to be near `preTokens`. It would need a JSON
   parse of every usage row in up to 8 MB.
@@ -34,8 +39,6 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   - A boundary in the new window with no known model does not replace a kept point whose model is known (changed in
     review). With nothing kept, it is stored but never used, so the reading falls back to 1M.
   - Skipping more than 8 MB needs the board to miss about two compaction cycles of one transcript.
-- The "assumed" wording on the memory panel is copy the person reads. It goes to a design review on the card and is
-  not changed here.
 
 ## Checks
 - `engine/status.test.js`, test `kosmos#11874`:
@@ -47,7 +50,9 @@ open. Stacked on branch compactceil-11873; it is opened after #11875 merges.
   - an unfinished line over the limit is skipped and marked so its rest is dropped, more of it is passed over without
     being read again, and what follows it is read;
   - a finished line over the limit is not read, both when dropped unfinished and when it ends in the crossing chunk;
-  - with a chunk larger than the limit, a row that fits in one chunk is read.
+  - with a chunk larger than the limit, a row that fits in one chunk is read;
+  - (in the #11873 test) a ceiling from the agent's own compaction reads `ceilingAssumed: false` with the watched
+    `because`.
 - Mutants, one at a time in a separate worktree, each turned the test red: no floor at store time, no long-line drop,
   no length check on the first line, the leftover dropped after a newline, the rest of a dropped line read as a line,
   the rest of a dropped line kept and read again, an unknown-model row replacing a known point, and the limit allowed

@@ -7039,7 +7039,8 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     c = ctx('compactauto');
     assert.equal(c.ceiling, 400000, 'the automatic compaction point is not the ceiling');
     assert.equal(c.percent, 85);
-    assert.equal(c.ceilingAssumed, true, 'a compaction point is still not a published window');
+    assert.equal(c.ceilingAssumed, false, 'a ceiling watched in the agent\u2019s own compaction was called assumed');
+    assert.equal(c.because, 'measured, against a limit we have watched it hit');
 
     // Another agent on the same model, with no compaction of its own, is not lent that point.
     agentWith('compactnone', [turn(200000)]);
