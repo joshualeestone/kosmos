@@ -5606,10 +5606,12 @@ build_app_bundle() {
   # only its own developer, a signer it names here, or a program the person allowed to manage apps change it. An
   # update is made by the board's runtime/bin/node, signed by Node's team (HX7739G8FX), not ours. So a marked Mac
   # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
-  # Dock icon valid was refused with EPERM (#2864). The key allows Node's
-  # signer with identifier node, the signer update_signer_ok holds runtime/bin/node to on a release install. macOS
-  # reads it from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured
-  # on a marked Mac. Accepted: any copy of Node's own node on this computer may change the app; #11865 removes that.
+  # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, the signer
+  # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team (tools/lib/signing-
+  # identity.sh) for packages and for the app's own identifier: Apple's page says the key changes the same-team
+  # default, which may mean it replaces it, and our signed pkg must keep working either way. macOS reads the key
+  # from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured on a
+  # marked Mac. Accepted: any copy of Node's own node on this computer may change the app; #11865 removes that.
   cat > "$target/Info.plist" <<PLIST || return 1
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -5655,7 +5657,9 @@ build_app_bundle() {
   <key>NSAppleEventsUsageDescription</key><string>Kosmos uses this so you can allow tmux (the tool that runs your agents) in your Accessibility settings, and to open a Terminal window with your agent's session when you choose Open Terminal.</string>
   <!-- kosmos#2864: who may update this app (see the shell comment above build_app_bundle's plist). -->
   <key>NSUpdateSecurityPolicy</key><dict>
+    <key>AllowPackages</key><array><string>864QZ69GF2</string></array>
     <key>AllowProcesses</key><dict>
+      <key>864QZ69GF2</key><array><string>com.chaoskosmos.kosmos</string></array>
       <key>HX7739G8FX</key><array><string>node</string></array>
     </dict>
   </dict>
