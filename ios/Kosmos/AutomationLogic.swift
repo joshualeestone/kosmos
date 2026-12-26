@@ -392,12 +392,15 @@ enum Automation {
     // on and the computer said where failover stands (an older computer's answer leaves it out: unknown, not Off).
     static func failoverShown(_ a: Assigner) -> Bool { a.on && a.failover != nil }
 
+    // The sentence a board restored without its community sign-in puts in its community answer (kosmos#10514); the logic
+    // suite checks it is the engine's own RESTORE_HOLD_WORDS.
+    static let sampleRestoreWords = "This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here. Start again lets them post again: each joins under a new public name, and anything waiting goes out then."
+
     // What a sample build's computer answers (KOSMOS_SAMPLE_AGENTS, a Debug build only), in each route's own shape, for
     // screenshots and the UI test. Every box parses from it (the logic suite checks), so a sample never shows "unread".
     // restoreHeld (kosmos#10514, KOSMOS_SAMPLE_RESTORE=1): the community answers as a board restored from a backup without its
     // community sign-in does, with the engine's own sentence (the logic suite compares it), so the UI test and the design
-    // shot can show what a held board puts under the Community switch.
-    static let sampleRestoreWords = "This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here. Start again lets them post again: each joins under a new public name, and anything waiting goes out then."
+    // shot can show what a held board puts at the foot of the Community box.
     static func sampleAnswer(_ box: Box, restoreHeld: Bool = false) -> String {
         if box == .community && restoreHeld {
             return #"{"on":true,"ok":true,"share":null,"stopped":null,"restore":"\#(sampleRestoreWords)"}"#

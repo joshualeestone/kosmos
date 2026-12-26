@@ -18,7 +18,7 @@ final class CommunityRestoreUITests: XCTestCase {
         let any = app.descendants(matching: .any)
         let said = any.matching(NSPredicate(format: "label BEGINSWITH %@", sentence)).firstMatch
         let pointer = any.matching(NSPredicate(format: "label == %@", whereLine)).firstMatch
-        let (fold, language) = footOfCommunity(app)
+        let (fold, language) = atFootOfCommunity(app)
         XCTAssertTrue(said.exists, "a held board's sentence is not at the foot of the Community box")
         XCTAssertTrue(pointer.exists, "the line saying where Start again is is missing")
         // Between the Community box's last row and the next box (Language), in that order.
@@ -33,7 +33,7 @@ final class CommunityRestoreUITests: XCTestCase {
     func testABoardThatHoldsNothingSaysNothing() throws {
         let app = try openAutomation(held: false)
         defer { app.terminate() }
-        _ = footOfCommunity(app)
+        _ = atFootOfCommunity(app)
         let any = app.descendants(matching: .any)
         XCTAssertFalse(any.matching(NSPredicate(format: "label BEGINSWITH %@", sentence)).firstMatch.exists, "a board holding nothing shows the restore sentence")
         XCTAssertFalse(any.matching(NSPredicate(format: "label == %@", whereLine)).firstMatch.exists, "a board holding nothing says where Start again is")
@@ -54,31 +54,18 @@ final class CommunityRestoreUITests: XCTestCase {
         XCTAssertTrue(app.switches["automation-autoSave-on"].waitForExistence(timeout: 10), "the Automation screen did not draw")
         // Community reads ON in both samples (read here, near its switch: the List drops rows scrolled far off).
         let community = app.switches["automation-community-on"]
-        untilDone(12, { community.exists && community.isHittable }) { app.swipeUp() }
+        untilDone(40, { community.exists && community.isHittable }) { dragList(app, up: true) }
         XCTAssertTrue(community.exists && community.isHittable, "no Community switch")
         XCTAssertEqual(community.value as? String, "1", "the sample's Community is not ON")
         return app
     }
 
-    // Scrolls down to the Language box, then back a little until the Community box's last row (its posts fold) is on
-    // screen too, and returns both. The List builds rows lazily and drops rows far off screen, so the footer between them
-    // exists only while both ends are near the screen.
-    private func footOfCommunity(_ app: XCUIApplication) -> (XCUIElement, XCUIElement) {
-        // Each found by its identifier OR its words, as AutomationUITests finds the fold: in a List a control's label
-        // becomes the row's own button, and an identifier set on an inner view may not reach it.
-        let language = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
-                                                                          "automation-language-choice", "The language your agents write to you in")).firstMatch
-        untilDone(20, { language.exists && language.isHittable }) { app.swipeUp() }
+    // The Community box's last row and the Language box, both on screen (CommunityFoot.swift moves there in short drags).
+    private func atFootOfCommunity(_ app: XCUIApplication) -> (XCUIElement, XCUIElement) {
+        let both = showFootOfCommunity(app)
+        let (fold, language) = footOfCommunity(app)
         XCTAssertTrue(language.exists && language.isHittable, "the Language box after Community was not reached")
-        let fold = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@",
-                                                                      "automation-mine-fold", "View all of them here, to delete one", "Hide them")).firstMatch
-        let window = app.windows.firstMatch
-        untilDone(4, { fold.exists && fold.isHittable && language.isHittable }) {
-            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
-        }
-        XCTAssertTrue(fold.exists && fold.isHittable, "the Community box's last row is not on screen with the Language box")
-        XCTAssertTrue(language.exists && language.isHittable, "the Language box went off screen")
+        XCTAssertTrue(both, "the Community box's last row is not on screen with the Language box")
         return (fold, language)
     }
 }
