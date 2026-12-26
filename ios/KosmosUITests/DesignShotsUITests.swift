@@ -571,7 +571,9 @@ final class DesignShotsUITests: XCTestCase {
     // not a phone: these are for a person's eye before the look on a phone the cards ask for, not instead of it.
     func testTheSignInCodeStep() throws {
         try gate()
-        defer { XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2) }   // the next test starts upright
+        // A teardown block, not a defer: a failed assertion ends the test without running a defer, and the next test (or
+        // the retry) must start upright.
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2) }
         let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         for dark in [false, true] {
             for (name, text, side) in [("upright", [String](), false), ("upright-large-text", large, false), ("side", [String](), true)] {
@@ -591,16 +593,24 @@ final class DesignShotsUITests: XCTestCase {
                     XCTAssertTrue(window.width > window.height, "\(name): the window is not on its side")
                     XCTAssertTrue(pad.exists, "\(name): the number pad went away on the turn")
                 }
-                let again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
-                XCTAssertTrue(again.exists && signIn.exists, "\(name): Send again and Sign in are not on the code step")
-                XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "\(name): Sign in is under the number pad")
+                let back = app.buttons["signin-back"]
+                XCTAssertTrue(back.exists, "\(name): no Back bar to measure the top against")
+                for button in [app.buttons["Send again"], app.buttons["Sign in"]] {
+                    XCTAssertTrue(button.exists && button.isHittable, "\(name): \(button.label) is not in view on the code step")
+                    XCTAssertGreaterThanOrEqual(button.frame.minY, back.frame.maxY, "\(name): \(button.label) is under the Back bar")
+                    XCTAssertLessThanOrEqual(button.frame.maxY, pad.frame.minY + 1, "\(name): \(button.label) is under the number pad")
+                }
+                let signIn = app.buttons["Sign in"]
                 if name == "upright" {
-                    let newHere = app.buttons["New to Kosmos+?"]
-                    XCTAssertTrue(newHere.exists, "upright: New to Kosmos+? is not in the card")
-                    XCTAssertLessThanOrEqual(newHere.frame.maxY, pad.frame.minY, "upright: New to Kosmos+? is under the number pad")
+                    let check = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No code yet?'")).firstMatch
+                    for (what, el) in [("No code yet?", check), ("New to Kosmos+?", app.buttons["New to Kosmos+?"])] {
+                        XCTAssertTrue(el.exists, "upright: \(what) is not in the card")
+                        XCTAssertGreaterThanOrEqual(el.frame.minY, back.frame.maxY, "upright: \(what) is under the Back bar")
+                        XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY, "upright: \(what) is under the number pad")
+                    }
                 }
                 func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
-                print("UI-NOTE kosmos#10986 design shot \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between")
+                print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between")
                 keep(app, "10937-signin-code-\(name)", dark: dark)
                 app.terminate()
             }
