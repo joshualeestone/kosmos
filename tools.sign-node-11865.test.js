@@ -98,8 +98,12 @@ it('refuses a symlink and a missing entitlements file without signing anything',
   const before = fs.readFileSync(node);
   const link = path.join(path.dirname(node), 'link');
   fs.symlinkSync(node, link);
-  assert.match(sign(link).out, /is not a file/);
-  assert.match(sign(node, path.join(tmp, 'nope.entitlements')).out, /no entitlements at/);
+  const l = sign(link), e = sign(node, path.join(tmp, 'nope.entitlements'));
+  assert.equal(l.code, 1, l.out);
+  assert.match(l.out, /is not a file/);
+  assert.equal(e.code, 1, e.out);
+  assert.match(e.out, /no entitlements at/);
+  assert.doesNotMatch(l.out + e.out, /replacing existing signature/, 'codesign ran');
   assert.ok(fs.readFileSync(node).equals(before), 'the node was re-signed anyway');
 });
 
@@ -157,4 +161,23 @@ test('when node is signed, the build holds it to its post-signing sha after nota
   assert.match(BUILD, /_node_sha="\$\(shasum -a 256 "\$_node_ours"/);
   assert.match(BUILD, /\[ -z "\$_node_ours" \] \|\| \[ "\$\(shasum -a 256 "\$_node_ours" \| awk '\{print \$1\}'\)" = "\$_node_sha" \]/);
   assert.ok(BUILD.indexOf('notarize_binaries "$STAGE/app/bin/kosmos-app"') < BUILD.indexOf('[ -z "$_node_ours" ] ||'), 'checked before notarising');
+});
+
+/* node_desc_ok on canned codesign -dv text: the accept side of the team check, which an ad-hoc signature cannot reach. */
+function descOk(desc, team) {
+  const r = spawnSync('/bin/bash', ['-c', '. "$1/tools/lib/sign-node.sh"; node_desc_ok "$2" "$3"', 'bash', REPO, desc, team], { encoding: 'utf8' });
+  return { code: r.status, err: r.stderr };
+}
+const DESC = (id, flags, team) => `Executable=/x/node\nIdentifier=${id}\nFormat=Mach-O thin (arm64)\nCodeDirectory v=20500 size=1 flags=${flags} hashes=1+7 location=embedded\nTeamIdentifier=${team}\n`;
+test('node_desc_ok: accepts our team with runtime; refuses another team, another identifier, no runtime', () => {
+  assert.equal(descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBB'), 'BBBBBBBBBB').code, 0);
+  assert.equal(descOk(DESC('node', '0x10002(adhoc,runtime)', 'not set'), '').code, 0, 'ad-hoc: no team asked');
+  const other = descOk(DESC('node', '0x10000(runtime)', 'CCCCCCCCCC'), 'BBBBBBBBBB');
+  assert.equal(other.code, 1); assert.match(other.err, /team is not BBBBBBBBBB/);
+  const prefix = descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBBX'), 'BBBBBBBBBB');
+  assert.equal(prefix.code, 1, 'a team that only starts with ours');
+  const id = descOk(DESC('node-55', '0x10000(runtime)', 'BBBBBBBBBB'), 'BBBBBBBBBB');
+  assert.equal(id.code, 1); assert.match(id.err, /identifier is not node/);
+  const rt = descOk(DESC('node', '0x0(none)', 'BBBBBBBBBB'), 'BBBBBBBBBB');
+  assert.equal(rt.code, 1); assert.match(rt.err, /no hardened runtime/);
 });

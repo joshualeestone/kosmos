@@ -19,9 +19,12 @@ Card: kosmos#11865, step 2 of 3. Step 1 is PR #11869 (update_signer_ok accepts o
   its code range); with allow-jit alone, hot JS, WebAssembly, crypto, zlib, worker threads, child processes and two
   repo test files run. Node's other keys (dyld environment variables, library validation off, page protection off,
   unsigned executable memory, get-task-allow) are dropped: under our team this node has rights over the Kosmos app,
-  so it should not accept injected dylibs. The installed app ships no native addons.
+  so it should not accept injected dylibs. No native addon ships: none in the installed app or in the
+  playwright-mcp runner, and that runner's cli.js runs under an allow-jit-only node (Chromium is its own process).
 - The build refuses the switch on unless install/setup.sh in the same tree carries step 1 (node_ours_req), and refuses
-  any value but 0 or 1. Served-on-every-channel stays the cut operator's check.
+  any value but 0 or 1. Served-on-every-channel stays the cut operator's check, written on the card: no check can
+  see installs that have not updated, so a mechanical one would read the channels and still not be the fact.
+- Not here: a signed_sha256 for node in the manifest. It belongs with step 3, when the switch is turned on.
 - Tests sign ad-hoc, never with the release key, so no keychain dialog can reach anyone.
 - sign_node_ours refuses a real identity whose signature does not carry KOSMOS_SIGN_TEAM_ID, so a wrong
   KOSMOS_CODESIGN_ID cannot ship a node step 1 refuses.
