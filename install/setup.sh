@@ -5647,8 +5647,10 @@ build_app_bundle() {
        the app's own developer change it, and an update is made by the board's runtime/bin/node, which is signed
        by Node's own team (HX7739G8FX), not ours. So a stamped Mac refused updates (#10082, the refusal named
        runtime/bin/node), and the in-place Contents swap that would keep a kept Dock icon valid was refused
-       with EPERM (#2864). This allows exactly that signer, identifier node, the same one update_signer_ok
-       already holds runtime/bin/node to. Nothing else is allowed. Read by macOS 13 and later (our floor). -->
+       with EPERM (#2864). This allows Node's signer with identifier node, the signer update_signer_ok holds
+       runtime/bin/node to on a release install. That is narrower than turning App Management off and wider
+       than the board alone: any copy of Node's own node on this computer may change the app (accepted; see the plan
+       for the follow-up that removes it). Read by macOS 13 and later (our floor). -->
   <key>NSUpdateSecurityPolicy</key><dict>
     <key>AllowProcesses</key><dict>
       <key>HX7739G8FX</key><array><string>node</string></array>

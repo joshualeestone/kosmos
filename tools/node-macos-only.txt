@@ -178,6 +178,8 @@ install.sealed-app-5896.test.js
 install.sharedicon-5913.test.js
 # 15, 0
 install.update-signer-6468.test.js
+# 2, 0
+install.updatepolicy-2864.test.js
 # 22, 0
 ios.board-parity-7084.test.js
 # 1, 0
