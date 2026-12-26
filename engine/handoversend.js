@@ -203,10 +203,14 @@ function keepIndex(id, root, key, org, p, r, now) {
    The coordinator signs one HEAD per object (HAVE_ROUTE: this hand-over's own keys, while it packs, the sending side
    only); each is a whole HEAD request, read by its status and Content-Length, never a range request (a range answers
    206 for a name that does not exist). 200 with the sealed size: kept (an object of that size is under that key; keys
-   are random per grant and written once, so it is that chunk). 404: gone, so dropped from the index and
-   uploaded again. Anything else packs this try whole, so a cleared store costs a re-upload, never a pack the successor
+   are random per grant and written once, so it is that chunk). 404 or 403: gone, so dropped from the index and
+   uploaded again. A 403 counts as gone because a store key that may not list its bucket (S3 without s3:ListBucket)
+   answers 403, not 404, for a missing object; read as unclear, that object would never leave the index and would stop
+   every later try's check. A 403 for another reason (a key that may not read objects, an expired link) reads as gone
+   too, so those objects are uploaded again. Anything else packs this try whole, so a cleared store costs a re-upload,
+   never a pack the successor
    cannot open: another length says the index is wrong ({ drop: true }: it is removed, the try packs whole); no route
-   on an older Kosmos+, a refusal, a 403, a 5xx, no answer, or the check past HAVE_TOTAL_MS (checked before each request,
+   on an older Kosmos+, a refusal, a 5xx, no answer, or the check past HAVE_TOTAL_MS (checked before each request,
    so a slow coordinator call can run past it by its own timeout) stops the check ({ kept, partial }): the try uses only
    what was confirmed, the file stays, and the next try checks again. What it could not confirm is uploaded again under
    a new key while its old object may still be stored, so those bytes count against the pack's cap a second time:
@@ -249,7 +253,7 @@ async function stillStored(id, index, mac, fetchFn, clock) {
       const headers = h.headers && typeof h.headers === 'object' && !Array.isArray(h.headers) ? h.headers : {};
       let res;
       try { res = await fetchFn(h.url, { method: 'HEAD', headers, redirect: 'error', signal: AbortSignal.timeout(Math.min(30000, left)) }); } catch { return 'unclear'; }
-      if (res.status === 404) return 'gone';   // gone: uploaded again
+      if (res.status === 404 || res.status === 403) return 'gone';   // gone: uploaded again (403: see above)
       if (res.status !== 200) return 'unclear';
       // A 200 with no length (a proxy that drops it) cannot say: unclear. Another number says the index is wrong.
       const len = res.headers.get('content-length');
