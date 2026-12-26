@@ -1828,8 +1828,10 @@ install_kosmos() {
     [ -z "$_stuck_at" ] || _stuck_why=permissions
   done
   # kosmos#10082: macOS App Management. macOS can mark an app bundle (the com.apple.macl attribute) so that from then
-  # on only a program allowed to manage apps may change what is inside it. The board's own node can never be allowed
-  # (macOS does not ask on its behalf), so an automatic update is refused every time; Terminal can be allowed. Two
+  # on only a program allowed to manage apps may change what is inside it. The board's own node can never be GRANTED
+  # that (macOS does not ask on its behalf), so an automatic update is refused every time; Terminal can be allowed. A
+  # bundle installed with kosmos#2864's NSUpdateSecurityPolicy names node instead (the key is read from the bundle
+  # being changed, so it helps from the update AFTER the one that delivered it; unmeasured on a marked Mac). Two
   # cases are named for what they are, so the advice points at Terminal and the board stops retrying (engine/update.js):
   #   - a permissions refusal at or inside a marked bundle, when this account owns what is stuck (another owner is a
   #     plain permissions problem that Terminal would not fix, and it keeps the give-it-back advice);
@@ -5600,6 +5602,13 @@ build_app_bundle() {
   # Kosmos, you need to install Rosetta" for a fully native app).
   # LSArchitecturePriority arm64 + LSRequiresNativeExecution tell it the
   # truth and the prompt never appears.
+  # kosmos#2864 (and #10082): the plist's NSUpdateSecurityPolicy. Once the app has run, macOS App Management lets
+  # only the app's own developer change it, and an update is made by the board's runtime/bin/node, signed by Node's
+  # team (HX7739G8FX), not ours. So a marked Mac refused updates (#10082, the refusal named runtime/bin/node), and the
+  # in-place Contents swap that keeps a kept Dock icon valid was refused with EPERM (#2864). The key allows Node's
+  # signer with identifier node, the signer update_signer_ok holds runtime/bin/node to on a release install. macOS
+  # reads it from the bundle being CHANGED, so it helps from the update after the one that delivered it. Accepted:
+  # any copy of Node's own node on this computer may change the app; the follow-up that removes that is on #2864.
   cat > "$target/Info.plist" <<PLIST || return 1
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -5643,14 +5652,7 @@ build_app_bundle() {
   <key>NSMicrophoneUsageDescription</key><string>Kosmos listens only while the microphone button is on, and turns your words into text on this computer. No audio is kept or sent anywhere.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Kosmos turns what you say into text on this computer, only while the microphone button is on. No audio is kept or sent anywhere.</string>
   <key>NSAppleEventsUsageDescription</key><string>Kosmos uses this so you can allow tmux (the tool that runs your agents) in your Accessibility settings, and to open a Terminal window with your agent's session when you choose Open Terminal.</string>
-  <!-- kosmos#2864 (and #10082): who may UPDATE this app. Once the app has run, macOS App Management lets only
-       the app's own developer change it, and an update is made by the board's runtime/bin/node, which is signed
-       by Node's own team (HX7739G8FX), not ours. So a stamped Mac refused updates (#10082, the refusal named
-       runtime/bin/node), and the in-place Contents swap that would keep a kept Dock icon valid was refused
-       with EPERM (#2864). This allows Node's signer with identifier node, the signer update_signer_ok holds
-       runtime/bin/node to on a release install. That is narrower than turning App Management off and wider
-       than the board alone: any copy of Node's own node on this computer may change the app (accepted; see the plan
-       for the follow-up that removes it). Read by macOS 13 and later (our floor). -->
+  <!-- kosmos#2864: who may update this app (see the shell comment above build_app_bundle's plist). -->
   <key>NSUpdateSecurityPolicy</key><dict>
     <key>AllowProcesses</key><dict>
       <key>HX7739G8FX</key><array><string>node</string></array>

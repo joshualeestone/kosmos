@@ -861,8 +861,9 @@ function autoGatesBesidesOwner() {
   if (!(autoPref() || {}).on) return false;
   seedAutoFailure();   // kosmos#9915: a failure the LAST board life recorded holds this one back too
   if (autoFailedAt && Date.now() - autoFailedAt < AUTO_RETRY_AFTER) return false;
-  /* kosmos#10082: macOS App Management refused the last swap. The board's own node can never be allowed to manage apps,
-     so every automatic retry would be refused the same way and repeat macOS's notification. Hold until a swap goes
+  /* kosmos#10082: macOS App Management refused the last swap. The board's own node can never be granted App Management,
+     so every automatic retry would be refused the same way and repeat macOS's notification. (A bundle installed with
+     kosmos#2864's NSUpdateSecurityPolicy names node instead; unmeasured on a marked Mac.) Hold until a swap goes
      through: the installer removes the record then (a paste in Terminal), which lifts this. The Update button is not
      held; the page tells the person to use Terminal. */
   if (appManagementHold()) return false;
