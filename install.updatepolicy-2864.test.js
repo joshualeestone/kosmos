@@ -40,7 +40,7 @@ function sealedPlist() {
   return raw.replace(/\$MACOS_FLOOR_MAJOR\.\$MACOS_FLOOR_MINOR/, floor).replace(/\$ver</g, '0.0.0<');
 }
 
-test('#2864: the app plist allows our own team, and Node\'s signer with identifier node, to update it, and nothing else', () => {
+test('#2864: the app plist\'s AllowPackages and AllowProcesses name exactly our own team and Node\'s signer with identifier node', () => {
   const plist = sealedPlist();
   assert.ok(!plist.includes('$'), 'the sealed plist would hold an unfilled $ value, which the build refuses');
   assert.equal((plist.match(/<key>NSUpdateSecurityPolicy<\/key>/g) || []).length, 1, 'expected exactly one NSUpdateSecurityPolicy');

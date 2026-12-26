@@ -5613,8 +5613,8 @@ build_app_bundle() {
   # way. tools/test-cut-sign-preflight.sh allows the team literal on those two lines only. macOS reads the key
   # from the bundle being CHANGED, so it helps from the update after the one that delivered it. Unmeasured on a
   # marked Mac, and on the per-install fallback bundle, which is signed ad hoc (no team at all) and so never had
-  # a same-team default. Accepted: any copy of Node's own node on this computer may change the app; #11865
-  # removes that.
+  # a same-team default. Accepted: Node's signed node can be downloaded by anyone, so any local process willing
+  # to run it may change the app; #11865 removes that.
   cat > "$target/Info.plist" <<PLIST || return 1
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
