@@ -7470,37 +7470,68 @@ const HAIKU_MODELS = /^claude-haiku-/;
 const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+?)(?:-v\d+(?::\d+)?)?$/;
 
 /* kosmos#11873: where Claude Code compacts by itself is the ceiling that matters. Each automatic compaction writes a
-   `compact_boundary` row whose compactMetadata carries `trigger: "auto"` and `preTokens`, the context size it compacted
-   at. Auto-save (and the #11532 room note) must ask for a handoff BEFORE that point, so a fill measured against a
-   window the agent never reaches never asks at all: measured on the fleet Mac 12-26, Opus 5.5 agents compacted at
-   355K to 413K against the 1M assumed above, so a full agent read about 40% and auto-save's 85% was never reached.
-   The board reads only a transcript's tail, which holds a boundary only for a while after it, so what was seen is kept
-   for as long as the board runs: per transcript first (the agent's own compaction point), then per model on this
-   computer. Only `trigger: "auto"` counts: a person's own /compact says nothing about where Claude would have. */
-const autoCompactSeen = { byFile: new Map(), byModel: new Map() };
-function autoCompactPoint(text) {
-  let point = null;
+   `compact_boundary` row whose compactMetadata carries `trigger: "auto"`, `preTokens` (the context size it compacted
+   at) and `postTokens`. Auto-save (and the #11532 room note) must ask for a handoff BEFORE that point. Measured on the
+   fleet Mac 12-26: Opus 5.5 agents compacted at 355K to 413K against the 1M assumed above, so a full agent read about
+   40% and auto-save's 85% was never reached.
+   The board reads only a transcript's tail, so a point is kept while the board runs: per transcript, and per model and
+   Claude config folder (the folder above `projects`, so one account's window is not lent to another's). Only
+   `trigger: "auto"` counts, a point is kept only for the model of the turn before it, a newer point replaces an older
+   one, and a reading more than COMPACT_OVERSHOOT past a point drops it. */
+const COMPACT_OVERSHOOT = 1.05;
+const autoCompactSeen = { byFile: new Map(), byPlace: new Map() };
+/* The last automatic compaction in a transcript tail, or null: { pre, post, at, model, usageAfter }. `model` is the
+   model of the last turn with usage before it; `usageAfter` says whether a turn with usage came after it. */
+function autoCompactIn(text) {
+  let found = null;
+  let model = null;
   for (const line of String(text || '').split('\n')) {
-    if (!line.includes('"compact_boundary"')) continue;
-    const trigger = /"trigger":"([a-z]+)"/.exec(line);
-    const pre = /"preTokens":(\d+)/.exec(line);
-    if (trigger && trigger[1] === 'auto' && pre && Number(pre[1]) > 0) point = Number(pre[1]);
+    if (line.includes('"compact_boundary"')) {
+      let row = null;
+      try { row = JSON.parse(line); } catch { row = null; }
+      const meta = row && row.type === 'system' && row.subtype === 'compact_boundary' ? row.compactMetadata : null;
+      const pre = meta ? Number(meta.preTokens) : 0;
+      if (meta && meta.trigger === 'auto' && pre > 0) {
+        found = { pre, post: Number(meta.postTokens) || null, at: Date.parse(row.timestamp) || 0, model, usageAfter: false };
+      }
+      continue;
+    }
+    if (!line.includes('"usage":{')) continue;
+    const m = /"model":"([^"<][^"]*)"/.exec(line);
+    if (!m) continue;
+    model = m[1];
+    if (found) found.usageAfter = true;
   }
-  return point;
+  return found;
 }
-/* The ceiling a fill is measured against: the model's own (limitFor), or a lower automatic compaction point this
-   transcript, or failing that this model, was seen at. Never higher than limitFor's: a compaction can only show the
-   window is smaller than assumed, and the reading keeps limitFor's assumed flag. */
-function ceilingFor(model, file, text) {
+function claudeConfigOf(file) {
+  const f = String(file || '');
+  const i = Math.max(f.lastIndexOf('/projects/'), f.lastIndexOf('\\projects\\'));
+  return i < 0 ? '' : f.slice(0, i);
+}
+/* The ceiling a fill of `tokens` is measured against: limitFor's, or a lower automatic compaction point kept for this
+   transcript, or failing that for this model and config folder. Never higher than limitFor's, and it keeps
+   limitFor's assumed flag. */
+function ceilingFor(model, file, compacted, tokens) {
   const found = limitFor(model);
   if (!found) return null;
-  const point = autoCompactPoint(text);
-  if (point) {
-    if (file) autoCompactSeen.byFile.set(file, point);
-    if (model) autoCompactSeen.byModel.set(model, point);
+  const place = model + '\n' + claudeConfigOf(file);
+  const keep = (map, key) => {
+    const was = map.get(key);
+    if (!was || compacted.at >= was.at) map.set(key, compacted);
+  };
+  if (compacted && compacted.model === model) {
+    if (file) keep(autoCompactSeen.byFile, file);
+    keep(autoCompactSeen.byPlace, place);
   }
-  const seen = (file && autoCompactSeen.byFile.get(file)) || (model && autoCompactSeen.byModel.get(model)) || null;
-  return seen && seen < found.limit ? { limit: seen, assumed: found.assumed, compactedAt: true } : found;
+  const candidates = [[autoCompactSeen.byFile, file], [autoCompactSeen.byPlace, place]];
+  for (const [map, key] of candidates) {
+    const point = key ? map.get(key) : null;
+    if (!point || point.model !== model) continue;
+    if (tokens > point.pre * COMPACT_OVERSHOOT) { map.delete(key); continue; }
+    return point.pre < found.limit ? { limit: point.pre, assumed: found.assumed } : found;
+  }
+  return found;
 }
 function limitFor(model) {
   if (!model) return null;
@@ -8264,7 +8295,8 @@ function readContext(agentName, model, exactSession) {
     return { tokens: null, percent: null, confidence: CONFIDENCE.NONE, notYet: false, because: 'usage data was empty' };
   }
 
-  const found = ceilingFor(model, file, text);   // kosmos#11873
+  const compacted = autoCompactIn(text);   // kosmos#11873
+  const found = ceilingFor(model, file, compacted, tokens);
   const ceiling = found && found.limit;
 
   if (!ceiling) {
@@ -8277,7 +8309,9 @@ function readContext(agentName, model, exactSession) {
     return noCeilingResult(tokens, model);
   }
 
-  return measuredResult(tokens, ceiling, found.assumed);
+  // kosmos#11873: no turn since an automatic compaction, so the memory now holds what the compaction left.
+  const now = compacted && !compacted.usageAfter && compacted.post ? compacted.post : tokens;
+  return measuredResult(now, ceiling, found.assumed);
 }
 
 /**
@@ -12972,7 +13006,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   BACKGROUND_AGENT_WAIT,   // kosmos#10775: its test checks it matches what the old two-run form matched
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
-  autoCompactPoint, _autoCompactSeenForTests: () => autoCompactSeen,   // kosmos#11873
+  autoCompactSeenForTests: () => autoCompactSeen,   // kosmos#11873
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: a card's waitingSince from the self-report's askedAt (#5943)
   screenWaitStartFrom, screenWaitStart,   // kosmos#11534: a screen-read question's start, from the transcript

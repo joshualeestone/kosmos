@@ -6993,56 +6993,100 @@ test('kosmos#8321: snapshot puts the second session on the agent card; one sessi
 });
 
 test('kosmos#11873: the fill is measured against where Claude Code compacts by itself, once a transcript shows it', () => {
-  /* Measured on the fleet Mac 12-26: Opus 5.5 agents compacted at 355K to 413K while the board divided by the assumed
-     1M, so a full agent read about 40% and auto-save's 85% never fired. Each case asserts the ceiling and the percent:
-     "a percentage renders" is exactly what a wrong denominator also does. */
+  /* Each case asserts the ceiling and the percent: "a percentage renders" is what a wrong denominator also does. */
   const status = require('./status');
   const root = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
-  const boundary = (trigger, pre) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger, preTokens: pre, postTokens: 70000 } });
-  const turn = (tokens) => JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', usage: { input_tokens: 10, cache_read_input_tokens: tokens - 10 } } });
+  const boundary = (trigger, pre, at, post = 70000) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: at, compactMetadata: { trigger, preTokens: pre, postTokens: post } });
+  const turn = (tokens, model = 'claude-opus-5-5') => JSON.stringify({ type: 'assistant', message: { model, usage: { input_tokens: 10, cache_read_input_tokens: tokens - 10 } } });
   const agentWith = (name, lines) => {
     const dir = nodePath.join(process.env.AGENT_WORKFORCE_WORKERS, name);
     fs.mkdirSync(dir, { recursive: true });
     const projects = nodePath.join(root, 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
     fs.mkdirSync(projects, { recursive: true });
     fs.writeFileSync(nodePath.join(projects, `sess-${name}.jsonl`),
-      [JSON.stringify({ type: 'summary', sessionId: `sess-${name}` }), JSON.stringify({ cwd: dir, message: { model: 'claude-opus-5-5', usage: { input_tokens: 1 } } }), ...lines].join('\n') + '\n', 'utf8');
+      [JSON.stringify({ type: 'summary', sessionId: `sess-${name}` }), JSON.stringify({ cwd: dir }), ...lines].join('\n') + '\n', 'utf8');
   };
-  const cardOf = (name) => {
+  const ctx = (name) => {
     setPaneSource(() => `${name}\t0.0\t2.1.227\t0\t${name}\t✳ Claude Code`);
     setPaneCapture(() => 'Worked for 1m\n> \n');
-    try { return snapshot().agents.find((a) => a.sessionName === name); } finally { setPaneSource(null); setPaneCapture(null); }
+    try {
+      const card = snapshot().agents.find((a) => a.sessionName === name);
+      assert.ok(card, `the fixture did not produce a card for ${name}`);
+      return card.context;
+    } finally { setPaneSource(null); setPaneCapture(null); }
   };
-  const seen = status._autoCompactSeenForTests();
-  seen.byFile.clear(); seen.byModel.clear();
+  const seen = status.autoCompactSeenForTests();
+  const T0 = '2026-12-26T10:00:00.000Z';
+  const T1 = '2026-12-26T11:00:00.000Z';
+  seen.byFile.clear(); seen.byPlace.clear();
   try {
-    // A manual /compact says nothing about where Claude would have compacted: the 1M assumption stands (34%).
-    agentWith('compactmanual', [turn(500000), boundary('manual', 400000), turn(340000)]);
-    let card = cardOf('compactmanual');
-    assert.ok(card, 'the fixture did not produce a card at all');
-    assert.equal(card.context.ceiling, 1000000, 'a manual compaction moved the ceiling');
-    assert.equal(card.context.percent, 34);
+    // A manual /compact says nothing about where Claude would have compacted: the 1M assumption stands.
+    agentWith('compactmanual', [turn(500000), boundary('manual', 400000, T1), turn(340000)]);
+    let c = ctx('compactmanual');
+    assert.equal(c.ceiling, 1000000, 'a manual compaction moved the ceiling');
+    assert.equal(c.percent, 34);
 
-    // Its own automatic compaction at 400K: 340K is 85%, auto-save's default, where at 1M it read 34%.
-    agentWith('compactauto', [turn(399000), boundary('auto', 400000), turn(340000)]);
-    card = cardOf('compactauto');
-    assert.equal(card.context.ceiling, 400000, 'the automatic compaction point is not the ceiling');
-    assert.equal(card.context.percent, 85);
-    assert.equal(card.context.ceilingAssumed, true, 'a compaction point is still not a published window');
+    // Its own automatic compaction at 400K: 340K is 85%, auto-save's default.
+    agentWith('compactauto', [turn(399000), boundary('auto', 400000, T1), turn(340000)]);
+    c = ctx('compactauto');
+    assert.equal(c.ceiling, 400000, 'the automatic compaction point is not the ceiling');
+    assert.equal(c.percent, 85);
+    assert.equal(c.ceilingAssumed, true, 'a compaction point is still not a published window');
 
-    // Another agent on the same model whose tail shows no compaction takes the one this computer saw.
+    // Another agent on the same model and config folder, with no compaction in its tail, takes that point.
     agentWith('compactnone', [turn(200000)]);
-    card = cardOf('compactnone');
-    assert.equal(card.context.ceiling, 400000, 'the model-wide compaction point was not used');
-    assert.equal(card.context.percent, 50);
+    c = ctx('compactnone');
+    assert.equal(c.ceiling, 400000, 'the config folder point was not used');
+    assert.equal(c.percent, 50);
+
+    // An OLDER compaction elsewhere does not replace the newer folder point, and an agent's own point comes first.
+    agentWith('compactown', [turn(299000), boundary('auto', 300000, T0), turn(150000)]);
+    assert.equal(ctx('compactown').ceiling, 300000, 'the agent\u2019s own point did not come first');
+    assert.equal(ctx('compactnone').ceiling, 400000, 'an older compaction replaced a newer one');
+
+    // The agent's own point is kept after the boundary has left the tail it reads.
+    agentWith('compactown', [turn(150000)]);
+    c = ctx('compactown');
+    assert.equal(c.ceiling, 300000, 'the agent\u2019s own point was lost when its boundary left the tail');
+    assert.equal(c.percent, 50);
+
+    // A reading more than 5% past its own point drops that point, and the folder point is used.
+    agentWith('compactown', [turn(350000)]);
+    c = ctx('compactown');
+    assert.equal(c.ceiling, 400000, 'a disproved point was kept');
+    assert.equal(c.percent, 88);
+
+    // Just compacted, with no turn since: the reading is what the compaction left, not the turn before it.
+    agentWith('compactjust', [turn(399000), boundary('auto', 400000, T1, 80000)]);
+    c = ctx('compactjust');
+    assert.equal(c.ceiling, 400000);
+    assert.equal(c.percent, 20, 'an agent that has just compacted reads as full');
+
+    // A compaction under another model is not lent to the model the agent switched to, and does not replace that
+    // model's own point in the folder (sonnetnone keeps the 500K one compactsonnet left).
+    agentWith('compactsonnet', [turn(499000, 'claude-sonnet-5-5'), boundary('auto', 500000, T0), turn(100000, 'claude-sonnet-5-5')]);
+    assert.equal(ctx('compactsonnet').ceiling, 500000);
+    agentWith('compactswitch', [turn(169000, 'claude-haiku-4-5-20251001'), boundary('auto', 170000, T1), turn(100000, 'claude-sonnet-5-5')]);
+    c = ctx('compactswitch');
+    assert.equal(c.ceiling, 500000, 'a compaction under Haiku moved the Sonnet ceiling (500K is the Sonnet folder point)');
+    assert.equal(c.percent, 20);
+    // An agent's own Opus point is not used once it runs Sonnet: compactauto takes the Sonnet folder point instead.
+    agentWith('compactauto', [turn(100000, 'claude-sonnet-5-5')]);
+    c = ctx('compactauto');
+    assert.equal(c.ceiling, 500000, 'an Opus point was used for the Sonnet model the agent switched to');
+    assert.equal(c.percent, 20);
+    agentWith('sonnetnone', [turn(250000, 'claude-sonnet-5-5')]);
+    c = ctx('sonnetnone');
+    assert.equal(c.ceiling, 500000, 'a compaction under Haiku replaced the Sonnet point in the folder');
+    assert.equal(c.percent, 50);
 
     // A compaction point above the assumed window never raises the ceiling.
-    seen.byFile.clear(); seen.byModel.clear();
-    agentWith('compacthigh', [boundary('auto', 1200000), turn(500000)]);
-    card = cardOf('compacthigh');
-    assert.equal(card.context.ceiling, 1000000, 'a compaction point raised the ceiling past the assumed window');
-    assert.equal(card.context.percent, 50);
+    seen.byFile.clear(); seen.byPlace.clear();
+    agentWith('compacthigh', [turn(1100000), boundary('auto', 1200000, T1), turn(500000)]);
+    c = ctx('compacthigh');
+    assert.equal(c.ceiling, 1000000, 'a compaction point raised the ceiling past the assumed window');
+    assert.equal(c.percent, 50);
   } finally {
-    seen.byFile.clear(); seen.byModel.clear();
+    seen.byFile.clear(); seen.byPlace.clear();
   }
 });
