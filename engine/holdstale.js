@@ -261,7 +261,8 @@ function markTold(item, outcome) {
  * One pass. `o`: { projects, rows (messages.readLog()), items (owed()'s answer, when the caller already has it), roster, now, allowed (live execution and the brake), limit ({ on, perHour }), sent
  * (the board-wide hour of Kosmos-to-agent lines, shared with the nudge), book (Map of { tries | told, at } per owner, project
  * and the held tasks told together; a tries entry is dropped 30 days after it was written, a told one never), idleSeen
- * (Map), idleSince(session), deliver(session, text, roster) -> { state }, DELIVERY, read (task history), log }.
+ * (Map), idleSince(session), deliver(session, text, roster) -> { state }, DELIVERY, read (task history), log, recentTyped (Map,
+ * session -> ms: an owner another sweep typed into this last minute is held, kosmos#11877) }.
  * Never throws.
  */
 function sweep(o) {
@@ -304,7 +305,10 @@ function sweep(o) {
         const card = cards.get(item.owner);
         if (!card) { results.push({ ...item, act: 'held', because: 'the owner is not running' }); continue; }
         if (!nudgeable(card)) { results.push({ ...item, act: 'held', because: 'the owner is not idle, or cannot be typed into' }); continue; }
-        if (typedTo.has(item.owner)) { results.push({ ...item, act: 'held', because: 'one line to an owner per minute' }); continue; }
+        /* kosmos#11877: also an owner another sweep typed into this last minute (o.recentTyped, session -> ms), as the
+           missed-run tell does: with the Prompter off this runs beside the due-passed tell, which can name the same task. */
+        const typedRecently = o.recentTyped instanceof Map && now - (Number(o.recentTyped.get(item.owner)) || -Infinity) < 60 * 1000;
+        if (typedTo.has(item.owner) || typedRecently) { results.push({ ...item, act: 'held', because: 'one line to an owner per minute' }); continue; }
         let since = null;
         if (typeof o.idleSince === 'function') { try { since = o.idleSince(item.owner); } catch { since = null; } }
         if (!Number.isFinite(since)) { const idle = seen.get(item.owner); since = idle ? idle.since : null; }

@@ -37703,10 +37703,14 @@ function start(port = PORT) {
           if (!allowed) return;
           const prompterOn = heartbeatSetting.read().on === true;
           /* #7367: the rows with the stamps they were filtered by: read while the stamps were unknown, they hold a deleted
-             same-id project's posts, and the stamps can come back before owed() checks its own. */
-          const rec = messages.record();
-          if (rec.stampsUnknown) return;
-          const rows = rec.rows;
+             same-id project's posts, and the stamps can come back before owed() checks its own. kosmos#11877: the rows only
+             count posts, so with the Prompter off (met lines only) the log is not read and unknown stamps delay nothing. */
+          let rows = [];
+          if (prompterOn) {
+            const rec = messages.record();
+            if (rec.stampsUnknown) return;
+            rows = rec.rows;
+          }
           const owed = holdstale.forPrompter(holdstale.owed(projs, rows), prompterOn);
           if (!owed.length) return;
           const r = owed.some((x) => !x.swarmOff && x.members.includes(x.owner)) ? safeRoster() : null;
@@ -37718,7 +37722,8 @@ function start(port = PORT) {
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
             DELIVERY: chat.DELIVERY,
-            log: (x) => process.stdout.write(`hold-stale tell: task #${x.task} (${x.project}) to ${x.owner} reached=${x.reached} delivery=${x.delivery} try ${x.tries}\n`),
+            recentTyped: TELL_TYPED,   // kosmos#11877: shares the minute with the Prompter-off tells (due-passed, repeat-due)
+            log: (x) => { TELL_TYPED.set(x.owner, Date.now()); process.stdout.write(`hold-stale tell: task #${x.task} (${x.project}) to ${x.owner} reached=${x.reached} delivery=${x.delivery} try ${x.tries}\n`); },
           });
         } catch { /* best-effort, like the missed-run tell */ }
       }, 60000);
