@@ -355,7 +355,8 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#11889: the check that a picture is the screen can say no.
   #   kosmos#11466: a message the Mac holds to send by itself, with nothing under it. kosmos#11028's shots in dark too.
   #   kosmos#10858: a room post still held for an agent says nothing of it; an older one says who it never reached.
-  classes="$classes DesignShotsUITests:30"
+  #   kosmos#9832: Settings' Text size row and its preview at the default; kosmos#9577: the Updates screen's held offer.
+  classes="$classes DesignShotsUITests:32"
   # kosmos#11471: MarketplaceUITests (its first test), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in the part with DesignShotsUITests (1/3 since kosmos#11896), since only that part exports shots.

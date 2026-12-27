@@ -1,0 +1,35 @@
+# settingshots-9832-9577: design shots for two needs-device iPhone cards
+
+Splinter, 2026-12-27 10:30 CST: each of my needs-device iPhone cards without hosted-simulator pictures gets the #11895
+treatment (UI test plus light and dark pictures, needs-device kept), lined up in Baron's iPhone order.
+
+## Finished looks like
+
+The "uikit list (sample board)" design-shot job exports four more pictures, each asserted to be the screen it names:
+design-shot-9832-text-size-light/-dark (Settings' Text size row with its preview at the default size) and
+design-shot-9577-updates-held-light/-dark (the native Updates screen with a held manual offer). Each card then gets a
+post with its pictures and the line that a simulator is not a phone; needs-device stays.
+
+## Changes
+
+- ios/KosmosUITests/DesignShotsUITests.swift: testTheTextSizeRow and testTheHeldUpdateOffer, the same launch, assert
+  and keep pattern as the existing Settings shot (testCommunityHeldAfterARestore). Both cards' behaviour tests already
+  exist and pass on hosted runs (TextSizeUITests, UpdatesUITests.testAHeldOfferSaysWhyAndOffersNoInstall); these only
+  keep the screens.
+- ios/tools/ui-sample.sh: DesignShotsUITests:27 to :29, and one line in its shot list.
+
+## Decisions
+
+- The text size shot is at the default size only, and it never presses the stepper: the step is stored on the
+  simulator, and the design-shot class runs every shot on one simulator, so a step would change every later shot's
+  text. It asserts the row reads "100% (default)" and fails rather than photographing another size.
+- No new sample switch: both screens are reached with switches TextSizeUITests and UpdatesUITests already use
+  (KOSMOS_SAMPLE_TAB, KOSMOS_SAMPLE_SCROLL, KOSMOS_SAMPLE_UPDATE).
+- #10800 needed no new shot: today's design shots already show its one menu (design-shot-11485-muted-menu) and the
+  closed bar; that was posted on the card. #11220 got no shot (a still of a resting chat shows nothing of a pull).
+
+## Weakest premise
+
+That the uikit 1/2 job has room for two more methods (about 1 to 2 minutes). It ran 67 minutes on PR #11895; April's
+#11896 splits the UIKit arm into thirds and puts DesignShots in a part of about 45 minutes of tests. This branch waits
+in Baron's iPhone queue behind #11896 and is rebased onto it.
