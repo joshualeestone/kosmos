@@ -5,7 +5,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  * Once the app has run, macOS App Management lets only the app's own developer, or a signer it names, change
  * it. An update is made by the board's runtime/bin/node (engine/update.js beginInstall spawns run-setup from
- * process.execPath), and that node is signed by Node's own team, not ours. So the app's Info.plist carries an
+ * process.execPath), and that node was signed by Node's own team, not ours, until kosmos#11865 step 3 signed it with ours.
+ * So the app's Info.plist carries an
  * NSUpdateSecurityPolicy that names Node's signer with identifier node, and our own team (for packages and the
  * app's own identifier) in case the key replaces the same-team default.
  *
@@ -79,6 +80,7 @@ test('#2864: the team the policy allows is the one the installed runtime node ca
   const out = String(r.stderr || '') + String(r.stdout || '');
   const team = (out.match(/^TeamIdentifier=(\S+)$/m) || [])[1];
   if (!team) { t.skip('the installed runtime node carries no team (a local or ad-hoc build)'); return; }
-  assert.equal(team, NODE_TEAM);
+  // Node's team, or ours once this computer installed a release whose node we signed (kosmos#11865 step 3).
+  assert.ok([NODE_TEAM, OUR_TEAM].includes(team), `the installed runtime node's team ${team} is neither of the two the policy names for node`);
   assert.equal((out.match(/^Identifier=(\S+)$/m) || [])[1], NODE_IDENT);
 });

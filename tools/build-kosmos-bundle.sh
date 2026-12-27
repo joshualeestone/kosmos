@@ -1109,7 +1109,7 @@ if [ -z "$_node_switch" ]; then
   [ "$_node_switch" = 1 ] || [ "$_codesign_id" = - ] || echo "    NOTE: keeping Node's signature on the runtime node: \"$_codesign_id\" is not recognisably Kosmos's Developer ID ($KOSMOS_SIGN_TEAM_ID). If it is ours, set KOSMOS_SIGN_NODE_OURS=1."
 fi
 case "$_node_switch" in
-  0) ;;
+  0) [ -n "${KOSMOS_SIGN_NODE_OURS:-}" ] && echo "==> keeping Node's signature on the runtime node (KOSMOS_SIGN_NODE_OURS=0)" || : ;;
   1)
     # Ad-hoc is for sign_node_ours's tests only: step 1 accepts our team's node, never an ad-hoc one.
     [ "$_codesign_id" != - ] || { echo "KOSMOS_SIGN_NODE_OURS=1 needs a Developer ID, not KOSMOS_CODESIGN_ID=-" >&2; exit 1; }

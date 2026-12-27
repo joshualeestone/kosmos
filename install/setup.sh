@@ -5652,7 +5652,7 @@ build_app_bundle() {
   # update is made by the board's runtime/bin/node, which releases before kosmos#11865 step 3 signed with Node's team
   # (HX7739G8FX), not ours. So a marked Mac
   # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
-  # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, the signer
+  # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, a signer
   # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team
   # (tools/lib/signing-identity.sh) for packages, for the app's own identifier, and for node (kosmos#11865: a
   # release signs node with our team only after a release carrying this line is installed, since macOS reads the

@@ -292,14 +292,23 @@ const REAL_TUNNEL = path.join(os.homedir(), '.local', 'share', 'kosmos', 'app', 
 const REAL_NODE = path.join(os.homedir(), '.local', 'share', 'kosmos', 'runtime', 'bin', 'node');
 const realParts = (name, fn) => test(name, { skip: realSigned && fs.existsSync(REAL_TUNNEL) && fs.existsSync(REAL_NODE) ? false : 'no signed Kosmos with its tunnel and runtime here' }, fn);
 const verifies = (file, req) => spawnSync('/usr/bin/codesign', ['--verify', '--strict', `-R=${req}`, file]).status === 0;
-realParts('REAL INSTALL #11865: a part we sign satisfies the swapped requirement, and Node\'s own node does not', () => {
+// The installed runtime node is Node's own until this computer installs a release whose node we signed (step 3), and
+// ours after. The arms that need a sample of Node's node, or of ours, run only when the installed one is that.
+const REAL_NODE_TEAM = fs.existsSync(REAL_NODE) ? (/^TeamIdentifier=([A-Z0-9]{10})$/m.exec(spawnSync('/usr/bin/codesign', ['-dv', REAL_NODE], { encoding: 'utf8' }).stderr) || [])[1] || '' : '';
+const nodeOf = (team, name, fn) => test(name, { skip: realSigned && fs.existsSync(REAL_TUNNEL) && REAL_NODE_TEAM === team ? false : `the installed runtime node here is not ${team === 'HX7739G8FX' ? 'Node\'s own' : 'ours'} (team ${REAL_NODE_TEAM || 'none'})` }, fn);
+nodeOf(REAL_TEAM || '-', 'REAL INSTALL #11865: our own installed node satisfies the requirement swapped to our team, and not the one offered back', () => {
+  const alt = oursReq(realTree(), NODE_REQ).out;
+  assert.ok(verifies(REAL_NODE, alt), 'our node fails the requirement swapped to our team');
+  assert.ok(!verifies(REAL_NODE, NODE_REQ), 'our node passes Node\'s own requirement');
+});
+nodeOf('HX7739G8FX', 'REAL INSTALL #11865: a part we sign satisfies the swapped requirement, and Node\'s own node does not', () => {
   const alt = oursReq(realTree(), NODE_REQ).out;
   assert.ok(alt, 'no second requirement was built');
   assert.ok(verifies(REAL_TUNNEL, alt.replace('identifier node', 'identifier "kosmos-tunnel"')), 'our own signed tunnel fails the swapped requirement');
   assert.ok(!verifies(REAL_NODE, alt), 'Node\'s node passes the requirement meant for ours');
   assert.ok(verifies(REAL_NODE, NODE_REQ), 'CONTROL failed: Node\'s node does not satisfy its own requirement');
 });
-realParts('REAL INSTALL #11865 step 3: Node\'s own node satisfies the requirement offered back to an install of our node, and an ad-hoc one does not', () => {
+nodeOf('HX7739G8FX', 'REAL INSTALL #11865 step 3: Node\'s own node satisfies the requirement offered back to an install of our node, and an ad-hoc one does not', () => {
   const back = oursReq(realTree(), NODE_REQ.replace('HX7739G8FX', REAL_TEAM)).out;
   assert.ok(back, 'no requirement was offered back');
   assert.ok(verifies(REAL_NODE, back), 'Node\'s own node fails the requirement offered back');
@@ -308,7 +317,7 @@ realParts('REAL INSTALL #11865 step 3: Node\'s own node satisfies the requiremen
   execFileSync('/usr/bin/codesign', ['--force', '-s', '-', adhoc], { stdio: 'ignore' });
   assert.ok(!verifies(adhoc, back), 'an ad-hoc node passes the requirement offered back');
 });
-realParts('REAL INSTALL #11865: with the second requirement in reach, a Node node is still accepted and an ad-hoc one refused', () => {
+realParts('REAL INSTALL #11865: with the second requirement in reach, the installed node is still accepted and an ad-hoc one refused', () => {
   const withNode = (root, adhoc) => {
     const dst = path.join(root, 'runtime', 'bin', 'node');
     fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -317,7 +326,7 @@ realParts('REAL INSTALL #11865: with the second requirement in reach, a Node nod
     return root;
   };
   const dest = withNode(realTree(), false);
-  assert.equal(check(withNode(realTree(), false), dest).code, 0, 'CONTROL: the same Node node is refused');
+  assert.equal(check(withNode(realTree(), false), dest).code, 0, 'CONTROL: the same installed node is refused');
   const r = check(withNode(realTree(), true), dest);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /runtime\/bin\/node is not signed by the same developer/);
