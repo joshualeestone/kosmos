@@ -691,7 +691,7 @@ fi
 # and the sum below is for one), and not past
 # UI_SAMPLE_RELAUNCH_BEFORE seconds into the script (45 minutes): about 5 minutes of the job come before this script, a
 # new simulator is about 2, and one test with its retry is at most 14 on the UIKit list (two 7-minute allowances), which
-# is 66 of the job's 75; a run with no per-test allowance (none since kosmos#9864: both arms have it) is given the UIKit
+# is 66 of the job's 90 (75 before kosmos#11466); a run with no per-test allowance (none since kosmos#9864: both arms have it) is given the UIKit
 # list's 7 minutes for the relaunch (review 1:
 # the longest UI test measured is under 2). Once only, like #9811's.
 # Review 2: the words themselves, never the bare "Failed to launch" prefix, which an app crashing at launch also prints.

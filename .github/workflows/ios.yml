@@ -898,7 +898,10 @@ jobs:
     needs: [route, uibuild]
     if: ${{ !cancelled() && needs.uibuild.result == 'success' }}
     runs-on: ${{ fromJSON(matrix.shard == '1/2' && (needs.route.outputs.uikit1_runner || '"macos-latest"') || (needs.route.outputs.uikit2_runner || '"macos-latest"')) }}
-    timeout-minutes: 75
+    # kosmos#11466: 90, not the 75 the note above describes. The 1/2 half (the one holding DesignShotsUITests) took 65,
+    # 66 and 74 minutes on the green runs 52081048141, 52089580551 and 52094059113, and kosmos#11466 adds nine launches
+    # to it (two held, three of #11028 in dark, four of #11183's question form).
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
