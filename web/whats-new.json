@@ -1,23 +1,10 @@
 {
-  "version": "0.8.73",
+  "version": "0.8.78",
   "highlights": [
     {
       "icon": "chat",
-      "title": "Ask an agent how it is going",
-      "line": "In Talk mode, press How is it going? while an agent works, and you hear one sentence on what it is doing.",
-      "platforms": [
-        "mac"
-      ]
-    },
-    {
-      "icon": "spark",
-      "title": "Presenting hides more",
-      "line": "Presenting now also hides sign-in codes, join codes and invitations, and the board on your phone shows when it is on."
-    },
-    {
-      "icon": "list",
-      "title": "Unread counts come back after a chat",
-      "line": "Leave an agent's chat and its new replies show their red count on the board again."
+      "title": "Memory warnings come in time",
+      "line": "Kosmos reads an agent's memory against the point where it actually fills, so the \"memory is nearly full\" notice reaches you before it does."
     }
   ]
 }
