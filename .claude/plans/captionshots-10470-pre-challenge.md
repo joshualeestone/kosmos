@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: captionshots-10470
-diff_hash: 88011464b4af8ae60881b28f1124bc027c33762898412a90fb8c65c78b4b897a
+diff_hash: 9124f3aec0be3397c36c7629dc836cc2e42d4d3191134920a0eabe6856b03aed
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-26T23:22:49Z
-iterations: 2
+timestamp: 2026-12-27T04:24:44Z
+iterations: 3
 converged: true
 ---
 
@@ -54,3 +54,12 @@ converged: true
 - Each picture is tied to its screen by an assertion: the waiting photo's button, the caption field holding the typed words, and the sheet reopened with the words read back (iterations 1 and 2)
 - The count is right: 19 test methods and DesignShotsUITests:19 (iterations 1 and 2)
 - The second launch starts clean: captions live only in memory and the sample seed resets them (iteration 1)
+
+#### Iteration 3 (after the rebase onto main 14ea7faa2e, Baron's turn order)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Converged** - no new actionable findings on the rebased branch.
+- [NIT] ios/KosmosUITests/DesignShotsUITests.swift:713 - the photo-waiting picture is kept with no settle wait
+- [NIT] ios/KosmosUITests/DesignShotsUITests.swift:708 - steps copied from AttachedPreviewUITests (a recorded choice)
+- [STRENGTH] the join is whole: main's testTheSignInCodeStep intact, 22 methods = DesignShotsUITests:22; its continueAfterFailure and teardown cannot leak (new instance per test, setUp resets it)
