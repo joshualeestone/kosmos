@@ -99,8 +99,10 @@ test('the warning names line numbers and never the value', () => {
   assert.match(scan.warning([6, 9]), / on lines 6 and 9 of /);
   assert.match(scan.warning([2, 6, 9]), / on lines 2, 6 and 9 of /);
   assert.match(scan.warning([3, 4, 5]), / on lines 3 to 5 of /);
-  assert.match(scan.warning([2, 3, 4, 9, 11, 12]), / on lines 2 to 4, 9 and 11 to 12 of /);
-  assert.match(scan.warning([1, 3, 5, 7, 9, 11, 13, 15, 17, 18, 19]), / on lines 1, 3, 5, 7, 9, 11, 13, 15 and 3 more of /);
+  assert.match(scan.warning([2, 3, 4, 9, 11, 12]), / on lines 2 to 4, 9, 11 and 12 of /);
+  assert.match(scan.warning([5, 6]), / on lines 5 and 6 of /);
+  assert.match(scan.warning([1, 3, 5, 7, 9, 11, 13, 15, 17, 18, 19]), / on lines 1, 3, 5, 7, 9, 11, 13, 15 and 3 more lines of /);
+  assert.match(scan.warning([1, 3, 5, 7, 9, 11, 13, 15, 17]), / and 1 more line of /);
   // Review 4: a 27-line key block and a token after it are both named.
   const block = Array.from({ length: 27 }, (_, k) => k + 2);
   assert.match(scan.warning([...block, 40]), / on lines 2 to 28 and 40 of /);
