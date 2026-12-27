@@ -1,0 +1,29 @@
+# taskdue-11899: a task message can carry a due time (kosmos#11899)
+
+## Ask
+A task message that asks someone for something by a time ("post the path by 1:45") has nowhere to put that time, so the
+asker polls. Let the message carry a due time for the agents it names, and remind them when it passes unanswered.
+
+## Call (written on the card first)
+Extend the existing reminders (engine/reminders.js, `kosmos remind`, kosmos#11037) instead of adding a mechanism.
+- `kosmos task message <p> <n> --to <agent> --due <when>`: <when> is 20m, 2h, 3d, or a date and time as `kosmos remind`
+  takes it. --due needs --to. Both CLIs (install/kosmos, tools/windows/kosmos-cli.js).
+- The route checks `due` before recording anything; once the message is recorded, each agent named in `to` (not the
+  sender) gets an ask in its own reminders: ask {from, project, task}, its own cap (MAX_ASKS), text "<from> asked you
+  in task N of P to answer by then: <words>".
+- The minute sweep types an ask when due, with how to answer in the task, unless the asked agent has written in that
+  task since (tasks.wroteSince: a message or a close by it after the ask). An answered ask is taken out, not marked, so
+  `remind list` in both CLIs needs no change.
+- The answer names who will be reminded and when (askedWords in the summary), or why one was not.
+
+## Rejected
+- The #10642 digest the card names: it holds a line up to an hour, which overshoots a due time.
+- A new store: reminders.json already has due times, the sweep, idle and quiet gates, retries and a list.
+- Reminding the person: Kosmos cannot type into the person.
+
+## Weakest premise
+"Answered" is any message or close by the asked agent in that task after the ask, even an unrelated one.
+
+## Proof
+- engine/reminders-11899.test.js (7) and cli.task-message-due-11899.test.js (7, both CLIs and the route); each has a
+  mutation that reds it. Neighbour suites green; cli.task-message-stdin-11294's pinned usage line updated.
