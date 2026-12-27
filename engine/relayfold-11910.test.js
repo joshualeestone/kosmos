@@ -427,3 +427,21 @@ test('a relay citing a room post still being delivered goes, and holds the next 
   const none = messages.send({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm71' }, board.agents);
   assert.match(none.because, /^in_reply_to must name a message from your own conversation/);
 });
+
+// Review 8: a post's row is written once delivery settles, stamped with when it started, so a relay written during
+// delivery sits before it in the log and must still count.
+test('a relay written while its post was being delivered still counts after the post row lands; control: past 30 minutes it does not', () => {
+  const started = ago(0.1);
+  messages._setPendingForTests('m80', { projectId: 'p', at: Date.parse(started), row: { from: 'you', operator: true, to: MEMBERS, text: 'can someone fix the login page' } });
+  assert.equal(relay('leo', 'mara', 'm80').r.state, chat.DELIVERY.PLACED);
+  messages._setPendingForTests('m80', null);
+  append({ kind: 'post', id: 'm80', project: 'p', from: 'you', operator: true, to: MEMBERS, text: 'can someone fix the login page', outcomes: {}, at: started });
+  const second = relay('april', 'mara', 'm80');
+  assert.equal(second.r.state, chat.DELIVERY.COULD_NOT, 'a relay written before the post row was missed');
+  assert.match(second.r.because, /^leo already told mara about m80 /);
+  // CONTROL: the same shape with the earlier relay 31 minutes old sends.
+  const old = ago(32);
+  append({ kind: 'message', id: 'm90', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm91', at: ago(31), state: 'placed' });
+  append({ kind: 'post', id: 'm91', project: 'p', from: 'you', operator: true, to: MEMBERS, text: 'another one', outcomes: {}, at: old });
+  assert.equal(relay('april', 'mara', 'm91').r.state, chat.DELIVERY.PLACED, 'CONTROL: a relay past the window still counted');
+});

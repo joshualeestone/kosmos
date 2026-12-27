@@ -1441,6 +1441,8 @@ function block() {
  *     relayAlreadyReached: the recipient holds the claim, or another agent already told them about the post). Room
  *     under #8735's ceiling: the list after "run `kosmos claim --how`" goes (the guide's own first line says what it
  *     covers), 8 characters fewer on every platform. Same headings, no rule lost, every platform's text changes.
+ *     engine/doctrine-past.js also gains three version-69 rows: main's own interim commits cd49eebf37 and d0b3a2e020,
+ *     whose blocks the tool reads from main's history and main had not regenerated.
  *     Rejected: reading a message's words for "yours" or a post id (a real follow-up would be held back).
  *     WEAKEST PREMISE, NAMED: that a relaying agent reads this paragraph at that moment, and that the FIRST relay
  *     cites the post too: a relay that does not is sent as before, and a later one is then held back only once the
