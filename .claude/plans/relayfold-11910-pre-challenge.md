@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: relayfold-11910
-diff_hash: fe6d8ad527fc090001ff37b74839fe3b5122e7c1ae37430727332092c0d6c0c2
+diff_hash: a6ae3c4f77595fe6904aa153fdb669fbc9fc68d1300ef00daafd11368ad1ae03
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T23:58:15Z
+timestamp: 2026-12-27T23:59:20Z
 iterations: 8
 converged: false
 ---
@@ -17,7 +17,7 @@ converged: false
 **Total findings:** 2 BLOCKERs and 15 WARNINGs over 8 rounds, plus NITs. Every BLOCKER and WARNING is fixed.
 **Fixed:** all BLOCKERs and WARNINGs | **Deferred:** 2 NITs to #11914 | **Asked (awaiting user):** 0
 
-Base: origin/main 91b8de3893. Head: be131f7a7c. Final validation (tools/pre-pr.sh) on be131f7a7c: 2663 tests, 2661 passed, 0 failed, 2 skipped, 153 test files and the gates, PREPR_EXIT=0.
+Base: origin/main 91b8de3893. Head: be131f7a7c. After it, one commit adds only the plan file .claude/plans/relayfold-11910.md (no code), so the hash is restamped over it. Final validation (tools/pre-pr.sh) on be131f7a7c: 2663 tests, 2661 passed, 0 failed, 2 skipped, 153 test files and the gates, PREPR_EXIT=0.
 
 Each fix was perturbed before it was committed: the fix removed in a scratch copy, the matching test seen red, the file restored byte for byte (cmp). Neighbouring suites on be131f7a7c, all 0 failed:
 - engine/relayfold-11910: 23
