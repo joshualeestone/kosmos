@@ -5,7 +5,7 @@
 # here: the app bundle's codesign (build-kosmos-bundle.sh), the installer .pkg and its notarisation
 # (build-installer-pkg.sh), the cut's signing preflight (lib/cut-sign-preflight.sh), and the
 # served-pkg signer check (verify-served.sh), and the runtime node's signer check when the cut signs it
-# (lib/sign-node.sh, kosmos#11865, KOSMOS_SIGN_NODE_OURS=1). Before this file there were four hard-coded copies.
+# (lib/sign-node.sh, kosmos#11865: on by default for our own Developer ID since step 3; =0 turns it off). Before this file there were four hard-coded copies.
 # One copy is NOT read from here: the app's Info.plist (install/setup.sh, NSUpdateSecurityPolicy, #2864)
 # spells the team ID literally, because a plist cannot read this file. install.updatepolicy-2864.test.js
 # fails when the two differ.
