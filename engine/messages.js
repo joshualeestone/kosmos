@@ -1410,6 +1410,13 @@ function withPending(log, projectId, ownId) {
   let k = 0;
   return all.map((r) => (num(r) >= 0 ? ms[k++] : r));
 }
+/* kosmos#11910 review 7: a room post still being delivered (its row is written once every member's copy settles), as
+   the row it will be, so a relay sent in those seconds can cite it. null when no such post is pending. */
+function pendingPostRow(id) {
+  const p = pendingPost(id);
+  if (!p || !p.row) return null;
+  return { ...p.row, kind: 'post', id, project: p.projectId, at: new Date(p.at).toISOString() };
+}
 function pendingPost(id) {
   loadIds();
   for (const [k, p] of PENDING_POSTS) if (Date.now() - p.at > PENDING_POST_MAX_MS) PENDING_POSTS.delete(k);   // pruned on every look
@@ -1831,9 +1838,10 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   try {
     // Only rows after the post can answer, claim or relay it, so every scan below reads from the post on.
     const postIdx = log.findIndex((m) => m && m.kind === 'post' && m.id === postId);
-    if (postIdx < 0 || typeof log[postIdx].project !== 'string') return null;
-    const post = log[postIdx];
-    const after = log.slice(postIdx + 1);
+    // Still being delivered (review 7): no row yet, so the rows after it are those written since it started.
+    const post = postIdx >= 0 ? log[postIdx] : pendingPostRow(postId);
+    if (!post || typeof post.project !== 'string') return null;
+    const after = postIdx >= 0 ? log.slice(postIdx + 1) : log.filter((r) => r && !(Date.parse(r.at) < Date.parse(post.at)));
     const seen = new Map();   // canon is a roster search: once per name per call
     const canon = (typed) => { if (!seen.has(typed)) seen.set(typed, limitQueueName(typed, roster)); return seen.get(typed); };
     const to = canon(toName);
@@ -2026,7 +2034,8 @@ function sendWithDelivery(input, roster, deliverToPane) {
     // shape of `to`: [cited.from, cited.to].includes(from) on an array
     // `to` becomes [name, [a,b,c]] and silently fails while looking
     // unchanged.
-    const cited = log.find((m) => m && (m.kind === 'message' || m.kind === 'post') && m.id === wanted);
+    // kosmos#11910 review 7: or a room post still being delivered, which a relay may cite in those seconds.
+    const cited = log.find((m) => m && (m.kind === 'message' || m.kind === 'post') && m.id === wanted) || pendingPostRow(wanted);
     /* #7886 item 3: a direct message's `to` is logged as the sender typed it (a display name as the handle it reached,
        kosmos#10423), and delivery resolves case (#989), so
        `kosmos msg Mara` reaches mara. Resolved the same way here, or mara is refused when she runs the answer command
@@ -2308,7 +2317,7 @@ function sendWithDelivery(input, roster, deliverToPane) {
     /* kosmos#11910: a relay about a room post being typed now holds back another agent's relay about the same post
        to the same agent until it settles (its row is written only then). */
     let settled = sent.then(finish);
-    if (replyTo && !corrects && log.some((m) => m && m.kind === 'post' && m.id === replyTo)) {
+    if (replyTo && !corrects && (log.some((m) => m && m.kind === 'post' && m.id === replyTo) || pendingPostRow(replyTo))) {
       const rk = relayKey(qName, replyTo);
       const mark = { from, startedAt: Date.now() };
       // A delivery that never settles leaves its mark; anything past the window is pruned whenever a mark is added.

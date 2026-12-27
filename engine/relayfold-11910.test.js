@@ -136,7 +136,10 @@ test('a released claim holds nothing back, and a relay kept for an agent and the
   assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.PLACED, 'a given-back post still held a relay back');
 
   seedPost('m20');
-  append({ kind: 'message', id: 'm21', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm20', at: ago(2), state: 'held', heldUntil: null });
+  keep('m21', 'm20', ago(2));
+  assert.equal(relay('april', 'mara', 'm20').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: a kept relay still waiting did not count');
+  // Dropped by the sweep, as limitqueue does it: out of the queue, and a held-dropped row.
+  lq.remove('mara', 'm21');
   append({ kind: 'held-dropped', of: 'm21', from: 'leo', to: 'mara', at: ago(1) });
   { const d = relay('april', 'mara', 'm20'); assert.equal(d.r.state, chat.DELIVERY.PLACED, 'a dropped kept copy counted as having told mara: ' + d.r.because); }
   // CONTROL: a kept copy still waiting does count (it will reach her).
@@ -409,4 +412,18 @@ test('a member the post names coordinates with the claimer and after a relay; co
   assert.equal(claim('mara').ok, true);
   assert.equal(relay('leo', 'mara', 'm1', 'API is done').r.state, chat.DELIVERY.PLACED, 'a named member was held back by the claim');
   assert.equal(relay('april', 'mara', 'm1', 'still yours').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: an unnamed member was not held back');
+});
+
+// Review 7, warning 1: a relay sent while the room post is still being delivered (its row not yet written) can cite it.
+test('a relay citing a room post still being delivered goes, and holds the next one back; control: once cleared, no post', () => {
+  messages._setPendingForTests('m70', { projectId: 'p', at: Date.now(), row: { from: 'you', operator: true, to: MEMBERS, text: 'can someone fix the login page' } });
+  try {
+    const first = relay('leo', 'mara', 'm70');
+    assert.equal(first.r.state, chat.DELIVERY.PLACED, first.r.because);
+    assert.equal(relay('april', 'mara', 'm70').r.state, chat.DELIVERY.COULD_NOT, 'a second relay about a post being delivered went');
+  } finally { messages._setPendingForTests('m70', null); }
+  // CONTROL: with no such post pending or recorded, the citation check refuses as before.
+  chat.resetForTests(); as('leo'); arm();
+  const none = messages.send({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm71' }, board.agents);
+  assert.match(none.because, /^in_reply_to must name a message from your own conversation/);
 });
