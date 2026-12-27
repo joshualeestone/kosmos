@@ -1099,14 +1099,15 @@ _node_switch="${KOSMOS_SIGN_NODE_OURS:-}"
 _node_how="KOSMOS_SIGN_NODE_OURS=1"
 if [ -z "$_node_switch" ]; then
   _node_how="Signing node with our Developer ID is the default since kosmos#11865 step 3 (KOSMOS_SIGN_NODE_OURS is unset)"
-  # Unset: on only for our own Developer ID (the default identity, or a Developer ID Application one of our team); any other identity,
-  # ad-hoc included, keeps Node's signature as before step 3.
+  # Unset: on for our own Developer ID (the default identity, or a Developer ID Application one of our team), off
+  # for ad-hoc. Any other identity stops the build: it may be ours in another spelling (a SHA-1 hash, as
+  # cut-sign-preflight suggests), and guessing off would move every install's node back to Node's team.
   case "$_codesign_id" in
-    "${KOSMOS_SIGN_APP_DEFAULT:-}"|"Developer ID Application: "*"(${KOSMOS_SIGN_TEAM_ID:-})") [ "$_codesign_id" != - ] && _node_switch=1 || _node_switch=0 ;;
-    *) _node_switch=0 ;;
+    -) _node_switch=0 ;;
+    # The first pattern is the default identity however it is spelled (the tests set one that names no team).
+    "${KOSMOS_SIGN_APP_DEFAULT:-}"|"Developer ID Application: "*"(${KOSMOS_SIGN_TEAM_ID:-})") _node_switch=1 ;;
+    *) echo "KOSMOS_SIGN_NODE_OURS is unset and \"$_codesign_id\" is not recognisably Kosmos's Developer ID ($KOSMOS_SIGN_TEAM_ID): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0 to keep Node's signature on the runtime node." >&2; exit 1 ;;
   esac
-  # Said either way: an identity of ours in another spelling (a SHA-1 hash, as cut-sign-preflight suggests) lands here.
-  [ "$_node_switch" = 1 ] || [ "$_codesign_id" = - ] || echo "    NOTE: keeping Node's signature on the runtime node: \"$_codesign_id\" is not recognisably Kosmos's Developer ID ($KOSMOS_SIGN_TEAM_ID). If it is ours, set KOSMOS_SIGN_NODE_OURS=1."
 fi
 case "$_node_switch" in
   0) [ -n "${KOSMOS_SIGN_NODE_OURS:-}" ] && echo "==> keeping Node's signature on the runtime node (KOSMOS_SIGN_NODE_OURS=0)" || : ;;

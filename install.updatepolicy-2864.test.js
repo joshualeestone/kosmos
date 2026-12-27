@@ -5,9 +5,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  * Once the app has run, macOS App Management lets only the app's own developer, or a signer it names, change
  * it. An update is made by the board's runtime/bin/node (engine/update.js beginInstall spawns run-setup from
- * process.execPath), and that node was signed by Node's own team, not ours, until kosmos#11865 step 3 signed it with ours.
- * So the app's Info.plist carries an
- * NSUpdateSecurityPolicy that names Node's signer with identifier node, and our own team (for packages and the
+ * process.execPath), and that node was signed by Node's own team, not ours, until kosmos#11865 step 3 signed it
+ * with ours. So the app's Info.plist carries an NSUpdateSecurityPolicy that names Node's signer with identifier node, and our own team (for packages and the
  * app's own identifier) in case the key replaces the same-team default.
  *
  * The plist is built here the way tools/build-kosmos-bundle.sh builds the sealed bundle's (the same awk over

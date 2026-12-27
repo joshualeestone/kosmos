@@ -2715,8 +2715,6 @@ if [ "$CUT_CHANNEL" = staging ]; then
   echo "   (#5032: deploy-site.sh refuses a /setup that does not hash to the pointer's setup_sha256; the prior"
   echo "   installer is the setup pair committed with that pointer, docs/staging-channel.md step 5). Promoting a"
   echo "   PRIOR staging pointer refuses once a newer staging cut replaced setup-staging; restore by hand instead."
-  echo "   kosmos#11865: never roll back past the first release whose runtime node we signed. An install already on"
-  echo "   our node refuses an older release's node; roll FORWARD with a KOSMOS_SIGN_NODE_OURS=0 cut instead."
   echo "   (#5032 transition: staging boxes still on a build before #5032 update with /setup, prod's installer,"
   echo "   until they run a build carrying it, so test THIS cut's installer with a FRESH install from /setup-staging.)"
 fi

@@ -505,7 +505,8 @@ sealed_requirement() {
 # #6468 ask 1: an update must come from whoever signed the build already installed. Each signed part of the new build
 # in the stage ($1) must satisfy the designated requirement of the same part installed at $2: the identifier and the
 # signing team, read from the installed copy (runtime/bin/node is Node's own team until kosmos#11865, the rest are
-# ours). One Team ID is spelled here: Node's, in node_swap_team. Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
+# ours). This check spells one Team ID: Node's, in node_swap_team. Runs BEFORE anything in the stage is run.
+# A part the installed copy does not have is not checked
 # (the stage's own gates refuse a missing node or connector, and the app falls back to wrapping kosmos-app, which is;
 # kosmos#7116: kosmos-se, and kosmos#10228: kosmos-kc, are missing from every install before the release that first
 # ships each, so that first update's copy is held to no installed signer, only to the signed manifest that covers its bytes).
