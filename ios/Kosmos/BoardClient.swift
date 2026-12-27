@@ -764,7 +764,7 @@ final class BoardClient: ObservableObject {
             // kosmos#7342: counts as a real board sends them (waiting = the agents' 6; since kosmos#9745 the projects' 3 are
             // not in it), so the Projects tab shows its number in shots too.
             let rawSample = #"{"counts":{"waiting":6,"projectsUnread":3},"agents":[{"sessionName":"cleo","name":"Cleo","role":"Project manager","state":"needs_you","dmUnread":2,"stateReportedBy":"agent","cardWord":"Question","cardTone":"asked","context":{"percent":45},"needsReason":"question","stateProjectName":"Spring catalogue","waitingSince":""# + iso(3) + #""},{"sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working","context":{"percent":72}},{"sessionName":"eli","name":"Eli","role":"Researcher","state":"needs_you","awaitingApproval":true,"cardWord":"Needs permission","cardTone":"needs_you","context":{"percent":88},"needsReason":"permission","stateProjectName":"Market study","waitingSince":""# + iso(12) + #""},{"sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"idle","cardWord":"Idle","cardTone":"quiet","context":{"percent":20}},{"sessionName":"hana","name":"Hana","role":"Support","state":"auth_failed","stuckError":{"stuck":true,"state":"auth_failed"},"cardWord":"Sign-in Issue","cardTone":"needs_you","needsReason":"stuck_auth"},{"sessionName":"ivy","name":"Ivy","role":"Editor","state":"restarting","cardWord":"Switching to Opus","cardTone":"quiet"},{"sessionName":"gus","name":"Gus","role":"Social media","state":"stopped","running":false,"cardWord":"Not running","cardTone":"needs_you","needsReason":"other"}]}"#
-            sampleAgentsJSON = Self.sampleLongNames(rawSample)
+            sampleAgentsJSON = Self.sampleLongNames(Self.sampleQuestionForm(rawSample))
             let sample = sampleWithDanaAsSet(sampleAgentsJSON)
             // kosmos#7532 (Mona Lisa): in the order the person chose, as a real read gives it (Board.agentOrder below).
             agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(sample.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars)
@@ -2174,6 +2174,17 @@ final class BoardClient: ObservableObject {
         return rows.map { a in var a = a; if muted.contains(a.session) { a.muted = true }; return a }
     }
     private var sampleDanaPickedUp = false
+    /// kosmos#11183: KOSMOS_SAMPLE_QUESTIONFORM=1 puts Farah on Claude Code's own question form (needs_you and the Mac's
+    /// askingQuestion, with no word of the Mac's own), and =control gives her the same row without askingQuestion, for the
+    /// design shots of her chat's Status line. With no word of the Mac's own this is the phone's fallback, the path a Mac
+    /// that sends no word takes; a Mac that sends its word ("Question") is shown that word instead.
+    private static func sampleQuestionForm(_ json: String) -> String {
+        let mode = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_QUESTIONFORM"]
+        guard mode == "1" || mode == "control" else { return json }
+        return json.replacingOccurrences(
+            of: #""sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"idle","cardWord":"Idle","cardTone":"quiet""#,
+            with: #""sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"needs_you""# + (mode == "1" ? #","askingQuestion":true"# : ""))
+    }
     /// kosmos#11800: KOSMOS_SAMPLE_LONGNAMES=1 gives Dana (Working) a name too long to share a line with her pill, and
     /// Farah (idle, no pill) one too long for the row, for DuoPanesUITests.testAWorkingRowKeepsTheWholeName. Not for use with
     /// KOSMOS_SAMPLE_SEND_WORKS or KOSMOS_SAMPLE_RETURN_FLIP, which find Dana by her short name.
@@ -2456,6 +2467,14 @@ final class BoardClient: ObservableObject {
                 let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
                 t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
             }
+            // kosmos#11466, KOSMOS_SAMPLE_HELD_DM=1 (not KOSMOS_SAMPLE_HELD, #7072's held room): two of the person's newest messages, one the Mac could not deliver (its
+            // failed line shows) and, after it, one the Mac holds to send by itself (the server's held reason), which
+            // shows nothing under it, for the design shots. From 13:47, after the WAKE and OPTIONS rows.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD_DM"] == "1" {
+                let more = #"{"messages":[{"at":"2026-10-23T13:47:00Z","text":"Can you resize the banner too?","from":null,"delivery":{"state":"could_not","retryable":true}},{"at":"2026-10-23T13:48:00Z","text":"And add the new logo to the footer.","from":null,"delivery":{"state":"held","because":"held: its input box holds text not yet sent; Kosmos sends it once the box is clear"}}]}"#
+                let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
+                t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
+            }
             sampleThreads["dana"] = t
         }
         // KOSMOS_SAMPLE_LONG=1: Dana's chat is 220 messages with 40 before them, to check that opening a long chat lands on
@@ -2529,6 +2548,11 @@ final class BoardClient: ObservableObject {
         // kosmos#10800: Gus is stopped; a short conversation so his chat opens and its "Status: Not running" line shows.
         let gus = #"{"messages":[{"at":"2026-10-22T09:00:00Z","text":"Can you draft this week's posts?","from":null},{"at":"2026-10-22T09:05:00Z","text":"Drafted three. They are in the Social folder.","from":"gus"}]}"#
         if let t = Board.parseThread(Data(gus.utf8)) { sampleThreads["gus"] = t }
+        // kosmos#11183: with KOSMOS_SAMPLE_QUESTIONFORM, a short conversation so Farah's chat opens.
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_QUESTIONFORM"] != nil {
+            let farah = #"{"messages":[{"at":"2026-10-23T12:00:00Z","text":"Can you get the April invoices ready?","from":null,"delivery":{"state":"placed"}}]}"#
+            if let t = Board.parseThread(Data(farah.utf8)) { sampleThreads["farah"] = t }
+        }
         // KOSMOS_SAMPLE_DENYONLY=1 (kosmos#8952 slice c): Eli's prompt too long to show whole, so only its No (denyOnly).
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DENYONLY"] == "1" {
             let cut = #"{"messages":[{"at":"2026-10-23T14:20:00Z","text":"Running the release checks now.","from":"eli"},{"at":null,"text":"Do you want to proceed?","from":"eli","kind":"question","denyOnly":{"n":3,"label":"No","asked":"npm test && git commit -m release"}}],"olderCount":0,"question":{"text":"Do you want to proceed?"},"asking":true,"asked":null,"presence":"on","options":null}"#
