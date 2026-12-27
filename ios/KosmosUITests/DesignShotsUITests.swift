@@ -30,25 +30,81 @@ final class DesignShotsUITests: XCTestCase {
         return app
     }
 
-    /// The mean brightness of the picture's top half, 0 (black) to 1 (white): drawn into a 16 by 16 sRGB bitmap and
-    /// averaged here, so no single pixel stands for the screen.
-    private func brightness(_ image: UIImage) -> CGFloat? {
-        guard let whole = image.cgImage, whole.height >= 2,
-              let cg = whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: whole.height / 2)),
-              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let n = 16
+    /// The picture as a viewer shows it: its own orientation applied. A turned screen's screenshot is stored with an
+    /// orientation tag, so its raw pixels are a quarter-turn round and their "top half" is a side of the screen
+    /// (kosmos#11889). An upright picture is returned as it is.
+    private func upright(_ image: UIImage) -> CGImage? {
+        guard image.imageOrientation != .up else { return image.cgImage }
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = image.scale; format.opaque = true
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: image.size))   // draw() applies the orientation
+        }.cgImage
+    }
+
+    /// The picture drawn into an n by n sRGB bitmap, RGBA, row by row from the top.
+    private func pixels(_ cg: CGImage, _ n: Int, sharp: Bool) -> [UInt8]? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         var px = [UInt8](repeating: 0, count: n * n * 4)
         guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.interpolationQuality = .high
+        ctx.interpolationQuality = sharp ? .none : .high
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        return px
+    }
+
+    /// kosmos#11889: why a picture is not the screen, or nil when it is. On its side, XCTest's app.screenshot() once
+    /// filled a portrait-shaped frame into a landscape canvas: the picture was the wrong shape, and half of it was solid
+    /// black where the rest of the screen should be. The shape is checked on every picture (as a viewer shows it,
+    /// against the app's window). The black band only when `band` is set, for a turned screen: a photo viewer's own black
+    /// is a real part of its screen. A window with no size skips the shape check rather than failing every picture.
+    /// Measured on that run's pictures: the broken ones had 26 of 48 rows solid black, the good ones none, and a dark
+    /// theme's darkest sample was 15 of 255, well clear of the 3 that counts as solid black here.
+    private func notTheScreen(_ image: UIImage, window: CGRect, band: Bool) -> String? {
+        let s = image.size   // in points, with the orientation applied
+        guard s.width >= 1, s.height >= 1 else { return "it has no size" }
+        if window.width >= 1, window.height >= 1, (s.width > s.height) != (window.width > window.height) {
+            return "it is \(Int(s.width)) by \(Int(s.height)) for a window \(Int(window.width)) by \(Int(window.height))"
+        }
+        guard band else { return nil }
+        let n = 48
+        guard let cg = upright(image), let px = pixels(cg, n, sharp: true) else { return "it could not be read" }
+        func black(_ x: Int, _ y: Int) -> Bool { let i = (y * n + x) * 4; return max(px[i], px[i + 1], px[i + 2]) <= 3 }
+        let rows = (0..<n).filter { y in (0..<n).allSatisfy { black($0, y) } }.count
+        let cols = (0..<n).filter { x in (0..<n).allSatisfy { black(x, $0) } }.count
+        if rows > n / 5 || cols > n / 5 { return "\(rows) of \(n) rows and \(cols) of \(n) columns are solid black" }
+        return nil
+    }
+
+    /// The mean brightness of the picture's top half, as a viewer shows it, 0 (black) to 1 (white): drawn into a 16 by
+    /// 16 sRGB bitmap and averaged here, so no single pixel stands for the screen.
+    private func brightness(_ image: UIImage) -> CGFloat? {
+        guard let whole = upright(image), whole.height >= 2,
+              let cg = whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: whole.height / 2)) else { return nil }
+        let n = 16
+        guard let px = pixels(cg, n, sharp: false) else { return nil }
         var sum: CGFloat = 0
         for i in 0..<(n * n) { sum += 0.2126 * CGFloat(px[i * 4]) + 0.7152 * CGFloat(px[i * 4 + 1]) + 0.0722 * CGFloat(px[i * 4 + 2]) }
         return sum / CGFloat(n * n) / 255
     }
 
-    private func keep(_ app: XCUIApplication, _ name: String, dark: Bool, side: Bool = true) {
-        let shot = app.screenshot()
+    /// `turned`: the screen is on its side (kosmos#11889). app.screenshot() has come out broken there, so the whole
+    /// screen's screenshot is tried after it, and a picture is kept only if it is the screen. Each one that is not is
+    /// attached under a name that is not a design shot's, for whoever reads the failure.
+    private func keep(_ app: XCUIApplication, _ name: String, dark: Bool, side: Bool = true, turned: Bool = false) {
+        let window = app.windows.firstMatch.frame
+        let theme = dark ? "-dark" : "-light"
+        var tries: [(String, () -> XCUIScreenshot)] = [("app", { app.screenshot() })]
+        if turned { tries.append(("screen", { XCUIScreen.main.screenshot() })) }
+        var why: [String] = []
+        var kept: XCUIScreenshot?
+        for (from, take) in tries {
+            let s = take()
+            guard let w = notTheScreen(s.image, window: window, band: turned) else { kept = s; break }
+            why.append("the \(from) screenshot: \(w)")
+            let bad = XCTAttachment(screenshot: s); bad.name = name + theme + "-not-the-screen-" + from; bad.lifetime = .keepAlways; add(bad)
+        }
+        guard let shot = kept else { return XCTFail("\(name): no screenshot is the screen (\(why.joined(separator: "; ")))") }
+        if turned { print("UI-NOTE design shot \(name)\(theme): kept the \(why.isEmpty ? "app" : "screen") screenshot\(why.isEmpty ? "" : " (\(why.joined(separator: "; ")))")") }
         let a = XCTAttachment(screenshot: shot); a.name = "design-shot-" + name + (dark ? "-dark" : "-light"); a.lifetime = .keepAlways; add(a)
         guard let b = brightness(shot.image) else { return XCTFail("\(name): the picture could not be read") }
         print("UI-NOTE design shot \(a.name ?? name): mean brightness of the top half \(b)")
@@ -693,9 +749,9 @@ final class DesignShotsUITests: XCTestCase {
                 }
                 func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
                 print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between\(side ? "" : " (frames; upright on iOS 27 the pad is drawn higher)")")
-                // On its side the picture's stored top half may be a side of the screen, half number pad, so its
-                // brightness is not judged; the upright shots of the same theme, from the same launch path, are.
-                keep(app, "10937-signin-code-\(name)", dark: dark, side: !side)
+                // kosmos#11889: on its side the picture is checked to be the screen, and judged light or dark as it is
+                // shown, not as its raw pixels are stored.
+                keep(app, "10937-signin-code-\(name)", dark: dark, turned: side)
                 app.terminate()
             }
         }
