@@ -23,7 +23,10 @@ Extend the existing reminders (engine/reminders.js, `kosmos remind`, kosmos#1103
 
 ## Weakest premise
 "Answered" is any message or close by the asked agent in that task after the ask, even an unrelated one.
+The other direction too: if someone else closes the task first, the ask still fires (only the asked agent's own
+words count). A --due with --no-reply is refused (an ask and "no reply needed" contradict).
 
 ## Proof
-- engine/reminders-11899.test.js (7) and cli.task-message-due-11899.test.js (7, both CLIs and the route); each has a
+- engine/reminders-11899.test.js (7) and cli.task-message-due-11899.test.js (10, both CLIs and the route, incl. the sweep's askAnswered
+  and a project that holds the agent by key); each has a
   mutation that reds it. Neighbour suites green; cli.task-message-stdin-11294's pinned usage line updated.

@@ -3538,7 +3538,7 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
    when there were none. */
 function askedWords(asked) {
   if (!Array.isArray(asked) || !asked.length) return '';
-  const plain = (x) => String(x).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+  const plain = (x) => String(x).replace(/[\u0000-\u001f\u007f-\u009f"\\]/g, ' ');
   const when = (iso) => { const d = new Date(iso); const p2 = (v) => String(v).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
   const out = [];
   for (const a of asked) {
@@ -3546,6 +3546,12 @@ function askedWords(asked) {
       : 'Kosmos reminds ' + plain(a.agent) + ' at ' + when(a.at) + ' (this computer\'s clock) unless they write in this task first.');
   }
   return ' ' + out.join(' ');
+}
+
+/* kosmos#11899: the reminders sweep's `answered`: an ask whose agent has written in its task since it was set needs no
+   line. An unreadable record is not answered. */
+function askAnswered(name, r) {
+  return !!(r && r.ask) && tasks.wroteSince(r.ask.project, r.ask.task, name, Date.parse(r.setAt)) === true;
 }
 
 function taskMessageValveRecord(count = 1, who = '') {
@@ -34382,8 +34388,9 @@ const server = http.createServer(async (req, res) => {
            it is due, unless that agent has written in this task since. Checked whole here, so a bad time records nothing. */
         if (body.due !== undefined) {
           if (body.to === undefined || !toNames.length) { sendJson(res, 400, { error: 'a due time asks the agents named with --to, so name at least one, so that message was not recorded' }); return; }
+          if (noReply) { sendJson(res, 400, { error: 'a due time asks for an answer and --no-reply says none is needed, so use one or the other; that message was not recorded' }); return; }
           const dueCheck = reminders.dueOf(body.due);
-          if (!dueCheck.ok) { sendJson(res, 400, { error: 'the due time: ' + dueCheck.because + ', so that message was not recorded' }); return; }
+          if (!dueCheck.ok) { sendJson(res, 400, { error: 'the due time: ' + dueCheck.because.replace(/^a reminder (in some )?time/, 'it') + ', so that message was not recorded' }); return; }
         }
         /* The valve, before the record+deliver: a looping agent must not be able to
            spam a task's people. Counted for PROCESS senders only; the operator is
@@ -34467,10 +34474,13 @@ const server = http.createServer(async (req, res) => {
           const askFrom = (senderCard && senderCard.sessionName) || 'someone';
           for (const n of toNames) {
             if (senderCard && sameAgentName(n, senderCard.sessionName, byKey)) continue;
+            // Kept under the running agent's own name, which the sweep and tasks.wroteSince match exactly (a project can hold it by key).
+            const cardsFor = (roster || []).filter((c) => c && typeof c.sessionName === 'string' && sameAgentName(c.sessionName, String(n), true));
+            const askName = cardsFor.length === 1 ? cardsFor[0].sessionName : String(n);
             let r;
-            try { r = reminders.addAsk(String(n), { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
+            try { r = reminders.addAsk(askName, { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
             catch { r = { ok: false, because: 'Kosmos could not read its reminders' }; }
-            asked.push(r.ok ? { agent: String(n), at: r.reminder.at } : { agent: String(n), refused: r.because });
+            asked.push(r.ok ? { agent: askName, at: r.reminder.at } : { agent: askName, refused: r.because });
           }
         }
         /* Deliver to the agents ASSIGNED to the task (Josh, 2026-09-12: "only to
@@ -37799,8 +37809,7 @@ function start(port = PORT) {
             now: Date.now(), roster: allowed ? safeRoster() : null, allowed, idleSeen: REMIND_IDLE, fired: REMIND_FIRED, recentTyped: TELL_TYPED,
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
-            // kosmos#11899: an ask whose agent has written in its task since it was set needs no line. An unreadable record is not answered.
-            answered: (name, r) => tasks.wroteSince(r.ask.project, r.ask.task, name, Date.parse(r.setAt)) === true,
+            answered: askAnswered,   // kosmos#11899
             DELIVERY: chat.DELIVERY,
             log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
           });
@@ -38762,6 +38771,7 @@ function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(Strin
 module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosmos#11697 */, _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefault /* kosmos#10943 */, projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhyForTest: savedThenWhy /* kosmos#10032 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
+  _askAnsweredForTest: askAnswered,   // kosmos#11899
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
