@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: uishards-11896
-diff_hash: c81e3900e613b1914e40ce95d0a8e3f607bca176fbe53a71aa15a7f8efe20630
+diff_hash: 2e9582c7041de4849b0d81456f42e0e8e32c80a80dce10bbe6f43748e1522922
 validation: passed (focused)
 subdir_audit: passed
-timestamp: 2026-12-27T16:12:13Z
-iterations: 5
+timestamp: 2026-12-27T17:43:53Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5 (4 before the rebase onto 18307d1d9a, 1 after)
+**Iterations:** 6 (4 before the rebase onto 18307d1d9a, 1 after it, 1 after the UIKit rebalance)
 **Converged:** Yes (iteration 4 raised no BLOCKER, WARNING or CONVENTION)
 **Total findings:** 5 (0 BLOCKERs, 4 WARNINGs, 1 CONVENTION, 15 NITs)
 **Fixed:** 4 | **Deferred:** 1 | **Asked (awaiting user):** 0
@@ -23,6 +23,24 @@ validation: focused (Splinter 11-30: no whole-suite local run; CI runs the suite
 pass: test-check-ipa-entitlements, test-ci-ios-route-8993, test-ci-ios-treeskip-9889, test-ci-ios-uilabel-9889,
 test-ci-ios-uiready-9889, test-ios-logic-onone-9213, test-ui-flaky-count-10311, test-ui-flaky-keep-11890,
 test-ui-flaky-words-9726. ios.yml parses (ruby YAML); bash -n on ui-sample.sh and ui-flaky-count.sh.
+
+### Rebalance after the first run (c0adabf147), re-reviewed 1 round
+
+PR #11897's first run (52135767903) measured UIKit tests at 24.5 / 35.5 / 38.9 minutes and plain at 36.0 / 39.2 /
+39.7. KeyboardSlideUITests moved from uikit 3/3 and TenSendsUITests from 2/3 into `uikit1` (about 32 / 34 / 33 by
+that run); comments carry the measured figures; the last half wording says part. Focused validation: 9124 tests,
+8894 pass, 0 fail, 230 skipped; nine shell tests pass.
+
+#### Iteration 6 (after the rebalance)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+**Converged** - printed all six parts: no class dropped or doubled, the opener in all three plain parts.
+- [NIT] ios/tools/ui-sample.sh:361,380 older notes describe the halves in present tense (corrected two lines later)
+- [NIT] ios/tools/ui-sample.sh:602 "the lazy list's halves"
+- [NIT] tools/test-ci-ios-uilabel-9889.sh:127, ios.ui-halfstop-9889.test.js:110 fixtures use four 1/2 names (match by prefix)
+- [NIT] tools/test-ci-ios-route-8993.sh:197 ui3_runner control accepts any differing reading
+- [NIT] .claude/plans/uishards-11896.md:24 Decision section predates the move (last paragraph records it)
 
 ### Rebase onto 18307d1d9a (Angel's #11895 merged), resolved by hand, re-reviewed 1 round
 
