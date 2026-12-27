@@ -2399,6 +2399,14 @@ final class BoardClient: ObservableObject {
                 let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
                 t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
             }
+            // kosmos#10857, KOSMOS_SAMPLE_WAKE=1: Start's wake hello as the Mac stores it (no sender, automatic, exactly
+            // "hello"), once placed, once unconfirmed and once not reached with the Mac's reason; Dana's answer to the placed
+            // one, two rows below it so its header shows; and, newest, a "hello" the person typed, for WakeHelloUITests.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WAKE"] == "1" {
+                let more = #"{"messages":[{"at":"2026-10-23T13:36:00Z","text":"hello","from":null,"automatic":true,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:37:00Z","text":"hello","from":null,"automatic":true,"delivery":{"state":"unconfirmed"}},{"at":"2026-10-23T13:38:00Z","text":"hello","from":null,"automatic":true,"delivery":{"state":"could_not","because":"Dana is not running"}},{"at":"2026-10-23T13:39:00Z","text":"I am here. Picking the captions back up now.","from":"dana","replyTo":"2026-10-23T13:36:00Z"},{"at":"2026-10-23T13:40:00Z","text":"hello","from":null,"delivery":{"state":"placed"}}]}"#
+                let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
+                t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
+            }
             sampleThreads["dana"] = t
         }
         // KOSMOS_SAMPLE_LONG=1: Dana's chat is 220 messages with 40 before them, to check that opening a long chat lands on

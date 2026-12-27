@@ -136,6 +136,10 @@ classes="$classes AutomationUITests:1"
 #   so this plain-arm run only; not in lazyfirst). It moves in slow drags, so read its time on the first hosted run.
 #   Its own line, as above.
 classes="$classes CommunityRestoreUITests:2"
+# kosmos#10857: WakeHelloUITests, Start's wake hello drawn in a chat as Kosmos's line in the board's words (placed, unconfirmed,
+#   not reached), a typed "hello" still the person's, and a reply to the wake naming Kosmos, with its control (2 checks;
+#   KOSMOS_SAMPLE_WAKE). Its own line, as above.
+classes="$classes WakeHelloUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
@@ -327,8 +331,8 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#11662: the sign-in screen's new-phone note;
   #   kosmos#11485: a muted agent's menu and its Agents row.
   #   kosmos#10724: a built repeating task's Accept the build, before and after; kosmos#10514: Automation on a board
-  #   held after a restore.
-  classes="$classes DesignShotsUITests:20"
+  #   held after a restore; kosmos#10857: a chat with Start's wake hellos, at its newest and at the first wake.
+  classes="$classes DesignShotsUITests:21"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.
