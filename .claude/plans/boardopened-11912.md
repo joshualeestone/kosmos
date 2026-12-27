@@ -41,7 +41,12 @@ No board-wide "person opened the board" time existed on main 91b8de3893. The onl
 That a visible, focused tab means the person's eyes were on the board. A screen left on with nobody there still counts
 as open; a board read on a second screen while another app has the focus does not. The first makes "open since" too
 generous (the agent may wait when it should ask again), which is the direction the card asked about; the second only
-makes the agent ask again.
+makes the agent ask again. Review 2 (reasoned from source, not measured): any browser tab on the real board counts,
+an agent's own automated browser included, since headless Chromium reports a visible, focused page; that is generous in
+the same direction, and #11611's holdShownSweep shares it.
+
+**Resolution is one minute.** The page sends at most once a minute, so a person who had the board open when the
+question was asked and left within that minute reads as "not been open since you asked". That errs toward asking again.
 
 ## Not in this slice
 The phone apps (a phone's browser showing the board runs this page and counts; the native apps do not), and any nudge.

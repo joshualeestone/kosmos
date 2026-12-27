@@ -498,11 +498,9 @@ function boardOpenWords(x) {
   const open = typeof x.personBoardOpenAt === 'string' ? Date.parse(x.personBoardOpenAt) : NaN;
   const asked = typeof x.onHoldAskedSince === 'string' ? Date.parse(x.onHoldAskedSince) : NaN;
   if (!Number.isFinite(open)) return '; no time their board was open on their screen is recorded yet';
-  const when = whenWords(x.personBoardOpenAt);
-  const last = when ? 'last at ' + when : 'at a time we could not read';
-  if (!Number.isFinite(asked)) return '; their board was last open on their screen ' + (when ? 'at ' + when : 'at a time we could not read');
-  return open >= asked ? '; their board has been open on their screen since you asked, ' + last
-    : '; their board has not been open on their screen since you asked, ' + last;
+  const at = whenWords(x.personBoardOpenAt) ? 'at ' + whenWords(x.personBoardOpenAt) : 'at a time we could not read';
+  if (!Number.isFinite(asked)) return '; their board was last open on their screen ' + at;
+  return '; their board has ' + (open >= asked ? '' : 'not ') + 'been open on their screen since you asked, last ' + at;
 }
 function whenWords(s) {
   const stamp = typeof s === 'string' ? localStamp(Date.parse(s)) : null;
