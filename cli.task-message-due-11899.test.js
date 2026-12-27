@@ -84,6 +84,7 @@ function mac(args, agentToken = '') {
 const CLIS = [['Windows', win], ['Mac', mac]].filter(([label]) => !(label === 'Mac' && SKIP_POSIX_SHELL));
 
 const reminders = require('./engine/reminders');
+test.beforeEach(() => { fs.rmSync(reminders.fileFor(), { force: true }); });   // each test's asks start from none (MAX_ASKS_FROM)
 const said = (n) => taskchat.read(projectId, n).filter((x) => x.kind === 'said');
 const make = (label) => tasks.create(projectId, { sentence: 'Due ' + label, who: 'otto' }).number;
 const asksFor = (name, n) => reminders.listFor(name).filter((r) => r.ask && r.ask.task === n);
@@ -309,4 +310,24 @@ test('kosmos#11899 route: an agent held by the pair limit on this task is not as
   } finally {
     limits.write({ on: was.on, perHour: was.perHour });
   }
+});
+
+test('kosmos#11899 route: past the per-asker limit, an ask the agent has answered makes room for the next', async () => {
+  const ns = [];
+  for (let i = 0; i < reminders.MAX_ASKS_FROM; i += 1) {
+    const n = make('cap ' + i);
+    ns.push(n);
+    const res = await post(n, { text: 'q' + i, to: ['otto'], due: { in: '30m' } });
+    assert.equal(res.status, 200, await res.text());
+  }
+  const n = make('cap over');
+  const over = await (await post(n, { text: 'one more', to: ['otto'], due: { in: '30m' } })).json();
+  assert.match(over.summary, /otto will not be reminded: otto already has 5 asks from mara waiting\./, over.summary);
+  const reply = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${ns[0]}/message`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token('otto') }, body: JSON.stringify({ text: 'answered' }),
+  });
+  assert.equal(reply.status, 200, await reply.text());
+  const again = await (await post(n, { text: 'one more', to: ['otto'], due: { in: '30m' } })).json();
+  assert.match(again.summary, /Kosmos reminds otto at /, again.summary);
+  assert.deepEqual(asksFor('otto', ns[0]), [], 'the answered ask is still there');
 });

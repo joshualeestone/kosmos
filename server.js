@@ -34538,7 +34538,7 @@ const server = http.createServer(async (req, res) => {
               continue;
             }
             let r;
-            try { r = reminders.addAsk(askName, { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
+            try { r = reminders.addAsk(askName, { when: body.due, from: askFrom, project: id, task: t.number, words: saidText, answered: askAnswered }); }
             catch { r = { ok: false, because: 'Kosmos could not read its reminders' }; }
             asked.push(r.ok ? { agent: askName, at: r.reminder.at } : { agent: askName, refused: r.because });
             if (r.ok) askDue.set(n, r.reminder.at);
@@ -34597,7 +34597,7 @@ const server = http.createServer(async (req, res) => {
              and the minute sweep types it after the reset, as for `kosmos msg`, through the automatic gate
              (limitqueue.sweepHooks), so a kept line also waits on that gate's menu and quota holds. */
           // The sender's own name, not the cleaned one in the line: a drop notice is addressed to it.
-          const kept = messages.keepTaskLine(one, line + dueClause(one) + fileTrailer, roster, viaScreen ? '' : String((senderCard && senderCard.sessionName) || ''), 'task ' + t.number + ' in ' + projName,
+          const kept = messages.keepTaskLine(one, line + fileTrailer, roster, viaScreen ? '' : String((senderCard && senderCard.sessionName) || ''), 'task ' + t.number + ' in ' + projName,
             { projectId: id, task: t.number, person: viaScreen });   // #5842: so the task's conversation records it sent or dropped, and whose
           if (kept) outcome = kept;
           else {

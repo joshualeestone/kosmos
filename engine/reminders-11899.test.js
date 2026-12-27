@@ -57,8 +57,8 @@ test('#11899: an ask lands in the asked agent\'s list with who asked, where, and
 });
 
 test('#11899: asks have their own cap, and never use up an agent\'s own reminders', () => {
-  for (let i = 0; i < rem.MAX_ASKS; i += 1) assert.equal(rem.addAsk('otto', ASK, T0).ok, true, 'ask ' + i);
-  const over = rem.addAsk('otto', ASK, T0);
+  for (let i = 0; i < rem.MAX_ASKS; i += 1) assert.equal(rem.addAsk('otto', { ...ASK, from: 'asker' + (i % 4) }, T0).ok, true, 'ask ' + i);
+  const over = rem.addAsk('otto', { ...ASK, from: 'asker9' }, T0);
   assert.equal(over.ok, false);
   assert.match(over.because, /already has 20 asks waiting/);
   assert.equal(rem.add('otto', { when: { in: '2m' }, text: 'mine' }, T0).ok, true, 'a full set of asks refused the agent its own reminder');
@@ -162,4 +162,18 @@ test('#11899: tasks.wroteSince counts the asked agent closing a part of the task
   tasks.setPartClosed(id, n, partId, new Date().toISOString(), { closedBy: 'otto' });
   assert.ok(require('./taskchat').read(id, n).some((r) => r.kind === 'part-closed' && r.by === 'otto'), 'no part-closed row by otto');
   assert.equal(tasks.wroteSince(id, n, 'otto', before), true);
+});
+
+test('#11899: one asker can hold at most MAX_ASKS_FROM of an agent\'s asks; answered ones are taken out to make room', () => {
+  for (let i = 0; i < rem.MAX_ASKS_FROM; i += 1) assert.equal(rem.addAsk('otto', { ...ASK, task: 100 + i }, T0).ok, true, 'ask ' + i);
+  const over = rem.addAsk('otto', ASK, T0);
+  assert.equal(over.ok, false);
+  assert.match(over.because, /otto already has 5 asks from mara waiting/);
+  assert.equal(rem.addAsk('otto', { ...ASK, from: 'lena' }, T0).ok, true, 'another asker was refused by mara\'s asks');
+  const stillOver = rem.addAsk('otto', { ...ASK, answered: () => false }, T0);
+  assert.equal(stillOver.ok, false, 'nothing answered, yet room was made');
+  const room = rem.addAsk('otto', { ...ASK, answered: (name, r) => name === 'otto' && r.ask.task === 101 }, T0);
+  assert.equal(room.ok, true, JSON.stringify(room));
+  const left = rem.listFor('otto', T0).filter((r) => r.ask && r.ask.from === 'mara').map((r) => r.ask.task).sort();
+  assert.deepEqual(left, [100, 102, 103, 104, 12], 'the answered ask was not the one taken out');
 });
