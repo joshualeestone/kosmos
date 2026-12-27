@@ -55,7 +55,7 @@ test('at most once a minute while the board stays open', async () => {
   assert.equal(posts.length, 2);
 });
 
-test('a failure waits its minute too, and three in a row stop it until the page loads again', async () => {
+test('a failure waits its minute too, and three in a row stop the timer', async () => {
   const { boardOpenSweep, ctx, posts, BOARD_OPEN } = load();
   ctx.answer = { status: 403, text: () => Promise.resolve('{}') };
   for (let i = 0; i < 3; i++) {
@@ -65,8 +65,10 @@ test('a failure waits its minute too, and three in a row stop it until the page 
   }
   assert.equal(BOARD_OPEN.fails, 3);
   ctx.answer = null;
-  assert.equal(boardOpenSweep(T0 + 10 * 60 * 1000), false, 'given up');
+  assert.equal(boardOpenSweep(T0 + 10 * 60 * 1000), false, 'the timer has given up');
   assert.equal(posts.length, 3);
+  BOARD_OPEN.fails = 0;   // what the tab coming back and the focus listener do (pinned in the wiring test)
+  assert.equal(boardOpenSweep(T0 + 11 * 60 * 1000), true, 'sends again once the tab comes back');
 });
 
 test('a success after a failure clears the count', async () => {
@@ -81,10 +83,10 @@ test('a success after a failure clears the count', async () => {
   assert.equal(BOARD_OPEN.fails, 0);
 });
 
-test('wired: every five seconds, on the tab coming back, on focus, and once at load; it draws nothing', () => {
+test('wired: every five seconds, on the tab coming back and on focus (each clearing the failures), and once at load; it draws nothing', () => {
   assert.match(SCRIPT, /\nsetInterval\(boardOpenSweep, 5000\);\n/);
-  assert.match(SCRIPT, /addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) boardOpenSweep\(\); \}\)/);
-  assert.match(SCRIPT, /\nwindow\.addEventListener\('focus', \(\) => boardOpenSweep\(\)\);\n/);
+  assert.match(SCRIPT, /addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) \{ BOARD_OPEN\.fails = 0; boardOpenSweep\(\); \} \}\)/);
+  assert.match(SCRIPT, /\nwindow\.addEventListener\('focus', \(\) => \{ BOARD_OPEN\.fails = 0; boardOpenSweep\(\); \}\);\n/);
   assert.match(SCRIPT, /\nboardOpenSweep\(\);\n/);
   // Agent-facing only (the 12-17 simplification ruling): the page never reads the time back.
   assert.doesNotMatch(SCRIPT, /personBoardOpenAt/);

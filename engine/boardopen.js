@@ -10,8 +10,8 @@
  *
  * ONLY THE LATEST TIME IS KEPT, one small file, overwritten: no history of when the person looked (Splinter, 12-27
  * 17:46). And it is for the agent's words only: nothing on the person's own screens draws it (the 12-17 simplification
- * ruling). The page sends at most once a minute while it is open, and a time less than a minute old is not rewritten,
- * so the file is written at most about once a minute.
+ * ruling). The page sends at most once a minute while it is open (web/index.html BOARD_OPEN_AGAIN_MS); every send is
+ * written, so the time kept is always the latest one the board was told.
  *
  * Its own file, `<data>/board-open.json`, not under task-chats/: the room's progress allowance (engine/messages.js)
  * counts a recently written file there as a step forward, and the person looking at the board is not one.
@@ -22,7 +22,6 @@ const path = require('node:path');
 const store = require('./store');
 
 const FILENAME = 'board-open.json';
-const AGAIN_MS = 60 * 1000;   // a time this recent is kept as it is
 
 function openFile() {
   return path.join(store.ROOT, FILENAME);
@@ -38,28 +37,20 @@ function openAt() {
   }
 }
 
-/** Record that the board is on the person's screen now. Returns the ISO time kept (the one already kept when it is
- *  less than a minute older than now, or later than now), or null when it could not be written (never throws: a failed record must not break the page).
- *  Written whole and renamed into place, replacing the one before. */
+/** Record that the board is on the person's screen now. Returns the ISO time written, or null when it could not be
+ *  written (never throws: a failed record must not break the page). Saved with store.saveFlushed, replacing the one
+ *  before. */
 function markOpen(at = Date.now()) {
   const ms = at instanceof Date ? at.getTime() : Number(at);
   if (!Number.isFinite(ms)) return null;
-  const before = openAt();
-  const beforeMs = before ? Date.parse(before) : NaN;
-  // An earlier time than the one kept (a clock set back) never moves it back either.
-  if (Number.isFinite(beforeMs) && ms - beforeMs < AGAIN_MS) return before;
   const iso = new Date(ms).toISOString();
-  const file = openFile();
-  const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp';
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify({ at: iso }) + '\n');
-    fs.renameSync(tmp, file);
+    fs.mkdirSync(path.dirname(openFile()), { recursive: true });
+    store.saveFlushed(openFile(), JSON.stringify({ at: iso }) + '\n');
     return iso;
   } catch {
-    try { fs.unlinkSync(tmp); } catch { /* never written */ }
     return null;
   }
 }
 
-module.exports = { markOpen, openAt, openFile, AGAIN_MS };
+module.exports = { markOpen, openAt, openFile };

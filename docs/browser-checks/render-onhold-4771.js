@@ -409,11 +409,10 @@ function chk(ok, label, extra) {
       const listedShown = await page.evaluate(async (pid) => { const r = await fetch('/api/tasks?project=' + encodeURIComponent(pid)); return ((await r.json()).tasks.find((t) => t.number === 2) || {}).onHoldShownAt; }, launch.id);
       chk(listedShown === shownAt, `${tag} kosmos#11611 the task list says when it was shown`, String(listedShown));
       /* kosmos#11912: the page, open on a visible tab with the focus, told the board so (boardOpenSweep, at load and every
-         5 seconds, once a minute at most); the shown row above no longer carries it, and nothing on the page draws it. */
+         5 seconds, once a minute at most). */
       const openNow = boardopen.openAt();
       chk(typeof openNow === 'string' && Date.parse(openNow) >= openBefore - 1000, `${tag} kosmos#11912 the board records that its page was open on the screen`,
         JSON.stringify({ openNow, openBefore: new Date(openBefore).toISOString() }));
-      chk(!(await page.evaluate(() => document.body.innerText)).includes('board has been open'), `${tag} kosmos#11912 the person's page draws none of it`);
       /* kosmos#7797: the project page's task card says it too; the plain hold earlier said "On hold: <reason>" there. */
       await page.evaluate((pid) => tskGoToProject(pid), launch.id);
       await page.waitForSelector('.tkcard-for-you', { state: 'attached', timeout: 6000 }).catch(() => {});

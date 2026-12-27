@@ -85713,8 +85713,9 @@ window.addEventListener('focus', () => holdShownSweep());
    with the focus), so a for-you hold whose question is not shown yet can tell its agent whether the person has looked
    at the board at all since it asked (engine/boardopen.js keeps the latest time only). Nothing on this page draws it: it
    is for the agent's words alone. Sent at most once a minute (BOARD_OPEN_AGAIN_MS) while the board stays open; a
-   failure (a lost request, a refusal) is not sent again for that minute either, and after three in a row it is left
-   for the page load, so a board that refuses it is not asked every minute. Returns whether it sent. */
+   failure (a lost request, a refusal) is not sent again for that minute either, and after three in a row the timer
+   stops sending until the tab comes back or gets the focus, so a board that refuses it is not asked every minute.
+   Returns whether it sent. */
 const BOARD_OPEN = { busy: false, at: null, fails: 0 };
 const BOARD_OPEN_AGAIN_MS = 60 * 1000;
 function boardOpenSweep(now = Date.now()) {
@@ -85731,8 +85732,8 @@ function boardOpenSweep(now = Date.now()) {
   return true;
 }
 setInterval(boardOpenSweep, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) boardOpenSweep(); });
-window.addEventListener('focus', () => boardOpenSweep());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { BOARD_OPEN.fails = 0; boardOpenSweep(); } });
+window.addEventListener('focus', () => { BOARD_OPEN.fails = 0; boardOpenSweep(); });
 boardOpenSweep();
 /* #6953: the five-second read's gate, as a function so a test can run it: the task's page is up, the tab is visible
    and the person is there. */
