@@ -59,12 +59,19 @@ function relay(from, to, inReplyTo, text = 'this one is yours') {
   const r = messages.send({ fromPane: '%7', to, text, inReplyTo }, board.agents);
   return { r, typed: tmux.pastes() > 0 };
 }
+const lq = require('./limitqueue');
+// A copy kept for mara, as sendWithDelivery keeps one: its row and its queue entry.
+function keep(id, inReplyTo, at) {
+  append({ kind: 'message', id, from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: inReplyTo, at, state: 'held', heldUntil: null });
+  assert.equal(lq.addOrWhy('mara', { id, from: 'leo', envelope: '[message from your colleague leo] this one is yours', at, reset: at }), '');
+}
 const refusedRows = () => messages.record().rows.filter((m) => m && m.kind === 'refused');
 
 let board;
 test.beforeEach(() => {
   chat.resetForTests(); messages.resetForTests();
   try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ }
+  try { fs.rmSync(lq.dir(), { recursive: true, force: true }); } catch { /* fresh */ }
   board = fleet.install(MEMBERS.map((n) => fleet.agent(n, { state: 'idle' })));
 });
 test.afterEach(() => { board.restore(); });
@@ -132,7 +139,7 @@ test('a released claim holds nothing back, and a relay kept for an agent and the
   { const d = relay('april', 'mara', 'm20'); assert.equal(d.r.state, chat.DELIVERY.PLACED, 'a dropped kept copy counted as having told mara: ' + d.r.because); }
   // CONTROL: a kept copy still waiting does count (it will reach her).
   seedPost('m30');
-  append({ kind: 'message', id: 'm31', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm30', at: ago(2), state: 'held', heldUntil: null });
+  keep('m31', 'm30', ago(2));
   const kept = relay('april', 'mara', 'm30');
   assert.equal(kept.r.state, chat.DELIVERY.COULD_NOT);
   assert.match(kept.r.because, /^leo already told mara about m30 \(2 minutes ago, m31\)/);
@@ -145,7 +152,7 @@ test('the working rules and the claim guide say to send a relay with the post as
     assert.match(flat, /To tell a member a post is theirs, send `kosmos msg --in-reply-to <postId> <name>`: it is held back if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
-  assert.match(g, /`kosmos msg --in-reply-to <postId> <name>`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now\)\..* A message to the agent who wrote the post is an answer to their request, and always goes\./);
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name>`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\..* A message to the agent who wrote the post, or to one who has messaged you since it, is never held back this way\./);
 });
 
 // Review 1, finding 1: the router resolves case (#989), so a relay to `Mara` is a relay to mara.
@@ -209,11 +216,40 @@ test('a second relay while the first is still being typed is held back; control:
 // Review 1, findings 4 and 5: a kept copy still to be typed counts at any age; one whose typing failed does not.
 test('a kept relay still waiting counts at any age, one typed later and failed does not', () => {
   seedPost('m1');
-  append({ kind: 'message', id: 'm2', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm1', at: ago(240), state: 'held', heldUntil: null });
+  keep('m2', 'm1', ago(240));
   const old = relay('april', 'mara', 'm1');
   assert.equal(old.r.state, chat.DELIVERY.COULD_NOT, 'a kept relay four hours old, still to be typed, did not count');
+  // Review 2: a held row the queue no longer keeps (lost with no drop row) holds nothing back.
+  lq.remove('mara', 'm2');
+  assert.equal(lq.list('mara').length, 0, 'the fixture could not take the entry out of the queue');
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.PLACED, 'a held row the queue lost still held relays back');
   seedPost('m5');
   append({ kind: 'message', id: 'm6', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm5', at: ago(3), state: 'held', heldUntil: null });
   append({ kind: 'held-delivered', of: 'm6', from: 'leo', to: 'mara', at: ago(1), state: 'could_not' });
   assert.equal(relay('april', 'mara', 'm5').r.state, chat.DELIVERY.PLACED, 'a kept relay whose typing failed counted as having told mara');
+});
+
+// Review 2, warning 1: a relay holds back relays, never the owner's own conversation about the post.
+test('an answer to a question the recipient asked since the post goes, claimed or not; control: an unasked one is held back', () => {
+  seedPost('m1');
+  assert.equal(relay('leo', 'mara', 'm1').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: an unasked second relay went');
+  assert.equal(relay('mara', 'april', 'm1', 'april, where does the login config live?').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('april', 'mara', 'm1', 'it is in config/auth.json').r.state, chat.DELIVERY.PLACED, 'the answer mara asked for was held back');
+  assert.equal(claim('mara').ok, true);
+  assert.equal(relay('april', 'mara', 'm1', 'and the test is auth.test.js').r.state, chat.DELIVERY.PLACED, 'once mara claimed it, her own conversation was held back');
+  // CONTROL: mara never messaged leo, so leo's relay after her claim is held back.
+  assert.equal(relay('leo', 'mara', 'm1', 'still yours').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: a relay from an agent mara never asked was not held back after her claim');
+});
+
+// Review 2, nit 3: the refused row keeps no age, so the same refusal retried a minute later is still one row.
+test('the same held-back relay retried is one refused row; the sender still hears the age', () => {
+  seedPost('m1');
+  assert.equal(claim('mara').ok, true);
+  const once = relay('april', 'mara', 'm1');
+  assert.match(once.r.because, /\(just now\)/);
+  relay('april', 'mara', 'm1', 'this one is yours, really');
+  const rows = refusedRows().filter((m) => m.from === 'april' && m.to === 'mara');
+  assert.equal(rows.length, 1, 'each retry wrote its own refused row');
+  assert.equal(rows[0].because, 'mara already claimed m1, so nothing was sent: it is theirs. To add something they need, answer under the post in the room');
 });

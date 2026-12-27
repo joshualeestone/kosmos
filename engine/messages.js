@@ -1809,14 +1809,16 @@ function recentSameSend(log, atIso, isSame) {
    1. the recipient holds the post's claim (claimOf, read against the room's members as the room shows it): the same
       refusal a second claim gets;
    2. the post is unclaimed and a DIFFERENT agent's direct message citing the same post reached the recipient (typed
-      within CLAIM_ASKED_MINUTES, the asked members' first-call window, #6952), is kept for them and not yet typed or
-      dropped (at any age: it will reach them), or is being typed to them right now (RELAYS_IN_FLIGHT): most relays land
-      in the seconds before the claim.
+      within CLAIM_ASKED_MINUTES, the asked members' first-call window, #6952), is still in the recipient's kept queue
+      (limitqueue: it will reach them, at any age), or is being typed to them right now (RELAYS_IN_FLIGHT): most relays
+      land in the seconds before the claim.
    Only a message that cites the post is ever matched: its words are never read, so a colleague's follow-up that does
    not cite the post (or a relay to anyone but the holder while someone else holds it) goes as before. A message to the
-   agent who wrote the post is an answer to their own request, never a relay, so it goes too. Names are compared as the
+   agent who wrote the post is an answer to their own request, never a relay, so it goes too, and so does one to an
+   agent who has messaged the sender since the post (it answers their conversation). Names are compared as the
    router resolves them (limitQueueName), so `Mara` and `mara` are one agent. Never throws: a record or registry it
-   cannot read sends. */
+   cannot read sends. Returns { say, log }: `say` for the sender, `log` the same without the age, so the refused row's
+   once-per-window rule (logRefusedSend) holds across retries. */
 const RELAYS_IN_FLIGHT = new Map();   // recipient sessionName + NUL + post id -> { from, startedAt }
 const relayKey = (toName, postId) => toName + '\u0000' + postId;
 function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
@@ -1826,6 +1828,10 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     const canon = (typed) => limitQueueName(typed, roster);
     const to = canon(toName);
     if (post.operator !== true && typeof post.from === 'string' && canon(post.from) === to) return null;
+    const postAt = Date.parse(post.at);
+    const spokeFirst = log.some((m) => m && m.kind === 'message' && typeof m.from === 'string' && typeof m.to === 'string'
+      && canon(m.from) === to && canon(m.to) === canon(from) && !(Date.parse(m.at) < postAt));
+    if (spokeFirst) return null;
     let members = null;
     try {
       const p = require('./projects').readAll().find((x) => x && x.id === post.project);   // lazy: projects requires this module
@@ -1834,33 +1840,36 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     const holder = claimOf(postId, log, members);
     if (holder) {
       if (canon(holder.by) !== to) return null;
-      return `${to} already claimed ${postId} (${claimAge(holder.at, now)}), so nothing was sent: it is theirs. `
-        + `To add something they need, answer under the post in the room`;
+      const tail = 'so nothing was sent: it is theirs. To add something they need, answer under the post in the room';
+      return { say: `${to} already claimed ${postId} (${claimAge(holder.at, now)}), ${tail}`, log: `${to} already claimed ${postId}, ${tail}` };
     }
     const flying = RELAYS_IN_FLIGHT.get(relayKey(to, postId));
     if (flying && now - flying.startedAt > SEND_DEDUP_WINDOW_MS) RELAYS_IN_FLIGHT.delete(relayKey(to, postId));
     else if (flying && canon(flying.from) !== canon(from)) {
-      return `${flying.from} is telling ${to} about ${postId} right now, so nothing was sent. `
-        + `If it is not theirs after all, say so under the post in the room`;
+      const say = `${flying.from} is telling ${to} about ${postId} right now, so nothing was sent. If it is not theirs after all, say so under the post in the room`;
+      return { say, log: say };
     }
     const windowMs = CLAIM_ASKED_MINUTES * 60000;
     const wasTyped = (st) => st === chat.DELIVERY.PLACED || st === chat.DELIVERY.UNCONFIRMED;
     // Typed in the window, or kept and still to be typed (at any age); a kept copy that was dropped, or whose typing
     // failed, never reached them.
+    let kept = null;   // the recipient's kept queue, read once and only for a held row
     const reached = (m) => {
       if (wasTyped(m.state)) return now - Date.parse(m.at) <= windowMs;
       if (m.state !== HELD_STATE) return false;
-      if (log.some((r) => r && r.kind === 'held-dropped' && r.of === m.id)) return false;
       const typed = log.find((r) => r && r.kind === 'held-delivered' && r.of === m.id);
-      return typed ? wasTyped(typed.state) && now - Date.parse(typed.at) <= windowMs : true;
+      if (typed) return wasTyped(typed.state) && now - Date.parse(typed.at) <= windowMs;
+      // Not typed yet: it counts only while the queue still keeps it (a dropped or lost entry never reaches them).
+      if (kept === null) { try { kept = new Set(require('./limitqueue').list(to).map((e) => e.id)); } catch { kept = new Set(); } }
+      return kept.has(m.id);
     };
     for (let i = log.length - 1; i >= 0; i--) {
       const m = log[i];
       if (!m || m.kind !== 'message' || m.in_reply_to !== postId || m.corrects) continue;
       if (typeof m.from !== 'string' || canon(m.from) === canon(from) || typeof m.to !== 'string' || canon(m.to) !== to) continue;
       if (!reached(m)) continue;
-      return `${m.from} already told ${to} about ${postId} (${claimAge(m.at, now)}, ${m.id}), so nothing was sent. `
-        + `If it is not theirs after all, say so under the post in the room`;
+      const tail = 'so nothing was sent. If it is not theirs after all, say so under the post in the room';
+      return { say: `${m.from} already told ${to} about ${postId} (${claimAge(m.at, now)}, ${m.id}), ${tail}`, log: `${m.from} already told ${to} about ${postId} (${m.id}), ${tail}` };
     }
     return null;
   } catch { return null; }
@@ -2079,8 +2088,11 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      was still unclaimed. After the same-send folds above, so a retry of a relay that went is answered with its own
      receipt, not refused. */
   if (replyTo && !corrects) {
-    const relayBecause = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster });
-    if (relayBecause) return refuse(toName, relayBecause);
+    const relayHeld = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster });
+    if (relayHeld) {
+      logRefusedSend(from, toName, relayHeld.log, at);
+      return { state: chat.DELIVERY.COULD_NOT, because: relayHeld.say, id: null, at };
+    }
   }
 
   /* THE VALVE, split per the person's control (limits.js): crossing the
