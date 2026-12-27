@@ -49,6 +49,12 @@ function guideText() {
     'posted. Any other status but 0, a 3 included, can come from the claim or from the',
     'post after it, so read what it printed: if it says the claim is yours, run',
     '`kosmos room` before saying anything again.',
+    // kosmos#11910: one request in a member's lane drew a "this is yours" from two or three others.
+    'To tell another member a post is theirs, send it with the post as the message it answers:',
+    '`kosmos msg --in-reply-to <postId> <name>`. Nothing is sent, and you are told why, when they',
+    'already hold the claim, or when another agent already told them about that post in the last 30',
+    'minutes. Then it is theirs: if you have something they need, answer under the post in the room.',
+    '',
     // kosmos#10651: the person sent several requests in a row, and each took its own claim and its own reply.
     '',
     'When the person sends several requests in a row, claim them in one command:',
