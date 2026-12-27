@@ -38,7 +38,7 @@ const PEM_MAX_LINES = 200;   // a block with no END line is reported for this ma
 // the board's event loop: 1 MB took about 260 ms with two held secrets (review 3), so the cap is 256 KB.
 // maskUncached keeps the board's mask cache out of it (review 1).
 const MAX_BYTES = 256 * 1024;
-const MAX_NAMED = 8;   // runs named in the warning; past that, the rest is counted (review 4: runs, not lines)
+const MAX_NAMED = 8;   // runs named in the warning (review 4); past that, the rest is counted in LINES
 
 /* The 1-based numbers of the lines in `text` that hold something credential-shaped. */
 function credentialLines(text) {
@@ -98,11 +98,13 @@ function lineWords(lines) {
     const last = runs[runs.length - 1];
     if (last && n === last[1] + 1) last[1] = n; else runs.push([n, n]);
   }
+  // A run of two reads better as two numbers ("9, 11 and 12", not "11 to 12").
+  for (let k = runs.length - 1; k >= 0; k--) if (runs[k][1] === runs[k][0] + 1) runs.splice(k, 1, [runs[k][0], runs[k][0]], [runs[k][1], runs[k][1]]);
   if (runs.length === 1 && runs[0][0] === runs[0][1]) return 'line ' + runs[0][0];
   const words = runs.map(([a, b]) => (a === b ? String(a) : a + ' to ' + b));
   const shown = words.slice(0, MAX_NAMED);
   const rest = runs.slice(MAX_NAMED).reduce((n, [a, b]) => n + b - a + 1, 0);
-  if (rest) return 'lines ' + shown.join(', ') + ' and ' + rest + ' more';
+  if (rest) return 'lines ' + shown.join(', ') + ' and ' + rest + ' more ' + (rest === 1 ? 'line' : 'lines');
   if (shown.length === 1) return 'lines ' + shown[0];
   return 'lines ' + shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
 }
