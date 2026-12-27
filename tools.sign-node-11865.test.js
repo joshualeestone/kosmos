@@ -117,7 +117,8 @@ it('refuses a node whose entitlements hold either key as false (kosmos#11903 ite
   for (const k of ['allow-jit', 'disable-library-validation']) {
     const node = copyNode();
     const f = path.join(tmp, 'false-' + k + '.entitlements');
-    // Whitespace between key and value on purpose: the check must not depend on how the input was laid out.
+    // codesign rewrites the plist on one line, so the whitespace here never reaches the check; the strip in
+    // sign_node_ours guards a future codesign layout and no arm exercises it.
     const good = PLIST(['allow-jit', 'disable-library-validation']);
     const bad = good.replace(`<key>com.apple.security.cs.${k}</key><true/>`, `<key>com.apple.security.cs.${k}</key>\n\t<false/>`);
     assert.notEqual(bad, good, 'CONTROL: the test did not set ' + k + ' to false');

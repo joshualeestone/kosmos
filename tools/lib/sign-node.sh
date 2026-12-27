@@ -26,7 +26,7 @@ sign_node_ours() {
   node_desc_ok "$(/usr/bin/codesign -dvv "$node" 2>&1)" "$team" || return 1
   # Exactly allow-jit and disable-library-validation embedded, each set to true, nothing more. A key holding <false/>
   # is no grant (kosmos#11903), so each key is matched with its value. Whitespace is stripped first: codesign prints
-  # the plist on one line today, and the check must not depend on that.
+  # the plist on one line today, so no test reaches the strip; it guards a future layout.
   ents="$(/usr/bin/codesign -d --entitlements - --xml "$node" 2>/dev/null)" || ents=""
   ents="${ents//[[:space:]]/}"
   case "$ents" in *'<key>com.apple.security.cs.allow-jit</key><true/>'*) ;; *) echo "sign_node_ours: the signed node does not carry allow-jit" >&2; return 1 ;; esac
