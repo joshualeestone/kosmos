@@ -5,7 +5,7 @@ treatment (UI test plus light and dark pictures, needs-device kept), lined up in
 
 ## Finished looks like
 
-The "uikit list (sample board)" design-shot job exports four more pictures, each asserted to be the screen it names:
+The "uikit list (sample board) 1/3" job (the only part that exports design shots since #11896) exports four more pictures, each asserted to be the screen it names:
 design-shot-9832-text-size-light/-dark (Settings' Text size row with its preview at the default size) and
 design-shot-9577-updates-held-light/-dark (the native Updates screen with a held manual offer). Each card then gets a
 post with its pictures and the line that a simulator is not a phone; needs-device stays.
@@ -30,6 +30,6 @@ post with its pictures and the line that a simulator is not a phone; needs-devic
 
 ## Weakest premise
 
-That the uikit 1/2 job has room for two more methods (about 1 to 2 minutes). It ran 67 minutes on PR #11895; April's
-#11896 splits the UIKit arm into thirds and puts DesignShots in a part of about 45 minutes of tests. This branch waits
-in Baron's iPhone queue behind #11896 and is rebased onto it.
+That part 1/3 has room for two more methods (about 1 to 2 minutes). Since #11896 (on main) it holds about 32 minutes
+of tests plus about 10 of setup, by main's own figures in ios/tools/ui-sample.sh and ios.yml, against a 75-minute limit.
+No hosted run of these two shots yet.
