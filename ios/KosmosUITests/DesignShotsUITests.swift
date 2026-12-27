@@ -1131,8 +1131,16 @@ final class DesignShotsUITests: XCTestCase {
             let preview = any.matching(identifier: "settings-text-size-preview").firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
             XCTAssertEqual(row.value as? String, "100% (default)", "the row is not at the default size, so the picture would not show it")
-            untilDone(10, { row.isHittable && preview.exists && preview.isHittable }) { dragList(app, by: 1.0 / 6) }
-            XCTAssertTrue(row.isHittable && preview.isHittable, "the row and its preview are not both on screen for the picture")
+            // The preview takes no touches (allowsHitTesting(false)), so isHittable can read false while it is in full
+            // view; it is judged by its frame instead: wholly between the top of the window and the tab bar.
+            let bar = app.tabBars.firstMatch
+            let inView = { () -> Bool in
+                guard row.isHittable, preview.exists else { return false }
+                let bottom = bar.exists ? bar.frame.minY : app.windows.firstMatch.frame.maxY
+                return preview.frame.minY >= app.windows.firstMatch.frame.minY && preview.frame.maxY <= bottom
+            }
+            untilDone(4, inView) { dragList(app, by: 1.0 / 8) }
+            XCTAssertTrue(inView(), "the row and its whole preview are not both on screen for the picture")
             keep(app, "9832-text-size", dark: dark)
             app.terminate()
         }
