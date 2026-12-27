@@ -34549,7 +34549,8 @@ const server = http.createServer(async (req, res) => {
             /* Kept under the agent's session name, which the sweep and tasks.wroteSince match exactly (a project can hold it
                by key). With no card (not running now), a name already in key form is kept as it is: the sweep holds the ask
                until that agent runs. Any other spelling could never be matched, so it is refused. */
-            const cardsFor = (roster || []).filter((c) => c && c.isNamedOurs === true && typeof c.sessionName === 'string' && sameAgentName(c.sessionName, String(n), true));
+            const cardsFor = (roster || []).filter((c) => c && typeof c.sessionName === 'string' && sameAgentName(c.sessionName, String(n), true)
+              && projects.heldExactly(c.sessionName, roster));
             let keyForm = null;
             try { keyForm = store.safeKey(String(n)); } catch { keyForm = null; }
             const askName = cardsFor.length === 1 ? cardsFor[0].sessionName : String(n);
