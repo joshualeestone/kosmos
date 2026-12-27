@@ -3,11 +3,13 @@
 ## Why
 kosmos#11889. PR #11885's two side pictures (`design-shot-10937-signin-code-side-light` and `-dark`, run 52033636839, iOS 26.5) came out broken. Each was 2532 by 1170 with an EXIF orientation tag. Applying the tag made it portrait-shaped for a landscape window, and 26 of 48 rows were solid black, with Sign in and most of the pad cut off. XCTest's `app.screenshot()` filled a portrait-shaped frame into a landscape canvas. Nothing turned it red: `keep(..., side: false)` skipped the brightness check on side shots, and no check looked at shape.
 
-## Change (ios/KosmosUITests/DesignShotsUITests.swift only)
-- **`notTheScreen(image, window, band)`:** says why a picture is not the screen. Its shape, as a viewer shows it, must match the app window's, and every design shot is checked for that. With `band`, more than a fifth of its rows or columns must not be solid black (max channel 3 or less on a 48 by 48 nearest-pixel sample).
+## Change (ios/KosmosUITests/DesignShotsUITests.swift, and the class tally in ios/tools/ui-sample.sh)
+- **`notTheScreen(image, window, band)`:** says why a picture is not the screen. Its shape, as a viewer shows it, must match the app window's, and every picture keep() takes is checked for that (a few shots attach directly and are not). With `band`, more than a fifth of its rows or columns must not be solid black (max channel 3 or less on a 48 by 48 nearest-pixel sample).
 - **`keep(..., turned: true)`:** for a screen on its side, tries `app.screenshot()` and then `XCUIScreen.main.screenshot()`, and keeps the first that is the screen. Each one that is not is attached as `<name>-<theme>-not-the-screen-<app|screen>` (not a design-shot name, so the exporter leaves it out). If neither is the screen, the test fails, naming both reasons. A UI-NOTE line says which capture was kept.
 - **`brightness()`:** judges the picture as shown, through `upright()`, so the side shots are now judged light or dark as well. Upright pictures are unchanged (orientation `.up` returns the raw image).
 - **`testTheSignInCodeStep`:** passes `turned: side` instead of `side: !side`.
+- **What is judged:** both the image XCTest returns and the PNG bytes it exports, decoded with their orientation tag applied, since the broken pictures were broken in the exported file.
+- **`testNotTheScreenCanSayNo`:** a control on pictures made in the test, with no app launched. A black band, a portrait picture for a landscape window, and an orientation tag that turns it portrait must each be refused; a clean picture and a window with no size must pass. Without it, a green run could not tell "every picture is the screen" from "the check never fires". `ui-sample.sh`: DesignShotsUITests 21 to 22.
 
 ## Decided and rejected
 - The band check runs only on turned shots: the photo viewer shots (11267-viewer-*) have real black around a photo.
