@@ -334,7 +334,9 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#10470: a caption written on a waiting photo, and the same photo opened again with it kept.
   #   kosmos#11478: a GIF the person sent, drawn inline and moving.
   #   kosmos#9091: Hop under the offline screen, still before a tap and running after it.
-  classes="$classes DesignShotsUITests:24"
+  #   kosmos#11466: a message the Mac holds to send by itself, with nothing under it. kosmos#11028's shots in dark too.
+  #   kosmos#11183: an agent on Claude Code's question form, whose chat says Question rather than Issue.
+  classes="$classes DesignShotsUITests:26"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.

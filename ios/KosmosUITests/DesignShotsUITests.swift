@@ -457,8 +457,8 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
-    private func missedRuns(_ mode: String, largest: Bool = false) -> XCUIApplication {
-        let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
+    private func missedRuns(_ mode: String, largest: Bool = false, dark: Bool = false) -> XCUIApplication {
+        let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: dark,
                          chat: false, arguments: ["-kosmos.app.tasksTab", "YES"]
                              + (largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
         XCTAssertTrue(app.descendants(matching: .any)["Needs you, 9"].waitForExistence(timeout: 30), "CONTROL: the sample does not start with nine tasks that need the person")
@@ -485,39 +485,90 @@ final class DesignShotsUITests: XCTestCase {
     // stays. Left: the line says so and the row leaves Needs Your Decision.
     func testLeaveItOnAScrolledRow() throws {
         try gate()
-        for (mode, words) in [("refused", "We could not reach Kosmos, so nothing was changed."), ("left", "Left task 21 for its next run.")] {
-            let app = missedRuns(mode)
-            let newest = leaveIt(app, 28), oldest = leaveIt(app, 21)
-            XCTAssertFalse(oldest.exists && oldest.isHittable, "CONTROL: the oldest missed run is on screen before any scroll")
-            for _ in 0..<12 where !(oldest.exists && oldest.isHittable) { app.swipeUp(velocity: .slow) }
-            XCTAssertTrue(oldest.exists && oldest.isHittable, "the oldest missed run could not be scrolled to")
-            XCTAssertFalse(newest.exists && newest.isHittable, "CONTROL: the list's top is still on screen")
-            keep(app, "11028-leave-\(mode)-before", dark: false)
-            Thread.sleep(forTimeInterval: 1.5)   // the list has stopped moving: a press on a moving list only stops it
-            oldest.tap()
-            settle(app, words)
-            keep(app, "11028-leave-\(mode)-after", dark: false)
-            XCTAssertTrue(inView(app, words), "Leave it's line is not on screen (\(mode))")
-            let count = mode == "refused" ? 9 : 8
-            XCTAssertTrue(app.descendants(matching: .any)["Needs you, \(count)"].exists, "Needs you is not \(count) after Leave it (\(mode))")
-            app.terminate()
+        for dark in [false, true] {
+            for (mode, words) in [("refused", "We could not reach Kosmos, so nothing was changed."), ("left", "Left task 21 for its next run.")] {
+                let app = missedRuns(mode, dark: dark)
+                let newest = leaveIt(app, 28), oldest = leaveIt(app, 21)
+                XCTAssertFalse(oldest.exists && oldest.isHittable, "CONTROL: the oldest missed run is on screen before any scroll")
+                for _ in 0..<12 where !(oldest.exists && oldest.isHittable) { app.swipeUp(velocity: .slow) }
+                XCTAssertTrue(oldest.exists && oldest.isHittable, "the oldest missed run could not be scrolled to")
+                XCTAssertFalse(newest.exists && newest.isHittable, "CONTROL: the list's top is still on screen")
+                keep(app, "11028-leave-\(mode)-before", dark: dark)
+                Thread.sleep(forTimeInterval: 1.5)   // the list has stopped moving: a press on a moving list only stops it
+                oldest.tap()
+                settle(app, words)
+                keep(app, "11028-leave-\(mode)-after", dark: dark)
+                XCTAssertTrue(inView(app, words), "Leave it's line is not on screen (\(mode))")
+                let count = mode == "refused" ? 9 : 8
+                XCTAssertTrue(app.descendants(matching: .any)["Needs you, \(count)"].exists, "Needs you is not \(count) after Leave it (\(mode))")
+                app.terminate()
+            }
         }
     }
 
     // kosmos#11028: the same at the largest text, where one row is taller than the phone.
     func testLeaveItsAnswerAtTheLargestText() throws {
         try gate()
-        let app = missedRuns("refused", largest: true)
-        let oldest = leaveIt(app, 21)
-        for _ in 0..<40 where !(oldest.exists && oldest.isHittable) { app.swipeUp() }
-        XCTAssertTrue(oldest.exists && oldest.isHittable, "the oldest missed run could not be scrolled to")
-        keep(app, "11028-leave-largest-before", dark: false)
-        Thread.sleep(forTimeInterval: 1.5)
-        oldest.tap()
-        settle(app, "We could not reach Kosmos, so nothing was changed.")
-        keep(app, "11028-leave-largest-after", dark: false)
-        XCTAssertTrue(inView(app, "We could not reach Kosmos, so nothing was changed."), "Leave it's line is not on screen at the largest text")
-        app.terminate()
+        for dark in [false, true] {
+            let app = missedRuns("refused", largest: true, dark: dark)
+            let oldest = leaveIt(app, 21)
+            for _ in 0..<40 where !(oldest.exists && oldest.isHittable) { app.swipeUp() }
+            XCTAssertTrue(oldest.exists && oldest.isHittable, "the oldest missed run could not be scrolled to")
+            keep(app, "11028-leave-largest-before", dark: dark)
+            Thread.sleep(forTimeInterval: 1.5)
+            oldest.tap()
+            settle(app, "We could not reach Kosmos, so nothing was changed.")
+            keep(app, "11028-leave-largest-after", dark: dark)
+            XCTAssertTrue(inView(app, "We could not reach Kosmos, so nothing was changed."), "Leave it's line is not on screen at the largest text")
+            app.terminate()
+        }
+    }
+
+    // kosmos#11183: an agent waiting on Claude Code's own question form reads Question, not Issue. Farah's chat line
+    // says so; the same row without the Mac's askingQuestion says Issue (the control that the flag is what changes it).
+    // The sample sends no word of the Mac's own, so this is the phone's fallback (BoardClient.sampleQuestionForm).
+    func testAnAgentOnTheQuestionFormReadsQuestion() throws {
+        try gate()
+        for dark in [false, true] {
+            for (mode, word) in [("control", "Status: Issue"), ("1", "Status: Question")] {
+                let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "farah", "KOSMOS_SAMPLE_QUESTIONFORM": mode], dark: dark)
+                XCTAssertTrue(app.staticTexts[word].waitForExistence(timeout: 30), "Farah's chat does not say \"\(word)\" (\(mode))")
+                if mode == "1" {
+                    XCTAssertFalse(app.staticTexts["Status: Issue"].exists, "Farah on the question form still says Issue")
+                    Thread.sleep(forTimeInterval: 1.0)
+                    XCTAssertTrue(app.staticTexts[word].isHittable, "Farah's Status line is not on screen, so this would be a shot without it")
+                    keep(app, "11183-question-form-status", dark: dark)
+                }
+                app.terminate()
+            }
+        }
+    }
+
+    // kosmos#11466 (Josh 12-18): a message the Mac holds to send by itself says nothing under it. A row is one accessibility
+    // element (ChatBubble.spokenLabel) whose label ends with the message's words when no note follows them, so the held
+    // row's label must end with its words; the undelivered message above it, whose label ends "message failed to
+    // deliver", is the control that a note does reach the label. The reason text is drawn only under such a note, so the
+    // same check covers it.
+    func testAHeldMessageShowsNothingUnderIt() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_HELD_DM": "1"], dark: dark)
+            let list = app.collectionViews["chat-list-uikit"]
+            func shown(_ words: String) -> XCUIElement {
+                list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch
+            }
+            let held = shown("And add the new logo to the footer.")
+            XCTAssertTrue(held.waitForExistence(timeout: 30), "the held message is not in Dana's chat")
+            XCTAssertTrue(shown("Can you resize the banner too?").exists, "CONTROL: the undelivered message is not in Dana's chat")
+            XCTAssertTrue(shown("Message failed to deliver").waitForExistence(timeout: 10),
+                          "CONTROL: the undelivered message has no failed line, so a missing note would prove nothing")
+            XCTAssertTrue(held.label.hasSuffix("And add the new logo to the footer."), "the held message has a note after its words: \(held.label)")
+            Thread.sleep(forTimeInterval: 1.0)
+            XCTAssertTrue(held.isHittable && shown("Message failed to deliver").isHittable,
+                          "the held message or the undelivered one is not on screen, so this would be a shot without it")
+            keep(app, "11466-held-shows-nothing", dark: dark)
+            app.terminate()
+        }
     }
 
     // kosmos#10161: a pull to refresh lays the list out from the read it just made, so a task left on another screen leaves
