@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: flakykeep-11890
-diff_hash: 2eba8bd7134b1aa51d5452e776ea229bf325fe4ebffbe131807ef69b5299480b
+diff_hash: d0d43984197fe9deac559d663f055b46a3e9d874de9c212378556020b69850fa
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T08:45:57Z
+timestamp: 2026-12-27T09:40:48Z
 iterations: 2
 converged: true
 ---
@@ -18,6 +18,10 @@ converged: true
 **Fixed:** 1 WARNING and 3 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Validation: validation-log PASSED (pre-pr: 79 test files and the gates, 624 tests, 623 pass, 1 skipped, 0 fail; hash 2eba8bd7134b). Before the loop: the new test 7/7 (8/8 after iteration 1), its control on main's script refused ("flaky_keep was not found"), the rm control (script without the rm line) failed the new case, the 16 JS test files reading the iOS workflows or ui-sample.sh 122/122, test-ci-ios-route-8993 and test-ui-flaky-words-9726 passed, tools.shell-shard-4317 and tools.node-platform-10135 37/37 after test:shell changed.
+
+### After the rebase onto 464370be50 (Baron's turn, #11888 merged)
+
+The rebase was clean. #11888 changed ui-sample.sh's count line near this branch's hunks, so the diff's context moved and the hash changed. The changed lines did not: a -U0 comparison of the 119 added and removed lines before and after the rebase is identical. The new test passed again, and validation-log PASSED on the rebased head (624 tests, 0 fail, hash d0d43984197f; the audit passed). So this proof is restamped, not reviewed again.
 
 ### Per-Iteration Breakdown
 
