@@ -700,4 +700,43 @@ final class DesignShotsUITests: XCTestCase {
             }
         }
     }
+
+    // kosmos#10470: the chat with a photo waiting on its box, that photo opened large with a caption written on it, then
+    // the same sheet opened again with the caption still there, in light and dark. The chat's picture is checked for its
+    // side; the two sheet pictures are not, because the sample photo is light and fills most of the sheet (as the
+    // 11267 viewer shots).
+    func testACaptionOnAWaitingPhoto() throws {
+        try gate()
+        let words = "Second proof page"
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_ATTACHED": "1"], dark: dark)
+            let open = app.buttons.matching(identifier: "attached-preview-open").firstMatch
+            XCTAssertTrue(open.waitForExistence(timeout: 20), "the waiting photo shows no picture to tap")
+            keep(app, "10470-photo-waiting", dark: dark)
+            open.tap()
+            let field = app.textFields["attached-preview-caption"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "the preview has no caption field")
+            XCTAssertTrue(app.staticTexts["Photo 2026-10-24 at 18.30.05.jpg"].exists, "the preview does not name the waiting photo")
+            field.tap()
+            field.typeText(words + "\n")
+            XCTAssertEqual(field.value as? String, words, "the field does not hold the caption just typed")
+            Thread.sleep(forTimeInterval: 1.0)   // the keyboard going down, for the picture only
+            keep(app, "10470-caption-typed", dark: dark, side: false)
+            let gone = NSPredicate(format: "exists == false")
+            var closed = false
+            for _ in 0..<3 where !closed {
+                app.swipeDown(velocity: .fast)
+                closed = XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: field)], timeout: 5) == .completed
+            }
+            XCTAssertTrue(closed, "the preview did not close")
+            XCTAssertTrue(open.waitForExistence(timeout: 5), "the photo left the composer when its preview closed")
+            open.tap()
+            let again = app.textFields["attached-preview-caption"]
+            XCTAssertTrue(again.waitForExistence(timeout: 5), "the preview did not open again")
+            XCTAssertEqual(again.value as? String, words, "the caption was not kept on the waiting picture")
+            Thread.sleep(forTimeInterval: 1.0)   // the sheet's slide up, for the picture only
+            keep(app, "10470-caption-kept", dark: dark, side: false)
+            app.terminate()
+        }
+    }
 }
