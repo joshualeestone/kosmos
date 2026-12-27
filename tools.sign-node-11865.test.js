@@ -130,7 +130,7 @@ test('the bundle build calls sign_node_ours once, inside the switch, before the 
 
 /* The switch itself, lifted from the build and run under bash with sign_node_ours stubbed, against a tree that does
    or does not carry step 1. */
-function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBBBB)') {
+function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBBBB)', appDefault) {
   // From the build's own _node_ours="" line through esac, so the lifted part starts as the build does.
   const at = BUILD.indexOf('_node_ours=""\n_node_sha=""\n_node_switch="${KOSMOS_SIGN_NODE_OURS:-}"\n');
   assert.notEqual(at, -1, 'the switch no longer follows _node_ours="" and _node_sha=""');
@@ -154,6 +154,7 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   const script = ['set -euo pipefail', 'sign_node_ours() { echo "SIGNED $1"; }', `_codesign_id='${id}'`, block, 'echo "OURS=$_node_ours"'].join('\n');
   const env = { ...process.env, REPO: repo, STAGE: stage, KOSMOS_SIGN_TEAM_ID: 'BBBBBBBBBB' };
   if (value === undefined) delete env.KOSMOS_SIGN_NODE_OURS; else env.KOSMOS_SIGN_NODE_OURS = value;
+  if (appDefault === undefined) delete env.KOSMOS_SIGN_APP_DEFAULT; else env.KOSMOS_SIGN_APP_DEFAULT = appDefault;
   const r = spawnSync('/bin/bash', ['-c', `REPO="$REPO"; STAGE="$STAGE"\n${script}`], { encoding: 'utf8', env });
   return { code: r.status, out: r.stdout + r.stderr };
 }
@@ -197,6 +198,19 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
   assert.equal(outside.code, 1, outside.out); assert.match(outside.out, /does not call it/);
   assert.equal(elsewhere.code, 1, elsewhere.out); assert.match(elsewhere.out, /does not name node under/);
   assert.doesNotMatch(uncalled.out + nopolicy.out + outside.out + elsewhere.out, /SIGNED/);
+  // The default identity alone turns it on, even when its text names no team (the first case arm on its own).
+  const byDefault = runSwitch(undefined, true, 'Our Cert', 'Our Cert');
+  assert.equal(byDefault.code, 0, byDefault.out);
+  assert.match(byDefault.out, /SIGNED .*runtime\/bin\/node/);
+  // CONTROL: the same identity without it as the default stays off.
+  assert.doesNotMatch(runSwitch(undefined, true, 'Our Cert').out, /SIGNED/);
+  // Our certificate by SHA-1 hash is not recognised: off, and the build says so and names the way on.
+  const hash = runSwitch(undefined, true, '0123456789ABCDEF0123456789ABCDEF01234567');
+  assert.equal(hash.code, 0, hash.out);
+  assert.doesNotMatch(hash.out, /SIGNED/);
+  assert.match(hash.out, /NOTE: keeping Node's signature on the runtime node: "0123456789ABCDEF0123456789ABCDEF01234567" is not recognisably Kosmos's Developer ID \(BBBBBBBBBB\)\. If it is ours, set KOSMOS_SIGN_NODE_OURS=1\./);
+  // No NOTE for ad-hoc, for an explicit 0, or when it signs.
+  for (const r of [runSwitch(undefined, true, '-'), runSwitch('0', true, '0123456789ABCDEF0123456789ABCDEF01234567'), runSwitch(undefined, true)]) assert.doesNotMatch(r.out, /NOTE/);
   // The same guards hold with the switch unset (the step 3 default), and name the default and the =0 way out.
   for (const [tree, why] of [['uncalled', /does not call it/], ['nopolicy', /does not name node under BBBBBBBBBB/], ['outside', /does not call it/], ['elsewhere', /does not name node under/]]) {
     const r = runSwitch(undefined, tree);

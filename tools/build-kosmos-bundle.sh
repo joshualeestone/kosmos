@@ -1105,6 +1105,8 @@ if [ -z "$_node_switch" ]; then
     "${KOSMOS_SIGN_APP_DEFAULT:-}"|*"(${KOSMOS_SIGN_TEAM_ID:-})"*) [ "$_codesign_id" != - ] && _node_switch=1 || _node_switch=0 ;;
     *) _node_switch=0 ;;
   esac
+  # Said either way: an identity of ours in another spelling (a SHA-1 hash, as cut-sign-preflight suggests) lands here.
+  [ "$_node_switch" = 1 ] || [ "$_codesign_id" = - ] || echo "    NOTE: keeping Node's signature on the runtime node: \"$_codesign_id\" is not recognisably Kosmos's Developer ID ($KOSMOS_SIGN_TEAM_ID). If it is ours, set KOSMOS_SIGN_NODE_OURS=1."
 fi
 case "$_node_switch" in
   0) ;;
