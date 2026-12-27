@@ -762,10 +762,10 @@ jobs:
   # time: about 30 minutes of checks each at the median, at most 35.4 in any of the eight runs, plus about 5 of setup.
   # The cost is a second hosted Mac for about 35 minutes per run, and about 5 Mac-minutes more in all; both halves end
   # about half an hour sooner. The limit stays 75 until runs measure the halves (as #8453 did). A half that fails does
-  # not cancel the other (fail-fast off). ui-flaky-count.sh reads a job by its exact name: count each half.
+  # not cancel the other (fail-fast off). ui-flaky-count.sh reads a job by its exact name: count each part.
   # kosmos#11896: three parts, as both halves were full (2/2 took 63 to 69 minutes on three green runs on 12-27 and
-  # passed 75 on PR #11895). By measured class time each part holds about 34 minutes of tests plus the opener and about
-  # 8 of setup, near 44 in all. The cost, with the uikit job's third part: two more hosted-Mac jobs per run, about 18
+  # passed 75 on PR #11895). Its first run (PR #11897) measured 36, 39 (two failed tries of a
+  # flaky test included) and 40 minutes of tests, plus about 8 of setup. The cost, with the uikit job's third part: two more hosted-Mac jobs per run, about 18
   # Mac-minutes more of setup (about 8% of a run's Mac minutes). The hosted Macs are five and a run now has six UI
   # parts, so one part waits for another to finish even on an idle pool: its run can take longer to go green than the
   # slowest half did (about 74 minutes). If that shows, route one part to the self-hosted Mac (`ui-3`, kosmos#11018).
@@ -904,7 +904,8 @@ jobs:
   # failed, so its result bundle is never uploaded and its TIMED OUT lines never print, and one hung test costs up to 14
   # minutes. Lower it once runs show the room. A part that fails does not cancel the others (fail-fast off).
   # kosmos#11896: three parts, as 1/2 took 65 to 74 minutes of its 75 on three green runs on 12-27 while 2/2 took 36 to
-  # 48. By measured class time: about 26, 32 and 31 minutes of tests, plus about 10 of setup. 1/3 holds the design shots
+  # 48. After its first run (PR #11897, 24.5, 35.5 and 38.9 minutes of tests), two classes moved
+  # into 1/3: about 32, 34 and 33, plus about 10 of setup. 1/3 holds the design shots
   # and stays the matrix's first job, so its design-shots-<run>-<attempt>-0 artifact keeps its name.
   # On a pull request, a part that has not started yet stops at its first step once a job of the run has failed, the
   # plain job's included (kosmos#9889 fix 4).

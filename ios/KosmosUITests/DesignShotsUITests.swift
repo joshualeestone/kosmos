@@ -354,8 +354,8 @@ final class DesignShotsUITests: XCTestCase {
     }
 
     // kosmos#11485: a muted agent, for the design review: its chat's "..." menu open on Unmute notifications, and the Agents
-    // list with its row's bell-slash (another agent's row has none). TitleMenuUITests checks the same in the half of the
-    // suite that exports no shots, so this is where they are kept.
+    // list with its row's bell-slash (another agent's row has none). TitleMenuUITests checks the same in the plain arm of the
+    // suite, which exports no shots, so this is where they are kept.
     func testAMutedAgent() throws {
         try gate()
         for dark in [false, true] {
