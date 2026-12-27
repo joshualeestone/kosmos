@@ -64,6 +64,10 @@ test('a private key block is reported from BEGIN through END; one with no END st
   assert.deepEqual(open.slice(200), [202, 203], 'review 3: the line just past the cap was skipped');
   const pgp = '-----BEGIN PGP ' + 'PRIVATE KEY BLOCK-----', pgpEnd = '-----END PGP ' + 'PRIVATE KEY BLOCK-----';
   assert.deepEqual(scan.credentialLines([pgp, body[0], pgpEnd, 'x'].join('\n')), [1, 2, 3]);
+  // Review 4: a BEGIN quoted in prose on line 1, a real block on lines 195 to 220: all of the real one is named.
+  const quoted = ['see ' + B + ' in the docs', ...Array(193).fill('words'), B, ...Array(24).fill(body[0]), E, 'after'];
+  const got = scan.credentialLines(quoted.join('\n'));
+  assert.equal(got[got.length - 1], 220, 'the real block was cut off at the quoted one\'s cap');
   assert.deepEqual(scan.credentialLines(['a', B + ' ' + body[0] + ' ' + E, 'plain words here'].join('\n')), [2]);
 });
 
@@ -94,7 +98,12 @@ test('the warning names line numbers and never the value', () => {
   assert.match(one, /^ Before anything else: Kosmos found text shaped like a key, password or token on line 6 of that handoff\. If it is real, take it out of the file/);
   assert.match(scan.warning([6, 9]), / on lines 6 and 9 of /);
   assert.match(scan.warning([2, 6, 9]), / on lines 2, 6 and 9 of /);
-  assert.match(scan.warning([1, 2, 3, 4, 5, 6, 7]), / on lines 1, 2, 3, 4, 5 and 2 more of /);
+  assert.match(scan.warning([3, 4, 5]), / on lines 3 to 5 of /);
+  assert.match(scan.warning([2, 3, 4, 9, 11, 12]), / on lines 2 to 4, 9 and 11 to 12 of /);
+  assert.match(scan.warning([1, 3, 5, 7, 9, 11, 13, 15, 17, 18, 19]), / on lines 1, 3, 5, 7, 9, 11, 13, 15 and 3 more of /);
+  // Review 4: a 27-line key block and a token after it are both named.
+  const block = Array.from({ length: 27 }, (_, k) => k + 2);
+  assert.match(scan.warning([...block, 40]), / on lines 2 to 28 and 40 of /);
   const fromFile = scan.warning(scan.credentialLines('x\n' + KEY));
   assert.ok(!fromFile.includes(KEY) && !fromFile.includes('api03'), 'the warning carried the key');
   assert.ok(!/\u2014/.test(one), 'an em dash');

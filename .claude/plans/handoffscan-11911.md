@@ -16,6 +16,8 @@ the line numbers, never the text. Nothing is blocked.
 - Kept, knowing it over-warns (review 1, measured): the bare "key:" rule fires on notes like "Cache key: run-52141740261", and named shapes fire on placeholders. A "key: <value>" line is also how a real key is pasted into notes. Pinned by a test so a change is noticed.
 - `split_search_limit` counts (review 2): secretmask gives up on such a line before its key shapes run, so a key there would otherwise pass. Not tested: no input was built to exhaust the budget.
 - A private key block (PEM or PGP) is reported BEGIN through END (review 2), capped at 200 lines with no END, after which scanning carries on with the next line (review 3); a block on one line is one line. A BEGIN quoted in prose with no END over-warns on up to 200 lines.
+- The warning names runs ("lines 2 to 28 and 40"), up to eight, then counts the rest (review 4: five single numbers hid a token after a key block). A BEGIN inside a block restarts the 200-line cap (review 4).
+- Not handled: an END and the next BEGIN joined on one line (two key files pasted with no newline); the second block's body goes unnamed.
 - Cap 256 KB (review 3): the scan is synchronous inside the pickups, and 1 MB took about 260 ms with held secrets. Fleet handoffs are about 20 KB; only archives, which no pickup names, are larger.
 - UTF-16 handoffs with a byte order mark are decoded (review 2: Windows PowerShell 5 writes them). Without a mark they are read as UTF-8 and match nothing.
 - The warning says "If it is real, take it out" (review 2): it knowingly over-warns, so it gives the agent the out.
