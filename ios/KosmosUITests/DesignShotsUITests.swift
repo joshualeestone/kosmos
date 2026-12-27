@@ -619,4 +619,19 @@ final class DesignShotsUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // kosmos#10699: Dana's newest reply with the two answers she offered as buttons under it (KOSMOS_SAMPLE_OPTIONS=1).
+    // ReplyOptionsUITests holds the behaviour and its control; this keeps the screen, light and dark.
+    func testAnswersOnAReply() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_OPTIONS": "1"], dark: dark)
+            let b = app.buttons[ReplyOptionsUITests.second]
+            XCTAssertTrue(b.waitForExistence(timeout: 30), "no answer buttons under Dana's reply")
+            untilDone(10, { b.isHittable }) { usleep(250_000) }
+            XCTAssertTrue(b.isHittable, "the answer buttons are not on screen for the picture")
+            keep(app, "10699-reply-answers", dark: dark)
+            app.terminate()
+        }
+    }
 }
