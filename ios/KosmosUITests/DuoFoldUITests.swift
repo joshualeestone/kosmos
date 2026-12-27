@@ -11,17 +11,10 @@ final class DuoFoldUITests: DuoPanesCase {
         let app = try launch("tap")
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
         XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
-        // A row of the list: its whole label, left of the open chat's pane (whichever chat is open; the chat's own elements may
-        // name the agent too).
-        func listRow(_ name: String) -> String? {
-            let edge = chatPane(app).minX
-            return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).allElementsBoundByIndex
-                .first { $0.frame.width > 0 && $0.frame.maxX <= edge }?.label
-        }
-        XCTAssertTrue(holds(10) { listRow("Cleo")?.contains("3 notifications") == true },
-                      "CONTROL: another agent's count is not shown (Cleo's row reads \(listRow("Cleo") ?? "nothing"))")
-        XCTAssertTrue(stays(10) { listRow("Dana").map { !$0.contains("notification") } == true },
-                      "the open chat's reply is counted on its own row (Dana's row reads \(listRow("Dana") ?? "nothing"))")
+        XCTAssertTrue(holds(10) { listRow(app, "Cleo")?.contains("3 notifications") == true },
+                      "CONTROL: another agent's count is not shown (Cleo's row reads \(listRow(app, "Cleo") ?? "nothing"))")
+        XCTAssertTrue(stays(10) { listRow(app, "Dana").map { !$0.contains("notification") } == true },
+                      "the open chat's reply is counted on its own row (Dana's row reads \(listRow(app, "Dana") ?? "nothing"))")
         shot(app, "Dana open, her row without a count")
         // Another chat opened: Dana's reply counts again, and Cleo keeps the 1 for needing him without her 2 replies.
         let cleo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cleo, '")).firstMatch
@@ -29,10 +22,10 @@ final class DuoFoldUITests: DuoPanesCase {
         cleo.tap()
         let cleoBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Cleo'")).firstMatch
         XCTAssertTrue(cleoBox.waitForExistence(timeout: 15), "Cleo's chat did not open")
-        XCTAssertTrue(holds(10) { listRow("Dana")?.contains("1 notification") == true },
-                      "a chat no longer open still shows no count (Dana's row reads \(listRow("Dana") ?? "nothing"))")
-        XCTAssertTrue(holds(10) { listRow("Cleo")?.contains("1 notification") == true },
-                      "the open chat's needs-you is not counted, or its replies are (Cleo's row reads \(listRow("Cleo") ?? "nothing"))")
+        XCTAssertTrue(holds(10) { listRow(app, "Dana")?.contains("1 notification") == true },
+                      "a chat no longer open still shows no count (Dana's row reads \(listRow(app, "Dana") ?? "nothing"))")
+        XCTAssertTrue(holds(10) { listRow(app, "Cleo")?.contains("1 notification") == true },
+                      "the open chat's needs-you is not counted, or its replies are (Cleo's row reads \(listRow(app, "Cleo") ?? "nothing"))")
         shot(app, "Cleo open, Dana counted again")
     }
 
