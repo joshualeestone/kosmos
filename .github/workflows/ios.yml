@@ -863,6 +863,17 @@ jobs:
           path: ${{ runner.temp }}/ui-result*
           retention-days: 7
 
+      # kosmos#11890: a green half whose check passed only on its retry keeps that check's result bundle too, so the
+      # first try's failure screenshot can be read. Sample data only. A failed upload never turns a passed half red.
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        continue-on-error: true
+        with:
+          name: ui-result-flaky-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/ui-result-flaky-*
+          if-no-files-found: ignore
+          retention-days: 7
+
   # kosmos#8221: the sample-board run of the classes written for the UIKit chat list (ui-sample.sh --uikit). Every phone
   # draws that list since kosmos#9857, and since kosmos#9864 the plain job draws it too. Its own job, beside the plain
   # one, so neither waits on the other. ui-flaky-count.sh reads a job by its exact name: pass this one's to count it.
@@ -982,6 +993,17 @@ jobs:
         with:
           name: uikit-result-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/uikit-result*
+          retention-days: 7
+
+      # kosmos#11890: a green half whose check passed only on its retry keeps that check's result bundle too, so the
+      # first try's failure screenshot can be read. Sample data only. A failed upload never turns a passed half red.
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        continue-on-error: true
+        with:
+          name: uikit-result-flaky-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/uikit-result-flaky-*
+          if-no-files-found: ignore
           retention-days: 7
 
       # kosmos#7348, kosmos#8058: the design shots (DesignShotsUITests), for a person to look at without a simulator on a

@@ -43,6 +43,8 @@
 # simulator and one more try, and says so. With UI_SAMPLE_FAILED_RESULT set, the first try's result is copied to
 # <path minus .xcresult>-try1.xcresult
 # (CI uploads it only from a job that ends red).
+# kosmos#11890: on a green run with a FLAKY check, each result bundle is also copied to
+# <path minus .xcresult>-flaky-<bundle name>, so the failed first try's screenshot can be read (CI uploads those from a green job).
 # UI_SAMPLE_SHOTS=<folder>: after the run, passed or failed, copy its design shots there (export-design-shots.sh: the
 # screenshots kept under a name starting "design-shot-", DesignShotsUITests). Never changes the verdict. CI's UIKit
 # jobs set it; only the half whose list holds DesignShotsUITests exports anything.
@@ -982,6 +984,18 @@ flaky_report() {
     echo "FLAKY $t: $(grep -m1 -F "error: -[KosmosUITests.${t%%.*} ${t##*.}]" "$log" | sed 's/.*\] : //' | cut -c1-2000)"
   done
 }
+# kosmos#11890: a FLAKY check passed on its retry, so the job is green and its bundle would go with the run. Keep it beside
+# a failed run's, so the first try's failure screenshot can be read. A copy that fails is said and never turns a pass red.
+flaky_keep() {
+  [ -n "${UI_SAMPLE_FAILED_RESULT:-}" ] && [ -n "$flaky" ] || return 0
+  local b k
+  for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
+    [ -d "$b" ] || continue
+    k="${UI_SAMPLE_FAILED_RESULT%.xcresult}-flaky-$(basename "$b")"
+    if cp -R "$b" "$k"; then echo "  a FLAKY check's result kept for CI: $k"; else echo "  could not keep $b for CI"; fi
+  done
+  return 0
+}
 # kosmos#8221 slice 14: a test stopped at its time limit (the UIKit list, both arms) prints "exceeded execution time allowance", never "failed"
 # (measured 11-10 06:59), so the tally does not count it, and one that then passed on its retry would read as a clean pass.
 timedout="$(sed -n "s/^Test Case '-\[KosmosUITests\.\([A-Za-z0-9_]*\) \([A-Za-z0-9_]*\)\]' exceeded execution time allowance.*/\1.\2/p" "$log" | sort -u)"
@@ -1076,6 +1090,7 @@ if [ "$rc" -eq 0 ] && [ "$ran" -eq "$want" ] && [ "$failed" -eq 0 ] && [ -z "$sh
   [ -n "$flaky" ] && note="$note ($(printf '%s\n' "$flaky" | wc -l | tr -d ' ') FLAKY: failed once, then did not, named below)"
   echo "PASS  ui-sample: $ran of $want UI checks passed on a fresh simulator$note$retried$relaunched"
   flaky_report
+  flaky_keep
   timedout_report
   killed_once_report
   pin_report
