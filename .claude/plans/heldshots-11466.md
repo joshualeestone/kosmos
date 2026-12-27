@@ -18,13 +18,11 @@ Splinter (12-27 06:14): give the needs-device cards light and dark pictures from
   "Status: Issue" in the control, light and dark; the form is kept as 11183-question-form-status. The sample sends no word
   of the Mac's own, so the shot is the phone's fallback, the path of a Mac that sends none; a current Mac sends
   "Question" itself.
-- ios/tools/ui-sample.sh: DesignShotsUITests:24 to 26.
-- .github/workflows/ios.yml: the uikit list job's limit from 75 to 90 minutes.
+- ios/tools/ui-sample.sh: two more DesignShotsUITests methods (with roommissed-10858's one, main's 28 becomes 31).
 
 ## Decided
-- The limit is raised rather than a class moved to 2/2: 1/2 took 65, 66 and 74 minutes on the last three green runs,
-  so it was near its limit before this change, and moving a class changes where every other test runs. Rejected
-  dropping #11028's dark pass, which is what was asked for. Weakest premise: 74 minutes may have been one slow runner.
+- No job limit is changed. A raise from 75 to 90 minutes was in an earlier version of this branch; kosmos#11896 then
+  split the uikit list job into thirds (each about 32 to 34 minutes of tests), so it was dropped.
 - Each test also has ui-sample.sh's own 420-second stop. On run 52094059113 testLeaveItOnAScrolledRow took 46.7 s and
   testLeaveItsAnswerAtTheLargestText 59.3 s for their light passes, so with dark they come to about 94 s and 119 s.
 - #10858 (the room's held post) and #11189 are not in this branch: #11189's result is on the computer's page, not the
