@@ -91,3 +91,7 @@ Checks 2 and 4 then need ONE cut built with =1 (the switch is read when the bund
 a channel Josh's Mac takes, with SIP on and the app marked; every install on that channel takes our node too. That
 cut is Splinter's and Baron's call. Weakest premise: that a later default-on change is only the switch line; the
 review that flips it must re-read node_sign_auto's history (a hash identity, the stop) rather than assume it.
+Merge gate, after the reshape: the earlier "stays OFF main until checks 2 and 4 have an owner and a date" is lifted
+for the default-off shape (Splinter 13:22): it merges after the 0.8.79 freeze. Checks 2 and 4 now gate the first cut
+built with =1, not this merge. Review 10 (sonnet): no blocker; wording fixes applied; the =1 cut's provenance note
+(that its bytes carry our node, so promoting them moves the promoted channel too) is for the cut notes, on #11903.

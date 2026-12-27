@@ -3,8 +3,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 /**
  * kosmos#11865 step 2: tools/lib/sign-node.sh signs the runtime node with identifier node, hardened runtime and
- * native-app/node.entitlements, and checks it still runs. tools/build-kosmos-bundle.sh calls it when KOSMOS_SIGN_NODE_OURS=1,
- * only; unset, empty and 0 never call it (step 3 is off by default).
+ * native-app/node.entitlements, and checks it still runs. tools/build-kosmos-bundle.sh calls it only when
+ * KOSMOS_SIGN_NODE_OURS=1; unset, empty and 0 never call it (step 3 is off by default).
  *
  * Signs ad-hoc ("-"), never with the release key, so no keychain is asked for anything. A copy of a standalone node
  * (the installed Kosmos runtime, or the node running this test) stands in for Node's download.
