@@ -1,9 +1,10 @@
 # tools/lib/sign-node.sh (kosmos#11865 step 2): sign the bundle's runtime/bin/node with Kosmos's own Developer ID,
 # so macOS's same-team rule lets the board update the Kosmos app and #2864's NSUpdateSecurityPolicy key for Node's
-# team can come out (step 3).
+# team can come out (in a later release than step 3, kosmos#11865).
 #
-# ON by default for a cut signed with a Developer ID since step 3 (0.8.78 served step 1 on every channel, measured
-# 12-27); an ad-hoc build keeps Node's signature, KOSMOS_SIGN_NODE_OURS=0 keeps it for one cut. An install accepts a
+# ON by default for a build signed with our own Developer ID since step 3 (0.8.78 served step 1 on every channel,
+# measured 12-27); an ad-hoc build or any other identity keeps Node's signature, KOSMOS_SIGN_NODE_OURS=0 keeps it for
+# one cut. An install accepts a
 # node signed by our team only once it runs a setup.sh carrying step 1 (update_signer_ok's node_ours_req, PR #11869).
 #
 # sign_node_ours <node> <identity> <entitlements>: signs in place with identifier node (the requirement step 1

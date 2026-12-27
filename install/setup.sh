@@ -526,6 +526,9 @@ sealed_requirement() {
 # (tools/lib/signing-identity.sh), or its node matches neither team and every install refuses it.
 # kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
 # it is also accepted when it satisfies node_ours_req, the installed node's requirement with only its team swapped.
+# Step 3 review 2: the swap runs both ways. An installed node of our team is offered Node's team (HX7739G8FX), so a
+# later cut built with KOSMOS_SIGN_NODE_OURS=0 still installs; without it, the first release with our node was a one-way
+# door.
 update_signer_ok() {
   local stage="$1" dest="$2" part req deep d desc alt unheld=""
   # kosmos#7116: and kosmos-se, which signs admin approvals; kosmos#10228: and kosmos-kc, the keychain lock check.
@@ -577,13 +580,17 @@ Signature=adhoc
 # printing nothing, unless the requirement is for identifier node, both requirements end in their one team clause,
 # and the two teams differ (once node is ours, it is held to ours).
 node_ours_req() {
-  local dest="$1" req="$2" app_req ours theirs
+  local dest="$1" req="$2" app_req ours theirs to
   [ ! -L "$dest/app" ] && [ -d "$dest/app/Kosmos.app" ] && [ ! -L "$dest/app/Kosmos.app" ] || return 1
   app_req="$(/usr/bin/codesign -d -r- "$dest/app/Kosmos.app" 2>&1 | /usr/bin/sed -n 's/^#* *designated => //p')" || return 1
   case "$req" in 'identifier node and '*|'identifier "node" and '*) ;; *) return 1 ;; esac
   ours="$(node_req_team "$app_req")" && theirs="$(node_req_team "$req")" || return 1
-  [ "$ours" != "$theirs" ] || return 1
-  printf '%s\n' "${req%certificate leaf*}certificate leaf[subject.OU] = \"$ours\""
+  to="$ours"
+  if [ "$ours" = "$theirs" ]; then
+    [ "$ours" != HX7739G8FX ] || return 1
+    to=HX7739G8FX
+  fi
+  printf '%s\n' "${req%certificate leaf*}certificate leaf[subject.OU] = \"$to\""
 }
 # The team of a one-line designated requirement ($1) that ends in its one team clause, quoted or not; fails otherwise.
 node_req_team() {
@@ -5637,7 +5644,8 @@ build_app_bundle() {
   # truth and the prompt never appears.
   # kosmos#2864 (and #10082): the plist's NSUpdateSecurityPolicy. Once the app has run, macOS App Management lets
   # only its own developer, a signer it names here, or a program the person allowed to manage apps change it. An
-  # update is made by the board's runtime/bin/node, signed by Node's team (HX7739G8FX), not ours. So a marked Mac
+  # update is made by the board's runtime/bin/node, which releases before kosmos#11865 step 3 signed with Node's team
+  # (HX7739G8FX), not ours. So a marked Mac
   # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
   # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, the signer
   # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team

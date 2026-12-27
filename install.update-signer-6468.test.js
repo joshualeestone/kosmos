@@ -260,13 +260,17 @@ real('REAL INSTALL #11865: the second requirement is the node one with only the 
   assert.equal(r.code, 0, r.out);
   assert.equal(r.out, NODE_REQ.replace('= HX7739G8FX', `= "${REAL_TEAM}"`));
 });
-real('REAL INSTALL #11865: no second requirement when it is not for node, has two team clauses, or the teams match', () => {
+real('REAL INSTALL #11865: no second requirement when it is not for node or has two team clauses', () => {
   const dest = realTree();
   assert.equal(oursReq(dest, NODE_REQ.replace('identifier node', 'identifier nodex')).out, '');
   assert.equal(oursReq(dest, NODE_REQ.replace('anchor apple generic', 'certificate leaf[subject.OU] = HX7739G8FX and anchor apple generic')).out, '');
-  assert.equal(oursReq(dest, NODE_REQ.replace('HX7739G8FX', REAL_TEAM)).out, '');
   // CONTROL: the same call with the real inputs does build one.
   assert.notEqual(oursReq(dest, NODE_REQ).out, '');
+});
+real('REAL INSTALL #11865 step 3: an installed node of our team is offered Node\'s team, so a KOSMOS_SIGN_NODE_OURS=0 cut still installs', () => {
+  const r = oursReq(realTree(), NODE_REQ.replace('HX7739G8FX', REAL_TEAM));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out, NODE_REQ.replace('= HX7739G8FX', '= "HX7739G8FX"'));
 });
 const REAL_TUNNEL = path.join(os.homedir(), '.local', 'share', 'kosmos', 'app', 'bin', 'kosmos-tunnel');
 const REAL_NODE = path.join(os.homedir(), '.local', 'share', 'kosmos', 'runtime', 'bin', 'node');
@@ -278,6 +282,15 @@ realParts('REAL INSTALL #11865: a part we sign satisfies the swapped requirement
   assert.ok(verifies(REAL_TUNNEL, alt.replace('identifier node', 'identifier "kosmos-tunnel"')), 'our own signed tunnel fails the swapped requirement');
   assert.ok(!verifies(REAL_NODE, alt), 'Node\'s node passes the requirement meant for ours');
   assert.ok(verifies(REAL_NODE, NODE_REQ), 'CONTROL failed: Node\'s node does not satisfy its own requirement');
+});
+realParts('REAL INSTALL #11865 step 3: Node\'s own node satisfies the requirement offered back to an install of our node, and an ad-hoc one does not', () => {
+  const back = oursReq(realTree(), NODE_REQ.replace('HX7739G8FX', REAL_TEAM)).out;
+  assert.ok(back, 'no requirement was offered back');
+  assert.ok(verifies(REAL_NODE, back), 'Node\'s own node fails the requirement offered back');
+  const adhoc = path.join(fs.mkdtempSync(path.join(tmpRoot, 'adhoc-node-')), 'node');
+  fs.copyFileSync(REAL_NODE, adhoc);
+  execFileSync('/usr/bin/codesign', ['--force', '-s', '-', adhoc], { stdio: 'ignore' });
+  assert.ok(!verifies(adhoc, back), 'an ad-hoc node passes the requirement offered back');
 });
 realParts('REAL INSTALL #11865: with the second requirement in reach, a Node node is still accepted and an ad-hoc one refused', () => {
   const withNode = (root, adhoc) => {

@@ -5,7 +5,9 @@ the served bytes on 12-27 (card comment 8125502848).
 
 Finished looks like: a cut with no environment override signs runtime/bin/node with our Developer ID (allow-jit only),
 and every guard step 2 runs when the switch is on now runs by default. KOSMOS_SIGN_NODE_OURS=0 remains as the way back
-for one cut.
+for one cut. Review 2 found that was false: an install already on our node refused Node's node (node_ours_req
+swapped only from Node's team to ours). setup.sh now swaps both ways, so =0 works for as long as that setup.sh is
+served. The NOTE line in the build says when auto stays off for a real identity (a SHA-1 hash of ours, for one).
 
 Decision: step 3 turns the switch ON by default and does NOT yet drop Node's team (HX7739G8FX) from
 NSUpdateSecurityPolicy or from update_signer_ok. Rejected: dropping it in the same release. That release's own
@@ -26,7 +28,7 @@ test is tools.sign-node-11865.test.js (with its Windows skips from #11894).
 - Line 1100 refuses KOSMOS_SIGN_NODE_OURS=1 with KOSMOS_CODESIGN_ID=- (ad-hoc). Ad-hoc builds would all break under an unconditional
   default of 1. (Correction, review round 1: not every test build is ad-hoc. No workflow runs the bundle build, and
   tools/test-install.sh's local build uses the default Developer ID, so on a Mac holding it node is now signed.) Decision: an unset switch means "auto": on when the cut
-  signs with a real Developer ID, off (Node's signature kept, as today) when ad-hoc. 1 still forces on (and still
+  signs with our own Developer ID (review 1: not any Developer ID), off (Node's signature kept, as today) when ad-hoc. 1 still forces on (and still
   refuses ad-hoc); 0 forces off for one cut. Tests: unset plus ad-hoc builds and leaves node alone; unset plus a
   real-looking identity takes the on path (stub codesign, never a real identity: keychain rule).
 - Non-test readers to update in the same PR: build-kosmos-bundle.sh 1091-1117 (the case and its comment),
