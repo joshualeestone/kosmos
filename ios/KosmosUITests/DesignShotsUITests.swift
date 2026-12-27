@@ -911,4 +911,22 @@ final class DesignShotsUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // kosmos#10857: Dana's chat with Start's wake hellos (KOSMOS_SAMPLE_WAKE=1): the three Kosmos lines (placed, unconfirmed,
+    // not reached), and below them Dana's answer naming Kosmos and the "hello" the person typed. WakeHelloUITests holds the
+    // behaviour and its control; this keeps the chat with the first wake on screen, light and dark.
+    func testTheWakeHelloInAChat() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_WAKE": "1"], dark: dark)
+            let typed = WakeHelloUITests.helloFromYou(app).firstMatch
+            XCTAssertTrue(typed.waitForExistence(timeout: 30), "the hello the person typed is not their message")
+            let first = WakeHelloUITests.line(app, WakeHelloUITests.placed)
+            WakeHelloUITests.bringUp(app, first)
+            XCTAssertTrue(first.exists, "no first wake line")
+            XCTAssertTrue(first.isHittable, "the first wake line is not on screen for the picture")
+            keep(app, "10857-wake-hello", dark: dark)
+            app.terminate()
+        }
+    }
 }
