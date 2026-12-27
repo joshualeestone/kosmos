@@ -87,7 +87,7 @@ test('a relay to the agent who holds the post is held back and names the claim; 
   assert.equal(claim('mara').ok, true);
   const after = relay('april', 'mara', 'm1');
   assert.equal(after.r.state, chat.DELIVERY.COULD_NOT, 'a relay reached the agent who already holds the post');
-  assert.equal(after.r.because, 'mara already claimed m1 (just now), so nothing was sent: it is theirs. To add something they need, answer under the post in the room');
+  assert.equal(after.r.because, 'mara already claimed m1 (just now), so nothing was sent: it is theirs. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
   assert.equal(after.typed, false, 'the held-back relay was typed into mara\'s pane anyway');
   assert.ok(refusedRows().some((m) => m.from === 'april' && m.to === 'mara' && /already claimed m1/.test(m.because)), 'the refusal is not on the record');
 });
@@ -97,7 +97,7 @@ test('a second agent\'s relay about an unclaimed post is held back and names the
   assert.equal(relay('leo', 'mara', 'm1').r.state, chat.DELIVERY.PLACED);
   const second = relay('april', 'mara', 'm1', 'm1 looks like your lane');
   assert.equal(second.r.state, chat.DELIVERY.COULD_NOT, 'a second relay about the same post reached mara');
-  assert.match(second.r.because, /^leo already told mara about m1 \(just now, m2\), so nothing was sent\. If it is not theirs after all, say so under the post in the room$/);
+  assert.match(second.r.because, /^leo already told mara about m1 \(just now, m2\), so nothing was sent\. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room$/);
   assert.equal(second.typed, false);
 
   // CONTROL: the same relay, when leo's was 31 minutes ago, goes.
@@ -149,10 +149,11 @@ test('the working rules and the claim guide say to send a relay with the post as
   const defaults = require('./defaults');
   for (const p of defaults.PLATFORMS) {
     const flat = defaults.blockFor(p).replace(/\s+/g, ' ');
-    assert.match(flat, /To tell a member a post is theirs, send `kosmos msg --in-reply-to <postId> <name>`: it is held back if they have it\./, p + ': the relay sentence left the working rules');
+    assert.match(flat, /To tell a member a post is theirs: `kosmos msg --in-reply-to <postId> <name> "\.\.\."`, held back if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
-  assert.match(g, /`kosmos msg --in-reply-to <postId> <name>`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\..* A message to the agent who wrote the post, or to one who has messaged you since it, is never held back this way\./);
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
+  assert.match(g, /send it without --in-reply-to\. A message to the agent who wrote the post, or to one who has spoken to you since it \(a direct message, or a room post naming you\), is never held back this way, and neither is one to an agent who claimed the post and gave it back\./);
 });
 
 // Review 1, finding 1: the router resolves case (#989), so a relay to `Mara` is a relay to mara.
@@ -195,7 +196,7 @@ test('a second relay while the first is still being typed is held back; control:
   const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
   const during = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast);
   assert.equal(during.state, chat.DELIVERY.COULD_NOT, 'two relays in flight together both went');
-  assert.equal(during.because, 'leo is telling mara about m1 right now, so nothing was sent. If it is not theirs after all, say so under the post in the room');
+  assert.equal(during.because, 'leo is telling mara about m1 right now, so nothing was sent. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
   assert.deepEqual(typed, []);
   release();
   assert.equal((await first).state, chat.DELIVERY.PLACED);
@@ -251,5 +252,62 @@ test('the same held-back relay retried is one refused row; the sender still hear
   relay('april', 'mara', 'm1', 'this one is yours, really');
   const rows = refusedRows().filter((m) => m.from === 'april' && m.to === 'mara');
   assert.equal(rows.length, 1, 'each retry wrote its own refused row');
-  assert.equal(rows[0].because, 'mara already claimed m1, so nothing was sent: it is theirs. To add something they need, answer under the post in the room');
+  assert.equal(rows[0].because, 'mara already claimed m1, so nothing was sent: it is theirs. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
+});
+
+// Review 3, blocker: a question asked in the room counts as the recipient speaking first, and every refusal says how
+// to send something that is not a relay.
+test('an answer to a room post that named the sender goes; control: a room post naming someone else does not open it', () => {
+  seedPost('m1');
+  assert.equal(claim('mara').ok, true);
+  append({ kind: 'post', id: 'm2', project: 'p', from: 'mara', to: ['leo', 'april'], text: 'Mara -> Leo: which page?', addressed: ['leo'], outcomes: {}, at: new Date().toISOString() });
+  const april = relay('april', 'mara', 'm1', 'the login page, I think');
+  assert.equal(april.r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: a room post naming leo opened the post to april');
+  assert.match(april.r.because, /send it again without --in-reply-to/, 'the refusal does not say how to send something that is not a relay');
+  assert.equal(relay('leo', 'mara', 'm1', 'the login page').r.state, chat.DELIVERY.PLACED, 'leo answered the question mara asked him in the room and was held back');
+  // The way through the refusal names: the same words without the citation go.
+  assert.equal(relay('april', 'mara', undefined, 'the login page, I think').r.state, chat.DELIVERY.PLACED);
+});
+
+// Review 3, nit 2: a claim given back opens the post to relays again, even with an earlier relay in the window.
+test('a recipient who claimed and gave the post back is open to relays; control: while it was claimed, refused', () => {
+  seedPost('m1');
+  assert.equal(relay('leo', 'mara', 'm1').r.state, chat.DELIVERY.PLACED);
+  assert.equal(claim('mara').ok, true);
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: not held back while claimed');
+  assert.equal(claim('mara', 'm1', 'release').ok, true);
+  assert.equal(relay('april', 'mara', 'm1', 'can you take it after all?').r.state, chat.DELIVERY.PLACED, 'an earlier relay still held the given-back post');
+});
+
+// Review 3, nit 3: a kept relay typed later counts for the window from its typing, and not after.
+test('a kept relay typed later counts in the window from its typing; control: past the window it does not', () => {
+  seedPost('m1');
+  append({ kind: 'message', id: 'm2', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm1', at: ago(90), state: 'held', heldUntil: null });
+  append({ kind: 'held-delivered', of: 'm2', from: 'leo', to: 'mara', at: ago(5), state: 'placed' });
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.COULD_NOT, 'a kept relay typed five minutes ago did not count');
+  seedPost('m5');
+  append({ kind: 'message', id: 'm6', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm5', at: ago(90), state: 'held', heldUntil: null });
+  append({ kind: 'held-delivered', of: 'm6', from: 'leo', to: 'mara', at: ago(40), state: 'placed' });
+  assert.equal(relay('april', 'mara', 'm5').r.state, chat.DELIVERY.PLACED, 'a kept relay typed forty minutes ago still counted');
+});
+
+// Review 3, nit 1: two relays in flight from one sender keep the hold until both settle.
+test('a second relay in flight from the same sender does not end the first one\'s hold when it settles', async () => {
+  seedPost('m1');
+  const gates = [];
+  const slow = () => new Promise((resolve) => { gates.push((state) => resolve({ state, because: 'pane gone' })); });
+  as('leo');
+  const a = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm1' }, board.agents, slow);
+  const b = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'and the logs are in the room', inReplyTo: 'm1' }, board.agents, slow);
+  assert.equal(gates.length, 2);
+  gates[1](chat.DELIVERY.COULD_NOT);
+  assert.equal((await b).state, chat.DELIVERY.COULD_NOT);
+  // leo's second relay failed, so nothing is on the record: only the first relay's in-flight mark can hold april back.
+  const fast = () => Promise.resolve({ state: chat.DELIVERY.PLACED });
+  as('april');
+  const during = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is yours', inReplyTo: 'm1' }, board.agents, fast);
+  assert.equal(during.state, chat.DELIVERY.COULD_NOT, 'the second relay settling ended the first relay\'s hold');
+  assert.match(during.because, /^leo is telling mara about m1 right now/);
+  gates[0](chat.DELIVERY.PLACED);
+  await a;
 });

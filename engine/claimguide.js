@@ -52,11 +52,13 @@ function guideText() {
     '',
     // kosmos#11910: one request in a member's lane drew a "this is yours" from two or three others.
     'To tell another member a post is theirs, send it with the post as the message it answers:',
-    '`kosmos msg --in-reply-to <postId> <name>`. Nothing is sent, and you are told why, when they',
-    'already hold the claim, or when another agent already told them about that post in the last 30',
+    '`kosmos msg --in-reply-to <postId> <name> \'<what you tell them>\'`. Nothing is sent, and you are told why, when',
+    'they already hold the claim, or when another agent already told them about that post in the last 30',
     'minutes (or is telling them now, or Kosmos is keeping that message for them). Then it is theirs: if',
-    'you have something they need, answer under the post in the room. A message to the agent who wrote',
-    'the post, or to one who has messaged you since it, is never held back this way.',
+    'you have something else they need (a status the room asked for, an answer), send it without',
+    '--in-reply-to. A message to the agent who wrote the post, or to one who has spoken to you since it',
+    '(a direct message, or a room post naming you), is never held back this way, and neither is one to an',
+    'agent who claimed the post and gave it back.',
     // kosmos#10651: the person sent several requests in a row, and each took its own claim and its own reply.
     '',
     'When the person sends several requests in a row, claim them in one command:',

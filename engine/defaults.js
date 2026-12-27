@@ -228,8 +228,8 @@ const LINES = [
   'that you are taking it. If you stop before it is done, give it back with',
   '`kosmos claim <project> <postId> --release`; when it is done, keep it claimed.',
   'A raised hand from the person agrees with a claim; it is not a claim of',
-  'theirs. To tell a member a post is theirs, send',
-  '`kosmos msg --in-reply-to <postId> <name>`: it is held back if they have it.',
+  'theirs. To tell a member a post is theirs:',
+  '`kosmos msg --in-reply-to <postId> <name> "..."`, held back if they have it.',
   '**The first time you claim, and whenever you are unsure, run',
   '`kosmos claim --how`.**',
   '',
@@ -1440,7 +1440,7 @@ function block() {
  *     with the post as its --in-reply-to, which is what lets Kosmos hold it back (engine/messages.js
  *     relayAlreadyReached: the recipient holds the claim, or another agent already told them about the post). Room
  *     under #8735's ceiling: the list after "run `kosmos claim --how`" goes (the guide's own first line says what it
- *     covers), 2 characters fewer on every platform. Same headings, no rule lost, every platform's text changes.
+ *     covers), 7 characters fewer on every platform. Same headings, no rule lost, every platform's text changes.
  *     Rejected: reading a message's words for "yours" or a post id (a real follow-up would be held back).
  *     WEAKEST PREMISE, NAMED: that a relaying agent reads this paragraph at that moment, and that the FIRST relay
  *     cites the post too: a relay that does not is sent as before, and a later one is then held back only once the
