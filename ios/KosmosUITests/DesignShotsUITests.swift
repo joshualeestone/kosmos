@@ -821,7 +821,7 @@ final class DesignShotsUITests: XCTestCase {
             let game = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Offline game'")).firstMatch
             XCTAssertTrue(game.waitForExistence(timeout: 5), "the offline screen has no game")
             if !game.isHittable { title.swipeUp() }   // a short screen scrolls to it; a drag on the game itself would hop
-            XCTAssertTrue(game.isHittable, "the game is not on screen: \(game.frame)")
+            XCTAssertTrue(game.isHittable && app.windows.firstMatch.frame.contains(game.frame), "the game is not wholly on screen: \(game.frame)")
             Thread.sleep(forTimeInterval: 1.0)   // the scroll settling
             XCTAssertEqual(pictures(game, shots: 6), 1, "the game moved before it was tapped")
             keep(app, "9091-offline-game", dark: dark)
@@ -841,7 +841,8 @@ final class DesignShotsUITests: XCTestCase {
             let run = frozen.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Offline game'")).firstMatch
             XCTAssertTrue(run.waitForExistence(timeout: 5), "the offline screen has no game (frozen run)")
             if !run.isHittable { title2.swipeUp() }
-            XCTAssertTrue(run.isHittable, "the frozen game is not on screen: \(run.frame)")
+            XCTAssertTrue(run.isHittable && frozen.windows.firstMatch.frame.contains(run.frame), "the frozen game is not wholly on screen: \(run.frame)")
+            // That the frame is mid-run (not a finished run) is proven in ios/LogicTests/hop/main.swift for this seed.
             XCTAssertFalse(run.label.hasPrefix("Offline game, score 0,"), "the frozen run has no score: \(run.label)")
             Thread.sleep(forTimeInterval: 1.0)   // the scroll settling
             keep(frozen, "9091-offline-game-running", dark: dark)

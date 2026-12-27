@@ -63,6 +63,10 @@ for seed: UInt64 in [1, 2, 3, 42, 9091] {
     let a = autopilot(seed: seed, lead: 40, until: 300)
     check(a.phase == .running && a.score >= 300 && a.speed == HopLogic.maxSpeed, "seed \(seed): a well-timed player clears 300 at full pace (score \(a.score))")
 }
+// The frozen frame the design shot keeps (KOSMOS_SAMPLE_HOP=7,1800 in DesignShotsUITests.testTheOfflineGame) is a
+// run still going, with clusters on the field and a score: a picture named "running" never shows a finished run.
+var shot = HopLogic(seed: 7, best: 2040); shot.autoplay(frames: 1800)
+check(shot.phase == .running && !shot.clusters.isEmpty && shot.score > 0, "seed 7 at 1800 frames is mid-run (score \(shot.score), \(shot.clusters.count) clusters)")
 let late = autopilot(seed: 1, lead: -60, until: 300)
 check(late.phase == .over && late.score < 5, "CONTROL: tapping too late is caught early (score \(late.score))")
 check(autopilot(seed: 1, lead: 40, until: 300).best >= 300, "the best follows a long run")
