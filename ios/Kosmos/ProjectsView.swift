@@ -239,6 +239,22 @@ final class RoomStore: ObservableObject {
                 room = room.replacingOccurrences(of: #""text":"Copy for pages 1 to 8 is done. Pages 9 to 12 wait for the new photos.","mentioned":[],"#,
                     with: #""text":"Copy for pages 1 to 8 is done. Pages 9 to 12 wait for the new photos from northfieldstudio.com","mentioned":[],"preview":{"url":"https://northfieldstudio.com","site":"northfieldstudio.com","title":"Northfield Studio, product photography","description":"Catalogue and product photography for small brands, shot in natural light.","image":"/api/unfurl/image?url=https%3A%2F%2Fnorthfieldstudio.com%2Fog.jpg"},"#)
             }
+            // kosmos#10858 and kosmos#11470, KOSMOS_SAMPLE_ROOM_MISSED=1: the person's last post (m5) is still held for Dana
+            // (waiting), and a post of theirs from the day before was never given to Eli (missed). The board starts each
+            // agent's day at about the same moment for one post, so these are two posts rather than one with both.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_MISSED"] == "1" {
+                // A post still held for Dana is no silence of hers (engine/messages.js, kosmos#10782), so no unanswered line.
+                assert(room.contains(#""unanswered":{"m5":["dana"]}"#) && room.contains(#""rows":[{"kind":"note""#),
+                       "KOSMOS_SAMPLE_ROOM_MISSED: the sample room no longer starts or answers as it did")
+                room = room.replacingOccurrences(of: #""unanswered":{"m5":["dana"]}"#, with: #""unanswered":{}"#)
+                assert(room.contains(#""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"at""#),
+                       "KOSMOS_SAMPLE_ROOM_MISSED: the sample's m5 no longer reads as it did, so it would not be held")
+                room = room.replacingOccurrences(of: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"at""#,
+                    with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"waiting":["dana"],"at""#)
+                // m7: a board id (m and a number) no other switch uses; the phone draws rows in the order given, not by id.
+                room = room.replacingOccurrences(of: #""rows":[{"kind":"note""#,
+                    with: #""rows":[{"kind":"post","id":"m7","from":"operator","operator":true,"text":"@eli please add last spring's prices to the sheet.","mentioned":["eli"],"missed":["eli"],"at":"2026-10-22T15:00:00.000Z"},{"kind":"note""#)
+            }
             // kosmos#9424, KOSMOS_SAMPLE_ALSO=1: the person's last post answers Dana's (replyTo) and also Eli's and one
             // post not in the sample (alsoAnswers), so the room draws "Also answers:", one jump and "and 1 more not shown here".
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ALSO"] == "1" {
