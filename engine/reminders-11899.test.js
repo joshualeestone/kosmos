@@ -147,3 +147,19 @@ test('#11899: tasks.wroteSince counts the asked agent marking the task built', (
   assert.equal(b.ok, true, JSON.stringify(b));
   assert.equal(tasks.wroteSince(id, n, 'otto', before), true);
 });
+
+test('#11899: tasks.wroteSince counts the asked agent closing a part of the task', () => {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const id = projects.create({ name: 'DuePart' }).id;
+  projects.mutate(id, (p) => ({ ...p, agents: ['otto', 'mara'] }));
+  const n = tasks.create(id, { sentence: 'Two parts', who: 'otto' }).number;
+  const part = tasks.addPart(id, n, { sentence: 'First part', who: 'otto' });
+  assert.equal(part.ok, true, JSON.stringify(part));
+  const before = Date.now() - 1000;
+  assert.equal(tasks.wroteSince(id, n, 'otto', before), false);
+  const partId = part.task.parts.at(-1).id;
+  tasks.setPartClosed(id, n, partId, new Date().toISOString(), { closedBy: 'otto' });
+  assert.ok(require('./taskchat').read(id, n).some((r) => r.kind === 'part-closed' && r.by === 'otto'), 'no part-closed row by otto');
+  assert.equal(tasks.wroteSince(id, n, 'otto', before), true);
+});

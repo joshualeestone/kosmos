@@ -232,3 +232,81 @@ test('kosmos#11899 route: naming only yourself with a due time says nobody will 
   assert.match(json.summary, /Nobody will be reminded: the only agent named is you\./);
   assert.deepEqual(asksFor('mara', n), []);
 });
+
+/* The typed text, as cli.task-message-noreply-11665.test.js reads it: set-buffer chunks up to each Enter. */
+function pastedMessages(calls) {
+  const msgs = [];
+  let cur = '';
+  let has = false;
+  for (const a of calls) {
+    if (a[0] === 'set-buffer') { cur += a[a.length - 1]; has = true; }
+    else if (a[0] === 'send-keys' && a[a.length - 1] === 'Enter' && has) { msgs.push(cur); cur = ''; has = false; }
+  }
+  if (has) msgs.push(cur);
+  return msgs;
+}
+async function typedFor(n, body) {
+  const sends = [];
+  try {
+    chat.setRunner((args) => {
+      sends.push(args);
+      if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t\t0\n', err: '' };
+      return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+    });
+    chat.setDryRun(false);
+    const res = await post(n, body);
+    const json = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(json));
+    return { json, typed: pastedMessages(sends) };
+  } finally {
+    chat.resetForTests();
+  }
+}
+
+test('kosmos#11899 route: the asked agent\'s line says when to answer by; without a due time it does not', async () => {
+  const n = make('typed due');
+  const { typed } = await typedFor(n, { text: 'post the path', to: ['otto'], due: { in: '30m' } });
+  assert.equal(typed.length, 1, JSON.stringify(typed));
+  const at = new Date(asksFor('otto', n)[0].at);
+  const p2 = (v) => String(v).padStart(2, '0');
+  const words = at.getFullYear() + '-' + p2(at.getMonth() + 1) + '-' + p2(at.getDate()) + ' ' + p2(at.getHours()) + ':' + p2(at.getMinutes());
+  assert.ok(typed[0].includes(' Answer by ' + words + ' (this computer\'s clock).'), typed[0]);
+  const c = make('typed control');
+  const control = await typedFor(c, { text: 'post the path', to: ['otto'] });
+  assert.equal(control.typed.length, 1);
+  assert.doesNotMatch(control.typed[0], /Answer by/);
+});
+
+test('kosmos#11899 route: an agent switched off in this project is not asked, and the answer says so', async () => {
+  const other = projects.create({ name: 'DueAskOff' }).id;
+  projects.mutate(other, (p) => ({ ...p, agents: ['mara', 'otto'], swarmOff: ['otto'] }));
+  const n = tasks.create(other, { sentence: 'Due off', who: 'mara' }).number;
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(other)}/task/${n}/message`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token('mara') },
+    body: JSON.stringify({ text: 'hello', to: ['otto'], due: { in: '30m' } }),
+  });
+  const json = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(json));
+  assert.match(json.summary, /otto will not be reminded: it is switched off in this project\./);
+  assert.deepEqual(reminders.listFor('otto').filter((r) => r.ask && r.ask.project === other), []);
+});
+
+test('kosmos#11899 route: an agent held by the pair limit on this task is not asked, and the answer says so', async () => {
+  const limits = require('./engine/limits');
+  const was = limits.read();
+  try {
+    assert.equal(limits.write({ on: true, perHour: 10 }).ok, true);
+    const n = make('pair');
+    for (let i = 0; i < 12; i += 1) {
+      tasks.say(projectId, n, 'turn ' + i, { by: 'mara' });
+      tasks.say(projectId, n, 'turn ' + i, { by: 'otto' });
+    }
+    const res = await post(n, { text: 'and again', to: ['otto'], due: { in: '30m' } });
+    const json = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(json));
+    assert.match(json.summary, /otto will not be reminded: it is held on this task by the limit on two agents answering each other\./, json.summary);
+    assert.deepEqual(asksFor('otto', n), []);
+  } finally {
+    limits.write({ on: was.on, perHour: was.perHour });
+  }
+});
