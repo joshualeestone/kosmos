@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: settingshots-9832-9577
-diff_hash: e7c1fcddc0b75d4a218ca2845e6aba55fbbbb832c62702270f84b8997ce7d2ae
+diff_hash: af083c429317d86e0ae481ee3d9453405d6ad6b5c0da0b4c44fe316f28f39d9d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T17:14:03Z
-iterations: 6
+timestamp: 2026-12-27T19:37:08Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
+**Iterations:** 8 (6 before the rebase onto #11896, 2 on the resolution)
 **Converged:** Yes
-**Total findings:** 6 actionable (1 BLOCKER, 5 WARNINGs, 0 CONVENTIONs), 15 NITs
-**Fixed:** 6 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 7 actionable (1 BLOCKER, 6 WARNINGs, 0 CONVENTIONs), 15 NITs
+**Fixed:** 7 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Validation (the repo's pre-PR sequence through queued-heavy) passed on every committed head: 2b47442cd1, 1cd5cdec4b, 3f34a3939b, 3c696bfe6b (its run counted failed only because a file was edited mid-run; every test passed), 7cc43f4570 and 668e482004 (final, clean tree). Swift type-check of ios/KosmosUITests clean on every head.
 
@@ -72,6 +72,22 @@ Validation (the repo's pre-PR sequence through queued-heavy) passed on every com
 **Converged**: no new actionable findings.
 - [NIT] settle loop can pass before the 0.5 s sample scroll (third time raised; the frame assertions stop a wrong picture)
 
+#### Iteration 7 (after rebase onto origin/main 7d52a6bcff, #11896 merged; clean rebase, no conflicts)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0 of the above
+- [WARNING] .claude/plans/settingshots-9832-9577.md:33: weakest premise still described the 1/2 halves and pre-split times --> FIXED (c0127d9692, part 1/3, about 32 min of tests + 10 setup per main)
+- [NIT] plan:7: finished-looks-like did not name part 1/3 --> FIXED (c0127d9692)
+Validation 7 (rebased head) and 8 (c0127d9692) passed.
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Converged**: no new actionable findings.
+- [NIT] DesignShotsUITests.swift:1015: held-switch line asserted to exist, not to be on screen
+- [NIT] settle loop timing (raised before)
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -82,6 +98,7 @@ Validation (the repo's pre-PR sequence through queued-heavy) passed on every com
 | 4 | 4 | WARNING | UpdatesView.swift:218 | BRANCH | held sample contradicts a real held board | FIXED | 7cc43f4570 |
 | 5 | 5 | BLOCKER | DesignShotsUITests.swift:1010 | SELF | held line not a staticText | FIXED | 668e482004 |
 | 6 | 5 | WARNING | plan | BRANCH | plan omitted the sample change | FIXED | 668e482004 |
+| 7 | 7 | WARNING | plan:33 | BRANCH | plan described pre-split jobs | FIXED | c0127d9692 |
 
 ### Outstanding questions
 None.
