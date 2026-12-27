@@ -4,7 +4,7 @@
     {
       "icon": "chat",
       "title": "Memory warnings come in time",
-      "line": "After an agent's memory fills once in a session, Kosmos warns you with \"memory is nearly full\" before it fills again."
+      "line": "After an agent's memory fills once in a session, Kosmos warns you it is nearly full before it fills again."
     }
   ]
 }
