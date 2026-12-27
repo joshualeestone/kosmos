@@ -861,4 +861,54 @@ final class DesignShotsUITests: XCTestCase {
         }
         return seen.count
     }
+    // kosmos#10964: task 4 on an agent's hold that waits for an outside event (KOSMOS_SAMPLE_HOLDEVENT=1), before and after
+    // the person clears the event from the phone (Nothing in particular, then Save). TaskHoldEventUITests holds the behaviour
+    // and its control; this keeps the two screens, light and dark.
+    func testAHoldsOutsideEventClearedFromThePhone() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_HOLDEVENT": "1"], dark: dark, chat: false)
+            let tasks = app.tabBars.buttons["Tasks"]
+            XCTAssertTrue(tasks.waitForExistence(timeout: 30), "no Tasks tab")
+            tasks.tap()
+            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 20), "the Tasks list did not draw")
+            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Pages 1 to 8")).firstMatch
+            untilDone(20, { row.exists && row.isHittable }) { dragList(app) }
+            XCTAssertTrue(row.exists && row.isHittable, "no sample task 4 on Tasks")
+            row.tap()
+            XCTAssertTrue(app.buttons["Edit title or detail"].waitForExistence(timeout: 20), "task 4's page did not draw")
+            let waiting = TaskHoldEventUITests.said(app, TaskHoldEventUITests.waitingLine)
+            let save = app.buttons["taskpage.hold.save"]
+            // The event line and the form's Save both on screen, so the picture shows what is held and where it is changed.
+            untilDone(12, { waiting.exists && waiting.isHittable && save.exists && save.isHittable }) { dragList(app, by: 0.2) }
+            XCTAssertTrue(waiting.exists && waiting.isHittable && save.exists && save.isHittable,
+                          "the event line and Save are not both on screen for the picture")
+            keep(app, "10964-hold-waits-for-event", dark: dark)
+            let kind = app.descendants(matching: .any).matching(identifier: "taskpage.hold.for").firstMatch
+            XCTAssertTrue(kind.exists && kind.isHittable, "no Wait for menu")
+            kind.tap()
+            let nothing = app.buttons["Nothing in particular"]
+            XCTAssertTrue(nothing.waitForExistence(timeout: 10), "the menu did not open")
+            nothing.tap()
+            untilDone(20, { !app.buttons["An outside event"].exists }) { usleep(200_000) }
+            untilDone(8, { save.isEnabled }) { usleep(250_000) }
+            XCTAssertTrue(save.isEnabled, "Save is off after choosing Nothing in particular")
+            save.tap()
+            let saved = TaskHoldEventUITests.said(app, "Saved.")
+            XCTAssertTrue(saved.waitForExistence(timeout: 15), "it does not say it was saved")
+            untilDone(20, { !waiting.exists }) { usleep(250_000) }
+            XCTAssertFalse(waiting.exists, "the event is still shown after Save")
+            XCTAssertTrue(app.buttons["Take off hold"].exists, "the task came off hold")
+            let why = TaskHoldEventUITests.said(app, TaskHoldEventUITests.whyLine)
+            untilDone(8, { why.exists && why.isHittable && saved.exists && saved.isHittable }) { app.swipeDown(velocity: .slow) }
+            XCTAssertTrue(why.exists && why.isHittable && saved.exists && saved.isHittable,
+                          "the kept reason and Saved. are not both on screen for the picture")
+            // The page reads the task again every 5 seconds: wait past one read before the picture.
+            usleep(6_000_000)
+            XCTAssertFalse(waiting.exists, "the event came back once the page read the hold again")
+            XCTAssertTrue(saved.exists, "the stored hold reads otherwise than what was saved")
+            keep(app, "10964-event-cleared", dark: dark)
+            app.terminate()
+        }
+    }
 }
