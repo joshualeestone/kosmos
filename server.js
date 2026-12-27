@@ -1227,6 +1227,7 @@ function emitStagingRevertWarning(write = (s) => process.stderr.write(s)) {
 const autohandoff = require('./engine/autohandoff'); // #1724: auto-handoff on context fill
 const autohandoffSweep = require('./engine/autohandoff-sweep'); // #1724: the consume half (the sweep)
 const handoffRestart = require('./engine/handoff-restart'); // #3492: "write a handoff, then restart" prompts + freshness gate
+const handoffScan = require('./engine/handoffscan'); // kosmos#11911: a pickup line names credential-shaped lines in the handoff
 const boardauth = require('./engine/boardauth'); // #1946: token-gate the loopback bind so another macOS account cannot reach it
 const boardproof = require('./engine/boardproof'); // #1765: prove this board holds a client's token before the client sends it
 /* #1946: whether this board enforces the board token, and the token, resolved at
@@ -4570,14 +4571,14 @@ function moveHandoffDeps(o = {}) {
       // The restart's own pickup line (the moved note rides it, #5400), through the shared-quota gate as #3492's does.
       let delivery;
       // Only a move the person started skips the Gemini cap, as #3492's restart pickup does; the automatic mover's does not.
-      try { delivery = await chat.deliverAutomaticAsync(name, handoffRestart.pickupPrompt(path), rosterNow(), undefined, undefined, ...(how && how.automatic ? [] : [{ cap: false }])); }
+      try { delivery = await chat.deliverAutomaticAsync(name, handoffRestart.pickupPrompt(path, handoffScan.warningFor(path)), rosterNow(), undefined, undefined, ...(how && how.automatic ? [] : [{ cap: false }])); }
       catch { delivery = null; }
       const ok = !!delivery && delivery.state !== chat.DELIVERY.COULD_NOT;
       if (!ok) told(name);
       return { ok };
     },
     carryOn: (rawName) => chat.deliverAsync(clean(rawName), handoffRestart.carryOnPrompt(), rosterNow(), undefined, undefined, { movedNote: false }),
-    maybeRestarted: (rawName, p) => chat.deliverAsync(clean(rawName), handoffRestart.maybeRestartedPrompt(p), rosterNow(), undefined, undefined, { movedNote: false }),
+    maybeRestarted: (rawName, p) => chat.deliverAsync(clean(rawName), handoffRestart.maybeRestartedPrompt(p, p ? handoffScan.warningFor(p) : ''), rosterNow(), undefined, undefined, { movedNote: false }),
   };
 }
 
@@ -14649,7 +14650,7 @@ const server = http.createServer(async (req, res) => {
        through the shared-quota gate like every automatic sender (#4588). A held verdict is COULD_NOT, answered 409
        below, and the page shows its manual line. */
     // #4588 ask 3: the person's own restart click started this, so the Gemini cap does not hold it (the quota does).
-    try { delivery = await chat.deliverAutomaticAsync(name, handoffRestart.pickupPrompt(snap.path), commandRoster(pickupCard), undefined, undefined, { cap: false }); }   // kosmos#9090
+    try { delivery = await chat.deliverAutomaticAsync(name, handoffRestart.pickupPrompt(snap.path, handoffScan.warningFor(snap.path)), commandRoster(pickupCard), undefined, undefined, { cap: false }); }   // kosmos#9090
     catch (err) { sendJson(res, 500, { error: 'we could not reach this agent', detail: String(err && err.message || err) }); return; }
     sendJson(res, delivery.state === chat.DELIVERY.COULD_NOT ? 409 : 200, { delivery, handoffPath: snap.path });
     return;

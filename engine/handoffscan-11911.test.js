@@ -1,0 +1,88 @@
+'use strict';
+/* kosmos#11911: the pickup line names the handoff's credential-shaped lines, by number only. */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const scan = require('./handoffscan');
+const secretmask = require('./secretmask');
+const handoffRestart = require('./handoff-restart');
+
+// Assembled at run time so no scanner of this repo reads a key in the source.
+const KEY = ['sk', 'ant', 'api03', 'Zq7Xw2Lp9Rt4Vb6Nm8Kc1Hd3Fg5Js0Ya'].join('-');
+const PAT = 'github' + '_pat_' + '11ABCDEFG0aBcDeFgHiJkL_mNoPqRsTuVwXyZ0123456789abcdefABCDEF';
+const USERPASS_URL = 'https://deploy:' + 'hunter2hunter2' + '@example.com/repo.git';
+// A path long enough that secretmask's catch-all fires on it: the shape every fleet false hit had (12-27).
+const LONG_PATH = '/Users/someone/Library/Application Support/Kosmos/worktrees/kosmos-nodesign3-11865-a7f3/tools/lib/sign-node.sh';
+const SHA = 'decc77eb72b4f4217bd9304ab7bc117c23eec887';
+
+const ordinary = [
+  '# Handoff, 2026-12-27',
+  '- Branch nodesign3-11865 at ' + SHA + ', pushed.',
+  '- Worktree ' + LONG_PATH,
+  '- Run https://github.com/joshualeestone/kosmos/actions/runs/52141740261',
+  '- KOSMOS_SIGN_NODE_OURS=1 builds our node.',
+];
+
+test('CONTROL: secretmask fires its catch-all on the long path, so the exclusion is what keeps it out', () => {
+  const kinds = secretmask.mask(LONG_PATH).fired.map((f) => f.kind);
+  assert.ok(kinds.includes('long_token'), 'the control path no longer fires long_token: ' + kinds.join(','));
+  assert.deepEqual(scan.credentialLines(LONG_PATH), []);
+});
+
+test('an ordinary handoff (paths, a sha, a run link, a switch) has no credential lines', () => {
+  assert.deepEqual(scan.credentialLines(ordinary.join('\n')), []);
+});
+
+test('finds a key, a token and a password in a web address, by line number', () => {
+  const lines = [...ordinary, 'key: ' + KEY, '', 'token ' + PAT, 'remote ' + USERPASS_URL];
+  assert.deepEqual(scan.credentialLines(lines.join('\n')), [6, 8, 9]);
+});
+
+test('the warning names line numbers and never the value', () => {
+  assert.equal(scan.warning([]), '');
+  assert.equal(scan.warning(null), '');
+  const one = scan.warning([6]);
+  assert.match(one, /^ Before anything else: Kosmos found text shaped like a key, password or token on line 6 of that handoff\./);
+  assert.match(scan.warning([6, 9]), / on lines 6 and 9 of /);
+  assert.match(scan.warning([2, 6, 9]), / on lines 2, 6 and 9 of /);
+  assert.match(scan.warning([1, 2, 3, 4, 5, 6, 7]), / on lines 1, 2, 3, 4, 5 and 2 more of /);
+  const fromFile = scan.warning(scan.credentialLines('x\n' + KEY));
+  assert.ok(!fromFile.includes(KEY) && !fromFile.includes('api03'), 'the warning carried the key');
+  assert.ok(!/\u2014/.test(one), 'an em dash');
+});
+
+test('scanFile: a real file by line; missing, a folder and an oversized file give nothing', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'handoffscan-11911-'));
+  try {
+    const f = path.join(d, 'agent.md');
+    fs.writeFileSync(f, [...ordinary, KEY].join('\n'));
+    assert.deepEqual(scan.scanFile(f), [6]);
+    assert.equal(scan.warningFor(f), scan.warning([6]));
+    assert.deepEqual(scan.scanFile(path.join(d, 'none.md')), []);
+    assert.deepEqual(scan.scanFile(d), []);
+    assert.deepEqual(scan.scanFile(''), []);
+    const big = path.join(d, 'big.md');
+    fs.writeFileSync(big, KEY + '\n' + 'a'.repeat(scan.MAX_BYTES));
+    assert.deepEqual(scan.scanFile(big), [], 'an oversized file was read');
+    fs.writeFileSync(big, KEY + '\n' + 'a'.repeat(1000));
+    assert.deepEqual(scan.scanFile(big), [1], 'CONTROL: the same file under the cap is read');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('the pickup lines carry the warning, and are unchanged without one', () => {
+  const p = '/x/handoffs/a.md';
+  const w = scan.warning([4]);
+  assert.equal(handoffRestart.pickupPrompt(p, w), handoffRestart.pickupPrompt(p) + w);
+  assert.ok(handoffRestart.pickupPrompt(p).endsWith('the ordered next steps.'));
+  assert.equal(handoffRestart.maybeRestartedPrompt(p, w), handoffRestart.maybeRestartedPrompt(p) + w);
+  assert.equal(handoffRestart.maybeRestartedPrompt(null, w), handoffRestart.maybeRestartedPrompt(null), 'a warning with no path');
+});
+
+test('server.js scans the handoff at every pickup it types', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const calls = src.match(/handoffRestart\.(pickupPrompt|maybeRestartedPrompt)\([^)]*\)/g) || [];
+  assert.equal(calls.length, 3, 'pickup calls: ' + calls.join(' | '));
+  for (const c of calls) assert.match(c, /handoffScan\.warningFor\(/, c);
+});

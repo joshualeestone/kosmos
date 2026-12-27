@@ -58,12 +58,13 @@ function handoffForRestartPrompt(path) {
 /*
  * The pickup message delivered to the FRESH session once it is back up, in place
  * of the plain restart's "hello". It points the new session at the handoff the
- * old one just wrote, so it continues rather than starting cold.
+ * old one just wrote, so it continues rather than starting cold. `warn` is engine/handoffscan.js's sentence for a
+ * handoff holding something credential-shaped (kosmos#11911), or '': this module does no I/O, so the caller scans.
  */
-function pickupPrompt(path) {
+function pickupPrompt(path, warn = '') {
   return 'You were just restarted to continue earlier work. Read your handoff at ' + path
     + ' first, then continue from where it says. It has your branch and sha, what was done versus'
-    + ' merely claimed, and the ordered next steps.';
+    + ' merely claimed, and the ordered next steps.' + (typeof warn === 'string' ? warn : '');
 }
 
 /*
@@ -114,9 +115,10 @@ function carryOnPrompt() {
 
 /* kosmos#9010 review 2: after a saved handoff, a restart that did not answer RESTARTED (it ran out of time, or came back
    partial) may or may not have happened, so this line is true either way: it reaches the old session or the new one. */
-function maybeRestartedPrompt(path) {
+function maybeRestartedPrompt(path, warn = '') {
   return 'Your restart for the account move may not have finished. If you are still in the same session as before, carry'
-    + ' on with your work.' + (path ? ' If you have just started, read your handoff at ' + path + ' first, then continue from where it says.' : '');
+    + ' on with your work.' + (path ? ' If you have just started, read your handoff at ' + path + ' first, then continue from where it says.'
+      + (typeof warn === 'string' ? warn : '') : '');
 }
 
 /* kosmos#9010 review 5: written where the person reads the agent when the move could not point its new session at the

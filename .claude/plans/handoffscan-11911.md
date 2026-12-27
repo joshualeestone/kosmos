@@ -1,0 +1,27 @@
+# handoffscan-11911: warn when a handoff holds something credential-shaped
+
+## Finished looks like
+When Kosmos types a pickup line into a fresh session (the restart flow, and the account move's pickup and maybe-restarted
+lines), and the handoff it names holds text shaped like a key, password or token, the line ends with one sentence naming
+the line numbers, never the text. Nothing is blocked.
+
+## Built
+- `engine/handoffscan.js`: `credentialLines(text)`, `scanFile(path)` (missing, folder, over 1 MB: nothing), `warning(lines)`, `warningFor(path)`.
+- `engine/handoff-restart.js`: `pickupPrompt(path, warn)` and `maybeRestartedPrompt(path, warn)` append it; no I/O there.
+- `server.js`: the three pickup calls pass `handoffScan.warningFor(...)`.
+
+## Decided
+- The detector is `engine/secretmask.js`, not the card's "pre-push private-words check": that one matches the fleet's private word list on this Mac (names, internal terms), is not shipped, and the report came from a person's Windows install.
+- Every secretmask kind counts except `long_token` and `split_search_limit`. Measured on 21 fleet handoffs (12-27): ordinary ones had 0 hits; the only hits (31 in one 6,000-line archive, 1 in another) were all `long_token` on file paths and web addresses. Warning on them would teach agents to ignore the warning.
+- At the pickup, not the write: Kosmos does not write the handoff (the card's weakest premise). The pickup is the moment Kosmos next touches the finished file, and the reader is the session about to copy it.
+- Rejected: blocking (the card's own call), and scanning on every sweep (more prompts for the same file).
+
+## Weakest premise
+That excluding `long_token` loses little. A key with no known prefix, not in an assignment and not a value Kosmos holds, is caught only by `long_token`, so it goes unwarned. The trade is noise against reach; one line in `NOT_A_FIND` changes it.
+
+## Not covered
+- A handoff an agent writes and never restarts from (no pickup). The `kosmos handoff` command could carry the same check later.
+- The fill-band handoff prompt (autohandoff) is unchanged: it asks for a handoff, it does not hand one over.
+
+## Checks run
+handoffscan-11911 7/7 (control: the long path fires long_token and is still not warned); handoff-restart, server.handoff-restart-3492, accountmove-handoff-9010, server.agyhold-4588 (two text pins updated), engine.reachable, tools.all-node-tests-considered: 81/81. Mutants: no exclusion fails 4; one server call unwired fails 1.
