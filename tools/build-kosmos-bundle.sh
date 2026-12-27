@@ -1099,10 +1099,10 @@ _node_switch="${KOSMOS_SIGN_NODE_OURS:-}"
 _node_how="KOSMOS_SIGN_NODE_OURS=1"
 if [ -z "$_node_switch" ]; then
   _node_how="Signing node with our Developer ID is the default since kosmos#11865 step 3 (KOSMOS_SIGN_NODE_OURS is unset)"
-  # Unset: on only for our own Developer ID (the default identity, or one naming our team); any other identity,
+  # Unset: on only for our own Developer ID (the default identity, or a Developer ID Application one of our team); any other identity,
   # ad-hoc included, keeps Node's signature as before step 3.
   case "$_codesign_id" in
-    "${KOSMOS_SIGN_APP_DEFAULT:-}"|*"(${KOSMOS_SIGN_TEAM_ID:-})"*) [ "$_codesign_id" != - ] && _node_switch=1 || _node_switch=0 ;;
+    "${KOSMOS_SIGN_APP_DEFAULT:-}"|"Developer ID Application: "*"(${KOSMOS_SIGN_TEAM_ID:-})") [ "$_codesign_id" != - ] && _node_switch=1 || _node_switch=0 ;;
     *) _node_switch=0 ;;
   esac
   # Said either way: an identity of ours in another spelling (a SHA-1 hash, as cut-sign-preflight suggests) lands here.

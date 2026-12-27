@@ -504,8 +504,8 @@ sealed_requirement() {
 }
 # #6468 ask 1: an update must come from whoever signed the build already installed. Each signed part of the new build
 # in the stage ($1) must satisfy the designated requirement of the same part installed at $2: the identifier and the
-# signing team, read from the installed copy, so no Team ID is spelled here (runtime/bin/node is Node's own team until
-# kosmos#11865, the rest are ours). Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
+# signing team, read from the installed copy (runtime/bin/node is Node's own team until kosmos#11865, the rest are
+# ours). One Team ID is spelled here: Node's, in node_swap_team. Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
 # (the stage's own gates refuse a missing node or connector, and the app falls back to wrapping kosmos-app, which is;
 # kosmos#7116: kosmos-se, and kosmos#10228: kosmos-kc, are missing from every install before the release that first
 # ships each, so that first update's copy is held to no installed signer, only to the signed manifest that covers its bytes).
@@ -521,14 +521,13 @@ sealed_requirement() {
 # that is exactly the way around this check for a forged build. KNOWN GAP: a swap interrupted after the old app/ was
 # removed leaves those parts missing, and the rerun holds only the runtime to its installed signer. With no installed
 # Kosmos.app, node_ours_req has no team to offer, so a swap interrupted that way during the release that first ships
-# our node leaves an install that refuses every such update until it is reinstalled.
+# our node leaves an install that refuses every such update until it is reinstalled, and one already on our node
+# refuses a KOSMOS_SIGN_NODE_OURS=0 cut the same way.
 # And "ours" is the INSTALLED app's team: the release that first ships our node must not also switch teams
 # (tools/lib/signing-identity.sh), or its node matches neither team and every install refuses it.
 # kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
 # it is also accepted when it satisfies node_ours_req, the installed node's requirement with only its team swapped.
-# Step 3 review 2: the swap runs both ways. An installed node of our team is offered Node's team (HX7739G8FX), so a
-# later cut built with KOSMOS_SIGN_NODE_OURS=0 still installs; without it, the first release with our node was a one-way
-# door.
+# Step 3: the swap also runs back, from our team to Node's (node_swap_team).
 update_signer_ok() {
   local stage="$1" dest="$2" part req deep d desc alt unheld=""
   # kosmos#7116: and kosmos-se, which signs admin approvals; kosmos#10228: and kosmos-kc, the keychain lock check.
@@ -576,21 +575,27 @@ Signature=adhoc
   return 0
 }
 # kosmos#11865 step 1: print the installed node's designated requirement ($2) with its team clause swapped for the
-# team in the installed Kosmos.app's own designated requirement under $1, so no Team ID is spelled here. Fails,
-# printing nothing, unless the requirement is for identifier node, both requirements end in their one team clause,
-# and the two teams differ (once node is ours, it is held to ours).
+# team node_swap_team picks from the installed Kosmos.app's own team (under $1) and the node's. Fails, printing
+# nothing, unless the requirement is for identifier node and both requirements end in their one team clause.
 node_ours_req() {
   local dest="$1" req="$2" app_req ours theirs to
   [ ! -L "$dest/app" ] && [ -d "$dest/app/Kosmos.app" ] && [ ! -L "$dest/app/Kosmos.app" ] || return 1
   app_req="$(/usr/bin/codesign -d -r- "$dest/app/Kosmos.app" 2>&1 | /usr/bin/sed -n 's/^#* *designated => //p')" || return 1
   case "$req" in 'identifier node and '*|'identifier "node" and '*) ;; *) return 1 ;; esac
   ours="$(node_req_team "$app_req")" && theirs="$(node_req_team "$req")" || return 1
-  to="$ours"
-  if [ "$ours" = "$theirs" ]; then
-    [ "$ours" != HX7739G8FX ] || return 1
-    to=HX7739G8FX
-  fi
+  to="$(node_swap_team "$ours" "$theirs")" || return 1
   printf '%s\n' "${req%certificate leaf*}certificate leaf[subject.OU] = \"$to\""
+}
+# kosmos#11865: the team runtime/bin/node may move to, given the installed app's team ($1) and the installed node's
+# ($2): the app's team when they differ (Node's team to ours), Node's team HX7739G8FX when they are the same (ours
+# back to Node's, step 3), and none when both are already Node's. Dropping Node's team (after step 3) removes this
+# literal together with the NSUpdateSecurityPolicy key for HX7739G8FX; install.update-signer-6468.test.js fails when
+# only one of the two is gone.
+node_swap_team() {
+  if [ "$1" != "$2" ]; then printf '%s\n' "$1"
+  elif [ "$1" != HX7739G8FX ]; then printf '%s\n' HX7739G8FX
+  else return 1
+  fi
 }
 # The team of a one-line designated requirement ($1) that ends in its one team clause, quoted or not; fails otherwise.
 node_req_team() {

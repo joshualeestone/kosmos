@@ -8,6 +8,12 @@ and every guard step 2 runs when the switch is on now runs by default. KOSMOS_SI
 for one cut. Review 2 found that was false: an install already on our node refused Node's node (node_ours_req
 swapped only from Node's team to ours). setup.sh now swaps both ways, so =0 works for as long as that setup.sh is
 served. The NOTE line in the build says when auto stays off for a real identity (a SHA-1 hash of ours, for one).
+Review 3: that covers a NEW cut built with =0, never a pointer ROLLBACK. Each pointer names the setup.sh it was cut
+with (setup_sha256, tools/release.sh:1979), so rolling a channel back to 0.8.78 or older serves the old one-way
+node_ours_req, and every install already on our node refuses it. After the first release with our node, the only
+way back is a new =0 cut. The PR body says so. node_swap_team holds Node's team as a literal;
+install.update-signer-6468.test.js fails when it and the NSUpdateSecurityPolicy key for HX7739G8FX disagree, so the
+slice that drops Node's team must drop both.
 
 Decision: step 3 turns the switch ON by default and does NOT yet drop Node's team (HX7739G8FX) from
 NSUpdateSecurityPolicy or from update_signer_ok. Rejected: dropping it in the same release. That release's own

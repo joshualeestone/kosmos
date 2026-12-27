@@ -161,7 +161,7 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
 test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', { skip: BASH }, () => {
   // 0 signs nothing, with any identity; unset with an ad-hoc or foreign identity signs nothing either. (Not every test
   // build is ad-hoc: tools/test-install.sh builds with the default Developer ID, so on a Mac holding it node is signed.)
-  for (const [v, id] of [['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['', '-'], ['0', '-'], [undefined, 'Apple Development: X (CCCCCCCCCC)'], ['', 'X']]) {
+  for (const [v, id] of [['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['', '-'], ['0', '-'], [undefined, 'Apple Development: X (CCCCCCCCCC)'], ['', 'X'], [undefined, 'Apple Development: X (BBBBBBBBBB)']]) {
     const r = runSwitch(v, true, id);
     assert.equal(r.code, 0, `${v}/${id}: ${r.out}`);
     assert.doesNotMatch(r.out, /SIGNED/);
