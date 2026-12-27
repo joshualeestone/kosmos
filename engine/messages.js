@@ -1829,63 +1829,67 @@ const relayKey = (toName, postId) => toName + '\u0000' + postId;
 const RELAY_WAY_THROUGH = 'If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room';
 function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   try {
-    const post = log.find((m) => m && m.kind === 'post' && m.id === postId);
-    if (!post || typeof post.project !== 'string') return null;
+    // Only rows after the post can answer, claim or relay it, so every scan below reads from the post on.
+    const postIdx = log.findIndex((m) => m && m.kind === 'post' && m.id === postId);
+    if (postIdx < 0 || typeof log[postIdx].project !== 'string') return null;
+    const post = log[postIdx];
+    const after = log.slice(postIdx + 1);
     const canon = (typed) => limitQueueName(typed, roster);
     const to = canon(toName);
     const me = canon(from);
     if (post.operator !== true && typeof post.from === 'string' && canon(post.from) === to) return null;
-    // Newest first, stopping at the post: the rows before it cannot have answered it.
-    const postAt = Date.parse(post.at);
-    for (let i = log.length - 1; i >= 0; i--) {
-      const m = log[i];
-      if (!m) continue;
-      if (m.id === postId) break;
-      if ((m.kind !== 'message' && m.kind !== 'post') || typeof m.from !== 'string' || Date.parse(m.at) < postAt) continue;
-      if (canon(m.from) !== to) continue;
+    // Has the recipient spoken to the sender since the post? A direct message, a room post naming them, or a room
+    // answer to one of the sender's own posts. Cheap fields first: canon searches the roster.
+    const mine = new Set();
+    for (const m of after) if (m && m.kind === 'post' && typeof m.from === 'string' && m.project === post.project && canon(m.from) === me) mine.add(m.id);
+    for (let i = after.length - 1; i >= 0; i--) {
+      const m = after[i];
+      if (!m || (m.kind !== 'message' && m.kind !== 'post') || typeof m.from !== 'string' || canon(m.from) !== to) continue;
       if (m.kind === 'message' ? typeof m.to === 'string' && canon(m.to) === me
-        : m.project === post.project && namedIn(m).some((n) => canon(n) === me)) return null;
+        : m.project === post.project && (mine.has(m.replyTo) || namedIn(m).some((n) => canon(n) === me))) return null;
     }
     let members = null;
     try {
-      const p = require('./projects').readAll().find((x) => x && x.id === post.project);   // lazy: projects requires this module
-      members = claimMembers(p && Array.isArray(p.agents) ? p.agents : null);
+      const pr = require('./projects').readAll().find((x) => x && x.id === post.project);   // lazy: projects requires this module
+      members = claimMembers(pr && Array.isArray(pr.agents) ? pr.agents : null);
     } catch { members = null; }   // unreadable: claimOf filters nobody, as the room read does
-    const holder = claimOf(postId, log, members);
+    const holder = claimOf(postId, after, members);
     if (holder) {
       if (canon(holder.by) !== to) return null;
       const tail = 'so nothing was sent: it is theirs. ' + RELAY_WAY_THROUGH;
       return { say: `${to} already claimed ${postId} (${claimAge(holder.at, now)}), ${tail}`, log: `${to} already claimed ${postId}, ${tail}` };
     }
-    // A recipient who claimed the post and gave it back (or had it freed) is open to relays again.
-    if (log.some((r) => r && r.kind === 'reaction' && String(r.of) === postId && r.op === 'remove' && isClaimEmoji(r.emoji)
-      && typeof r.from === 'string' && canon(r.from) === to)) return null;
+    // A recipient who claimed the post and holds it no longer (gave it back, was freed, left the room) is open to
+    // relays again. Only a real claim counts (react() marks it claim: true); an old plain raised hand is not one.
+    if (after.some((r) => r && r.kind === 'reaction' && String(r.of) === postId && r.claim === true && r.op !== 'remove'
+      && r.operator !== true && typeof r.from === 'string' && canon(r.from) === to)) return null;
+    /* A relay being typed to them now: on the asynchronous path the caller waits for it (`wait`) and asks again, so a
+       delivery that fails never leaves them with none; a synchronous caller refuses, saying so. */
     const flying = RELAYS_IN_FLIGHT.get(relayKey(to, postId));
     for (const mark of flying ? [...flying] : []) {
       if (now - mark.startedAt > SEND_DEDUP_WINDOW_MS) { flying.delete(mark); continue; }
       if (canon(mark.from) === me) continue;
-      const say = `${mark.from} is telling ${to} about ${postId} right now, so nothing was sent. ${RELAY_WAY_THROUGH}`;
-      return { say, log: say };
+      const say = `${mark.from} is telling ${to} about ${postId} right now, so nothing was sent; if theirs does not arrive, send yours again in a minute. ${RELAY_WAY_THROUGH}`;
+      return { say, log: say, wait: mark.pending || null };
     }
     if (flying && !flying.size) RELAYS_IN_FLIGHT.delete(relayKey(to, postId));
     const windowMs = CLAIM_ASKED_MINUTES * 60000;
     const wasTyped = (st) => st === chat.DELIVERY.PLACED || st === chat.DELIVERY.UNCONFIRMED;
-    // Typed in the window, or kept and still to be typed (at any age); a kept copy that was dropped, or whose typing
-    // failed, never reached them.
+    // Typed in the window, or kept and still to be typed (at any age, while the queue keeps it); a kept copy that was
+    // dropped or lost, or whose typing failed, never reached them.
     let kept = null;   // the recipient's kept queue, read once and only for a held row
     const reached = (m) => {
       if (wasTyped(m.state)) return now - Date.parse(m.at) <= windowMs;
       if (m.state !== HELD_STATE) return false;
-      const typed = log.find((r) => r && r.kind === 'held-delivered' && r.of === m.id);
+      const typed = after.find((r) => r && r.kind === 'held-delivered' && r.of === m.id);
       if (typed) return wasTyped(typed.state) && now - Date.parse(typed.at) <= windowMs;
-      // Not typed yet: it counts only while the queue still keeps it (a dropped or lost entry never reaches them).
       if (kept === null) { try { kept = new Set(require('./limitqueue').list(to).map((e) => e.id)); } catch { kept = new Set(); } }
       return kept.has(m.id);
     };
-    for (let i = log.length - 1; i >= 0; i--) {
-      const m = log[i];
+    for (let i = after.length - 1; i >= 0; i--) {
+      const m = after[i];
       if (!m || m.kind !== 'message' || m.in_reply_to !== postId || m.corrects) continue;
-      if (typeof m.from !== 'string' || canon(m.from) === me || typeof m.to !== 'string' || canon(m.to) !== to) continue;
+      if (typeof m.from !== 'string' || typeof m.to !== 'string' || canon(m.from) === me || canon(m.to) !== to) continue;
       if (!reached(m)) continue;
       const tail = 'so nothing was sent. ' + RELAY_WAY_THROUGH;
       return { say: `${m.from} already told ${to} about ${postId} (${claimAge(m.at, now)}, ${m.id}), ${tail}`, log: `${m.from} already told ${to} about ${postId} (${m.id}), ${tail}` };
@@ -1894,7 +1898,9 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   } catch { return null; }
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects, cites, fromOutbox }, roster, deliverToPane) {
+function sendWithDelivery(input, roster, deliverToPane) {
+  // let: text is filtered below.
+  let { fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects, cites, fromOutbox } = input;
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -2108,6 +2114,12 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      receipt, not refused. */
   if (replyTo && !corrects) {
     const relayHeld = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster });
+    /* A relay still being typed: wait for it, then ask again (asynchronous callers only, the ones whose deliveries can
+       be in flight; the same input, so every check runs again on the record as it then stands). */
+    if (relayHeld && relayHeld.wait && deliverToPane !== chat.deliver) {
+      const again = () => sendWithDelivery(input, roster, deliverToPane);
+      return relayHeld.wait.then(again, again);
+    }
     if (relayHeld) {
       logRefusedSend(from, toName, relayHeld.log, at);
       return { state: chat.DELIVERY.COULD_NOT, because: relayHeld.say, id: null, at };
@@ -2286,6 +2298,11 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     if (replyTo && !corrects && log.some((m) => m && m.kind === 'post' && m.id === replyTo)) {
       const rk = relayKey(qName, replyTo);
       const mark = { from, startedAt: Date.now() };
+      // A delivery that never settles leaves its mark; anything past the window is pruned whenever a mark is added.
+      for (const [k, marks] of RELAYS_IN_FLIGHT) {
+        for (const old of marks) if (mark.startedAt - old.startedAt > SEND_DEDUP_WINDOW_MS) marks.delete(old);
+        if (!marks.size) RELAYS_IN_FLIGHT.delete(k);
+      }
       if (!RELAYS_IN_FLIGHT.has(rk)) RELAYS_IN_FLIGHT.set(rk, new Set());
       RELAYS_IN_FLIGHT.get(rk).add(mark);
       const unmark = () => {
@@ -2295,6 +2312,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
         if (!marks.size) RELAYS_IN_FLIGHT.delete(rk);
       };
       settled = settled.then((r) => { unmark(); return r; }, (e) => { unmark(); throw e; });
+      mark.pending = settled;
     }
     return trackInFlight(msgKey, settled);
   }
