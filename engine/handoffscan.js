@@ -38,7 +38,7 @@ const PEM_MAX_LINES = 200;   // a block with no END line is reported for this ma
 // the board's event loop: 1 MB took about 260 ms with two held secrets (review 3), so the cap is 256 KB.
 // maskUncached keeps the board's mask cache out of it (review 1).
 const MAX_BYTES = 256 * 1024;
-const MAX_NAMED = 5;
+const MAX_NAMED = 8;   // runs named in the warning; past that, the rest is counted (review 4: runs, not lines)
 
 /* The 1-based numbers of the lines in `text` that hold something credential-shaped. */
 function credentialLines(text) {
@@ -49,8 +49,9 @@ function credentialLines(text) {
     const line = lines[i];
     if (!line) continue;
     if (PEM_BEGIN.test(line)) {
-      let j = i, ended = false;
-      while (j < lines.length && j - i < PEM_MAX_LINES) {
+      let j = i, ended = false, start = i;
+      while (j < lines.length && j - start < PEM_MAX_LINES) {
+        if (j > i && PEM_BEGIN.test(lines[j])) start = j;   // review 4: a new BEGIN restarts the cap, so a real key after a quoted one is whole
         out.push(j + 1);
         if (PEM_END.test(j > i ? lines[j] : line.slice(line.search(PEM_BEGIN) + 11))) { ended = true; break; }
         j++;
@@ -89,13 +90,21 @@ function decode(buf) {
   return buf.toString('utf8');
 }
 
+/* Consecutive lines are named as one run ("lines 2 to 28"), so a key block does not crowd out a token found after it
+   (review 4: five single numbers hid both the block's end and a later token). */
 function lineWords(lines) {
-  const shown = lines.slice(0, MAX_NAMED);
-  const more = lines.length - shown.length;
-  if (shown.length === 1) return 'line ' + shown[0];
-  const list = more > 0 ? shown.join(', ') + ' and ' + more + ' more'
-    : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
-  return 'lines ' + list;
+  const runs = [];
+  for (const n of [...new Set(lines)].sort((a, b) => a - b)) {
+    const last = runs[runs.length - 1];
+    if (last && n === last[1] + 1) last[1] = n; else runs.push([n, n]);
+  }
+  if (runs.length === 1 && runs[0][0] === runs[0][1]) return 'line ' + runs[0][0];
+  const words = runs.map(([a, b]) => (a === b ? String(a) : a + ' to ' + b));
+  const shown = words.slice(0, MAX_NAMED);
+  const rest = runs.slice(MAX_NAMED).reduce((n, [a, b]) => n + b - a + 1, 0);
+  if (rest) return 'lines ' + shown.join(', ') + ' and ' + rest + ' more';
+  if (shown.length === 1) return 'lines ' + shown[0];
+  return 'lines ' + shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
 }
 
 /* The sentence appended to a pickup line, or '' when nothing was found. Starts with a space. */
