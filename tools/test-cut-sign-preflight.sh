@@ -177,9 +177,8 @@ _ret_hits="$(grep -rlIF --exclude-dir=.git --exclude-dir=node_modules --exclude-
 # The iOS exception admits the TEAM only: a notary key id or issuer there is still refused (#4089).
 _ios_keys="$(grep -nF -e "$KOSMOS_NOTARY_KEY_ID_DEFAULT" -e "$KOSMOS_NOTARY_ISSUER_DEFAULT" -e "$_retired_key" -e "$_retired_iss" "$REPO/ios/Signing.xcconfig" 2>/dev/null || true)"
 [ -z "$_ios_keys" ] && ok "ios/Signing.xcconfig carries no notary key id or issuer" || bad "ios/Signing.xcconfig names a notary key or issuer: $_ios_keys"
-# And KOSMOS_CODESIGN_ID reaches the probe, as it reaches step 4 (with the node switch set, so kosmos#11865's
-# recognition below does not stop it first).
-KOSMOS_SIGN_NODE_OURS=1 KOSMOS_CODESIGN_ID="Some Other Identity" KOSMOS_CODESIGN_BIN=cs_args kosmos_sign_preflight >/dev/null 2>&1
+# And KOSMOS_CODESIGN_ID reaches the probe, as it reaches step 4.
+KOSMOS_CODESIGN_ID="Some Other Identity" KOSMOS_CODESIGN_BIN=cs_args kosmos_sign_preflight >/dev/null 2>&1
 grep -qx 'Some Other Identity' "$WORK/cs-args.argv" 2>/dev/null \
   && ok "KOSMOS_CODESIGN_ID is the identity probed" || bad "KOSMOS_CODESIGN_ID did not reach the probe"
 grep -qx -- '--timestamp=none' "$WORK/cs-args.argv" 2>/dev/null \

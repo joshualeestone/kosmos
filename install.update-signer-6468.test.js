@@ -283,7 +283,7 @@ real('REAL INSTALL #11865: no second requirement when it is not for node or has 
   // CONTROL: the same call with the real inputs does build one.
   assert.notEqual(oursReq(dest, NODE_REQ).out, '');
 });
-real('REAL INSTALL #11865 step 3: an installed node of our team is offered Node\'s team, so a KOSMOS_SIGN_NODE_OURS=0 cut still installs', () => {
+real('REAL INSTALL #11865 step 3: an installed node of our team is offered Node\'s team, so a release with Node\'s node still installs', () => {
   const r = oursReq(realTree(), NODE_REQ.replace('HX7739G8FX', REAL_TEAM));
   assert.equal(r.code, 0, r.out);
   assert.equal(r.out, NODE_REQ.replace('= HX7739G8FX', '= "HX7739G8FX"'));
@@ -318,7 +318,7 @@ nodeOf(REAL_TEAM || '-', 'REAL INSTALL #11865: our own installed node satisfies 
   assert.ok(verifies(REAL_NODE, alt), 'our node fails the requirement swapped to our team');
   assert.ok(!verifies(REAL_NODE, NODE_REQ), 'our node passes Node\'s own requirement');
 });
-/* The whole path a KOSMOS_SIGN_NODE_OURS=0 cut depends on: our node installed, Node's node staged, through
+/* The whole path a release with Node's node depends on, once an install is on ours: our node installed, Node's node staged, through
    update_signer_ok. It needs a node of our team installed here, so it runs only once this computer has installed a
    release whose node we signed; the control is the same pair with node_swap_team's way back removed. */
 test('REAL INSTALL #11865 step 3: an install on our node accepts Node\'s node, and refuses it without the way back', {

@@ -523,7 +523,7 @@ sealed_requirement() {
 # removed leaves those parts missing, and the rerun holds only the runtime to its installed signer. With no installed
 # Kosmos.app, node_ours_req has no team to offer, so a swap interrupted that way during the release that first ships
 # our node leaves an install that refuses every such update until it is reinstalled, and one already on our node
-# refuses a KOSMOS_SIGN_NODE_OURS=0 cut the same way.
+# refuses every release that ships Node's node (any cut without KOSMOS_SIGN_NODE_OURS=1) the same way.
 # And "ours" is the INSTALLED app's team: the release that first ships our node must not also switch teams
 # (tools/lib/signing-identity.sh), or its node matches neither team and every install refuses it.
 # kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
@@ -5652,8 +5652,8 @@ build_app_bundle() {
   # truth and the prompt never appears.
   # kosmos#2864 (and #10082): the plist's NSUpdateSecurityPolicy. Once the app has run, macOS App Management lets
   # only its own developer, a signer it names here, or a program the person allowed to manage apps change it. An
-  # update is made by the board's runtime/bin/node, signed with Node's team unless a cut set KOSMOS_SIGN_NODE_OURS=1
-  # (HX7739G8FX), not ours. So a marked Mac
+  # update is made by the board's runtime/bin/node, signed with Node's team (HX7739G8FX) unless a cut set
+  # KOSMOS_SIGN_NODE_OURS=1, not ours. So a marked Mac
   # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
   # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, a signer
   # update_signer_ok holds runtime/bin/node to on a release install. It also names our own team

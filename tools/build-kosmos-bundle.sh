@@ -1096,13 +1096,14 @@ _node_ours=""
 _node_sha=""
 _node_switch="${KOSMOS_SIGN_NODE_OURS:-}"
 _node_how="KOSMOS_SIGN_NODE_OURS=1"
-[ -n "$_node_switch" ] || _node_switch=0
+_node_off_how="KOSMOS_SIGN_NODE_OURS=0"
+[ -n "$_node_switch" ] || { _node_switch=0; _node_off_how="KOSMOS_SIGN_NODE_OURS is unset, so node keeps Node's signature"; }
 # A Developer ID build, whichever way it signs node, needs setup.sh to offer Node's team back to an install already on
 # our node (node_swap_back_ok); each arm below asks, after its own guards.
 _no_swap_back="install/setup.sh does not offer Node's team back to an install already on our node (node_swap_team, kosmos#11865 step 3): every such install would refuse Node's node, and our node would have no way back."
 case "$_node_switch" in
   0)
-    [ "$_codesign_id" = - ] || node_swap_back_ok "$REPO/install/setup.sh" || { echo "KOSMOS_SIGN_NODE_OURS=0, but $_no_swap_back" >&2; exit 1; }
+    [ "$_codesign_id" = - ] || node_swap_back_ok "$REPO/install/setup.sh" || { echo "$_node_off_how, but $_no_swap_back" >&2; exit 1; }
     [ -n "${KOSMOS_SIGN_NODE_OURS:-}" ] && echo "==> keeping Node's signature on the runtime node (KOSMOS_SIGN_NODE_OURS=0)" || : ;;
   1)
     # Ad-hoc is for sign_node_ours's tests only: step 1 accepts our team's node, never an ad-hoc one.
