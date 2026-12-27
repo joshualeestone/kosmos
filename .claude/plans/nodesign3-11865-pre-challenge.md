@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: nodesign3-11865
-diff_hash: bcb1f7ec293eee2fbc3b633c0d3b908c79709a71725fc86852074d88d00a4e28
+diff_hash: 48db45c5a3ddc98075601695a353027b66fb724938f3551c245b52d726d35459
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T19:10:26Z
-iterations: 9
+timestamp: 2026-12-27T19:33:15Z
+iterations: 10
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
+**Iterations:** 10
 **Converged:** No. Stopped under the fleet's 8-round review cap (Splinter 2026-10-22, Josh told: past 8, continue only while a BLOCKER is open). Round 8 found a BLOCKER, so round 9 ran. Round 9 found no BLOCKER; its WARNINGs were fixed or stated as accepted consequences, and its NITs went to #11903. Not stopped by the user.
 **Total findings:** about 45 (4 BLOCKERs, about 20 WARNINGs, 0 CONVENTIONs that stood, the rest NITs)
 **Fixed:** all BLOCKERs and WARNINGs, except the round 9 consequences, which are recorded in the plan | **Deferred:** round 9 NITs to #11903 | **Asked (awaiting user):** 0
@@ -94,6 +94,15 @@ converged: false
 - [WARNING] install.update-signer-6468.test.js:324 - full =0 arm failed instead of skipping without a sample --> FIXED (33c8e615e9)
 - [CONVENTION] .claude/plans - checks 2 and 4 have no owner --> DEFERRED: the PR is held off main for exactly this
 - [NIT] entitlement values not checked, preflight =1 with ad-hoc, lldb line --> DEFERRED to #11903
+
+#### Iteration 10 (after the default-off reshape, Splinter 12-27 13:22)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 7 NITs
+**Self-generated:** 3 of the above (wording left from the on-by-default shape)
+- [WARNING] tools/build-kosmos-bundle.sh:1105 - the 0 arm named an unset switch as =0 --> FIXED (8aa839b59a)
+- [WARNING] tools/test-cut-sign-preflight.sh:180 - stale comment and switch prefix from the removed recognition --> FIXED (8aa839b59a)
+- [WARNING] install/setup.sh:524 - known gap understated for default-off --> FIXED (8aa839b59a)
+- [NIT] header sentence, setup.sh parenthesis, plan merge gate --> FIXED (8aa839b59a); =1 cut provenance note --> #11903
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - None.
