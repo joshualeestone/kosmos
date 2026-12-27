@@ -141,3 +141,44 @@ test('kosmos#11899 route: a past due time is refused before anything is recorded
   assert.equal(said(n).length, 0);
   assert.deepEqual(asksFor('otto', n), []);
 });
+
+test('kosmos#11899 route: a due time with reply_expected false is refused before anything is recorded', async () => {
+  const n = make('route noreply');
+  const res = await post(n, { text: 'fyi', to: ['otto'], due: { in: '30m' }, reply_expected: false });
+  const json = await res.json();
+  assert.equal(res.status, 400, JSON.stringify(json));
+  assert.match(json.error, /--no-reply says none is needed/);
+  assert.equal(said(n).length, 0);
+  assert.deepEqual(asksFor('otto', n), []);
+});
+
+test('kosmos#11899 route: a project that holds the agent by key keeps the ask under the running agent\'s own name', async () => {
+  const other = projects.create({ name: 'DueAskKeyed' }).id;
+  projects.mutate(other, (p) => ({ ...p, agents: ['mara', 'Otto'] }));
+  const n = tasks.create(other, { sentence: 'Due keyed', who: 'mara' }).number;
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(other)}/task/${n}/message`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token('mara') },
+    body: JSON.stringify({ text: 'keyed', to: ['Otto'], due: { in: '30m' } }),
+  });
+  const json = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(json));
+  assert.equal(reminders.listFor('otto').filter((r) => r.ask && r.ask.project === other).length, 1, JSON.stringify(reminders.listFor('otto')));
+  assert.deepEqual(reminders.listFor('Otto').filter((r) => r.ask && r.ask.project === other), []);
+});
+
+test('kosmos#11899 the sweep\'s answered check: not answered until the asked agent writes in the task, then answered', async () => {
+  const { _askAnsweredForTest: askAnswered } = require('./server');
+  assert.match(fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'), /^\s*answered: askAnswered,/m, 'the reminders sweep in start() passes askAnswered');
+  const n = make('answered');
+  const set = await post(n, { text: 'answer me', to: ['otto'], due: { in: '30m' } });
+  assert.equal(set.status, 200, await set.text());
+  const ask = asksFor('otto', n)[0];
+  assert.ok(ask, 'an ask was set');
+  assert.equal(askAnswered('otto', ask), false, 'answered before otto wrote');
+  const reply = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${n}/message`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token('otto') }, body: JSON.stringify({ text: 'here it is' }),
+  });
+  assert.equal(reply.status, 200, await reply.text());
+  assert.equal(askAnswered('otto', ask), true, 'not answered after otto wrote');
+  assert.equal(askAnswered('mara', ask), false, 'the sender\'s own words answered the ask');
+});
