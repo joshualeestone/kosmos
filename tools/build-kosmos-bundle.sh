@@ -1096,7 +1096,12 @@ _node_ours=""
 _node_sha=""
 _node_switch="${KOSMOS_SIGN_NODE_OURS:-}"
 if [ -z "$_node_switch" ]; then
-  if [ "$_codesign_id" = - ]; then _node_switch=0; else _node_switch=1; fi
+  # Unset: on only for our own Developer ID (the default identity, or one naming our team); any other identity,
+  # ad-hoc included, keeps Node's signature as before step 3.
+  case "$_codesign_id" in
+    "${KOSMOS_SIGN_APP_DEFAULT:-}"|*"(${KOSMOS_SIGN_TEAM_ID:-})"*) [ "$_codesign_id" != - ] && _node_switch=1 || _node_switch=0 ;;
+    *) _node_switch=0 ;;
+  esac
 fi
 case "$_node_switch" in
   0) ;;

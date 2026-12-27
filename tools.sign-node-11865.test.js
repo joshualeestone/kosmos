@@ -130,7 +130,7 @@ test('the bundle build calls sign_node_ours once, inside the switch, before the 
 
 /* The switch itself, lifted from the build and run under bash with sign_node_ours stubbed, against a tree that does
    or does not carry step 1. */
-function runSwitch(value, withStep1, id = 'X') {
+function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBBBB)') {
   // From the build's own _node_ours="" line through esac, so the lifted part starts as the build does.
   const at = BUILD.indexOf('_node_ours=""\n_node_sha=""\n_node_switch="${KOSMOS_SIGN_NODE_OURS:-}"\n');
   assert.notEqual(at, -1, 'the switch no longer follows _node_ours="" and _node_sha=""');
@@ -159,20 +159,20 @@ function runSwitch(value, withStep1, id = 'X') {
 }
 test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', { skip: BASH }, () => {
   // 0 signs nothing, with any identity; unset with an ad-hoc identity (every test build) signs nothing either.
-  for (const [v, id] of [['0', 'X'], [undefined, '-'], ['', '-'], ['0', '-']]) {
+  for (const [v, id] of [['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['', '-'], ['0', '-'], [undefined, 'Apple Development: X (CCCCCCCCCC)'], ['', 'X']]) {
     const r = runSwitch(v, true, id);
     assert.equal(r.code, 0, `${v}/${id}: ${r.out}`);
     assert.doesNotMatch(r.out, /SIGNED/);
     assert.match(r.out, /^OURS=$/m);
   }
   // Unset with a Developer ID takes the on path, guards included (kosmos#11865 step 3).
-  const auto = runSwitch(undefined, true, 'X');
+  const auto = runSwitch(undefined, true);
   assert.equal(auto.code, 0, auto.out);
   assert.match(auto.out, /SIGNED .*runtime\/bin\/node/);
-  const autoEmpty = runSwitch('', true, 'X');
+  const autoEmpty = runSwitch('', true);
   assert.match(autoEmpty.out, /SIGNED .*runtime\/bin\/node/, 'an empty switch is unset, not 0');
   assert.match(auto.out, /^OURS=.*runtime\/bin\/node$/m);
-  const autoNoStep1 = runSwitch(undefined, false, 'X');
+  const autoNoStep1 = runSwitch(undefined, false);
   assert.equal(autoNoStep1.code, 1, autoNoStep1.out);
   assert.match(autoNoStep1.out, /has no node_ours_req/);
   assert.doesNotMatch(autoNoStep1.out, /SIGNED/);
