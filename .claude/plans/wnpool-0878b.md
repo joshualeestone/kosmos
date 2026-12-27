@@ -16,3 +16,5 @@ Left out (her reasons): #11865 and #2864 (nothing a person sees), #11877 (agents
 #10470 (iPhone app, not this cut). The older pending CLI items stay in the pool.
 
 Change: release/whats-new-pool.json gains the item; web/whats-new.json rebuilt with `node tools/whats-new-pool.js build 0.8.78`.
+
+Review 2: quotation marks dropped ("warns you it is nearly full"), because the room note says "85% full" rather than "nearly full", so the quoted words were not what every person sees. Final line: After an agent's memory fills once in a session, Kosmos warns you it is nearly full before it fills again.
