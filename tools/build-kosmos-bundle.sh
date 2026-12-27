@@ -1090,8 +1090,8 @@ chmod +x "$STAGE/runtime/bin/node"
 # kosmos#11865: the runtime signed with Kosmos's own Developer ID (tools/lib/sign-node.sh). Step 3 made it the
 # default for a build signed with our own Developer ID, which includes a local test build on a Mac holding the
 # release certificate (tools/test-install.sh builds with the default identity); an ad-hoc build (KOSMOS_CODESIGN_ID=-)
-# or any other identity keeps Node's own signature. KOSMOS_SIGN_NODE_OURS=1 forces it on, 0 keeps Node's signature for
-# one cut. FAIL LOUD when on: Node's signature never ships in its place.
+# keeps Node's own signature, and any other identity stops the build (node_sign_auto). KOSMOS_SIGN_NODE_OURS=1 forces
+# it on, 0 keeps Node's signature for one cut. FAIL LOUD when on: Node's signature never ships in its place.
 . "$REPO/tools/lib/sign-node.sh"
 _node_ours=""
 _node_sha=""
@@ -1099,18 +1099,15 @@ _node_switch="${KOSMOS_SIGN_NODE_OURS:-}"
 _node_how="KOSMOS_SIGN_NODE_OURS=1"
 if [ -z "$_node_switch" ]; then
   _node_how="Signing node with our Developer ID is the default since kosmos#11865 step 3 (KOSMOS_SIGN_NODE_OURS is unset)"
-  # Unset: on for our own Developer ID (the default identity, or a Developer ID Application one of our team), off
-  # for ad-hoc. Any other identity stops the build: it may be ours in another spelling (a SHA-1 hash, as
-  # cut-sign-preflight suggests), and guessing off would move every install's node back to Node's team.
-  case "$_codesign_id" in
-    -) _node_switch=0 ;;
-    # The first pattern is the default identity however it is spelled (the tests set one that names no team).
-    "${KOSMOS_SIGN_APP_DEFAULT:-}"|"Developer ID Application: "*"(${KOSMOS_SIGN_TEAM_ID:-})") _node_switch=1 ;;
-    *) echo "KOSMOS_SIGN_NODE_OURS is unset and \"$_codesign_id\" is not recognisably Kosmos's Developer ID ($KOSMOS_SIGN_TEAM_ID): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0 to keep Node's signature on the runtime node." >&2; exit 1 ;;
-  esac
+  _node_switch="$(node_sign_auto "$_codesign_id")" || exit 1
 fi
+# A Developer ID build, whichever way it signs node, needs setup.sh to offer Node's team back to an install already on
+# our node (node_swap_back_ok); each arm below asks, after its own guards.
+_no_swap_back="install/setup.sh does not offer Node's team back to an install already on our node (node_swap_team, kosmos#11865 step 3): every such install would refuse Node's node, and our node would have no way back."
 case "$_node_switch" in
-  0) [ -n "${KOSMOS_SIGN_NODE_OURS:-}" ] && echo "==> keeping Node's signature on the runtime node (KOSMOS_SIGN_NODE_OURS=0)" || : ;;
+  0)
+    [ "$_codesign_id" = - ] || node_swap_back_ok "$REPO/install/setup.sh" || { echo "KOSMOS_SIGN_NODE_OURS=0, but $_no_swap_back" >&2; exit 1; }
+    [ -n "${KOSMOS_SIGN_NODE_OURS:-}" ] && echo "==> keeping Node's signature on the runtime node (KOSMOS_SIGN_NODE_OURS=0)" || : ;;
   1)
     # Ad-hoc is for sign_node_ours's tests only: step 1 accepts our team's node, never an ad-hoc one.
     [ "$_codesign_id" != - ] || { echo "KOSMOS_SIGN_NODE_OURS=1 needs a Developer ID, not KOSMOS_CODESIGN_ID=-" >&2; exit 1; }
@@ -1119,12 +1116,13 @@ case "$_node_switch" in
     _us="$(/usr/bin/awk '/^update_signer_ok\(\) \{$/,/^\}$/' "$REPO/install/setup.sh")"
     case "$_us" in *'alt="$(node_ours_req '*) ;; *) _us="" ;; esac
     { /usr/bin/grep -q '^node_ours_req() {$' "$REPO/install/setup.sh" && [ -n "$_us" ]; } || {
-      echo "$_node_how, but install/setup.sh has no node_ours_req, or update_signer_ok does not call it (kosmos#11865 step 1): every install would refuse this node. KOSMOS_SIGN_NODE_OURS=0 keeps Node's signature for one cut." >&2; exit 1; }
+      echo "$_node_how, but install/setup.sh has no node_ours_req, or update_signer_ok does not call it (kosmos#11865 step 1): every install would refuse this node." >&2; exit 1; }
     # And the app's NSUpdateSecurityPolicy (kosmos#2864) must let our team's node change it, as it lets Node's.
     _pol="$(/usr/bin/awk -v k="<key>$KOSMOS_SIGN_TEAM_ID</key><array>" '/<key>AllowProcesses<\/key>/ { a = 1 }
       a && index($0, k) && index($0, "<string>node</string>") { f = 1 }  a && /<\/dict>/ { a = 0 }  END { if (f) print "named" }' "$REPO/install/setup.sh")"
     [ "$_pol" = named ] || {
       echo "$_node_how, but setup.sh's NSUpdateSecurityPolicy does not name node under $KOSMOS_SIGN_TEAM_ID: a Mac that marked the app would refuse updates from this node. KOSMOS_SIGN_NODE_OURS=0 keeps Node's signature for one cut." >&2; exit 1; }
+    node_swap_back_ok "$REPO/install/setup.sh" || { echo "$_node_how, but $_no_swap_back" >&2; exit 1; }
     echo "==> signing the runtime node with Kosmos's Developer ID (kosmos#11865)"
     sign_node_ours "$STAGE/runtime/bin/node" "$_codesign_id" "$REPO/native-app/node.entitlements" || {
       printf '%s\n' "could not sign the runtime node as \"$_codesign_id\". NOT shipping Node's signature in its place." >&2; exit 1; }

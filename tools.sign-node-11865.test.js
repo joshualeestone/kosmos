@@ -137,11 +137,15 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   const block = BUILD.slice(at, BUILD.indexOf('\nesac\n', at) + 6);
   const repo = fs.mkdtempSync(path.join(tmp, 'repo-'));
   fs.mkdirSync(path.join(repo, 'install'));
-  const step1 = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n}\n';
+  // Step 1, with step 3's swap back: node_ours_req takes its team from node_swap_team, which offers Node's team.
+  const swap = 'node_swap_team() {\n  elif [ "$1" != HX7739G8FX ]; then printf \'%s\\n\' HX7739G8FX\n}\n';
+  const noswap = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n}\n';
+  const step1 = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n  to="$(node_swap_team "$ours" "$theirs")" || return 1\n}\n' + swap;
   const line = (names) => `      <key>BBBBBBBBBB</key><array>${names.map((n) => `<string>${n}</string>`).join('')}</array>\n`;
   const policy = (names) => `    <key>AllowProcesses</key><dict>\n${line(names)}    </dict>\n`;
   fs.writeFileSync(path.join(repo, 'install', 'setup.sh'), {
     true: step1 + policy(['com.chaoskosmos.kosmos', 'node']),
+    noswap: noswap + policy(['com.chaoskosmos.kosmos', 'node']),
     false: 'update_signer_ok() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     uncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     nopolicy: step1 + policy(['com.chaoskosmos.kosmos']),
@@ -151,7 +155,8 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   const stage = fs.mkdtempSync(path.join(tmp, 'stage-'));
   fs.mkdirSync(path.join(stage, 'runtime', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(stage, 'runtime', 'bin', 'node'), 'n');
-  const script = ['set -euo pipefail', 'sign_node_ours() { echo "SIGNED $1"; }', `_codesign_id='${id}'`, block, 'echo "OURS=$_node_ours"'].join('\n');
+  // The real sign-node.sh (node_sign_auto, node_swap_back_ok), then sign_node_ours stubbed over it.
+  const script = ['set -euo pipefail', `. '${REPO}/tools/lib/sign-node.sh'`, 'sign_node_ours() { echo "SIGNED $1"; }', `_codesign_id='${id}'`, block, 'echo "OURS=$_node_ours"'].join('\n');
   const env = { ...process.env, REPO: repo, STAGE: stage, KOSMOS_SIGN_TEAM_ID: 'BBBBBBBBBB' };
   if (value === undefined) delete env.KOSMOS_SIGN_NODE_OURS; else env.KOSMOS_SIGN_NODE_OURS = value;
   if (appDefault === undefined) delete env.KOSMOS_SIGN_APP_DEFAULT; else env.KOSMOS_SIGN_APP_DEFAULT = appDefault;
@@ -229,10 +234,21 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
     assert.equal(r.code, 1, `${tree}: ${r.out}`);
     assert.match(r.out, why);
     assert.match(r.out, /KOSMOS_SIGN_NODE_OURS is unset/);
-    assert.match(r.out, /KOSMOS_SIGN_NODE_OURS=0 keeps Node's signature/);
+    // =0 is offered only where it is a way out: a tree without step 1 has no swap back either, so =0 would stop too.
+    if (/does not call it/.test(String(why))) assert.doesNotMatch(r.out, /KOSMOS_SIGN_NODE_OURS=0/);
+    else assert.match(r.out, /KOSMOS_SIGN_NODE_OURS=0 keeps Node's signature/);
     assert.doesNotMatch(r.out, /SIGNED/);
   }
   assert.match(noStep1.out, /^KOSMOS_SIGN_NODE_OURS=1, but/m, 'an explicit 1 is named as such');
+  // Step 3: a Developer ID build, on or off, refuses a setup.sh that does not offer Node's team back; ad-hoc does not ask.
+  for (const v of [undefined, '1', '0']) {
+    const r = runSwitch(v, 'noswap');
+    assert.equal(r.code, 1, `${v}: ${r.out}`);
+    assert.match(r.out, /does not offer Node's team back to an install already on our node/);
+    assert.doesNotMatch(r.out, /SIGNED/);
+  }
+  assert.equal(runSwitch('0', 'noswap', '-').code, 0, 'an ad-hoc =0 build asked for the swap back');
+  assert.equal(runSwitch(undefined, 'noswap', '-').code, 0, 'an ad-hoc unset build asked for the swap back');
   const adhoc = runSwitch('1', true, '-');
   assert.equal(adhoc.code, 1, adhoc.out);
   assert.match(adhoc.out, /needs a Developer ID/);
@@ -242,6 +258,18 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
     assert.equal(r.code, 1, `${v}: ${r.out}`);
     assert.match(r.out, /must be 0 or 1/);
   }
+});
+test('the real install/setup.sh offers Node\'s team back (node_swap_back_ok), and a copy without node_swap_team does not', { skip: BASH }, () => {
+  const setup = fs.readFileSync(path.join(REPO, 'install', 'setup.sh'), 'utf8');
+  const ok = (text) => {
+    const f = path.join(fs.mkdtempSync(path.join(tmp, 'swapback-')), 'setup.sh');
+    fs.writeFileSync(f, text);
+    return spawnSync('/bin/bash', ['-c', '. "$1/tools/lib/sign-node.sh"; node_swap_back_ok "$2"', 'bash', REPO, f]).status;
+  };
+  assert.equal(ok(setup), 0, 'the real setup.sh fails node_swap_back_ok');
+  const cut = setup.replace(/\nnode_swap_team\(\) \{\n[\s\S]*?\n\}\n/, '\n');
+  assert.notEqual(cut, setup, 'CONTROL: the test did not remove node_swap_team');
+  assert.equal(ok(cut), 1, 'a setup.sh without node_swap_team passes');
 });
 test('when node is signed, the build holds it to its post-signing sha after notarisation', () => {
   assert.match(BUILD, /_node_sha="\$\(shasum -a 256 "\$_node_ours"/);
