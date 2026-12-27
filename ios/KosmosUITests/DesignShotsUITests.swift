@@ -739,4 +739,47 @@ final class DesignShotsUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // kosmos#11478: a GIF the person sent with /giphy (KOSMOS_SAMPLE_GIF), drawn inline and moving, in light and dark.
+    // Inline: its card is far taller and wider than a file row's 64 pt picture. Moving: the picture shows at least three
+    // different images across screenshots of the card (the sample's five frames each hold 0.23 s).
+    func testASentGIFPlaysInline() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_GIF": "1"], dark: dark)
+            let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'giphy-high-five.gif'")).firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 20), "the sent GIF's card is not in the chat")
+            let tall = NSPredicate { _, _ in card.frame.height > 150 && card.frame.width > 150 }
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: tall, evaluatedWith: card)], timeout: 10), .completed,
+                           "the GIF is drawn as a file row, not inline (card \(card.frame))")
+            Thread.sleep(forTimeInterval: 1.0)   // time for the decoder before the motion check and the kept picture
+            XCTAssertTrue(card.isHittable && app.windows.firstMatch.frame.contains(card.frame), "the GIF's card is not wholly on screen: \(card.frame)")
+            if let why = stillness(card) { XCTFail(why) }
+            keep(app, "11478-gif-inline", dark: dark)
+            app.terminate()
+        }
+    }
+
+    /// nil when the picture in `card` shows at least three different images across up to twelve screenshots of the card,
+    /// compared as bytes, with the card where it was; otherwise what went wrong. Three, not two: the swap from the still to
+    /// the first decoded frame can differ once by itself.
+    private func stillness(_ card: XCUIElement) -> String? {
+        let before = card.frame   // read once, so every crop is the same region
+        let height = before.height
+        guard height > 70 else { return "the GIF's card is too short to crop: \(before)" }
+        var seen: Set<Data> = []
+        for _ in 0..<12 {
+            let shot = card.screenshot().image
+            if let cg = shot.cgImage {
+                let scale = CGFloat(cg.height) / height
+                let top = CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: (height - 60) * scale)   // above the name row
+                if let png = cg.cropping(to: top.integral).flatMap({ UIImage(cgImage: $0).pngData() }) { seen.insert(png) }
+            }
+            if seen.count >= 3 {   // a card still moving on screen is not a GIF moving
+                return card.frame == before ? nil : "the card moved on screen during the motion check: \(before) then \(card.frame)"
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return "the inline GIF did not move: \(seen.count) different picture(s) in 12 screenshots"
+    }
 }

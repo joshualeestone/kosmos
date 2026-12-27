@@ -1785,7 +1785,15 @@ final class BoardClient: ObservableObject {
         guard Board.hasThumbnail(a), let path = a.preview, !thumbnailAsked.contains(a.id) else { return }
         thumbnailAsked.insert(a.id)
         #if DEBUG && canImport(UIKit)
-        if let sample = sampleThumbnail(a) { thumbnails[a.id] = sample; return }
+        if let sample = sampleThumbnail(a) {
+            thumbnails[a.id] = sample
+            // kosmos#11478: the sample GIF is kept whole too, as a downloaded one is, so its card plays it inline.
+            if a.id == Self.sampleGIFID, let gif = Self.sampleGIF(), Board.keepsWholeGIF(a, data: gif) {
+                keepGIFPicture(gif, for: a.id)
+                if let shape = Board.gifShape(gif), gifShapes[a.id] != shape { gifShapes[a.id] = shape }
+            }
+            return
+        }
         #endif
         let epoch = chatEpoch
         guard let held = admitted, let request = Board.attachmentRequest(mac: held.url, path: path) else { thumbnailAsked.remove(a.id); return }
@@ -2246,12 +2254,35 @@ final class BoardClient: ObservableObject {
             for i in 0..<max(n, 1) { ctx.cgContext.fillEllipse(in: CGRect(x: d + CGFloat(i) * d * 1.6, y: d, width: d, height: d)) }
         }
     }
+    // kosmos#11478: the sample GIF (KOSMOS_SAMPLE_GIF): five frames of 240 by 180, a white square that steps left to right
+    // on the /giphy preview's pink, 0.23 s each, looping. Drawn, never a real GIF.
+    nonisolated static func sampleGIFFrame(_ i: Int) -> CGImage? {
+        let size = CGSize(width: 240, height: 180)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(red: 1.0, green: 0.17, blue: 0.35, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor.white.setFill(); ctx.fill(CGRect(x: CGFloat(i % 5) * 48, y: 60, width: 48, height: 60))
+        }.cgImage
+    }
+    nonisolated static func sampleGIF() -> Data? {
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, "com.compuserve.gif" as CFString, 5, nil) else { return nil }
+        CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        let each = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.23]] as CFDictionary
+        for i in 0..<5 {
+            guard let frame = sampleGIFFrame(i) else { return nil }
+            CGImageDestinationAddImage(dest, frame, each)
+        }
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
     // The sample chats' files, drawn here so no real file is ever in a picture.
     private func sampleThumbnail(_ a: Board.Attachment) -> Data? {
         // kosmos#9644: and the picture Eli's sample answer in a room carries (RoomStore.sampleConfirmAndAnswer).
         guard a.id == RoomStore.sampleAnswerFile
                 || sampleThreads.values.contains(where: { $0.rows.contains { $0.attachments.contains(a) } }) else { return nil }
         if let n = Self.samplePhotoNumber(a) { return Self.samplePhoto(n, size: CGSize(width: 128, height: 128)) }   // kosmos#11267
+        if a.id == Self.sampleGIFID, let first = Self.sampleGIFFrame(0) { return UIImage(cgImage: first).pngData() }   // kosmos#11478
         let size = CGSize(width: 128, height: 128)
         return UIGraphicsImageRenderer(size: size).pngData { ctx in
             UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
@@ -2261,6 +2292,8 @@ final class BoardClient: ObservableObject {
         }
     }
     #endif
+    // kosmos#11478: the sample GIF's id (KOSMOS_SAMPLE_GIF, sampleGIF).
+    nonisolated static let sampleGIFID = "5a6d0c1e2f3a4b5c6d7e8fc1"
     // kosmos#11267: which of the sample photos (KOSMOS_SAMPLE_PHOTOS) this is, 1 to 4, or nil.
     nonisolated static func samplePhotoNumber(_ a: Board.Attachment) -> Int? {
         guard a.kind == "image", a.id.count == 24, a.id.hasPrefix("5a6d0c1e2f3a4b5c6d7e8fa"), let n = Int(a.id.suffix(1)), (1...4).contains(n) else { return nil }
@@ -2396,6 +2429,14 @@ final class BoardClient: ObservableObject {
                 let more = table == "1"
                     ? #"{"messages":[{"at":"2026-10-23T13:36:00Z","text":"Mug prices by size:\n\n| Size | Price |\n| --- | ---: |\n| Small | $12 |\n| Large | $14 |","from":"dana"},{"at":"2026-10-23T13:37:00Z","text":"And the full sheet?","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:38:00Z","text":"Here is the full stock sheet:\n\n| Item | Size | Colour | Price | Stock | Weight | Supplier | Notes |\n| --- | --- | --- | ---: | ---: | ---: | --- | --- |\n| Mug | Small | Sandstone | $12 | 140 | 310 g | Northfield Pottery | Glaze batch 4 |\n| Mug | Large | Sandstone | $14 | 96 | 420 g | Northfield Pottery | Glaze batch 4 |\n| Bowl | Medium | Slate | $18 | 52 | 560 g | Harbour Ceramics | New this season |\n| Plate | Dinner | Slate | $16 | 75 | 610 g | Harbour Ceramics | Chips easily, pack well |","from":"dana"}]}"#
                     : #"{"messages":[{"at":"2026-10-23T13:36:00Z","text":"Every page and what is left on it:\n\n| Page | Left |\n| --- | --- |\n| 1 | Done |\n| 2 | Done |\n| 3 | Done |\n| 4 | Done |\n| 5 | Done |\n| 6 | Done |\n| 7 | Done |\n| 8 | Done |\n| 9 | Photo |\n| 10 | Photo |\n| 11 | Photo |\n| 12 | Photo |\n| 13 | Caption |\n| 14 | Caption |\n| 15 | Caption |\n| 16 | Caption |\n| 17 | Prices |\n| 18 | Prices |\n| 19 | Prices |\n| 20 | Prices |\n| 21 | Index |\n| 22 | Index |\n| 23 | Back cover |\n| 24 | Last page of the tall table |","from":"dana"}]}"#
+                let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
+                t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
+            }
+            // kosmos#11478, KOSMOS_SAMPLE_GIF=1: a GIF the person sent with /giphy as the newest message (sampleGIF), for the
+            // design shots of a GIF drawn inline and moving.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GIF"] == "1" {
+                let id = Self.sampleGIFID
+                let more = #"{"messages":[{"at":"2026-10-23T13:39:00Z","text":"GIF: high five (by sample-creator, Powered by GIPHY)","from":null,"delivery":{"state":"placed"},"attachments":[{"id":"\#(id)","name":"giphy-high-five.gif","type":"image/gif","size":6144,"kind":"image","url":"/api/attachment/\#(id)","preview":"/api/attachment/\#(id)/preview"}]}]}"#
                 let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
                 t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
             }

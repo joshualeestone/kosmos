@@ -329,7 +329,8 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#10724: a built repeating task's Accept the build, before and after; kosmos#10514: Automation on a board
   #   held after a restore; kosmos#10937: the sign-in's code step with the pad up.
   #   kosmos#10470: a caption written on a waiting photo, and the same photo opened again with it kept.
-  classes="$classes DesignShotsUITests:22"
+  #   kosmos#11478: a GIF the person sent, drawn inline and moving.
+  classes="$classes DesignShotsUITests:23"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.
