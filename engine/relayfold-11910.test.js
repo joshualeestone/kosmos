@@ -145,5 +145,75 @@ test('the working rules and the claim guide say to send a relay with the post as
     assert.match(flat, /To tell a member a post is theirs, send `kosmos msg --in-reply-to <postId> <name>`: it is held back if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
-  assert.match(g, /`kosmos msg --in-reply-to <postId> <name>`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes\./);
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name>`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now\)\..* A message to the agent who wrote the post is an answer to their request, and always goes\./);
+});
+
+// Review 1, finding 1: the router resolves case (#989), so a relay to `Mara` is a relay to mara.
+test('a relay typed with another case of the name is held back as one to that agent; control: to another agent it goes', () => {
+  seedPost('m1');
+  assert.equal(claim('mara').ok, true);
+  const shout = relay('april', 'Mara', 'm1');
+  assert.equal(shout.r.state, chat.DELIVERY.COULD_NOT, 'Mara reached mara, who holds the post');
+  assert.match(shout.r.because, /^mara already claimed m1 /);
+  assert.equal(shout.typed, false);
+  seedPost('m2');
+  assert.equal(relay('leo', 'mara', 'm2').r.state, chat.DELIVERY.PLACED);
+  const second = relay('april', 'MARA', 'm2');
+  assert.equal(second.r.state, chat.DELIVERY.COULD_NOT, 'a case variant got a second relay through');
+  assert.equal(relay('april', 'Leo', 'm2', 'can you look too').r.state, chat.DELIVERY.PLACED, 'CONTROL: another agent was held back');
+});
+
+// Review 1, finding 2: answers to an agent's own request are not relays.
+test('answers to an agent\'s own post all go, even once it claimed it; control: the same answers about the person\'s post are held back', () => {
+  append({ kind: 'post', id: 'm1', project: 'p', from: 'mara', to: ['leo', 'april'], text: 'can someone review my change', outcomes: {}, at: new Date().toISOString() });
+  assert.equal(relay('leo', 'mara', 'm1', 'two findings').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('april', 'mara', 'm1', 'one more finding').r.state, chat.DELIVERY.PLACED, 'a second answer to mara\'s own request was held back');
+  assert.equal(claim('mara').ok, true);
+  assert.equal(relay('april', 'mara', 'm1', 'and a nit').r.state, chat.DELIVERY.PLACED, 'an answer to mara\'s own claimed post was held back');
+  seedPost('m5');
+  assert.equal(relay('leo', 'mara', 'm5').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('april', 'mara', 'm5').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: the person\'s post was not held back either');
+});
+
+// Review 1, finding 3: the row is written when delivery settles, so a relay still being typed holds the next one back.
+test('a second relay while the first is still being typed is held back; control: once it settles the hold is the record\'s', async () => {
+  seedPost('m1');
+  let release;
+  const slow = () => new Promise((resolve) => { release = () => resolve({ state: chat.DELIVERY.PLACED }); });
+  as('leo');
+  const first = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm1' }, board.agents, slow);
+  assert.equal(typeof first.then, 'function', 'the first relay did not go the asynchronous way');
+  as('april');
+  const typed = [];
+  const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
+  const during = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast);
+  assert.equal(during.state, chat.DELIVERY.COULD_NOT, 'two relays in flight together both went');
+  assert.equal(during.because, 'leo is telling mara about m1 right now, so nothing was sent. If it is not theirs after all, say so under the post in the room');
+  assert.deepEqual(typed, []);
+  release();
+  assert.equal((await first).state, chat.DELIVERY.PLACED);
+  const after = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast);
+  assert.match(after.because || '', /^leo already told mara about m1 /, 'after it settled, the record does not hold it back');
+  // CONTROL: a first relay whose typing failed holds nothing back once it settles.
+  seedPost('m9');
+  as('leo');
+  let fail;
+  const failing = () => new Promise((resolve) => { fail = () => resolve({ state: chat.DELIVERY.COULD_NOT, because: 'pane gone' }); });
+  const lost = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm9' }, board.agents, failing);
+  fail();
+  assert.equal((await lost).state, chat.DELIVERY.COULD_NOT);
+  as('april');
+  assert.equal((await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm9 is yours', inReplyTo: 'm9' }, board.agents, fast)).state, chat.DELIVERY.PLACED);
+});
+
+// Review 1, findings 4 and 5: a kept copy still to be typed counts at any age; one whose typing failed does not.
+test('a kept relay still waiting counts at any age, one typed later and failed does not', () => {
+  seedPost('m1');
+  append({ kind: 'message', id: 'm2', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm1', at: ago(240), state: 'held', heldUntil: null });
+  const old = relay('april', 'mara', 'm1');
+  assert.equal(old.r.state, chat.DELIVERY.COULD_NOT, 'a kept relay four hours old, still to be typed, did not count');
+  seedPost('m5');
+  append({ kind: 'message', id: 'm6', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm5', at: ago(3), state: 'held', heldUntil: null });
+  append({ kind: 'held-delivered', of: 'm6', from: 'leo', to: 'mara', at: ago(1), state: 'could_not' });
+  assert.equal(relay('april', 'mara', 'm5').r.state, chat.DELIVERY.PLACED, 'a kept relay whose typing failed counted as having told mara');
 });
