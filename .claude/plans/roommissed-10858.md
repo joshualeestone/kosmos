@@ -14,7 +14,7 @@ Stacked on heldshots-11466 (behind it in the iPhone line): both change DesignSho
   label must hold none of "has not got it", "passes it on", "waiting", "has not answered" or "did not reach"; m7's must
   carry "This did not reach Eli within a day. Post it again if it still matters." (the control that a line under a post
   reaches its label). Kept as 10858-room-post-held-says-nothing and 11470-room-post-missed.
-- ios/tools/ui-sample.sh: DesignShotsUITests:26 to 27.
+- ios/tools/ui-sample.sh: one more DesignShotsUITests method (31 with heldshots-11466's two, on main's 28).
 
 ## Decided
 - Two posts, not one: the board starts each agent's day at about the same moment for one post, so one post is not
