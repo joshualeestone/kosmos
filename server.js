@@ -3533,10 +3533,14 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
 }
 /* kosmos#11899: what the answer to a task message with a due time says about its asks, in this computer's clock. Empty
    when there were none. */
+function askTimeWords(iso) {
+  const d = new Date(iso); const p2 = (v) => String(v).padStart(2, '0');
+  return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
 function askedWords(asked) {
   if (!Array.isArray(asked) || !asked.length) return '';
   const plain = (x) => String(x).replace(/[\u0000-\u001f\u007f-\u009f"\\]/g, ' ');
-  const when = (iso) => { const d = new Date(iso); const p2 = (v) => String(v).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  const when = askTimeWords;
   const out = [];
   for (const a of asked) {
     out.push(a.refused ? plain(a.agent) + ' will not be reminded: ' + plain(a.refused).replace(/[.\s]+$/, '') + '.'
@@ -34390,7 +34394,7 @@ const server = http.createServer(async (req, res) => {
           if (body.to === undefined || !toNames.length) { sendJson(res, 400, { error: 'a due time asks the agents named with --to, so name at least one, so that message was not recorded' }); return; }
           if (noReply) { sendJson(res, 400, { error: 'a due time asks for an answer and --no-reply says none is needed, so use one or the other; that message was not recorded' }); return; }
           const dueCheck = reminders.dueOf(body.due);
-          if (!dueCheck.ok) { sendJson(res, 400, { error: 'the due time: ' + dueCheck.because.replace(/^a reminder (in some )?time/, 'it') + ', so that message was not recorded' }); return; }
+          if (!dueCheck.ok) { sendJson(res, 400, { error: 'the due time: ' + dueCheck.because.replace(/^a reminder( in some time| time)?/, 'it') + ', so that message was not recorded' }); return; }
         }
         /* The valve, before the record+deliver: a looping agent must not be able to
            spam a task's people. Counted for PROCESS senders only; the operator is
@@ -34466,31 +34470,6 @@ const server = http.createServer(async (req, res) => {
         /* #7408 review 5: counted as soon as it is recorded, before any delivery is awaited, so sends that arrive
            together cannot all pass the check before any of them is counted: one, plus each agent `to` adds. */
         if (!viaScreen || body.to !== undefined) taskMessageValveRecord(1 + toExtra, senderCard ? senderCard.sessionName : '');   // kosmos#9936
-        /* kosmos#11899: the asks, now that the message is recorded; one per agent named in `to`, the sender left out. A
-           refusal (the time passed meanwhile, that agent's asks are full, the file cannot be read) is said in the answer
-           and leaves the message recorded. */
-        const asked = [];
-        if (body.due !== undefined) {
-          const askFrom = (senderCard && senderCard.sessionName) || 'someone';
-          for (const n of toNames) {
-            if (senderCard && sameAgentName(n, senderCard.sessionName, byKey)) continue;
-            /* Kept under the agent's session name, which the sweep and tasks.wroteSince match exactly (a project can hold it
-               by key). With no card (not running now), a name already in key form is kept as it is: the sweep holds the ask
-               until that agent runs. Any other spelling could never be matched, so it is refused. */
-            const cardsFor = (roster || []).filter((c) => c && typeof c.sessionName === 'string' && sameAgentName(c.sessionName, String(n), true));
-            let keyForm = null;
-            try { keyForm = store.safeKey(String(n)); } catch { keyForm = null; }
-            const askName = cardsFor.length === 1 ? cardsFor[0].sessionName : String(n);
-            if (cardsFor.length > 1 || (!cardsFor.length && keyForm !== String(n))) {
-              asked.push({ agent: askName, refused: cardsFor.length > 1 ? 'more than one running agent has that name' : 'it is not running on this computer, and Kosmos needs its running name to remind it' });
-              continue;
-            }
-            let r;
-            try { r = reminders.addAsk(askName, { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
-            catch { r = { ok: false, because: 'Kosmos could not read its reminders' }; }
-            asked.push(r.ok ? { agent: askName, at: r.reminder.at } : { agent: askName, refused: r.because });
-          }
-        }
         /* Deliver to the agents ASSIGNED to the task (Josh, 2026-09-12: "only to
            the agents assigned to the task"), never the whole project. The full
            message lives in the task record (say, above); what an assignee receives
@@ -34528,6 +34507,43 @@ const server = http.createServer(async (req, res) => {
            again and fails first (503), so this arm runs only when the file recovers between the two reads. */
         const departed = (m) => !!memberRecord && !projectHasAgent(memberRecord, String(m), false);
         const recipients = others.filter((m) => !offHere.has(String(m)) && !departed(m));
+        /* kosmos#10598 (a user's report: two blocked agents on one task woke each other with task notes all night, about
+           155 an hour each, under the per-agent limit above): the direct messages' pair limit (limits.js, the same
+           setting, on or off), per task, counted in turns (tasks.pairSaidCounts). Past it, the note stays on the task
+           and is not typed into that agent, and the sender is told why. Counted once, before any delivery is awaited. */
+        const pairLim = require('./engine/limits').caps();
+        const pairCounts = !viaScreen && senderName && pairLim.on
+          ? tasks.pairSaidCounts(id, t.number, senderCard.sessionName, recipients, Date.now() - pairLim.windowMs) : new Map();
+        /* kosmos#11899: the asks, now that the message is recorded; one per agent named in `to`, the sender left out. A
+           refusal (switched off here, held by the pair limit above, the time passed meanwhile, that agent's asks are
+           full, the file cannot be read) is said in the answer and leaves the message recorded. */
+        const asked = [];
+        const askDue = new Map();   // each `to` name that was asked -> its due time, for its delivered line
+        if (body.due !== undefined) {
+          const askFrom = (senderCard && senderCard.sessionName) || 'someone';
+          for (const n of toNames) {
+            if (senderCard && sameAgentName(n, senderCard.sessionName, byKey)) continue;
+            if (offHere.has(String(n))) { asked.push({ agent: String(n), refused: 'it is switched off in this project' }); continue; }
+            if ((pairCounts.get(n) || 0) > pairLim.pairPerWindow) { asked.push({ agent: String(n), refused: 'it is held on this task by the limit on two agents answering each other' }); continue; }
+            /* Kept under the agent's session name, which the sweep and tasks.wroteSince match exactly (a project can hold it
+               by key). With no card (not running now), a name already in key form is kept as it is: the sweep holds the ask
+               until that agent runs. Any other spelling could never be matched, so it is refused. */
+            const cardsFor = (roster || []).filter((c) => c && c.isNamedOurs === true && typeof c.sessionName === 'string' && sameAgentName(c.sessionName, String(n), true));
+            let keyForm = null;
+            try { keyForm = store.safeKey(String(n)); } catch { keyForm = null; }
+            const askName = cardsFor.length === 1 ? cardsFor[0].sessionName : String(n);
+            if (cardsFor.length > 1 || (!cardsFor.length && keyForm !== String(n))) {
+              asked.push({ agent: askName, refused: cardsFor.length > 1 ? 'more than one running agent has that name'
+                : roster === null ? 'Kosmos could not read which agents are running' : 'it is not running on this computer, and Kosmos needs its running name to remind it' });
+              continue;
+            }
+            let r;
+            try { r = reminders.addAsk(askName, { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
+            catch { r = { ok: false, because: 'Kosmos could not read its reminders' }; }
+            asked.push(r.ok ? { agent: askName, at: r.reminder.at } : { agent: askName, refused: r.because });
+            if (r.ok) askDue.set(n, r.reminder.at);
+          }
+        }
         const who = viaScreen ? 'The person' : (senderName || 'An agent');
         /* Built once: nothing in the line depends on the recipient. `id` is cleaned
            for consistency with the other interpolated values, though a stored project
@@ -34553,10 +34569,11 @@ const server = http.createServer(async (req, res) => {
         const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p + '" - '
           + (noReply ? 'FYI, no reply requested' : 'reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."');
         // kosmos#8259: the clause rides inside the same limit, so the whole line still fits what any path types.
-        const clauseRoom = Math.max(0, ...others.map((m) => holdtold.clauseFor(answered, m).length));
+        const dueClause = (m) => (askDue.has(m) ? ' Answer by ' + askTimeWords(askDue.get(m)) + ' (this computer\'s clock).' : '');   // kosmos#11899
+        const clauseRoom = Math.max(0, ...others.map((m) => holdtold.clauseFor(answered, m).length + dueClause(m).length));
         if (lineFor(rawPreview).length + clauseRoom > require('./engine/messages').spillLimit()) preview = rawPreview.slice(0, 140) + '...';
         const line = lineFor(preview);
-        const lineTo = (m) => line + holdtold.clauseFor(answered, m);
+        const lineTo = (m) => line + holdtold.clauseFor(answered, m) + dueClause(m);
         /* `delivered`, not `told`: the sibling task routes (close/reopen/parts) return
            `told` as a SINGLE instruction-sync verdict; this is a per-assignee list of
            chat.deliver outcomes, a different shape, so it takes a different name rather
@@ -34568,13 +34585,6 @@ const server = http.createServer(async (req, res) => {
         for (const m of others.filter((x) => !offHere.has(String(x)) && departed(x))) {
           delivered.push({ agent: m, state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not', because: m + ' is not on this project any more, so it was not told' });
         }
-        /* kosmos#10598 (a user's report: two blocked agents on one task woke each other with task notes all night, about
-           155 an hour each, under the per-agent limit above): the direct messages' pair limit (limits.js, the same
-           setting, on or off), per task, counted in turns (tasks.pairSaidCounts). Past it, the note stays on the task
-           and is not typed into that agent, and the sender is told why. Counted once, before any delivery is awaited. */
-        const pairLim = require('./engine/limits').caps();
-        const pairCounts = !viaScreen && senderName && pairLim.on
-          ? tasks.pairSaidCounts(id, t.number, senderCard.sessionName, recipients, Date.now() - pairLim.windowMs) : new Map();
         for (const one of recipients) {
           if ((pairCounts.get(one) || 0) > pairLim.pairPerWindow) {
             delivered.push({ agent: one, state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not',
@@ -34587,7 +34597,7 @@ const server = http.createServer(async (req, res) => {
              and the minute sweep types it after the reset, as for `kosmos msg`, through the automatic gate
              (limitqueue.sweepHooks), so a kept line also waits on that gate's menu and quota holds. */
           // The sender's own name, not the cleaned one in the line: a drop notice is addressed to it.
-          const kept = messages.keepTaskLine(one, line + fileTrailer, roster, viaScreen ? '' : String((senderCard && senderCard.sessionName) || ''), 'task ' + t.number + ' in ' + projName,
+          const kept = messages.keepTaskLine(one, line + dueClause(one) + fileTrailer, roster, viaScreen ? '' : String((senderCard && senderCard.sessionName) || ''), 'task ' + t.number + ' in ' + projName,
             { projectId: id, task: t.number, person: viaScreen });   // #5842: so the task's conversation records it sent or dropped, and whose
           if (kept) outcome = kept;
           else {

@@ -27,7 +27,8 @@ The other direction too: if someone else closes the task first, the ask still fi
 words count). A --due with --no-reply is refused (an ask and "no reply needed" contradict).
 
 ## Proof
-- engine/reminders-11899.test.js (9, incl. a long message cut to the limit and a built mark as an answer) and cli.task-message-due-11899.test.js (16, both CLIs and the route, incl. the date form, --due twice,
+- engine/reminders-11899.test.js (10, incl. a long message cut to the limit, and a built mark or a closed part as an answer) and cli.task-message-due-11899.test.js (19, both CLIs and the route, the asked agent's line naming its due time,
+  an agent switched off in the project, an agent held by the #10598 pair limit, incl. the date form, --due twice,
   --due=, --due after --, the sweep's askAnswered, a project that holds the agent by key, an agent that is not running,
   and naming only yourself); each has a
   mutation that reds it. Neighbour suites green; cli.task-message-stdin-11294's pinned usage line updated.
@@ -38,3 +39,5 @@ words count). A --due with --no-reply is refused (an ask and "no reply needed" c
 - An agent that is not running is asked under its project name only when that name is already in key form (the sweep
   holds the ask until it runs); another spelling is refused in the answer. The CLIs' "does not know --due yet" line for
   an older board has no test (it needs a fake older board; it only prints).
+- An agent switched off in the project, or held on this task by the pair limit, is not asked (said in the answer); the
+  asked agent's delivered line ends "Answer by <time> (this computer's clock)."
