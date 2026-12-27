@@ -389,7 +389,7 @@ function sweep(o = {}) {
         if (reminder.ask && typeof o.held === 'function') {
           let wait = false;
           try { wait = o.held(name, reminder) === true; } catch { wait = false; }
-          if (wait) { results.push({ ...item, act: 'held', because: 'its project is paused' }); continue; }
+          if (wait) { results.push({ ...item, act: 'held', because: 'its project is paused, or the agent is switched off in it' }); continue; }
         }
         if (o.allowed !== true) { results.push({ ...item, act: 'held', because: 'Kosmos does not type into agents now' }); continue; }
         const card = cards.get(name);
