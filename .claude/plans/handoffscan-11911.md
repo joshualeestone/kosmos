@@ -13,6 +13,8 @@ the line numbers, never the text. Nothing is blocked.
 ## Decided
 - The detector is `engine/secretmask.js`, not the card's "pre-push private-words check": that one matches the fleet's private word list on this Mac (names, internal terms), is not shipped, and the report came from a person's Windows install.
 - Every secretmask kind counts except `long_token` and `split_search_limit`. Measured on 21 fleet handoffs (12-27): ordinary ones had 0 hits; the only hits (31 in one 6,000-line archive, 1 in another) were all `long_token` on file paths and web addresses. Warning on them would teach agents to ignore the warning.
+- Kept, knowing it over-warns (review 1, measured): the bare "key:" rule fires on notes like "Cache key: run-52141740261", and named shapes fire on placeholders. A "key: <value>" line is also how a real key is pasted into notes. Pinned by a test so a change is noticed.
+- The scan uses `secretmask.maskUncached` (new, review 1): through `mask()` each line took a cache slot, evicting stored rows and keeping the handoff's raw lines in memory.
 - At the pickup, not the write: Kosmos does not write the handoff (the card's weakest premise). The pickup is the moment Kosmos next touches the finished file, and the reader is the session about to copy it.
 - Rejected: blocking (the card's own call), and scanning on every sweep (more prompts for the same file).
 

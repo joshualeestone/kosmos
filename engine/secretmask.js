@@ -1451,6 +1451,10 @@ function mask(text, opts) {
   maskCacheChars += cost;
   return out;
 }
+/* kosmos#11911: mask() without the cache, for a one-off read of many short texts (a handoff, line by line). Through
+   mask() each line would take a cache slot, evicting the stored rows that are masked again on every poll, and would
+   keep the file's raw lines, secrets included, in the board's memory. */
+function maskUncached(text, opts) { return maskFresh(text, !!(opts && opts.plain)); }
 function maskFresh(text, plain) {
   if (typeof text !== 'string' || !text) return { text, fired: [] };
   const counts = new Map();
@@ -1650,4 +1654,4 @@ function describeFired(fired) {
 
 /* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
 function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds }; }
-module.exports = { MASK, WITHHELD, UNCHECKED, mask, describeFired, setKnownSecrets, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };
+module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };
