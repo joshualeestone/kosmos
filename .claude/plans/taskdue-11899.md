@@ -27,6 +27,10 @@ The other direction too: if someone else closes the task first, the ask still fi
 words count). A --due with --no-reply is refused (an ask and "no reply needed" contradict).
 
 ## Proof
-- engine/reminders-11899.test.js (7) and cli.task-message-due-11899.test.js (10, both CLIs and the route, incl. the sweep's askAnswered
-  and a project that holds the agent by key); each has a
+- engine/reminders-11899.test.js (9, incl. a long message cut to the limit and a built mark as an answer) and cli.task-message-due-11899.test.js (12, both CLIs and the route, incl. the sweep's askAnswered,
+  a project that holds the agent by key, an agent with no card, and naming only yourself); each has a
   mutation that reds it. Neighbour suites green; cli.task-message-stdin-11294's pinned usage line updated.
+
+## Known and accepted
+- An answered ask leaves the list only when its time comes, so until then it shows as waiting and counts toward the
+  20-ask cap. A resend that lands on the duplicate path sets no second ask and says nothing about the first.

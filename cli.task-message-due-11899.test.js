@@ -6,15 +6,11 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * its own reminders (engine/reminders.js addAsk). Driven from both CLIs against a real board, and at the route. Controls:
  * without --due nothing is set; a bad --due, one without --to, and a past time record nothing.
  *
- * (Setup copied from kosmos#11665: `kosmos task message --no-reply` marks a task message an FYI, as `kosmos msg --no-reply` (#7893) and
- * `kosmos post --no-reply` (#2908) do. Driven from both commands (Mac install/kosmos, Windows tools/windows/kosmos-cli.js)
- * against a real board and the real task engine, and at the route itself: the row keeps reply_expected:false, and the
- * line each recipient is woken with says "FYI, no reply requested" where it would say how to reply. Every arm has a
- * control: the same message without the flag carries the reply line and no reply_expected.
+ * Setup follows cli.task-message-noreply-11665.test.js.
  *
  * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
  *
- *   node --test cli.task-message-noreply-11665.test.js
+ *   node --test cli.task-message-due-11899.test.js
  */
 const os = require('node:os');
 const fs = require('node:fs');
@@ -181,4 +177,28 @@ test('kosmos#11899 the sweep\'s answered check: not answered until the asked age
   assert.equal(reply.status, 200, await reply.text());
   assert.equal(askAnswered('otto', ask), true, 'not answered after otto wrote');
   assert.equal(askAnswered('mara', ask), false, 'the sender\'s own words answered the ask');
+});
+
+test('kosmos#11899 route: an agent on the project that Kosmos has no card for is not reminded, and says so; the message is recorded', async () => {
+  const other = projects.create({ name: 'DueAskGhost' }).id;
+  projects.mutate(other, (p) => ({ ...p, agents: ['mara', 'ghost'] }));
+  const n = tasks.create(other, { sentence: 'Due ghost', who: 'mara' }).number;
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(other)}/task/${n}/message`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token('mara') },
+    body: JSON.stringify({ text: 'hello', to: ['ghost'], due: { in: '30m' } }),
+  });
+  const json = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(json));
+  assert.match(json.summary, /ghost will not be reminded: Kosmos could not find that agent on this computer\./);
+  assert.deepEqual(reminders.listFor('ghost'), []);
+  assert.equal(taskchat.read(other, n).filter((x) => x.kind === 'said').length, 1);
+});
+
+test('kosmos#11899 route: naming only yourself with a due time says nobody will be reminded', async () => {
+  const n = make('self only');
+  const res = await post(n, { text: 'note to self', to: ['mara'], due: { in: '30m' } });
+  const json = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(json));
+  assert.match(json.summary, /Nobody will be reminded: the only agent named is you\./);
+  assert.deepEqual(asksFor('mara', n), []);
 });
