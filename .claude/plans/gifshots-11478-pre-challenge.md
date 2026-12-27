@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: gifshots-11478
-diff_hash: 05f8e30e43ca4b5dbdf2b646dbfdaa4ae32934a12772e00b3b4b4a518e59647a
+diff_hash: e5847cb0d59f568ac8f0b7f1325ee614c0b243e12b5212285d608ac564da13fe
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-26T23:52:47Z
-iterations: 4
+timestamp: 2026-12-27T06:49:57Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 5
 **Converged:** Yes
-**Total findings:** 16 (1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 11 NITs)
+**Total findings:** 19 (1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 14 NITs)
 **Fixed:** 5 actionable (1 BLOCKER, 4 WARNINGs), plus 8 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
@@ -54,7 +54,16 @@ converged: true
 **Self-generated:** 0 of the above
 - [NIT] DesignShotsUITests.swift:588 -- "wholly on screen" does not rule out the composer covering the card's bottom
 - [NIT] DesignShotsUITests.swift:584 -- the width half does not separate inline from a file row (both fill the bubble); only the height does
-**Converged** -- no new actionable findings.
+Converged at iteration 4 on the pre-rebase branch.
+
+#### Iteration 5 (after the rebase onto 102917fc4e, and the caption typing fix as its own commit d1c20567d6)
+**Reviewer model:** sonnet (whole branch: the rebase join, the count 23, and the key-by-key caption typing)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] DesignShotsUITests.swift:788 -- the cause of the "S"-only flake is not established; per-key typing could hide a drop only at full speed (that is #10145's question, as ComposerSendUITests says)
+- [NIT] AttachedPreviewUITests.swift:80 -- typeKeyByKey is copied into two classes and is near ComposerSendUITests.typeSteadily; one shared helper would stop them drifting
+- [NIT] DesignShotsUITests.swift:769 -- stillness() returns nil on motion, so the name reads backwards at the call
+**Converged** -- no new actionable findings. (The same typing change was reviewed in iterations 4 and 5 of the captionshots-10470 branch, where its two weaker forms were found and replaced.)
 
 ### Final Ledger
 
