@@ -7,7 +7,7 @@ Finished looks like: a cut with no environment override signs runtime/bin/node w
 and every guard step 2 runs when the switch is on now runs by default. KOSMOS_SIGN_NODE_OURS=0 remains as the way back
 for one cut. Review 2 found that was false: an install already on our node refused Node's node (node_ours_req
 swapped only from Node's team to ours). setup.sh now swaps both ways, so =0 works for as long as that setup.sh is
-served. The NOTE line in the build says when auto stays off for a real identity (a SHA-1 hash of ours, for one).
+served.
 Review 3: that covers a NEW cut built with =0, never a pointer ROLLBACK. Each pointer names the setup.sh it was cut
 with (setup_sha256, tools/release.sh:1979), so rolling a channel back to 0.8.78 or older serves the old one-way
 node_ours_req, and every install already on our node refuses it. After the first release with our node, the only
@@ -17,7 +17,13 @@ install already past it. Moving those installs is always a forward cut, here one
 added in review 4 to release.sh, release-step8-rerun.sh and docs/staging-channel.md described a hazard that is not
 there and was removed. Review 5 also reversed review 2's call on an unrecognised identity: with the switch unset,
 any identity that is not ad-hoc and not recognisably ours now STOPS the build and asks for 0 or 1, since after step
-3 a wrong guess of off moves every install's node back to Node's team (and its privacy prompts with it). node_swap_team holds Node's team as a literal;
+3 a wrong guess of off moves every install's node back to Node's team (and its privacy prompts with it).
+Review 6: the same recognition (node_sign_auto in tools/lib/sign-node.sh) now runs in cut-sign-preflight, so a hash
+stops the cut before step 4 rather than after the app is signed. A Developer ID build, on or off, also requires
+setup.sh to offer Node's team back (node_swap_back_ok), so a =0 cut cannot ship a setup.sh that strands installs on
+our node, and no release ships our node without a way back. Accepted edge, not fixed: someone already on our node who
+re-runs an install line served by a pointer rolled back to 0.8.78 or older is refused by that old setup.sh (nothing on
+the computer changes). A rollback is not a way back in any case (see review 5). node_swap_team holds Node's team as a literal;
 install.update-signer-6468.test.js fails when it and the NSUpdateSecurityPolicy key for HX7739G8FX disagree, so the
 slice that drops Node's team must drop both.
 
