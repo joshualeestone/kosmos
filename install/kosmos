@@ -614,6 +614,43 @@ _take_no_reply_flag() {
   done
   KOSMOS_TO_REST=(${_keep[@]+"${_keep[@]}"})
 }
+# kosmos#11899: `--due <when>` before `--`, wherever it sits among a task message's options: ask each agent named with
+# --to to answer by then (Kosmos reminds them unless they write in the task first). <when> is 20m, 2h or 3d from now,
+# or a date and time as `kosmos remind` takes it (2026-12-27T13:45, with or without a zone). Past `--` it is a word, and
+# the word after --file is its path. Sets KOSMOS_DUE_JSON (empty, or {"in":...} / {"at":...}); refuses a bad value.
+KOSMOS_DUE_JSON=""
+_take_due_flag() {
+  local _past=0 _a _keep=() _path=0 _want=0
+  KOSMOS_DUE_JSON=""
+  for _a in ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; do
+    if [ "$_path" = 1 ]; then _path=0; _keep+=("$_a"); continue; fi
+    if [ "$_want" = 1 ]; then
+      _want=0
+      [ -z "$KOSMOS_DUE_JSON" ] || { say "Give --due once, so nothing was sent."; exit 2; }
+      case "$_a" in
+        [1-9]m|[1-9][0-9]m|[1-9][0-9][0-9]m|[1-9][0-9][0-9][0-9]m|[1-9][0-9][0-9][0-9][0-9]m|[1-9]h|[1-9][0-9]h|[1-9][0-9][0-9]h|[1-9]d|[1-9][0-9]d)
+          KOSMOS_DUE_JSON="{\"in\":\"$_a\"}" ;;
+        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*)
+          case "$_a" in *[!0-9TZ:+.-]*) say "--due needs a time like 30m, 2h, 3d or 2026-12-27T13:45, so nothing was sent."; exit 2 ;; esac
+          KOSMOS_DUE_JSON="{\"at\":\"$_a\"}" ;;
+        *) say "--due needs a time like 30m, 2h, 3d or 2026-12-27T13:45, so nothing was sent."; exit 2 ;;
+      esac
+      continue
+    fi
+    if [ "$_past" = 0 ]; then
+      case "$_a" in
+        --) _past=1 ;;
+        --due) _want=1; continue ;;
+        --due=*) say "Write it as --due <when>, with a space."; exit 2 ;;
+        --file) _path=1 ;;
+      esac
+    fi
+    _keep+=("$_a")
+  done
+  [ "$_want" = 0 ] || { say "--due needs a time like 30m, 2h, 3d or 2026-12-27T13:45, so nothing was sent."; exit 2; }
+  KOSMOS_TO_REST=(${_keep[@]+"${_keep[@]}"})
+  if [ -n "$KOSMOS_DUE_JSON" ] && [ -z "$KOSMOS_TO_JSON" ]; then say "--due asks the agents you name with --to, so name at least one. Nothing was sent."; exit 2; fi
+}
 _take_stdin_flag() {
   local _past=0 _a _keep=() _path=0
   KOSMOS_FROM_STDIN=0
@@ -9184,7 +9221,7 @@ cmd_task() {
       say "      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced"
       say "      --note \"<evidence>\"                                      one task only: its evidence, kept in the task's history with the close"
       say "  kosmos task reopen <project-id> <task-number> [\"why\"]        put a done one back; it keeps its number and history"
-      say "  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"  say something in a task's conversation"
+      say "  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"  say something in a task's conversation"
       say "      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it"
       say "  kosmos task activity <project-id> <task-number>              read a task's conversation, oldest first, in this computer's local time, and whether the person has viewed it"
       say "  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered"
@@ -9505,13 +9542,14 @@ cmd_task() {
     message)
       KOSMOS_NO_REPLY=0
       if [ "${1:-}" = --no-reply ]; then KOSMOS_NO_REPLY=1; shift; fi   # kosmos#11665: the leading form, as msg and post
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)"; _stdin_needs_flag "$TASK_MSG_STDIN_HOW"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)"; _stdin_needs_flag "$TASK_MSG_STDIN_HOW"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
-      _take_to "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "${@:3}"   # kosmos#7408
+      _take_to "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "${@:3}"   # kosmos#7408
       _take_stdin_flag   # kosmos#11294: before --file, so a --stdin is never read as a word
       _take_no_reply_flag   # kosmos#11665
-      _take_files "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
-      _text_args "task message" "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}   # kosmos#4889
+      _take_due_flag   # kosmos#11899
+      _take_files "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
+      _text_args "task message" "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}   # kosmos#4889
       if [ "$KOSMOS_FROM_STDIN" = 1 ]; then
         # kosmos#11294, as msg and reply: words beside --stdin would be sent and the pipe silently dropped, or the reverse.
         # Files may come with it (kosmos#11297): they are not words.
@@ -9519,7 +9557,7 @@ cmd_task() {
       else
         # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
         # kosmos#11297: files alone are a message (their names stand in for the words).
-        [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || [ "${#KOSMOS_FILES[@]}" -gt 0 ] || { say "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)"; _stdin_needs_flag "$TASK_MSG_STDIN_HOW"; exit 2; }
+        [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || [ "${#KOSMOS_FILES[@]}" -gt 0 ] || { say "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)"; _stdin_needs_flag "$TASK_MSG_STDIN_HOW"; exit 2; }
       fi ;;
     built)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ... | --no-file] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --no-file takes the files you sent off the task; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
@@ -10921,11 +10959,12 @@ KOSMOS_PIECES
       # call: its shift already removed it from "$@" and set KOSMOS_NO_REPLY, which is kept here, never reset.
       local project num; project="${1:-}"; num="${2:-}"
       shift 2 2>/dev/null || true
-      _take_to "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "$@"   # kosmos#7408
+      _take_to "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "$@"   # kosmos#7408
       _take_stdin_flag   # kosmos#11294: the flag out of the words; the words themselves were read before the health check
       _take_no_reply_flag   # kosmos#11665
-      _take_files "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
-      _text_args "task message" "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+      _take_due_flag   # kosmos#11899
+      _take_files "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
+      _text_args "task message" "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
       # kosmos#11294: with --stdin, `text` was read before the health check (none were given beside it); any failure after
       # this keeps it in a private file, as post, msg and reply keep theirs.
       if [ "${from_stdin:-0}" != 1 ]; then local text; text="$*"; fi
@@ -10958,11 +10997,12 @@ KOSMOS_PIECES
       # kosmos#11297: the files are part of the key, so the same words with another file are a new message.
       local _fyi_field=""; [ "$KOSMOS_NO_REPLY" = 1 ] && _fyi_field=',"reply_expected":false'   # kosmos#11665
       # kosmos#11665: --no-reply is part of the key too, so the same words once as an FYI and once asking are two messages.
-      _sid_line="$(_msg_send_id "task $project $num ${KOSMOS_TO_JSON:-}${_files_json:+ files [$_files_json]}" "$text" "" "$KOSMOS_NO_REPLY" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" 60)"
+      # kosmos#11899: the due time is part of the key, so the same words with another due time are a new message.
+      _sid_line="$(_msg_send_id "task $project $num ${KOSMOS_TO_JSON:-}${_files_json:+ files [$_files_json]}${KOSMOS_DUE_JSON:+ due $KOSMOS_DUE_JSON}" "$text" "" "$KOSMOS_NO_REPLY" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" 60)"
       case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/message" \
         -H 'content-type: application/json' \
-        --data "{\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"${KOSMOS_TO_JSON:+,\"to\":$KOSMOS_TO_JSON}${_files_json:+,\"files\":[$_files_json]}${_sid:+,\"send_id\":\"$_sid\"}${_fyi_field}}" 2>/dev/null) || rc=$?
+        --data "{\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"${KOSMOS_TO_JSON:+,\"to\":$KOSMOS_TO_JSON}${_files_json:+,\"files\":[$_files_json]}${_sid:+,\"send_id\":\"$_sid\"}${_fyi_field}${KOSMOS_DUE_JSON:+,\"due\":$KOSMOS_DUE_JSON}}" 2>/dev/null) || rc=$?
       # kosmos#10276: a timeout or a cut answer can come after the board recorded the words. With a send id the same
       # command run again settles it (the board keeps one copy and says so), so that is what it says, and it ends as a
       # "maybe" (exit 3, as the Windows CLI), with the id kept for that second run.
@@ -11002,6 +11042,10 @@ KOSMOS_PIECES
               *'"attached":['*) say "Attached: ${#KOSMOS_FILES[@]} file$([ "${#KOSMOS_FILES[@]}" -gt 1 ] && printf s), shown in the task's conversation." ;;
               *) say "This Kosmos does not take files with a task message yet, so your words were recorded without them. Update Kosmos, then send the files again." ;;
             esac
+          fi
+          # kosmos#11899: a board that answers no "asked" does not know --due, so nobody will be reminded (exit 0: recorded).
+          if [ -n "$KOSMOS_DUE_JSON" ]; then
+            case "$body" in *'"asked":['*) ;; *) say "This Kosmos does not know --due yet, so nobody will be reminded. Update Kosmos, or set your own: kosmos remind." ;; esac
           fi
           # kosmos#7408: on a task nobody holds, say how to reach someone next time.
           # Review 1: a board that answers no "to" does not know --to, so the names were not told; never the hint then.

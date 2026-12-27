@@ -3185,6 +3185,18 @@ function saidWithId(projectId, n, sendId, { by = null, person = false } = {}) {
   return null;
 }
 
+/* kosmos#11899: whether `agent` wrote in this task (a message, or closing it) after `sinceMs`, compared by name as say()
+   stores it. Read from the task's own record. Answers null when the record cannot be read, so a caller can tell an
+   unread record from "no". */
+function wroteSince(projectId, n, agent, sinceMs) {
+  const who = doneWhenSetter(agent);
+  if (!who || !Number.isFinite(sinceMs)) return null;
+  let rows;
+  try { rows = taskchat.read(projectId, Number(n)); } catch { return null; }
+  if (!Array.isArray(rows)) return null;
+  return rows.some((r) => r && (r.kind === 'said' || r.kind === 'closed') && r.person !== true && r.by === who && Date.parse(r.at) > sinceMs);
+}
+
 /* kosmos#10598: for each of `others`, the TURNS between it and `sender` on this task since `sinceMs`: their notes in
    order, with a run of notes by one of the two counting once. Two agents answering each other count every note; one
    writing alone, or a third agent's single note into a busy stream, counts a turn or two. A Map from each name in
@@ -4303,6 +4315,6 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
 
 module.exports = { saveInMain /* kosmos#10975 */, deliveredRows /* kosmos#10880 */, CLOSED_DELIVERED_MAX, builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, review, REVIEW_OUTCOMES, REVIEW_SCOPE_MAX, REVIEW_VERSION_MAX /* kosmos#10592 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
-  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, listLabels, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS, HOLD_EVENT_MAX,
+  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, listLabels, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, wroteSince /* kosmos#11899 */, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS, HOLD_EVENT_MAX,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
   SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, acceptBuilt /* kosmos#10704 */, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
