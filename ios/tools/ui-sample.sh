@@ -153,6 +153,12 @@ classes="$classes WakeHelloUITests:2"
 classes="$classes ReplyOptionsUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"
+# kosmos#9955: SqueezedChatUITests, Dana's chat on its side with the keyboard up and a long message in the box, where the
+#   list has no height: no "no message on screen" banner, and the Debug mark that the check skipped it; with its control (2
+#   checks; the control finds the sample banner upright and after the same turn and typing). The first skips itself,
+#   saying why, where the case is not reached or not readable. Its own line, as above; plain arm. Read its time on the
+#   first hosted run.
+classes="$classes SqueezedChatUITests:2"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
 # and held in the project's needs notice (3 checks; the projects and Tasks tabs and one room, no chat list, so this
 # plain-arm run only).

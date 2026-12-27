@@ -196,6 +196,9 @@ struct ChatView: View {
     @State private var diagTick = 0   // bumped when the last row leaves the screen (review 1)
     private var squeezed: Bool { Board.squeezedByKeyboard(listHeight: Double(diagViewport.height), keyboardUp: diagKeyboard > 0) }   // kosmos#9955
     @State private var squeezeEndedAt: Date?   // kosmos#9955
+    #if DEBUG
+    @State private var squeezeSkipSeen = false   // kosmos#9955: the sample-squeeze-skip mark (SqueezedChatUITests)
+    #endif
     // kosmos#9955: what the checks skip: a squeeze, or one that just ended on a list not yet laid out again.
     private var squeezeHeld: Bool {
         Board.squeezeHeld(listHeight: Double(diagViewport.height), keyboardUp: diagKeyboard > 0, endedAgo: squeezeEndedAt.map { Date().timeIntervalSince($0) })
@@ -940,6 +943,16 @@ struct ChatView: View {
                     .accessibilityIdentifier("sample-dm-pin-focus")
             }
         }
+        // kosmos#9955: a 1 pt mark once the blank check has skipped a list the keyboard left no height (or one just given it
+        // back), so SqueezedChatUITests can tell that skip from a check that never looked. Sample agents only; unset at each
+        // launch and never cleared while the app runs.
+        .overlay(alignment: .topLeading) {
+            if squeezeSkipSeen {
+                Color.clear.frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityElement().accessibilityLabel("sample squeeze skip").accessibilityIdentifier("sample-squeeze-skip")
+            }
+        }
         #endif
         .onAppear {
             // kosmos#7420 (build 79, review 1): a return to the same chat (info page, another tab) runs this again, possibly before
@@ -1147,6 +1160,9 @@ struct ChatView: View {
     private func diagCheckUIKit(count: Int, newest: [String]) {
         if onScreen.isEmpty, visible, count > 0, !diagDone, squeezeHeld {   // kosmos#9955: a look again comes when the squeeze ends (squeezeChanged)
             if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1" { squeezeSkipSeen = true }   // the sample-squeeze-skip mark
+            #endif
             return
         }
         // kosmos#11478: an open /giphy preview can leave the list no room for a row (with the keyboard up, and in landscape or at large
