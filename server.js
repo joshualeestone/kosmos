@@ -3550,13 +3550,15 @@ function askedWords(asked) {
 }
 
 /* kosmos#11899: where an ask's task stands: 'gone' (the project or task is gone or archived, or the agent is no longer
-   on the project, so its answer would be refused), 'paused', 'live', or null when the projects cannot be read. */
+   on the project, so its answer would be refused), 'paused' (the project, or the agent switched off in it), 'live', or
+   null when the projects cannot be read. */
 function askPlace(name, r) {
   if (!r || !r.ask) return null;
   let p;
   try { p = projects.readAll().find((x) => x && x.id === r.ask.project); } catch { return null; }
   if (!p || p.archived === true || !projectHasAgent(p, String(name), true) || !tasks.byNumber(p, Number(r.ask.task))) return 'gone';
-  return projects.isPaused(p) ? 'paused' : 'live';
+  const off = Array.isArray(p.swarmOff) && p.swarmOff.map(String).includes(String(name));
+  return projects.isPaused(p) || off ? 'paused' : 'live';
 }
 /* The reminders sweep's `answered`: an ask its agent has written in its task since it was set, or one no longer owed
    (askPlace 'gone'), needs no line. An unreadable record is not answered. */
@@ -3570,7 +3572,8 @@ function askDropLines(results) {
   return (Array.isArray(results) ? results : []).filter((x) => x && x.act === 'answered' && x.dropped === true)
     .map((x) => 'reminder: ' + x.id + ' to ' + x.name + ' taken out: answered in its task, or no longer owed\n');
 }
-/* The sweep's `held`: an ask on a paused project waits, as every other task nudge does; a day later it is missed. */
+/* The sweep's `held`: an ask on a paused project, or to an agent switched off in it, waits, as every other task nudge
+   does; a day later it is missed. */
 function askHeld(name, r) { return askPlace(name, r) === 'paused'; }
 
 /* #7408 review 3: `count` is how many agents the message reaches beyond its assignees plus one, so a message naming

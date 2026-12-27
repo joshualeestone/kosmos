@@ -344,7 +344,10 @@ test('kosmos#11899 the sweep\'s checks: a paused project holds an ask; an archiv
   projects.mutate(other, (p) => ({ ...p, paused: true }));
   assert.equal(askHeld('otto', ask), true, 'paused project not held');
   assert.equal(askAnswered('otto', ask), false, 'a pause dropped the ask');
-  projects.mutate(other, (p) => ({ ...p, paused: false, archived: true }));
+  projects.mutate(other, (p) => ({ ...p, paused: false, swarmOff: ['otto'] }));
+  assert.equal(askHeld('otto', ask), true, 'an agent switched off after the ask was not held');
+  assert.equal(askHeld('mara', ask), false, 'another agent was held by otto being switched off');
+  projects.mutate(other, (p) => ({ ...p, swarmOff: [], archived: true }));
   assert.equal(askAnswered('otto', ask), true, 'archived project still owed');
   projects.mutate(other, (p) => ({ ...p, archived: false, agents: ['mara'] }));
   assert.equal(askAnswered('otto', ask), true, 'removed agent still owed');
