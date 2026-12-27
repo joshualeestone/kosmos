@@ -628,6 +628,8 @@ final class DesignShotsUITests: XCTestCase {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_OPTIONS": "1"], dark: dark)
             let b = app.buttons[ReplyOptionsUITests.second]
             XCTAssertTrue(b.waitForExistence(timeout: 30), "no answer buttons under Dana's reply")
+            XCTAssertTrue(ReplyOptionsUITests.reply(app).exists, "Dana's reply is not drawn")
+            XCTAssertTrue(app.buttons[ReplyOptionsUITests.first].exists, "no first answer button")
             untilDone(10, { b.isHittable }) { usleep(250_000) }
             XCTAssertTrue(b.isHittable, "the answer buttons are not on screen for the picture")
             keep(app, "10699-reply-answers", dark: dark)

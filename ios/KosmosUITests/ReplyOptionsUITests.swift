@@ -41,14 +41,13 @@ final class ReplyOptionsUITests: XCTestCase {
         untilDone(10, { b.isHittable }) { usleep(250_000) }
         XCTAssertTrue(b.isHittable, "the \"\(Self.second)\" button is not on screen to tap")
         b.tap()
-        // The answer is the person's own message, with its words and not as a reply to Dana's.
+        // The answer is the person's own message ("You, ..."; a reply to Dana's would be labelled "Answers Dana: ...").
         let sent = Self.fromYou(app, Self.second)
         XCTAssertTrue(sent.waitForExistence(timeout: 15), "the tapped answer is not sent as the person's message")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Answers ", Self.second))
-            .firstMatch.exists, "the tapped answer went as a reply to a message")
         // The person has written after the reply, so its answers are drawn no more (the chat reads again after the send).
         untilDone(40, { !a.exists && !b.exists }) { usleep(250_000) }
         XCTAssertFalse(a.exists || b.exists, "the answers are still drawn after the person answered")
+        XCTAssertTrue(Self.reply(app).exists, "Dana's reply is not drawn, so the answers' absence says nothing")
         XCTAssertFalse(Self.fromYou(app, Self.first).exists, "the answer not tapped was sent too")
     }
 
@@ -58,6 +57,7 @@ final class ReplyOptionsUITests: XCTestCase {
         let app = try launch(options: false)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "What is left?")).firstMatch
             .waitForExistence(timeout: 30), "CONTROL: Dana's sample chat did not draw")
+        XCTAssertFalse(Self.reply(app).exists, "the reply with answers is drawn without KOSMOS_SAMPLE_OPTIONS")
         XCTAssertFalse(app.buttons[Self.first].exists, "an answer button with no answers offered")
         XCTAssertFalse(app.buttons[Self.second].exists, "an answer button with no answers offered")
     }
