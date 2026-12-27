@@ -70,8 +70,8 @@ jobs:
   # code is this repo's own (a push to main, or a PR whose head is this repo), the same own-code rule as test.yml
   # (#5488); the machine's job guard (tools/ci-runner-job-guard.sh) is what refuses fork code. Anything else, the
   # variable unset included, is macos-latest, as before.
-  # kosmos#11018: each UI shard can go the same way, one at a time, when the variable names it: `ui-1`, `ui-2`, `uikit-1`,
-  # `uikit-2` (the ui and uikit jobs' halves 1/2 and 2/2). On 12-13 the four UI shards were 81% of all hosted-Mac minutes and
+  # kosmos#11018: each UI shard can go the same way, one at a time, when the variable names it: `ui-1`, `ui-2`, `ui-3`,
+  # `uikit-1`, `uikit-2`, `uikit-3` (the ui and uikit jobs' parts 1/3, 2/3 and 3/3 since kosmos#11896; halves before). On 12-13 the four UI shards were 81% of all hosted-Mac minutes and
   # waited a median 73 to 123 minutes for one of the five, while both kosmos-ci runners sat idle in 569 of the 906 minutes
   # a Mac job waited. Both runners are on ONE Mac (test.yml's #4601 note), so a booted simulator there competes with the
   # node shards: name one shard, measure, then the next (#11018). uibuild stays on macos-latest; a routed shard whose
@@ -96,6 +96,8 @@ jobs:
       ui2_runner: ${{ steps.decide.outputs.ui2_runner }}
       uikit1_runner: ${{ steps.decide.outputs.uikit1_runner }}
       uikit2_runner: ${{ steps.decide.outputs.uikit2_runner }}
+      ui3_runner: ${{ steps.decide.outputs.ui3_runner }}        # kosmos#11896: the third part of each arm
+      uikit3_runner: ${{ steps.decide.outputs.uikit3_runner }}
       skip: ${{ steps.tested.outputs.skip }}
       key: ${{ steps.tested.outputs.key }}
       ui: ${{ steps.ui.outputs.run }}
@@ -113,6 +115,7 @@ jobs:
         run: |
           build='"macos-latest"'
           ui1='"macos-latest"'; ui2='"macos-latest"'; uikit1='"macos-latest"'; uikit2='"macos-latest"'   # kosmos#11018
+          ui3='"macos-latest"'; uikit3='"macos-latest"'   # kosmos#11896
           own=""
           # kosmos#8993, one logic build at a time on our Macs: both kosmos-ci runners are on ONE Mac, and the label
           # kosmos-ci is on both, so two routed builds can run there at once. The repo variable KOSMOS_CI_IOS_LABEL
@@ -147,15 +150,18 @@ jobs:
               ui-2) ui2="$routed" ;;
               uikit-1) uikit1="$routed" ;;
               uikit-2) uikit2="$routed" ;;
+              ui-3) ui3="$routed" ;;
+              uikit-3) uikit3="$routed" ;;
             esac
           done
           # Said only when this build IS routed: on a fork's pull request or with a switch off the label changes nothing.
-          if [ -n "$refused" ] && [ "$build$ui1$ui2$uikit1$uikit2" != '"macos-latest""macos-latest""macos-latest""macos-latest""macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed jobs can run at once"; fi
+          if [ -n "$refused" ] && [ "$build$ui1$ui2$ui3$uikit1$uikit2$uikit3" != '"macos-latest""macos-latest""macos-latest""macos-latest""macos-latest""macos-latest""macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed jobs can run at once"; fi
           echo "build_runner=$build" >> "$GITHUB_OUTPUT"
           echo "ui1_runner=$ui1" >> "$GITHUB_OUTPUT"; echo "ui2_runner=$ui2" >> "$GITHUB_OUTPUT"
           echo "uikit1_runner=$uikit1" >> "$GITHUB_OUTPUT"; echo "uikit2_runner=$uikit2" >> "$GITHUB_OUTPUT"
+          echo "ui3_runner=$ui3" >> "$GITHUB_OUTPUT"; echo "uikit3_runner=$uikit3" >> "$GITHUB_OUTPUT"
           echo "logic build runs on: $build"
-          echo "UI shards run on: ui 1/2 $ui1, ui 2/2 $ui2, uikit 1/2 $uikit1, uikit 2/2 $uikit2 (kosmos#11018)"
+          echo "UI shards run on: ui 1/3 $ui1, ui 2/3 $ui2, ui 3/3 $ui3, uikit 1/3 $uikit1, uikit 2/3 $uikit2, uikit 3/3 $uikit3 (kosmos#11018, #11896)"
 
       # kosmos#9889 (lever 4, C): a push to main after a merge repeats the pull request's run when nothing under ios/
       # changed in between. One iPhone run holds hosted Macs for about 229 minutes, and main's runs were 13% of all
@@ -757,19 +763,22 @@ jobs:
   # The cost is a second hosted Mac for about 35 minutes per run, and about 5 Mac-minutes more in all; both halves end
   # about half an hour sooner. The limit stays 75 until runs measure the halves (as #8453 did). A half that fails does
   # not cancel the other (fail-fast off). ui-flaky-count.sh reads a job by its exact name: count each half.
-  # On a pull request, a half that has not started yet stops at its first step once a job of the run has failed
+  # kosmos#11896: three parts, as both halves were full (2/2 took 63 to 69 minutes on three green runs on 12-27 and
+  # passed 75 on PR #11895). By measured class time each part holds about 34 minutes of tests plus the opener and about
+  # 8 of setup, near 44 in all. The cost: a third hosted Mac per run, about 8 Mac-minutes more of setup.
+  # On a pull request, a part that has not started yet stops at its first step once a job of the run has failed
   # (kosmos#9889 fix 4).
   ui:
     name: ui tests (sample board) ${{ matrix.shard }}
     needs: [route, uibuild]
     if: ${{ !cancelled() && needs.uibuild.result == 'success' }}
-    runs-on: ${{ fromJSON(matrix.shard == '1/2' && (needs.route.outputs.ui1_runner || '"macos-latest"') || (needs.route.outputs.ui2_runner || '"macos-latest"')) }}
+    runs-on: ${{ fromJSON(matrix.shard == '1/3' && (needs.route.outputs.ui1_runner || '"macos-latest"') || matrix.shard == '2/3' && (needs.route.outputs.ui2_runner || '"macos-latest"') || (needs.route.outputs.ui3_runner || '"macos-latest"')) }}
     # kosmos#9075: a passing run takes about 45 minutes on a hosted runner, so 50 cancelled passing runs.
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/2", "2/2"]
+        shard: ["1/3", "2/3", "3/3"]
     # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
     # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,
@@ -891,18 +900,21 @@ jobs:
   # 45 to 55 minutes each). The limit stays 75 until a run measures the halves: a job stopped at its limit is cancelled, not
   # failed, so its result bundle is never uploaded and its TIMED OUT lines never print, and one hung test costs up to 14
   # minutes. Lower it once runs show the room. A half that fails does not cancel the other (fail-fast off).
+  # kosmos#11896: three parts, as 1/2 took 65 to 74 minutes of its 75 on three green runs on 12-27 while 2/2 took 36 to
+  # 48. By measured class time: about 26, 32 and 31 minutes of tests, plus about 10 of setup. 1/3 holds the design shots
+  # and stays the matrix's first job, so its design-shots-<run>-<attempt>-0 artifact keeps its name.
   # On a pull request, a half that has not started yet stops at its first step once a job of the run has failed, the
   # plain job's included (kosmos#9889 fix 4).
   uikit:
     name: uikit list (sample board) ${{ matrix.shard }}
     needs: [route, uibuild]
     if: ${{ !cancelled() && needs.uibuild.result == 'success' }}
-    runs-on: ${{ fromJSON(matrix.shard == '1/2' && (needs.route.outputs.uikit1_runner || '"macos-latest"') || (needs.route.outputs.uikit2_runner || '"macos-latest"')) }}
+    runs-on: ${{ fromJSON(matrix.shard == '1/3' && (needs.route.outputs.uikit1_runner || '"macos-latest"') || matrix.shard == '2/3' && (needs.route.outputs.uikit2_runner || '"macos-latest"') || (needs.route.outputs.uikit3_runner || '"macos-latest"')) }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/2", "2/2"]
+        shard: ["1/3", "2/3", "3/3"]
     # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
     # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,

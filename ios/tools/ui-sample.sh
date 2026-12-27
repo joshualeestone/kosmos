@@ -7,12 +7,12 @@
 # second-step setup on the phone, not the web page (TextSetupUITests, #8959), a web page opening on the phone while
 # reaching nothing (WebFileUITests, #8953), and a task page's message, due date, edit, repeat, receipt, undo,
 # subtask, parts, hold and checks, natively (TaskPageActionsUITests, #8958).
-# Run by the ios workflow's two "ui tests (sample board) 1/2" and "2/2" jobs (--shard, kosmos#9582), with --uikit by its two "uikit list (sample board) 1/2" and "2/2" jobs (--shard, kosmos#8453),
+# Run by the ios workflow's three "ui tests (sample board) 1/3" to "3/3" jobs (--shard, kosmos#9582, #11896), with --uikit by its three "uikit list (sample board) 1/3" to "3/3" jobs (--shard, kosmos#8453, #11896),
 # with --build-only by its "ui build (sample board)" job (kosmos#8993), and by
 # hand. Prints PASS, or FAIL with the failing check's own words.
 #
 #
-#   ios/tools/ui-sample.sh [--keep] [--uikit] [--shard 1/2|2/2] [--products <dir>] [--oldest] [--only <Class,Class>]
+#   ios/tools/ui-sample.sh [--keep] [--uikit] [--shard 1/3|2/3|3/3] [--products <dir>] [--oldest] [--only <Class,Class>]
 #   ios/tools/ui-sample.sh --build-only <dir>
 #
 # kosmos#8993: the app is built once per CI run and shared. --build-only <dir> builds for testing (xcodebuild
@@ -69,8 +69,9 @@ while [ $# -gt 0 ]; do
     --uikit) uikit=1; shift ;;
     --oldest) oldest=1; shift ;;
     --only) only_list="${2:-}"; case "$only_list" in ''|-*) echo "ui-sample: --only takes class names, comma-separated" >&2; exit 2 ;; esac; shift 2 ;;
-    # kosmos#8453 (UIKit arm) and kosmos#9582 (plain arm): half of the arm's classes, 1/2 or 2/2; see "shard" below.
-    --shard) shard="${2:-}"; case "$shard" in 1/2|2/2) ;; *) echo "ui-sample: --shard takes 1/2 or 2/2" >&2; exit 2 ;; esac; shift 2 ;;
+    # kosmos#8453 (UIKit arm) and kosmos#9582 (plain arm): a third of the arm's classes, 1/3, 2/3 or 3/3 (in halves until
+    # kosmos#11896); see "shard" below.
+    --shard) shard="${2:-}"; case "$shard" in 1/3|2/3|3/3) ;; *) echo "ui-sample: --shard takes 1/3, 2/3 or 3/3" >&2; exit 2 ;; esac; shift 2 ;;
     # kosmos#8993: build once, test from the products (see the header).
     --build-only) build_only="${2:-}"; [ -n "$build_only" ] || { echo "ui-sample: --build-only takes a folder" >&2; exit 2; }; shift 2 ;;
     --products) products="${2:-}"; [ -n "$products" ] || { echo "ui-sample: --products takes a folder" >&2; exit 2; }; shift 2 ;;
@@ -141,23 +142,22 @@ classes="$classes AutomationUITests:1"
 classes="$classes CommunityRestoreUITests:2"
 # kosmos#10964: TaskHoldEventUITests, a hold an agent set to wait for an outside event is cleared from the task page
 #   (Nothing in particular, then Save) and the hold and its reason stay; the control leaves the form as it is and the
-#   event stays (2 checks; no chat list, so this plain-arm run only; in 1/2, lazyfirst, below). Its own line, as above.
+#   event stays (2 checks; no chat list, so this plain-arm run only). Its own line, as above.
 classes="$classes TaskHoldEventUITests:2"
 # kosmos#10857: WakeHelloUITests, Start's wake hello drawn in a chat as Kosmos's line in the board's words (placed, unconfirmed,
 #   not reached), a typed "hello" still the person's, and a reply to the wake naming Kosmos, with its control (2 checks;
-#   KOSMOS_SAMPLE_WAKE). Its own line, as above; plain arm, half 1/2 (lazyfirst). Read its time on the first hosted run.
+#   KOSMOS_SAMPLE_WAKE). Its own line, as above; plain arm. Read its time on the first hosted run.
 classes="$classes WakeHelloUITests:2"
 # kosmos#10699: ReplyOptionsUITests, the answers an agent offers on its reply drawn as buttons, a tap sent as the person's
 #   own message and the buttons gone after it, with its control (2 checks; KOSMOS_SAMPLE_OPTIONS). Its own line, as above;
-#   plain arm, half 1/2 (lazyfirst).
+#   plain arm.
 classes="$classes ReplyOptionsUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"
 # kosmos#9955: SqueezedChatUITests, Dana's chat on its side with the keyboard up and a long message in the box, where the
 #   list has no height: no "no message on screen" banner, and the Debug mark that the check skipped it; with its control (2
 #   checks; the control finds the sample banner upright and after the same turn and typing). The first skips itself,
-#   saying why, where the case is not reached or not readable. Its own line, as above; plain arm, half
-#   1/2 (lazyfirst).
+#   saying why, where the case is not reached or not readable. Its own line, as above; plain arm.
 classes="$classes SqueezedChatUITests:2"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
 # and held in the project's needs notice (3 checks; the projects and Tasks tabs and one room, no chat list, so this
@@ -358,23 +358,31 @@ if [ "$uikit" = 1 ]; then
   classes="$classes DesignShotsUITests:27"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
-  #   in 1/2 with DesignShotsUITests, since only that half exports shots.
+  #   in the part with DesignShotsUITests (1/3 since kosmos#11896), since only that part exports shots.
   classes="$classes MarketplaceUITests:1"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
-# inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`
-# below; a class is in 2/2 unless it is named there, so together the halves are always the whole list
-# (ios.ui-sample-shard-8453.test.js checks it). Move a class across if a run shows a half near the job's limit.
+# inside its limit: the one job took 75 of its 80 minutes on PR #8447. Three parts since kosmos#11896 (below), named in
+# `uikit1` and `uikit2`. Move a class across if a run shows a part near the job's limit. The notes on this page that
+# put a class in "1/2", "2/2", `earlier` or `lazyfirst` describe the halves before #11896; the lists below decide now.
 # kosmos#10692: over the 23 runs before 12-10 evening 1/2 jobs took 17 to 36 minutes (median 28) and passing 2/2 jobs 45
 # to 66, with one cancelled at 75. So RoomListUITests moved to 1/2: median 11.6 minutes of tests over 18 passing runs,
 # the largest class in 2/2. kosmos#7348: DesignShotsUITests is in 1/2 too.
-earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests DesignShotsUITests MarketplaceUITests "
+# kosmos#11896: in THREE parts, as the halves were full: on three green runs on 12-27 (52081048141, 52089580551,
+# 52094059113) 1/2 jobs took 65 to 74 minutes of their 75 (55 to 60 minutes of tests) while 2/2 jobs took 36 to 48.
+# Split by the median test time of each class over those runs: 1/3 about 26 minutes, 2/3 about 32, 3/3 about 31 (a job
+# adds about 10 minutes to its tests). 1/3 holds DesignShotsUITests and MarketplaceUITests, the only part that exports
+# design shots (it is the matrix's first job, so the design-shots-<run>-<attempt>-0 artifact keeps its name), with a
+# little else, as shots are added often. 1/3 is named in `uikit1`, 2/3 in `uikit2`, and a class named in neither is
+# in 3/3, so together the parts are always the whole list (ios.ui-sample-shard-8453.test.js checks it).
+uikit1=" DesignShotsUITests MarketplaceUITests ChatSearchUITests ChatDragUITests StopAddingUITests "
+uikit2=" RoomListUITests EarlierDroppedUITests EarlierPagesUITests EarlierDeleteShiftUITests EarlierDoubleAskUITests GoToRowUITests TenSendsUITests "
 # kosmos#9582: the plain arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582;
 # grown since, see kosmos#10345 below).
-# 1/2 is named here, every other class is 2/2, so together the halves are always the whole list
-# (ios.ui-sample-shard-9582.test.js checks it; -8453 the UIKit arm). Move a class across if a run shows one half near the limit.
+# Three parts since kosmos#11896, named in `lazy1` and `lazy2` below (ios.ui-sample-shard-9582.test.js checks them;
+# -8453 the UIKit arm). Move a class across if a run shows one part near the limit.
 # kosmos#9582 (PR #9591's first run, 12-01): a half's FIRST class meets the fresh simulator's cold start. On main
 # AIPoliciesUITests sorts first and absorbs it (its one test took about 2 min there, and 1.7 min first in 2/2), and
 # AttachMenuUITests runs after it and passes in 24 s; first in 1/2 it failed at 63 s and its retry hung until the job's
@@ -387,18 +395,23 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-# kosmos#10964, #10857, #10699, #9955: their four classes in 1/2 (three measured at 1.1 to 1.6 min on PR #11895;
-# WakeHelloUITests never reached): with them, 2/2 ran past its 75 minute limit (it had run 60 to 69 on the five PRs
-# before); 1/2 had run 54 to 59, so about 59 to 66 now. Neither half has much room left.
-
-lazyfirst=" AgentActionsUITests AttachMenuUITests AttachedPreviewUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests NewPhoneUITests ReplyOptionsUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests SqueezedChatUITests TaskHoldEventUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WakeHelloUITests WarmReturnChatUITests "
+# kosmos#11896: in THREE parts, as the halves were full: on the same three runs as the UIKit arm above, 1/2 jobs took
+# 59 to 60 minutes (50 to 53 of tests) and 2/2 jobs 63 to 69 (56 to 63), and with four new classes 2/2 passed its 75
+# minute limit on PR #11895. By the median test time of each class over those runs (the opener left out), each part
+# holds about 34 minutes, plus the opener's 2 and about 8 for the job. 1/3 is named in `lazy1`, 2/3 in `lazy2`, and a
+# class named in neither is in 3/3, so together the parts are always the whole list (ios.ui-sample-shard-9582.test.js
+# checks it); the opener runs at the start of all three. #11895's four classes (TaskHoldEvent 1.6, ReplyOptions 1.1,
+# SqueezedChat 1.2 minutes on its runs; WakeHello unmeasured, 2 checks) are spread: ReplyOptions in 1/3, SqueezedChat in
+# 2/3, the other two in 3/3, so about 35, 35.5 and 37 minutes of tests.
+lazy1=" AutomationUITests ChatDiagSendUITests ChatTallOpenUITests DeleteAccountUITests FailureScreensUITests FirstAgentUITests KeyboardSlideUITests LaunchHandoverUITests RoomCorrectsUITests RoomDiagSendUITests RoomOpensAtNewestUITests RoomSlowArrivalUITests RoomTitleUITests StopAddingUITests TaskPageActionsUITests TitleMenuUITests UnsentDraftUITests ReplyOptionsUITests "
+lazy2=" AgentActionsUITests AllowListUITests AttachMenuUITests AttachedPreviewUITests BlankRingUITests BoardGroundUITests ConnUITests DuoFoldUITests FilesSortUITests GlobalSkillsUITests GuestMembersUITests HeldQuestionUITests ModelsUITests PasteFileUITests RoomQuickSendsUITests SendMovesOnceUITests TextSetupUITests SqueezedChatUITests "
 if [ -n "$shard" ]; then
-  if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
+  if [ "$uikit" = 1 ]; then one="$uikit1"; two="$uikit2"; else one="$lazy1"; two="$lazy2"; fi
   kept=""
   for c in $classes; do
-    case "$first" in *" ${c%%:*} "*) half=1/2 ;; *) half=2/2 ;; esac
-    if [ "$uikit" = 0 ] && [ "${c%%:*}" = "$lazyopener" ]; then half="$shard"; fi   # the lazy opener: in both halves
-    [ "$half" = "$shard" ] && kept="$kept $c"
+    case "$one" in *" ${c%%:*} "*) part=1/3 ;; *) case "$two" in *" ${c%%:*} "*) part=2/3 ;; *) part=3/3 ;; esac ;; esac
+    if [ "$uikit" = 0 ] && [ "${c%%:*}" = "$lazyopener" ]; then part="$shard"; fi   # the lazy opener: in every part
+    [ "$part" = "$shard" ] && kept="$kept $c"
   done
   classes="${kept# }"
   [ -n "$classes" ] || { echo "FAIL  ui-sample: shard $shard holds no class" >&2; exit 1; }

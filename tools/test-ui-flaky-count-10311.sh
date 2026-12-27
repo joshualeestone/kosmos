@@ -14,7 +14,7 @@ fail() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
 command -v jq >/dev/null 2>&1 || { echo "skip test-ui-flaky-count-10311: NOT CHECKED HERE, no jq to run the script's filters"; exit 0; }
 JQ_DIR="$(dirname "$(command -v jq)")"   # last on the stub's PATH, so a jq outside /usr/bin is found too
 
-J="ui tests (sample board) 1/2"
+J="ui tests (sample board) 1/3"   # kosmos#11896: three parts; the halves' names stay below, for runs before it
 mkdir -p "$T/bin" "$T/w"
 # The runs GitHub holds: id, branch, event, status.
 cat > "$T/w/runs.tsv" <<'RUNS'
@@ -97,7 +97,8 @@ rm -f "$T/w/list-fails"
 # The recount (#10311): a rerun. Run 21's attempt 1 had half 1 fail on Rerun.testGreenLater; attempt 2 reran it green.
 # Half 2 ran once and GitHub lists it again under attempt 2 with a new id and the same start time. A third job of
 # attempt 1 was cancelled in the queue (no runner). Every attempt reads the red; the latest alone cannot see it.
-J2="ui tests (sample board) 2/2"; U2="uikit list (sample board) 2/2"; U1="uikit list (sample board) 1/2"
+# kosmos#11896: J and J2 carry the parts' names, U1 and U2 the halves' (a run from before #11896), so all-ui is seen reading both.
+J2="ui tests (sample board) 2/3"; U2="uikit list (sample board) 2/2"; U1="uikit list (sample board) 1/2"
 mkdir -p "$T/r"; cp "$T/w/runs.tsv" "$T/r/"; printf '21\trerun-branch\tpull_request\tcompleted\n' > "$T/r/runs.tsv"
 cat > "$T/r/jobs-21.json" <<JSON
 {"jobs":[
@@ -128,7 +129,7 @@ rcount() { : > "$T/r/calls"; WORLD="$T/r" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" ba
   && pass "two jobs of one name that never started are two, not one" || fail "two never-started: $(cat "$T/out") calls: $(cat "$T/r/calls")"
 grep -q -- '--paginate' "$T/r/calls" && pass "every page of a run's jobs is asked for" || fail "no --paginate: $(cat "$T/r/calls")"
 [ "$(rcount 10 all-ui)" = 0 ] && has 'Rerun\.testGreenLater' && has 'HalfTwo\.testOnce' && has 'ListOnly\.testList' && has '4 jobs that ran: 4 with a verdict, 1 red' && has '^3 jobs never started' \
-  && pass "all-ui reads the four UI jobs together, each job once" || fail "all-ui: $(cat "$T/out" "$T/err")"
+  && pass "all-ui reads the UI jobs together, each job once, parts and older halves alike (kosmos#11896)" || fail "all-ui: $(cat "$T/out" "$T/err")"
 [ "$(rcount 10 "$J" all nope)" = 2 ] && grep -q 'every or latest' "$T/err" && [ ! -s "$T/r/calls" ] && pass "an unknown fourth word is refused before GitHub is asked" || fail "fourth word: $(cat "$T/err")"
 
 # Review 4: the shapes that shift columns or defeat the order. Run 31: a job carried into attempt 2 under a LOWER id
