@@ -30,13 +30,14 @@ const fs = require('fs');
 const secretmask = require('./secretmask');
 
 const NOT_A_FIND = new Set(['long_token']);
-const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/;
-const PEM_END = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----/;
+const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;   // BLOCK: a PGP private key (review 3)
+const PEM_END = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_MAX_LINES = 200;   // a block with no END line is reported for this many lines, not to the end of the file
-// A handoff is a few hundred lines. The scan is synchronous; the cap keeps one runaway file from holding the board's
-// event loop (2 MB measured at about 100 ms, without the board's held secrets loaded, which add work per line).
+// A handoff is a few hundred lines (about 20 KB on this fleet; only archives, which no pickup names, reach a megabyte).
+// The scan is synchronous, inside the restart and account-move pickups, so the cap keeps one runaway file from holding
+// the board's event loop: 1 MB took about 260 ms with two held secrets (review 3), so the cap is 256 KB.
 // maskUncached keeps the board's mask cache out of it (review 1).
-const MAX_BYTES = 1024 * 1024;
+const MAX_BYTES = 256 * 1024;
 const MAX_NAMED = 5;
 
 /* The 1-based numbers of the lines in `text` that hold something credential-shaped. */
@@ -48,9 +49,14 @@ function credentialLines(text) {
     const line = lines[i];
     if (!line) continue;
     if (PEM_BEGIN.test(line)) {
-      let j = i;
-      while (j < lines.length && j - i < PEM_MAX_LINES) { out.push(j + 1); if (PEM_END.test(j > i ? lines[j] : line.slice(line.search(PEM_BEGIN) + 11))) break; j++; }
-      i = j;
+      let j = i, ended = false;
+      while (j < lines.length && j - i < PEM_MAX_LINES) {
+        out.push(j + 1);
+        if (PEM_END.test(j > i ? lines[j] : line.slice(line.search(PEM_BEGIN) + 11))) { ended = true; break; }
+        j++;
+      }
+      // Ended: the loop's i++ moves past the END line. Capped (review 3): line j was not reported, so it is checked next.
+      i = ended ? j : j - 1;
       continue;
     }
     const r = secretmask.maskUncached(line);

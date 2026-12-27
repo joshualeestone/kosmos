@@ -58,9 +58,12 @@ test('a private key block is reported from BEGIN through END; one with no END st
   const B = '-----BEGIN ' + 'RSA PRIVATE KEY-----', E = '-----END ' + 'RSA PRIVATE KEY-----';
   const body = ['MIIEowIBAAKCAQEA7d3Q9x2Lp4Rt8Vb6Nm1Kc3Hd5Fg7Js9Ya0Zq2Xw4', 'Lp6Rt8Vb0Nm2Kc4Hd6Fg8Js0Ya1Zq3Xw5Lp7Rt9Vb1Nm3Kc5Hd7Fg9Js1'];
   assert.deepEqual(scan.credentialLines(['a', B, ...body, E, 'after'].join('\n')), [2, 3, 4, 5]);
-  const open = scan.credentialLines(['a', B, ...Array(300).fill(body[0])].join('\n'));
-  assert.equal(open.length, 200);
-  assert.equal(open[0], 2);
+  const open = scan.credentialLines(['a', B, ...Array(199).fill(body[0]), 'token ' + PAT, 'token ' + PAT, 'plain'].join('\n'));
+  assert.deepEqual(open.slice(0, 2), [2, 3]);
+  assert.equal(open[199], 201, 'the capped block ends at its 200th line');
+  assert.deepEqual(open.slice(200), [202, 203], 'review 3: the line just past the cap was skipped');
+  const pgp = '-----BEGIN PGP ' + 'PRIVATE KEY BLOCK-----', pgpEnd = '-----END PGP ' + 'PRIVATE KEY BLOCK-----';
+  assert.deepEqual(scan.credentialLines([pgp, body[0], pgpEnd, 'x'].join('\n')), [1, 2, 3]);
   assert.deepEqual(scan.credentialLines(['a', B + ' ' + body[0] + ' ' + E, 'plain words here'].join('\n')), [2]);
 });
 
