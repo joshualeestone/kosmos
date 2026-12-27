@@ -742,6 +742,7 @@ function resetForTests() {
   READ_CACHE = null;
   HELD_MEMO.clear();   // #5800
   IN_FLIGHT_SENDS.clear();   // #4580: a held send in one test must not fold a later test's send
+  RELAYS_IN_FLIGHT.clear();   // kosmos#11910
   UNRECORDED_SENDS.clear();
   UNRECORDED_POSTS.length = 0;
   PENDING_POSTS.clear();     // kosmos#8165 r3: ids start again at m1, so a pending one would answer for a later test's
@@ -1807,38 +1808,58 @@ function recentSameSend(log, atIso, isSame) {
    so it reached the owner three or four times. Two cases, each answered in words to the sender:
    1. the recipient holds the post's claim (claimOf, read against the room's members as the room shows it): the same
       refusal a second claim gets;
-   2. the post is unclaimed and a DIFFERENT agent's direct message citing the same post reached the recipient within
-      CLAIM_ASKED_MINUTES (the asked members' first-call window, #6952): most relays land before the claim.
+   2. the post is unclaimed and a DIFFERENT agent's direct message citing the same post reached the recipient (typed
+      within CLAIM_ASKED_MINUTES, the asked members' first-call window, #6952), is kept for them and not yet typed or
+      dropped (at any age: it will reach them), or is being typed to them right now (RELAYS_IN_FLIGHT): most relays land
+      in the seconds before the claim.
    Only a message that cites the post is ever matched: its words are never read, so a colleague's follow-up that does
-   not cite the post (or a relay to anyone but the holder while someone else holds it) goes as before. A post someone
-   else holds, or a reply to a direct message, returns null. Never throws: a record or registry it cannot read sends. */
+   not cite the post (or a relay to anyone but the holder while someone else holds it) goes as before. A message to the
+   agent who wrote the post is an answer to their own request, never a relay, so it goes too. Names are compared as the
+   router resolves them (limitQueueName), so `Mara` and `mara` are one agent. Never throws: a record or registry it
+   cannot read sends. */
+const RELAYS_IN_FLIGHT = new Map();   // recipient sessionName + NUL + post id -> { from, startedAt }
+const relayKey = (toName, postId) => toName + '\u0000' + postId;
 function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   try {
     const post = log.find((m) => m && m.kind === 'post' && m.id === postId);
     if (!post || typeof post.project !== 'string') return null;
+    const canon = (typed) => limitQueueName(typed, roster);
+    const to = canon(toName);
+    if (post.operator !== true && typeof post.from === 'string' && canon(post.from) === to) return null;
     let members = null;
     try {
       const p = require('./projects').readAll().find((x) => x && x.id === post.project);   // lazy: projects requires this module
       members = claimMembers(p && Array.isArray(p.agents) ? p.agents : null);
     } catch { members = null; }   // unreadable: claimOf filters nobody, as the room read does
-    const sameAgent = (typed) => typed === toName || ((chat.resolveCard(roster, typed) || {}).sessionName === toName);
     const holder = claimOf(postId, log, members);
     if (holder) {
-      if (!sameAgent(holder.by)) return null;
-      return `${toName} already claimed ${postId} (${claimAge(holder.at, now)}), so nothing was sent: it is theirs. `
+      if (canon(holder.by) !== to) return null;
+      return `${to} already claimed ${postId} (${claimAge(holder.at, now)}), so nothing was sent: it is theirs. `
         + `To add something they need, answer under the post in the room`;
     }
+    const flying = RELAYS_IN_FLIGHT.get(relayKey(to, postId));
+    if (flying && now - flying.startedAt > SEND_DEDUP_WINDOW_MS) RELAYS_IN_FLIGHT.delete(relayKey(to, postId));
+    else if (flying && canon(flying.from) !== canon(from)) {
+      return `${flying.from} is telling ${to} about ${postId} right now, so nothing was sent. `
+        + `If it is not theirs after all, say so under the post in the room`;
+    }
     const windowMs = CLAIM_ASKED_MINUTES * 60000;
-    const wasTyped = (s) => s === chat.DELIVERY.PLACED || s === chat.DELIVERY.UNCONFIRMED;
-    const reached = (m) => wasTyped(m.state)
-      || (m.state === HELD_STATE && !log.some((r) => r && r.kind === 'held-dropped' && r.of === m.id));
+    const wasTyped = (st) => st === chat.DELIVERY.PLACED || st === chat.DELIVERY.UNCONFIRMED;
+    // Typed in the window, or kept and still to be typed (at any age); a kept copy that was dropped, or whose typing
+    // failed, never reached them.
+    const reached = (m) => {
+      if (wasTyped(m.state)) return now - Date.parse(m.at) <= windowMs;
+      if (m.state !== HELD_STATE) return false;
+      if (log.some((r) => r && r.kind === 'held-dropped' && r.of === m.id)) return false;
+      const typed = log.find((r) => r && r.kind === 'held-delivered' && r.of === m.id);
+      return typed ? wasTyped(typed.state) && now - Date.parse(typed.at) <= windowMs : true;
+    };
     for (let i = log.length - 1; i >= 0; i--) {
       const m = log[i];
       if (!m || m.kind !== 'message' || m.in_reply_to !== postId || m.corrects) continue;
-      const t = Date.parse(m.at);
-      if (!Number.isFinite(t) || now - t > windowMs) continue;
-      if (m.from === from || typeof m.to !== 'string' || !sameAgent(m.to) || !reached(m)) continue;
-      return `${m.from} already told ${toName} about ${postId} (${claimAge(m.at, now)}, ${m.id}), so nothing was sent. `
+      if (typeof m.from !== 'string' || canon(m.from) === canon(from) || typeof m.to !== 'string' || canon(m.to) !== to) continue;
+      if (!reached(m)) continue;
+      return `${m.from} already told ${to} about ${postId} (${claimAge(m.at, now)}, ${m.id}), so nothing was sent. `
         + `If it is not theirs after all, say so under the post in the room`;
     }
     return null;
@@ -2227,7 +2248,20 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     return { state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent, ...(sent.paneNote ? { paneNote: sent.paneNote } : {}), because: sent.because || null, id, at };
   };
   const sent = deliverToPane(toName, envelope, roster);
-  return sent && typeof sent.then === 'function' ? trackInFlight(msgKey, sent.then(finish)) : finish(sent);
+  if (sent && typeof sent.then === 'function') {
+    /* kosmos#11910: a relay about a room post being typed now holds back another agent's relay about the same post
+       to the same agent until it settles (its row is written only then). */
+    let settled = sent.then(finish);
+    if (replyTo && !corrects && log.some((m) => m && m.kind === 'post' && m.id === replyTo)) {
+      const rk = relayKey(qName, replyTo);
+      const mark = { from, startedAt: Date.now() };
+      RELAYS_IN_FLIGHT.set(rk, mark);
+      const unmark = () => { if (RELAYS_IN_FLIGHT.get(rk) === mark) RELAYS_IN_FLIGHT.delete(rk); };
+      settled = settled.then((r) => { unmark(); return r; }, (e) => { unmark(); throw e; });
+    }
+    return trackInFlight(msgKey, settled);
+  }
+  return finish(sent);
 }
 
 /* kosmos#10423: the start of chat.addressable's refusal for a name that matches no agent (a test pins the two together). */

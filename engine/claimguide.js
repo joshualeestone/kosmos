@@ -53,7 +53,8 @@ function guideText() {
     'To tell another member a post is theirs, send it with the post as the message it answers:',
     '`kosmos msg --in-reply-to <postId> <name>`. Nothing is sent, and you are told why, when they',
     'already hold the claim, or when another agent already told them about that post in the last 30',
-    'minutes. Then it is theirs: if you have something they need, answer under the post in the room.',
+    'minutes (or is telling them now). Then it is theirs: if you have something they need, answer under the post',
+    'in the room. A message to the agent who wrote the post is an answer to their request, and always goes.',
     '',
     // kosmos#10651: the person sent several requests in a row, and each took its own claim and its own reply.
     '',
