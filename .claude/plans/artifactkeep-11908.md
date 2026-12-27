@@ -2,8 +2,8 @@
 
 ## Finished looks like
 
-New iPhone CI runs upload ui-result, uikit-result, ui-result-flaky, uikit-result-flaky (ios.yml) and duopanes
-(ios-duo.yml) with a 3-day retention, so their share of the account's Actions storage falls as older ones expire.
+New iPhone CI runs upload ui-result, uikit-result, ui-result-flaky, uikit-result-flaky (ios.yml), duopanes
+(ios-duo.yml) and oldest-result, oldest-result-flaky (ios-oldest.yml) with a 3-day retention, so their share of the account's Actions storage falls as older ones expire.
 design-shots stays at 14 days. No existing artifact is deleted by hand.
 
 ## Changes
@@ -11,10 +11,12 @@ design-shots stays at 14 days. No existing artifact is deleted by hand.
 - .github/workflows/ios.yml: retention-days 7 to 3 on the four result-bundle uploads (ui-result, ui-result-flaky,
   uikit-result, uikit-result-flaky), with one comment naming the card.
 - .github/workflows/ios-duo.yml: retention-days 14 to 3 on the duopanes upload.
+- .github/workflows/ios-oldest.yml: retention-days 7 to 3 on oldest-result and oldest-result-flaky (the same bundles
+  for the oldest iOS; the flaky one is part of kosmos#11890 too).
 
 ## Decisions
 
-- Not "upload only on failure": ui-result, uikit-result and duopanes already upload only on failure (their `if:` lines).
+- Not "upload only on failure": ui-result, uikit-result and oldest-result already upload only on failure, and duopanes on failure or cancel (their `if:` lines).
   The flaky twins upload on GREEN runs on purpose (kosmos#11890: a check that passed only on its retry keeps its first
   try's recording), so failure-only would end that card's evidence. Shortening retention is the lever left.
 - 3 days, not the card's 2: a failure late on a Friday is still there on Monday.
