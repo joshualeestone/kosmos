@@ -1,0 +1,34 @@
+# nodesign3-11865: kosmos#11865 step 3, sign the runtime node with Kosmos's Developer ID by default
+
+Card: kosmos#11865. Step 1 (#11869) and step 2 (#11872) are merged and served in 0.8.78. Check 1 was measured from
+the served bytes on 12-27 (card comment 8125502848).
+
+Finished looks like: a cut with no environment override signs runtime/bin/node with our Developer ID (allow-jit only),
+and every guard step 2 runs when the switch is on now runs by default. KOSMOS_SIGN_NODE_OURS=0 remains as the way back
+for one cut.
+
+Decision: step 3 turns the switch ON by default and does NOT yet drop Node's team (HX7739G8FX) from
+NSUpdateSecurityPolicy or from update_signer_ok. Rejected: dropping it in the same release. That release's own
+rollback target (0.8.78 and older) carries a node signed by Node's team, and an install that falls back, or an
+update interrupted and redone from an older build, would be refused. Node's team is dropped in a LATER release, once
+the first ours-signed release is served on every channel (a step 4 slice on the card).
+Weakest premise: that nothing else reads Node's team as the expected signer (to check: grep HX7739G8FX and
+node_ours_req across install/, engine/, tools/ before the change).
+
+Merge gate: this PR stays OFF main until checks 2 and 4 on the card (a real Mac: policy honoured on an update swap;
+one clean-Mac start) have an owner and a date. Check 3 (no team switch in the same cut) and check 5 (release-note
+lines about node privacy grants asking once more) go in the PR body.
+
+Where the switch is: tools/build-kosmos-bundle.sh around line 1091 (`case "${KOSMOS_SIGN_NODE_OURS:-0}"`). The
+test is tools.sign-node-11865.test.js (with its Windows skips from #11894).
+
+## Found while mapping (12-27 11:12)
+- Line 1100 refuses KOSMOS_SIGN_NODE_OURS=1 with KOSMOS_CODESIGN_ID=- (ad-hoc). Local builds and CI test builds are
+  ad-hoc, so an unconditional default of 1 breaks them all. Decision: an unset switch means "auto": on when the cut
+  signs with a real Developer ID, off (Node's signature kept, as today) when ad-hoc. 1 still forces on (and still
+  refuses ad-hoc); 0 forces off for one cut. Tests: unset plus ad-hoc builds and leaves node alone; unset plus a
+  real-looking identity takes the on path (stub codesign, never a real identity: keychain rule).
+- Non-test readers to update in the same PR: build-kosmos-bundle.sh 1091-1117 (the case and its comment),
+  tools/lib/sign-node.sh:5 (header says OFF unless =1), tools/lib/signing-identity.sh:8, and
+  tools/test-notarize-binaries-5137.sh:348 (notarizes node "only when the cut signed it": check that it follows the
+  same auto rule). setup.sh 5640/5701 stay (Node's team kept this release).
