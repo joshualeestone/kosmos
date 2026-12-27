@@ -345,7 +345,7 @@ unset KOSMOS_STAPLER_CMD KOSMOS_NOTARY_SPCTL_CMD KOSMOS_NOTARY_XATTR_CMD KOSMOS_
 B="$REPO/tools/build-kosmos-bundle.sh"
 # kosmos#7116: and kosmos-se, the Secure Enclave admin signer, between the connector and the sealed app.
 # kosmos#10228: and kosmos-kc, the keychain lock check, after kosmos-se.
-# kosmos#11865: and the runtime node after it, only when the cut signed it (by default with a Developer ID since step 3).
+# kosmos#11865: and the runtime node after it, only when the cut signed it (KOSMOS_SIGN_NODE_OURS=1).
 call="$(grep -n '^notarize_binaries "\$STAGE/app/bin/kosmos-app" "\$STAGE/app/bin/kosmos-tunnel" "\$STAGE/app/bin/kosmos-se" "\$STAGE/app/bin/kosmos-kc" \${_node_ours:+"\$_node_ours"} "\$STAGE/app/Kosmos.app" ||' "$B" | head -1 | cut -d: -f1)"
 [ -n "$call" ] && ok "build-kosmos-bundle.sh notarises the four binaries, the runtime node when signed and the sealed Kosmos.app (#5896, #7116, #10228, #11865), failing the build on refusal" || bad "build-kosmos-bundle.sh does not call notarize_binaries on the four binaries and Kosmos.app with ||"
 sealed_sign="$(grep -n '^codesign_ts_retry .*"\$_sealed"' "$B" | head -1 | cut -d: -f1)"

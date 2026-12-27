@@ -2,9 +2,8 @@
 # so macOS's same-team rule lets the board update the Kosmos app and #2864's NSUpdateSecurityPolicy key for Node's
 # team can come out (in a later release than step 3, kosmos#11865).
 #
-# ON by default for a build signed with our own Developer ID since step 3 (0.8.78 served step 1 on every channel,
-# measured 12-27); an ad-hoc build keeps Node's signature, any other identity stops the build (node_sign_auto), and
-# KOSMOS_SIGN_NODE_OURS=0 keeps Node's signature for one cut. An install accepts a node signed by our team only once it runs a setup.sh carrying step 1
+# OFF unless KOSMOS_SIGN_NODE_OURS=1 (step 3 is off by default until a Mac with System Integrity Protection on has seen
+# a real update to a node we signed). An install accepts a node signed by our team only once it runs a setup.sh carrying step 1
 # (update_signer_ok's node_ours_req, PR #11869).
 #
 # sign_node_ours <node> <identity> <entitlements>: signs in place with identifier node (the requirement step 1
@@ -61,19 +60,6 @@ Timestamp="*) ;; *) echo "sign_node_ours: the signed node has no secure timestam
   fi
   flags="$(printf '%s\n' "$desc" | /usr/bin/sed -n 's/^CodeDirectory .* flags=0x[0-9a-f]*(\([a-z,-]*\)).*/\1/p')"
   case ",$flags," in *,runtime,*) ;; *) echo "sign_node_ours: the signed node has no hardened runtime" >&2; return 1 ;; esac
-}
-# kosmos#11865 step 3: with KOSMOS_SIGN_NODE_OURS unset, does a build signed as $1 sign the runtime node? Prints 1 for
-# our own Developer ID (KOSMOS_SIGN_APP_DEFAULT, or a Developer ID Application identity of KOSMOS_SIGN_TEAM_ID) and 0
-# for ad-hoc. Any other identity fails, saying why on stderr: it may be ours in another spelling (a SHA-1 hash), and a
-# wrong guess of 0 would move every install's node back to Node's team. The build and cut-sign-preflight both ask this.
-node_sign_auto() {
-  case "$1" in
-    -) echo 0; return 0 ;;
-    '') ;;
-    "${KOSMOS_SIGN_APP_DEFAULT:-}"|"Developer ID Application: "*"(${KOSMOS_SIGN_TEAM_ID:-})") echo 1; return 0 ;;
-  esac
-  echo "KOSMOS_SIGN_NODE_OURS is unset or empty and \"$1\" is not recognisably Kosmos's Developer ID (${KOSMOS_SIGN_TEAM_ID:-}): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0 to keep Node's signature on the runtime node." >&2
-  return 1
 }
 # kosmos#11865 step 3: does the setup.sh at $1 offer Node's team back to an install already on our node? Its
 # update_signer_ok must ask node_ours_req, node_ours_req must take its team from node_swap_team, and node_swap_team

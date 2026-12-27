@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#11865 step 2: tools/lib/sign-node.sh signs the runtime node with identifier node, hardened runtime and
  * native-app/node.entitlements, and checks it still runs. tools/build-kosmos-bundle.sh calls it when KOSMOS_SIGN_NODE_OURS=1,
- * or (step 3) when the switch is unset or empty and the build signs with our own Developer ID; =0 never calls it.
+ * only; unset, empty and 0 never call it (step 3 is off by default).
  *
  * Signs ad-hoc ("-"), never with the release key, so no keychain is asked for anything. A copy of a standalone node
  * (the installed Kosmos runtime, or the node running this test) stands in for Node's download.
@@ -189,7 +189,7 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   const stage = fs.mkdtempSync(path.join(tmp, 'stage-'));
   fs.mkdirSync(path.join(stage, 'runtime', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(stage, 'runtime', 'bin', 'node'), 'n');
-  // The real sign-node.sh (node_sign_auto, node_swap_back_ok), then sign_node_ours stubbed over it.
+  // The real sign-node.sh (node_swap_back_ok), then sign_node_ours stubbed over it.
   const script = ['set -euo pipefail', `. '${REPO}/tools/lib/sign-node.sh'`, 'sign_node_ours() { echo "SIGNED $1"; }', `_codesign_id='${id}'`, block, 'echo "OURS=$_node_ours"'].join('\n');
   const env = { ...process.env, REPO: repo, STAGE: stage, KOSMOS_SIGN_TEAM_ID: 'BBBBBBBBBB' };
   if (value === undefined) delete env.KOSMOS_SIGN_NODE_OURS; else env.KOSMOS_SIGN_NODE_OURS = value;
@@ -197,38 +197,32 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   const r = spawnSync('/bin/bash', ['-c', `REPO="$REPO"; STAGE="$STAGE"\n${script}`], { encoding: 'utf8', env });
   return { code: r.status, out: r.stdout + r.stderr };
 }
-test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', { skip: BASH }, () => {
-  // 0 signs nothing, with any identity; unset with an ad-hoc identity signs nothing either. (Not every local build is
-  // ad-hoc: one with the default Developer ID, on a Mac holding it, signs node.)
-  for (const [v, id] of [['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['', '-'], ['0', '-'], ['0', 'Apple Development: X (CCCCCCCCCC)']]) {
-    const r = runSwitch(v, true, id);
-    assert.equal(r.code, 0, `${v}/${id}: ${r.out}`);
-    assert.doesNotMatch(r.out, /SIGNED/);
-    assert.match(r.out, /^OURS=$/m);
-  }
-  // Unset with any identity it cannot recognise as ours stops the build and asks for 0 or 1: our certificate by
-  // SHA-1 hash, another team, our team's non Developer ID certificate.
-  for (const id of ['0123456789ABCDEF0123456789ABCDEF01234567', 'Apple Development: X (CCCCCCCCCC)', 'X', 'Apple Development: X (BBBBBBBBBB)']) {
-    for (const v of [undefined, '']) {
-      const r = runSwitch(v, true, id);
-      assert.equal(r.code, 1, `${v}/${id}: ${r.out}`);
-      assert.doesNotMatch(r.out, /SIGNED/);
-      assert.ok(r.out.includes(`KOSMOS_SIGN_NODE_OURS is unset or empty and "${id}" is not recognisably Kosmos's Developer ID (BBBBBBBBBB): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0`), `${id}: ${r.out}`);
+test('the switch: unset, empty and 0 sign nothing (step 3 is off by default); 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', { skip: BASH }, () => {
+  // Off by default: unset and empty behave exactly as 0, for every identity and every tree, including our default
+  // identity, a SHA-1 hash and another team.
+  const ids = ['Developer ID Application: T (BBBBBBBBBB)', '-', '0123456789ABCDEF0123456789ABCDEF01234567', 'Apple Development: X (CCCCCCCCCC)', 'X'];
+  for (const id of ids) {
+    for (const tree of [true, false, 'uncalled', 'nopolicy', 'outside', 'elsewhere', 'noswap', 'swapuncalled']) {
+      const zero = runSwitch('0', tree, id);
+      for (const v of [undefined, '']) {
+        const r = runSwitch(v, tree, id);
+        assert.equal(r.code, zero.code, `${v}/${tree}/${id}: unset ${r.out} vs 0 ${zero.out}`);
+        assert.doesNotMatch(r.out, /SIGNED/, `${v}/${tree}/${id}`);
+        assert.doesNotMatch(r.out, /keeping Node's signature/, 'only an explicit 0 says so in the cut log');
+      }
     }
   }
-  // Unset with a Developer ID takes the on path, guards included (kosmos#11865 step 3).
-  const auto = runSwitch(undefined, true);
-  assert.equal(auto.code, 0, auto.out);
-  assert.match(auto.out, /SIGNED .*runtime\/bin\/node/);
-  const autoEmpty = runSwitch('', true);
-  assert.equal(autoEmpty.code, 0, autoEmpty.out);
-  assert.match(autoEmpty.out, /SIGNED .*runtime\/bin\/node/, 'an empty switch is unset, not 0');
-  assert.match(autoEmpty.out, /^OURS=.*runtime\/bin\/node$/m);
-  assert.match(auto.out, /^OURS=.*runtime\/bin\/node$/m);
-  const autoNoStep1 = runSwitch(undefined, false);
-  assert.equal(autoNoStep1.code, 1, autoNoStep1.out);
-  assert.match(autoNoStep1.out, /has no node_ours_req/);
-  assert.doesNotMatch(autoNoStep1.out, /SIGNED/);
+  for (const [v, id] of [[undefined, 'Developer ID Application: T (BBBBBBBBBB)'], ['', 'Developer ID Application: T (BBBBBBBBBB)'], ['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['0', 'Apple Development: X (CCCCCCCCCC)'], [undefined, '0123456789ABCDEF0123456789ABCDEF01234567']]) {
+    const r = runSwitch(v, true, id);
+    assert.equal(r.code, 0, `${v}/${id}: ${r.out}`);
+    assert.match(r.out, /^OURS=$/m);
+  }
+  // The default identity alone does not turn it on.
+  const byDefault = runSwitch(undefined, true, 'Our Cert', 'Our Cert');
+  assert.equal(byDefault.code, 0, byDefault.out);
+  assert.doesNotMatch(byDefault.out, /SIGNED/);
+  // CONTROL: the same build with =1 signs, so the arm above could have signed.
+  assert.match(runSwitch('1', true, 'Our Cert', 'Our Cert').out, /SIGNED .*runtime\/bin\/node/);
   const on = runSwitch('1', true);
   assert.equal(on.code, 0, on.out);
   assert.match(on.out, /SIGNED .*runtime\/bin\/node/);
@@ -247,32 +241,12 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
   assert.equal(outside.code, 1, outside.out); assert.match(outside.out, /does not call it/);
   assert.equal(elsewhere.code, 1, elsewhere.out); assert.match(elsewhere.out, /does not name node under/);
   assert.doesNotMatch(uncalled.out + nopolicy.out + outside.out + elsewhere.out, /SIGNED/);
-  // The default identity alone turns it on, even when its text names no team (the first case arm on its own).
-  const byDefault = runSwitch(undefined, true, 'Our Cert', 'Our Cert');
-  assert.equal(byDefault.code, 0, byDefault.out);
-  assert.match(byDefault.out, /SIGNED .*runtime\/bin\/node/);
-  // CONTROL: the same identity without it as the default is not recognised.
-  const notDefault = runSwitch(undefined, true, 'Our Cert');
-  assert.equal(notDefault.code, 1, notDefault.out);
-  assert.doesNotMatch(notDefault.out, /SIGNED/);
-  // An explicit 0 says so in the cut log; auto staying off for ad-hoc does not.
+  // An explicit 0 says so in the cut log (unset does not, above).
   assert.match(runSwitch('0', true).out, /^==> keeping Node's signature on the runtime node \(KOSMOS_SIGN_NODE_OURS=0\)$/m);
-  assert.doesNotMatch(runSwitch(undefined, true, '-').out, /keeping Node's signature/);
   // An explicit 0 with an unrecognised identity builds, keeping Node's signature.
   const hashOff = runSwitch('0', true, '0123456789ABCDEF0123456789ABCDEF01234567');
   assert.equal(hashOff.code, 0, hashOff.out);
   assert.doesNotMatch(hashOff.out, /SIGNED/);
-  // The same guards hold with the switch unset (the step 3 default), and name the default and the =0 way out.
-  for (const [tree, why] of [['uncalled', /does not call it/], ['nopolicy', /does not name node under BBBBBBBBBB/], ['outside', /does not call it/], ['elsewhere', /does not name node under/]]) {
-    const r = runSwitch(undefined, tree);
-    assert.equal(r.code, 1, `${tree}: ${r.out}`);
-    assert.match(r.out, why);
-    assert.match(r.out, /KOSMOS_SIGN_NODE_OURS is unset/);
-    // =0 is offered only where it is a way out: a tree without step 1 has no swap back either, so =0 would stop too.
-    if (/does not call it/.test(String(why))) assert.doesNotMatch(r.out, /KOSMOS_SIGN_NODE_OURS=0/);
-    else assert.match(r.out, /KOSMOS_SIGN_NODE_OURS=0 keeps Node's signature/);
-    assert.doesNotMatch(r.out, /SIGNED/);
-  }
   assert.match(noStep1.out, /^KOSMOS_SIGN_NODE_OURS=1, but/m, 'an explicit 1 is named as such');
   // Step 3: a Developer ID build, on or off, refuses a setup.sh that does not offer Node's team back; ad-hoc does not ask.
   for (const v of [undefined, '1', '0']) {
@@ -286,7 +260,6 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
   assert.equal(uncalledSwap.code, 1, uncalledSwap.out);
   assert.match(uncalledSwap.out, /does not offer Node's team back/);
   assert.equal(runSwitch('0', 'noswap', '-').code, 0, 'an ad-hoc =0 build asked for the swap back');
-  assert.equal(runSwitch(undefined, 'noswap', '-').code, 0, 'an ad-hoc unset build asked for the swap back');
   const adhoc = runSwitch('1', true, '-');
   assert.equal(adhoc.code, 1, adhoc.out);
   assert.match(adhoc.out, /needs a Developer ID/);

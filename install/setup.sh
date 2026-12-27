@@ -5652,7 +5652,7 @@ build_app_bundle() {
   # truth and the prompt never appears.
   # kosmos#2864 (and #10082): the plist's NSUpdateSecurityPolicy. Once the app has run, macOS App Management lets
   # only its own developer, a signer it names here, or a program the person allowed to manage apps change it. An
-  # update is made by the board's runtime/bin/node, which releases before kosmos#11865 step 3 signed with Node's team
+  # update is made by the board's runtime/bin/node, signed with Node's team unless a cut set KOSMOS_SIGN_NODE_OURS=1
   # (HX7739G8FX), not ours. So a marked Mac
   # refused updates (#10082, the refusal named runtime/bin/node), and the in-place Contents swap that keeps a kept
   # Dock icon valid was refused with EPERM (#2864). The key allows Node's signer with identifier node, a signer

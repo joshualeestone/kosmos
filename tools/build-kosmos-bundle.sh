@@ -1087,20 +1087,16 @@ if [ ! -f "$STAGE/runtime/LICENSE" ]; then
   fi
 fi
 chmod +x "$STAGE/runtime/bin/node"
-# kosmos#11865: the runtime signed with Kosmos's own Developer ID (tools/lib/sign-node.sh). Step 3 made it the
-# default for a build signed with our own Developer ID, which includes a local build on a Mac holding the release
-# certificate (the default identity, as the dist/ that tools/test-install.sh checks is built); an ad-hoc build (KOSMOS_CODESIGN_ID=-)
-# keeps Node's own signature, and any other identity stops the build (node_sign_auto). KOSMOS_SIGN_NODE_OURS=1 forces
-# it on, 0 keeps Node's signature for one cut. FAIL LOUD when on: Node's signature never ships in its place.
+# kosmos#11865: the runtime signed with Kosmos's own Developer ID (tools/lib/sign-node.sh), only with
+# KOSMOS_SIGN_NODE_OURS=1. Unset, empty or 0 keeps Node's own signature: step 3 stays off by default until a Mac with
+# System Integrity Protection on has seen a real update to a node we signed (a GitHub-hosted Mac cannot show it).
+# FAIL LOUD when on: Node's signature never ships in its place.
 . "$REPO/tools/lib/sign-node.sh"
 _node_ours=""
 _node_sha=""
 _node_switch="${KOSMOS_SIGN_NODE_OURS:-}"
 _node_how="KOSMOS_SIGN_NODE_OURS=1"
-if [ -z "$_node_switch" ]; then
-  _node_how="Signing node with our Developer ID is the default since kosmos#11865 step 3 (KOSMOS_SIGN_NODE_OURS is unset)"
-  _node_switch="$(node_sign_auto "$_codesign_id")" || exit 1
-fi
+[ -n "$_node_switch" ] || _node_switch=0
 # A Developer ID build, whichever way it signs node, needs setup.sh to offer Node's team back to an install already on
 # our node (node_swap_back_ok); each arm below asks, after its own guards.
 _no_swap_back="install/setup.sh does not offer Node's team back to an install already on our node (node_swap_team, kosmos#11865 step 3): every such install would refuse Node's node, and our node would have no way back."
