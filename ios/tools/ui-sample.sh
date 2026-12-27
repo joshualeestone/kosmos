@@ -137,7 +137,7 @@ classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:12"
 classes="$classes AutomationUITests:1"
 # kosmos#10514: CommunityRestoreUITests, a board held after a restore says so at the foot of the Community box on
 #   the native Automation screen, and the control (a board holding nothing) says neither line (2 checks; no chat list,
-#   so this plain-arm run only; not in lazyfirst). It moves in slow drags, so read its time on the first hosted run.
+#   so this plain-arm run only). It moves in slow drags, so read its time on the first hosted run.
 #   Its own line, as above.
 classes="$classes CommunityRestoreUITests:2"
 # kosmos#10964: TaskHoldEventUITests, a hold an agent set to wait for an outside event is cleared from the task page
@@ -239,8 +239,7 @@ classes="$classes ChatDiagSendUITests:2"
 # kosmos#8783 item 2 (kosmos#8954's test): FirstAgentUITests, the empty Agents tab's Make an agent both ways on the sample
 #   board: a set-up computer opens the native New Agent and the board note never shows; one not set up shows the note and
 #   goes to the board; each arm is the other's control (2 checks: two cold launches, a 4 s reading wait each, one retry
-#   on failure; about 1 to 3 minutes, to be measured by its first CI run). In 1/2 (named in lazyfirst), the lighter half
-#   by kosmos#10582's forecast below (about 41 minutes against 2/2's 45, of a 75-minute limit).
+#   on failure; about 1 to 3 minutes, to be measured by its first CI run).
 classes="$classes FirstAgentUITests:2"
 # kosmos#9644: RoomDiagSendUITests, a project room's blank banner sends its report (Sent, or the failure with Try again and
 #   Share instead) (2 checks). Plain arm only: a room draws with RoomView's own list, not the chat's.
@@ -271,20 +270,18 @@ classes="$classes RoomQuickSendsUITests:4"
 # kosmos#8955: AgentActionsUITests, an agent page's AI Settings restarting and removing the agent on the phone, each
 #   asking first in the board's words and closed by its harmless answer (the sample board has no computer, so nothing is
 #   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no CI list, so no run had
-#   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half by the kosmos#10582
-#   medians (about 41 minutes against 45). One short check: move it if a run shows 1/2 near its limit.
+#   ever run it. Its own line, as above.
 classes="$classes AgentActionsUITests:1"
 # kosmos#11146: DmPinFocusUITests, a direct conversation's current decision: after Unpin the app asks focus for Undo, and
 #   after Undo for Unpin, read from the app's own report since VoiceOver does not run here (1 check), and its control with
-#   the request switched off (1). Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half, as AgentActionsUITests. Plain arm only: the strip is the same on both lists.
+#   the request switched off (1). Its own line, as above. Plain arm only: the strip is the same on both lists.
 classes="$classes DmPinFocusUITests:2"
 # kosmos#11662: NewPhoneUITests, the sign-in screen of a copy restored onto another phone saying why it is signed out,
-#   with the plain sign-in screen as its control (1 test, two short launches). In 1/2 (named in lazyfirst), the lighter
-#   half, as AgentActionsUITests and DmPinFocusUITests. Plain arm only.
+#   with the plain sign-in screen as its control (1 test, two short launches). Plain arm only.
 classes="$classes NewPhoneUITests:1"
 # kosmos#10470: AttachedPreviewUITests, a waiting photo tapped open large and removed (kosmos#7944, 1), and a caption typed
 #   on it kept with the file when its sheet is closed and opened again (1). Until now it was on ui-not-on-ci.txt as not
-#   yet sized: its first CI run sizes it. In 1/2 (named in lazyfirst), the lighter half, beside AttachMenuUITests. Plain
+#   yet sized: its first CI run sizes it. Plain
 #   arm only: the composer is the same on both lists.
 classes="$classes AttachedPreviewUITests:2"
 skip=""
@@ -596,9 +593,9 @@ run_xcodebuild() {
   fi
 }
 # kosmos#10739 START: the app is opened once before the checks, so no check is the one that meets a cold simulator.
-# A half's FIRST test meets a simulator booted a few minutes before, and on a hosted Mac the app sometimes does not start
+# A part's FIRST test meets a simulator booted a few minutes before, and on a hosted Mac the app sometimes does not start
 # there: "Timed out while launching application", "Failed to get background assertion", or it starts so late that a check
-# gives up. It reads as that test's failure (A11yActionsUITests, first in --uikit 2/2, failed so on three branches on
+# gives up. It reads as that test's failure (A11yActionsUITests, then first in --uikit 2/2, failed so on three branches on
 # 12-09 and 12-10, and nearly every test after it passed). #9582's opener does this for the lazy list's halves, as a check that
 # counts; #10478 answers one of the three, after the fact. So one short test runs first in a run of its own, with its own
 # log and result, and its result is never counted: the checks below decide the job.
@@ -674,8 +671,8 @@ rc=$?
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
 # about 5 minutes into its job, run 47143471724; a run that builds the app itself, about 12 minutes on CI by ios.yml's own note, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
-# script, 10 here (and kosmos#10739's warm-up on --uikit, not counted: at most about 14, two tries of 3 minutes on each of two simulators, which then leaves 44 of the 75), then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
-# 75, which leaves room for a longer half and one hung test (up to 14 on the UIKit list, both arms since kosmos#9864).
+# script, 10 here (and kosmos#10739's warm-up on --uikit, not counted: at most about 14, two tries of 3 minutes on each of two simulators, which then leaves 44 of the 75), then a whole part (about 34 minutes of tests at the median since kosmos#11896) is about 49 of the job's
+# 75, which leaves room for a longer part and one hung test (up to 14 on the UIKit list, both arms since kosmos#9864).
 # Not limited: the simulator calls themselves. A delete or a boot that hangs holds the job to its limit, as the first
 # boot above already can.
 retried=""

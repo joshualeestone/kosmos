@@ -181,7 +181,10 @@ sexpect "kosmos#11896 ui-3 alone: only the plain arm's third part"              
 sexpect "kosmos#11896 uikit-3 alone: only the UIKit arm's third part"                 "H H H H H H S" on uikit-3           push ""
 sexpect "kosmos#11896 a third part's token on a fork's PR: nothing moves"            "H H H H H H H" on "ui-3,uikit-3"    pull_request someone/kosmos
 grep -q '^UI shards run on: ' "$T/log" && pass "kosmos#11018 the log names where each UI part runs" || fail "kosmos#11018 no 'UI shards run on' line: $(head -2 "$T/log")"
-shards on "uikit-1" push "" macos-latest >/dev/null; grep -q '^::warning::KOSMOS_CI_IOS_LABEL is set but is not' "$T/log" && pass "kosmos#11018 a refused label warns when only a UI half is routed" || fail "kosmos#11018 no warning for a refused label on a routed UI half"
+shards on "uikit-1" push "" macos-latest >/dev/null; grep -q '^::warning::KOSMOS_CI_IOS_LABEL is set but is not' "$T/log" && pass "kosmos#11018 a refused label warns when only a UI part is routed" || fail "kosmos#11018 no warning for a refused label on a routed UI half"
+# kosmos#11896: a third part counts in that warning too (its variables are in the comparison).
+shards on "ui-3" push "" macos-latest >/dev/null; grep -q '^::warning::KOSMOS_CI_IOS_LABEL is set but is not' "$T/log" && pass "kosmos#11896 a refused label warns when only ui-3 is routed" || fail "kosmos#11896 no warning for a refused label with only ui-3 routed: $(head -2 "$T/log")"
+shards on "uikit-3" push "" macos-latest >/dev/null; grep -q '^::warning::KOSMOS_CI_IOS_LABEL is set but is not' "$T/log" && pass "kosmos#11896 a refused label warns when only uikit-3 is routed" || fail "kosmos#11896 no warning for a refused label with only uikit-3 routed: $(head -2 "$T/log")"
 # CONTROL: the body with its uikit-1 line taken out leaves that half on macos-latest, so the cases above can fail.
 grep -v 'uikit-1) uikit1=' "$T/decide.real" > "$T/decide.sh"
 if cmp -s "$T/decide.sh" "$T/decide.real"; then fail "kosmos#11018 CONTROL: the uikit-1 line was not found, so the control changed nothing"
