@@ -595,6 +595,39 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
+    // kosmos#10858 (Josh 12-18, as #11466) and kosmos#11470: the person's post still held for Dana says nothing of the wait,
+    // and their post from the day before, never given to Eli, says so under it. A post is one combined element, so its
+    // label carries every line under it; the missed line on the earlier post is the control that this reading finds one.
+    // The line once drawn under the box after posting is covered by the room logic tests, not by these pictures.
+    func testARoomPostSaysOnlyWhoItNeverReached() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
+                              "KOSMOS_SAMPLE_ROOM_MISSED": "1"], dark: dark, room: true)
+            let list = app.collectionViews["room-list-uikit"]
+            func post(_ words: String) -> XCUIElement {
+                list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            }
+            let held = post("9 to 12 when they land")
+            XCTAssertTrue(held.waitForExistence(timeout: 30), "the person's held post is not showing")
+            for words in ["has not got it", "passes it on", "waiting", "has not answered", "did not reach"] {
+                XCTAssertFalse(held.label.localizedCaseInsensitiveContains(words), "the post still held for Dana says \"\(words)\": \(held.label)")
+            }
+            Thread.sleep(forTimeInterval: 1.0)
+            XCTAssertTrue(held.isHittable, "the held post is not on screen, so this would be a shot without it")
+            keep(app, "10858-room-post-held-says-nothing", dark: dark)
+            let missed = post("last spring's prices")
+            for _ in 0..<4 where !(missed.exists && missed.isHittable) { list.swipeDown() }
+            XCTAssertTrue(missed.waitForExistence(timeout: 10), "the earlier post is not showing")
+            XCTAssertTrue(missed.label.contains("This did not reach Eli within a day. Post it again if it still matters."),
+                          "CONTROL: the post never given to Eli does not say so: \(missed.label)")
+            Thread.sleep(forTimeInterval: 1.0)
+            XCTAssertTrue(missed.isHittable, "the earlier post is not on screen, so this would be a shot without it")
+            keep(app, "11470-room-post-missed", dark: dark)
+            app.terminate()
+        }
+    }
+
     // kosmos#11183: an agent waiting on Claude Code's own question form reads Question, not Issue. Farah's chat line
     // says so; the same row without the Mac's askingQuestion says Issue (the control that the flag is what changes it).
     // The sample sends no word of the Mac's own, so this is the phone's fallback (BoardClient.sampleQuestionForm).
