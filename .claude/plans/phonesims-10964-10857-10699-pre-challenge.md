@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: phonesims-10964-10857-10699
-diff_hash: 87fdb9ca3440cb5ff7837cd736c06b56cd50b300773914258b47a93d8078b166
+diff_hash: f2f693f995df93fa0d9c3c88fd73f6318aae17181daa5e8c085cb51b72327c9f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T10:59:05Z
-iterations: 4
+timestamp: 2026-12-27T13:20:11Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4 (one on the combined diff, one on the #9955 fold, one on each rebase, onto 464370be50 and e8612f7fde; each card was first reviewed to convergence on its own branch, below)
+**Iterations:** 4 (one on the combined diff, one on the #9955 fold, one on each rebase, onto 464370be50 and e8612f7fde, one on moving the classes to half 1/2; each card was first reviewed to convergence on its own branch, below)
 **Converged:** Yes, on the combined diff and on the fold (iteration 2 found only NITs). #9955's own loop did not
 converge: it stopped at the 8-round cap (below), and the PR says so.
 **Total findings:** 8 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 8 NITs)
@@ -100,3 +100,16 @@ Earlier per-branch loops, kept for the record (their proof files are on those br
 - [STRENGTH] the five class lines parse and land in the halves their comments claim; DesignShotsUITests:27 matches its methods; #11890's flaky result-keeping never changes a verdict, and a skip is not marked flaky
 
 **Converged** - iteration 4 found no new findings.
+
+#### Iteration 5 (the four classes moved to plain half 1/2, after PR #11895's first run)
+**Reviewer model:** opus
+**Scope:** naming TaskHoldEventUITests, WakeHelloUITests, ReplyOptionsUITests and SqueezedChatUITests in lazyfirst, since half 2/2 ran past its 75-minute limit with them
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+- [WARNING] ios/tools/ui-sample.sh - the balance comment gave the old ranges but not where 1/2 lands now, nor which class was never timed; FIXED fb16f1162a (about 59 to 66 now; WakeHelloUITests never reached)
+- [NIT] plan's weakest premise still said "not measured yet"; FIXED fb16f1162a
+- [NIT] keep "read its time on the first hosted run" for the untimed class; FIXED fb16f1162a (on WakeHelloUITests, the one never reached)
+- [STRENGTH] lazyfirst places a class in plain 1/2 only; the UIKit arm shards by its own list; the names match their class lines and keep the list's order; the shard tests check names, not count
+
+Final 6j on fb16f1162a: validation passed (663 pass, 0 fail), audit clean, worktree clean; ui-sample node tests pass.
+
+**Converged** - the WARNING was wording only and is fixed; no further round (Baron's line waits on this run).
