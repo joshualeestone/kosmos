@@ -179,7 +179,7 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
       const r = runSwitch(v, true, id);
       assert.equal(r.code, 1, `${v}/${id}: ${r.out}`);
       assert.doesNotMatch(r.out, /SIGNED/);
-      assert.ok(r.out.includes(`KOSMOS_SIGN_NODE_OURS is unset and "${id}" is not recognisably Kosmos's Developer ID (BBBBBBBBBB): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0`), `${id}: ${r.out}`);
+      assert.ok(r.out.includes(`KOSMOS_SIGN_NODE_OURS is unset or empty and "${id}" is not recognisably Kosmos's Developer ID (BBBBBBBBBB): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0`), `${id}: ${r.out}`);
     }
   }
   // Unset with a Developer ID takes the on path, guards included (kosmos#11865 step 3).

@@ -68,7 +68,7 @@ node_sign_auto() {
     '') ;;
     "${KOSMOS_SIGN_APP_DEFAULT:-}"|"Developer ID Application: "*"(${KOSMOS_SIGN_TEAM_ID:-})") echo 1; return 0 ;;
   esac
-  echo "KOSMOS_SIGN_NODE_OURS is unset and \"$1\" is not recognisably Kosmos's Developer ID (${KOSMOS_SIGN_TEAM_ID:-}): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0 to keep Node's signature on the runtime node." >&2
+  echo "KOSMOS_SIGN_NODE_OURS is unset or empty and \"$1\" is not recognisably Kosmos's Developer ID (${KOSMOS_SIGN_TEAM_ID:-}): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0 to keep Node's signature on the runtime node." >&2
   return 1
 }
 # kosmos#11865 step 3: does the setup.sh at $1 offer Node's team back to an install already on our node? Its
