@@ -1117,4 +1117,47 @@ final class DesignShotsUITests: XCTestCase {
         XCTAssertNotNil(notTheScreen(turned, window: side, band: false), "an orientation tag that turns it portrait is not seen")
         XCTAssertNil(notTheScreen(clean, window: .zero, band: false), "a window with no size fails a picture instead of skipping")
     }
+
+    // kosmos#9832: Settings' Text size row with its preview, at the default size, light and dark. TextSizeUITests holds the
+    // steps and the reset; this keeps the screen. A step here would be stored on the simulator and change every later
+    // shot's text, so this one only reads the row and stops if it is not at the default.
+    func testTheTextSizeRow() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "text-size"],
+                             dark: dark, chat: false)
+            let any = app.descendants(matching: .any)
+            let row = any.matching(identifier: "settings-text-size-row").firstMatch
+            let preview = any.matching(identifier: "settings-text-size-preview").firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
+            XCTAssertEqual(row.value as? String, "100% (default)", "the row is not at the default size, so the picture would not show it")
+            untilDone(10, { row.isHittable && preview.exists && preview.isHittable }) { dragList(app, by: 1.0 / 6) }
+            XCTAssertTrue(row.isHittable && preview.isHittable, "the row and its preview are not both on screen for the picture")
+            keep(app, "9832-text-size", dark: dark)
+            app.terminate()
+        }
+    }
+
+    // kosmos#9577: the native Updates screen with a held manual offer (KOSMOS_SAMPLE_UPDATE=held): the sentence that the
+    // version is out and why this board leaves the install alone, and a Check for Update button, no install. UpdatesUITests
+    // holds the words; this keeps the screen, light and dark.
+    func testTheHeldUpdateOffer() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account",
+                              "KOSMOS_SAMPLE_UPDATE": "held"], dark: dark, chat: false)
+            let row = app.buttons["settings-updates"]
+            untilDone(20, { row.exists && row.isHittable }) { dragList(app) }
+            XCTAssertTrue(row.exists && row.isHittable, "no Updates row in Settings")
+            row.tap()
+            XCTAssertTrue(app.navigationBars["Updates"].waitForExistence(timeout: 10), "the native Updates screen did not open")
+            let line = app.staticTexts["updates-line"]
+            XCTAssertTrue(line.waitForExistence(timeout: 5), "the held offer's sentence is missing")
+            XCTAssertTrue(line.label.hasPrefix("Version 0.8.22 is out. Kosmos does not update this install from here"),
+                          "the Updates screen is not showing the held offer")
+            XCTAssertEqual(app.buttons["updates-button"].label, "Check for Update", "a held offer offers an install")
+            keep(app, "9577-updates-held", dark: dark)
+            app.terminate()
+        }
+    }
 }
