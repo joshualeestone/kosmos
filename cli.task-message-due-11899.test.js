@@ -1,0 +1,143 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11899: `kosmos task message --to <agent> --due <when>` asks the named agents to answer by then: each gets an ask in
+ * its own reminders (engine/reminders.js addAsk). Driven from both CLIs against a real board, and at the route. Controls:
+ * without --due nothing is set; a bad --due, one without --to, and a past time record nothing.
+ *
+ * (Setup copied from kosmos#11665: `kosmos task message --no-reply` marks a task message an FYI, as `kosmos msg --no-reply` (#7893) and
+ * `kosmos post --no-reply` (#2908) do. Driven from both commands (Mac install/kosmos, Windows tools/windows/kosmos-cli.js)
+ * against a real board and the real task engine, and at the route itself: the row keeps reply_expected:false, and the
+ * line each recipient is woken with says "FYI, no reply requested" where it would say how to reply. Every arm has a
+ * control: the same message without the flag carries the reply line and no reply_expected.
+ *
+ * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
+ *
+ *   node --test cli.task-message-noreply-11665.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-taskdue-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { start, server } = require('./server');
+const projects = require('./engine/projects');
+const tasks = require('./engine/tasks');
+const taskchat = require('./engine/taskchat');
+const sendertoken = require('./engine/sendertoken');
+const fleet = require('./test-support/fleet');
+const chat = require('./engine/chat');
+const cli = require('./tools/windows/kosmos-cli');
+const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+
+let base;
+let projectId;
+let board;
+test.before(async () => {
+  board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' })]);
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  projectId = projects.create({ name: 'DueAsk' }).id;
+  projects.mutate(projectId, (p) => ({ ...p, agents: ['mara', 'otto'] }));
+});
+test.after(() => {
+  try { server.close(); } catch { /* already down */ }
+  try { board.restore(); } catch { /* ignore */ }
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+const token = (name) => sendertoken.mint(name).token;
+async function win(argv, agentToken = null) {
+  const out = []; const err = [];
+  const code = await cli.main(argv, {
+    env: {}, url: base,
+    hook: { resolveUrl: () => base, readBoardToken: () => null, agentToken: () => agentToken },
+    out: (s) => out.push(s), err: (s) => err.push(s),
+  });
+  return { code, text: out.concat(err).join('\n') };
+}
+const MAC_HOME = path.join(SANDBOX, 'kosmos-home');
+fs.mkdirSync(path.join(MAC_HOME, 'runtime', 'bin'), { recursive: true });
+fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node'));
+function mac(args, agentToken = '') {
+  const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: agentToken };
+  return new Promise((resolve, reject) => {
+    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
+      resolve({ code: err ? err.code : 0, text: (stdout || '') + (stderr || '') });
+    });
+  });
+}
+const CLIS = [['Windows', win], ['Mac', mac]].filter(([label]) => !(label === 'Mac' && SKIP_POSIX_SHELL));
+
+const reminders = require('./engine/reminders');
+const said = (n) => taskchat.read(projectId, n).filter((x) => x.kind === 'said');
+const make = (label) => tasks.create(projectId, { sentence: 'Due ' + label, who: 'otto' }).number;
+const asksFor = (name, n) => reminders.listFor(name).filter((r) => r.ask && r.ask.task === n);
+
+for (const [label, run] of CLIS) {
+  test(`kosmos#11899 ${label}: --to otto --due 30m records the message and sets otto one ask; the sender none`, async () => {
+    const n = make(label + ' ok');
+    const before = Date.now();
+    const r = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--due', '30m', 'post the script path'], token('mara'));
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Kosmos reminds otto at \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(this computer's clock\) unless they write in this task first\./, r.text);
+    const a = asksFor('otto', n);
+    assert.equal(a.length, 1, JSON.stringify(reminders.listFor('otto')));
+    assert.deepEqual(a[0].ask, { from: 'mara', project: projectId, task: n });
+    const due = Date.parse(a[0].at) - before;
+    assert.ok(due > 29 * 60e3 && due < 31 * 60e3, 'due in about 30 minutes: ' + due);
+    assert.deepEqual(asksFor('mara', n), []);
+    assert.equal(said(n).at(-1).text, 'post the script path');
+  });
+
+  test(`kosmos#11899 ${label}: --due with no --to, and a bad --due, are refused and record nothing`, async () => {
+    const n = make(label + ' refused');
+    const none = await run(['task', 'message', projectId, String(n), '--due', '30m', 'hello'], token('mara'));
+    assert.equal(none.code, 2, none.text);
+    assert.match(none.text, /--due asks the agents you name with --to/);
+    const bad = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--due', 'soon', 'hello'], token('mara'));
+    assert.equal(bad.code, 2, bad.text);
+    assert.match(bad.text, /--due needs a time like 30m/);
+    assert.equal(said(n).length, 0, 'a refused message was recorded');
+    assert.deepEqual(asksFor('otto', n), []);
+  });
+
+  test(`kosmos#11899 ${label} control: the same message without --due sets no ask`, async () => {
+    const n = make(label + ' control');
+    const r = await run(['task', 'message', projectId, String(n), '--to', 'otto', 'post the script path'], token('mara'));
+    assert.equal(r.code, 0, r.text);
+    assert.doesNotMatch(r.text, /reminds/);
+    assert.deepEqual(asksFor('otto', n), []);
+  });
+}
+
+const post = (n, body) => fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${n}/message`, {
+  method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token('mara') }, body: JSON.stringify(body),
+});
+test('kosmos#11899 route: a past due time is refused before anything is recorded', async () => {
+  const n = make('route past');
+  const res = await post(n, { text: 'late', to: ['otto'], due: { at: '2020-01-01T00:00Z' } });
+  const json = await res.json();
+  assert.equal(res.status, 400, JSON.stringify(json));
+  assert.match(json.error, /^the due time: that time has already passed, so that message was not recorded/);
+  assert.equal(said(n).length, 0);
+  assert.deepEqual(asksFor('otto', n), []);
+});
