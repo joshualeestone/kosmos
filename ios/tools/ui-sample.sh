@@ -48,7 +48,7 @@
 # <path minus .xcresult>-flaky-<bundle name>, so the failed first try's screenshot can be read (CI uploads those from a green job).
 # UI_SAMPLE_SHOTS=<folder>: after the run, passed or failed, copy its design shots there (export-design-shots.sh: the
 # screenshots kept under a name starting "design-shot-", DesignShotsUITests). Never changes the verdict. CI's UIKit
-# jobs set it; only the half whose list holds DesignShotsUITests exports anything.
+# jobs set it; only the part whose list holds DesignShotsUITests (1/3) exports anything.
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
 # kosmos#10739: on --uikit with a shared build (--products) the app is opened once before the checks, and a simulator it
 # does not open on is replaced, once. What that finds is printed and never counted.

@@ -76,9 +76,9 @@ jobs:
   # a Mac job waited. Both runners are on ONE Mac (test.yml's #4601 note), so a booted simulator there competes with the
   # node shards: name one shard, measure, then the next (#11018). uibuild stays on macos-latest; a routed shard whose
   # Xcode differs from uibuild's builds the app itself (ui-sample.sh says so in one line), slower, never red for it.
-  # A change to either variable reaches a run's `build` or UI half only through a new route: "Re-run failed jobs" keeps
+  # A change to either variable reaches a run's `build` or UI part only through a new route: "Re-run failed jobs" keeps
   # the route it had, so after switching off, use "Re-run all jobs". A routed job with no runner online waits in the
-  # queue (up to GitHub's 24 hours), red to nobody, as test.yml's does. If route itself fails, build and the UI halves
+  # queue (up to GitHub's 24 hours), red to nobody, as test.yml's does. If route itself fails, build and the UI parts
   # still run, on macos-latest.
   # Pinned by tools/test-ci-ios-route-8993.sh.
   route:
@@ -142,7 +142,7 @@ jobs:
           # literal. Only the result is logged, never the variable, so the log line can carry no workflow command.
           set -f
           for tok in ${CI_IOS_JOBS//,/ }; do
-            # The one gate for every token (build and each UI half): the kill switch on and this repo's own code, or nothing moves.
+            # The one gate for every token (build and each UI part): the kill switch on and this repo's own code, or nothing moves.
             if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then routed='["self-hosted","macOS","arm64","'"$label"'"]'; else continue; fi
             case "$tok" in
               build) build="$routed" ;;
@@ -765,7 +765,10 @@ jobs:
   # not cancel the other (fail-fast off). ui-flaky-count.sh reads a job by its exact name: count each half.
   # kosmos#11896: three parts, as both halves were full (2/2 took 63 to 69 minutes on three green runs on 12-27 and
   # passed 75 on PR #11895). By measured class time each part holds about 34 minutes of tests plus the opener and about
-  # 8 of setup, near 44 in all. The cost: a third hosted Mac per run, about 8 Mac-minutes more of setup.
+  # 8 of setup, near 44 in all. The cost, with the uikit job's third part: two more hosted-Mac jobs per run, about 18
+  # Mac-minutes more of setup (about 8% of a run's Mac minutes). The hosted Macs are five and a run now has six UI
+  # parts, so one part waits for another to finish even on an idle pool: its run can take longer to go green than the
+  # slowest half did (about 74 minutes). If that shows, route one part to the self-hosted Mac (`ui-3`, kosmos#11018).
   # On a pull request, a part that has not started yet stops at its first step once a job of the run has failed
   # (kosmos#9889 fix 4).
   ui:
@@ -822,10 +825,10 @@ jobs:
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
           if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
-          # A half killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
+          # A part killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
           # deletes it on any exit it gets to run). The script names each one kosmos-ui-sample-<its pid> with an optional
           # suffix (-again, -warm, -relaunch), so a device whose process is gone is a leftover and is deleted before booting
-          # another; one whose process is still the UI test script (another half, if two runners ever share a user) is kept,
+          # another; one whose process is still the UI test script (another part, if two runners ever share a user) is kept,
           # and a pid since reused by anything else does not keep it. Shutting down a device that is already shut down
           # fails, so each simctl call here is allowed to fail (the step runs bash -e).
           xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
@@ -872,8 +875,8 @@ jobs:
           path: ${{ runner.temp }}/ui-result*
           retention-days: 7
 
-      # kosmos#11890: a green half whose check passed only on its retry keeps that check's result bundle too, so the
-      # first try's failure screenshot can be read. Sample data only. A failed upload never turns a passed half red.
+      # kosmos#11890: a green part whose check passed only on its retry keeps that check's result bundle too, so the
+      # first try's failure screenshot can be read. Sample data only. A failed upload never turns a passed part red.
       - uses: actions/upload-artifact@v4
         if: ${{ success() }}
         continue-on-error: true
@@ -899,11 +902,11 @@ jobs:
   # (measured per class: about 27 and 26 minutes of checks, before #8443's longer page delay; with the build, an estimated
   # 45 to 55 minutes each). The limit stays 75 until a run measures the halves: a job stopped at its limit is cancelled, not
   # failed, so its result bundle is never uploaded and its TIMED OUT lines never print, and one hung test costs up to 14
-  # minutes. Lower it once runs show the room. A half that fails does not cancel the other (fail-fast off).
+  # minutes. Lower it once runs show the room. A part that fails does not cancel the others (fail-fast off).
   # kosmos#11896: three parts, as 1/2 took 65 to 74 minutes of its 75 on three green runs on 12-27 while 2/2 took 36 to
   # 48. By measured class time: about 26, 32 and 31 minutes of tests, plus about 10 of setup. 1/3 holds the design shots
   # and stays the matrix's first job, so its design-shots-<run>-<attempt>-0 artifact keeps its name.
-  # On a pull request, a half that has not started yet stops at its first step once a job of the run has failed, the
+  # On a pull request, a part that has not started yet stops at its first step once a job of the run has failed, the
   # plain job's included (kosmos#9889 fix 4).
   uikit:
     name: uikit list (sample board) ${{ matrix.shard }}
@@ -958,10 +961,10 @@ jobs:
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
           if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
-          # A half killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
+          # A part killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
           # deletes it on any exit it gets to run). The script names each one kosmos-ui-sample-<its pid> with an optional
           # suffix (-again, -warm, -relaunch), so a device whose process is gone is a leftover and is deleted before booting
-          # another; one whose process is still the UI test script (another half, if two runners ever share a user) is kept,
+          # another; one whose process is still the UI test script (another part, if two runners ever share a user) is kept,
           # and a pid since reused by anything else does not keep it. Shutting down a device that is already shut down
           # fails, so each simctl call here is allowed to fail (the step runs bash -e).
           xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
@@ -999,7 +1002,7 @@ jobs:
           UI_SAMPLE_SHOTS="$RUNNER_TEMP/design-shots" UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/uikit-result.xcresult" ios/tools/ui-sample.sh --uikit --shard "${{ matrix.shard }}" --products "$RUNNER_TEMP/ui-products" | tee "$RUNNER_TEMP/ui-sample.log"
           grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-sample.log"
 
-      # Sample data only: no account, no real messages. Named per half (no slash in an artifact name), so two cannot clash.
+      # Sample data only: no account, no real messages. Named per part (no slash in an artifact name), so two cannot clash.
       - uses: actions/upload-artifact@v4
         if: ${{ failure() && steps.early.outputs.stopped != 'true' }}
         with:
@@ -1007,8 +1010,8 @@ jobs:
           path: ${{ runner.temp }}/uikit-result*
           retention-days: 7
 
-      # kosmos#11890: a green half whose check passed only on its retry keeps that check's result bundle too, so the
-      # first try's failure screenshot can be read. Sample data only. A failed upload never turns a passed half red.
+      # kosmos#11890: a green part whose check passed only on its retry keeps that check's result bundle too, so the
+      # first try's failure screenshot can be read. Sample data only. A failed upload never turns a passed part red.
       - uses: actions/upload-artifact@v4
         if: ${{ success() }}
         continue-on-error: true
@@ -1019,8 +1022,8 @@ jobs:
           retention-days: 7
 
       # kosmos#7348, kosmos#8058: the design shots (DesignShotsUITests), for a person to look at without a simulator on a
-      # fleet Mac. Sample data only. Kept whatever the job's result; the half that runs no such test uploads nothing.
-      # A failed upload never turns a passed half red.
+      # fleet Mac. Sample data only. Kept whatever the job's result; a part that runs no such test uploads nothing.
+      # A failed upload never turns a passed part red.
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
