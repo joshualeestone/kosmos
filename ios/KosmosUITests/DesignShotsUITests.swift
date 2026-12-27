@@ -628,9 +628,8 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
-    // kosmos#11183: an agent waiting on Claude Code's own question form reads Question, not Issue. Farah's chat line
-    // says so; the same row without the Mac's askingQuestion says Issue (the control that the flag is what changes it).
-    // The sample sends no word of the Mac's own, so this is the phone's fallback (BoardClient.sampleQuestionForm).
+    // kosmos#11183: an agent waiting on Claude Code's own question form reads Question, not Issue, in Farah's chat
+    // line; the control row (BoardClient.sampleQuestionForm) reads Issue.
     func testAnAgentOnTheQuestionFormReadsQuestion() throws {
         try gate()
         for dark in [false, true] {
