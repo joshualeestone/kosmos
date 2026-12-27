@@ -88,3 +88,9 @@ The variable names only `build` today (read 12-27), so moving the old `ui-2`/`ui
 
 Angel's #11895 edits the same lists (adds four plain classes, DesignShots count 27). Rebase onto it after it lands and
 place its classes by their measured times (1.1 to 1.6 min each; WakeHello not yet measured, so 3/3 by default).
+
+Done 12-27 10:09 CST, rebased onto 18307d1d9a (#11895 merged): ReplyOptionsUITests (1.1) in `lazy1`, SqueezedChatUITests
+(1.2) in `lazy2`, TaskHoldEventUITests (1.6) and WakeHelloUITests (unmeasured) left to 3/3: about 35, 35.5 and 37
+minutes of tests. UIKit 1/3 carries DesignShots' three new methods (about 3 min, so about 39; Angel measured that half
+at 66 minutes of tests with them, before the split). Their class notes lose the "in 1/2 (lazyfirst)" claims. Next in
+the iPhone line: Kitty's #11889, then PigeonPete's stack, which put new classes in the thirds' lists by this table.
