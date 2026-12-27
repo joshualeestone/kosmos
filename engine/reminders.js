@@ -193,13 +193,14 @@ function addAsk(name, { when, from, project, task, words, answered } = {}, now =
   if (!ask) return { ok: false, because: 'Kosmos could not tell who asked, or on which task' };
   const due = dueOf(when, now);
   if (!due.ok) return due;
-  const said = String(words == null ? '' : words).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  // The asker's words in quotes, with no quote of their own, so they cannot read as Kosmos's words in the typed line.
+  const said = String(words == null ? '' : words).replace(/[\p{Cc}\p{Cf}\u2028\u2029"]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const head = ask.from + ' asked you in task ' + ask.task + ' of ' + ask.project + ' to answer by then';
-  let text = head + (said ? ': ' + said : '');
+  let text = head + (said ? ': "' + said + '"' : '');
   if (text.length > TEXT_MAX) {
-    text = text.slice(0, TEXT_MAX - 3);
+    text = text.slice(0, TEXT_MAX - 4);
     if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0, -1);
-    text += '...';
+    text += '..."';
   }
   const all = readAll({ strict: true, now });
   let mine = all[name] || { next: 1, list: [] };
@@ -384,6 +385,11 @@ function sweep(o = {}) {
           const after = recordTry(name, reminder.id, false, now, { giveUp: true });
           results.push({ ...item, act: 'missed', because: 'not delivered within a day of its time', state: after });
           continue;
+        }
+        if (reminder.ask && typeof o.held === 'function') {
+          let wait = false;
+          try { wait = o.held(name, reminder) === true; } catch { wait = false; }
+          if (wait) { results.push({ ...item, act: 'held', because: 'its project is paused' }); continue; }
         }
         if (o.allowed !== true) { results.push({ ...item, act: 'held', because: 'Kosmos does not type into agents now' }); continue; }
         const card = cards.get(name);
