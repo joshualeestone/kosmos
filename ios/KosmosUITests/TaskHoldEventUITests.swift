@@ -14,7 +14,7 @@ final class TaskHoldEventUITests: XCTestCase {
     static let whyLine = "Why: the cover price depends on it"
 
     // Task 4's page, opened from the Tasks tab, on the sample hold.
-    static func openHeldTask(_ test: XCTestCase) throws -> XCUIApplication {
+    static func openHeldTask() throws -> XCUIApplication {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_HOLDEVENT": "1"]
@@ -46,7 +46,7 @@ final class TaskHoldEventUITests: XCTestCase {
     }
 
     func testAHoldsOutsideEventIsClearedAndTheHoldKept() throws {
-        let app = try Self.openHeldTask(self)
+        let app = try Self.openHeldTask()
         let waiting = Self.said(app, Self.waitingLine)
         untilDone(12, { waiting.exists && waiting.isHittable }) { dragList(app) }
         XCTAssertTrue(waiting.exists && waiting.isHittable, "the page does not say what the hold waits for")
@@ -73,8 +73,13 @@ final class TaskHoldEventUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Take off hold"].exists, "the task came off hold")
         let why = Self.said(app, Self.whyLine)
         untilDone(8, { why.exists && why.isHittable }) { app.swipeDown(velocity: .slow) }
-        XCTAssertTrue(why.exists, "the reason went with the event")
+        XCTAssertTrue(why.exists && why.isHittable, "the reason went with the event")
+        // The page reads the task again every 5 seconds: wait past one read, so a stored event would be back by now.
+        usleep(6_000_000)
         XCTAssertFalse(Self.said(app, Self.waitingLine).exists, "the event came back once the page read the hold again")
+        // "Saved." goes once the stored hold reads as something other than what was saved, so it still standing means the
+        // Mac kept the hold with no event.
+        XCTAssertTrue(Self.said(app, "Saved.").exists, "the stored hold reads otherwise than what was saved")
         let again = Self.showForm(app).kind
         XCTAssertTrue(again.exists && again.isHittable, "no hold form after the save")
         again.tap()
@@ -84,7 +89,7 @@ final class TaskHoldEventUITests: XCTestCase {
 
     // The control: the same page and form, left as it is. The event stays, and Save stays off, so nothing is sent.
     func testAnUnchangedFormKeepsTheEvent() throws {
-        let app = try Self.openHeldTask(self)
+        let app = try Self.openHeldTask()
         let (kind, save) = Self.showForm(app)
         XCTAssertTrue(kind.exists && kind.isHittable && save.exists && save.isHittable, "no hold form on the held task")
         XCTAssertFalse(save.isEnabled, "Save is on with nothing changed")

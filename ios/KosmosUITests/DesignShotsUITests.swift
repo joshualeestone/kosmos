@@ -651,6 +651,7 @@ final class DesignShotsUITests: XCTestCase {
             nothing.tap()
             untilDone(20, { !app.buttons["An outside event"].exists }) { usleep(200_000) }
             untilDone(8, { save.isEnabled }) { usleep(250_000) }
+            XCTAssertTrue(save.isEnabled, "Save is off after choosing Nothing in particular")
             save.tap()
             let saved = TaskHoldEventUITests.said(app, "Saved.")
             XCTAssertTrue(saved.waitForExistence(timeout: 15), "it does not say it was saved")
@@ -661,7 +662,10 @@ final class DesignShotsUITests: XCTestCase {
             untilDone(8, { why.exists && why.isHittable && saved.exists && saved.isHittable }) { app.swipeDown(velocity: .slow) }
             XCTAssertTrue(why.exists && why.isHittable && saved.exists && saved.isHittable,
                           "the kept reason and Saved. are not both on screen for the picture")
+            // The page reads the task again every 5 seconds: wait past one read before the picture.
+            usleep(6_000_000)
             XCTAssertFalse(waiting.exists, "the event came back once the page read the hold again")
+            XCTAssertTrue(saved.exists, "the stored hold reads otherwise than what was saved")
             keep(app, "10964-event-cleared", dark: dark)
             app.terminate()
         }
