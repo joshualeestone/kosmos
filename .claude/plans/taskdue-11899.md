@@ -42,5 +42,8 @@ words count). A --due with --no-reply is refused (an ask and "no reply needed" c
   an older board has no test (it needs a fake older board; it only prints).
 - An agent switched off in the project, or held on this task by the pair limit, is not asked (said in the answer); the
   asked agent's delivered line ends "Answer by <time> (this computer's clock)."
-- An ask on a paused project waits (missed a day after its time, as any reminder); one whose project or task is gone
-  or archived, or whose agent left the project, is taken out as no longer owed. The asker's words are typed in quotes.
+- An ask on a paused project waits (missed a day after its time, as any reminder); one whose project is gone or
+  archived, whose task is gone, or whose agent left the project, is taken out as no longer owed (the board logs each
+  ask taken out). A closed task still fires, as in the weakest premise. Callers nobody can identify ask as "someone"
+  and share one per-asker cap. An ask fires at most one line, a minute or more after its message, outside the hourly
+  limit (the caps bound it). The asker's words are typed in quotes.

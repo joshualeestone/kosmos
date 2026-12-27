@@ -3564,6 +3564,12 @@ function askAnswered(name, r) {
   if (!r || !r.ask) return false;
   return askPlace(name, r) === 'gone' || tasks.wroteSince(r.ask.project, r.ask.task, name, Date.parse(r.setAt)) === true;
 }
+/* The board's log line for each ask the sweep took out as answered or no longer owed, so a wrongly dropped one can be
+   found (the asker is not told). */
+function askDropLines(results) {
+  return (Array.isArray(results) ? results : []).filter((x) => x && x.act === 'answered' && x.dropped === true)
+    .map((x) => 'reminder: ' + x.id + ' to ' + x.name + ' taken out: answered in its task, or no longer owed\n');
+}
 /* The sweep's `held`: an ask on a paused project waits, as every other task nudge does; a day later it is missed. */
 function askHeld(name, r) { return askPlace(name, r) === 'paused'; }
 
@@ -37835,7 +37841,7 @@ function start(port = PORT) {
         try {
           if (!reminders.due().length) return;
           const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
-          reminders.sweep({
+          const swept = reminders.sweep({
             now: Date.now(), roster: allowed ? safeRoster() : null, allowed, idleSeen: REMIND_IDLE, fired: REMIND_FIRED, recentTyped: TELL_TYPED,
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
@@ -37844,6 +37850,7 @@ function start(port = PORT) {
             DELIVERY: chat.DELIVERY,
             log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
           });
+          for (const line of askDropLines(swept && swept.results)) process.stdout.write(line);   // kosmos#11899
         } catch { /* best-effort, like the missed-run tell */ }
       }, 60000);
       if (remindTick && typeof remindTick.unref === 'function') remindTick.unref();
@@ -38802,7 +38809,7 @@ function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(Strin
 module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosmos#11697 */, _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefault /* kosmos#10943 */, projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhyForTest: savedThenWhy /* kosmos#10032 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
-  _askAnsweredForTest: askAnswered, _askHeldForTest: askHeld,   // kosmos#11899
+  _askAnsweredForTest: askAnswered, _askHeldForTest: askHeld, _askDropLinesForTest: askDropLines,   // kosmos#11899
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
