@@ -2,20 +2,24 @@
 pre_challenge: true
 method: challenge-loop
 branch: phonesims-10964-10857-10699
-diff_hash: e2eece164365d4c297ca1724b16deb1942f9d23b1a4a9a4553a3b64902f2afe3
+diff_hash: 29eedb03b80cd55a6066c5e6aa9166ec15bb43495f66da89fb837f1f7ac9887d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T01:35:03Z
-iterations: 1
+timestamp: 2026-12-27T02:18:03Z
+iterations: 2
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 1 (on the combined diff; each card was first reviewed to convergence on its own branch, below)
-**Converged:** Yes
-**Total findings:** 4 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs)
-**Fixed:** 0 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 2 (one on the combined diff, one on the #9955 fold; each card was first reviewed to convergence on its own branch, below)
+**Converged:** Yes, on the combined diff and on the fold (iteration 2 found only NITs). #9955's own loop did not
+converge: it stopped at the 8-round cap (below), and the PR says so.
+**Total findings:** 6 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 6 NITs)
+**Fixed:** 2 NITs (plan wording, 1c3c58ea5a) | **Deferred:** 0 | **Asked (awaiting user):** 0
+
+Final 6j on HEAD 1c3c58ea5a (after the fold): validation passed (663 pass, 0 fail), subdir audit clean, worktree
+clean; Swift typecheck of KosmosUITests and the app (Debug): 0 new errors; node tests 86 pass, 0 fail.
 
 Initial validation (6.0) on HEAD 5771cdcbb6: passed (629 pass, 0 fail; subdir audit clean). Final 6j pass on the same
 HEAD: skipped on the matching clean entry (hash e2eece164365), worktree clean; audit clean. Swift typecheck of
@@ -28,6 +32,9 @@ Earlier per-branch loops, kept for the record (their proof files are on those br
 - holdeventsim-10964: 3 iterations (sonnet, opus, sonnet); 2 WARNINGs fixed; converged.
 - wakehellosim-10857: 4 iterations (opus, sonnet, opus, sonnet); 5 WARNINGs fixed; converged.
 - replyoptsim-10699: 2 iterations (opus, sonnet); 1 WARNING fixed; converged.
+- squeezesim-9955 (#9955, folded in as its own commit 27b5c7be21 at Baron's ask, m19119): 8 iterations; 23 WARNINGs
+  fixed; NOT converged, stopped at the standing 8-round cap with round 8's four WARNINGs fixed and not re-reviewed
+  (its proof, af9328a8da on that branch, says so). Per Baron, the fold's review here covers only the fold.
 
 ### Per-Iteration Breakdown
 
@@ -60,3 +67,14 @@ Earlier per-branch loops, kept for the record (their proof files are on those br
 - The tapped answer reaches the next read through sampleSend; the buttons-gone check is guarded by the reply still drawn (iteration 1)
 - The hold check waits past one 5-second re-read, so it tests what the sample Mac stored (iteration 1)
 - Each test has a control able to fail; no em dashes in added lines (iteration 1)
+
+#### Iteration 2 (the #9955 fold, 27b5c7be21)
+**Reviewer model:** sonnet
+**Scope:** the fold only (Baron, m19119: do not reopen #9955's 8 rounds)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 (both cite plan lines from earlier commits)
+- [NIT] .claude/plans/phonesims-10964-10857-10699.md - the plan still described three cards and six plain-arm checks; FIXED 1c3c58ea5a
+- [NIT] .claude/plans/squeezesim-9955.md - its Order section still asked for its own turn; FIXED 1c3c58ea5a
+- [STRENGTH] the fold matches af9328a8da byte for byte on its files; the four classes each list once with 2 tests, none in lazyfirst; the sample switches do not cross; upright in setUp and tearDown keeps the turn out of later classes
+
+**Converged** - iteration 2 found no new actionable findings.
