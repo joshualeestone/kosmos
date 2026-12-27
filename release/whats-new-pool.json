@@ -6376,6 +6376,14 @@
         "mac": "0.8.73",
         "windows": "0.8.73"
       }
+    },
+    {
+      "title": "Memory warnings come in time",
+      "line": "Kosmos reads an agent's memory against the point where it actually fills, so the \"memory is nearly full\" notice reaches you before it does.",
+      "icon": "chat",
+      "rank": 1,
+      "since": "0.8.78",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.77",
