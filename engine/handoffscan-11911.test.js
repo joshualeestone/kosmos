@@ -40,13 +40,40 @@ test('finds a key, a token and a password in a web address, by line number', () 
   assert.deepEqual(scan.credentialLines(lines.join('\n')), [6, 8, 9]);
 });
 
-test('maskUncached answers as mask does, and the scan uses it (review 1: no cache slot per line)', () => {
-  for (const t of [...ordinary, KEY, PAT, USERPASS_URL, LONG_PATH, '']) {
+test('maskUncached answers as mask does and takes no cache slot; a scan leaves the cache as it was (reviews 1 and 2)', () => {
+  const fresh = (n) => 'note ' + n + ' ' + Date.now() + ' token ' + PAT;
+  for (const t of [...ordinary, KEY, PAT, USERPASS_URL, LONG_PATH]) {
     assert.deepEqual(secretmask.maskUncached(t), secretmask.mask(t), JSON.stringify(t.slice(0, 20)));
   }
-  const src = fs.readFileSync(path.join(__dirname, 'handoffscan.js'), 'utf8');
-  assert.match(src, /secretmask\.maskUncached\(line\)/);
-  assert.doesNotMatch(src, /secretmask\.mask\(/);
+  const before = secretmask.fragmentIndexStats().maskCacheEntries;
+  assert.equal(typeof before, 'number');
+  secretmask.maskUncached(fresh('a'));
+  scan.credentialLines([fresh('b'), fresh('c'), KEY + ' ' + Date.now()].join('\n'));
+  assert.equal(secretmask.fragmentIndexStats().maskCacheEntries, before, 'the scan took cache slots');
+  secretmask.mask(fresh('d'));
+  assert.equal(secretmask.fragmentIndexStats().maskCacheEntries, before + 1, 'CONTROL: mask() of a new text takes a slot');
+});
+
+test('a private key block is reported from BEGIN through END; one with no END stops at the cap; one on a single line is one line (review 2)', () => {
+  const B = '-----BEGIN ' + 'RSA PRIVATE KEY-----', E = '-----END ' + 'RSA PRIVATE KEY-----';
+  const body = ['MIIEowIBAAKCAQEA7d3Q9x2Lp4Rt8Vb6Nm1Kc3Hd5Fg7Js9Ya0Zq2Xw4', 'Lp6Rt8Vb0Nm2Kc4Hd6Fg8Js0Ya1Zq3Xw5Lp7Rt9Vb1Nm3Kc5Hd7Fg9Js1'];
+  assert.deepEqual(scan.credentialLines(['a', B, ...body, E, 'after'].join('\n')), [2, 3, 4, 5]);
+  const open = scan.credentialLines(['a', B, ...Array(300).fill(body[0])].join('\n'));
+  assert.equal(open.length, 200);
+  assert.equal(open[0], 2);
+  assert.deepEqual(scan.credentialLines(['a', B + ' ' + body[0] + ' ' + E, 'plain words here'].join('\n')), [2]);
+});
+
+test('a UTF-16 handoff (Windows PowerShell 5 writes one) is read, with either byte order (review 2)', () => {
+  const text = ['a', 'b', 'token ' + PAT].join('\r\n');
+  const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+  const be = Buffer.from(le); be.swap16();
+  assert.deepEqual(scan.credentialLines(scan.decode(le)), [3]);
+  assert.deepEqual(scan.credentialLines(scan.decode(be)), [3]);
+  assert.deepEqual(scan.credentialLines(le.toString('utf8')), [], 'CONTROL: read as UTF-8 it matches nothing');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'handoffscan-11911-'));
+  try { const f = path.join(d, 'w.md'); fs.writeFileSync(f, le); assert.deepEqual(scan.scanFile(f), [3]); }
+  finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
 test('KNOWN over-warning, kept on purpose: a bare "key:" note and a placeholder key are warned (review 1)', () => {
@@ -61,7 +88,7 @@ test('the warning names line numbers and never the value', () => {
   assert.equal(scan.warning([]), '');
   assert.equal(scan.warning(null), '');
   const one = scan.warning([6]);
-  assert.match(one, /^ Before anything else: Kosmos found text shaped like a key, password or token on line 6 of that handoff\./);
+  assert.match(one, /^ Before anything else: Kosmos found text shaped like a key, password or token on line 6 of that handoff\. If it is real, take it out of the file/);
   assert.match(scan.warning([6, 9]), / on lines 6 and 9 of /);
   assert.match(scan.warning([2, 6, 9]), / on lines 2, 6 and 9 of /);
   assert.match(scan.warning([1, 2, 3, 4, 5, 6, 7]), / on lines 1, 2, 3, 4, 5 and 2 more of /);

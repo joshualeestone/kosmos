@@ -1653,5 +1653,5 @@ function describeFired(fired) {
 }
 
 /* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
-function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds }; }
+function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds, maskCacheEntries: maskCache.size }; }
 module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };

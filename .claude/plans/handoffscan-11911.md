@@ -12,8 +12,12 @@ the line numbers, never the text. Nothing is blocked.
 
 ## Decided
 - The detector is `engine/secretmask.js`, not the card's "pre-push private-words check": that one matches the fleet's private word list on this Mac (names, internal terms), is not shipped, and the report came from a person's Windows install.
-- Every secretmask kind counts except `long_token` and `split_search_limit`. Measured on 21 fleet handoffs (12-27): ordinary ones had 0 hits; the only hits (31 in one 6,000-line archive, 1 in another) were all `long_token` on file paths and web addresses. Warning on them would teach agents to ignore the warning.
+- Every secretmask kind counts except `long_token`. Measured on 21 fleet handoffs (12-27): ordinary ones had 0 hits; the only hits (31 in one 6,000-line archive, 1 in another) were all `long_token` on file paths and web addresses. Warning on them would teach agents to ignore the warning.
 - Kept, knowing it over-warns (review 1, measured): the bare "key:" rule fires on notes like "Cache key: run-52141740261", and named shapes fire on placeholders. A "key: <value>" line is also how a real key is pasted into notes. Pinned by a test so a change is noticed.
+- `split_search_limit` counts (review 2): secretmask gives up on such a line before its key shapes run, so a key there would otherwise pass. Not tested: no input was built to exhaust the budget.
+- A private key block is reported BEGIN through END (review 2), capped at 200 lines with no END; a block on one line is one line.
+- UTF-16 handoffs with a byte order mark are decoded (review 2: Windows PowerShell 5 writes them). Without a mark they are read as UTF-8 and match nothing.
+- The warning says "If it is real, take it out" (review 2): it knowingly over-warns, so it gives the agent the out.
 - The scan uses `secretmask.maskUncached` (new, review 1): through `mask()` each line took a cache slot, evicting stored rows and keeping the handoff's raw lines in memory.
 - At the pickup, not the write: Kosmos does not write the handoff (the card's weakest premise). The pickup is the moment Kosmos next touches the finished file, and the reader is the session about to copy it.
 - Rejected: blocking (the card's own call), and scanning on every sweep (more prompts for the same file).
@@ -26,4 +30,4 @@ That excluding `long_token` loses little. A key with no known prefix, not in an 
 - The fill-band handoff prompt (autohandoff) is unchanged: it asks for a handoff, it does not hand one over.
 
 ## Checks run
-handoffscan-11911 7/7 (control: the long path fires long_token and is still not warned); handoff-restart, server.handoff-restart-3492, accountmove-handoff-9010, server.agyhold-4588 (two text pins updated), engine.reachable, tools.all-node-tests-considered: 81/81. Mutants: no exclusion fails 4; one server call unwired fails 1.
+handoffscan-11911 11/11 (controls: the long path fires long_token and is still not warned; mask() of a new text takes a cache slot; UTF-16 read as UTF-8 matches nothing; mutant maskUncached-through-mask fails the cache test); handoff-restart, server.handoff-restart-3492, accountmove-handoff-9010, server.agyhold-4588 (two text pins updated), engine.reachable, tools.all-node-tests-considered: 81/81. Mutants: no exclusion fails 4; one server call unwired fails 1.
