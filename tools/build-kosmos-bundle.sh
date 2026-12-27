@@ -1087,13 +1087,18 @@ if [ ! -f "$STAGE/runtime/LICENSE" ]; then
   fi
 fi
 chmod +x "$STAGE/runtime/bin/node"
-# kosmos#11865 step 2: the runtime signed with Kosmos's own Developer ID (tools/lib/sign-node.sh), only when the cut
-# sets KOSMOS_SIGN_NODE_OURS=1, which waits until a release carrying step 1 is served on every channel. Off, the
-# runtime ships with Node's own signature as before. FAIL LOUD when on: Node's signature never ships in its place.
+# kosmos#11865: the runtime signed with Kosmos's own Developer ID (tools/lib/sign-node.sh). Step 3 made it the
+# default for a cut signed with a Developer ID; an ad-hoc build (KOSMOS_CODESIGN_ID=-, every test build) keeps Node's
+# own signature. KOSMOS_SIGN_NODE_OURS=1 forces it on, 0 keeps Node's signature for one cut. FAIL LOUD when on:
+# Node's signature never ships in its place.
 . "$REPO/tools/lib/sign-node.sh"
 _node_ours=""
 _node_sha=""
-case "${KOSMOS_SIGN_NODE_OURS:-0}" in
+_node_switch="${KOSMOS_SIGN_NODE_OURS:-}"
+if [ -z "$_node_switch" ]; then
+  if [ "$_codesign_id" = - ]; then _node_switch=0; else _node_switch=1; fi
+fi
+case "$_node_switch" in
   0) ;;
   1)
     # Ad-hoc is for sign_node_ours's tests only: step 1 accepts our team's node, never an ad-hoc one.
