@@ -149,7 +149,7 @@ test('the working rules and the claim guide say to send a relay with the post as
   const defaults = require('./defaults');
   for (const p of defaults.PLATFORMS) {
     const flat = defaults.blockFor(p).replace(/\s+/g, ' ');
-    assert.match(flat, /To tell a member a post is theirs: `kosmos msg --in-reply-to <postId> <name> "\.\.\."`, held back if they have it\./, p + ': the relay sentence left the working rules');
+    assert.match(flat, /To tell a member a post is theirs: `kosmos msg --in-reply-to <postId> <name> "\.\.\."`, not sent if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
   assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
@@ -183,35 +183,55 @@ test('answers to an agent\'s own post all go, even once it claimed it; control: 
   assert.equal(relay('april', 'mara', 'm5').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: the person\'s post was not held back either');
 });
 
-// Review 1, finding 3: the row is written when delivery settles, so a relay still being typed holds the next one back.
-test('a second relay while the first is still being typed is held back; control: once it settles the hold is the record\'s', async () => {
+// Review 1, finding 3 and review 4, warning 1: the row is written when delivery settles, so another agent's relay
+// while one is being typed waits for it and asks again: refused once it reached them, sent if it failed.
+test('a second relay while the first is being typed waits for it: refused once it reached them; control: sent when it failed', async () => {
   seedPost('m1');
   let release;
-  const slow = () => new Promise((resolve) => { release = () => resolve({ state: chat.DELIVERY.PLACED }); });
+  const slow = () => new Promise((resolve) => { release = (state) => resolve({ state, because: 'pane gone' }); });
   as('leo');
   const first = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm1' }, board.agents, slow);
   assert.equal(typeof first.then, 'function', 'the first relay did not go the asynchronous way');
   as('april');
   const typed = [];
   const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
-  const during = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast);
-  assert.equal(during.state, chat.DELIVERY.COULD_NOT, 'two relays in flight together both went');
-  assert.equal(during.because, 'leo is telling mara about m1 right now, so nothing was sent. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
-  assert.deepEqual(typed, []);
-  release();
+  const during = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(typed, [], 'the second relay was typed while the first was still being typed');
+  release(chat.DELIVERY.PLACED);
   assert.equal((await first).state, chat.DELIVERY.PLACED);
-  const after = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast);
-  assert.match(after.because || '', /^leo already told mara about m1 /, 'after it settled, the record does not hold it back');
-  // CONTROL: a first relay whose typing failed holds nothing back once it settles.
+  const r = await during;
+  assert.equal(r.state, chat.DELIVERY.COULD_NOT, 'two relays in flight together both went');
+  assert.match(r.because, /^leo already told mara about m1 \(just now, m2\), so nothing was sent\./);
+  assert.deepEqual(typed, []);
+
+  // CONTROL (review 4): the first relay's typing fails, so the one that waited is sent and mara still hears of it.
   seedPost('m9');
   as('leo');
-  let fail;
-  const failing = () => new Promise((resolve) => { fail = () => resolve({ state: chat.DELIVERY.COULD_NOT, because: 'pane gone' }); });
-  const lost = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm9' }, board.agents, failing);
-  fail();
-  assert.equal((await lost).state, chat.DELIVERY.COULD_NOT);
+  const lost = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm9' }, board.agents, slow);
   as('april');
-  assert.equal((await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm9 is yours', inReplyTo: 'm9' }, board.agents, fast)).state, chat.DELIVERY.PLACED);
+  const waited = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm9 is yours', inReplyTo: 'm9' }, board.agents, fast);
+  await new Promise((r2) => setImmediate(r2));
+  assert.deepEqual(typed, [], 'CONTROL: the waiting relay was typed before the first settled');
+  release(chat.DELIVERY.COULD_NOT);
+  assert.equal((await lost).state, chat.DELIVERY.COULD_NOT);
+  assert.equal((await waited).state, chat.DELIVERY.PLACED, 'mara was left with no relay when the first one failed');
+  assert.deepEqual(typed, ['mara']);
+});
+
+// Review 4, warning 1: a synchronous send cannot wait, so it is refused and says to try again if the first fails.
+test('a synchronous send while a relay is being typed is refused and says to send again if that one does not arrive', async () => {
+  seedPost('m1');
+  let release;
+  as('leo');
+  const first = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm1' }, board.agents,
+    () => new Promise((resolve) => { release = () => resolve({ state: chat.DELIVERY.PLACED }); }));
+  const sync = relay('april', 'mara', 'm1');
+  assert.equal(sync.r.state, chat.DELIVERY.COULD_NOT);
+  assert.match(sync.r.because, /^leo is telling mara about m1 right now, so nothing was sent; if theirs does not arrive, send yours again in a minute\. /);
+  assert.equal(sync.typed, false);
+  release();
+  await first;
 });
 
 // Review 1, findings 4 and 5: a kept copy still to be typed counts at any age; one whose typing failed does not.
@@ -302,12 +322,31 @@ test('a second relay in flight from the same sender does not end the first one\'
   assert.equal(gates.length, 2);
   gates[1](chat.DELIVERY.COULD_NOT);
   assert.equal((await b).state, chat.DELIVERY.COULD_NOT);
-  // leo's second relay failed, so nothing is on the record: only the first relay's in-flight mark can hold april back.
-  const fast = () => Promise.resolve({ state: chat.DELIVERY.PLACED });
+  // leo's second relay failed and left nothing on the record: only the first one's mark can make april wait.
+  const typed = [];
+  const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
   as('april');
-  const during = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is yours', inReplyTo: 'm1' }, board.agents, fast);
-  assert.equal(during.state, chat.DELIVERY.COULD_NOT, 'the second relay settling ended the first relay\'s hold');
-  assert.match(during.because, /^leo is telling mara about m1 right now/);
+  const during = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is yours', inReplyTo: 'm1' }, board.agents, fast);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(typed, [], 'the second relay settling ended the first relay\'s hold');
   gates[0](chat.DELIVERY.PLACED);
   await a;
+  assert.equal((await during).state, chat.DELIVERY.COULD_NOT);
+});
+
+// Review 4, nits 2 and 3: a room answer under the sender's own post counts as speaking to them; an old plain raised
+// hand taken off is not a claim given back.
+test('a room answer under the sender\'s post opens the post to them; a plain raised hand taken off does not reopen it', () => {
+  seedPost('m1');
+  assert.equal(relay('leo', 'mara', 'm1').r.state, chat.DELIVERY.PLACED);
+  append({ kind: 'post', id: 'm3', project: 'p', from: 'april', to: ['leo', 'mara'], text: 'which browser shows it?', outcomes: {}, at: new Date().toISOString() });
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: april\'s own room question opened the post with no answer');
+  append({ kind: 'post', id: 'm4', project: 'p', from: 'mara', to: ['leo', 'april'], text: 'safari', replyTo: 'm3', outcomes: {}, at: new Date().toISOString() });
+  assert.equal(relay('april', 'mara', 'm1', 'it reproduces on safari 19').r.state, chat.DELIVERY.PLACED, 'mara answered april in the room and april was held back');
+
+  seedPost('m10');
+  assert.equal(relay('leo', 'mara', 'm10').r.state, chat.DELIVERY.PLACED);
+  append({ kind: 'reaction', project: 'p', of: 'm10', emoji: '\u{1F64B}', op: 'add', from: 'mara', at: ago(1) });
+  append({ kind: 'reaction', project: 'p', of: 'm10', emoji: '\u{1F64B}', op: 'remove', from: 'mara', at: new Date().toISOString() });
+  assert.equal(relay('april', 'mara', 'm10').r.state, chat.DELIVERY.COULD_NOT, 'an old plain raised hand taken off read as a claim given back');
 });
