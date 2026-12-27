@@ -159,13 +159,23 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   return { code: r.status, out: r.stdout + r.stderr };
 }
 test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', { skip: BASH }, () => {
-  // 0 signs nothing, with any identity; unset with an ad-hoc or foreign identity signs nothing either. (Not every test
-  // build is ad-hoc: tools/test-install.sh builds with the default Developer ID, so on a Mac holding it node is signed.)
-  for (const [v, id] of [['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['', '-'], ['0', '-'], [undefined, 'Apple Development: X (CCCCCCCCCC)'], ['', 'X'], [undefined, 'Apple Development: X (BBBBBBBBBB)']]) {
+  // 0 signs nothing, with any identity; unset with an ad-hoc identity signs nothing either. (Not every test build is
+  // ad-hoc: tools/test-install.sh builds with the default Developer ID, so on a Mac holding it node is signed.)
+  for (const [v, id] of [['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['', '-'], ['0', '-'], ['0', 'Apple Development: X (CCCCCCCCCC)']]) {
     const r = runSwitch(v, true, id);
     assert.equal(r.code, 0, `${v}/${id}: ${r.out}`);
     assert.doesNotMatch(r.out, /SIGNED/);
     assert.match(r.out, /^OURS=$/m);
+  }
+  // Unset with any identity it cannot recognise as ours stops the build and asks for 0 or 1: our certificate by
+  // SHA-1 hash, another team, our team's non Developer ID certificate.
+  for (const id of ['0123456789ABCDEF0123456789ABCDEF01234567', 'Apple Development: X (CCCCCCCCCC)', 'X', 'Apple Development: X (BBBBBBBBBB)']) {
+    for (const v of [undefined, '']) {
+      const r = runSwitch(v, true, id);
+      assert.equal(r.code, 1, `${v}/${id}: ${r.out}`);
+      assert.doesNotMatch(r.out, /SIGNED/);
+      assert.ok(r.out.includes(`KOSMOS_SIGN_NODE_OURS is unset and "${id}" is not recognisably Kosmos's Developer ID (BBBBBBBBBB): set KOSMOS_SIGN_NODE_OURS=1 if it is ours, or 0`), `${id}: ${r.out}`);
+    }
   }
   // Unset with a Developer ID takes the on path, guards included (kosmos#11865 step 3).
   const auto = runSwitch(undefined, true);
@@ -202,18 +212,17 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
   const byDefault = runSwitch(undefined, true, 'Our Cert', 'Our Cert');
   assert.equal(byDefault.code, 0, byDefault.out);
   assert.match(byDefault.out, /SIGNED .*runtime\/bin\/node/);
-  // CONTROL: the same identity without it as the default stays off.
-  assert.doesNotMatch(runSwitch(undefined, true, 'Our Cert').out, /SIGNED/);
-  // Our certificate by SHA-1 hash is not recognised: off, and the build says so and names the way on.
-  const hash = runSwitch(undefined, true, '0123456789ABCDEF0123456789ABCDEF01234567');
-  assert.equal(hash.code, 0, hash.out);
-  assert.doesNotMatch(hash.out, /SIGNED/);
-  assert.match(hash.out, /NOTE: keeping Node's signature on the runtime node: "0123456789ABCDEF0123456789ABCDEF01234567" is not recognisably Kosmos's Developer ID \(BBBBBBBBBB\)\. If it is ours, set KOSMOS_SIGN_NODE_OURS=1\./);
+  // CONTROL: the same identity without it as the default is not recognised.
+  const notDefault = runSwitch(undefined, true, 'Our Cert');
+  assert.equal(notDefault.code, 1, notDefault.out);
+  assert.doesNotMatch(notDefault.out, /SIGNED/);
   // An explicit 0 says so in the cut log; auto staying off for ad-hoc does not.
   assert.match(runSwitch('0', true).out, /^==> keeping Node's signature on the runtime node \(KOSMOS_SIGN_NODE_OURS=0\)$/m);
   assert.doesNotMatch(runSwitch(undefined, true, '-').out, /keeping Node's signature/);
-  // No NOTE for ad-hoc, for an explicit 0, or when it signs.
-  for (const r of [runSwitch(undefined, true, '-'), runSwitch('0', true, '0123456789ABCDEF0123456789ABCDEF01234567'), runSwitch(undefined, true)]) assert.doesNotMatch(r.out, /NOTE/);
+  // An explicit 0 with an unrecognised identity builds, keeping Node's signature.
+  const hashOff = runSwitch('0', true, '0123456789ABCDEF0123456789ABCDEF01234567');
+  assert.equal(hashOff.code, 0, hashOff.out);
+  assert.doesNotMatch(hashOff.out, /SIGNED/);
   // The same guards hold with the switch unset (the step 3 default), and name the default and the =0 way out.
   for (const [tree, why] of [['uncalled', /does not call it/], ['nopolicy', /does not name node under BBBBBBBBBB/], ['outside', /does not call it/], ['elsewhere', /does not name node under/]]) {
     const r = runSwitch(undefined, tree);

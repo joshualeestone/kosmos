@@ -109,6 +109,7 @@ EOF
       ;;
     *"ambiguous"*)
       echo "More than one identity matches \"$id\". Set KOSMOS_CODESIGN_ID to the exact one (its SHA-1 from 'security find-identity -v -p codesigning')."
+      echo "If that SHA-1 is Kosmos's own Developer ID, also set KOSMOS_SIGN_NODE_OURS=1: the build cannot tell a hash is ours (kosmos#11865)."
       ;;
     *"no identity found"*|*"could not be found"*)
       echo "No usable identity named \"$id\" in this session's keychains. Cut on the Mac holding the cert, or set KOSMOS_CODESIGN_ID."

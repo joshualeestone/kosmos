@@ -298,10 +298,7 @@ same: flip the pointer back (and, #5032, put back the installer that pointer nam
    ```
    (First run for 0.6.30, 2026-09-04; the vercel project aliases chaoskosmos.com + installkosmos.com.)
 6. **Rollback** = promote a prior staging pointer, or flip `latest.json` back, then re-deploy per
-   step 5. No rebuild. Never roll back past the first release whose runtime node Kosmos signed (kosmos#11865 step 3):
-   each pointer serves the installer it was cut with, an older installer refuses a Node-signed node on an install
-   already on ours, so every updated install would refuse the rollback. Roll forward with a cut built with
-   `KOSMOS_SIGN_NODE_OURS=0` instead. The same holds for freezing the pointer below.
+   step 5. No rebuild.
 
 ## Freezing the pointer in an incident (kosmos#6620)
 
