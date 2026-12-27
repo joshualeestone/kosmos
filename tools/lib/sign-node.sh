@@ -8,8 +8,9 @@
 # (update_signer_ok's node_ours_req, PR #11869).
 #
 # sign_node_ours <node> <identity> <entitlements>: signs in place with identifier node (the requirement step 1
-# builds is for identifier node), hardened runtime, a secure timestamp, and native-app/node.entitlements (allow-jit
-# alone: without it V8 cannot start under hardened runtime). Then checks the result: the signature verifies,
+# builds is for identifier node), hardened runtime, a secure timestamp, and native-app/node.entitlements: allow-jit
+# (without it V8 cannot start under hardened runtime) and disable-library-validation (step 3 review 8: without it the
+# node refuses every native module not signed by our team, and an agent's npx tools run on this node). Then checks the result: the signature verifies,
 # node_desc_ok accepts its description, and the signed node runs JavaScript hot enough to be compiled. An identity of
 # "-" (ad-hoc, for tests only) signs with no timestamp. Needs codesign_ts_retry (tools/lib/codesign-retry.sh).
 sign_node_ours() {
@@ -24,10 +25,13 @@ sign_node_ours() {
   # The checks use the real codesign, never the KOSMOS_CODESIGN_CMD test seam the signing goes through.
   /usr/bin/codesign -v --strict "$node" >/dev/null 2>&1 || { echo "sign_node_ours: the signed node does not verify" >&2; return 1; }
   node_desc_ok "$(/usr/bin/codesign -dvv "$node" 2>&1)" "$team" || return 1
-  # Exactly allow-jit embedded, nothing more (a wider set would let a dylib into a node with rights over the app).
+  # Exactly allow-jit and disable-library-validation embedded, nothing more.
   ents="$(/usr/bin/codesign -d --entitlements - --xml "$node" 2>/dev/null)" || ents=""
   case "$ents" in *'<key>com.apple.security.cs.allow-jit</key>'*) ;; *) echo "sign_node_ours: the signed node does not carry allow-jit" >&2; return 1 ;; esac
-  case "${ents#*<key>}" in *'<key>'*) echo "sign_node_ours: the signed node carries more than allow-jit" >&2; return 1 ;; esac
+  case "$ents" in *'<key>com.apple.security.cs.disable-library-validation</key>'*) ;; *) echo "sign_node_ours: the signed node does not carry disable-library-validation" >&2; return 1 ;; esac
+  ents="${ents/<key>com.apple.security.cs.allow-jit<\/key>/}"
+  ents="${ents/<key>com.apple.security.cs.disable-library-validation<\/key>/}"
+  case "$ents" in *'<key>'*) echo "sign_node_ours: the signed node carries more than allow-jit and disable-library-validation" >&2; return 1 ;; esac
   "$node" -e 'let s = 0; for (let i = 0; i < 5e7; i++) s += i % 7; process.exit(s > 0 ? 0 : 1)' \
     || { echo "sign_node_ours: the signed node does not run" >&2; return 1; }
 }
@@ -72,13 +76,16 @@ node_sign_auto() {
   return 1
 }
 # kosmos#11865 step 3: does the setup.sh at $1 offer Node's team back to an install already on our node? Its
-# node_ours_req must take its team from node_swap_team, and node_swap_team must print HX7739G8FX. A release signed
+# update_signer_ok must ask node_ours_req, node_ours_req must take its team from node_swap_team, and node_swap_team
+# must print HX7739G8FX. A release signed
 # with a Developer ID needs this whichever way it signs node: shipping our node without it leaves no way back, and
 # shipping Node's node without it is refused by every install already on ours.
 node_swap_back_ok() {
-  local req swap
+  local us req swap
+  us="$(/usr/bin/awk '/^update_signer_ok\(\) \{$/,/^\}$/' "$1")"
   req="$(/usr/bin/awk '/^node_ours_req\(\) \{$/,/^\}$/' "$1")"
   swap="$(/usr/bin/awk '/^node_swap_team\(\) \{$/,/^\}$/' "$1")"
+  case "$us" in *'alt="$(node_ours_req '*) ;; *) return 1 ;; esac
   case "$req" in *'to="$(node_swap_team "$ours" "$theirs")"'*) ;; *) return 1 ;; esac
   case "$swap" in *"printf '%s\n' HX7739G8FX"*) ;; *) return 1 ;; esac
 }

@@ -23,7 +23,19 @@ stops the cut before step 4 rather than after the app is signed. A Developer ID 
 setup.sh to offer Node's team back (node_swap_back_ok), so a =0 cut cannot ship a setup.sh that strands installs on
 our node, and no release ships our node without a way back. Accepted edge, not fixed: someone already on our node who
 re-runs an install line served by a pointer rolled back to 0.8.78 or older is refused by that old setup.sh (nothing on
-the computer changes). A rollback is not a way back in any case (see review 5). node_swap_team holds Node's team as a literal;
+the computer changes). A rollback is not a way back in any case (see review 5).
+Review 8 (BLOCKER, past the 8-round cap for it): step 2 signed node with allow-jit alone, so library validation
+refused every native module not of our team. Kosmos ships none (0 .node files in an install), but codex, gemini and
+grok panes put this node's bin (npm, npx) on PATH, so an agent's npx tool with a native module would break on a
+computer whose only node is Kosmos's. Measured with a compiled module and ad-hoc copies: allow-jit alone is refused by
+code signature; allow-jit plus disable-library-validation loads it, the same as Node's own signature (which carries
+that and four more). Call: add disable-library-validation only. Rejected: Node's full set (allow-dyld-environment-
+variables, allow-unsigned-executable-memory, disable-executable-page-protection, get-task-allow); loading a module
+needs none of them. Step 2's reason for the narrow set ("a dylib into a node with rights over the app") does not hold:
+JavaScript in the same node already has those rights, and Node's own node, named in the policy, has always had
+disable-library-validation. Weakest premise: a module that also needs unsigned executable memory (some FFI or JIT
+libraries) still fails; nobody has measured one. A test compiles a module and checks both arms where a C compiler
+exists. node_swap_team holds Node's team as a literal;
 install.update-signer-6468.test.js fails when it and the NSUpdateSecurityPolicy key for HX7739G8FX disagree, so the
 slice that drops Node's team must drop both.
 

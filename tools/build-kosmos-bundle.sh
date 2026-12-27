@@ -1088,8 +1088,8 @@ if [ ! -f "$STAGE/runtime/LICENSE" ]; then
 fi
 chmod +x "$STAGE/runtime/bin/node"
 # kosmos#11865: the runtime signed with Kosmos's own Developer ID (tools/lib/sign-node.sh). Step 3 made it the
-# default for a build signed with our own Developer ID, which includes a local test build on a Mac holding the
-# release certificate (tools/test-install.sh builds with the default identity); an ad-hoc build (KOSMOS_CODESIGN_ID=-)
+# default for a build signed with our own Developer ID, which includes a local build on a Mac holding the release
+# certificate (the default identity, as the dist/ that tools/test-install.sh checks is built); an ad-hoc build (KOSMOS_CODESIGN_ID=-)
 # keeps Node's own signature, and any other identity stops the build (node_sign_auto). KOSMOS_SIGN_NODE_OURS=1 forces
 # it on, 0 keeps Node's signature for one cut. FAIL LOUD when on: Node's signature never ships in its place.
 . "$REPO/tools/lib/sign-node.sh"
