@@ -331,7 +331,7 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#11662: the sign-in screen's new-phone note;
   #   kosmos#11485: a muted agent's menu and its Agents row.
   #   kosmos#10724: a built repeating task's Accept the build, before and after; kosmos#10514: Automation on a board
-  #   held after a restore; kosmos#10857: a chat with Start's wake hellos, at its newest and at the first wake.
+  #   held after a restore; kosmos#10857: a chat with Start's wake hellos, at the first wake.
   classes="$classes DesignShotsUITests:21"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,

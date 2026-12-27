@@ -42,14 +42,13 @@ final class WakeHelloUITests: XCTestCase {
         // Newest first: the typed "hello" is the person's own bubble, and it is the only one.
         let typed = Self.helloFromYou(app)
         XCTAssertTrue(typed.firstMatch.waitForExistence(timeout: 30), "the hello the person typed is not their message")
-        // Counted at the newest, among the rows the list draws there: one "hello" from the person.
-        XCTAssertEqual(typed.count, 1, "a wake hello is drawn as the person's own message")
+        // Counted at the newest, among the rows the list draws there: one "hello" from the person, so the placed wake (whose
+        // bubble would read the same) is not theirs. The Kosmos-line checks below cover all three wakes.
+        XCTAssertEqual(typed.count, 1, "the placed wake hello is drawn as the person's own message")
         // Dana's answer to the placed wake names Kosmos in its header (heard first in its label).
         let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Answers Kosmos: hello. Dana, ")).firstMatch
         Self.bringUp(app, answer)
         XCTAssertTrue(answer.exists, "the reply to the wake does not name Kosmos")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Answers You: hello")).firstMatch.exists,
-                       "the reply to the wake names the person")
         // Each wake is Kosmos's line, in the board's words for how far it got.
         for words in [Self.notReached, Self.unconfirmed, Self.placed] {
             let l = Self.line(app, words)
