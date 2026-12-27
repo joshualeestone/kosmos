@@ -1,4 +1,4 @@
-# heldshots-11466: hosted-simulator pictures for #11466 and #11183, and #11028 in dark
+# heldshots-11466: hosted-simulator pictures for #11466, and #11028 in dark
 
 Splinter (12-27 06:14): give the needs-device cards light and dark pictures from a hosted simulator, needs-device kept.
 #11466 had no picture at all, and #11028's were light only.
@@ -12,13 +12,7 @@ Splinter (12-27 06:14): give the needs-device cards light and dark pictures from
   reading finds a note, and the held message's label must end with its own words, so any note after them fails. The reason text
   is drawn only under such a note, so the same check covers it. Kept as 11466-held-shows-nothing.
 - The two #11028 tests now run light and dark (missedRuns takes the theme).
-- ios/Kosmos/BoardClient.swift: KOSMOS_SAMPLE_QUESTIONFORM=1 puts Farah on Claude Code's question form (needs_you and
-  askingQuestion, no word of the Mac's own), =control the same row without askingQuestion; either gives her a short
-  chat so it opens. testAnAgentOnTheQuestionFormReadsQuestion: her chat says "Status: Question" on the form and
-  "Status: Issue" in the control, light and dark; the form is kept as 11183-question-form-status. The sample sends the row
-  as a current Mac does: askingQuestion with cardlabel.js's word "Question" and tone "asked"; the control is the row for
-  needs_you without it (word "Issue").
-- ios/tools/ui-sample.sh: two more DesignShotsUITests methods (with roommissed-10858's one, main's 28 becomes 31).
+- ios/tools/ui-sample.sh: one more DesignShotsUITests method (with roommissed-10858's one, main's 28 becomes 30).
 
 ## Decided
 - No job limit is changed. A raise from 75 to 90 minutes was in an earlier version of this branch; kosmos#11896 then
@@ -32,3 +26,7 @@ Splinter (12-27 06:14): give the needs-device cards light and dark pictures from
 - A look on a real phone. needs-device stays on both cards.
 - The held message's check reads the bubble's spoken label, which ChatView writes by hand. It proves that label adds no
   note for a held message, not that nothing is drawn under the bubble; the picture is what shows that.
+- #11183's question-form picture was taken out. A real phone on the question form most likely draws the question read
+  off the screen as a card in the chat, not a "Status: Question" line (reasoned from status.js, server.js and
+  Board.chatStateLine, not measured), and the sample's word came from the sample, so the test checked no phone logic.
+  A true picture needs the question row the Mac serves; that is #11183's own work.
