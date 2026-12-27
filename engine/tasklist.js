@@ -485,8 +485,24 @@ function shownWords(x, lead = ', ') {
   if (!Object.prototype.hasOwnProperty.call(x, 'onHoldShownAt')) return '';
   const close = lead.endsWith('(') ? ')' : '';
   const at = typeof x.onHoldShownAt === 'string' && Number.isFinite(Date.parse(x.onHoldShownAt)) ? x.onHoldShownAt : null;
-  if (!at) return lead + 'its question not shown on the person\'s screen yet' + close;
+  if (!at) return lead + 'its question not shown on the person\'s screen yet' + boardOpenWords(x) + close;
   return lead + 'its question shown on the person\'s screen ' + (whenWords(at) ? 'at ' + whenWords(at) : 'already') + close;
+}
+/* kosmos#11912: beside "not shown yet", whether the person's board has been on their screen since the question was
+   asked (the board's personBoardOpenAt, engine/boardopen.js: the latest time a visible, focused tab showed the board;
+   null for none recorded), against the hold's onHoldAskedSince (engine/tasks.js, when the question now standing
+   began). It says nothing about what they looked at. No key is an older board: nothing is said. A hold asked before
+   onHoldAskedSince was kept says only when the board was last open. */
+function boardOpenWords(x) {
+  if (!Object.prototype.hasOwnProperty.call(x, 'personBoardOpenAt')) return '';
+  const open = typeof x.personBoardOpenAt === 'string' ? Date.parse(x.personBoardOpenAt) : NaN;
+  const asked = typeof x.onHoldAskedSince === 'string' ? Date.parse(x.onHoldAskedSince) : NaN;
+  if (!Number.isFinite(open)) return '; no time their board was open on their screen is recorded yet';
+  const when = whenWords(x.personBoardOpenAt);
+  const last = when ? 'last at ' + when : 'at a time we could not read';
+  if (!Number.isFinite(asked)) return '; their board was last open on their screen ' + (when ? 'at ' + when : 'at a time we could not read');
+  return open >= asked ? '; their board has been open on their screen since you asked, ' + last
+    : '; their board has not been open on their screen since you asked, ' + last;
 }
 function whenWords(s) {
   const stamp = typeof s === 'string' ? localStamp(Date.parse(s)) : null;

@@ -85709,6 +85709,31 @@ function holdShownSweep(now = Date.now()) {
 setInterval(holdShownSweep, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) holdShownSweep(); });
 window.addEventListener('focus', () => holdShownSweep());
+/* kosmos#11912: tell the board the person's board is on their screen (the same gate as holdShownSweep: a visible tab
+   with the focus), so a for-you hold whose question is not shown yet can tell its agent whether the person has looked
+   at the board at all since it asked (engine/boardopen.js keeps the latest time only). Nothing on this page draws it: it
+   is for the agent's words alone. Sent at most once a minute (BOARD_OPEN_AGAIN_MS) while the board stays open; a
+   failure (a lost request, a refusal) is not sent again for that minute either, and after three in a row it is left
+   for the page load, so a board that refuses it is not asked every minute. Returns whether it sent. */
+const BOARD_OPEN = { busy: false, at: null, fails: 0 };
+const BOARD_OPEN_AGAIN_MS = 60 * 1000;
+function boardOpenSweep(now = Date.now()) {
+  if (document.visibilityState !== 'visible' || (typeof document.hasFocus === 'function' && !document.hasFocus())) return false;
+  if (BOARD_OPEN.busy || BOARD_OPEN.fails >= 3 || (BOARD_OPEN.at !== null && now - BOARD_OPEN.at < BOARD_OPEN_AGAIN_MS)) return false;
+  BOARD_OPEN.busy = true;
+  BOARD_OPEN.at = now;
+  const failed = () => { BOARD_OPEN.busy = false; BOARD_OPEN.fails += 1; };
+  // The answer's body is read, as holdShownSweep does: an unread reply keeps its request open in Chromium.
+  fetch('/api/board-open', { method: 'POST' }).then((res) => {
+    if (res && typeof res.text === 'function') res.text().catch(() => {});
+    if (!res || res.status >= 400) failed(); else { BOARD_OPEN.busy = false; BOARD_OPEN.fails = 0; }
+  }, failed);
+  return true;
+}
+setInterval(boardOpenSweep, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) boardOpenSweep(); });
+window.addEventListener('focus', () => boardOpenSweep());
+boardOpenSweep();
 /* #6953: the five-second read's gate, as a function so a test can run it: the task's page is up, the tab is visible
    and the person is there. */
 function tkPollIfThere() {

@@ -29299,8 +29299,16 @@ const server = http.createServer(async (req, res) => {
          an older board, which sends no onHoldShownAt key at all (engine/tasklist.js shownWords). The person's own hold
          is never theirs to be shown. */
       const waitsOnPerson = require('./engine/holdtold').waitsOnPerson;   // the rule markShown records by
+      /* kosmos#11912: and beside it, when the person's board was last on their screen (engine/boardopen.js, a time or
+         null for none recorded), read once per answer, so the agent can tell "not looked at the board since I asked"
+         from "looked, but this hold was not drawn". Only on the rows that say not shown yet; for the agent's words only. */
+      let boardOpen;   // undefined until a row needs it
+      const boardOpenOf = () => {
+        if (boardOpen === undefined) { try { boardOpen = require('./engine/boardopen').openAt(); } catch { boardOpen = null; } }
+        return boardOpen;
+      };
       const holdShownOf = (t) => (waitsOnPerson(t) && !(typeof t.onHoldShownAt === 'string' && t.onHoldShownAt)
-        ? Object.assign({}, t, { onHoldShownAt: null }) : t);
+        ? Object.assign({}, t, { onHoldShownAt: null, personBoardOpenAt: boardOpenOf() }) : t);
       const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
       const inputCaller = inputOn ? (mineCaller || agentTokenCaller(req)) : null;   // review 5: read once, never per row
       const inputOf = (t) => {
@@ -32659,6 +32667,21 @@ const server = http.createServer(async (req, res) => {
     if (!out) { sendJson(res, 409, { error: 'that task is not on hold waiting on you' }); return; }
     if (out.changed) { sendJson(res, 409, { error: 'that question has changed since your page showed it' }); return; }
     sendJson(res, 200, out);
+    return;
+  }
+
+  /* kosmos#11912: the person's board is on their screen (web/index.html boardOpenSweep: a visible tab with the focus),
+     so a for-you hold not shown yet can say whether the person has looked at the board since it was asked
+     (engine/boardopen.js keeps the latest time only). The screen only (isViaScreen, as the hold-shown route above): an
+     agent using its agent token cannot say the person looked. Takes no body. Answers { openAt }. */
+  if (pathname === '/api/board-open' && req.method === 'POST') {
+    if (!isViaScreen(req)) { sendJson(res, 403, { error: 'only the person\'s page can say their board is open' }); return; }
+    const openAt = require('./engine/boardopen').markOpen();
+    if (!openAt) {
+      try { console.error('board open: could not record it'); } catch { /* never mask */ }
+      sendJson(res, 500, { error: 'we could not record that just now' }); return;
+    }
+    sendJson(res, 200, { openAt });
     return;
   }
 
