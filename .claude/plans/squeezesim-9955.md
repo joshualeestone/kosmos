@@ -45,4 +45,4 @@ some height even with the box at its most. If it skips, the card says so and nee
 
 ## Order
 
-ui-sample.sh is shared with tonight's iPhone PRs (Baron's line). No PR until Baron gives this one a turn.
+Folded into phonesims-10964-10857-10699 (Baron, m19119), which takes one turn in his iPhone line.
