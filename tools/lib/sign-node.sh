@@ -76,6 +76,6 @@ node_swap_back_ok() {
   swap="$(/usr/bin/awk '/^node_swap_team\(\) \{$/,/^\}$/' "$1")"
   case "$us" in *'alt="$(node_ours_req '*) ;; *) return 1 ;; esac
   case "$req" in *'to="$(node_swap_team "$ours" "$theirs")"'*) ;; *) return 1 ;; esac
-  case "$req" in *'certificate leaf[subject.OU] = \"$to\""'*) ;; *) return 1 ;; esac
+  case "$req" in *'printf '"'"'%s\n'"'"' "${req%certificate leaf*}certificate leaf[subject.OU] = \"$to\""'*) ;; *) return 1 ;; esac
   case "$swap" in *"printf '%s\n' HX7739G8FX"*) ;; *) return 1 ;; esac
 }
