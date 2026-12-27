@@ -12,7 +12,11 @@ FailureScreensUITests photographs the offline screen (named failure-*, not expor
   asserts at least three different pictures across twelve shots (running). A second launch per theme adds
   KOSMOS_SAMPLE_HOP=7,1800 (HopModel's frozen mid-run frame, already in the app and used by nothing until now), asserts
   its score is not 0, and keeps 9091-offline-game-running: dots on the field and the K partly lit, the same every run.
-- ui-sample.sh: DesignShotsUITests 18 to 19. No app change.
+- ui-sample.sh: DesignShotsUITests 23 to 24 (after the rebase). No app change.
+- ios/LogicTests/hop/main.swift: one check that seed 7 at 1800 frames is mid-run (running, clusters, a score), so the
+  "running" picture cannot show a finished run. Both launches also assert the game is wholly inside the window.
+- The "Best N" text in the still pictures can differ between light and dark (the light run's best is saved before the
+  dark launch). Cosmetic; no assertion reads it.
 
 ## Decided
 - Motion measured by comparing element screenshots as bytes, so it is what a person sees.
