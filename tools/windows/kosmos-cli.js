@@ -3089,7 +3089,13 @@ function taskHoldAs(want) {
         // kosmos#10958: the date as the board stored it (UTC), as for --until alone.
         const on = r.json.task.onHoldUntil && typeof r.json.task.onHoldUntil.at === 'string' ? r.json.task.onHoldUntil.at : until.at;
         ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does; Kosmos asks its owner again at ' + on + '.');
-      } else if (until && until.event) ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does.');
+      } else if (until && until.event) {
+        // kosmos#11898: an event with no time is never said to be late; the date beside it is what says so.
+        // Not for the person's own hold: only they can change what it waits for (setOnHold refuses an agent).
+        const tip = r.json.task && r.json.task.onHoldByPerson === true ? ''
+          : ' If Kosmos should ask again by a certain time, hold it again with both, so the event is kept: kosmos task hold ' + projectSlug(project) + ' ' + num + ' --until-event "<what it waits for>" --until <a date, or a time with its zone>. Kosmos then asks its owner again at that time, and the task page says when that time has passed.';
+        ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does.' + tip);
+      }
       else if (until) {
         // The time as the board stored it (UTC), not as typed: a bare date is midnight UTC.
         const at = r.json.task.onHoldUntil && typeof r.json.task.onHoldUntil.at === 'string' ? r.json.task.onHoldUntil.at : value;

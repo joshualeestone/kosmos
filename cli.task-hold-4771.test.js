@@ -148,6 +148,15 @@ test('#7180 Mac CLI: task hold --until-task / --until send the condition and say
   });
 });
 
+test('#11898 Mac CLI: an event hold that is the person own gets no tip to add a date (only they can change it)', { skip: SKIP_POSIX_SHELL }, async () => {
+  await withBoard((w) => [200, { task: { number: Number(w.n), onHold: true, onHoldByPerson: true } }], async (env) => {
+    const r = await runCli(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges'], env);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does\./);
+    assert.doesNotMatch(r.stdout, /hold it again with both/);
+  });
+});
+
 test('#10951 Mac CLI: task hold --until-event sends the event as words, escaped, and says nobody is told', { skip: SKIP_POSIX_SHELL }, async () => {
   await withBoard((w) => [200, { task: { number: Number(w.n), onHold: true } }], async (env, writes) => {
     const ev = 'relay "PR" 969 merges \\ $HOME `id`';
@@ -156,6 +165,8 @@ test('#10951 Mac CLI: task hold --until-event sends the event as words, escaped,
     assert.match(r.stdout, /Put task 3 on p1 on hold/);
     assert.match(r.stdout, /It waits for: relay "PR" 969 merges/);
     assert.match(r.stdout, /Kosmos cannot see that happen, so take it off hold when it does/);
+    // kosmos#11898: with no time, the agent is told how to have the task say a passed time.
+    assert.match(r.stdout, /hold it again with both, so the event is kept: kosmos task hold p1 3 --until-event "<what it waits for>" --until <a date, or a time with its zone>\. Kosmos then asks its owner again at that time, and the task page says when that time has passed\./);
     assert.deepEqual(writes.map((x) => x.body), [{ onHold: true, until: { event: ev } }], 'the event did not arrive as typed');
     // --because still works beside it, in either order.
     const b = await runCli(['task', 'hold', 'p1', '3', '--because', 'price first', '--until-event', 'the PR merges'], env);
@@ -175,6 +186,7 @@ test('#10958 Mac CLI: --until beside --until-event is the event\'s date to ask a
     const r = await runCli(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--until', '2026-12-20'], env);
     assert.equal(r.code, 0, r.stdout + r.stderr);
     assert.deepEqual(writes[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' } });
+    assert.doesNotMatch(r.stdout, /hold it again with both/, 'kosmos#11898: a hold that has its date was told to add one');
     // The date said back is the board's stored one, as for --until alone.
     assert.match(r.stdout, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; Kosmos asks its owner again at 2026-12-20T00:00:00\.000Z\./);
     // The other order, with --because after both and --for-you between them.

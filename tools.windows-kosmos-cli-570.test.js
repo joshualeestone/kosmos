@@ -604,6 +604,13 @@ test('an unknown task subcommand lists all twenty, as install/kosmos does', asyn
   assert.equal(r.err, 'Unknown: kosmos task reassign. Try: list | add | assign | close | reopen | message | activity | show | files | built | review | done-when | check | hold | unhold | repeat | ran | told | wake | edit\n  Did you mean: kosmos task assign');   // edit: kosmos#8664; wake: #8669; check: #8464; reopen: #6157; assign: #4914; repeat, ran: #4787; show: kosmos#8202; files: kosmos#8214; told: #5836; activity: #5874
 });
 
+test('#11898 Windows: an event hold that is the person own gets no tip to add a date (only they can change it)', async () => {
+  const t = await run(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges'], () => ({ body: { task: { number: 3, onHold: true, onHoldByPerson: true } } }));
+  assert.equal(t.code, 0, t.err);
+  assert.match(t.out, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does\./);
+  assert.doesNotMatch(t.out, /hold it again with both/);
+});
+
 test('#10951 Windows task hold --until-event sends the event as words and says nobody is told; the list says it', async () => {
   const ev = 'relay "PR" 969 merges \\ $HOME';
   const t = await run(['task', 'hold', 'p1', '3', '--until-event', ev], () => ({ body: { task: { number: 3, onHold: true } } }));
@@ -611,6 +618,7 @@ test('#10951 Windows task hold --until-event sends the event as words and says n
   assert.deepEqual(t.calls[0].body, { onHold: true, until: { event: ev } });
   assert.match(t.out, /It waits for: relay "PR" 969 merges/);
   assert.match(t.out, /Kosmos cannot see that happen, so take it off hold when it does/);
+  assert.match(t.out, /hold it again with both, so the event is kept: kosmos task hold p1 3 --until-event "<what it waits for>" --until <a date, or a time with its zone>\. Kosmos then asks its owner again at that time, and the task page says when that time has passed\./);   // kosmos#11898
   for (const args of [['--until-event'], ['--until-event', ''], ['--until-event', 'x', '--until-task', '5']]) {
     const r = await run(['task', 'hold', 'p1', '3', ...args]);
     assert.equal(r.code, 2, args.join(' ') + ': ' + r.err);
@@ -628,6 +636,7 @@ test('#10958 Windows task hold: --until beside --until-event is the event\'s dat
   const t = await run(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--until', '2026-12-20'], ok);
   assert.equal(t.code, 0, t.err);
   assert.deepEqual(t.calls[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' } });
+  assert.doesNotMatch(t.out, /hold it again with both/, 'kosmos#11898: a hold that has its date was told to add one');
   assert.match(t.out, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; Kosmos asks its owner again at 2026-12-20T00:00:00\.000Z\./);
   const b = await run(['task', 'hold', 'p1', '3', '--until', '2026-12-20', '--for-you', '--until-event', 'the PR merges', '--because', 'price first'], () => ({ body: { task: { number: 3, onHold: true, onHoldUntil: stored, onHoldForPerson: true } } }));
   assert.equal(b.code, 0, b.err);
