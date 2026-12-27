@@ -78,3 +78,16 @@ test is tools.sign-node-11865.test.js (with its Windows skips from #11894).
   tools/lib/sign-node.sh:5 (header says OFF unless =1), tools/lib/signing-identity.sh:8, and
   tools/test-notarize-binaries-5137.sh:348 (notarizes node "only when the cut signed it": check that it follows the
   same auto rule). setup.sh 5640/5701 stay (Node's team kept this release).
+
+## Reshape 12-27 13:22 (Splinter): step 3 OFF by default. Supersedes "on by default" and "an unrecognised identity
+stops the build" above, which are kept as the record.
+A GitHub-hosted Mac cannot measure checks 2 and 4 (run 52158303143: SIP disabled, the app never marked, an ad-hoc
+program's write inside the bundle allowed). So #11904 lands default-off: the node is signed with our Developer ID only
+with KOSMOS_SIGN_NODE_OURS=1; unset, empty and 0 keep Node's signature for every identity, so there is nothing to
+guess and node_sign_auto is gone. Kept: every Developer ID build needs setup.sh's swap back, so normal releases carry
+the way back before any release ships our node; the entitlements (allow-jit and disable-library-validation) for when
+=1 is used. Added: the preflight refuses =1 with an ad-hoc identity (#11903 item 2).
+Checks 2 and 4 then need ONE cut built with =1 (the switch is read when the bundle is built, never on an install), on
+a channel Josh's Mac takes, with SIP on and the app marked; every install on that channel takes our node too. That
+cut is Splinter's and Baron's call. Weakest premise: that a later default-on change is only the switch line; the
+review that flips it must re-read node_sign_auto's history (a hash identity, the stop) rather than assume it.
