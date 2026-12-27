@@ -3185,16 +3185,16 @@ function saidWithId(projectId, n, sendId, { by = null, person = false } = {}) {
   return null;
 }
 
-/* kosmos#11899: whether `agent` wrote in this task (a message, or closing it) after `sinceMs`, compared by name as say()
-   stores it. Read from the task's own record. Answers null when the record cannot be read, so a caller can tell an
-   unread record from "no". */
+/* kosmos#11899: whether `agent` wrote in this task (a message, marking it built, a review, or closing it) after
+   `sinceMs`, compared by name as say() stores it. Read from the task's own record. Null when the name or time is not
+   usable. */
 function wroteSince(projectId, n, agent, sinceMs) {
   const who = doneWhenSetter(agent);
   if (!who || !Number.isFinite(sinceMs)) return null;
   let rows;
   try { rows = taskchat.read(projectId, Number(n)); } catch { return null; }
   if (!Array.isArray(rows)) return null;
-  return rows.some((r) => r && (r.kind === 'said' || r.kind === 'closed') && r.person !== true && r.by === who && Date.parse(r.at) > sinceMs);
+  return rows.some((r) => r && ['said', 'built', 'reviewed', 'closed'].includes(r.kind) && r.person !== true && r.by === who && Date.parse(r.at) > sinceMs);
 }
 
 /* kosmos#10598: for each of `others`, the TURNS between it and `sender` on this task since `sinceMs`: their notes in

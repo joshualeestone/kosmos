@@ -191,9 +191,14 @@ function addAsk(name, { when, from, project, task, words } = {}, now = Date.now(
   if (!ask) return { ok: false, because: 'Kosmos could not tell who asked, or on which task' };
   const due = dueOf(when, now);
   if (!due.ok) return due;
-  const said = textOf(String(words == null ? '' : words));
+  const said = String(words == null ? '' : words).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const head = ask.from + ' asked you in task ' + ask.task + ' of ' + ask.project + ' to answer by then';
-  const text = (head + (said.ok ? ': ' + said.text : '')).slice(0, TEXT_MAX);
+  let text = head + (said ? ': ' + said : '');
+  if (text.length > TEXT_MAX) {
+    text = text.slice(0, TEXT_MAX - 3);
+    if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0, -1);
+    text += '...';
+  }
   const all = readAll({ strict: true, now });
   const mine = all[name] || { next: 1, list: [] };
   if (mine.list.filter((r) => r.state === 'pending' && r.ask).length >= MAX_ASKS) {
@@ -310,7 +315,7 @@ function lineFor(r, now = Date.now(), card = null) {
     // kosmos#11899: an ask is due and its agent has not written in the task since. The words name the task to answer in.
     const where = textOf(ask.project + ' ' + ask.task).text;
     return 'Kosmos: an ask is due' + (Number.isFinite(set) ? ', set ' + agoWords(set, now) + ' ago' : '') + ' (' + r.id + '): ' + (t.ok ? t.text : '(no text)')
-      + ' Answer it in the task: kosmos task message ' + where + ' "<your answer>"'
+      + (t.ok && /[.!?]$/.test(t.text) ? '' : '.') + ' Answer it in the task: kosmos task message ' + where + ' "<your answer>"'
       + (card && card.state === 'needs_you' ? ' (Your question to the person is still open; this is not their answer.)' : '');
   }
   return 'Kosmos: a reminder you set' + (Number.isFinite(set) ? ' ' + agoWords(set, now) + ' ago' : '') + ' (' + r.id + '): ' + (t.ok ? t.text : '(no text)')

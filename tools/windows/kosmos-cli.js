@@ -168,6 +168,7 @@ const USAGE = {
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
     '  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ... [--due <when>]] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
+    '      --due <when>                                             with --to: remind them then (30m, 2h, 3d or a date and time) unless they answer in the task',
     '  kosmos task activity <project-id> <task-number>              read a task\'s conversation, oldest first, in this computer\'s local time, and whether the person has viewed it',
     '  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered',
     '  kosmos task files <project-id|--all>                         check each built or closed task\'s delivered file again on this computer: matches, changed or missing',

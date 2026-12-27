@@ -117,3 +117,33 @@ test('#11899: tasks.wroteSince reads the asked agent\'s own messages after the a
   assert.equal(tasks.wroteSince(id, n, 'otto', Date.now() + 60e3), false, 'a message before the ask counted');
   assert.equal(tasks.wroteSince(id, n, '', before), null);
 });
+
+test('#11899: a long message keeps its start in the ask, cut to the limit, and the typed line reads as two sentences', () => {
+  const words = 'please post the script path ' + 'and the log '.repeat(200);
+  const r = rem.addAsk('otto', { ...ASK, words }, T0);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.reminder.text.length, 300);
+  assert.match(r.reminder.text, /^mara asked you in task 12 of fleet to answer by then: please post the script path and the log /);
+  assert.match(r.reminder.text, /\.\.\.$/);
+  const emoji = rem.addAsk('mara', { ...ASK, from: 'otto', words: '\u{1F600}'.repeat(200) }, T0);
+  assert.equal(emoji.ok, true, JSON.stringify(emoji));
+  assert.doesNotMatch(emoji.reminder.text, /[\uD800-\uDBFF]\.\.\.$/, 'a cut through a surrogate pair');
+  const { typed } = pass(T0 + 31 * MIN, () => false);
+  const line = typed.find(([s]) => s === 'otto')[1];
+  assert.match(line, /\.\.\. Answer it in the task:/);
+  rem.addAsk('otto', ASK, T0);
+  assert.match(pass(T0 + 32 * MIN, () => false).typed.find(([s]) => s === 'otto')[1], /post the script path\. Answer it in the task:/);
+});
+
+test('#11899: tasks.wroteSince counts the asked agent marking the task built', () => {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const id = projects.create({ name: 'DueBuilt' }).id;
+  projects.mutate(id, (p) => ({ ...p, agents: ['otto', 'mara'] }));
+  const n = tasks.create(id, { sentence: 'Build the thing', who: 'otto' }).number;
+  const before = Date.now() - 1000;
+  assert.equal(tasks.wroteSince(id, n, 'otto', before), false);
+  const b = tasks.setBuilt(id, n, { by: 'otto', note: 'done' });
+  assert.equal(b.ok, true, JSON.stringify(b));
+  assert.equal(tasks.wroteSince(id, n, 'otto', before), true);
+});

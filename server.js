@@ -3531,9 +3531,6 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
   const because = hasTo ? plain.because.replace(/; the person can still send them from the screen$/, '') : plain.because;
   return { because, retryAfterSecs: plain.retryAfterSecs };
 }
-/* #7408 review 3: `count` is how many agents the message reaches beyond its assignees plus one, so a message naming
-   agents with `to` spends the limit per agent it adds (a looping sender reaches no more agents through `to` than the
-   limit allows). Checked before sending with every name in `to` counted (taskMessageRefusal's `extra`, review 4). */
 /* kosmos#11899: what the answer to a task message with a due time says about its asks, in this computer's clock. Empty
    when there were none. */
 function askedWords(asked) {
@@ -3554,6 +3551,9 @@ function askAnswered(name, r) {
   return !!(r && r.ask) && tasks.wroteSince(r.ask.project, r.ask.task, name, Date.parse(r.setAt)) === true;
 }
 
+/* #7408 review 3: `count` is how many agents the message reaches beyond its assignees plus one, so a message naming
+   agents with `to` spends the limit per agent it adds (a looping sender reaches no more agents through `to` than the
+   limit allows). Checked before sending with every name in `to` counted (taskMessageRefusal's `extra`, review 4). */
 function taskMessageValveRecord(count = 1, who = '') {
   const at = Date.now();
   const key = taskMsgWho(who);   // kosmos#9936: each agent's own count
@@ -34477,6 +34477,7 @@ const server = http.createServer(async (req, res) => {
             // Kept under the running agent's own name, which the sweep and tasks.wroteSince match exactly (a project can hold it by key).
             const cardsFor = (roster || []).filter((c) => c && typeof c.sessionName === 'string' && sameAgentName(c.sessionName, String(n), true));
             const askName = cardsFor.length === 1 ? cardsFor[0].sessionName : String(n);
+            if (cardsFor.length !== 1) { asked.push({ agent: askName, refused: 'Kosmos could not find that agent on this computer' }); continue; }
             let r;
             try { r = reminders.addAsk(askName, { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
             catch { r = { ok: false, because: 'Kosmos could not read its reminders' }; }
@@ -34600,7 +34601,7 @@ const server = http.createServer(async (req, res) => {
           ...(msgFiles.length ? { attached: msgFiles.map((r) => r.name) } : {}),   // kosmos#11297
           ...(body.due !== undefined ? { asked } : {}),   // kosmos#11899
           // #7408 review 1: a sender that named only itself on a task nobody holds hears "Nobody is assigned", not "Nobody else".
-          summary: taskMessageSummary(delivered, assignees.length || others.length ? named.length : 0) + askedWords(asked) + (finalWord ? ' ' + finalWord : '') });
+          summary: taskMessageSummary(delivered, assignees.length || others.length ? named.length : 0) + (body.due !== undefined && !asked.length ? ' Nobody will be reminded: the only agent named is you.' : askedWords(asked)) + (finalWord ? ' ' + finalWord : '') });
       } catch (err) {
         const msg = String((err && err.message) || '');
         // A failed append is a server-side (disk/IO) condition, not a bad request,
