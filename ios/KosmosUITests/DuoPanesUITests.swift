@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 // kosmos#9002: on an unfolded iPhone Duo (both size classes regular) the Agents list and the open chat are side by side, and
@@ -39,6 +40,12 @@ class DuoPanesCase: XCTestCase {
     func chatPane(_ app: XCUIApplication) -> CGRect {
         let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 }
         return bars.max { $0.minX < $1.minX } ?? app.frame
+    }
+    // A row of the list, by its whole label, left of the open chat's pane (the chat's own elements may name the agent too).
+    func listRow(_ app: XCUIApplication, _ name: String) -> String? {
+        let edge = chatPane(app).minX
+        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).allElementsBoundByIndex
+            .first { $0.frame.width > 0 && $0.frame.maxX <= edge }?.label
     }
     // The widest message text inside that pane.
     func widestMessage(_ app: XCUIApplication, in pane: CGRect) -> CGFloat {
@@ -123,7 +130,8 @@ final class DuoPanesUITests: DuoPanesCase {
     }
 
     func testTheListIsBesideTheChatAndAFoldKeepsTheChatAndTheDraft() throws {
-        let app = try launch("tap")
+        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_THEME": "light"])
+        var lightBars: [(String, CGFloat?)] = []   // read at each picture, judged at the end so a bad read stops no check
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
         XCTAssertTrue(holds(5) { self.tabsShow(app) }, "CONTROL: unfolded, no tabs beside the chat")
         // Beside its list the tabs show, so the message box must sit above them, not under (#7847's 170 pt stacking).
@@ -132,6 +140,7 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertFalse(backShows(app), "unfolded, the chat has a back button with no list under it")
         shot(app, "unfolded")
         XCTAssertTrue(holds(8) { self.beside(app) }, "unfolded, the list is not beside the chat (row \(row(app).frame), box \(box(app).frame))")
+        lightBars.append(("unfolded", barBrightness(app)))
         box(app).tap()
         box(app).typeText("kept words")
         XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "CONTROL: the words were not typed")
@@ -140,11 +149,13 @@ final class DuoPanesUITests: DuoPanesCase {
         XCTAssertTrue(holds(5) { self.backShows(app) }, "folded, the open chat has no back button to its list")
         XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "folded, the tab bar is over the chat")
         shot(app, "folded")
+        lightBars.append(("folded", barBrightness(app)))
         XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "folded, the draft is gone (the box reads \((box(app).value as? String ?? "").debugDescription))")
         fold(app, "sample unfolded")
         XCTAssertTrue(holds(60) { self.beside(app) }, "the unfold never came, or Dana's chat is gone (box exists \(box(app).exists))")
         XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "unfolded again, the draft is gone")
         shot(app, "unfolded again")
+        lightBars.append(("unfolded again", barBrightness(app)))
         // kosmos#11800 item 2 (Josh 12-23): the open agent's row is marked in the list beside the chat (selected), the
         // others are not, and the mark moves to the row tapped next. Rows are dragged into view first (the window is short).
         // A fresh launch, so the keyboard from the typing above is not over the list.
@@ -181,6 +192,11 @@ final class DuoPanesUITests: DuoPanesCase {
             reveal(dana, up: true)
             XCTAssertTrue(dana.exists, "Dana's row cannot be found again after Farah's chat opened")
             XCTAssertFalse(dana.isSelected, "Dana's row is still marked after Farah's chat opened")
+        }
+        // The control for the dark test's reading of the same bar: light here, so that reading can come out either way.
+        for (name, b) in lightBars {
+            XCTAssertNotNil(b, "\(name): the chat's bar could not be read")
+            if let b { XCTAssertGreaterThan(b, 0.5, "\(name): the chat's bar in a light picture is not light (mean brightness \(b))") }
         }
     }
 
@@ -559,5 +575,58 @@ final class DuoPanesUITests: DuoPanesCase {
         // to the same wrap, and a row left at the folded width is wider than the pane, so tall() drops it and the CONTROL just
         // above fails. This reads the post's own height, which shows it wrapping at the narrow width again.
         XCTAssertGreaterThan(again.h, folded.h * 1.25, "CONTROL: unfolded again, the tall post did not wrap at the narrow pane again (as short as folded)")
+    }
+
+    // kosmos#11770 and #11766, dark (testTheListIsBesideTheChatAndAFoldKeepsTheChatAndTheDraft is the light one): beside the list the open chat's row shows no count while
+    // another agent's does, and a fold and an unfold keep the chat and its draft.
+    func testInDarkTheOpenChatIsUncountedBesideTheListAndAFoldKeepsTheDraft() throws {
+        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_THEME": "dark"])
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30), "dark: Dana's chat did not open")
+        XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: dark, the list is not beside the chat")
+        XCTAssertTrue(holds(10) { listRow(app, "Cleo")?.contains("3 notifications") == true },
+                      "CONTROL: dark, another agent's count is not shown (Cleo's row reads \(listRow(app, "Cleo") ?? "nothing"))")
+        XCTAssertTrue(stays(10) { listRow(app, "Dana").map { !$0.contains("notification") } == true },
+                      "dark, the open chat's reply is counted on its own row (Dana's row reads \(listRow(app, "Dana") ?? "nothing"))")
+        darkShot(app, "dark, unfolded")
+        box(app).tap()
+        box(app).typeText("kept words")
+        XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "CONTROL: dark, the words were not typed")
+        fold(app, "sample folded")
+        XCTAssertTrue(holds(50) { self.alone(app) }, "dark, the fold never came, or Dana's chat is gone")
+        XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "dark, folded, the draft is gone")
+        darkShot(app, "dark, folded")
+        fold(app, "sample unfolded")
+        XCTAssertTrue(holds(60) { self.beside(app) }, "dark, the unfold never came, or Dana's chat is gone")
+        XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "dark, unfolded again, the draft is gone")
+        darkShot(app, "dark, unfolded again")
+    }
+
+    // The picture kept first, so a failure below still leaves it; then the theme is read on the chat's own navigation bar,
+    // which is above the keyboard (the keyboard's look is the system's) in every layout.
+    private func darkShot(_ app: XCUIApplication, _ name: String) {
+        shot(app, name)
+        assertBar(app, name)
+    }
+    // The chat's own navigation bar (the right-most, as chatPane), read whole; the light test reads it the same way.
+    private func barBrightness(_ app: XCUIApplication) -> CGFloat? {
+        let bar = app.navigationBars.allElementsBoundByIndex.filter { $0.frame.width > 0 }.max { $0.frame.minX < $1.frame.minX }
+        return bar.flatMap { brightness($0.screenshot().image) }
+    }
+    private func assertBar(_ app: XCUIApplication, _ name: String) {
+        guard let b = barBrightness(app) else { return XCTFail("\(name): the chat's bar could not be read") }
+        XCTAssertLessThan(b, 0.5, "\(name): the chat's bar in a dark picture is not dark (mean brightness \(b))")
+    }
+
+    private func brightness(_ image: UIImage) -> CGFloat? {
+        guard let cg = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let n = 16
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        var sum: CGFloat = 0
+        for i in 0..<(n * n) { sum += 0.2126 * CGFloat(px[i * 4]) + 0.7152 * CGFloat(px[i * 4 + 1]) + 0.0722 * CGFloat(px[i * 4 + 2]) }
+        return sum / CGFloat(n * n) / 255
     }
 }
