@@ -3534,6 +3534,20 @@ function taskMessageRefusal(now = Date.now(), extra = 0, hasTo = extra > 0, who 
 /* #7408 review 3: `count` is how many agents the message reaches beyond its assignees plus one, so a message naming
    agents with `to` spends the limit per agent it adds (a looping sender reaches no more agents through `to` than the
    limit allows). Checked before sending with every name in `to` counted (taskMessageRefusal's `extra`, review 4). */
+/* kosmos#11899: what the answer to a task message with a due time says about its asks, in this computer's clock. Empty
+   when there were none. */
+function askedWords(asked) {
+  if (!Array.isArray(asked) || !asked.length) return '';
+  const plain = (x) => String(x).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+  const when = (iso) => { const d = new Date(iso); const p2 = (v) => String(v).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  const out = [];
+  for (const a of asked) {
+    out.push(a.refused ? plain(a.agent) + ' will not be reminded: ' + plain(a.refused).replace(/[.\s]+$/, '') + '.'
+      : 'Kosmos reminds ' + plain(a.agent) + ' at ' + when(a.at) + ' (this computer\'s clock) unless they write in this task first.');
+  }
+  return ' ' + out.join(' ');
+}
+
 function taskMessageValveRecord(count = 1, who = '') {
   const at = Date.now();
   const key = taskMsgWho(who);   // kosmos#9936: each agent's own count
@@ -34363,6 +34377,14 @@ const server = http.createServer(async (req, res) => {
             return;
           }
         }
+        /* kosmos#11899: `due` ({ in } or { at }, as `kosmos remind` takes it) asks each agent named in `to` to answer by then:
+           once the message is recorded, each gets a reminder (engine/reminders.js addAsk) that the minute sweep types when
+           it is due, unless that agent has written in this task since. Checked whole here, so a bad time records nothing. */
+        if (body.due !== undefined) {
+          if (body.to === undefined || !toNames.length) { sendJson(res, 400, { error: 'a due time asks the agents named with --to, so name at least one, so that message was not recorded' }); return; }
+          const dueCheck = reminders.dueOf(body.due);
+          if (!dueCheck.ok) { sendJson(res, 400, { error: 'the due time: ' + dueCheck.because + ', so that message was not recorded' }); return; }
+        }
         /* The valve, before the record+deliver: a looping agent must not be able to
            spam a task's people. Counted for PROCESS senders only; the operator is
            never valved (the person driving is the remedy, not the hazard -- the same
@@ -34437,6 +34459,20 @@ const server = http.createServer(async (req, res) => {
         /* #7408 review 5: counted as soon as it is recorded, before any delivery is awaited, so sends that arrive
            together cannot all pass the check before any of them is counted: one, plus each agent `to` adds. */
         if (!viaScreen || body.to !== undefined) taskMessageValveRecord(1 + toExtra, senderCard ? senderCard.sessionName : '');   // kosmos#9936
+        /* kosmos#11899: the asks, now that the message is recorded; one per agent named in `to`, the sender left out. A
+           refusal (the time passed meanwhile, that agent's asks are full, the file cannot be read) is said in the answer
+           and leaves the message recorded. */
+        const asked = [];
+        if (body.due !== undefined) {
+          const askFrom = (senderCard && senderCard.sessionName) || 'someone';
+          for (const n of toNames) {
+            if (senderCard && sameAgentName(n, senderCard.sessionName, byKey)) continue;
+            let r;
+            try { r = reminders.addAsk(String(n), { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
+            catch { r = { ok: false, because: 'Kosmos could not read its reminders' }; }
+            asked.push(r.ok ? { agent: String(n), at: r.reminder.at } : { agent: String(n), refused: r.because });
+          }
+        }
         /* Deliver to the agents ASSIGNED to the task (Josh, 2026-09-12: "only to
            the agents assigned to the task"), never the whole project. The full
            message lives in the task record (say, above); what an assignee receives
@@ -34552,8 +34588,9 @@ const server = http.createServer(async (req, res) => {
           ? taskFinalWordHint(t, senderCard.sessionName, id, byKey) || onceReviewHint(id, t, taskReviewHint(t, senderCard.sessionName, id, byKey), senderCard.sessionName) : '';   // #6066, kosmos#9515, kosmos#11564
         sendJson(res, 200, { ok: true, delivered, ...(body.to !== undefined ? { to: toNames } : {}),
           ...(msgFiles.length ? { attached: msgFiles.map((r) => r.name) } : {}),   // kosmos#11297
+          ...(body.due !== undefined ? { asked } : {}),   // kosmos#11899
           // #7408 review 1: a sender that named only itself on a task nobody holds hears "Nobody is assigned", not "Nobody else".
-          summary: taskMessageSummary(delivered, assignees.length || others.length ? named.length : 0) + (finalWord ? ' ' + finalWord : '') });
+          summary: taskMessageSummary(delivered, assignees.length || others.length ? named.length : 0) + askedWords(asked) + (finalWord ? ' ' + finalWord : '') });
       } catch (err) {
         const msg = String((err && err.message) || '');
         // A failed append is a server-side (disk/IO) condition, not a bad request,
@@ -37762,6 +37799,8 @@ function start(port = PORT) {
             now: Date.now(), roster: allowed ? safeRoster() : null, allowed, idleSeen: REMIND_IDLE, fired: REMIND_FIRED, recentTyped: TELL_TYPED,
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
+            // kosmos#11899: an ask whose agent has written in its task since it was set needs no line. An unreadable record is not answered.
+            answered: (name, r) => tasks.wroteSince(r.ask.project, r.ask.task, name, Date.parse(r.setAt)) === true,
             DELIVERY: chat.DELIVERY,
             log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
           });

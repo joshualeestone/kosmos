@@ -8,7 +8,12 @@
 
    The file is ROOT/reminders.json, { [agentName]: { next: <n>, list: [{ id, at, text, setAt, state, tries, doneAt }] } },
    read and written the way roomarchive.json is: null-prototype tables, an atomic 0600 write, a file
-   that does not parse copied aside by a writer. It lives on disk, so a board restart or the agent's own loses nothing. */
+   that does not parse copied aside by a writer. It lives on disk, so a board restart or the agent's own loses nothing.
+
+   kosmos#11899: a reminder can also be an ASK, set by another agent's task message (`kosmos task message --to <agent>
+   --due <when>`) in the asked agent's list. It carries ask: { from, project, task }, has its own cap (MAX_ASKS, so asks
+   never use up an agent's own reminders), and is dropped without a line when the asked agent has written in that task
+   since it was set (the sweep's `answered`). */
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
@@ -21,6 +26,7 @@ const KEEP_DONE_MS = 24 * 60 * 60 * 1000;
 const ID = /^r[1-9]\d{0,8}$/;
 const STATES = new Set(['pending', 'fired', 'missed']);
 const NAME_MAX = 80;
+const MAX_ASKS = 20;
 
 function fileFor() { return path.join(store.ROOT, 'reminders.json'); }
 const SET_ASIDE = Symbol('setAside');
@@ -32,11 +38,21 @@ function cleanOne(r) {
   const at = iso(r.at);
   if (!at || typeof r.text !== 'string' || !r.text) return null;
   const state = STATES.has(r.state) ? r.state : 'pending';
+  const ask = askOf(r.ask);
   return {
     id: r.id, at, text: r.text.slice(0, TEXT_MAX), setAt: iso(r.setAt), state,
     tries: Number.isInteger(r.tries) && r.tries >= 0 ? r.tries : 0,
     doneAt: state === 'pending' ? null : iso(r.doneAt),
+    ...(ask ? { ask } : {}),
   };
+}
+
+/* kosmos#11899: an ask's own fields, or null when they do not read cleanly (the row is then an ordinary reminder). */
+function askOf(a) {
+  if (!a || typeof a !== 'object') return null;
+  const ok = (v) => typeof v === 'string' && v.length > 0 && v.length <= NAME_MAX && !/[\p{Cc}\p{Cf}]/u.test(v);
+  if (!ok(a.from) || !ok(a.project) || !Number.isInteger(a.task) || a.task < 1) return null;
+  return { from: a.from, project: a.project, task: a.task };
 }
 
 /* A reader gets an empty table for a file that is missing, unreadable or unparseable (no reminders). With
@@ -157,13 +173,48 @@ function add(name, { when, text } = {}, now = Date.now()) {
   if (!words.ok) return words;
   const all = readAll({ strict: true, now });
   const mine = all[name] || { next: 1, list: [] };
-  if (mine.list.filter((r) => r.state === 'pending').length >= MAX_PENDING) {
+  if (mine.list.filter((r) => r.state === 'pending' && !r.ask).length >= MAX_PENDING) {
     return { ok: false, because: `you already have ${MAX_PENDING} reminders waiting; cancel one first` };
   }
   const reminder = { id: 'r' + mine.next, at: due.at, text: words.text, setAt: new Date(now).toISOString(), state: 'pending', tries: 0, doneAt: null };
   all[name] = { next: mine.next + 1, list: mine.list.concat(reminder) };
   writeAll(all, now);
   return due.zoneAssumed ? { ok: true, reminder, zoneAssumed: due.zoneAssumed } : { ok: true, reminder };
+}
+
+/** kosmos#11899: an ask for `name`, set by `from`'s task message on `project` task `task`, due `when`; `words` is the
+ * message, kept as the start of the line. Returns { ok, reminder } or { ok: false, because }. Throws when the file
+ * cannot be read. */
+function addAsk(name, { when, from, project, task, words } = {}, now = Date.now()) {
+  if (typeof name !== 'string' || !name || name.length > NAME_MAX) return { ok: false, because: 'Kosmos could not tell which agent was asked' };
+  const ask = askOf({ from, project, task });
+  if (!ask) return { ok: false, because: 'Kosmos could not tell who asked, or on which task' };
+  const due = dueOf(when, now);
+  if (!due.ok) return due;
+  const said = textOf(String(words == null ? '' : words));
+  const head = ask.from + ' asked you in task ' + ask.task + ' of ' + ask.project + ' to answer by then';
+  const text = (head + (said.ok ? ': ' + said.text : '')).slice(0, TEXT_MAX);
+  const all = readAll({ strict: true, now });
+  const mine = all[name] || { next: 1, list: [] };
+  if (mine.list.filter((r) => r.state === 'pending' && r.ask).length >= MAX_ASKS) {
+    return { ok: false, because: `${name} already has ${MAX_ASKS} asks waiting` };
+  }
+  const reminder = { id: 'r' + mine.next, at: due.at, text, setAt: new Date(now).toISOString(), state: 'pending', tries: 0, doneAt: null, ask };
+  all[name] = { next: mine.next + 1, list: mine.list.concat(reminder) };
+  writeAll(all, now);
+  return due.zoneAssumed ? { ok: true, reminder, zoneAssumed: due.zoneAssumed } : { ok: true, reminder };
+}
+
+/* kosmos#11899: take out one pending ask that was answered (the sweep's `answered`), as cancel does: no line, no state
+   kept. True when it was taken out. Throws when the file cannot be read. */
+function dropAnswered(name, id, now = Date.now()) {
+  const all = readAll({ strict: true, now });
+  const mine = all[String(name)];
+  const r = mine && mine.list.find((x) => x.id === id);
+  if (!r || r.state !== 'pending' || !r.ask) { if (all[SET_ASIDE]) writeAll(all, now); return false; }
+  mine.list = mine.list.filter((x) => x !== r);
+  writeAll(all, now);
+  return true;
 }
 
 /** `name`'s reminders, soonest first: pending ones, then those done in the last day. Never throws. */
@@ -254,6 +305,14 @@ function tellableCard(c) {
 function lineFor(r, now = Date.now(), card = null) {
   const set = Date.parse(r.setAt);
   const t = textOf(String(r.text || '').slice(0, TEXT_MAX));   // again here: a row read from disk is typed only as one line
+  const ask = askOf(r.ask);
+  if (ask) {
+    // kosmos#11899: an ask is due and its agent has not written in the task since. The words name the task to answer in.
+    const where = textOf(ask.project + ' ' + ask.task).text;
+    return 'Kosmos: an ask is due' + (Number.isFinite(set) ? ', set ' + agoWords(set, now) + ' ago' : '') + ' (' + r.id + '): ' + (t.ok ? t.text : '(no text)')
+      + ' Answer it in the task: kosmos task message ' + where + ' "<your answer>"'
+      + (card && card.state === 'needs_you' ? ' (Your question to the person is still open; this is not their answer.)' : '');
+  }
   return 'Kosmos: a reminder you set' + (Number.isFinite(set) ? ' ' + agoWords(set, now) + ' ago' : '') + ' (' + r.id + '): ' + (t.ok ? t.text : '(no text)')
     // Said last, so the reminder's own words come first: the line must not read as the person's answer.
     + (card && card.state === 'needs_you' ? ' (Your question to the person is still open; this is not their answer.)' : '');
@@ -295,6 +354,16 @@ function sweep(o = {}) {
           results.push({ ...item, act: 'held', because: 'already typed; its mark could not be saved' });
           continue;
         }
+        /* kosmos#11899: an ask its agent has answered in the task since it was set is taken out, with no line. */
+        if (reminder.ask && typeof o.answered === 'function') {
+          let done = false;
+          try { done = o.answered(name, reminder) === true; } catch { done = false; }   // unknown: not answered, the line goes
+          if (done) {
+            const gone = dropAnswered(name, reminder.id, now);
+            results.push({ ...item, act: 'answered', dropped: gone });
+            continue;
+          }
+        }
         /* A reminder its agent could not take for a whole day (it was stopped or removed) is missed, not typed late. */
         if (now - Date.parse(reminder.at) > KEEP_DONE_MS) {
           const after = recordTry(name, reminder.id, false, now, { giveUp: true });
@@ -333,4 +402,4 @@ function sweep(o = {}) {
   return { results };
 }
 
-module.exports = { lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
+module.exports = { addAsk, dropAnswered, askOf, MAX_ASKS, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
