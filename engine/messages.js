@@ -1838,10 +1838,13 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   try {
     // Only rows after the post can answer, claim or relay it, so every scan below reads from the post on.
     const postIdx = log.findIndex((m) => m && m.kind === 'post' && m.id === postId);
-    // Still being delivered (review 7): no row yet, so the rows after it are those written since it started.
+    // Still being delivered (review 7): no row yet. And a post's row is written once delivery settles, stamped with when
+    // it started, so a relay, claim or message written during delivery sits BEFORE it (review 8): read both.
     const post = postIdx >= 0 ? log[postIdx] : pendingPostRow(postId);
     if (!post || typeof post.project !== 'string') return null;
-    const after = postIdx >= 0 ? log.slice(postIdx + 1) : log.filter((r) => r && !(Date.parse(r.at) < Date.parse(post.at)));
+    const postAt = Date.parse(post.at);
+    // Before its row only when strictly later than its start (a row of the same instant was written before it began).
+    const after = log.filter((r, i) => r && r !== post && (postIdx >= 0 ? i > postIdx || Date.parse(r.at) > postAt : !(Date.parse(r.at) < postAt)));
     const seen = new Map();   // canon is a roster search: once per name per call
     const canon = (typed) => { if (!seen.has(typed)) seen.set(typed, limitQueueName(typed, roster)); return seen.get(typed); };
     const to = canon(toName);
