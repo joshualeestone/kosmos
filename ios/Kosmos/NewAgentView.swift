@@ -514,7 +514,25 @@ struct NewAgentView: View {
         detailFailed = false
         detail = nil
         teamMessage = nil
-        let got = await client.throughMac { NewTeam.detailRequest(mac: $0, key: key) }
+        let got: (Data, HTTPURLResponse)?
+        #if DEBUG
+        // kosmos#11584 design shots: the sample store (KOSMOS_SAMPLE_NEWAGENT=market...) has no board, so any team picked
+        // there opens on this one sample team (only its key is the picked one's), and the team screen draws its provider
+        // row.
+        if (ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWAGENT"] ?? "").hasPrefix("market"),
+           let ok = HTTPURLResponse(url: URL(string: "http://sample")!, statusCode: 200, httpVersion: nil, headerFields: nil),
+           let body = try? JSONSerialization.data(withJSONObject: [
+               "team": ["key": key, "label": "Month-End Close", "purpose": "A lead who closes the books, and one who reconciles them.",
+                        "project": ["name": "Month-End Close"], "lead": "lead"] as [String: Any],
+               "members": [["slot": "lead", "title": "Controller", "name": "Cora", "reportsTo": NSNull()],
+                           ["slot": "rec", "title": "Reconciler", "name": "Reid", "reportsTo": "lead"]]]) {
+            got = (body, ok)
+        } else {
+            got = await client.throughMac { NewTeam.detailRequest(mac: $0, key: key) }
+        }
+        #else
+        got = await client.throughMac { NewTeam.detailRequest(mac: $0, key: key) }
+        #endif
         guard teamKey == key else { return }   // another team picked meanwhile
         if let got, (200...299).contains(got.1.statusCode), let d = NewTeam.parseDetail(got.0) {
             detail = d
@@ -1032,17 +1050,16 @@ struct NewAgentView: View {
         pickerOnTeam = team
         #if DEBUG
         // kosmos#7502: design shots (KOSMOS_SAMPLE_NEWAGENT) draw the picker from sample accounts, as there is no board:
-        // two Claude accounts on one email (so the Account row shows) and an OpenAI key; KOSMOS_SAMPLE_PROVIDER=openai
-        // opens on OpenAI with a listed model.
+        // two Claude accounts on one email (so the Account row shows) and an OpenAI key with a listed model (kosmos#11584:
+        // listed whenever the sample runs, so a screen moved to OpenAI by an imported file draws it); KOSMOS_SAMPLE_PROVIDER=openai
+        // opens on OpenAI.
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWAGENT"] != nil || NewAgentPicker.sampleFirstAgent == "native" {
             let json = #"{"accounts":[{"dir":"/s/.claude","provider":"anthropic","email":"you@example.com","isDefault":true,"memoryShared":true,"connection":{"badge":"connected"}},{"dir":"/s/.claude-work","provider":"anthropic","email":"you@example.com","label":"work","memoryShared":true,"connection":{"badge":"connected"}},{"dir":"/s/.codex","provider":"openai","keyTail":"4f2a","isDefault":true,"connection":{"state":"connected"}}]}"#
             pickAccounts = .init(rows: NewAgentPicker.parseAccounts(Data(json.utf8)) ?? [], known: true, failed: false)
             pickReady = .init(agy: (true, false), muse: (false, false, false), compat: false)
             accountsSettled = true
-            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_PROVIDER"] == "openai" {
-                provider = .openai; providerTouched = true
-                openaiModelsFor["/s/.codex"] = .listed([NewAgent.Model(key: "gpt-5", label: "GPT-5", isDefault: true)])
-            }
+            openaiModelsFor["/s/.codex"] = .listed([NewAgent.Model(key: "gpt-5", label: "GPT-5", isDefault: true)])
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_PROVIDER"] == "openai" { provider = .openai; providerTouched = true }
             return
         }
         #endif

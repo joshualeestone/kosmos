@@ -171,4 +171,64 @@ final class MarketplaceUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    /// kosmos#11584: a team chosen after an import is not made under the imported file's provider. The sample file
+    /// (KOSMOS_SAMPLE_IMPORT=1) names OpenAI: Set up shows OpenAI (the control: the file's pick did arrive), then back in
+    /// the store a team is chosen, and the team screen shows the person's own provider again (Claude, the sample default).
+    func testATeamChosenAfterAnImportDropsTheFilesProvider() {
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            let app = XCUIApplication()
+            app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_NEWAGENT": "market", "KOSMOS_SAMPLE_MARKET_DIR": webDir,
+                                     "KOSMOS_SAMPLE_IMPORT": "1", "KOSMOS_SAMPLE_THEME": dark ? "dark" : "light"]
+            app.launch()
+            XCTAssertTrue(app.buttons["Teams"].waitForExistence(timeout: 20), "\(look): the store did not open")
+            let importRow = app.buttons["market-import"]
+            for _ in 0..<8 where !(importRow.exists && importRow.isHittable) { app.swipeUp() }
+            XCTAssertTrue(importRow.exists && importRow.isHittable, "\(look): Import existing agent is not on the page")
+            importRow.tap()
+
+            let add = app.buttons["Add to Kosmos, Ledger Helper"]
+            XCTAssertTrue(add.waitForExistence(timeout: 10), "\(look): the import screen does not list the sample file")
+            assertTheme(app, dark: dark, "\(look) import")
+            shot(app, "11584-import-" + look)
+            add.tap()
+            XCTAssertTrue(app.navigationBars["What should this agent do?"].waitForExistence(timeout: 10),
+                          "\(look): Add to Kosmos did not open the role screen")
+            let next = app.buttons["Continue"]
+            XCTAssertTrue(next.waitForExistence(timeout: 10), "\(look): the role screen has no Continue")
+            next.tap()
+            // The row is a Menu, which XCTest sees as a button carrying the provider as its value.
+            let provider = app.buttons.matching(NSPredicate(format: "label == %@", "Provider")).firstMatch
+            XCTAssertTrue(app.navigationBars["Set up your agent"].waitForExistence(timeout: 10), "\(look): Continue did not open Set up")
+            for _ in 0..<6 where !(provider.exists && provider.frame.maxY < app.frame.maxY - 120) { app.swipeUp() }   // a list draws its rows as they come on screen
+            XCTAssertTrue(provider.exists && provider.frame.maxY < app.frame.maxY - 120, "\(look): Set up's Provider row is not clear of the Create bar")
+            // The control: the file's provider did arrive, so the team screen's answer below is a change, not a default.
+            XCTAssertEqual(provider.value as? String, "OpenAI (ChatGPT)", "\(look): Set up does not show the file's provider")
+            shot(app, "11584-setup-from-file-" + look)
+
+            // Back to the store: the bar's first button is Back on every screen above it (the store's own is Cancel).
+            let team = app.buttons.matching(identifier: "market-item-month-end-close").firstMatch
+            for _ in 0..<4 where !app.buttons["Teams"].exists {
+                let back = app.navigationBars.buttons.firstMatch
+                XCTAssertTrue(back.exists, "\(look): no Back on the way to the store")
+                back.tap()
+                _ = app.buttons["Teams"].waitForExistence(timeout: 3)
+            }
+            XCTAssertTrue(app.buttons["Teams"].exists, "\(look): Back did not reach the store")
+            for _ in 0..<8 where !(team.exists && team.isHittable) { app.swipeDown() }
+            XCTAssertTrue(team.exists && team.isHittable, "\(look): the featured team is not on screen")
+            team.tap()
+            XCTAssertTrue(app.textFields["Controller, Name"].waitForExistence(timeout: 10), "\(look): the team screen did not open")
+
+            let teamProvider = app.buttons.matching(NSPredicate(format: "label == %@", "Provider")).firstMatch
+            for _ in 0..<6 where !(teamProvider.exists && teamProvider.frame.maxY < app.frame.maxY - 120) { app.swipeUp() }
+            XCTAssertTrue(teamProvider.exists && teamProvider.frame.maxY < app.frame.maxY - 120,
+                          "\(look): the team screen's Provider row is not clear of the Create bar")
+            XCTAssertEqual(teamProvider.value as? String, "Anthropic / Claude",
+                           "\(look): the team was given the imported file's provider")
+            shot(app, "11584-team-after-import-" + look)
+            app.terminate()
+        }
+    }
 }
