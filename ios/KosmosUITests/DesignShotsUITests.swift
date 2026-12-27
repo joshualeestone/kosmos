@@ -1155,7 +1155,9 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(line.waitForExistence(timeout: 5), "the held offer's sentence is missing")
             XCTAssertTrue(line.label.hasPrefix("Version 0.8.22 is out. Kosmos does not update this install from here"),
                           "the Updates screen is not showing the held offer")
-            XCTAssertEqual(app.buttons["updates-button"].label, "Check for Update", "a held offer offers an install")
+            let button = app.buttons["updates-button"]
+            XCTAssertTrue(button.waitForExistence(timeout: 5), "the Updates screen has no button")
+            XCTAssertEqual(button.label, "Check for Update", "a held offer offers an install")
             keep(app, "9577-updates-held", dark: dark)
             app.terminate()
         }
