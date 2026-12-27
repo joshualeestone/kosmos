@@ -115,10 +115,10 @@ function chk(ok, label, extra) {
   try {
     for (const [theme, width] of [['light', 1400], ['dark', 390]]) {
       const tag = `[${theme} ${width}]`;
-      // kosmos#11912 CONTROL: no open of the board is recorded before this viewport's page loads (the check below can fail).
+      // kosmos#11912: no open of the board is recorded before this viewport's page loads, so the later check sees its own.
       try { fs.unlinkSync(boardopen.openFile()); } catch { /* none yet */ }
       const openBefore = Date.now();
-      chk(boardopen.openAt() === null, `${tag} kosmos#11912 control: no board open is recorded before the page loads`, String(boardopen.openAt()));
+      chk(boardopen.openAt() === null, `${tag} kosmos#11912 precondition: no board open is recorded before the page loads`, String(boardopen.openAt()));
       const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
