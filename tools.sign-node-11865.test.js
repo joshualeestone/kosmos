@@ -55,7 +55,7 @@ const desc = (f) => spawnSync('/usr/bin/codesign', ['-dv', f], { encoding: 'utf8
 const ents = (f) => spawnSync('/usr/bin/codesign', ['-d', '--entitlements', '-', '--xml', f], { encoding: 'utf8' }).stdout;
 const HOT = 'let s = 0; for (let i = 0; i < 5e7; i++) s += i % 7; process.exit(s > 0 ? 0 : 1)';
 
-it('signs node with identifier node, hardened runtime and allow-jit alone, and it runs', () => {
+it('signs node with identifier node, hardened runtime, allow-jit and disable-library-validation, and it runs', () => {
   const node = copyNode();
   const r = sign(node);
   assert.equal(r.code, 0, r.out);
@@ -64,7 +64,8 @@ it('signs node with identifier node, hardened runtime and allow-jit alone, and i
   assert.match(d, /flags=0x[0-9a-f]+\([a-z,]*runtime[a-z,]*\)/);
   const e = ents(node);
   assert.match(e, /com\.apple\.security\.cs\.allow-jit/);
-  assert.equal((e.match(/<key>/g) || []).length, 1, 'more than allow-jit: ' + e);
+  assert.match(e, /com\.apple\.security\.cs\.disable-library-validation/);
+  assert.equal((e.match(/<key>/g) || []).length, 2, 'more than the two: ' + e);
   assert.equal(spawnSync(node, ['-e', HOT]).status, 0);
 });
 
@@ -95,13 +96,45 @@ it('refuses a node signed by any team but KOSMOS_SIGN_TEAM_ID (a named identity 
   assert.match(r.stderr, /team is not BBBBBBBBBB/);
 });
 
-it('refuses a node signed with more than allow-jit', () => {
+const PLIST = (keys) => '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>' + keys.map((k) => `<key>com.apple.security.cs.${k}</key><true/>`).join('') + '</dict></plist>\n';
+it('refuses a node signed with more than allow-jit and disable-library-validation', () => {
   const node = copyNode();
   const wide = path.join(tmp, 'wide.entitlements');
-  fs.writeFileSync(wide, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>\n');
+  fs.writeFileSync(wide, PLIST(['allow-jit', 'disable-library-validation', 'allow-unsigned-executable-memory']));
   const r = sign(node, wide);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /carries more than allow-jit/);
+  assert.match(r.out, /carries more than allow-jit and disable-library-validation/);
+});
+it('refuses a node signed with allow-jit alone, which loads no native module of another team', () => {
+  const node = copyNode();
+  const jit = path.join(tmp, 'jit.entitlements');
+  fs.writeFileSync(jit, PLIST(['allow-jit']));
+  const r = sign(node, jit);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /does not carry disable-library-validation/);
+});
+/* kosmos#11865 review 8, measured: under hardened runtime, library validation refuses a native module that is not of the
+   node's team. A node signed with our entitlements loads one (dlopen succeeds and the module, which registers nothing,
+   is then reported as not self-registering); the control, allow-jit alone, is refused by its code signature. Needs a C
+   compiler, so it skips where there is none. */
+const CC = ['/usr/bin/cc'].find((c) => fs.existsSync(c) && spawnSync(c, ['--version'], { env: { ...process.env, DEVELOPER_DIR: '/Library/Developer/CommandLineTools' } }).status === 0);
+test('a node signed with our entitlements loads a native module of another team, and one with allow-jit alone does not', { skip: BASH || (CC ? false : 'no C compiler here') }, () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'addon-'));
+  fs.writeFileSync(path.join(dir, 'a.c'), 'int kosmos_probe(void) { return 42; }\n');
+  const built = spawnSync(CC, ['-bundle', '-undefined', 'dynamic_lookup', '-o', path.join(dir, 'a.node'), path.join(dir, 'a.c')], { env: { ...process.env, DEVELOPER_DIR: '/Library/Developer/CommandLineTools' }, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stderr);
+  const load = (ent) => {
+    const node = copyNode();
+    assert.equal(spawnSync('/usr/bin/codesign', ['--force', '--options', 'runtime', '-i', 'node', '--entitlements', ent, '-s', '-', node]).status, 0);
+    const r = spawnSync(node, ['-e', 'try { process.dlopen({ exports: {} }, process.argv[1]) } catch (e) { console.log(e.message) }', path.join(dir, 'a.node')], { encoding: 'utf8' });
+    return r.stdout + r.stderr;
+  };
+  const jit = path.join(tmp, 'jit-only.entitlements');
+  fs.writeFileSync(jit, PLIST(['allow-jit']));
+  assert.match(load(ENT), /did not self-register/, 'our node did not get past dlopen');
+  const refused = load(jit);
+  assert.doesNotMatch(refused, /did not self-register/, 'CONTROL: allow-jit alone loaded the module');
+  assert.match(refused, /code signature|not valid for use in process|different Team IDs/);
 });
 
 it('refuses a symlink and a missing entitlements file without signing anything', () => {
@@ -146,6 +179,7 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   fs.writeFileSync(path.join(repo, 'install', 'setup.sh'), {
     true: step1 + policy(['com.chaoskosmos.kosmos', 'node']),
     noswap: noswap + policy(['com.chaoskosmos.kosmos', 'node']),
+    swapuncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n  to="$(node_swap_team "$ours" "$theirs")" || return 1\n}\n' + swap + policy(['com.chaoskosmos.kosmos', 'node']),
     false: 'update_signer_ok() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     uncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     nopolicy: step1 + policy(['com.chaoskosmos.kosmos']),
@@ -164,8 +198,8 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   return { code: r.status, out: r.stdout + r.stderr };
 }
 test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', { skip: BASH }, () => {
-  // 0 signs nothing, with any identity; unset with an ad-hoc identity signs nothing either. (Not every test build is
-  // ad-hoc: tools/test-install.sh builds with the default Developer ID, so on a Mac holding it node is signed.)
+  // 0 signs nothing, with any identity; unset with an ad-hoc identity signs nothing either. (Not every local build is
+  // ad-hoc: one with the default Developer ID, on a Mac holding it, signs node.)
   for (const [v, id] of [['0', 'Developer ID Application: T (BBBBBBBBBB)'], [undefined, '-'], ['', '-'], ['0', '-'], ['0', 'Apple Development: X (CCCCCCCCCC)']]) {
     const r = runSwitch(v, true, id);
     assert.equal(r.code, 0, `${v}/${id}: ${r.out}`);
@@ -247,6 +281,10 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
     assert.match(r.out, /does not offer Node's team back to an install already on our node/);
     assert.doesNotMatch(r.out, /SIGNED/);
   }
+  // The swap back counts only while update_signer_ok asks node_ours_req (review 8).
+  const uncalledSwap = runSwitch('0', 'swapuncalled');
+  assert.equal(uncalledSwap.code, 1, uncalledSwap.out);
+  assert.match(uncalledSwap.out, /does not offer Node's team back/);
   assert.equal(runSwitch('0', 'noswap', '-').code, 0, 'an ad-hoc =0 build asked for the swap back');
   assert.equal(runSwitch(undefined, 'noswap', '-').code, 0, 'an ad-hoc unset build asked for the swap back');
   const adhoc = runSwitch('1', true, '-');
