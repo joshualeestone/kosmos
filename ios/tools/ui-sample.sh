@@ -352,7 +352,8 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#10964: a hold that waits for an outside event, before and after it is cleared.
   #   kosmos#10857: a chat with Start's wake hellos, at the first wake.
   #   kosmos#10699: the answers on an agent's reply.
-  classes="$classes DesignShotsUITests:27"
+  #   kosmos#11889: the check that a picture is the screen can say no.
+  classes="$classes DesignShotsUITests:28"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in the part with DesignShotsUITests (1/3 since kosmos#11896), since only that part exports shots.
