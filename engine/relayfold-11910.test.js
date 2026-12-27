@@ -154,8 +154,8 @@ test('the working rules and the claim guide say to send a relay with the post as
     assert.match(flat, /To tell a member a post is theirs: `kosmos msg --in-reply-to <postId> <name> "\.\.\."`, not sent if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
-  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
-  assert.match(g, /send it without --in-reply-to\. Never held back this way: a message about a post you wrote, one to the agent who wrote it, one to an agent who has spoken to you since it \(a direct message, or a room post naming you\), and one to an agent who claimed it and gave it back\./);
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they already hold the claim, or when nobody holds it and another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
+  assert.match(g, /send it without --in-reply-to\. Never held back this way: a message about a post you wrote or that names you, one to the agent who wrote it, one to an agent who has spoken to you since it \(a direct message, a room post naming you, or a room answer under your post\), and one to an agent who claimed it and gave it back\./);
 });
 
 // Review 1, finding 1: the router resolves case (#989), so a relay to `Mara` is a relay to mara.
@@ -222,7 +222,7 @@ test('a second relay while the first is being typed waits for it: refused once i
 });
 
 // Review 4, warning 1: a synchronous send cannot wait, so it is refused and says to try again if the first fails.
-test('a synchronous send while a relay is being typed is refused and says to send again if that one does not arrive', async () => {
+test('a synchronous send while a relay is being typed is refused (the outbox drain, which tries it again by itself)', async () => {
   seedPost('m1');
   let release;
   as('leo');
@@ -230,7 +230,7 @@ test('a synchronous send while a relay is being typed is refused and says to sen
     () => new Promise((resolve) => { release = () => resolve({ state: chat.DELIVERY.PLACED }); }));
   const sync = relay('april', 'mara', 'm1');
   assert.equal(sync.r.state, chat.DELIVERY.COULD_NOT);
-  assert.match(sync.r.because, /^leo is telling mara about m1 right now, so nothing was sent; if theirs does not arrive, send yours again in a minute\. /);
+  assert.equal(sync.r.because, 'leo is telling mara about m1 right now, so nothing was sent. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
   assert.equal(sync.typed, false);
   release();
   await first;
@@ -399,4 +399,14 @@ test('a refusal because they have it carries relayHeld, one because another rela
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const at = src.indexOf('function outboxOutcomeOf(');
   assert.match(src.slice(at, at + 900), /if \(delivery && delivery\.relayHeld === true\) return \{ outcome: 'dropped', because: delivery\.because \};/);
+});
+
+// Review 6, warning 1: a member the post asked by name is part of the request, so their notes about it go.
+test('a member the post names coordinates with the claimer and after a relay; control: an unnamed member is refused', () => {
+  append({ kind: 'post', id: 'm1', project: 'p', from: 'you', operator: true, to: MEMBERS, text: '@leo @mara fix login, leo backend, mara page', mentioned: ['leo', 'mara'], outcomes: {}, at: new Date().toISOString() });
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('leo', 'mara', 'm1', 'I will take the API').r.state, chat.DELIVERY.PLACED, 'a named member was held back after a relay');
+  assert.equal(claim('mara').ok, true);
+  assert.equal(relay('leo', 'mara', 'm1', 'API is done').r.state, chat.DELIVERY.PLACED, 'a named member was held back by the claim');
+  assert.equal(relay('april', 'mara', 'm1', 'still yours').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: an unnamed member was not held back');
 });
