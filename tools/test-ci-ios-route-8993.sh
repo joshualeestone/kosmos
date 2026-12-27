@@ -37,14 +37,15 @@ RB='
   %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS].each { |w| raise "the preflight checks #{w}" unless pre["run"].include?(w.delete("\\")) }
   raise "build state of the archive stays in RUNNER_TEMP" unless b["steps"].any? { |x| x["run"].to_s.include?("archive") && x["run"].to_s.include?(%q{-derivedDataPath "$RUNNER_TEMP/archive-dd"}) }
   raise "uibuild stays on macos-latest" unless j["uibuild"]["runs-on"] == "macos-latest"
-  # kosmos#11018: each UI half takes route'"'"'s choice for that half, macos-latest if route gave none (route failed).
-  { "ui" => %w[ui1_runner ui2_runner], "uikit" => %w[uikit1_runner uikit2_runner] }.each { |n, (a, b)|
-    raise "route outputs #{a} and #{b}" unless r["outputs"][a] == "${{ steps.decide.outputs.#{a} }}" && r["outputs"][b] == "${{ steps.decide.outputs.#{b} }}"
+  # kosmos#11018: each UI part takes route'"'"'s choice for that part, macos-latest if route gave none (route failed).
+  # kosmos#11896: three parts per arm, 1/3 2/3 3/3 (halves before).
+  { "ui" => %w[ui1_runner ui2_runner ui3_runner], "uikit" => %w[uikit1_runner uikit2_runner uikit3_runner] }.each { |n, (a, b, c)|
+    raise "route outputs #{a}, #{b} and #{c}" unless [a, b, c].all? { |o| r["outputs"][o] == "${{ steps.decide.outputs.#{o} }}" }
     raise "#{n} needs route (for where) and uibuild" unless Array(j[n]["needs"]) == ["route", "uibuild"]
-    want = %Q{${{ fromJSON(matrix.shard == '"'"'1/2'"'"' && (needs.route.outputs.#{a} || '"'"'"macos-latest"'"'"') || (needs.route.outputs.#{b} || '"'"'"macos-latest"'"'"')) }}}
-    raise "#{n} runs each half where route said, macos-latest if route gave none" unless j[n]["runs-on"] == want
+    want = %Q{${{ fromJSON(matrix.shard == '"'"'1/3'"'"' && (needs.route.outputs.#{a} || '"'"'"macos-latest"'"'"') || matrix.shard == '"'"'2/3'"'"' && (needs.route.outputs.#{b} || '"'"'"macos-latest"'"'"') || (needs.route.outputs.#{c} || '"'"'"macos-latest"'"'"')) }}}
+    raise "#{n} runs each part where route said, macos-latest if route gave none" unless j[n]["runs-on"] == want
     raise "#{n}'"'"'s if never reads route, so a failed route skips no half" if j[n]["if"].include?("needs.route")
-    raise "#{n} has its shards 1/2 and 2/2" unless j[n]["strategy"]["matrix"]["shard"] == ["1/2", "2/2"]
+    raise "#{n} has its shards 1/3, 2/3 and 3/3" unless j[n]["strategy"]["matrix"]["shard"] == ["1/3", "2/3", "3/3"]
     pf = j[n]["steps"].find { |x| x["name"].to_s.include?("self-hosted Mac can run the UI tests") } or raise "#{n} has a self-hosted preflight"
     raise "#{n}'"'"'s preflight runs only on a self-hosted runner" unless pf["if"] == "${{ runner.environment == '"'"'self-hosted'"'"' }}"
     %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS ConnectHardwareKeyboard kosmos-ui-sample- ps\ -p].each { |w| raise "#{n}'"'"'s preflight checks #{w}" unless pf["run"].include?(w.delete("\\")) }
@@ -56,7 +57,7 @@ RB='
 if ! ruby -ryaml -e "$RB" "$WF" "$T/decide.sh" "$T/preflight.sh" 2>"$T/rb.err"; then
   fail "ios.yml wiring: $(head -2 "$T/rb.err")"
 else
-  pass "ios.yml wiring (parsed): route on ubuntu reads both variables and the head repo through env; build needs it and takes its choice; uibuild stays on macos-latest; each ui and uikit half takes route's choice for it (kosmos#11018)"
+  pass "ios.yml wiring (parsed): route on ubuntu reads both variables and the head repo through env; build needs it and takes its choice; uibuild stays on macos-latest; each ui and uikit part takes route's choice for it (kosmos#11018, #11896)"
 fi
 
 SELF='["self-hosted","macOS","arm64","kosmos-ci"]'
@@ -146,14 +147,15 @@ done
   || fail "CONTROL: an always-routing body still passed $((6 - wrong)) of the 6 macos-latest cases"
 
 cp "$T/decide.real" "$T/decide.sh"   # the real body again: the controls above left a stand-in here
-# kosmos#11018: each UI half, one token each. shards <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> [CI_IOS_LABEL] prints
-# "build ui1 ui2 uikit1 uikit2", each S (self-hosted) or H (macos-latest), as the REAL body wrote them.
+# kosmos#11018: each UI part, one token each. shards <CI_RUNNER> <CI_IOS_JOBS> <EVENT_NAME> <HEAD_REPO> [CI_IOS_LABEL] prints
+# "build ui1 ui2 ui3 uikit1 uikit2 uikit3" (three parts per arm since kosmos#11896), each S (self-hosted) or H
+# (macos-latest), as the REAL body wrote them.
 shards() {
   : > "$T/out"; mkdir -p "$T/cwd"
   (cd "$T/cwd" && LC_ALL=en_US.UTF-8 CI_RUNNER="$1" CI_IOS_JOBS="$2" CI_IOS_LABEL="${5-}" EVENT_NAME="$3" HEAD_REPO="$4" THIS_REPO=owner/kosmos \
     GITHUB_OUTPUT="$T/out" PATH="/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/decide.sh" >"$T/log" 2>&1) || { echo "EXIT $?"; return; }
   local o="" k v
-  for k in build ui1 ui2 uikit1 uikit2; do
+  for k in build ui1 ui2 ui3 uikit1 uikit2 uikit3; do
     v="$(sed -n "s/^${k}_runner=//p" "$T/out")"
     case "$v" in '"macos-latest"') o="$o H" ;; '["self-hosted","macOS","arm64","kosmos-ci"]') o="$o S" ;; '["self-hosted","macOS","arm64","kosmos-ci-ios"]') o="$o L" ;; *) o="$o ?[$v]" ;; esac
   done
@@ -163,25 +165,34 @@ sexpect() { # <label> <want> <args for shards>
   local label="$1" want="$2" got; shift 2; got="$(shards "$@")"
   if [ "$got" = "$want" ]; then pass "$label"; else fail "$label: got [$got], want [$want]"; fi
 }
-sexpect "kosmos#11018 nothing named: every half on macos-latest"                     "H H H H H" on ""                push ""
-sexpect "kosmos#11018 build alone (today's value): no UI half moves"                  "S H H H H" on build             push ""
-sexpect "kosmos#11018 uikit-1 alone: only that half on the self-hosted Mac"           "H H H S H" on uikit-1           push ""
-sexpect "kosmos#11018 build,uikit-1 on this repo's own PR: those two"                 "S H H S H" on "build,uikit-1"   pull_request "$OWN"
-sexpect "kosmos#11018 every half named: all five"                                     "S S S S S" on "build ui-1 ui-2 uikit-1 uikit-2" push ""
-sexpect "kosmos#11018 ui-2 alone: only that half"                                     "H H S H H" on ui-2              push ""
-sexpect "kosmos#11018 a bare job name names no half (uikit, ui)"                      "H H H H H" on "uikit,ui"        push ""
-sexpect "kosmos#11018 whole tokens only: uikit-12 and xuikit-1 name nothing"           "H H H H H" on "uikit-12,xuikit-1" push ""
-sexpect "kosmos#11018 a fork's PR: no half moves"                                     "H H H H H" on "uikit-1,ui-1"    pull_request someone/kosmos
-sexpect "kosmos#11018 the kill switch off: no half moves"                             "H H H H H" off "uikit-1,ui-1"   push ""
-sexpect "kosmos#11018 a routed half asks for the named label too (L, not kosmos-ci)"   "H H H L H" on uikit-1           push "" kosmos-ci-ios
-sexpect "kosmos#11018 build and a half with the label: both ask for it"               "L H H L H" on "build uikit-1"   push "" kosmos-ci-ios
+sexpect "kosmos#11018 nothing named: every part on macos-latest"                     "H H H H H H H" on ""                push ""
+sexpect "kosmos#11018 build alone (today's value): no UI part moves"                  "S H H H H H H" on build             push ""
+sexpect "kosmos#11018 uikit-1 alone: only that part on the self-hosted Mac"           "H H H H S H H" on uikit-1           push ""
+sexpect "kosmos#11018 build,uikit-1 on this repo's own PR: those two"                 "S H H H S H H" on "build,uikit-1"   pull_request "$OWN"
+sexpect "kosmos#11018 every part named: all seven"                                    "S S S S S S S" on "build ui-1 ui-2 ui-3 uikit-1 uikit-2 uikit-3" push ""
+sexpect "kosmos#11018 ui-2 alone: only that part"                                     "H H S H H H H" on ui-2              push ""
+sexpect "kosmos#11018 a bare job name names no part (uikit, ui)"                      "H H H H H H H" on "uikit,ui"        push ""
+sexpect "kosmos#11018 whole tokens only: uikit-12 and xuikit-1 name nothing"           "H H H H H H H" on "uikit-12,xuikit-1" push ""
+sexpect "kosmos#11018 a fork's PR: no part moves"                                     "H H H H H H H" on "uikit-1,ui-1"    pull_request someone/kosmos
+sexpect "kosmos#11018 the kill switch off: no part moves"                             "H H H H H H H" off "uikit-1,ui-1"   push ""
+sexpect "kosmos#11018 a routed part asks for the named label too (L, not kosmos-ci)"   "H H H H L H H" on uikit-1           push "" kosmos-ci-ios
+sexpect "kosmos#11018 build and a part with the label: both ask for it"               "L H H H L H H" on "build uikit-1"   push "" kosmos-ci-ios
+sexpect "kosmos#11896 ui-3 alone: only the plain arm's third part"                   "H H H S H H H" on ui-3              push ""
+sexpect "kosmos#11896 uikit-3 alone: only the UIKit arm's third part"                 "H H H H H H S" on uikit-3           push ""
+sexpect "kosmos#11896 a third part's token on a fork's PR: nothing moves"            "H H H H H H H" on "ui-3,uikit-3"    pull_request someone/kosmos
 grep -q '^UI shards run on: ' "$T/log" && pass "kosmos#11018 the log names where each UI half runs" || fail "kosmos#11018 no 'UI shards run on' line: $(head -2 "$T/log")"
 shards on "uikit-1" push "" macos-latest >/dev/null; grep -q '^::warning::KOSMOS_CI_IOS_LABEL is set but is not' "$T/log" && pass "kosmos#11018 a refused label warns when only a UI half is routed" || fail "kosmos#11018 no warning for a refused label on a routed UI half"
 # CONTROL: the body with its uikit-1 line taken out leaves that half on macos-latest, so the cases above can fail.
 grep -v 'uikit-1) uikit1=' "$T/decide.real" > "$T/decide.sh"
 if cmp -s "$T/decide.sh" "$T/decide.real"; then fail "kosmos#11018 CONTROL: the uikit-1 line was not found, so the control changed nothing"
-elif [ "$(shards on uikit-1 push "")" = "H H H H H" ]; then pass "kosmos#11018 CONTROL: without its line, uikit-1 moves nothing, so the half cases can fail"
+elif [ "$(shards on uikit-1 push "")" = "H H H H H H H" ]; then pass "kosmos#11018 CONTROL: without its line, uikit-1 moves nothing, so the half cases can fail"
 else fail "kosmos#11018 CONTROL: without its line uikit-1 still moved a half"; fi
+# kosmos#11896 CONTROL: the body without the line that writes ui3_runner leaves the third part with no runner, so the
+# ui-3 case above can fail.
+sed 's/echo "ui3_runner=$ui3" >> "$GITHUB_OUTPUT"; //' "$T/decide.real" > "$T/decide.sh"
+if cmp -s "$T/decide.sh" "$T/decide.real"; then fail "kosmos#11896 CONTROL: the ui3_runner line was not found, so the control changed nothing"
+elif [ "$(shards on ui-3 push "")" != "H H H S H H H" ]; then pass "kosmos#11896 CONTROL: without its output line, ui-3's case reads differently, so it can fail"
+else fail "kosmos#11896 CONTROL: without its output line ui-3 still read as routed"; fi
 cp "$T/decide.real" "$T/decide.sh"
 
 # kosmos#11018: the wiring check can fail. Each mutant is a copy of ios.yml with one change the check must refuse.
@@ -192,11 +203,13 @@ wmut() { # <label> <python replace: old> <new> <words the check must refuse it w
   elif grep -qF "$4" "$T/mut.err"; then pass "$1: the wiring check refuses it, for that reason"
   else fail "$1: refused, but not for the change made: $(head -1 "$T/mut.err")"; fi
 }
-wmut "kosmos#11018 MUTANT uikit's halves swapped" "(needs.route.outputs.uikit1_runner || " "(needs.route.outputs.uikit2_runner || " "uikit runs each half where route said"
+wmut "kosmos#11018 MUTANT uikit's halves swapped" "(needs.route.outputs.uikit1_runner || " "(needs.route.outputs.uikit2_runner || " "uikit runs each part where route said"
+wmut "kosmos#11896 MUTANT uikit's third part takes the second's runner" "(needs.route.outputs.uikit3_runner || " "(needs.route.outputs.uikit2_runner || " "uikit runs each part where route said"
+wmut "kosmos#11896 MUTANT ui back in two halves" 'shard: ["1/3", "2/3", "3/3"]' 'shard: ["1/2", "2/2"]' "ui has its shards 1/3, 2/3 and 3/3"
 wmut "kosmos#11018 MUTANT ui's if reads route" "    needs: [route, uibuild]
     if: \${{ !cancelled() && needs.uibuild.result == 'success' }}" "    needs: [route, uibuild]
     if: \${{ !cancelled() && needs.uibuild.result == 'success' && needs.route.result == 'success' }}" "ui's if never reads route"
-wmut "kosmos#11018 MUTANT a half with no macos-latest fallback" "(needs.route.outputs.ui2_runner || '\"macos-latest\"')" "(needs.route.outputs.ui2_runner)" "ui runs each half where route said"
+wmut "kosmos#11018 MUTANT a half with no macos-latest fallback" "(needs.route.outputs.ui2_runner || '\"macos-latest\"')" "(needs.route.outputs.ui2_runner)" "ui runs each part where route said"
 
 # kosmos#11018: the self-hosted preflight, run for real with a stand-in xcrun, xcodebuild and defaults.
 mkdir -p "$T/bin"

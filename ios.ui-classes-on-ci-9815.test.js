@@ -5,7 +5,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    that way). The CI classes are read from ui-sample.sh's own printed lists (UI_SAMPLE_PRINT_CLASSES=1), the lists the
    ios workflow runs, not from a search for the name: a class named only in a comment or in a script no workflow calls
    (ui-signin.sh) runs nowhere. The lists are read whole, without --shard: ios.ui-sample-shard-8453 and -9582 prove
-   the two halves of each arm are exactly its whole list. */
+   the parts of each arm (three since kosmos#11896) are exactly its whole list. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -171,7 +171,7 @@ function armProblems(y, name, uikit) {
   const b = job(y, name);
   if (!b) return ['the ' + name + ' job was not found'];
   const out = [];
-  if (!/^\s+shard: \["1\/2", "2\/2"\]\s*$/m.test(b)) out.push('the ' + name + ' job does not run both halves');
+  if (!/^\s+shard: \["1\/3", "2\/3", "3\/3"\]\s*$/m.test(b)) out.push('the ' + name + ' job does not run every part');   // kosmos#11896
   if (!runsArm(b, uikit)) out.push('the ' + name + ' job does not run its arm by shard');
   if (otherIf(b, ARM_IF) || /^    continue-on-error:/m.test(b) || /^\s+exclude:/m.test(b)) {
     out.push('the ' + name + ' job has an if: of its own, a continue-on-error: or a matrix exclude:');
@@ -188,7 +188,7 @@ function armProblems(y, name, uikit) {
   }
   return out;
 }
-test('kosmos#9815: the ios workflow runs both arms, each in both halves (else a listed class runs nowhere)', () => {
+test('kosmos#9815: the ios workflow runs both arms, each in every part (else a listed class runs nowhere)', () => {
   const y = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios.yml'), 'utf8');
   assert.ok(job(y, 'uibuild'), 'CONTROL: the uibuild job was not found');
   assert.deepEqual(armProblems(y, 'ui', false), []);
@@ -230,8 +230,8 @@ test('kosmos#9815: CONTROL, each workflow rule turns red on its own change to th
   assert.deepEqual(one(swap(stepLine, L[stepLine].replace('- name:', '- if: false\n' + pad(2) + 'name:'))),
     ['the uikit job\'s run step has an if: or a continue-on-error:']);
   const shardLine = L.findIndex((l, k) => k > at('uikit') && /^\s+shard: \[/.test(l));
-  assert.deepEqual(one(swap(shardLine, L[shardLine].replace(', "2/2"', ''))),
-     ['the uikit job does not run both halves']);
+  assert.deepEqual(one(swap(shardLine, L[shardLine].replace(', "3/3"', ''))),
+     ['the uikit job does not run every part']);
   // A commented-out run line, the wrong arm, and a trailing comment.
   assert.deepEqual(one(swap(runLine, L[runLine].replace(/^(\s*)/, '$1# '))),
     ['the uikit job does not run its arm by shard', 'the uikit job\'s run step was not found']);

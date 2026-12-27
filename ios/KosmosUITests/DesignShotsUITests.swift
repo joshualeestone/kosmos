@@ -2,7 +2,7 @@ import XCTest
 
 // Design shots a person looks at, taken on CI's hosted Mac so no simulator has to run on a fleet Mac. Each screenshot is
 // kept under a name that starts with "design-shot-"; ios/tools/export-design-shots.sh copies those out of the run's result
-// and the ios workflow uploads them as the design-shots-<run>-<attempt>-<index> artifact of the "uikit list (sample board) 1/2" job.
+// and the ios workflow uploads them as the design-shots-<run>-<attempt>-<index> artifact of the "uikit list (sample board) 1/3" job (1/2 until kosmos#11896).
 // Sample board only: no account, no real messages. Each check asserts that the screen it photographs is the one named, so
 // a shot is never of the wrong screen, and where it presses something, what the press did; how the screen looks is the
 // person's call, not this file's.

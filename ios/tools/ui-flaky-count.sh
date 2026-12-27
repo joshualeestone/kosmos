@@ -1,8 +1,9 @@
 #!/bin/bash
 # kosmos#7609: the count ui-sample's retry promises. Over the last N finished ios.yml runs (default 10): how many ran, went red, and how many
 # times each test was FLAKY, still failed, or was RELAUNCHED (kosmos#10478: the app did not launch, then passed on a new simulator). A test FLAKY on 3 of 10 is looked at, not left. Usage: ui-flaky-count.sh [N] [job|all-ui] [all|prs|main] [every|latest]
-# job: the ios.yml job's exact name, "ui tests (sample board) 1/2" by default, or "... 2/2" (in two halves since kosmos#9582, so count each);
-# "uikit list (sample board) 1/2" or "... 2/2" for the UIKit list (#8221; in two halves since #8453). Runs from before a split have no job of that name.
+# job: the ios.yml job's exact name, "ui tests (sample board) 1/3" by default, or "... 2/3", "... 3/3" (in two halves since kosmos#9582,
+# three parts since #11896, so count each); "uikit list (sample board) 1/3" to "... 3/3" for the UIKit list (#8221; split since #8453).
+# Runs from before a split have no job of that name: the halves' "... 1/2" and "... 2/2" still name the runs before #11896.
 # kosmos#10311: main skips a tree its pull request already tested (kosmos#9889), so most of main's runs have no UI job
 # (7 of 10 on 2026-12-06) while the pull request runs, where the halves now run, were never read. A third word says
 # which runs: "all" (the default: the last N runs of ios.yml, main's and pull requests' together), "prs" (pull request
@@ -13,13 +14,14 @@
 # spread over four jobs. So a fourth word says which attempts: "every" (the default: every job that ran, each once) or
 # "latest" (the latest attempt's jobs only, as before). GitHub lists a job carried into a rerun again under a new id
 # with the same start time, so a job is counted once by its name and start time, and one that never got a runner is not
-# counted. The job word "all-ui" reads the four UI jobs together ("ui tests ..." and "uikit list ..." halves).
+# counted. The job word "all-ui" reads the UI jobs together ("ui tests ..." and "uikit list ..." parts: the three of each since
+# kosmos#11896, and the halves of the runs before it).
 # A job whose simulator never started is a red with no test named.
 # kosmos#11527: a job log that cannot be read is counted and said on stderr with gh's error; it ends 3 when jobs ran and NO
 # log could be read, or runs were listed and NO job list could be read, since its lines would count nothing.
 # Ends 1 when the list of runs cannot be read, 2 on a wrong word.
 set -u
-R=joshualeestone/kosmos; N="${1:-10}"; J="${2:-ui tests (sample board) 1/2}"; W="${3:-all}"; A="${4:-every}"; T="$(mktemp)"; trap 'rm -f "$T" "$T.runs" "$T.err"' EXIT
+R=joshualeestone/kosmos; N="${1:-10}"; J="${2:-ui tests (sample board) 1/3}"; W="${3:-all}"; A="${4:-every}"; T="$(mktemp)"; trap 'rm -f "$T" "$T.runs" "$T.err"' EXIT
 case "$A" in
   every|latest) ;;
   *) echo "ui-flaky-count: the fourth word is every or latest, not \"$A\"" >&2; exit 2 ;;
@@ -44,7 +46,7 @@ while IFS="$(printf '\t')" read -r id br; do
   # its first id (measured 2026-12-07: both ids serve the same log); a job with no start time never ran and is kept by its own id.
   jobs="$(gh api --paginate "repos/$R/actions/runs/$id/jobs?filter=$( [ "$A" = every ] && echo all || echo latest )&per_page=100" \
     --jq 'def f: (. // "" | tostring) | if . == "" then "-" else . end; .jobs[]|[.id,.name,(.conclusion|f),(.runner_name|f),(.started_at|f),(.run_attempt // 1)]|@tsv')" || { apierr=$((apierr + 1)); continue; }
-  mine="$(printf '%s\n' "$jobs" | J="$J" awk -F'\t' 'NF >= 3 && (ENVIRON["J"] == "all-ui" ? ($2 ~ /^(ui tests|uikit list) \(sample board\) [12]\/2$/) : ($2 == ENVIRON["J"]))' \
+  mine="$(printf '%s\n' "$jobs" | J="$J" awk -F'\t' 'NF >= 3 && (ENVIRON["J"] == "all-ui" ? ($2 ~ /^(ui tests|uikit list) \(sample board\) ([12]\/2|[123]\/3)$/) : ($2 == ENVIRON["J"]))' \
     | sort -t "$(printf '\t')" -k6,6n -k1,1n | awk -F'\t' '!seen[$2 FS ($5 == "-" ? "id" $1 : $5)]++')"
   [ -n "$mine" ] || { nojob=$((nojob + 1)); continue; }
   while IFS="$(printf '\t')" read -r job _name concl runner started _att; do
