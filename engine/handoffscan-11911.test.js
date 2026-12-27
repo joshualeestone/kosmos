@@ -40,6 +40,23 @@ test('finds a key, a token and a password in a web address, by line number', () 
   assert.deepEqual(scan.credentialLines(lines.join('\n')), [6, 8, 9]);
 });
 
+test('maskUncached answers as mask does, and the scan uses it (review 1: no cache slot per line)', () => {
+  for (const t of [...ordinary, KEY, PAT, USERPASS_URL, LONG_PATH, '']) {
+    assert.deepEqual(secretmask.maskUncached(t), secretmask.mask(t), JSON.stringify(t.slice(0, 20)));
+  }
+  const src = fs.readFileSync(path.join(__dirname, 'handoffscan.js'), 'utf8');
+  assert.match(src, /secretmask\.maskUncached\(line\)/);
+  assert.doesNotMatch(src, /secretmask\.mask\(/);
+});
+
+test('KNOWN over-warning, kept on purpose: a bare "key:" note and a placeholder key are warned (review 1)', () => {
+  // If one of these stops being warned, the comment in handoffscan.js that names them is wrong: correct it.
+  assert.deepEqual(scan.credentialLines('Cache key: run-52141740261'), [1]);
+  assert.deepEqual(scan.credentialLines('sk-' + 'ant-REDACTED'), [1]);
+  // CRLF: a key on line 3 of a Windows-written file is line 3.
+  assert.deepEqual(scan.credentialLines(['a', 'b', KEY].join('\r\n')), [3]);
+});
+
 test('the warning names line numbers and never the value', () => {
   assert.equal(scan.warning([]), '');
   assert.equal(scan.warning(null), '');
