@@ -27,6 +27,7 @@ const ID = /^r[1-9]\d{0,8}$/;
 const STATES = new Set(['pending', 'fired', 'missed']);
 const NAME_MAX = 80;
 const MAX_ASKS = 20;
+const MAX_ASKS_FROM = 5;   // kosmos#11899: how many of an agent's waiting asks one asker can hold
 
 function fileFor() { return path.join(store.ROOT, 'reminders.json'); }
 const SET_ASIDE = Symbol('setAside');
@@ -183,9 +184,10 @@ function add(name, { when, text } = {}, now = Date.now()) {
 }
 
 /** kosmos#11899: an ask for `name`, set by `from`'s task message on `project` task `task`, due `when`; `words` is the
- * message, kept as the start of the line. Returns { ok, reminder } or { ok: false, because }. Throws when the file
+ * message, kept as the start of the line. `answered(name, r)` (the sweep's check) is asked only when a cap is reached,
+ * to take out asks already answered first. Returns { ok, reminder } or { ok: false, because }. Throws when the file
  * cannot be read. */
-function addAsk(name, { when, from, project, task, words } = {}, now = Date.now()) {
+function addAsk(name, { when, from, project, task, words, answered } = {}, now = Date.now()) {
   if (typeof name !== 'string' || !name || name.length > NAME_MAX) return { ok: false, because: 'Kosmos could not tell which agent was asked' };
   const ask = askOf({ from, project, task });
   if (!ask) return { ok: false, because: 'Kosmos could not tell who asked, or on which task' };
@@ -200,9 +202,16 @@ function addAsk(name, { when, from, project, task, words } = {}, now = Date.now(
     text += '...';
   }
   const all = readAll({ strict: true, now });
-  const mine = all[name] || { next: 1, list: [] };
-  if (mine.list.filter((r) => r.state === 'pending' && r.ask).length >= MAX_ASKS) {
-    return { ok: false, because: `${name} already has ${MAX_ASKS} asks waiting` };
+  let mine = all[name] || { next: 1, list: [] };
+  const waiting = () => mine.list.filter((r) => r.state === 'pending' && r.ask);
+  const full = () => waiting().length >= MAX_ASKS || waiting().filter((r) => r.ask.from === ask.from).length >= MAX_ASKS_FROM;
+  if (full() && typeof answered === 'function') {
+    const done = (r) => { try { return answered(name, r) === true; } catch { return false; } };
+    mine = { ...mine, list: mine.list.filter((r) => !(r.state === 'pending' && r.ask && done(r))) };
+  }
+  if (waiting().length >= MAX_ASKS) return { ok: false, because: `${name} already has ${MAX_ASKS} asks waiting` };
+  if (waiting().filter((r) => r.ask.from === ask.from).length >= MAX_ASKS_FROM) {
+    return { ok: false, because: `${name} already has ${MAX_ASKS_FROM} asks from ${ask.from} waiting` };
   }
   const reminder = { id: 'r' + mine.next, at: due.at, text, setAt: new Date(now).toISOString(), state: 'pending', tries: 0, doneAt: null, ask };
   all[name] = { next: mine.next + 1, list: mine.list.concat(reminder) };
@@ -408,4 +417,4 @@ function sweep(o = {}) {
   return { results };
 }
 
-module.exports = { addAsk, dropAnswered, askOf, MAX_ASKS, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
+module.exports = { addAsk, dropAnswered, askOf, MAX_ASKS, MAX_ASKS_FROM, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };

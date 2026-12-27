@@ -27,15 +27,16 @@ The other direction too: if someone else closes the task first, the ask still fi
 words count). A --due with --no-reply is refused (an ask and "no reply needed" contradict).
 
 ## Proof
-- engine/reminders-11899.test.js (10, incl. a long message cut to the limit, and a built mark or a closed part as an answer) and cli.task-message-due-11899.test.js (19, both CLIs and the route, the asked agent's line naming its due time,
+- engine/reminders-11899.test.js (11, incl. the per-asker cap and answered asks making room, incl. a long message cut to the limit, and a built mark or a closed part as an answer) and cli.task-message-due-11899.test.js (20, incl. the route passing its answered check to the cap, both CLIs and the route, the asked agent's line naming its due time,
   an agent switched off in the project, an agent held by the #10598 pair limit, incl. the date form, --due twice,
   --due=, --due after --, the sweep's askAnswered, a project that holds the agent by key, an agent that is not running,
   and naming only yourself); each has a
   mutation that reds it. Neighbour suites green; cli.task-message-stdin-11294's pinned usage line updated.
 
 ## Known and accepted
-- An answered ask leaves the list only when its time comes, so until then it shows as waiting and counts toward the
-  20-ask cap. A resend that lands on the duplicate path sets no second ask and says nothing about the first.
+- An answered ask leaves the list when its time comes, or sooner when a cap is reached (addAsk asks the sweep's
+  answered check then). One asker holds at most 5 of an agent's 20 waiting asks. A line kept for later (usage) carries
+  no "Answer by", as it carries no hold clause. A resend that lands on the duplicate path sets no second ask and says nothing about the first.
 - An agent that is not running is asked under its project name only when that name is already in key form (the sweep
   holds the ask until it runs); another spelling is refused in the answer. The CLIs' "does not know --due yet" line for
   an older board has no test (it needs a fake older board; it only prints).
