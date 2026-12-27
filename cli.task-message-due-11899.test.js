@@ -116,6 +116,34 @@ for (const [label, run] of CLIS) {
     assert.deepEqual(asksFor('otto', n), []);
   });
 
+  test(`kosmos#11899 ${label}: --due takes a date and time of day, on this computer's clock`, async () => {
+    const n = make(label + ' date');
+    const t = new Date(Date.now() + 3 * 3600e3);
+    const p2 = (v) => String(v).padStart(2, '0');
+    const local = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + 'T' + p2(t.getHours()) + ':' + p2(t.getMinutes());
+    const r = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--due', local, 'by then please'], token('mara'));
+    assert.equal(r.code, 0, r.text);
+    const a = asksFor('otto', n);
+    assert.equal(a.length, 1, JSON.stringify(reminders.listFor('otto')));
+    const at = new Date(a[0].at);
+    assert.equal(at.getHours() + ':' + at.getMinutes(), t.getHours() + ':' + t.getMinutes());
+  });
+
+  test(`kosmos#11899 ${label}: --due twice and --due=30m are refused; after -- it is a word`, async () => {
+    const n = make(label + ' shapes');
+    const twice = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--due', '30m', '--due', '2h', 'hello'], token('mara'));
+    assert.equal(twice.code, 2, twice.text);
+    assert.match(twice.text, /Give --due once/);
+    const eq = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--due=30m', 'hello'], token('mara'));
+    assert.equal(eq.code, 2, eq.text);
+    assert.match(eq.text, /Write it as --due <when>, with a space\./);
+    assert.equal(said(n).length, 0, 'a refused message was recorded');
+    const word = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--', '--due', '30m'], token('mara'));
+    assert.equal(word.code, 0, word.text);
+    assert.equal(said(n).at(-1).text, '--due 30m');
+    assert.deepEqual(asksFor('otto', n), []);
+  });
+
   test(`kosmos#11899 ${label} control: the same message without --due sets no ask`, async () => {
     const n = make(label + ' control');
     const r = await run(['task', 'message', projectId, String(n), '--to', 'otto', 'post the script path'], token('mara'));
@@ -179,18 +207,20 @@ test('kosmos#11899 the sweep\'s answered check: not answered until the asked age
   assert.equal(askAnswered('mara', ask), false, 'the sender\'s own words answered the ask');
 });
 
-test('kosmos#11899 route: an agent on the project that Kosmos has no card for is not reminded, and says so; the message is recorded', async () => {
+test('kosmos#11899 route: an agent that is not running is still asked under a key-form name, and refused under any other; the message is recorded', async () => {
   const other = projects.create({ name: 'DueAskGhost' }).id;
-  projects.mutate(other, (p) => ({ ...p, agents: ['mara', 'ghost'] }));
+  projects.mutate(other, (p) => ({ ...p, agents: ['mara', 'ghost', 'Spook'] }));
   const n = tasks.create(other, { sentence: 'Due ghost', who: 'mara' }).number;
   const res = await fetch(`${base}/api/project/${encodeURIComponent(other)}/task/${n}/message`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token('mara') },
-    body: JSON.stringify({ text: 'hello', to: ['ghost'], due: { in: '30m' } }),
+    body: JSON.stringify({ text: 'hello', to: ['ghost', 'Spook'], due: { in: '30m' } }),
   });
   const json = await res.json();
   assert.equal(res.status, 200, JSON.stringify(json));
-  assert.match(json.summary, /ghost will not be reminded: Kosmos could not find that agent on this computer\./);
-  assert.deepEqual(reminders.listFor('ghost'), []);
+  assert.match(json.summary, /Kosmos reminds ghost at /);
+  assert.equal(reminders.listFor('ghost').filter((r) => r.ask && r.ask.project === other).length, 1);
+  assert.match(json.summary, /Spook will not be reminded: it is not running on this computer, and Kosmos needs its running name to remind it\./);
+  assert.deepEqual(reminders.listFor('Spook'), []);
   assert.equal(taskchat.read(other, n).filter((x) => x.kind === 'said').length, 1);
 });
 
