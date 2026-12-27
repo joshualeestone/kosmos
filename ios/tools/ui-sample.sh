@@ -383,7 +383,7 @@ uikit2=" RoomListUITests EarlierDroppedUITests EarlierPagesUITests EarlierDelete
 # kosmos#9582 (PR #9591's first run, 12-01): a half's FIRST class meets the fresh simulator's cold start. On main
 # AIPoliciesUITests sorts first and absorbs it (its one test took about 2 min there, and 1.7 min first in 2/2), and
 # AttachMenuUITests runs after it and passes in 24 s; first in 1/2 it failed at 63 s and its retry hung until the job's
-# limit. So the opener runs at the start of BOTH halves (one test, about 2 min more in 1/2), and every other class in one.
+# limit. So the opener runs at the start of every part (one test, about 2 min more in each), and every other class in one.
 lazyopener="AIPoliciesUITests"
 # kosmos#10345: 2/2 jobs grew to 66 to 76 minutes (one, its checks still passing, was cancelled at 75.7) while 1/2 jobs
 # stayed near 41. Test time per class, one run on 12-07 (47763414104): 2/2 held 65.6 minutes of tests, 1/2 held 32.1.
@@ -540,7 +540,7 @@ for c in $classes; do only="$only -only-testing:KosmosUITests/${c%%:*}"; want=$(
 log="$work/xcodebuild.log"
 # kosmos#8221 slice 14 (kosmos#9864: every run that draws the UIKit list, both arms): on the UIKit run, a test that runs past 7 minutes is stopped (failed by xcodebuild; the tally never
 # sees it, so it is named as TIMED OUT below, on a pass as well as a failure). With its retry
-# (-retry-tests-on-failure) one hang costs up to 14 minutes, which still fits each half's 75 (kosmos#8453); two hangs may not.
+# (-retry-tests-on-failure) one hang costs up to 14 minutes, which still fits each part's 75 (kosmos#8453); two hangs may not.
 allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"
 # kosmos#9346: xcodebuild writes to $log, so until it ends the job's own output says nothing, and a job cancelled at its time
 # limit (a hang) never reaches the summary below that would name the test. So each test case's start and end is copied to
@@ -603,12 +603,12 @@ run_xcodebuild() {
 # that test says nothing about the simulator (the lazy run has the same test as a check), so only a launch failure, a try
 # stopped at its time limit, or a run that died makes the simulator "cold". Then: a new simulator, once, and one more
 # warm-up on it. Still cold, or no new simulator to be had: the checks run all the same.
-# Only on --uikit: the lazy halves have their opener.
+# Only on --uikit: the lazy parts have their opener.
 # Only on a shared build (--products, as CI runs it): without one the warm-up would build the app too, and a build that
 # failed would read as a cold simulator.
 # The time: a new simulator only if the first warm-up ended within UI_SAMPLE_WARM_BEFORE seconds of the script's start (10
 # minutes). 5 minutes of the job before this script, 10 here, 2 for the simulator and two tries of 3 is 23 of the job's 75,
-# which leaves 52 for a half. #9811's limit below leaves out the time spent here (warm_spent), so a slow warm-up does not
+# which leaves 52 for a part. #9811's limit below leaves out the time spent here (warm_spent), so a slow warm-up does not
 # take its second try away; #10478's counts it, as that limit keeps the job inside its 75 minutes.
 warm_before="${UI_SAMPLE_WARM_BEFORE:-600}"
 case "$warm_before" in ''|*[!0-9]*) warm_before=0 ;; esac
@@ -1102,7 +1102,7 @@ pin_report() {
   return 0
 }
 # kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look).
-# Only in a run that holds the design-shot class: the other half would export every kept attachment to find none.
+# Only in a run that holds the design-shot class: the other parts would export every kept attachment to find none.
 # Both bundles: after a relaunch (kosmos#10478) the first run's bundle is result-launch1.xcresult and holds the shots
 # taken before it.
 if [ -n "${UI_SAMPLE_SHOTS:-}" ] && case " $classes " in *" DesignShotsUITests:"*) true ;; *) false ;; esac; then

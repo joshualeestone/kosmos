@@ -80,7 +80,7 @@ final class EndPullUITests: XCTestCase {
     // A chat long enough to fill the screen: the list bounces back under the dots, and stays where it was.
     // kosmos#10477: the read is held 20 s, not 10: on a loaded hosted simulator the checks below ran past a 10 s read and found
     // the dots rightly gone (their frame read -inf). 20 s is also the most a hold can give: PullRefreshLogic.longestHold ends
-    // every read at 20 s, so a larger number here changes nothing. It costs 10 s in each arm's half 2/2 (#10345 is their
+    // every read at 20 s, so a larger number here changes nothing. It costs 10 s in each arm's part that holds this class (3/3 since kosmos#11896; #10345 is their
     // limit); the wait for the dots to go allows the longer hold.
     func testALongChatPullBouncesBackUnderTheDots() {
         let app = launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_PULL_SECONDS": "20"])
