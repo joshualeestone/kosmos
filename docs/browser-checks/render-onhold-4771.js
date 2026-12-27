@@ -1,4 +1,4 @@
-// Browser-check-surface: tskHoldToldWords tskHoldSuggestWords tskHoldConfirmedWords tsk-paused tsk-groups tk-hold tk-hold-msg tk-hold-hint tk-activity pj-one-pause pj-one-pause-label pj-one-pause-hint pj-one-pause-msg tsk-tiles tk-repeat-every tk-repeat-mins tk-repeat-mins-wrap tk-repeat-day tk-repeat-at tk-repeat-save tk-repeat-line tk-repeat-msg tkPaintRepeat pj-head-pause pj-one-paused pj-head-pause-msg paintHeadPause pjTogglePause pj-one-goalask paintGoalAsk tk-review-row tk-review-who tk-review-msg tkPaintReviewer tkReviewerOf
+// Browser-check-surface: tskHoldToldWords tskHoldSuggestWords tskHoldConfirmedWords tsk-paused tsk-groups tk-hold tk-hold-msg tk-hold-hint tk-activity pj-one-pause pj-one-pause-label pj-one-pause-hint pj-one-pause-msg tsk-tiles tk-repeat-every tk-repeat-mins tk-repeat-mins-wrap tk-repeat-day tk-repeat-at tk-repeat-save tk-repeat-line tk-repeat-msg tkPaintRepeat pj-head-pause pj-one-paused pj-head-pause-msg paintHeadPause pjTogglePause pj-one-goalask paintGoalAsk tk-review-row tk-review-who tk-review-msg tkPaintReviewer tkReviewerOf boardOpenSweep
 'use strict';
 /**
  * On hold and paused, on the screen (kosmos#4771).
@@ -42,6 +42,7 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const tasks = require('../../engine/tasks');
+const boardopen = require('../../engine/boardopen');   // kosmos#11912
 const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const fail = [];
@@ -114,6 +115,10 @@ function chk(ok, label, extra) {
   try {
     for (const [theme, width] of [['light', 1400], ['dark', 390]]) {
       const tag = `[${theme} ${width}]`;
+      // kosmos#11912 CONTROL: no open of the board is recorded before this viewport's page loads (the check below can fail).
+      try { fs.unlinkSync(boardopen.openFile()); } catch { /* none yet */ }
+      const openBefore = Date.now();
+      chk(boardopen.openAt() === null, `${tag} kosmos#11912 control: no board open is recorded before the page loads`, String(boardopen.openAt()));
       const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
@@ -403,6 +408,12 @@ function chk(ok, label, extra) {
       chk(typeof shownAt === 'string' && Number.isFinite(Date.parse(shownAt)), `${tag} kosmos#11611 the board records that the page showed the question`, String(shownAt));
       const listedShown = await page.evaluate(async (pid) => { const r = await fetch('/api/tasks?project=' + encodeURIComponent(pid)); return ((await r.json()).tasks.find((t) => t.number === 2) || {}).onHoldShownAt; }, launch.id);
       chk(listedShown === shownAt, `${tag} kosmos#11611 the task list says when it was shown`, String(listedShown));
+      /* kosmos#11912: the page, open on a visible tab with the focus, told the board so (boardOpenSweep, at load and every
+         5 seconds, once a minute at most); the shown row above no longer carries it, and nothing on the page draws it. */
+      const openNow = boardopen.openAt();
+      chk(typeof openNow === 'string' && Date.parse(openNow) >= openBefore - 1000, `${tag} kosmos#11912 the board records that its page was open on the screen`,
+        JSON.stringify({ openNow, openBefore: new Date(openBefore).toISOString() }));
+      chk(!(await page.evaluate(() => document.body.innerText)).includes('board has been open'), `${tag} kosmos#11912 the person's page draws none of it`);
       /* kosmos#7797: the project page's task card says it too; the plain hold earlier said "On hold: <reason>" there. */
       await page.evaluate((pid) => tskGoToProject(pid), launch.id);
       await page.waitForSelector('.tkcard-for-you', { state: 'attached', timeout: 6000 }).catch(() => {});
