@@ -551,8 +551,8 @@ final class DesignShotsUITests: XCTestCase {
     }
 
     // kosmos#11662: the sign-in screen's email step of a copy restored onto another phone, with the line that says why it
-    // is signed out (the DEBUG "newphone" sample). Light only: the sample theme is applied on a sample board, not here, so
-    // the picture takes the simulator's own appearance and keep() fails it if that is not light.
+    // is signed out (the DEBUG "newphone" sample). Light only, as #11662 asked; since kosmos#10937 the sample theme is
+    // applied on the sign-in's sample screens too, and keep() still fails the picture if it is not light.
     func testTheNewPhoneNoteOnSignIn() throws {
         try gate()
         let app = launch(["KOSMOS_SAMPLE_SIGNIN": "newphone"], dark: false, chat: false)
@@ -617,6 +617,87 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(pointer.exists && pointer.isHittable, "where Start again is is not on screen for the picture")
             keep(app, "10514-community-held", dark: dark)
             app.terminate()
+        }
+    }
+
+    // kosmos#10937, #10946, #10986: the sign-in's code step with the number pad up, as a person sees it after Send code
+    // (the DEBUG "code" sample, ada@example.com; nothing is sent). Upright: the card with "No code yet?" and New to
+    // Kosmos+? above the pad. Upright at a large text size, and on its side: Send again and Sign in scrolled into view
+    // above the pad. Light and dark. Each prints where Sign in ends and where the pad's frame starts; upright, an iOS 27
+    // pad is drawn about 17 pt above its frame (#10946), so only the side figure is the gap a person sees. A simulator is
+    // not a phone: these are for a person's eye before the look on a phone the cards ask for, not instead of it.
+    func testTheSignInCodeStep() throws {
+        try gate()
+        // Each failed check is recorded and the other pictures are still taken: the cards need all six.
+        continueAfterFailure = true
+        // A teardown block, not a defer: the next test (or the retry) must start upright however this one ends.
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2) }
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        for dark in [false, true] {
+            for (name, text, side) in [("upright", [String](), false), ("upright-large-text", large, false), ("side", [String](), true)] {
+                // Portrait every time, as TextSetupUITests does, with time to finish the turn when it did not read upright.
+                let was = XCUIDevice.shared.orientation
+                XCUIDevice.shared.orientation = .portrait
+                if was != .portrait { Thread.sleep(forTimeInterval: 2) }
+                let app = launch(["KOSMOS_SAMPLE_SIGNIN": "code"], dark: dark, chat: false, arguments: text)
+                let boxes = app.textFields["Six-digit code"], pad = app.keyboards.firstMatch
+                // A skipped shape keeps a plain picture (not a design shot) of what was on screen, as TextSetupUITests does.
+                func skip(_ why: String) {
+                    XCTFail("\(name): \(why), so no design shot was kept")
+                    let a = XCTAttachment(screenshot: app.screenshot()); a.name = "signin-code-\(name)-skipped"; a.lifetime = .keepAlways; add(a)
+                    app.terminate()
+                }
+                // No picture of the wrong screen: without the code step and its pad this shape is failed and skipped.
+                guard boxes.waitForExistence(timeout: 30), pad.waitForExistence(timeout: 20) else {
+                    skip("the code step with its number pad did not show"); continue
+                }
+                Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and the scroll after it have finished
+                if !side {
+                    let window = app.windows.firstMatch.frame
+                    guard window.height > window.width else { skip("the window is on its side"); continue }
+                }
+                if side {
+                    XCUIDevice.shared.orientation = .landscapeLeft
+                    Thread.sleep(forTimeInterval: 2)   // the turn, the pad's new height, and any scroll after them
+                    let window = app.windows.firstMatch.frame
+                    guard window.width > window.height else { skip("the window did not turn on its side"); continue }
+                    guard pad.exists else { skip("the number pad went away on the turn"); continue }
+                }
+                let back = app.buttons["signin-back"], again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
+                XCTAssertTrue(back.exists, "\(name): no Back bar to measure the top against")
+                for (what, button) in [("Send again", again), ("Sign in", signIn)] {
+                    XCTAssertTrue(button.exists && button.isHittable, "\(name): \(what) is not in view on the code step")
+                    XCTAssertGreaterThanOrEqual(button.frame.minY, back.frame.maxY, "\(name): \(what) is under the Back bar")
+                    XCTAssertLessThanOrEqual(button.frame.maxY, pad.frame.minY + 1, "\(name): \(what) is under the number pad")
+                    // kosmos#10986: on its side the frame is the drawn pad, so the row's 6 pt gap is checked too.
+                    if side { XCTAssertGreaterThanOrEqual(pad.frame.minY - button.frame.maxY, 6, "\(name): \(what) is less than 6 pt above the number pad") }
+                }
+                // Upright, the card is checked only where the whole step fits above the pad (its title below the Back
+                // bar), as TextSetupUITests does: on a smaller iPhone the row is scrolled up and the card goes under
+                // the bar by design (#10946).
+                let title = app.staticTexts["Check your email"]
+                XCTAssertTrue(title.exists, "\(name): no Check your email title to read the step's fit from")
+                let fits = title.exists && title.frame.minY >= back.frame.maxY
+                // The large text took (as TextSetupUITests checks it): at that size the column does not fit above the pad,
+                // so the title has gone up under the Back bar. Otherwise the picture would be of the default size.
+                if name == "upright-large-text" { XCTAssertFalse(fits, "upright-large-text: the whole step fit, so the large text size did not take") }
+                if name == "upright" && !fits {
+                    XCTContext.runActivity(named: "upright: the whole step does not fit above the pad on this iPhone; the card is not checked") { _ in }
+                } else if name == "upright" {
+                    let check = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No code yet?'")).firstMatch
+                    for (what, el) in [("No code yet?", check), ("New to Kosmos+?", app.buttons["New to Kosmos+?"])] {
+                        XCTAssertTrue(el.exists, "upright: \(what) is not on the code step")
+                        XCTAssertGreaterThanOrEqual(el.frame.minY, back.frame.maxY, "upright: \(what) is under the Back bar")
+                        XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY + 1, "upright: \(what) is under the number pad")
+                    }
+                }
+                func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
+                print("UI-NOTE design shot (kosmos#10986) \(name) \(dark ? "dark" : "light"): Sign in ends \(pt(signIn.frame.maxY)), pad frame starts \(pt(pad.frame.minY)), \(pt(pad.frame.minY - signIn.frame.maxY)) pt between\(side ? "" : " (frames; upright on iOS 27 the pad is drawn higher)")")
+                // On its side the picture's stored top half may be a side of the screen, half number pad, so its
+                // brightness is not judged; the upright shots of the same theme, from the same launch path, are.
+                keep(app, "10937-signin-code-\(name)", dark: dark, side: !side)
+                app.terminate()
+            }
         }
     }
 }

@@ -515,9 +515,12 @@ struct ContentView: View {
             // kosmos#7348 design shots: a sample launch draws no web board, which is what applies the board's theme, so a
             // launch that sets KOSMOS_SAMPLE_THEME (light or dark) has it applied here instead (DesignShotsUITests). Only
             // such a launch: the stored theme is not read, so other sample checks keep the simulator's appearance.
+            // kosmos#10937: the sign-in's sample screens (KOSMOS_SAMPLE_SIGNIN) too, so their design shots come in dark as
+            // well; the sign-in's other UI tests set no KOSMOS_SAMPLE_THEME, so they are not changed.
             // A Debug build only.
             // Once per launch: this view can appear more than once.
-            if !SampleThemeOnce.done, ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1",
+            if !SampleThemeOnce.done,
+               ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1" || ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] != nil,
                let sampleTheme = Shell.boardTheme(ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_THEME"]) {
                 SampleThemeOnce.done = true
                 // Now, and once more on the next turn of the main queue: a window not yet listed when this view first
