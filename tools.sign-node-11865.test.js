@@ -209,6 +209,9 @@ test('the switch: unset signs with a Developer ID and not ad-hoc (step 3); 0 sig
   assert.equal(hash.code, 0, hash.out);
   assert.doesNotMatch(hash.out, /SIGNED/);
   assert.match(hash.out, /NOTE: keeping Node's signature on the runtime node: "0123456789ABCDEF0123456789ABCDEF01234567" is not recognisably Kosmos's Developer ID \(BBBBBBBBBB\)\. If it is ours, set KOSMOS_SIGN_NODE_OURS=1\./);
+  // An explicit 0 says so in the cut log; auto staying off for ad-hoc does not.
+  assert.match(runSwitch('0', true).out, /^==> keeping Node's signature on the runtime node \(KOSMOS_SIGN_NODE_OURS=0\)$/m);
+  assert.doesNotMatch(runSwitch(undefined, true, '-').out, /keeping Node's signature/);
   // No NOTE for ad-hoc, for an explicit 0, or when it signs.
   for (const r of [runSwitch(undefined, true, '-'), runSwitch('0', true, '0123456789ABCDEF0123456789ABCDEF01234567'), runSwitch(undefined, true)]) assert.doesNotMatch(r.out, /NOTE/);
   // The same guards hold with the switch unset (the step 3 default), and name the default and the =0 way out.
