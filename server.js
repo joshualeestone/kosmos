@@ -3549,11 +3549,23 @@ function askedWords(asked) {
   return ' ' + out.join(' ');
 }
 
-/* kosmos#11899: the reminders sweep's `answered`: an ask whose agent has written in its task since it was set needs no
-   line. An unreadable record is not answered. */
-function askAnswered(name, r) {
-  return !!(r && r.ask) && tasks.wroteSince(r.ask.project, r.ask.task, name, Date.parse(r.setAt)) === true;
+/* kosmos#11899: where an ask's task stands: 'gone' (the project or task is gone or archived, or the agent is no longer
+   on the project, so its answer would be refused), 'paused', 'live', or null when the projects cannot be read. */
+function askPlace(name, r) {
+  if (!r || !r.ask) return null;
+  let p;
+  try { p = projects.readAll().find((x) => x && x.id === r.ask.project); } catch { return null; }
+  if (!p || p.archived === true || !projectHasAgent(p, String(name), true) || !tasks.byNumber(p, Number(r.ask.task))) return 'gone';
+  return projects.isPaused(p) ? 'paused' : 'live';
 }
+/* The reminders sweep's `answered`: an ask its agent has written in its task since it was set, or one no longer owed
+   (askPlace 'gone'), needs no line. An unreadable record is not answered. */
+function askAnswered(name, r) {
+  if (!r || !r.ask) return false;
+  return askPlace(name, r) === 'gone' || tasks.wroteSince(r.ask.project, r.ask.task, name, Date.parse(r.setAt)) === true;
+}
+/* The sweep's `held`: an ask on a paused project waits, as every other task nudge does; a day later it is missed. */
+function askHeld(name, r) { return askPlace(name, r) === 'paused'; }
 
 /* #7408 review 3: `count` is how many agents the message reaches beyond its assignees plus one, so a message naming
    agents with `to` spends the limit per agent it adds (a looping sender reaches no more agents through `to` than the
@@ -37828,6 +37840,7 @@ function start(port = PORT) {
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
             answered: askAnswered,   // kosmos#11899
+            held: askHeld,
             DELIVERY: chat.DELIVERY,
             log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
           });
@@ -38789,7 +38802,7 @@ function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(Strin
 module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosmos#11697 */, _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefault /* kosmos#10943 */, projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhyForTest: savedThenWhy /* kosmos#10032 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
-  _askAnsweredForTest: askAnswered,   // kosmos#11899
+  _askAnsweredForTest: askAnswered, _askHeldForTest: askHeld,   // kosmos#11899
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532

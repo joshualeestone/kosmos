@@ -331,3 +331,24 @@ test('kosmos#11899 route: past the per-asker limit, an ask the agent has answere
   assert.match(again.summary, /Kosmos reminds otto at /, again.summary);
   assert.deepEqual(asksFor('otto', ns[0]), [], 'the answered ask is still there');
 });
+
+test('kosmos#11899 the sweep\'s checks: a paused project holds an ask; an archived one, a removed agent or a gone task means it is no longer owed', async () => {
+  const { _askAnsweredForTest: askAnswered, _askHeldForTest: askHeld } = require('./server');
+  assert.match(fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'), /^\s*held: askHeld,/m, 'the reminders sweep in start() passes askHeld');
+  const other = projects.create({ name: 'DueAskPlace' }).id;
+  projects.mutate(other, (p) => ({ ...p, agents: ['mara', 'otto'] }));
+  const n = tasks.create(other, { sentence: 'Due place', who: 'mara' }).number;
+  const ask = { setAt: new Date(Date.now() - 1000).toISOString(), ask: { from: 'mara', project: other, task: n } };
+  assert.equal(askHeld('otto', ask), false, 'live project held');
+  assert.equal(askAnswered('otto', ask), false, 'live project, nothing written, counted answered');
+  projects.mutate(other, (p) => ({ ...p, paused: true }));
+  assert.equal(askHeld('otto', ask), true, 'paused project not held');
+  assert.equal(askAnswered('otto', ask), false, 'a pause dropped the ask');
+  projects.mutate(other, (p) => ({ ...p, paused: false, archived: true }));
+  assert.equal(askAnswered('otto', ask), true, 'archived project still owed');
+  projects.mutate(other, (p) => ({ ...p, archived: false, agents: ['mara'] }));
+  assert.equal(askAnswered('otto', ask), true, 'removed agent still owed');
+  projects.mutate(other, (p) => ({ ...p, agents: ['mara', 'otto'] }));
+  assert.equal(askAnswered('otto', { ...ask, ask: { ...ask.ask, task: 9999 } }), true, 'gone task still owed');
+  assert.equal(askAnswered('otto', ask), false, 'control: back on the project, owed again');
+});

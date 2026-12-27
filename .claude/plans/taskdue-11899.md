@@ -27,7 +27,7 @@ The other direction too: if someone else closes the task first, the ask still fi
 words count). A --due with --no-reply is refused (an ask and "no reply needed" contradict).
 
 ## Proof
-- engine/reminders-11899.test.js (11, incl. the per-asker cap and answered asks making room, incl. a long message cut to the limit, and a built mark or a closed part as an answer) and cli.task-message-due-11899.test.js (20, incl. the route passing its answered check to the cap, both CLIs and the route, the asked agent's line naming its due time,
+- engine/reminders-11899.test.js (14, incl. the held check, quoted words, a close as an answer, incl. the per-asker cap and answered asks making room, incl. a long message cut to the limit, and a built mark or a closed part as an answer) and cli.task-message-due-11899.test.js (21, incl. paused, archived, removed-agent and gone-task asks, incl. the route passing its answered check to the cap, both CLIs and the route, the asked agent's line naming its due time,
   an agent switched off in the project, an agent held by the #10598 pair limit, incl. the date form, --due twice,
   --due=, --due after --, the sweep's askAnswered, a project that holds the agent by key, an agent that is not running,
   and naming only yourself); each has a
@@ -42,3 +42,5 @@ words count). A --due with --no-reply is refused (an ask and "no reply needed" c
   an older board has no test (it needs a fake older board; it only prints).
 - An agent switched off in the project, or held on this task by the pair limit, is not asked (said in the answer); the
   asked agent's delivered line ends "Answer by <time> (this computer's clock)."
+- An ask on a paused project waits (missed a day after its time, as any reminder); one whose project or task is gone
+  or archived, or whose agent left the project, is taken out as no longer owed. The asker's words are typed in quotes.
