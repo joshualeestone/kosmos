@@ -193,6 +193,10 @@ _out="$(unset KOSMOS_SIGN_NODE_OURS; KOSMOS_CODESIGN_ID=0123456789ABCDEF01234567
 _out="$(KOSMOS_SIGN_NODE_OURS=0 KOSMOS_CODESIGN_ID=0123456789ABCDEF0123456789ABCDEF01234567 KOSMOS_CODESIGN_BIN=cs_args kosmos_sign_preflight 2>&1)" || :
 grep -qx 0123456789ABCDEF0123456789ABCDEF01234567 "$WORK/cs-args.argv" 2>/dev/null \
   && ok "#11865: with KOSMOS_SIGN_NODE_OURS=0 the same identity is probed" || bad "#11865: KOSMOS_SIGN_NODE_OURS=0 did not let the identity through: $_out"
+rm -f "$WORK/cs-args.argv"
+_out="$(KOSMOS_SIGN_NODE_OURS=yes KOSMOS_CODESIGN_BIN=cs_args kosmos_sign_preflight 2>&1)" && _rc=0 || _rc=$?
+[ "$_rc" -ne 0 ] && [ ! -e "$WORK/cs-args.argv" ] && case "$_out" in *"KOSMOS_SIGN_NODE_OURS must be 0 or 1"*) true ;; *) false ;; esac \
+  && ok "#11865: a node switch that is not 0 or 1 stops the cut before the probe" || bad "#11865: KOSMOS_SIGN_NODE_OURS=yes went on (rc=$_rc): $_out"
 
 # --- wired: release.sh calls it after the versions-entry gate and BEFORE step 2's bump ---
 # (so a machine-only refusal mutates nothing; kosmos#3579 review)

@@ -72,10 +72,12 @@ kosmos_sign_preflight() {
   local id="${KOSMOS_CODESIGN_ID:-$KOSMOS_SIGN_PREFLIGHT_DEFAULT_ID}"
   local cs="${KOSMOS_CODESIGN_BIN:-codesign}"
   local dir out rc _line kc="$HOME/Library/Keychains/login.keychain-db"
-  if [ -z "${KOSMOS_SIGN_NODE_OURS:-}" ] && ! node_sign_auto "$id" >/dev/null; then
-    echo "signing preflight: the bundle build would stop on this identity (above), so the cut stops here."
-    return 1
-  fi
+  case "${KOSMOS_SIGN_NODE_OURS:-}" in
+    0|1) ;;
+    '') node_sign_auto "$id" >/dev/null || {
+          echo "signing preflight: the bundle build would stop on this identity (above), so the cut stops here."; return 1; } ;;
+    *) echo "signing preflight: KOSMOS_SIGN_NODE_OURS must be 0 or 1 (got \"$KOSMOS_SIGN_NODE_OURS\"), as the bundle build requires."; return 1 ;;
+  esac
 
   if ! command -v "$cs" >/dev/null 2>&1; then
     echo "signing preflight: no codesign on this machine, and step 4 signs every binary Developer ID. Cut on the Mac that holds \"$id\"."
@@ -115,6 +117,7 @@ EOF
       ;;
     *"ambiguous"*)
       echo "More than one identity matches \"$id\". Set KOSMOS_CODESIGN_ID to the exact one (its SHA-1 from 'security find-identity -v -p codesigning')."
+      echo "If that SHA-1 is Kosmos's own Developer ID, also set KOSMOS_SIGN_NODE_OURS=1 (kosmos#11865): the build cannot tell a hash is ours."
       ;;
     *"no identity found"*|*"could not be found"*)
       echo "No usable identity named \"$id\" in this session's keychains. Cut on the Mac holding the cert, or set KOSMOS_CODESIGN_ID."

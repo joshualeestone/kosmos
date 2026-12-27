@@ -528,7 +528,9 @@ sealed_requirement() {
 # (tools/lib/signing-identity.sh), or its node matches neither team and every install refuses it.
 # kosmos#11865 step 1: runtime/bin/node is the one part whose signer is due to change (from Node's team to ours), so
 # it is also accepted when it satisfies node_ours_req, the installed node's requirement with only its team swapped.
-# Step 3: the swap also runs back, from our team to Node's (node_swap_team).
+# Step 3: the swap also runs back, from our team to Node's (node_swap_team). So an install already on our node also
+# accepts any node Node's team signed, older releases included, as an install on Node's node always has: this check
+# holds a part to its signer, and the signed manifest (the LIMIT above) is what pins which bytes ship.
 update_signer_ok() {
   local stage="$1" dest="$2" part req deep d desc alt unheld=""
   # kosmos#7116: and kosmos-se, which signs admin approvals; kosmos#10228: and kosmos-kc, the keychain lock check.
@@ -590,8 +592,8 @@ node_ours_req() {
 # kosmos#11865: the team runtime/bin/node may move to, given the installed app's team ($1) and the installed node's
 # ($2): the app's team when they differ (Node's team to ours), Node's team HX7739G8FX when they are the same (ours
 # back to Node's, step 3), and none when both are already Node's. Dropping Node's team (after step 3) removes this
-# literal together with the NSUpdateSecurityPolicy key for HX7739G8FX; install.update-signer-6468.test.js fails when
-# only one of the two is gone.
+# literal together with the NSUpdateSecurityPolicy key for HX7739G8FX (install.update-signer-6468.test.js fails when
+# only one of the two is gone) and the bundle build's node_swap_back_ok gates (tools/lib/sign-node.sh).
 node_swap_team() {
   if [ "$1" != "$2" ]; then printf '%s\n' "$1"
   elif [ "$1" != HX7739G8FX ]; then printf '%s\n' HX7739G8FX

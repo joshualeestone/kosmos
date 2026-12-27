@@ -300,6 +300,7 @@ const nodeOf = (team, name, fn) => test(name, { skip: realSigned && fs.existsSyn
 // is still Node's, else the node running this test if Node signed it, else bin/node from a cached Node download.
 const teamOf = (file) => (/^TeamIdentifier=([A-Z0-9]{10})$/m.exec(spawnSync('/usr/bin/codesign', ['-dv', file], { encoding: 'utf8' }).stderr) || [])[1] || '';
 const NODE_SAMPLE = (() => {
+  if (!realSigned || !fs.existsSync(REAL_TUNNEL)) return '';
   if (REAL_NODE_TEAM === 'HX7739G8FX') return REAL_NODE;
   if (process.platform === 'darwin' && teamOf(process.execPath) === 'HX7739G8FX') return process.execPath;
   const cache = path.join(os.homedir(), '.cache', 'kosmos-node-runtime');
@@ -316,6 +317,28 @@ nodeOf(REAL_TEAM || '-', 'REAL INSTALL #11865: our own installed node satisfies 
   const alt = oursReq(realTree(), NODE_REQ).out;
   assert.ok(verifies(REAL_NODE, alt), 'our node fails the requirement swapped to our team');
   assert.ok(!verifies(REAL_NODE, NODE_REQ), 'our node passes Node\'s own requirement');
+});
+/* The whole path a KOSMOS_SIGN_NODE_OURS=0 cut depends on: our node installed, Node's node staged, through
+   update_signer_ok. It needs a node of our team installed here, so it runs only once this computer has installed a
+   release whose node we signed; the control is the same pair with node_swap_team's way back removed. */
+nodeOf(REAL_TEAM || '-', 'REAL INSTALL #11865 step 3: an install on our node accepts Node\'s node, and refuses it without the way back', () => {
+  assert.ok(NODE_SAMPLE, 'no sample of Node\'s own node here');
+  const withNode = (file) => {
+    const root = realTree();
+    fs.mkdirSync(path.join(root, 'runtime', 'bin'), { recursive: true });
+    fs.copyFileSync(file, path.join(root, 'runtime', 'bin', 'node'));
+    return root;
+  };
+  const stage = withNode(NODE_SAMPLE), dest = withNode(REAL_NODE);
+  const r = check(stage, dest);
+  assert.equal(r.code, 0, r.out);
+  const oneWay = fnSource('node_swap_team').replace(/\n  elif [^\n]*/, '');
+  assert.notEqual(oneWay, fnSource('node_swap_team'), 'CONTROL: the way back was not removed');
+  const script = ['set -eu', 'info() { printf "%s\\n" "$*"; }', fnSource('update_signer_ok'), fnSource('node_ours_req'), oneWay,
+    fnSource('node_req_team'), 'update_signer_ok "$1" "$2"'].join('\n');
+  const c = spawnSync('/bin/sh', ['-c', script, 'sh', stage, dest], { encoding: 'utf8' });
+  assert.equal(c.status, 1, c.stdout + c.stderr);
+  assert.match(c.stdout, /runtime\/bin\/node is not signed by the same developer/);
 });
 nodeSample('REAL INSTALL #11865: a part we sign satisfies the swapped requirement, and Node\'s own node does not', () => {
   const alt = oursReq(realTree(), NODE_REQ).out;
