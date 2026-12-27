@@ -372,8 +372,11 @@ fi
 # design shots (it is the matrix's first job, so the design-shots-<run>-<attempt>-0 artifact keeps its name), with a
 # little else, as shots are added often. 1/3 is named in `uikit1`, 2/3 in `uikit2`, and a class named in neither is
 # in 3/3, so together the parts are always the whole list (ios.ui-sample-shard-8453.test.js checks it).
-uikit1=" DesignShotsUITests MarketplaceUITests ChatSearchUITests ChatDragUITests StopAddingUITests "
-uikit2=" RoomListUITests EarlierDroppedUITests EarlierPagesUITests EarlierDeleteShiftUITests EarlierDoubleAskUITests GoToRowUITests TenSendsUITests "
+# The first run in thirds (PR #11897, run 52135767903) measured 24.5, 35.5 and 38.9 minutes of tests, not the medians'
+# figures above: a class's time moves with the classes run before it. So KeyboardSlideUITests (5.9 there) moved from 3/3
+# and TenSendsUITests (1.7) from 2/3 into 1/3: about 32, 34 and 33 by that run.
+uikit1=" DesignShotsUITests MarketplaceUITests ChatSearchUITests ChatDragUITests StopAddingUITests KeyboardSlideUITests TenSendsUITests "
+uikit2=" RoomListUITests EarlierDroppedUITests EarlierPagesUITests EarlierDeleteShiftUITests EarlierDoubleAskUITests GoToRowUITests "
 # kosmos#9582: the plain arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582;

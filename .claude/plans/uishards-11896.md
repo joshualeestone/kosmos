@@ -94,3 +94,9 @@ Done 12-27 10:09 CST, rebased onto 18307d1d9a (#11895 merged): ReplyOptionsUITes
 minutes of tests. UIKit 1/3 carries DesignShots' three new methods (about 3 min, so about 39; Angel measured that half
 at 66 minutes of tests with them, before the split). Their class notes lose the "in 1/2 (lazyfirst)" claims. Next in
 the iPhone line: Kitty's #11889, then PigeonPete's stack, which put new classes in the thirds' lists by this table.
+
+First run in thirds (PR #11897, run 52135767903), minutes of tests summed from the job logs: plain 36.0 / 39.2 (two
+failed tries of the known AgentActions flake included, #11890) / 39.7; UIKit 24.5 / 35.5 / 38.9, against the medians'
+26 / 32 / 31. The medians came from the halves' runs, and a class's time moves with what ran before it, so the first
+run is the measurement. KeyboardSlideUITests (5.9) moved from uikit 3/3 and TenSendsUITests (1.7) from 2/3 into 1/3:
+about 32 / 34 / 33 by that run. uikit 2/3 waited 34 minutes for a hosted Mac (the six-on-five cost, accepted).
