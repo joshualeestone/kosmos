@@ -1178,7 +1178,8 @@ final class DesignShotsUITests: XCTestCase {
             let button = app.buttons["updates-button"]
             XCTAssertTrue(button.waitForExistence(timeout: 5), "the Updates screen has no button")
             XCTAssertEqual(button.label, "Check for Update", "a held offer offers an install")
-            let heldHere = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "this setting has no effect here")).firstMatch
+            // The line is part of the switch's own label (a Toggle joins its texts), so search every kind, not staticTexts.
+            let heldHere = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "this setting has no effect here")).firstMatch
             XCTAssertTrue(heldHere.waitForExistence(timeout: 5), "the automatic-updates switch does not say it is held here, as a held board's does")
             keep(app, "9577-updates-held", dark: dark)
             app.terminate()

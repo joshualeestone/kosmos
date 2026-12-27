@@ -14,9 +14,9 @@ post with its pictures and the line that a simulator is not a phone; needs-devic
 
 - ios/KosmosUITests/DesignShotsUITests.swift: testTheTextSizeRow and testTheHeldUpdateOffer, the same launch, assert
   and keep pattern as the existing Settings shot (testCommunityHeldAfterARestore). Both cards' behaviour tests already
-  exist and pass on hosted runs (TextSizeUITests, UpdatesUITests.testAHeldOfferSaysWhyAndOffersNoInstall); these only
-  keep the screens.
+  exist and pass on hosted runs (TextSizeUITests, UpdatesUITests.testAHeldOfferSaysWhyAndOffersNoInstall); these keep the screens, with the one sample change below.
 - ios/tools/ui-sample.sh: DesignShotsUITests:27 to :29, and one line in its shot list.
+- ios/Kosmos/UpdatesView.swift (Debug sample only): KOSMOS_SAMPLE_UPDATE=held now also picks the held automatic-updates sample, because a real held board does not own its install, so its automatic updates are held too; without it the picture showed "automatic updates on" beside "this board leaves the install alone". No test asserted the old switch (UpdatesUITests checks the line, version and button only).
 
 ## Decisions
 
