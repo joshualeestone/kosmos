@@ -26,7 +26,7 @@ const SOURCE = process.platform !== 'darwin' ? null
 const MAC = process.platform !== 'darwin' ? 'macOS codesign' : true;
 const it = (name, fn) => test(name, { skip: MAC === true ? false : MAC }, fn);
 const REPO = __dirname;
-// kosmos#11892: the two plain test() arms below (the bundle build's switch, and sign-node.sh's node_desc_ok) skip on Windows.
+// kosmos#11892: the switch arm and the node_desc_ok arm below skip on Windows.
 const BASH = require('./test-support/skip-on-win32').skipOnWin32('it runs tools/build-kosmos-bundle.sh and tools/lib/sign-node.sh, the Mac bundle build, through /bin/bash by an absolute POSIX path; bundles are built and signed only on a Mac');
 const ENT = path.join(REPO, 'native-app', 'node.entitlements');
 const BUILD = fs.readFileSync(path.join(REPO, 'tools', 'build-kosmos-bundle.sh'), 'utf8');

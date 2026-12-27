@@ -3,7 +3,7 @@
 Card: kosmos#11892 (nightly Windows run of the unselected test files is red on main 464370be50).
 
 ## Finding
-The red file is tools.sign-node-11865.test.js. Its signing arms use `it()`, which skips off the Mac ("macOS codesign"). Two arms use plain `test()`:
+The red file is tools.sign-node-11865.test.js. Its signing arms use `it()`, which skips off the Mac ("macOS codesign"). Four arms use plain `test()`; two of them spawn `/bin/bash`:
 "the switch: ..." (runs build-kosmos-bundle.sh's KOSMOS_SIGN_NODE_OURS block) and "node_desc_ok: ..." (sources tools/lib/sign-node.sh).
 Both spawn `/bin/bash`, which Windows does not have, so `spawnSync` gives status null and the first `assert.equal(code, 0, out)`
 throws (the log shows actual null, expected 0, and an ERR_INVALID_ARG_TYPE message of NaN from `r.stdout + r.stderr` on nulls).
