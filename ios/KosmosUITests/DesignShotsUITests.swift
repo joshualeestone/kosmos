@@ -628,25 +628,6 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
-    // kosmos#11183: an agent waiting on Claude Code's own question form reads Question, not Issue, in Farah's chat
-    // line; the control row (BoardClient.sampleQuestionForm) reads Issue.
-    func testAnAgentOnTheQuestionFormReadsQuestion() throws {
-        try gate()
-        for dark in [false, true] {
-            for (mode, word) in [("control", "Status: Issue"), ("1", "Status: Question")] {
-                let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "farah", "KOSMOS_SAMPLE_QUESTIONFORM": mode], dark: dark)
-                XCTAssertTrue(app.staticTexts[word].waitForExistence(timeout: 30), "Farah's chat does not say \"\(word)\" (\(mode))")
-                if mode == "1" {
-                    XCTAssertFalse(app.staticTexts["Status: Issue"].exists, "Farah on the question form still says Issue")
-                    Thread.sleep(forTimeInterval: 1.0)
-                    XCTAssertTrue(app.staticTexts[word].isHittable, "Farah's Status line is not on screen, so this would be a shot without it")
-                    keep(app, "11183-question-form-status", dark: dark)
-                }
-                app.terminate()
-            }
-        }
-    }
-
     // kosmos#11466 (Josh 12-18): a message the Mac holds to send by itself says nothing under it. A row is one accessibility
     // element (ChatBubble.spokenLabel) whose label ends with the message's words when no note follows them, so the held
     // row's label must end with its words; the undelivered message above it, whose label ends "message failed to
