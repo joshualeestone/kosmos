@@ -45,7 +45,7 @@ final class WakeHelloUITests: XCTestCase {
         // Counted at the newest, among the rows the list draws there: one "hello" from the person, so the placed wake (whose
         // bubble would read the same) is not theirs. The Kosmos-line checks below cover all three wakes.
         XCTAssertEqual(typed.count, 1, "the placed wake hello is drawn as the person's own message")
-        // Dana's answer to the placed wake names Kosmos in its header (heard first in its label).
+        // Dana's answer to the placed wake: its label starts with the reply header's words.
         let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Answers Kosmos: hello. Dana, ")).firstMatch
         Self.bringUp(app, answer)
         XCTAssertTrue(answer.exists, "the reply to the wake does not name Kosmos")
@@ -57,8 +57,8 @@ final class WakeHelloUITests: XCTestCase {
         }
     }
 
-    // The control: the same chat without the wakes has no Kosmos line and no hello from the person, so the queries above
-    // match only what KOSMOS_SAMPLE_WAKE adds.
+    // The control: the same chat without KOSMOS_SAMPLE_WAKE, where the queries above find no Kosmos wake line and no hello
+    // from the person.
     func testWithoutTheWakesThereIsNoKosmosLine() throws {
         let app = try launch(wake: false)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "What is left?")).firstMatch

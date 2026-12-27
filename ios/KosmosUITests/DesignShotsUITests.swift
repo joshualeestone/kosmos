@@ -631,7 +631,8 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(typed.waitForExistence(timeout: 30), "the hello the person typed is not their message")
             let first = WakeHelloUITests.line(app, WakeHelloUITests.placed)
             WakeHelloUITests.bringUp(app, first)
-            XCTAssertTrue(first.exists && first.isHittable, "the first wake line is not on screen for the picture")
+            XCTAssertTrue(first.exists, "no first wake line")
+            XCTAssertTrue(first.isHittable, "the first wake line is not on screen for the picture")
             keep(app, "10857-wake-hello", dark: dark)
             app.terminate()
         }

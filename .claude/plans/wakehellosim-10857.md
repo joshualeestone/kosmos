@@ -18,7 +18,7 @@ hosted simulator, its result and pictures on the card, saying plainly a simulato
 ## How
 
 - `BoardClient.loadSampleThreads` (Debug only) appends the rows when `KOSMOS_SAMPLE_WAKE=1`, as raw JSON through
-  `Board.parseThread`, so the rows go through the same parser a real read does. Dana's answer is two rows below the wake
+  `Board.parseThread`, so the rows go through the same parser a real read does. Dana's answer has two rows between it and the wake
   it answers, so its header is drawn (a reply right under its original hides it, repliesUnderOriginal).
 - New `WakeHelloUITests` (2 checks) and one `DesignShotsUITests` method (21 methods). Both listed in `ios/tools/ui-sample.sh`.
 
