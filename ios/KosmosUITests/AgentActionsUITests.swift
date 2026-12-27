@@ -2,7 +2,7 @@ import XCTest
 
 // kosmos#8955: the agent page's AI Settings restart and remove the agent on the phone, each through its own confirmation,
 // instead of sending the person to the board. Opt-in, with TEST_RUNNER_KOSMOS_UI_PLUS=1, as ProjectInfoUITests is; CI runs
-// it in ios/tools/ui-sample.sh's lazy arm (1/2). The screenshots are kept for design review on a run that keeps its
+// it in ios/tools/ui-sample.sh's lazy arm (2/3 since kosmos#11896). The screenshots are kept for design review on a run that keeps its
 // bundle. The sample board has no computer, so no restart or removal is ever sent: both dialogs are answered with their
 // harmless button.
 final class AgentActionsUITests: XCTestCase {

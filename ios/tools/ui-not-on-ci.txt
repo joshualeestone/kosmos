@@ -23,7 +23,7 @@ DuoPanesUITests: not in ui-sample.sh: it runs in .github/workflows/ios-duo.yml's
   request touching that workflow's paths, which leave out ChatList.swift, RoomView.swift and TaskPageView.swift.
 #
 # Never run on CI and not yet sized or run (kosmos#9815). No reason was ever written for these; each joins a
-# ui-sample.sh half once a run on a Mac shows it passes and how long it takes, since both halves are near their limit.
+# ui-sample.sh part once a run on a Mac shows it passes and how long it takes (a class named in no part list lands in 3/3).
 ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI sets, so that is no reason to keep
   it off.
 BoardHandoffUITests: not yet sized.
