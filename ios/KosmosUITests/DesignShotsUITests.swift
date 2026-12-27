@@ -804,4 +804,60 @@ final class DesignShotsUITests: XCTestCase {
             }
         }
     }
+
+    // kosmos#9091: Hop, the game under the offline screen (KOSMOS_SAMPLE_FAILURE=offline), in light and dark. Before the
+    // first tap nothing moves (its clock is paused and HopLogic does not step while ready), so the game must be still (the
+    // control) and, once tapped, show at least three different pictures. The picture of a run in play comes from a second
+    // launch with KOSMOS_SAMPLE_HOP, HopModel's frozen mid-run frame (dots on the field, the K partly lit), so it is the
+    // same every time rather than wherever a live run happened to be. The theme comes
+    // from -kosmos.boardTheme, as in FailureScreensUITests; KOSMOS_SAMPLE_THEME, which launch() also sets, does nothing here.
+    func testTheOfflineGame() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_FAILURE": "offline"], dark: dark, chat: false,
+                             arguments: ["-kosmos.boardTheme", dark ? "dark" : "light"])
+            let title = app.staticTexts["You're offline"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 20), "the offline screen did not show")
+            let game = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Offline game'")).firstMatch
+            XCTAssertTrue(game.waitForExistence(timeout: 5), "the offline screen has no game")
+            if !game.isHittable { title.swipeUp() }   // a short screen scrolls to it; a drag on the game itself would hop
+            XCTAssertTrue(game.isHittable, "the game is not on screen: \(game.frame)")
+            Thread.sleep(forTimeInterval: 1.0)   // the scroll settling
+            XCTAssertEqual(pictures(game, shots: 6), 1, "the game moved before it was tapped")
+            keep(app, "9091-offline-game", dark: dark)
+            let tapped = Date()
+            game.tap()
+            print("UI-NOTE 9091 tap returned after \(Date().timeIntervalSince(tapped)) s")
+            // A tap every fourth shot as well: a run that ended (or ended while XCTest waited for the app to settle)
+            // starts again, so a still panel means the game does not run at all.
+            XCTAssertGreaterThanOrEqual(pictures(game, shots: 12, tappingEvery: 4), 3, "the game did not run after a tap")
+            print("UI-NOTE 9091 shots done \(Date().timeIntervalSince(tapped)) s after the tap")
+            app.terminate()
+
+            let frozen = launch(["KOSMOS_SAMPLE_FAILURE": "offline", "KOSMOS_SAMPLE_HOP": "7,1800"], dark: dark, chat: false,
+                                arguments: ["-kosmos.boardTheme", dark ? "dark" : "light"])
+            let title2 = frozen.staticTexts["You're offline"].firstMatch
+            XCTAssertTrue(title2.waitForExistence(timeout: 20), "the offline screen did not show (frozen run)")
+            let run = frozen.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Offline game'")).firstMatch
+            XCTAssertTrue(run.waitForExistence(timeout: 5), "the offline screen has no game (frozen run)")
+            if !run.isHittable { title2.swipeUp() }
+            XCTAssertTrue(run.isHittable, "the frozen game is not on screen: \(run.frame)")
+            XCTAssertFalse(run.label.hasPrefix("Offline game, score 0,"), "the frozen run has no score: \(run.label)")
+            Thread.sleep(forTimeInterval: 1.0)   // the scroll settling
+            keep(frozen, "9091-offline-game-running", dark: dark)
+            frozen.terminate()
+        }
+    }
+
+    /// How many different pictures `element` shows across `shots` screenshots of it at least 0.1 s apart, compared as
+    /// bytes; with `tappingEvery`, it is tapped after every that many shots (not after the last).
+    private func pictures(_ element: XCUIElement, shots: Int, tappingEvery: Int = 0) -> Int {
+        var seen: Set<Data> = []
+        for i in 0..<shots {
+            if let png = element.screenshot().image.pngData() { seen.insert(png) }
+            if tappingEvery > 0 && i % tappingEvery == tappingEvery - 1 && i < shots - 1 { element.tap() }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return seen.count
+    }
 }
