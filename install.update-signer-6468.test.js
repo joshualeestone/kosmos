@@ -54,7 +54,7 @@ function tree(node, tunnel, { adhoc = [] } = {}) {
 
 function check(stage, dest) {
   const script = ['set -eu', '(set -o pipefail) 2>/dev/null && set -o pipefail', 'info() { printf "%s\\n" "$*"; }', fnSource('update_signer_ok'),
-    fnSource('node_ours_req'), fnSource('node_req_team'), 'update_signer_ok "$1" "$2"'].join('\n');
+    fnSource('node_ours_req'), fnSource('node_swap_team'), fnSource('node_req_team'), 'update_signer_ok "$1" "$2"'].join('\n');
   const r = spawnSync('/bin/sh', ['-c', script, 'sh', stage, dest], { encoding: 'utf8' });
   return { code: r.status, out: r.stdout + r.stderr };
 }
@@ -222,13 +222,29 @@ it('#10228: an installed kosmos-kc holds the update\'s copy to its signer; one s
   assert.equal(check(withKc(tree('/bin/ls', '/bin/cat'), '/bin/ls'), tree('/bin/ls', '/bin/cat')).code, 0);
 });
 
-/* kosmos#11865 step 1: runtime/bin/node may move from Node's team to ours, so it is also accepted against
-   node_ours_req: the installed node's requirement with only its team swapped for the installed Kosmos.app's team.
-   LIMIT: no node signed by our team exists yet, so no arm accepts one. The REAL INSTALL arms prove the swapped
-   requirement's form against a part we already sign (kosmos-tunnel, with the identifier changed to its own), and that
-   Node's own node, and an ad-hoc one, still fail it. */
+/* kosmos#11865: runtime/bin/node may move between Node's team and ours, so it is also accepted against
+   node_ours_req: the installed node's requirement with only its team swapped (node_swap_team picks which).
+   The REAL INSTALL arms need a signed Kosmos on this computer and prove the swapped requirement's form against a part
+   we already sign (kosmos-tunnel, with the identifier changed to its own), that Node's own node and an ad-hoc one fail
+   it, and that Node's node passes the requirement offered back. node_swap_team's arms below need no install. */
+function swapTeam(app, node) {
+  const r = spawnSync('/bin/sh', ['-c', ['set -eu', fnSource('node_swap_team'), 'node_swap_team "$1" "$2"'].join('\n'), 'sh', app, node], { encoding: 'utf8' });
+  return { code: r.status, out: r.stdout.trim() };
+}
+it('#11865: node_swap_team moves Node\'s node to the app\'s team, our node back to Node\'s, and offers nothing when both are Node\'s', () => {
+  assert.deepEqual(swapTeam('AAAAAAAAAA', 'HX7739G8FX'), { code: 0, out: 'AAAAAAAAAA' });
+  assert.deepEqual(swapTeam('AAAAAAAAAA', 'AAAAAAAAAA'), { code: 0, out: 'HX7739G8FX' });
+  assert.deepEqual(swapTeam('HX7739G8FX', 'HX7739G8FX'), { code: 1, out: '' });
+  // A node of a third team on an install of ours is offered our team, never Node's.
+  assert.deepEqual(swapTeam('AAAAAAAAAA', 'CCCCCCCCCC'), { code: 0, out: 'AAAAAAAAAA' });
+});
+it('#11865: Node\'s team is offered back to node exactly while the app\'s update policy still names it for node', () => {
+  const offered = /HX7739G8FX/.test(fnSource('node_swap_team'));
+  const allowed = /<key>HX7739G8FX<\/key><array><string>node<\/string><\/array>/.test(SETUP);
+  assert.equal(offered, allowed, 'node_swap_team and NSUpdateSecurityPolicy disagree about Node\'s team: drop or keep both');
+});
 function oursReq(dest, req) {
-  const script = ['set -eu', fnSource('node_ours_req'), fnSource('node_req_team'), 'node_ours_req "$1" "$2"'].join('\n');
+  const script = ['set -eu', fnSource('node_ours_req'), fnSource('node_swap_team'), fnSource('node_req_team'), 'node_ours_req "$1" "$2"'].join('\n');
   const r = spawnSync('/bin/sh', ['-c', script, 'sh', dest, req], { encoding: 'utf8' });
   return { code: r.status, out: r.stdout.trim() };
 }
