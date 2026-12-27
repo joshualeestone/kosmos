@@ -118,7 +118,10 @@ it('refuses a node whose entitlements hold either key as false (kosmos#11903 ite
     const node = copyNode();
     const f = path.join(tmp, 'false-' + k + '.entitlements');
     // Whitespace between key and value on purpose: the check must not depend on how the input was laid out.
-    fs.writeFileSync(f, PLIST(['allow-jit', 'disable-library-validation']).replace(`<key>com.apple.security.cs.${k}</key><true/>`, `<key>com.apple.security.cs.${k}</key>\n\t<false/>`));
+    const good = PLIST(['allow-jit', 'disable-library-validation']);
+    const bad = good.replace(`<key>com.apple.security.cs.${k}</key><true/>`, `<key>com.apple.security.cs.${k}</key>\n\t<false/>`);
+    assert.notEqual(bad, good, 'CONTROL: the test did not set ' + k + ' to false');
+    fs.writeFileSync(f, bad);
     const r = sign(node, f);
     assert.equal(r.code, 1, k + ': ' + r.out);
     assert.match(r.out, new RegExp('does not carry ' + k));
