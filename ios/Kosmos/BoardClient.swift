@@ -2449,6 +2449,13 @@ final class BoardClient: ObservableObject {
                 let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
                 t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
             }
+            // kosmos#10699, KOSMOS_SAMPLE_OPTIONS=1: Dana's newest reply offers two answers (kosmos reply --option), as the Mac
+            // serves them, for ReplyOptionsUITests. A tapped answer goes through the sample send like a typed message.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_OPTIONS"] == "1" {
+                let more = #"{"messages":[{"at":"2026-10-23T13:46:00Z","text":"Pages 1 to 8 are ready. Shall I publish them on Friday, or wait for the photos?","from":"dana","options":["Publish on Friday","Wait for the photos"]}]}"#
+                let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
+                t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
+            }
             sampleThreads["dana"] = t
         }
         // KOSMOS_SAMPLE_LONG=1: Dana's chat is 220 messages with 40 before them, to check that opening a long chat lands on
