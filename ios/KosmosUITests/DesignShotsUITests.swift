@@ -653,7 +653,7 @@ final class DesignShotsUITests: XCTestCase {
     // row's label must end with its words; the undelivered message above it, whose label ends "message failed to
     // deliver", is the control that a note does reach the label. The reason text is drawn only under such a note, so the
     // same check covers it.
-    func testAHeldMessageShowsNothingUnderIt() throws {
+    func testAHeldMessageAddsNoNoteToItsLabel() throws {
         try gate()
         for dark in [false, true] {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_HELD_DM": "1"], dark: dark)

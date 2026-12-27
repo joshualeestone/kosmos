@@ -7,7 +7,7 @@ Splinter (12-27 06:14): give the needs-device cards light and dark pictures from
 - ios/Kosmos/BoardClient.swift: KOSMOS_SAMPLE_HELD_DM=1 (KOSMOS_SAMPLE_HELD is #7072's held room) (sample board, Debug sample launches only) adds two of the person's
   messages to Dana's chat: one the Mac could not deliver, then one it holds to send by itself, with the server's held
   reason text.
-- ios/KosmosUITests/DesignShotsUITests.swift: testAHeldMessageShowsNothingUnderIt, light and dark. A row's spoken label
+- ios/KosmosUITests/DesignShotsUITests.swift: testAHeldMessageAddsNoNoteToItsLabel, light and dark. A row's spoken label
   ends with its note in lower case; the undelivered message's "message failed to deliver" is the control that the
   reading finds a note, and the held message's label must end with its own words, so any note after them fails. The reason text
   is drawn only under such a note, so the same check covers it. Kept as 11466-held-shows-nothing.
@@ -15,9 +15,9 @@ Splinter (12-27 06:14): give the needs-device cards light and dark pictures from
 - ios/Kosmos/BoardClient.swift: KOSMOS_SAMPLE_QUESTIONFORM=1 puts Farah on Claude Code's question form (needs_you and
   askingQuestion, no word of the Mac's own), =control the same row without askingQuestion; either gives her a short
   chat so it opens. testAnAgentOnTheQuestionFormReadsQuestion: her chat says "Status: Question" on the form and
-  "Status: Issue" in the control, light and dark; the form is kept as 11183-question-form-status. The sample sends no word
-  of the Mac's own, so the shot is the phone's fallback, the path of a Mac that sends none; a current Mac sends
-  "Question" itself.
+  "Status: Issue" in the control, light and dark; the form is kept as 11183-question-form-status. The sample sends the row
+  as a current Mac does: askingQuestion with cardlabel.js's word "Question" and tone "asked"; the control is the row for
+  needs_you without it (word "Issue").
 - ios/tools/ui-sample.sh: two more DesignShotsUITests methods (with roommissed-10858's one, main's 28 becomes 31).
 
 ## Decided
@@ -30,3 +30,5 @@ Splinter (12-27 06:14): give the needs-device cards light and dark pictures from
 
 ## Not done
 - A look on a real phone. needs-device stays on both cards.
+- The held message's check reads the bubble's spoken label, which ChatView writes by hand. It proves that label adds no
+  note for a held message, not that nothing is drawn under the bubble; the picture is what shows that.

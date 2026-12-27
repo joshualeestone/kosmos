@@ -2174,16 +2174,16 @@ final class BoardClient: ObservableObject {
         return rows.map { a in var a = a; if muted.contains(a.session) { a.muted = true }; return a }
     }
     private var sampleDanaPickedUp = false
-    /// kosmos#11183: KOSMOS_SAMPLE_QUESTIONFORM=1 puts Farah on Claude Code's own question form (needs_you and the Mac's
-    /// askingQuestion, with no word of the Mac's own), and =control gives her the same row without askingQuestion, for the
-    /// design shots of her chat's Status line. With no word of the Mac's own this is the phone's fallback, the path a Mac
-    /// that sends no word takes; a Mac that sends its word ("Question") is shown that word instead.
+    /// kosmos#11183: KOSMOS_SAMPLE_QUESTIONFORM=1 puts Farah on Claude Code's own question form, as the Mac sends it
+    /// (needs_you, askingQuestion, and engine/cardlabel.js's word and tone for it), and =control gives her the row the Mac
+    /// sends for needs_you without askingQuestion, for the design shots of her chat's Status line.
     private static func sampleQuestionForm(_ json: String) -> String {
         let mode = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_QUESTIONFORM"]
         guard mode == "1" || mode == "control" else { return json }
         return json.replacingOccurrences(
             of: #""sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"idle","cardWord":"Idle","cardTone":"quiet""#,
-            with: #""sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"needs_you""# + (mode == "1" ? #","askingQuestion":true"# : ""))
+            with: #""sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"needs_you""# + (mode == "1"
+                ? #","askingQuestion":true,"cardWord":"Question","cardTone":"asked""# : #","cardWord":"Issue","cardTone":"needs_you""#))
     }
     /// kosmos#11800: KOSMOS_SAMPLE_LONGNAMES=1 gives Dana (Working) a name too long to share a line with her pill, and
     /// Farah (idle, no pill) one too long for the row, for DuoPanesUITests.testAWorkingRowKeepsTheWholeName. Not for use with
