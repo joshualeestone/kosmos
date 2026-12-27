@@ -29,7 +29,7 @@ UI_SAMPLE_FAILED_RESULT="$T/out/uikit-result.xcresult" flaky_keep > "$T/said"; r
 k="$T/out/uikit-result-flaky-result.xcresult"
 [ "$rc" = 0 ] && [ "$(cat "$k/Data/shot.png" 2>/dev/null)" = first-try ] \
   && pass "a flaky run's bundle is kept whole at $(basename "$k")" || fail "the bundle was not kept (rc $rc): $(cat "$T/said")"
-# The name must match the workflow's upload glob (<prefix>-flaky-*) and must NOT match the red-run glob's own copy name.
+# The name must match the green upload's glob (<prefix>-flaky-*).
 case "$(basename "$k")" in uikit-result-flaky-*) pass "the kept name matches the green upload's glob" ;; *) fail "kept name off the glob" ;; esac
 
 # After a relaunch (kosmos#10478) both bundles are kept, under different names.
@@ -38,6 +38,13 @@ UI_SAMPLE_FAILED_RESULT="$T/out/ui-result.xcresult" flaky_keep > /dev/null
 [ "$(cat "$T/out/ui-result-flaky-result-launch1.xcresult/Data/shot.png" 2>/dev/null)" = launch1 ] \
   && [ "$(cat "$T/out/ui-result-flaky-result.xcresult/Data/shot.png" 2>/dev/null)" = launch2 ] \
   && pass "after a relaunch both bundles are kept apart" || fail "a relaunched run's bundles were not both kept"
+
+# A kept folder left from an earlier run is replaced, not copied into (cp -R into an existing folder nests the copy).
+fresh; bundle result.xcresult new; flaky="A.b"
+mkdir -p "$T/out/ui-result-flaky-result.xcresult/Data"; printf old > "$T/out/ui-result-flaky-result.xcresult/Data/shot.png"
+UI_SAMPLE_FAILED_RESULT="$T/out/ui-result.xcresult" flaky_keep > /dev/null
+[ "$(cat "$T/out/ui-result-flaky-result.xcresult/Data/shot.png")" = new ] && [ ! -e "$T/out/ui-result-flaky-result.xcresult/result.xcresult" ] \
+  && pass "an earlier kept folder is replaced" || fail "an earlier kept folder was not replaced (the copy nested or kept the old shot)"
 
 # Controls: nothing kept with no flaky check, and nothing with the variable unset (a local run).
 fresh; bundle result.xcresult x; flaky=""
