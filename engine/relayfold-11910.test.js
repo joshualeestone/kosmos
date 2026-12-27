@@ -57,6 +57,8 @@ function relay(from, to, inReplyTo, text = 'this one is yours') {
   as(from);
   const tmux = arm();
   const r = messages.send({ fromPane: '%7', to, text, inReplyTo }, board.agents);
+  // A seeded id that collides with a minted one is refused by the citation check, not by this card's: never a pass.
+  assert.doesNotMatch(String(r.because || ''), /^in_reply_to must/, 'refused by the citation check, so this arm tests nothing: ' + r.because);
   return { r, typed: tmux.pastes() > 0 };
 }
 const lq = require('./limitqueue');
@@ -153,7 +155,7 @@ test('the working rules and the claim guide say to send a relay with the post as
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
   assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
-  assert.match(g, /send it without --in-reply-to\. A message to the agent who wrote the post, or to one who has spoken to you since it \(a direct message, or a room post naming you\), is never held back this way, and neither is one to an agent who claimed the post and gave it back\./);
+  assert.match(g, /send it without --in-reply-to\. Never held back this way: a message about a post you wrote, one to the agent who wrote it, one to an agent who has spoken to you since it \(a direct message, or a room post naming you\), and one to an agent who claimed it and gave it back\./);
 });
 
 // Review 1, finding 1: the router resolves case (#989), so a relay to `Mara` is a relay to mara.
@@ -349,4 +351,52 @@ test('a room answer under the sender\'s post opens the post to them; a plain rai
   append({ kind: 'reaction', project: 'p', of: 'm10', emoji: '\u{1F64B}', op: 'add', from: 'mara', at: ago(1) });
   append({ kind: 'reaction', project: 'p', of: 'm10', emoji: '\u{1F64B}', op: 'remove', from: 'mara', at: new Date().toISOString() });
   assert.equal(relay('april', 'mara', 'm10').r.state, chat.DELIVERY.COULD_NOT, 'an old plain raised hand taken off read as a claim given back');
+});
+
+// Review 5, blocker: an agent's own post is its request, so its author's follow-ups about it are never relays.
+test('the post\'s author follows up with the claimer, or after another agent\'s relay; control: another agent is refused', () => {
+  append({ kind: 'post', id: 'm1', project: 'p', from: 'april', to: ['leo', 'mara'], text: 'who can review my change', outcomes: {}, at: new Date().toISOString() });
+  assert.equal(relay('leo', 'mara', 'm1').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('april', 'mara', 'm1', 'here is the branch').r.state, chat.DELIVERY.PLACED, 'the author\'s follow-up after leo\'s relay was refused');
+  assert.equal(claim('mara').ok, true);
+  assert.equal(relay('april', 'mara', 'm1', 'and the PR number').r.state, chat.DELIVERY.PLACED, 'the author\'s follow-up to the claimer was refused');
+  assert.equal(relay('leo', 'mara', 'm1', 'still yours').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: another agent\'s relay to the claimer went');
+});
+
+// Review 5, warning 2: a relay left unsent in the input box has not told them, until it is submitted.
+test('a relay left unsent in the input box holds nothing back; control: once submitted it does', () => {
+  seedPost('m1');
+  append({ kind: 'message', id: 'm2', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm1', at: ago(1), state: 'unconfirmed', unsubmitted: true });
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.PLACED, 'an unsent relay in the box counted as having told mara');
+  seedPost('m5');
+  append({ kind: 'message', id: 'm6', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm5', at: ago(2), state: 'unconfirmed', unsubmitted: true });
+  append({ kind: 'unsent-submitted', of: 'm6', from: 'leo', to: 'mara', at: ago(1) });
+  assert.equal(relay('april', 'mara', 'm5').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: a submitted relay did not count');
+});
+
+// Review 5, warning 3: the outbox drain drops a kept relay refused because they have it, and retries one refused only
+// because another relay was being typed.
+test('a refusal because they have it carries relayHeld, one because another relay is being typed does not; the drain drops the first', async () => {
+  seedPost('m1');
+  assert.equal(claim('mara').ok, true);
+  assert.equal(relay('april', 'mara', 'm1').r.relayHeld, true);
+  seedPost('m2');
+  assert.equal(relay('leo', 'mara', 'm2').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('april', 'mara', 'm2').r.relayHeld, true);
+  seedPost('m50');
+  let release;
+  as('leo');
+  const first = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm50' }, board.agents,
+    () => new Promise((resolve) => { release = () => resolve({ state: chat.DELIVERY.PLACED }); }));
+  const busy = relay('april', 'mara', 'm50');
+  assert.equal(busy.r.state, chat.DELIVERY.COULD_NOT);
+  assert.match(busy.r.because, /^leo is telling mara about m50 right now/, 'the busy arm was refused for another reason');
+  assert.ok(!('relayHeld' in busy.r), 'a refusal while another relay is being typed would be dropped by the drain');
+  release();
+  await first;
+  // CONTROL: an ordinary refusal carries no mark.
+  assert.ok(!('relayHeld' in relay('april', 'nobody-here', undefined, 'hi').r));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf('function outboxOutcomeOf(');
+  assert.match(src.slice(at, at + 900), /if \(delivery && delivery\.relayHeld === true\) return \{ outcome: 'dropped', because: delivery\.because \};/);
 });

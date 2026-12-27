@@ -1834,10 +1834,13 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     if (postIdx < 0 || typeof log[postIdx].project !== 'string') return null;
     const post = log[postIdx];
     const after = log.slice(postIdx + 1);
-    const canon = (typed) => limitQueueName(typed, roster);
+    const seen = new Map();   // canon is a roster search: once per name per call
+    const canon = (typed) => { if (!seen.has(typed)) seen.set(typed, limitQueueName(typed, roster)); return seen.get(typed); };
     const to = canon(toName);
     const me = canon(from);
-    if (post.operator !== true && typeof post.from === 'string' && canon(post.from) === to) return null;
+    // A post an agent wrote is its own request: its author's messages about it, and messages to its author, are
+    // conversation, never relays.
+    if (post.operator !== true && typeof post.from === 'string' && (canon(post.from) === to || canon(post.from) === me)) return null;
     // Has the recipient spoken to the sender since the post? A direct message, a room post naming them, or a room
     // answer to one of the sender's own posts. Cheap fields first: canon searches the roster.
     const mine = new Set();
@@ -1875,11 +1878,15 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     if (flying && !flying.size) RELAYS_IN_FLIGHT.delete(relayKey(to, postId));
     const windowMs = CLAIM_ASKED_MINUTES * 60000;
     const wasTyped = (st) => st === chat.DELIVERY.PLACED || st === chat.DELIVERY.UNCONFIRMED;
+    /* A row the board saw left unsent in their input box (unsubmitted, #6249) reached them only once it was submitted
+       (an unsent-submitted row); until then it may sit there or be lost, so it holds nothing back. */
+    const rowTyped = (r) => wasTyped(r.state)
+      && (r.unsubmitted !== true || after.some((u) => u && u.kind === 'unsent-submitted' && u.of === r.id));
     // Typed in the window, or kept and still to be typed (at any age, while the queue keeps it); a kept copy that was
     // dropped or lost, or whose typing failed, never reached them.
     let kept = null;   // the recipient's kept queue, read once and only for a held row
     const reached = (m) => {
-      if (wasTyped(m.state)) return now - Date.parse(m.at) <= windowMs;
+      if (wasTyped(m.state)) return rowTyped(m) && now - Date.parse(m.at) <= windowMs;
       if (m.state !== HELD_STATE) return false;
       const typed = after.find((r) => r && r.kind === 'held-delivered' && r.of === m.id);
       if (typed) return wasTyped(typed.state) && now - Date.parse(typed.at) <= windowMs;
@@ -2122,7 +2129,10 @@ function sendWithDelivery(input, roster, deliverToPane) {
     }
     if (relayHeld) {
       logRefusedSend(from, toName, relayHeld.log, at);
-      return { state: chat.DELIVERY.COULD_NOT, because: relayHeld.say, id: null, at };
+      /* relayHeld: the outbox drain drops a kept relay refused this way instead of retrying it for a week (the
+         claim can be given back days later, and the already-told window lapses). Not for one refused while another
+         is being typed: that one may yet be needed, so the drain tries it again. */
+      return { state: chat.DELIVERY.COULD_NOT, because: relayHeld.say, id: null, at, ...(relayHeld.wait === undefined ? { relayHeld: true } : {}) };
     }
   }
 

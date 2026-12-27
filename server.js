@@ -7015,6 +7015,8 @@ function outboxOutcomeOf(delivery) {
   // #5805 slice 2a: held for an agent out of usage is accepted (kept and typed after the reset); a retry would duplicate it.
   if (messages.heldAccepted(delivery)) return { outcome: 'delivered' };
   if (state === chat.DELIVERY.PLACED || state === chat.DELIVERY.UNCONFIRMED) return { outcome: 'delivered' };
+  // kosmos#11910: a relay about a room post its recipient already has is never needed later; its refusal is logged.
+  if (delivery && delivery.relayHeld === true) return { outcome: 'dropped', because: delivery.because };
   return { outcome: 'retry', because: (delivery && delivery.because) || 'it could not be placed' };
 }
 
