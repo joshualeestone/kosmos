@@ -93,6 +93,9 @@ printf '14\tfeature-b\tpull_request\tcompleted\n' >> "$T/w/runs.tsv"; jobs 14 11
 [ "$(count 10 "$J")" = 1 ] && grep -q 'could not be read' "$T/err" && pass "a list that cannot be read ends 1 and says so (never an empty count that reads as no flakes)" || fail "a failed list: $(cat "$T/out" "$T/err")"
 rm -f "$T/w/list-fails"
 [ "$(count 10)" = 0 ] && has '^all, every attempt: asked 10' && has 'OnlyOnPulls' && pass "with no job named, the default job and the default runs" || fail "defaults: $(cat "$T/out" "$T/err")"
+# kosmos#11896: all-ui's own words name no count of jobs (four until the halves became three parts each).
+[ "$(count 10 all-ui)" = 0 ] && ! grep -q 'four' "$T/out" && has ' runs had none of the UI jobs \(' \
+  && pass "all-ui's summary names no count of jobs (kosmos#11896)" || fail "all-ui words: $(cat "$T/out" "$T/err")"
 
 # The recount (#10311): a rerun. Run 21's attempt 1 had half 1 fail on Rerun.testGreenLater; attempt 2 reran it green.
 # Half 2 ran once and GitHub lists it again under attempt 2 with a new id and the same start time. A third job of

@@ -83,12 +83,12 @@ while IFS="$(printf '\t')" read -r id br; do
       printf '%s\n' "$out" | sed -n -E 's/^.*UI-NOTE (kosmos#[0-9]+).*/NOTE \1/p'; } | BR="$br" awk '{ print $0 "\t" ENVIRON["BR"] }' >> "$T"
   done <<< "$mine"
 done < "$T.runs"
-JL="$J"; NJ="no job named \"$J\""; [ "$J" = all-ui ] && { JL="the four UI jobs"; NJ="none of the four UI jobs"; }
+JL="$J"; NJ="no job named \"$J\""; [ "$J" = all-ui ] && { JL="the UI jobs"; NJ="none of the UI jobs"; }
 echo "$W, $A attempt: asked $N, read $((asked - apierr)) runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled, timed out, stopped early, or a failed build); $unread whose log could not be read"
 [ "$unread" -gt 0 ] && echo "ui-flaky-count: $unread of $jobsread job logs could not be read, so this count leaves them out; gh said, for the first: ${why:-nothing}" >&2
 [ "$neverran" -gt 0 ] && echo "$neverran jobs never started (cancelled in the queue) and are not counted"
 [ "$skipped" -gt 0 ] && echo "$skipped jobs in $asked runs skipped \"$JL\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
-[ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had $NJ (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
+[ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had $NJ (a run from before a split, or one whose UI parts never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
 [ "$apierr" -gt 0 ] && echo "$apierr of $asked runs: their job list could not be read"
 # On stderr too, as an unread log is: a caller reading only stderr and the exit code must not see a whole count.
 [ "$apierr" -gt 0 ] && echo "ui-flaky-count: $apierr of $asked runs: their job list could not be read, so this count leaves them out" >&2
