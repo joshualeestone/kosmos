@@ -1841,6 +1841,8 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     // A post an agent wrote is its own request: its author's messages about it, and messages to its author, are
     // conversation, never relays.
     if (post.operator !== true && typeof post.from === 'string' && (canon(post.from) === to || canon(post.from) === me)) return null;
+    // A member the post itself asked by name is part of the request, not a relayer: their coordination goes.
+    if (namedIn(post).some((n) => canon(n) === me)) return null;
     // Has the recipient spoken to the sender since the post? A direct message, a room post naming them, or a room
     // answer to one of the sender's own posts. Cheap fields first: canon searches the roster.
     const mine = new Set();
@@ -1872,7 +1874,8 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     for (const mark of flying ? [...flying] : []) {
       if (now - mark.startedAt > SEND_DEDUP_WINDOW_MS) { flying.delete(mark); continue; }
       if (canon(mark.from) === me) continue;
-      const say = `${mark.from} is telling ${to} about ${postId} right now, so nothing was sent; if theirs does not arrive, send yours again in a minute. ${RELAY_WAY_THROUGH}`;
+      // Only a synchronous caller reads this (the outbox drain, which tries the kept message again by itself).
+      const say = `${mark.from} is telling ${to} about ${postId} right now, so nothing was sent. ${RELAY_WAY_THROUGH}`;
       return { say, log: say, wait: mark.pending || null };
     }
     if (flying && !flying.size) RELAYS_IN_FLIGHT.delete(relayKey(to, postId));
