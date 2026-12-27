@@ -38,7 +38,8 @@
 # and every other job draws it only on the newest. --only <Class,Class> keeps those classes of the arm, each with its own
 # count (a name the arm does not run is refused, so a typo cannot pass on zero tests). The ios-oldest workflow runs both.
 # UI_SAMPLE_PRINT_RUNTIME=1: make the simulator, print its runtime and phone type, and stop (ios.ui-sample-oldest-9932.test.js).
-# UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it).
+# UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it);
+# on a green run with a FLAKY check, beside it (kosmos#11890, below).
 # kosmos#9811: if xcodebuild gives up with exit 70 before any test starts (and no build failed), the run gets a second
 # simulator and one more try, and says so. With UI_SAMPLE_FAILED_RESULT set, the first try's result is copied to
 # <path minus .xcresult>-try1.xcresult
@@ -992,6 +993,7 @@ flaky_keep() {
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
     k="${UI_SAMPLE_FAILED_RESULT%.xcresult}-flaky-$(basename "$b")"
+    rm -rf "${k:?}"   # cp -R into a folder that is already there copies inside it, as the try1 and launch1 copies say
     if cp -R "$b" "$k"; then echo "  a FLAKY check's result kept for CI: $k"; else echo "  could not keep $b for CI"; fi
   done
   return 0
