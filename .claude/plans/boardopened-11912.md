@@ -29,9 +29,10 @@ No board-wide "person opened the board" time existed on main 91b8de3893. The onl
   screens draws it. The page only posts; it never reads the time back (pinned in web.board-open-11912.test.js).
 - **Page only**: `POST /api/board-open` takes isViaScreen, as the hold-shown and seen routes do, so an agent token
   cannot say the person looked. A tokenless local process that sends a browser's headers can, as for those routes.
-- **Once a minute at most**: the page sends at most once a minute while the board stays open (every 5 s it checks), and
-  the board does not rewrite a time under a minute old, nor move it back for an earlier clock. Three failures in a row
-  stop the page sending until it loads again.
+- **Once a minute at most**: the page sends at most once a minute while the board stays open (it checks every 5 s).
+  The board writes every send it gets, so the kept time is always the latest (review 1: a server-side minute window
+  let a future time stick and could drop an open just after the ask). Three failures in a row stop the timer until
+  the tab comes back or gets the focus.
 - **"Since you asked"** compares against `onHoldAskedSince` (engine/tasks.js, set when the question now standing began).
 - **Its own file, not under task-chats/**, so the room's progress allowance does not count the person looking as progress.
 - The new phrases join engine/markwords.js, so a task title copying them is printed quoted.
@@ -43,13 +44,13 @@ generous (the agent may wait when it should ask again), which is the direction t
 makes the agent ask again.
 
 ## Not in this slice
-Phones (their apps do not run this page's sweep, so a person who only uses a phone reads as not open), and any nudge.
+The phone apps (a phone's browser showing the board runs this page and counts; the native apps do not), and any nudge.
 
 ## Tests
-- engine/boardopen-11912.test.js: latest only, one file, the minute rule, never back, unreadable file.
+- engine/boardopen-11912.test.js: latest only, one file, every open written, unreadable file.
 - engine/tasklist.boardopen-11912.test.js: the four wordings, an older board, a shown question, a title that copies them.
 - server.board-open-11912.test.js: page-only route; the row's null then time; ordinary hold and shown row carry none;
   opened before the ask reads as not since.
-- web.board-open-11912.test.js: the visible-and-focused gate, once a minute, three failures stop it, the wiring, and that
-  the page never reads the time.
+- web.board-open-11912.test.js: the visible-and-focused gate, once a minute, three failures stop the timer and a
+  return clears them, the wiring, and that the page never reads the time.
 - Mutants: dropping the words call fails 3 tasklist tests; dropping the server field fails 2 server tests.

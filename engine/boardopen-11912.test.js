@@ -1,7 +1,7 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11912: engine/boardopen.js keeps only the latest time the person's board was on their screen: one file,
-   overwritten, never a history; a time under a minute old is not rewritten, and a clock set back never moves it back.
+   overwritten, never a history.
 
      node --test engine/boardopen-11912.test.js
 */
@@ -37,12 +37,12 @@ test('only the latest time is kept: the file holds one time, no history', () => 
   assert.deepEqual(left, ['board-open.json'], 'no temp file or second file left');
 });
 
-test('under a minute later keeps the time; a minute later moves it; an earlier time never moves it back', () => {
+test('every open is written, so a later one, or a clock put right after running ahead, replaces the time', () => {
   reset();
   boardopen.markOpen(T0);
-  assert.equal(boardopen.markOpen(T0 + 59 * 1000), '2026-12-27T20:00:00.000Z', 'under a minute: kept');
-  assert.equal(boardopen.markOpen(T0 - 60 * 60 * 1000), '2026-12-27T20:00:00.000Z', 'a clock set back: kept');
-  assert.equal(boardopen.markOpen(T0 + 60 * 1000), '2026-12-27T20:01:00.000Z', 'control: a minute later moves it');
+  assert.equal(boardopen.markOpen(T0 + 20 * 1000), '2026-12-27T20:00:20.000Z', 'twenty seconds later');
+  assert.equal(boardopen.markOpen(T0 - 60 * 60 * 1000), '2026-12-27T19:00:00.000Z', 'a future time does not stick');
+  assert.equal(boardopen.openAt(), '2026-12-27T19:00:00.000Z');
 });
 
 test('an unreadable file reads null and is replaced by the next open', () => {
