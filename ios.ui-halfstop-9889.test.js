@@ -134,7 +134,7 @@ test('kosmos#9889 fix 4: the step itself, run, against job lists shaped like the
       ['the attempt has no start time', { started: '' }], ['the start time is not a timestamp', { started: '" or true or "' }]]) {
       const x = run(list([['ui tests (sample board) 2/2', 'completed', 'failure', AFTER]]), opts);
       runs(x, what);
-      assert.match(x.r.stdout, /::warning::could not read this run attempt, so this half runs as usual/, what);
+      assert.match(x.r.stdout, /::warning::could not read this run attempt, so this part runs as usual/, what);
       // A hung call ends at the 1 s limit (plus the 2 s before KILL), not when the stand-in's 30 s sleep would.
       if (opts.hang || opts.stubborn) assert.ok(x.ms < 15000, `${what}: the step waited ${x.ms} ms, so the call has no limit`);
     }

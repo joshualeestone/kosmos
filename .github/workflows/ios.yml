@@ -779,10 +779,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: ["1/3", "2/3", "3/3"]
-    # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
+    # kosmos#9889 fix 4: on a pull request, the first step stops this part, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
-    # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,
-    # the half runs. Measurements and reasoning are on the card and in the plan file.
+    # failed jobs" runs it again. Pull requests only: main's parts are not stopped early. If the run cannot be read,
+    # the part runs. Measurements and reasoning are on the card and in the plan file.
     permissions:
       contents: read
       actions: read   # kosmos#9889 fix 4: the first step reads this run attempt's jobs
@@ -794,8 +794,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          unread() { echo "::warning::could not read this run attempt, so this half runs as usual (kosmos#9889 fix 4)"; exit 0; }
-          # Each call gets 60 s, then the half runs. gh (a Go program) ignores SIGALRM, so perl runs it as a child and
+          unread() { echo "::warning::could not read this run attempt, so this part runs as usual (kosmos#9889 fix 4)"; exit 0; }
+          # Each call gets 60 s, then the part runs. gh (a Go program) ignores SIGALRM, so perl runs it as a child and
           # stops it with TERM, then KILL. EARLY_STOP_TIMEOUT_S is unset here; ios.ui-halfstop-9889.test.js sets it.
           ghq() {
             perl -e 'my $t = shift; my $pid = fork; defined $pid or exit 1;
@@ -810,14 +810,14 @@ jobs:
           failed="$(ghq "$api/jobs?per_page=100" --jq ".jobs[] | select(.conclusion == \"failure\" and .name != \"route\" and (.completed_at // \"\") >= \"$started\") | .name")" || unread
           [ -z "$failed" ] && { echo "no job of this run attempt has failed: running"; exit 0; }
           echo "stopped=true" >> "$GITHUB_OUTPUT"
-          echo "::error::NOT TESTED: this half did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
+          echo "::error::NOT TESTED: this part did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
           exit 1
 
       # kosmos#11018: on the self-hosted Mac, check what the hosted image always has before booting a simulator there.
       - name: The self-hosted Mac can run the UI tests
         if: ${{ runner.environment == 'self-hosted' }}
         run: |
-          fix="to send this half back to macos-latest, take its name out of the repo variable KOSMOS_CI_IOS_JOBS (kosmos#11018)"
+          fix="to send this part back to macos-latest, take its name out of the repo variable KOSMOS_CI_IOS_JOBS (kosmos#11018)"
           xcodebuild -version > /dev/null 2>&1 || { echo "::error::no working full Xcode on this runner (xcodebuild -version failed); $fix"; exit 1; }
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
@@ -915,10 +915,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: ["1/3", "2/3", "3/3"]
-    # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
+    # kosmos#9889 fix 4: on a pull request, the first step stops this part, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
-    # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,
-    # the half runs. Measurements and reasoning are on the card and in the plan file.
+    # failed jobs" runs it again. Pull requests only: main's parts are not stopped early. If the run cannot be read,
+    # the part runs. Measurements and reasoning are on the card and in the plan file.
     permissions:
       contents: read
       actions: read   # kosmos#9889 fix 4: the first step reads this run attempt's jobs
@@ -930,8 +930,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          unread() { echo "::warning::could not read this run attempt, so this half runs as usual (kosmos#9889 fix 4)"; exit 0; }
-          # Each call gets 60 s, then the half runs. gh (a Go program) ignores SIGALRM, so perl runs it as a child and
+          unread() { echo "::warning::could not read this run attempt, so this part runs as usual (kosmos#9889 fix 4)"; exit 0; }
+          # Each call gets 60 s, then the part runs. gh (a Go program) ignores SIGALRM, so perl runs it as a child and
           # stops it with TERM, then KILL. EARLY_STOP_TIMEOUT_S is unset here; ios.ui-halfstop-9889.test.js sets it.
           ghq() {
             perl -e 'my $t = shift; my $pid = fork; defined $pid or exit 1;
@@ -946,14 +946,14 @@ jobs:
           failed="$(ghq "$api/jobs?per_page=100" --jq ".jobs[] | select(.conclusion == \"failure\" and .name != \"route\" and (.completed_at // \"\") >= \"$started\") | .name")" || unread
           [ -z "$failed" ] && { echo "no job of this run attempt has failed: running"; exit 0; }
           echo "stopped=true" >> "$GITHUB_OUTPUT"
-          echo "::error::NOT TESTED: this half did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
+          echo "::error::NOT TESTED: this part did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
           exit 1
 
       # kosmos#11018: on the self-hosted Mac, check what the hosted image always has before booting a simulator there.
       - name: The self-hosted Mac can run the UI tests
         if: ${{ runner.environment == 'self-hosted' }}
         run: |
-          fix="to send this half back to macos-latest, take its name out of the repo variable KOSMOS_CI_IOS_JOBS (kosmos#11018)"
+          fix="to send this part back to macos-latest, take its name out of the repo variable KOSMOS_CI_IOS_JOBS (kosmos#11018)"
           xcodebuild -version > /dev/null 2>&1 || { echo "::error::no working full Xcode on this runner (xcodebuild -version failed); $fix"; exit 1; }
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }

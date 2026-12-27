@@ -5,13 +5,13 @@
 # three parts since #11896, so count each); "uikit list (sample board) 1/3" to "... 3/3" for the UIKit list (#8221; split since #8453).
 # Runs from before a split have no job of that name: the halves' "... 1/2" and "... 2/2" still name the runs before #11896.
 # kosmos#10311: main skips a tree its pull request already tested (kosmos#9889), so most of main's runs have no UI job
-# (7 of 10 on 2026-12-06) while the pull request runs, where the halves now run, were never read. A third word says
+# (7 of 10 on 2026-12-06) while the pull request runs, where the UI parts run, were never read. A third word says
 # which runs: "all" (the default: the last N runs of ios.yml, main's and pull requests' together), "prs" (pull request
 # runs only) or "main" (main's runs only, as before #10311, but finished ones). Which attempts it reads is the fourth word (below). On a pull request a
 # red can be that pull request's own fault, so every test is shown with the number of different branches it was seen
 # on: a test FLAKY or still red on several branches is the test or the runner, on one branch look at the branch first.
 # kosmos#10311, the recount: a run's latest attempt hides a job that failed and was then rerun green, and the tests are
-# spread over four jobs. So a fourth word says which attempts: "every" (the default: every job that ran, each once) or
+# spread over several jobs (six since kosmos#11896). So a fourth word says which attempts: "every" (the default: every job that ran, each once) or
 # "latest" (the latest attempt's jobs only, as before). GitHub lists a job carried into a rerun again under a new id
 # with the same start time, so a job is counted once by its name and start time, and one that never got a runner is not
 # counted. The job word "all-ui" reads the UI jobs together ("ui tests ..." and "uikit list ..." parts: the three of each since
