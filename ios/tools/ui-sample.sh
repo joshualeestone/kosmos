@@ -147,6 +147,10 @@ classes="$classes TaskHoldEventUITests:2"
 #   not reached), a typed "hello" still the person's, and a reply to the wake naming Kosmos, with its control (2 checks;
 #   KOSMOS_SAMPLE_WAKE). Its own line, as above; plain arm, half 2/2. Read its time on the first hosted run.
 classes="$classes WakeHelloUITests:2"
+# kosmos#10699: ReplyOptionsUITests, the answers an agent offers on its reply drawn as buttons, a tap sent as the person's
+#   own message and the buttons gone after it, with its control (2 checks; KOSMOS_SAMPLE_OPTIONS). Its own line, as above;
+#   plain arm, half 2/2. Read its time on the first hosted run.
+classes="$classes ReplyOptionsUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
@@ -344,7 +348,8 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#9091: Hop under the offline screen, still before a tap and running after it.
   #   kosmos#10964: a hold that waits for an outside event, before and after it is cleared.
   #   kosmos#10857: a chat with Start's wake hellos, at the first wake.
-  classes="$classes DesignShotsUITests:26"
+  #   kosmos#10699: the answers on an agent's reply.
+  classes="$classes DesignShotsUITests:27"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.
