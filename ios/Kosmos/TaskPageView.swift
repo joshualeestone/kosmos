@@ -1434,7 +1434,14 @@ struct TaskPageView: View {
         else { sampleParts[i].closed = path.hasSuffix("/close") }
     }
     // kosmos#8958 slice B8: the sample task 4's hold (POST .../hold), served back by the next read.
-    private static var sampleHold: [String: Any]?
+    // kosmos#10964: KOSMOS_SAMPLE_HOLDEVENT=1 starts it as an agent's hold waiting for an outside event (#10951), the one
+    // case the form has to clear rather than choose, for its UI test and design shots.
+    private static var sampleHold: [String: Any]? = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HOLDEVENT"] == "1"
+        ? ["onHold": true, "onHoldByPerson": false, "onHoldBecause": sampleHoldEventWhy,
+           "onHoldUntil": ["event": sampleHoldEvent], "holdUntil": ["words": sampleHoldEvent, "met": false]]
+        : nil
+    static let sampleHoldEvent = "the printer sends the second quote"
+    static let sampleHoldEventWhy = "the cover price depends on it"
     private static func sampleHolding(_ body: [String: Any]) {
         guard body["onHold"] as? Bool == true else { sampleHold = nil; return }
         var h: [String: Any] = ["onHold": true, "onHoldByPerson": true]
