@@ -74,6 +74,7 @@ final class TaskHoldEventUITests: XCTestCase {
         let why = Self.said(app, Self.whyLine)
         untilDone(8, { why.exists && why.isHittable }) { app.swipeDown(velocity: .slow) }
         XCTAssertTrue(why.exists, "the reason went with the event")
+        XCTAssertFalse(Self.said(app, Self.waitingLine).exists, "the event came back once the page read the hold again")
         let again = Self.showForm(app).kind
         XCTAssertTrue(again.exists && again.isHittable, "no hold form after the save")
         again.tap()
@@ -92,6 +93,7 @@ final class TaskHoldEventUITests: XCTestCase {
         XCTAssertTrue(outside.waitForExistence(timeout: 10), "the menu does not offer the stored outside event")
         outside.tap()
         untilDone(20, { !app.buttons["Nothing in particular"].exists }) { usleep(200_000) }
+        XCTAssertFalse(app.buttons["Nothing in particular"].exists, "the menu did not close")
         XCTAssertFalse(save.isEnabled, "choosing the stored event again turned Save on")
         let waiting = Self.said(app, Self.waitingLine)
         untilDone(12, { waiting.exists && waiting.isHittable }) { app.swipeDown() }

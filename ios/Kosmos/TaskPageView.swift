@@ -1448,7 +1448,7 @@ struct TaskPageView: View {
         h["onHoldBecause"] = body["because"] ?? sampleHold?["onHoldBecause"]
         if let until = body["until"] as? [String: Any] {
             h["onHoldUntil"] = until
-            h["holdUntil"] = ["words": (until["at"] as? String) ?? "task #\(until["task"] ?? 0) is closed", "met": false]
+            h["holdUntil"] = ["words": (until["event"] as? String) ?? (until["at"] as? String) ?? "task #\(until["task"] ?? 0) is closed", "met": false]
         }
         sampleHold = h
     }

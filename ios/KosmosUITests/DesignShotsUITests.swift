@@ -661,6 +661,7 @@ final class DesignShotsUITests: XCTestCase {
             untilDone(8, { why.exists && why.isHittable && saved.exists && saved.isHittable }) { app.swipeDown(velocity: .slow) }
             XCTAssertTrue(why.exists && why.isHittable && saved.exists && saved.isHittable,
                           "the kept reason and Saved. are not both on screen for the picture")
+            XCTAssertFalse(waiting.exists, "the event came back once the page read the hold again")
             keep(app, "10964-event-cleared", dark: dark)
             app.terminate()
         }
