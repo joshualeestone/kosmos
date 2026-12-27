@@ -215,7 +215,8 @@ struct UpdatesView: View {
             }
             if auto == nil {
                 #if DEBUG
-                let autoSample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UPDATE"] == "autoheld" ? Updates.sampleAutoHeld : Updates.sampleAuto
+                // kosmos#9577: a held offer's board does not own its install, so its automatic updates are held too, as a real one's are.
+                let autoSample = ["autoheld", "held"].contains(ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UPDATE"] ?? "") ? Updates.sampleAutoHeld : Updates.sampleAuto
                 #else
                 let autoSample = Updates.sampleAuto
                 #endif

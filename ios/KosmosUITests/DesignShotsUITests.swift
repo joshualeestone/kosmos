@@ -1149,7 +1149,7 @@ final class DesignShotsUITests: XCTestCase {
             }
             let tabs = app.tabBars.firstMatch
             let bottom = { tabs.exists && tabs.frame.height > 0 ? tabs.frame.minY : win.maxY }
-            untilDone(4, { !preview.exists || preview.frame.maxY <= bottom() }) { dragList(app, by: 1.0 / 8) }
+            untilDone(4, { preview.exists && preview.frame.maxY <= bottom() }) { dragList(app, by: 1.0 / 8) }
             XCTAssertTrue(preview.exists, "no Text size preview")
             XCTAssertGreaterThanOrEqual(row.frame.minY, win.minY + clear, "the row is under the status bar (\(row.frame.minY), clear from \(clear))")
             XCTAssertLessThanOrEqual(preview.frame.maxY, bottom() + 1, "the preview is under the tab bar (bottom \(preview.frame.maxY), limit \(bottom()))")
@@ -1178,6 +1178,8 @@ final class DesignShotsUITests: XCTestCase {
             let button = app.buttons["updates-button"]
             XCTAssertTrue(button.waitForExistence(timeout: 5), "the Updates screen has no button")
             XCTAssertEqual(button.label, "Check for Update", "a held offer offers an install")
+            let heldHere = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "this setting has no effect here")).firstMatch
+            XCTAssertTrue(heldHere.waitForExistence(timeout: 5), "the automatic-updates switch does not say it is held here, as a held board's does")
             keep(app, "9577-updates-held", dark: dark)
             app.terminate()
         }
