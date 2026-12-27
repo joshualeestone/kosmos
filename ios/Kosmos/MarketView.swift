@@ -463,7 +463,19 @@ struct MarketImportView: View {
         .task(id: tries) { if !scan.complete { await look() } }
     }
 
+    #if DEBUG
+    /// kosmos#11584 design shots: KOSMOS_SAMPLE_IMPORT=1 answers the scan and the read with one sample file, through
+    /// the same parsers, as there is no board on the simulator. Its provider is OpenAI, so a test can see the file's
+    /// pick arrive on Set up and leave again when a team is chosen instead.
+    static let sampleImport = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_IMPORT"] == "1"
+    static let sampleScan = #"{"ok":true,"importable":[{"file":"/s/agents/ledger-helper.md","name":"Ledger Helper"}]}"#
+    static let sampleFile = #"{"ok":true,"name":"Ledger Helper","displayName":"Ledger Helper","provider":"openai","instructions":"You are **Ledger Helper**. You match each payment to its invoice and list what does not match."}"#
+    #endif
+
     private func look() async {
+        #if DEBUG
+        if Self.sampleImport { _ = scan.take(Data(Self.sampleScan.utf8)); return }
+        #endif
         await Market.search(from: scan, ask: {
             guard let got = await client.throughMac({ Market.scanRequest(mac: $0) }), (200...299).contains(got.1.statusCode) else { return nil }
             return got.0
@@ -474,7 +486,17 @@ struct MarketImportView: View {
         busy = f.file
         defer { busy = nil }
         said[f.file] = nil
-        let got = await client.throughMac { Market.importFileRequest(mac: $0, file: f.file) }
+        let got: (Data, HTTPURLResponse)?
+        #if DEBUG
+        if Self.sampleImport {
+            got = HTTPURLResponse(url: URL(string: "http://sample")!, statusCode: 200, httpVersion: nil, headerFields: nil)
+                .map { (Data(Self.sampleFile.utf8), $0) }
+        } else {
+            got = await client.throughMac { Market.importFileRequest(mac: $0, file: f.file) }
+        }
+        #else
+        got = await client.throughMac { Market.importFileRequest(mac: $0, file: f.file) }
+        #endif
         guard let got, let answer = Market.parseImported(got.0) else { said[f.file] = Market.Words.fileUnread; return }
         switch answer {
         case .success(let a): if !imported(a) { said[f.file] = Market.Words.cannotOpen }
