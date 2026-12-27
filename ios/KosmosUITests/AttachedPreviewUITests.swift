@@ -52,7 +52,11 @@ final class AttachedPreviewUITests: XCTestCase {
         let field = app.textFields["attached-preview-caption"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the preview has no caption field")
         field.tap()
-        field.typeText(words + "\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard for the caption")
+        // One key at a time (a fresh simulator once kept only the first letter of a full-speed typeText), then Return.
+        typeKeyByKey(field, words)
+        field.typeText("\n")
+        XCTAssertEqual(field.value as? String, words, "the field does not hold the caption just typed")
         shot(app, "caption-typed")
         XCTAssertTrue(app.staticTexts[photo].exists, "the preview does not name the file")
         let gone = NSPredicate(format: "exists == false")
@@ -68,5 +72,24 @@ final class AttachedPreviewUITests: XCTestCase {
         XCTAssertTrue(again.waitForExistence(timeout: 5), "the preview did not open again")
         XCTAssertEqual(again.value as? String, words, "the caption was not kept on the waiting picture")
         shot(app, "caption-kept")
+    }
+
+    /// Types `text` into `field` one key at a time, waiting up to 5 s after each for the field to read everything so far
+    /// (ComposerSendUITests.typeSteadily's pattern, trailing whitespace left out of the comparison as there). Fails naming
+    /// the key and what the field read instead.
+    private func typeKeyByKey(_ field: XCUIElement, _ text: String) {
+        var sofar = ""
+        for ch in text {
+            field.typeText(String(ch))
+            sofar.append(ch)
+            let want = sofar.trimmingCharacters(in: .whitespaces)
+            let read = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                ((field.value as? String) ?? "").trimmingCharacters(in: .whitespaces) == want
+            }, object: nil)
+            if XCTWaiter().wait(for: [read], timeout: 5) != .completed {
+                XCTFail("after typing \(String(ch).debugDescription) the field should read \(want.debugDescription); it reads \((field.value as? String).debugDescription)")
+                return
+            }
+        }
     }
 }
