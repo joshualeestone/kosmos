@@ -88,6 +88,9 @@ const LIST_PHRASES = [phrase('not', 'run'), phrase('replaced', 'by'), phrase('pr
   phrase('not', 'a', 'member'),
   // kosmos#11611: a held row's "(its question not shown on the person's screen yet)" and "(its question shown on ...)".
   phrase('question', 'not', 'shown'), phrase('question', 'shown'),
+  // kosmos#11912: and beside "not shown yet", "their board has (not) been open ...", "was last open", "board was open".
+  phrase('board', 'has', 'been', 'open'), phrase('board', 'has', 'not', 'been', 'open'), phrase('board', 'was', 'last', 'open'),
+  phrase('board', 'was', 'open'),
   phrase('nobody', 'has', 'taken'), 'holds?' + GAP + '(?:task\\s*#?|#)\\s*\\d+'];
 // Review 3: "done" in brackets or parentheses ANYWHERE ("release notes [done]", "fix login (done)"), as the list prints it;
 // a bare "done" still counts only as the first word.
