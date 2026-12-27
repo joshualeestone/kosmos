@@ -352,3 +352,14 @@ test('kosmos#11899 the sweep\'s checks: a paused project holds an ask; an archiv
   assert.equal(askAnswered('otto', { ...ask, ask: { ...ask.ask, task: 9999 } }), true, 'gone task still owed');
   assert.equal(askAnswered('otto', ask), false, 'control: back on the project, owed again');
 });
+
+test('kosmos#11899 the board logs each ask the sweep took out, and nothing else', () => {
+  const { _askDropLinesForTest: askDropLines } = require('./server');
+  assert.match(fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'), /askDropLines\(swept && swept\.results\)/, 'the reminders tick logs the dropped asks');
+  assert.deepEqual(askDropLines([
+    { name: 'otto', id: 'r3', act: 'answered', dropped: true },
+    { name: 'otto', id: 'r4', act: 'answered', dropped: false },
+    { name: 'mara', id: 'r1', act: 'tell' },
+  ]), ['reminder: r3 to otto taken out: answered in its task, or no longer owed\n']);
+  assert.deepEqual(askDropLines(undefined), []);
+});

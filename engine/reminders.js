@@ -338,8 +338,8 @@ function lineFor(r, now = Date.now(), card = null) {
  * text, roster) -> { state, held?, busy? }, DELIVERY, idleSince(session), idleSeen (Map), log }.
  * Each due reminder is typed once into its agent's session, at most one line per agent per pass, only into an agent
  * that is running, at its prompt (tellableCard) and settled. Not counted against Agent Communication's hourly limit: an
- * agent's own reminder is a line it asked for, bounded by MAX_PENDING; an ask (kosmos#11899) was set by another agent's
- * task message, which that limit counted when it was sent, and MAX_ASKS bounds how many one agent can be owed. A delivery that reached nothing counts a try (recordTry).
+ * agent's own reminder is a line it asked for, bounded by MAX_PENDING; an ask (kosmos#11899) is bounded by MAX_ASKS and
+ * MAX_ASKS_FROM. A delivery that reached nothing counts a try (recordTry).
  * `fired` (a Set kept by the caller across passes) holds each reminder typed whose fired state could not be saved yet,
  * so it is not typed again every minute (as holdstale's book); its key is dropped once the save succeeds. A delivery the board held back on purpose
  * (quiet hours, the usage cap, or any held or busy answer) counts no try: the reminder waits for the next pass.
