@@ -23,8 +23,9 @@ Where the switch is: tools/build-kosmos-bundle.sh around line 1091 (`case "${KOS
 test is tools.sign-node-11865.test.js (with its Windows skips from #11894).
 
 ## Found while mapping (12-27 11:12)
-- Line 1100 refuses KOSMOS_SIGN_NODE_OURS=1 with KOSMOS_CODESIGN_ID=- (ad-hoc). Local builds and CI test builds are
-  ad-hoc, so an unconditional default of 1 breaks them all. Decision: an unset switch means "auto": on when the cut
+- Line 1100 refuses KOSMOS_SIGN_NODE_OURS=1 with KOSMOS_CODESIGN_ID=- (ad-hoc). Ad-hoc builds would all break under an unconditional
+  default of 1. (Correction, review round 1: not every test build is ad-hoc. No workflow runs the bundle build, and
+  tools/test-install.sh's local build uses the default Developer ID, so on a Mac holding it node is now signed.) Decision: an unset switch means "auto": on when the cut
   signs with a real Developer ID, off (Node's signature kept, as today) when ad-hoc. 1 still forces on (and still
   refuses ad-hoc); 0 forces off for one cut. Tests: unset plus ad-hoc builds and leaves node alone; unset plus a
   real-looking identity takes the on path (stub codesign, never a real identity: keychain rule).
