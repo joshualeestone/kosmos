@@ -26,6 +26,9 @@ const SOURCE = process.platform !== 'darwin' ? null
 const MAC = process.platform !== 'darwin' ? 'macOS codesign' : true;
 const it = (name, fn) => test(name, { skip: MAC === true ? false : MAC }, fn);
 const REPO = __dirname;
+// kosmos#11892: the arms below that run the bundle build's switch and sign-node.sh's node_desc_ok run them under
+// /bin/bash, which Windows does not have; the build and its signing run only on a Mac (kosmos#8378).
+const BASH = process.platform === 'win32' ? 'runs the macOS bundle build\'s shell through /bin/bash, which Windows does not have' : false;
 const ENT = path.join(REPO, 'native-app', 'node.entitlements');
 const BUILD = fs.readFileSync(path.join(REPO, 'tools', 'build-kosmos-bundle.sh'), 'utf8');
 
@@ -155,7 +158,7 @@ function runSwitch(value, withStep1, id = 'X') {
   const r = spawnSync('/bin/bash', ['-c', `REPO="$REPO"; STAGE="$STAGE"\n${script}`], { encoding: 'utf8', env });
   return { code: r.status, out: r.stdout + r.stderr };
 }
-test('the switch: unset or 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', () => {
+test('the switch: unset or 0 signs nothing; 1 signs only with a Developer ID in a tree carrying step 1; any other value stops the build', { skip: BASH }, () => {
   for (const v of [undefined, '0']) {
     const r = runSwitch(v, true);
     assert.equal(r.code, 0, r.out);
@@ -203,7 +206,7 @@ function descOk(desc, team) {
 }
 const DESC = (id, flags, team, auth = `Developer ID Application: Someone (${team})`, ts = 'Timestamp=Dec 26, 2026 at 1:00:00 PM') =>
   `Executable=/x/node\nIdentifier=${id}\nFormat=Mach-O thin (arm64)\nCodeDirectory v=20500 size=1 flags=${flags} hashes=1+7 location=embedded\nAuthority=${auth}\nAuthority=Developer ID Certification Authority\nAuthority=Apple Root CA\n${ts}\nTeamIdentifier=${team}\n`;
-test('node_desc_ok: accepts our team on a timestamped Developer ID with runtime; refuses another team or certificate, no timestamp, another identifier, no runtime', () => {
+test('node_desc_ok: accepts our team on a timestamped Developer ID with runtime; refuses another team or certificate, no timestamp, another identifier, no runtime', { skip: BASH }, () => {
   assert.equal(descOk(DESC('node', '0x10000(runtime)', 'BBBBBBBBBB'), 'BBBBBBBBBB').code, 0);
   assert.equal(descOk(DESC('node', '0x10002(adhoc,runtime)', 'not set'), '').code, 0, 'ad-hoc: no team asked');
   const other = descOk(DESC('node', '0x10000(runtime)', 'CCCCCCCCCC'), 'BBBBBBBBBB');
