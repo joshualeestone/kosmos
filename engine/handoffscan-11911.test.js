@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11911: the pickup line names the handoff's credential-shaped lines, by number only. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
