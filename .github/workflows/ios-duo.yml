@@ -196,7 +196,7 @@ jobs:
             ${{ runner.temp }}/panes.log
             ${{ runner.temp }}/panes.xcresult
           if-no-files-found: ignore
-          retention-days: 3   # kosmos#11908: a failed run's bundle, read within days, as ios.yml's ui-result
+          retention-days: 3   # kosmos#11908: a failed or cancelled run's bundle, as ios.yml's ui-result
 
       - name: Keep the design shots
         if: always()

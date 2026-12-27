@@ -102,7 +102,7 @@ jobs:
         with:
           name: oldest-result-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/oldest-result*
-          retention-days: 7
+          retention-days: 3   # kosmos#11908, as ios.yml's ui-result
 
       # kosmos#11890: a green run whose check passed only on its retry keeps that check's result bundle too, so the
       # first try's failure screenshot can be read. Sample data only. A failed upload never turns a passed run red.
@@ -113,4 +113,4 @@ jobs:
           name: oldest-result-flaky-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/oldest-result-flaky-*
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3   # kosmos#11908, as ios.yml's ui-result
