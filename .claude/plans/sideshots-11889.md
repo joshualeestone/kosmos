@@ -8,7 +8,8 @@ kosmos#11889. PR #11885's two side pictures (`design-shot-10937-signin-code-side
 - **`keep(..., turned: true)`:** for a screen on its side, tries `app.screenshot()` and then `XCUIScreen.main.screenshot()`, and keeps the first that is the screen. Each one that is not is attached as `<name>-<theme>-not-the-screen-<app|screen>` (not a design-shot name, so the exporter leaves it out). If neither is the screen, the test fails, naming both reasons. A UI-NOTE line says which capture was kept.
 - **`brightness()`:** judges the picture as shown, through `upright()`, so the side shots are now judged light or dark as well. Upright pictures are unchanged (orientation `.up` returns the raw image).
 - **`testTheSignInCodeStep`:** passes `turned: side` instead of `side: !side`.
-- **What is judged:** both the image XCTest returns and the PNG bytes it exports, decoded with their orientation tag applied, since the broken pictures were broken in the exported file.
+- **What is judged:** both the image XCTest returns and the PNG bytes it exports, decoded again, since the broken pictures were broken in the exported file. Whether that decode applies the orientation tag is not shown here (a test cannot make XCTest's own PNG); the band check also reads columns, which catches a band in untagged pixels, and the control arms that column check.
+- **Behaviour change for existing shots:** the shape check now runs on every picture keep() takes, upright ones included. A first red upright shot after this merges is the check working, not a flake.
 - **`testNotTheScreenCanSayNo`:** a control on pictures made in the test, with no app launched. A black band, a portrait picture for a landscape window, and an orientation tag that turns it portrait must each be refused; a clean picture and a window with no size must pass. Without it, a green run could not tell "every picture is the screen" from "the check never fires". `ui-sample.sh`: DesignShotsUITests 21 to 22.
 
 ## Decided and rejected
@@ -18,7 +19,7 @@ kosmos#11889. PR #11885's two side pictures (`design-shot-10937-signin-code-side
 - Weakest premise: that `XCUIScreen.main.screenshot()` is right on its side on iOS 26.5. Unproven until a hosted run; if neither capture is the screen, the test now fails by name instead of keeping a broken picture, and the next step is a rotation of a correct-shape capture or no side picture.
 
 ## Checks
-- `xcrun swiftc -parse` on the file.
+- Type-checked: every file in ios/KosmosUITests together, against the iPhoneSimulator 27.0 SDK's XCTest (`swiftc -typecheck`, compile only, no simulator), rc 0. Control: the same command on a file with a type error exits 1.
 - Node tests naming the file or the design-shot export: 88 of 88.
 - Repo validation.
 - Hosted: the uikit list (sample board) 1/2 job, its UI-NOTE "kept the ... screenshot" lines, and the two side pictures in its design-shots artifact.

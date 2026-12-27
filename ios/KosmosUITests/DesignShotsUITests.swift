@@ -100,19 +100,26 @@ final class DesignShotsUITests: XCTestCase {
         if turned { tries.append(("screen", { XCUIScreen.main.screenshot() })) }
         var why: [String] = []
         var kept: XCUIScreenshot?
+        var keptFrom = ""
         for (from, take) in tries {
             let s = take()
-            // Both the image XCTest hands back and the PNG bytes it exports (as a viewer decodes them, its orientation
-            // tag applied): the broken side pictures were broken in the exported file.
-            let exported = UIImage(data: s.pngRepresentation)
-            let reason = notTheScreen(s.image, window: window, band: turned)
-                ?? (exported.map { notTheScreen($0, window: window, band: turned).map { "as exported, " + $0 } } ?? "its PNG could not be read")
-            guard let w = reason else { kept = s; break }
+            // Both the image XCTest hands back and the PNG bytes it exports, decoded again: the broken side pictures
+            // were broken in the exported file. Whether the decode applies an orientation tag is not shown by any
+            // check here; the band check also looks at columns, which catches a band in untagged pixels.
+            var reason = notTheScreen(s.image, window: window, band: turned)
+            if reason == nil {
+                if let exported = UIImage(data: s.pngRepresentation) {
+                    if let w = notTheScreen(exported, window: window, band: turned) { reason = "as exported, " + w }
+                } else {
+                    reason = "its PNG could not be read"
+                }
+            }
+            guard let w = reason else { kept = s; keptFrom = from; break }
             why.append("the \(from) screenshot: \(w)")
             let bad = XCTAttachment(screenshot: s); bad.name = name + theme + "-not-the-screen-" + from; bad.lifetime = .keepAlways; add(bad)
         }
         guard let shot = kept else { return XCTFail("\(name): no screenshot is the screen (\(why.joined(separator: "; ")))") }
-        if turned { print("UI-NOTE design shot \(name)\(theme): kept the \(why.isEmpty ? "app" : "screen") screenshot\(why.isEmpty ? "" : " (\(why.joined(separator: "; ")))")") }
+        if turned { print("UI-NOTE design shot \(name)\(theme): kept the \(keptFrom) screenshot\(why.isEmpty ? "" : " (\(why.joined(separator: "; ")))")") }
         let a = XCTAttachment(screenshot: shot); a.name = "design-shot-" + name + (dark ? "-dark" : "-light"); a.lifetime = .keepAlways; add(a)
         guard let b = brightness(shot.image) else { return XCTFail("\(name): the picture could not be read") }
         print("UI-NOTE design shot \(a.name ?? name): mean brightness of the top half \(b)")
@@ -784,6 +791,13 @@ final class DesignShotsUITests: XCTestCase {
         XCTAssertNil(notTheScreen(clean, window: side, band: true), "CONTROL: a clean landscape picture is refused")
         XCTAssertNotNil(notTheScreen(picture(CGSize(width: 844, height: 390), blackRows: 26), window: side, band: true),
                         "26 of 48 rows solid black are not seen")
+        // The column arm: a black band down one side, as untagged pixels a quarter-turn round would show it.
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1; format.opaque = true
+        let blackSide = UIGraphicsImageRenderer(size: CGSize(width: 844, height: 390), format: format).image { r in
+            UIColor(white: 0.06, alpha: 1).setFill(); r.fill(CGRect(x: 0, y: 0, width: 844, height: 390))
+            UIColor.black.setFill(); r.fill(CGRect(x: 844 * 22 / 48, y: 0, width: 844 * 26 / 48, height: 390))
+        }
+        XCTAssertNotNil(notTheScreen(blackSide, window: side, band: true), "26 of 48 columns solid black are not seen")
         XCTAssertNil(notTheScreen(picture(CGSize(width: 844, height: 390), blackRows: 26), window: side, band: false),
                      "without band, a black band is judged (a photo viewer's black would fail)")
         XCTAssertNotNil(notTheScreen(picture(CGSize(width: 390, height: 844)), window: side, band: false),
