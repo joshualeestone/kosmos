@@ -34474,10 +34474,17 @@ const server = http.createServer(async (req, res) => {
           const askFrom = (senderCard && senderCard.sessionName) || 'someone';
           for (const n of toNames) {
             if (senderCard && sameAgentName(n, senderCard.sessionName, byKey)) continue;
-            // Kept under the running agent's own name, which the sweep and tasks.wroteSince match exactly (a project can hold it by key).
+            /* Kept under the agent's session name, which the sweep and tasks.wroteSince match exactly (a project can hold it
+               by key). With no card (not running now), a name already in key form is kept as it is: the sweep holds the ask
+               until that agent runs. Any other spelling could never be matched, so it is refused. */
             const cardsFor = (roster || []).filter((c) => c && typeof c.sessionName === 'string' && sameAgentName(c.sessionName, String(n), true));
+            let keyForm = null;
+            try { keyForm = store.safeKey(String(n)); } catch { keyForm = null; }
             const askName = cardsFor.length === 1 ? cardsFor[0].sessionName : String(n);
-            if (cardsFor.length !== 1) { asked.push({ agent: askName, refused: 'Kosmos could not find that agent on this computer' }); continue; }
+            if (cardsFor.length > 1 || (!cardsFor.length && keyForm !== String(n))) {
+              asked.push({ agent: askName, refused: cardsFor.length > 1 ? 'more than one running agent has that name' : 'it is not running on this computer, and Kosmos needs its running name to remind it' });
+              continue;
+            }
             let r;
             try { r = reminders.addAsk(askName, { when: body.due, from: askFrom, project: id, task: t.number, words: saidText }); }
             catch { r = { ok: false, because: 'Kosmos could not read its reminders' }; }
