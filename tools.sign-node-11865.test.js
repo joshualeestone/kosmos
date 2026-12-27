@@ -113,6 +113,17 @@ it('refuses a node signed with allow-jit alone, which loads no native module of 
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /does not carry disable-library-validation/);
 });
+it('refuses a node whose entitlements hold either key as false (kosmos#11903 item 1: the key alone is not the grant)', () => {
+  for (const k of ['allow-jit', 'disable-library-validation']) {
+    const node = copyNode();
+    const f = path.join(tmp, 'false-' + k + '.entitlements');
+    // Whitespace between key and value on purpose: the check must not depend on how the input was laid out.
+    fs.writeFileSync(f, PLIST(['allow-jit', 'disable-library-validation']).replace(`<key>com.apple.security.cs.${k}</key><true/>`, `<key>com.apple.security.cs.${k}</key>\n\t<false/>`));
+    const r = sign(node, f);
+    assert.equal(r.code, 1, k + ': ' + r.out);
+    assert.match(r.out, new RegExp('does not carry ' + k));
+  }
+});
 /* kosmos#11865 review 8, measured: under hardened runtime, library validation refuses a native module that is not of the
    node's team. A node signed with our entitlements loads one (dlopen succeeds and the module, which registers nothing,
    is then reported as not self-registering); the control, allow-jit alone, is refused by its code signature. Needs a C
@@ -173,13 +184,13 @@ function runSwitch(value, withStep1, id = 'Developer ID Application: T (BBBBBBBB
   // Step 1, with step 3's swap back: node_ours_req takes its team from node_swap_team, which offers Node's team.
   const swap = 'node_swap_team() {\n  elif [ "$1" != HX7739G8FX ]; then printf \'%s\\n\' HX7739G8FX\n}\n';
   const noswap = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n}\n';
-  const step1 = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n  to="$(node_swap_team "$ours" "$theirs")" || return 1\n}\n' + swap;
+  const step1 = 'update_signer_ok() {\n  alt="$(node_ours_req "$dest" "$req")" || alt=""\n}\nnode_ours_req() {\n  to="$(node_swap_team "$ours" "$theirs")" || return 1\n  printf \'%s\\n\' "${req%certificate leaf*}certificate leaf[subject.OU] = \\"$to\\""\n}\n' + swap;
   const line = (names) => `      <key>BBBBBBBBBB</key><array>${names.map((n) => `<string>${n}</string>`).join('')}</array>\n`;
   const policy = (names) => `    <key>AllowProcesses</key><dict>\n${line(names)}    </dict>\n`;
   fs.writeFileSync(path.join(repo, 'install', 'setup.sh'), {
     true: step1 + policy(['com.chaoskosmos.kosmos', 'node']),
     noswap: noswap + policy(['com.chaoskosmos.kosmos', 'node']),
-    swapuncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n  to="$(node_swap_team "$ours" "$theirs")" || return 1\n}\n' + swap + policy(['com.chaoskosmos.kosmos', 'node']),
+    swapuncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n  to="$(node_swap_team "$ours" "$theirs")" || return 1\n  printf \'%s\\n\' "${req%certificate leaf*}certificate leaf[subject.OU] = \\"$to\\""\n}\n' + swap + policy(['com.chaoskosmos.kosmos', 'node']),
     false: 'update_signer_ok() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     uncalled: 'update_signer_ok() {\n}\nnode_ours_req() {\n}\n' + policy(['com.chaoskosmos.kosmos', 'node']),
     nopolicy: step1 + policy(['com.chaoskosmos.kosmos']),
@@ -281,6 +292,10 @@ test('the real install/setup.sh offers Node\'s team back (node_swap_back_ok), an
   const cut = setup.replace(/\nnode_swap_team\(\) \{\n[\s\S]*?\n\}\n/, '\n');
   assert.notEqual(cut, setup, 'CONTROL: the test did not remove node_swap_team');
   assert.equal(ok(cut), 1, 'a setup.sh without node_swap_team passes');
+  // kosmos#11903 item 3: node_ours_req must print the team it got, not one it was given.
+  const fixed = setup.replace('certificate leaf[subject.OU] = \\"$to\\""', 'certificate leaf[subject.OU] = \\"$ours\\""');
+  assert.notEqual(fixed, setup, 'CONTROL: the test did not change the printf');
+  assert.equal(ok(fixed), 1, 'a setup.sh whose node_ours_req prints $ours instead of $to passes');
 });
 test('when node is signed, the build holds it to its post-signing sha after notarisation', () => {
   assert.match(BUILD, /_node_sha="\$\(shasum -a 256 "\$_node_ours"/);

@@ -24,12 +24,15 @@ sign_node_ours() {
   # The checks use the real codesign, never the KOSMOS_CODESIGN_CMD test seam the signing goes through.
   /usr/bin/codesign -v --strict "$node" >/dev/null 2>&1 || { echo "sign_node_ours: the signed node does not verify" >&2; return 1; }
   node_desc_ok "$(/usr/bin/codesign -dvv "$node" 2>&1)" "$team" || return 1
-  # Exactly allow-jit and disable-library-validation embedded, nothing more.
+  # Exactly allow-jit and disable-library-validation embedded, each set to true, nothing more. A key holding <false/>
+  # is no grant (kosmos#11903), so each key is matched with its value. Whitespace is stripped first: codesign prints
+  # the plist on one line today, and the check must not depend on that.
   ents="$(/usr/bin/codesign -d --entitlements - --xml "$node" 2>/dev/null)" || ents=""
-  case "$ents" in *'<key>com.apple.security.cs.allow-jit</key>'*) ;; *) echo "sign_node_ours: the signed node does not carry allow-jit" >&2; return 1 ;; esac
-  case "$ents" in *'<key>com.apple.security.cs.disable-library-validation</key>'*) ;; *) echo "sign_node_ours: the signed node does not carry disable-library-validation" >&2; return 1 ;; esac
-  ents="${ents/<key>com.apple.security.cs.allow-jit<\/key>/}"
-  ents="${ents/<key>com.apple.security.cs.disable-library-validation<\/key>/}"
+  ents="${ents//[[:space:]]/}"
+  case "$ents" in *'<key>com.apple.security.cs.allow-jit</key><true/>'*) ;; *) echo "sign_node_ours: the signed node does not carry allow-jit" >&2; return 1 ;; esac
+  case "$ents" in *'<key>com.apple.security.cs.disable-library-validation</key><true/>'*) ;; *) echo "sign_node_ours: the signed node does not carry disable-library-validation" >&2; return 1 ;; esac
+  ents="${ents/<key>com.apple.security.cs.allow-jit<\/key><true\/>/}"
+  ents="${ents/<key>com.apple.security.cs.disable-library-validation<\/key><true\/>/}"
   case "$ents" in *'<key>'*) echo "sign_node_ours: the signed node carries more than allow-jit and disable-library-validation" >&2; return 1 ;; esac
   "$node" -e 'let s = 0; for (let i = 0; i < 5e7; i++) s += i % 7; process.exit(s > 0 ? 0 : 1)' \
     || { echo "sign_node_ours: the signed node does not run" >&2; return 1; }
@@ -73,5 +76,6 @@ node_swap_back_ok() {
   swap="$(/usr/bin/awk '/^node_swap_team\(\) \{$/,/^\}$/' "$1")"
   case "$us" in *'alt="$(node_ours_req '*) ;; *) return 1 ;; esac
   case "$req" in *'to="$(node_swap_team "$ours" "$theirs")"'*) ;; *) return 1 ;; esac
+  case "$req" in *'certificate leaf[subject.OU] = \"$to\""'*) ;; *) return 1 ;; esac
   case "$swap" in *"printf '%s\n' HX7739G8FX"*) ;; *) return 1 ;; esac
 }
