@@ -2,23 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: phonesims-10964-10857-10699
-diff_hash: 29eedb03b80cd55a6066c5e6aa9166ec15bb43495f66da89fb837f1f7ac9887d
+diff_hash: ecc32b6dfdd6069533109045e7afa8e0653dd12119b4161980c2853d7ac2e243
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T02:18:03Z
-iterations: 2
+timestamp: 2026-12-27T09:48:06Z
+iterations: 3
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 2 (one on the combined diff, one on the #9955 fold; each card was first reviewed to convergence on its own branch, below)
+**Iterations:** 3 (one on the combined diff, one on the #9955 fold, one on the rebase onto main 464370be50; each card was first reviewed to convergence on its own branch, below)
 **Converged:** Yes, on the combined diff and on the fold (iteration 2 found only NITs). #9955's own loop did not
 converge: it stopped at the 8-round cap (below), and the PR says so.
-**Total findings:** 6 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 6 NITs)
+**Total findings:** 8 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 8 NITs)
 **Fixed:** 2 NITs (plan wording, 1c3c58ea5a) | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-Final 6j on HEAD 1c3c58ea5a (after the fold): validation passed (663 pass, 0 fail), subdir audit clean, worktree
+Final 6j on HEAD ce98bf963e (after the rebase onto main 464370be50): validation passed (663 pass, 0 fail), subdir
+audit clean, worktree clean; Swift typecheck of KosmosUITests and the app (Debug): 0 new errors; node tests 86 pass.
+Earlier: Final 6j on HEAD 1c3c58ea5a (after the fold): validation passed (663 pass, 0 fail), subdir audit clean, worktree
 clean; Swift typecheck of KosmosUITests and the app (Debug): 0 new errors; node tests 86 pass, 0 fail.
 
 Initial validation (6.0) on HEAD 5771cdcbb6: passed (629 pass, 0 fail; subdir audit clean). Final 6j pass on the same
@@ -78,3 +80,14 @@ Earlier per-branch loops, kept for the record (their proof files are on those br
 - [STRENGTH] the fold matches af9328a8da byte for byte on its files; the four classes each list once with 2 tests, none in lazyfirst; the sample switches do not cross; upright in setUp and tearDown keeps the turn out of later classes
 
 **Converged** - iteration 2 found no new actionable findings.
+
+#### Iteration 3 (the rebase onto main 464370be50)
+**Reviewer model:** opus
+**Scope:** the hand resolution of the three files that conflicted with main (ui-sample.sh count and shot list, DesignShotsUITests methods, BoardClient sample blocks)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0
+- [NIT] ios/Kosmos/BoardClient.swift - the WAKE comment's list of neighbouring sample times does not name main's GIF row (13:39); times are distinct; not changed
+- [NIT] ios/Kosmos/BoardClient.swift - the sample blocks assume they are used one at a time; no test combines them; not changed
+- [STRENGTH] DesignShotsUITests:27 equals its 27 methods (main's 24 in order, then this branch's 3); the shot list keeps every main line; each sample block is complete and closed
+
+**Converged** - iteration 3 found no new actionable findings.
