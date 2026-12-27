@@ -52,8 +52,12 @@ Three parts per arm (1/3, 2/3, 3/3), split by each class's median test time over
 
 The medians come from three runs only, and the setup cost per job (8 to 10 min) is inferred from wall time minus
 test time. A runner that is slow on one day moves every number. The cost side is also inferred: two more hosted-Mac
-jobs per iPhone run (about 18 more setup minutes, about 8% of the run's Mac minutes), and with five hosted Macs a run's
-jobs may wait longer for a slot.
+jobs per iPhone run (about 18 more setup minutes, about 8% of the run's Mac minutes). With five hosted Macs and six UI
+parts, one part waits for another even on an idle pool, so a single run can take longer to go green than its slowest
+half did (about 74 minutes). Kept anyway: the pool is shared across runs and is usually the bottleneck (median waits of
+73 to 123 minutes in #11018), so total Mac minutes matter more than one run's parallelism, and no part nears its limit.
+The lever if it shows: route one part (`ui-3`) to the self-hosted Mac, a repo-variable change left for after the cut.
+The variable names only `build` today (read 12-27), so moving the old `ui-2`/`uikit-2` tokens to thirds moves nothing.
 
 ## What would change my mind
 
