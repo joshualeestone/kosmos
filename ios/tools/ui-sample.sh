@@ -141,23 +141,23 @@ classes="$classes AutomationUITests:1"
 classes="$classes CommunityRestoreUITests:2"
 # kosmos#10964: TaskHoldEventUITests, a hold an agent set to wait for an outside event is cleared from the task page
 #   (Nothing in particular, then Save) and the hold and its reason stay; the control leaves the form as it is and the
-#   event stays (2 checks; no chat list, so this plain-arm run only; not in lazyfirst). Its own line, as above.
+#   event stays (2 checks; no chat list, so this plain-arm run only; in 1/2, lazyfirst, below). Its own line, as above.
 classes="$classes TaskHoldEventUITests:2"
 # kosmos#10857: WakeHelloUITests, Start's wake hello drawn in a chat as Kosmos's line in the board's words (placed, unconfirmed,
 #   not reached), a typed "hello" still the person's, and a reply to the wake naming Kosmos, with its control (2 checks;
-#   KOSMOS_SAMPLE_WAKE). Its own line, as above; plain arm, half 2/2. Read its time on the first hosted run.
+#   KOSMOS_SAMPLE_WAKE). Its own line, as above; plain arm, half 1/2 (lazyfirst).
 classes="$classes WakeHelloUITests:2"
 # kosmos#10699: ReplyOptionsUITests, the answers an agent offers on its reply drawn as buttons, a tap sent as the person's
 #   own message and the buttons gone after it, with its control (2 checks; KOSMOS_SAMPLE_OPTIONS). Its own line, as above;
-#   plain arm, half 2/2. Read its time on the first hosted run.
+#   plain arm, half 1/2 (lazyfirst).
 classes="$classes ReplyOptionsUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"
 # kosmos#9955: SqueezedChatUITests, Dana's chat on its side with the keyboard up and a long message in the box, where the
 #   list has no height: no "no message on screen" banner, and the Debug mark that the check skipped it; with its control (2
 #   checks; the control finds the sample banner upright and after the same turn and typing). The first skips itself,
-#   saying why, where the case is not reached or not readable. Its own line, as above; plain arm. Read its time on the
-#   first hosted run.
+#   saying why, where the case is not reached or not readable. Its own line, as above; plain arm, half
+#   1/2 (lazyfirst).
 classes="$classes SqueezedChatUITests:2"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
 # and held in the project's needs notice (3 checks; the projects and Tasks tabs and one room, no chat list, so this
@@ -387,7 +387,9 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AgentActionsUITests AttachMenuUITests AttachedPreviewUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests NewPhoneUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+# kosmos#10964, #10857, #10699, #9955: their four classes in 1/2 (three measured at 1.1 to 1.6 min on PR #11895, the fourth
+# never reached): with them, 2/2 ran past its 75 minute limit (it had run 60 to 69 on the five PRs before); 1/2 had run 54 to 59.
+lazyfirst=" AgentActionsUITests AttachMenuUITests AttachedPreviewUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests NewPhoneUITests ReplyOptionsUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests SqueezedChatUITests TaskHoldEventUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WakeHelloUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
