@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: hopshots-9091
-diff_hash: 356008ec15df648982e4e79f5e333df8cda7f04ac85587433d8ed173a682d5eb
+diff_hash: cc4f6a297552b1320a46994f800c53801c5aec69ded8ecb68f10ebdbc886bfae
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T00:17:27Z
-iterations: 6
+timestamp: 2026-12-27T08:24:12Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
+**Iterations:** 8
 **Converged:** Yes
-**Total findings:** 9 (0 BLOCKERs, 9 WARNINGs, 0 CONVENTIONs, 13 NITs)
-**Fixed:** 9 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 12 (0 BLOCKERs, 11 WARNINGs, 1 CONVENTION, 17 NITs)
+**Fixed:** 12 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -66,6 +66,25 @@ converged: true
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
+Converged at iteration 6 on the pre-rebase branch.
+
+#### Iteration 7 (after the squash and the rebase onto a762e9f6de)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] DesignShotsUITests.swift:822, :843 -- isHittable proves only the game's centre is on screen; a clipped panel would be kept --> FIXED (7e7ae92d6c): both launches assert the game is wholly inside the window
+- [WARNING] DesignShotsUITests.swift:844 -- nothing proves seed 7 at 1800 frames is mid-run, so the "running" picture could show a finished run --> FIXED (7e7ae92d6c): a check in ios/LogicTests/hop/main.swift (run on iOS CI by run-hop.sh)
+- [CONVENTION] .claude/plans/hopshots-9091.md:15 -- the plan still said the count goes 18 to 19 --> FIXED (7e7ae92d6c)
+- [NIT] DesignShotsUITests.swift:825 -- the stillness check's failure would not show the differing shots
+- [NIT] DesignShotsUITests.swift:826 -- "Best N" can differ between the light and dark stills (noted in the plan)
+
+#### Iteration 8 (last round, whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [NIT] DesignShotsUITests.swift:822 -- "wholly on screen" is measured against the window, not the tab bar
+- [NIT] .claude/plans/hopshots-9091.md:38 -- "squashed to one commit" was true at rebase time; the branch now has two
+**Converged** -- no new actionable findings. The reviewer ported HopLogic to node and ran seed 7 for 1800 frames: running, score 18, two clusters.
 - [NIT] in the slow-idle case the 12-shot count could see only 2 pictures (fails red, never falsely)
 - [NIT] the frozen-run score check would also pass an ended run; seed 7 at 1800 frames is running (score 18, mid-hop, two clusters by a port of HopLogic)
 
