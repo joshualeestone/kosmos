@@ -1,0 +1,149 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11910: a room request plainly in one member's lane drew a "this is yours" from two or three others, so it
+ * reached the owner three or four times. A relay that cites the post (`kosmos msg --in-reply-to <postId> <name>`) is
+ * held back, in words to its sender, when the recipient already holds the post's claim, or when another agent already
+ * told them about that post in the last 30 minutes. Each refusal has a control that sends.
+ *
+ *   node --test engine/relayfold-11910.test.js
+ */
+
+const os = require('node:os');
+const path = require('node:path');
+// Sandboxed BEFORE any engine require (messages.test.js does the same): the engine writes its log under the data root.
+const SANDBOX = path.join(os.tmpdir(), 'kosmos-relayfold-test-' + process.pid);
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch-jobs');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'Projects');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+const chat = require('./chat');
+const messages = require('./messages');
+const fleet = require('../test-support/fleet');
+
+const MEMBERS = ['leo', 'mara', 'april'];
+
+function ok(out) { return { ran: true, spawnFailed: false, status: 0, out: out || '', err: '' }; }
+function arm() {
+  const calls = [];
+  const fn = (args) => {
+    calls.push(args);
+    if (args[0] === 'display-message') return ok('2.1.212\t\t0\n');
+    return ok();
+  };
+  fn.pastes = () => calls.filter((a) => a[0] === 'set-buffer').length;
+  chat.setRunner(fn);
+  chat.setDryRun(false);
+  return fn;
+}
+function as(session) { messages.setRunner(() => ({ ok: true, session: session + '-discord' })); }
+function append(row) {
+  fs.mkdirSync(path.dirname(messages.LOG), { recursive: true });
+  fs.appendFileSync(messages.LOG, JSON.stringify(row) + '\n', 'utf8');
+}
+function seedPost(id) {
+  append({ kind: 'post', id, project: 'p', from: 'you', operator: true, to: MEMBERS, text: 'can someone fix the login page', outcomes: {}, at: new Date().toISOString() });
+}
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const claim = (from, of = 'm1', mode = 'claim') => messages.react({ project: 'p', of, from, members: MEMBERS, claim: mode });
+function relay(from, to, inReplyTo, text = 'this one is yours') {
+  chat.resetForTests();
+  as(from);
+  const tmux = arm();
+  const r = messages.send({ fromPane: '%7', to, text, inReplyTo }, board.agents);
+  return { r, typed: tmux.pastes() > 0 };
+}
+const refusedRows = () => messages.record().rows.filter((m) => m && m.kind === 'refused');
+
+let board;
+test.beforeEach(() => {
+  chat.resetForTests(); messages.resetForTests();
+  try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ }
+  board = fleet.install(MEMBERS.map((n) => fleet.agent(n, { state: 'idle' })));
+});
+test.afterEach(() => { board.restore(); });
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+test('a relay to the agent who holds the post is held back and names the claim; control: before the claim it is sent', () => {
+  seedPost('m1');
+  // CONTROL: nobody holds m1 and nobody has told mara, so leo's relay goes.
+  const before = relay('leo', 'mara', 'm1');
+  assert.equal(before.r.state, chat.DELIVERY.PLACED, before.r.because);
+  assert.equal(before.typed, true);
+
+  assert.equal(claim('mara').ok, true);
+  const after = relay('april', 'mara', 'm1');
+  assert.equal(after.r.state, chat.DELIVERY.COULD_NOT, 'a relay reached the agent who already holds the post');
+  assert.equal(after.r.because, 'mara already claimed m1 (just now), so nothing was sent: it is theirs. To add something they need, answer under the post in the room');
+  assert.equal(after.typed, false, 'the held-back relay was typed into mara\'s pane anyway');
+  assert.ok(refusedRows().some((m) => m.from === 'april' && m.to === 'mara' && /already claimed m1/.test(m.because)), 'the refusal is not on the record');
+});
+
+test('a second agent\'s relay about an unclaimed post is held back and names the first; control: past 30 minutes it is sent', () => {
+  seedPost('m1');
+  assert.equal(relay('leo', 'mara', 'm1').r.state, chat.DELIVERY.PLACED);
+  const second = relay('april', 'mara', 'm1', 'm1 looks like your lane');
+  assert.equal(second.r.state, chat.DELIVERY.COULD_NOT, 'a second relay about the same post reached mara');
+  assert.match(second.r.because, /^leo already told mara about m1 \(just now, m2\), so nothing was sent\. If it is not theirs after all, say so under the post in the room$/);
+  assert.equal(second.typed, false);
+
+  // CONTROL: the same relay, when leo's was 31 minutes ago, goes.
+  seedPost('m10');
+  append({ kind: 'message', id: 'm11', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm10', at: ago(31), state: 'placed' });
+  const late = relay('april', 'mara', 'm10');
+  assert.equal(late.r.state, chat.DELIVERY.PLACED, late.r.because);
+});
+
+test('only a relay that cites the post is matched: no citation, a non-holder, a sender\'s own second note, and a reply to a direct message all go', () => {
+  seedPost('m1');
+  assert.equal(claim('mara').ok, true);
+  // No citation: the words are never read.
+  assert.equal(relay('april', 'mara', undefined, 'm1 is yours').r.state, chat.DELIVERY.PLACED);
+  // To someone other than the holder: may be deliberate ("mara took this").
+  assert.equal(relay('april', 'leo', 'm1', 'mara has m1, talk to her').r.state, chat.DELIVERY.PLACED);
+
+  seedPost('m5');
+  assert.equal(relay('leo', 'mara', 'm5').r.state, chat.DELIVERY.PLACED);
+  // The same sender again, in other words: not "another agent already told them".
+  assert.equal(relay('leo', 'mara', 'm5', 'and the logs are in the room').r.state, chat.DELIVERY.PLACED);
+
+  // A reply to a direct message is not a relay about a room post.
+  const dm = relay('mara', 'leo', undefined, 'which page?');
+  assert.equal(dm.r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('april', 'leo', undefined, 'unrelated').r.state, chat.DELIVERY.PLACED);
+  assert.equal(relay('leo', 'mara', dm.r.id, 'the login page').r.state, chat.DELIVERY.PLACED);
+});
+
+test('a released claim holds nothing back, and a relay kept for an agent and then dropped never reached them', () => {
+  seedPost('m1');
+  assert.equal(claim('mara').ok, true);
+  assert.equal(claim('mara', 'm1', 'release').ok, true);
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.PLACED, 'a given-back post still held a relay back');
+
+  seedPost('m20');
+  append({ kind: 'message', id: 'm21', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm20', at: ago(2), state: 'held', heldUntil: null });
+  append({ kind: 'held-dropped', of: 'm21', from: 'leo', to: 'mara', at: ago(1) });
+  { const d = relay('april', 'mara', 'm20'); assert.equal(d.r.state, chat.DELIVERY.PLACED, 'a dropped kept copy counted as having told mara: ' + d.r.because); }
+  // CONTROL: a kept copy still waiting does count (it will reach her).
+  seedPost('m30');
+  append({ kind: 'message', id: 'm31', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm30', at: ago(2), state: 'held', heldUntil: null });
+  const kept = relay('april', 'mara', 'm30');
+  assert.equal(kept.r.state, chat.DELIVERY.COULD_NOT);
+  assert.match(kept.r.because, /^leo already told mara about m30 \(2 minutes ago, m31\)/);
+});
+
+test('the working rules and the claim guide say to send a relay with the post as its --in-reply-to', () => {
+  const defaults = require('./defaults');
+  for (const p of defaults.PLATFORMS) {
+    const flat = defaults.blockFor(p).replace(/\s+/g, ' ');
+    assert.match(flat, /To tell a member a post is theirs, send `kosmos msg --in-reply-to <postId> <name>`: it is held back if they have it\./, p + ': the relay sentence left the working rules');
+  }
+  const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name>`\. Nothing is sent, and you are told why, when they already hold the claim, or when another agent already told them about that post in the last 30 minutes\./);
+});

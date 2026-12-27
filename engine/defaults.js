@@ -228,9 +228,10 @@ const LINES = [
   'that you are taking it. If you stop before it is done, give it back with',
   '`kosmos claim <project> <postId> --release`; when it is done, keep it claimed.',
   'A raised hand from the person agrees with a claim; it is not a claim of',
-  'theirs. **The first time you claim, and whenever you are unsure, run',
-  '`kosmos claim --how`**: what to do when someone else holds it, how long a claim',
-  'lasts, a stale claim, and a room shared with another computer.',
+  'theirs. To tell a member a post is theirs, send',
+  '`kosmos msg --in-reply-to <postId> <name>`: it is held back if they have it.',
+  '**The first time you claim, and whenever you are unsure, run',
+  '`kosmos claim --how`.**',
   '',
   '### Who a room post wakes',
   '',
@@ -1434,8 +1435,18 @@ function block() {
  *     rows are main's own later 68 edits, #11626 and #11233, which main had not regenerated).
  *     WEAKEST PREMISE, NAMED: that an agent given a ruling it must keep reads this section at that moment; the CLI's
  *     usage lists --rule too.
+ * 70. kosmos#11910 (feedback, 12-27, Mac): a room request plainly in one member's lane drew a "this is yours" from two
+ *     or three others, so it reached the owner three or four times. The claim paragraph now says to send such a relay
+ *     with the post as its --in-reply-to, which is what lets Kosmos hold it back (engine/messages.js
+ *     relayAlreadyReached: the recipient holds the claim, or another agent already told them about the post). Room
+ *     under #8735's ceiling: the list after "run `kosmos claim --how`" goes (the guide's own first line says what it
+ *     covers), 2 characters fewer on every platform. Same headings, no rule lost, every platform's text changes.
+ *     Rejected: reading a message's words for "yours" or a post id (a real follow-up would be held back).
+ *     WEAKEST PREMISE, NAMED: that a relaying agent reads this paragraph at that moment, and that the FIRST relay
+ *     cites the post too: a relay that does not is sent as before, and a later one is then held back only once the
+ *     recipient has claimed the post.
  */
-const DOCTRINE_VERSION = 69;
+const DOCTRINE_VERSION = 70;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each

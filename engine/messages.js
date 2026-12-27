@@ -1802,6 +1802,49 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
+/* kosmos#11910: why a direct message citing room post `postId` would only repeat what its recipient already has, or
+   null to send it. A room request that plainly belongs to one member drew a "this is yours" from two or three others,
+   so it reached the owner three or four times. Two cases, each answered in words to the sender:
+   1. the recipient holds the post's claim (claimOf, read against the room's members as the room shows it): the same
+      refusal a second claim gets;
+   2. the post is unclaimed and a DIFFERENT agent's direct message citing the same post reached the recipient within
+      CLAIM_ASKED_MINUTES (the asked members' first-call window, #6952): most relays land before the claim.
+   Only a message that cites the post is ever matched: its words are never read, so a colleague's follow-up that does
+   not cite the post (or a relay to anyone but the holder while someone else holds it) goes as before. A post someone
+   else holds, or a reply to a direct message, returns null. Never throws: a record or registry it cannot read sends. */
+function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
+  try {
+    const post = log.find((m) => m && m.kind === 'post' && m.id === postId);
+    if (!post || typeof post.project !== 'string') return null;
+    let members = null;
+    try {
+      const p = require('./projects').readAll().find((x) => x && x.id === post.project);   // lazy: projects requires this module
+      members = claimMembers(p && Array.isArray(p.agents) ? p.agents : null);
+    } catch { members = null; }   // unreadable: claimOf filters nobody, as the room read does
+    const sameAgent = (typed) => typed === toName || ((chat.resolveCard(roster, typed) || {}).sessionName === toName);
+    const holder = claimOf(postId, log, members);
+    if (holder) {
+      if (!sameAgent(holder.by)) return null;
+      return `${toName} already claimed ${postId} (${claimAge(holder.at, now)}), so nothing was sent: it is theirs. `
+        + `To add something they need, answer under the post in the room`;
+    }
+    const windowMs = CLAIM_ASKED_MINUTES * 60000;
+    const wasTyped = (s) => s === chat.DELIVERY.PLACED || s === chat.DELIVERY.UNCONFIRMED;
+    const reached = (m) => wasTyped(m.state)
+      || (m.state === HELD_STATE && !log.some((r) => r && r.kind === 'held-dropped' && r.of === m.id));
+    for (let i = log.length - 1; i >= 0; i--) {
+      const m = log[i];
+      if (!m || m.kind !== 'message' || m.in_reply_to !== postId || m.corrects) continue;
+      const t = Date.parse(m.at);
+      if (!Number.isFinite(t) || now - t > windowMs) continue;
+      if (m.from === from || typeof m.to !== 'string' || !sameAgent(m.to) || !reached(m)) continue;
+      return `${m.from} already told ${toName} about ${postId} (${claimAge(m.at, now)}, ${m.id}), so nothing was sent. `
+        + `If it is not theirs after all, say so under the post in the room`;
+    }
+    return null;
+  } catch { return null; }
+}
+
 function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects, cites, fromOutbox }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
@@ -2008,6 +2051,15 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   })())) {
     return heldReceipt(toName, keptEarly.id, keptEarly.at, !keptEarly.behind && Date.parse(keptEarly.reset) > Date.parse(at) ? keptEarly.reset : null, true, keptEarly.behind === true, keptEarly.signin === true,
       { input: keptEarly.input === true, behindInput: keptEarly.behind === true && keptEarly.input === true });
+  }
+
+  /* kosmos#11910: a relay about a room post ("this one is yours"), sent with the post as its in_reply_to, is held back
+     when the recipient already has the post: they hold its claim, or another agent already told them about it while it
+     was still unclaimed. After the same-send folds above, so a retry of a relay that went is answered with its own
+     receipt, not refused. */
+  if (replyTo && !corrects) {
+    const relayBecause = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster });
+    if (relayBecause) return refuse(toName, relayBecause);
   }
 
   /* THE VALVE, split per the person's control (limits.js): crossing the
