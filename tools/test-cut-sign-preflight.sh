@@ -184,12 +184,16 @@ grep -qx 'Some Other Identity' "$WORK/cs-args.argv" 2>/dev/null \
   && ok "KOSMOS_CODESIGN_ID is the identity probed" || bad "KOSMOS_CODESIGN_ID did not reach the probe"
 grep -qx -- '--timestamp=none' "$WORK/cs-args.argv" 2>/dev/null \
   && ok "the probe stays off the network (--timestamp=none)" || bad "the probe asked for a network timestamp"
-# kosmos#11865: with the node switch unset, an identity the bundle build would stop on (a SHA-1 hash of ours, say)
-# stops the cut here, before anything is probed or built; the default identity and an explicit switch go on.
+# kosmos#11865: the node switch is off unless 1, so an unset switch with any identity is probed; =1 with ad-hoc and
+# any value but empty, 0 or 1 stop the cut before the probe, as the bundle build would.
 rm -f "$WORK/cs-args.argv"
 _out="$(unset KOSMOS_SIGN_NODE_OURS; KOSMOS_CODESIGN_ID=0123456789ABCDEF0123456789ABCDEF01234567 KOSMOS_CODESIGN_BIN=cs_args kosmos_sign_preflight 2>&1)" && _rc=0 || _rc=$?
-[ "$_rc" -ne 0 ] && [ ! -e "$WORK/cs-args.argv" ] && case "$_out" in *"is not recognisably Kosmos's Developer ID"*"the cut stops here"*) true ;; *) false ;; esac \
-  && ok "#11865: an unrecognised identity with the node switch unset stops the cut before the probe" || bad "#11865: an unrecognised identity with the node switch unset went on (rc=$_rc): $_out"
+[ -e "$WORK/cs-args.argv" ] \
+  && ok "#11865: with the node switch unset (off by default) a SHA-1 identity is probed, not stopped" || bad "#11865: an unset node switch stopped a SHA-1 identity (rc=$_rc): $_out"
+rm -f "$WORK/cs-args.argv"
+_out="$(KOSMOS_SIGN_NODE_OURS=1 KOSMOS_CODESIGN_ID=- KOSMOS_CODESIGN_BIN=cs_args kosmos_sign_preflight 2>&1)" && _rc=0 || _rc=$?
+[ "$_rc" -ne 0 ] && [ ! -e "$WORK/cs-args.argv" ] && case "$_out" in *"KOSMOS_SIGN_NODE_OURS=1 needs a Developer ID"*) true ;; *) false ;; esac \
+  && ok "#11865: KOSMOS_SIGN_NODE_OURS=1 with an ad-hoc identity stops the cut before the probe" || bad "#11865: =1 with ad-hoc went on (rc=$_rc): $_out"
 _out="$(KOSMOS_SIGN_NODE_OURS=0 KOSMOS_CODESIGN_ID=0123456789ABCDEF0123456789ABCDEF01234567 KOSMOS_CODESIGN_BIN=cs_args kosmos_sign_preflight 2>&1)" || :
 grep -qx 0123456789ABCDEF0123456789ABCDEF01234567 "$WORK/cs-args.argv" 2>/dev/null \
   && ok "#11865: with KOSMOS_SIGN_NODE_OURS=0 the same identity is probed" || bad "#11865: KOSMOS_SIGN_NODE_OURS=0 did not let the identity through: $_out"
