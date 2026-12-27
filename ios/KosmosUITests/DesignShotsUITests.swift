@@ -1131,16 +1131,28 @@ final class DesignShotsUITests: XCTestCase {
             let preview = any.matching(identifier: "settings-text-size-preview").firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
             XCTAssertEqual(row.value as? String, "100% (default)", "the row is not at the default size, so the picture would not show it")
-            // The preview takes no touches (allowsHitTesting(false)), so isHittable can read false while it is in full
-            // view; it is judged by its frame instead: wholly between the top of the window and the tab bar.
-            let bar = app.tabBars.firstMatch
-            let inView = { () -> Bool in
-                guard row.isHittable, preview.exists else { return false }
-                let bottom = bar.exists ? bar.frame.minY : app.windows.firstMatch.frame.maxY
-                return preview.frame.minY >= app.windows.firstMatch.frame.minY && preview.frame.maxY <= bottom
+            // The preview takes no touches (allowsHitTesting(false)), so isHittable may read false while it is in full view;
+            // both are judged by their frames instead. Top: the row clear of the status bar, by the same per-phone clearance
+            // TextSizeUITests measured (Settings hides its navigation bar; 47 points on CI's iPhone 17e, 54 on a 17 Pro).
+            // Bottom: the preview above the tab bar. The sample scroll lands 0.5 s after Settings appears, so wait for the
+            // row's top to stop moving first; then drag (content up) only while the preview hangs below the bar.
+            let win = app.windows.firstMatch.frame
+            guard let clear: CGFloat = abs(win.height - 844) < 1 ? 47 : (abs(win.height - 874) < 1 ? 54 : nil) else {
+                return XCTFail("no status-bar height known for a window \(win.height) tall; add this phone")
             }
-            untilDone(4, inView) { dragList(app, by: 1.0 / 8) }
-            XCTAssertTrue(inView(), "the row and its whole preview are not both on screen for the picture")
+            var last = row.frame.minY
+            for _ in 0..<8 {   // up to 2 s: done once two reads 0.25 s apart agree
+                usleep(250_000)
+                let now = row.frame.minY
+                if abs(now - last) < 1 { break }
+                last = now
+            }
+            let tabs = app.tabBars.firstMatch
+            let bottom = { tabs.exists && tabs.frame.height > 0 ? tabs.frame.minY : win.maxY }
+            untilDone(4, { !preview.exists || preview.frame.maxY <= bottom() }) { dragList(app, by: 1.0 / 8) }
+            XCTAssertTrue(preview.exists, "no Text size preview")
+            XCTAssertGreaterThanOrEqual(row.frame.minY, win.minY + clear, "the row is under the status bar (\(row.frame.minY), clear from \(clear))")
+            XCTAssertLessThanOrEqual(preview.frame.maxY, bottom() + 1, "the preview is under the tab bar (bottom \(preview.frame.maxY), limit \(bottom()))")
             keep(app, "9832-text-size", dark: dark)
             app.terminate()
         }
