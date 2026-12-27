@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.77",
+  "lastProd": "0.8.78",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6383,10 +6383,15 @@
       "icon": "chat",
       "rank": 1,
       "since": "0.8.78",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.78",
+      "shipped": {
+        "mac": "0.8.78",
+        "windows": "0.8.78"
+      }
     }
   ],
-  "lastProdWin": "0.8.77",
+  "lastProdWin": "0.8.78",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
