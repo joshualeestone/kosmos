@@ -7063,14 +7063,21 @@ function drainOutboxNow(pass) {
       }
       const now = rosterNow();
       if (now === null) return { outcome: 'retry', because: 'we could not check which agents are running' };
-      return outboxOutcomeOf(messages.send({
+      const sent = messages.send({
         sender: senderFor(entry.from), to, text: entry.body.text, inReplyTo: entry.body.in_reply_to,
         replyExpected: entry.body.reply_expected,   // #7893: a kept msg --no-reply stays one on drain
         // kosmos#9637 review 1: the kept request's send id goes with it (sendIdOk drops a malformed one), so a repeat
         // of the same command after the drain is folded into it, and --status by that id finds it.
         sendId: entry.body.send_id,
         fromOutbox: true,   // kosmos#11533: its row's time is this delivery
-      }, now));
+      }, now);
+      /* kosmos#11910: a kept relay refused because its recipient already has the post is dropped (outboxOutcomeOf);
+         its sender was told it would be delivered, so it is told in its own pane, with the way through. */
+      if (sent && sent.relayHeld === true) {
+        Promise.resolve().then(() => chat.deliverAutomaticAsync(entry.from, '[from Kosmos] Your kept message to ' + to
+          + ' was not sent: ' + sent.because, now)).catch(() => {});
+      }
+      return outboxOutcomeOf(sent);
     },
     deliverPost: (entry) => {
       // kosmos#10149: a check asks, it is not a post. The CLIs never keep one; if one is here anyway it is not sent.
