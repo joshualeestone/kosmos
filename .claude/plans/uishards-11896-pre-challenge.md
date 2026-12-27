@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: uishards-11896
-diff_hash: f29556134596487385cc8504314fef1a3468c38421a4a5931e957f9e19a3e165
+diff_hash: c81e3900e613b1914e40ce95d0a8e3f607bca176fbe53a71aa15a7f8efe20630
 validation: passed (focused)
 subdir_audit: passed
-timestamp: 2026-12-27T14:24:09Z
-iterations: 4
+timestamp: 2026-12-27T16:12:13Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 5 (4 before the rebase onto 18307d1d9a, 1 after)
 **Converged:** Yes (iteration 4 raised no BLOCKER, WARNING or CONVENTION)
 **Total findings:** 5 (0 BLOCKERs, 4 WARNINGs, 1 CONVENTION, 15 NITs)
 **Fixed:** 4 | **Deferred:** 1 | **Asked (awaiting user):** 0
@@ -23,6 +23,26 @@ validation: focused (Splinter 11-30: no whole-suite local run; CI runs the suite
 pass: test-check-ipa-entitlements, test-ci-ios-route-8993, test-ci-ios-treeskip-9889, test-ci-ios-uilabel-9889,
 test-ci-ios-uiready-9889, test-ios-logic-onone-9213, test-ui-flaky-count-10311, test-ui-flaky-keep-11890,
 test-ui-flaky-words-9726. ios.yml parses (ruby YAML); bash -n on ui-sample.sh and ui-flaky-count.sh.
+
+### Rebase onto 18307d1d9a (Angel's #11895 merged), resolved by hand, re-reviewed 1 round
+
+The rebase conflicted only in ios/tools/ui-sample.sh's plain-arm lists (main's `lazyfirst` gained four classes). Resolved
+by keeping `lazy1`/`lazy2` and placing #11895's classes by their measured times: ReplyOptionsUITests (1.1 min) in lazy1,
+SqueezedChatUITests (1.2) in lazy2, TaskHoldEventUITests (1.6) and WakeHelloUITests (unmeasured) left to 3/3. Their
+notes lost the "in 1/2 (lazyfirst)" claims. One more commit fixed round 4's leftover half wording (63dd448e0f), and the
+plan records the placement (079d314b30). Focused validation on the rebased tree: 374 node test files, 9124 tests, 8894
+pass, 0 fail, 230 skipped, rc 0; the same nine shell tests all pass.
+
+#### Iteration 5 (after the rebase)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+**Converged** - no new actionable findings. Printed every part of both arms: no class lost or doubled, the four new
+classes where the comments say, DesignShotsUITests:27 and Marketplace in uikit 1/3 (matrix index 0).
+- [NIT] .github/workflows/ios.yml:766,906 per-part minute estimates predate #11895 (uikit 1/3 about 3 min more; plain parts now about 35/35.5/37)
+- [NIT] .github/workflows/ios.yml:763 "count each half"
+- [NIT] ios/KosmosUITests/DesignShotsUITests.swift:357 "the half of the suite that exports no shots" (pre-existing)
+- [NIT] tools/test-ci-ios-route-8993.sh:1068,1076 fail and control text say "half"
 
 ### Per-Iteration Breakdown
 
