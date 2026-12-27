@@ -23,7 +23,9 @@ stops the cut before step 4 rather than after the app is signed. A Developer ID 
 setup.sh to offer Node's team back (node_swap_back_ok), so a =0 cut cannot ship a setup.sh that strands installs on
 our node, and no release ships our node without a way back. Accepted edge, not fixed: someone already on our node who
 re-runs an install line served by a pointer rolled back to 0.8.78 or older is refused by that old setup.sh (nothing on
-the computer changes). A rollback is not a way back in any case (see review 5).
+the computer changes). A rollback is not a way back in any case (see review 5). node_swap_team holds Node's team as a literal;
+install.update-signer-6468.test.js fails when it and the NSUpdateSecurityPolicy key for HX7739G8FX disagree, so the
+slice that drops Node's team must drop both.
 Review 8 (BLOCKER, past the 8-round cap for it): step 2 signed node with allow-jit alone, so library validation
 refused every native module not of our team. Kosmos ships none (0 .node files in an install), but codex, gemini and
 grok panes put this node's bin (npm, npx) on PATH, so an agent's npx tool with a native module would break on a
@@ -35,9 +37,20 @@ needs none of them. Step 2's reason for the narrow set ("a dylib into a node wit
 JavaScript in the same node already has those rights, and Node's own node, named in the policy, has always had
 disable-library-validation. Weakest premise: a module that also needs unsigned executable memory (some FFI or JIT
 libraries) still fails; nobody has measured one. A test compiles a module and checks both arms where a C compiler
-exists. node_swap_team holds Node's team as a literal;
-install.update-signer-6468.test.js fails when it and the NSUpdateSecurityPolicy key for HX7739G8FX disagree, so the
-slice that drops Node's team must drop both.
+exists.
+
+Review 9 (no BLOCKER, so the loop ends at 9 under the cap; nits on a follow-up card). Accepted consequences of our
+node, stated rather than read as covered:
+- No DYLD_* variables: without allow-dyld-environment-variables our node, and every non-platform process it starts,
+  sees none (measured by the reviewer). agent-supervisor.sh passes DYLD paths into panes, but panes start from launchd,
+  not from this node; what changes is anything the board itself spawns and an agent's npx tool on this node. Rejected
+  adding it: a DYLD_INSERT_LIBRARIES into a process holding our team is the injection the narrow set exists to refuse.
+- No get-task-allow: lldb cannot attach to the runtime node; JavaScript --inspect still works.
+- Our team on a general interpreter: macOS's same-team App Management lets any process running this node change any
+  app our team signs, not only Kosmos.app (Node's node reaches only Kosmos.app, through the policy). On this Mac our
+  team signs Kosmos.app alone (every /Applications app read), so today the reach is the same; a second Mac app under
+  our team would change that, and should be weighed then. This came with steps 2 and 3; step 3 makes it the default.
+- The REAL arm for the full =0 path skips, rather than fails, where no Node-signed sample exists.
 
 Decision: step 3 turns the switch ON by default and does NOT yet drop Node's team (HX7739G8FX) from
 NSUpdateSecurityPolicy or from update_signer_ok. Rejected: dropping it in the same release. That release's own

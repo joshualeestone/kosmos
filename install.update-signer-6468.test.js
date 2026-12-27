@@ -321,8 +321,10 @@ nodeOf(REAL_TEAM || '-', 'REAL INSTALL #11865: our own installed node satisfies 
 /* The whole path a KOSMOS_SIGN_NODE_OURS=0 cut depends on: our node installed, Node's node staged, through
    update_signer_ok. It needs a node of our team installed here, so it runs only once this computer has installed a
    release whose node we signed; the control is the same pair with node_swap_team's way back removed. */
-nodeOf(REAL_TEAM || '-', 'REAL INSTALL #11865 step 3: an install on our node accepts Node\'s node, and refuses it without the way back', () => {
-  assert.ok(NODE_SAMPLE, 'no sample of Node\'s own node here');
+test('REAL INSTALL #11865 step 3: an install on our node accepts Node\'s node, and refuses it without the way back', {
+  skip: !(realSigned && fs.existsSync(REAL_TUNNEL) && REAL_NODE_TEAM && REAL_NODE_TEAM === REAL_TEAM) ? 'the installed runtime node here is not ours'
+    : NODE_SAMPLE ? false : 'no sample of Node\'s own node here (no Node-signed node installed, running or in the download cache)',
+}, () => {
   const withNode = (file) => {
     const root = realTree();
     fs.mkdirSync(path.join(root, 'runtime', 'bin'), { recursive: true });
