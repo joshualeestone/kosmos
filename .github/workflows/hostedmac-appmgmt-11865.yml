@@ -1,0 +1,130 @@
+# kosmos#11865 step 3, checks 2 and 4, run on a GitHub-hosted Mac (Splinter's call, 12-27).
+#
+# CONTROL ARM (this job): can a hosted Mac show App Management at all? It installs the SERVED prod build (Node's node),
+# launches the app once so macOS can mark it (the com.apple.macl attribute), then has three programs try one write
+# inside the bundle, each started by launchd so it is its own responsible process:
+#   probe-adhoc  a tiny program signed ad-hoc: no team, no App Management grant. MUST be refused (EPERM) if macOS
+#                enforces App Management here. If it is not refused, nothing else in this run means anything.
+#   probe-node   the installed runtime node (Node's team): what the board's updater runs as. Allowed means the app's
+#                NSUpdateSecurityPolicy key for Node's team works for a bare command-line binary (slice 1, #2864).
+#   step shell   the job's own shell, printed only: its rights come from the runner image, not from macOS defaults.
+# The install keeps the app writable (KOSMOS_READONLY_APP=0), so a refusal cannot be file permissions (EACCES, 13);
+# App Management refuses with EPERM (1).
+#
+# It runs on a push to branch hostedmac-11865 only (a dispatch needs the file on main). Nothing else runs on that push.
+
+name: hostedmac-appmgmt-11865
+
+on:
+  push:
+    branches: ['hostedmac-11865']
+
+permissions:
+  contents: read
+
+# kosmos#6742 / #5519: this install must not count as a real one, send feedback, or reach the community.
+env:
+  KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+  AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+  KOSMOS_NO_OPEN: '1'
+  KOSMOS_READONLY_APP: '0'
+  SITE: https://installkosmos.com
+
+jobs:
+  control:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Runner facts
+        run: |
+          sw_vers; uname -m; id
+          echo "SIP: $(csrutil status 2>&1)"
+          echo "console user: $(stat -f %Su /dev/console)"
+          launchctl print "gui/$(id -u)" >/dev/null 2>&1 && echo "gui domain: present" || echo "gui domain: ABSENT"
+
+      - name: Install the served prod build
+        run: |
+          curl -fsSL -m 30 "$SITE/dist/latest.json" | head -c 200; echo
+          export SHELL=/bin/zsh PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          curl -fsSL "$SITE/setup" | sh
+          APP="$HOME/.local/share/kosmos/app/Kosmos.app"; NODE="$HOME/.local/share/kosmos/runtime/bin/node"
+          test -d "$APP" || { echo "FAIL: no $APP" >&2; find "$HOME" /Applications -maxdepth 5 -name Kosmos.app 2>/dev/null; exit 1; }
+          test -x "$NODE" || { echo "FAIL: no $NODE" >&2; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"; echo "NODE=$NODE" >> "$GITHUB_ENV"
+          codesign -dv "$APP" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Authority)='
+          codesign -dv "$NODE" 2>&1 | grep -E '^(Identifier|TeamIdentifier)='
+          plutil -extract NSUpdateSecurityPolicy json -o - "$APP/Contents/Info.plist" 2>&1 || echo "no NSUpdateSecurityPolicy key"
+          echo "macl before launch: $(xattr -p com.apple.macl "$APP" >/dev/null 2>&1 && echo present || echo absent)"
+          echo "quarantine: $(xattr -p com.apple.quarantine "$APP" 2>/dev/null || echo none)"
+
+      - name: Launch the app once, so macOS can mark it
+        run: |
+          open -g "$APP" || echo "open rc=$?"
+          for i in $(seq 1 30); do xattr -p com.apple.macl "$APP" >/dev/null 2>&1 && break; sleep 2; done
+          echo "macl after launch: $(xattr -p com.apple.macl "$APP" >/dev/null 2>&1 && echo present || echo absent)"
+          osascript -e 'tell application id "com.chaoskosmos.kosmos" to quit' 2>/dev/null || true
+          sleep 3
+          spctl -a -vv "$APP" 2>&1 || true
+
+      - name: Build the ad-hoc probe
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe"
+          cat > "$RUNNER_TEMP/probe/p.c" <<'CEOF'
+          #include <errno.h>
+          #include <fcntl.h>
+          #include <stdio.h>
+          #include <string.h>
+          #include <unistd.h>
+          int main(int argc, char **argv) {
+            FILE *o = fopen(argv[2], "w");
+            int fd = open(argv[1], O_CREAT | O_WRONLY, 0644);
+            if (fd < 0) { fprintf(o, "refused errno=%d (%s)\n", errno, strerror(errno)); fclose(o); return 1; }
+            close(fd); unlink(argv[1]); fprintf(o, "allowed\n"); fclose(o); return 0;
+          }
+          CEOF
+          cc -o "$RUNNER_TEMP/probe/probe-adhoc" "$RUNNER_TEMP/probe/p.c"
+          codesign -f -s - "$RUNNER_TEMP/probe/probe-adhoc"
+          codesign -dv "$RUNNER_TEMP/probe/probe-adhoc" 2>&1 | grep -E '^(Signature|TeamIdentifier)='
+
+      - name: Three writes inside the bundle
+        run: |
+          OUT="$RUNNER_TEMP/probe"; T="$APP/Contents/.kosmos-probe-11865"
+          job() { # $1 label, then the program and its arguments; runs it as a launchd job in the gui domain
+            label="com.kosmos.probe11865.$1"; shift
+            pl="$OUT/$label.plist"
+            /usr/bin/plutil -create xml1 "$pl"
+            /usr/bin/plutil -insert Label -string "$label" "$pl"
+            /usr/bin/plutil -insert ProgramArguments -array "$pl"
+            i=0; for a in "$@"; do /usr/bin/plutil -insert "ProgramArguments.$i" -string "$a" "$pl"; i=$((i+1)); done
+            /usr/bin/plutil -insert RunAtLoad -bool true "$pl"
+            launchctl bootstrap "gui/$(id -u)" "$pl" 2>&1 || { echo "bootstrap rc=$?, trying through sudo"; sudo launchctl bootstrap "gui/$(id -u)" "$pl" 2>&1 || echo "sudo bootstrap rc=$?"; }
+            sleep 8
+            launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || sudo launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+          }
+          job adhoc "$OUT/probe-adhoc" "$T" "$OUT/adhoc.txt"
+          cat > "$OUT/w.js" <<'JEOF'
+          const fs = require('fs');
+          try { fs.writeFileSync(process.argv[2], 'x'); fs.unlinkSync(process.argv[2]); fs.writeFileSync(process.argv[3], 'allowed\n'); }
+          catch (e) { fs.writeFileSync(process.argv[3], `refused ${e.code} errno=${-e.errno}\n`); }
+          JEOF
+          job node "$NODE" "$OUT/w.js" "$T" "$OUT/node.txt"
+          "$OUT/probe-adhoc" "$T" "$OUT/shell.txt" || true
+          for k in adhoc node shell; do echo "$k: $(cat "$OUT/$k.txt" 2>/dev/null || echo 'NO RESULT (the job did not run)')"; done
+          echo "--- unified log, App Management and TCC, last 5 minutes"
+          /usr/bin/log show --last 5m --style compact --predicate 'subsystem == "com.apple.TCC" OR process == "syspolicyd"' 2>/dev/null \
+            | grep -iE 'appbundle|app management|SystemPolicyAppBundles|probe|kosmos' | tail -40 || true
+
+      - name: Verdict
+        run: |
+          OUT="$RUNNER_TEMP/probe"
+          macl=$(xattr -p com.apple.macl "$APP" >/dev/null 2>&1 && echo yes || echo no)
+          a="$(cat "$OUT/adhoc.txt" 2>/dev/null)"; n="$(cat "$OUT/node.txt" 2>/dev/null)"
+          case "$a" in "refused errno=1 "*) adhoc=refused ;; allowed) adhoc=allowed ;; *) adhoc="unknown ($a)" ;; esac
+          if [ "$macl" = yes ] && [ "$adhoc" = refused ]; then
+            V=ENFORCED; echo "VERDICT: ENFORCED. The app is marked and an ad-hoc program is refused. Node's node: $n"
+          else
+            V=NOT-ENFORCED; echo "VERDICT: NOT-ENFORCED here (marked: $macl, ad-hoc probe: $adhoc), so checks 2 and 4 cannot be measured on a hosted Mac."
+          fi
+          echo "### hostedmac 11865 control: $V (marked $macl, ad-hoc $adhoc, Node's node: $n)" >> "$GITHUB_STEP_SUMMARY"
