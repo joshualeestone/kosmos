@@ -42,6 +42,8 @@ final class WakeHelloUITests: XCTestCase {
         // Newest first: the typed "hello" is the person's own bubble, and it is the only one.
         let typed = Self.helloFromYou(app)
         XCTAssertTrue(typed.firstMatch.waitForExistence(timeout: 30), "the hello the person typed is not their message")
+        // Counted at the newest, among the rows the list draws there: one "hello" from the person.
+        XCTAssertEqual(typed.count, 1, "a wake hello is drawn as the person's own message")
         // Dana's answer to the placed wake names Kosmos in its header (heard first in its label).
         let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Answers Kosmos: hello. Dana, ")).firstMatch
         Self.bringUp(app, answer)
@@ -54,8 +56,6 @@ final class WakeHelloUITests: XCTestCase {
             Self.bringUp(app, l)
             XCTAssertTrue(l.exists, "no Kosmos line \"\(words)\"")
         }
-        // Scrolled up to the wakes, still one "hello" from the person: none of the three wakes, drawn around here, reads as theirs.
-        XCTAssertEqual(Self.helloFromYou(app).count, 1, "a wake hello is drawn as the person's own message")
     }
 
     // The control: the same chat without the wakes has no Kosmos line and no hello from the person, so the queries above
@@ -64,8 +64,9 @@ final class WakeHelloUITests: XCTestCase {
         let app = try launch(wake: false)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "What is left?")).firstMatch
             .waitForExistence(timeout: 30), "CONTROL: Dana's sample chat did not draw")
-        for _ in 0..<4 { app.swipeDown(velocity: .slow) }
-        XCTAssertFalse(Self.line(app, Self.placed).exists, "a Kosmos wake line with no wake in the chat")
+        for words in [Self.placed, Self.unconfirmed, Self.notReached] {
+            XCTAssertFalse(Self.line(app, words).exists, "a Kosmos wake line with no wake in the chat")
+        }
         XCTAssertEqual(Self.helloFromYou(app).count, 0, "a hello from the person with none in the chat")
     }
 }

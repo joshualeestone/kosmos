@@ -138,7 +138,7 @@ classes="$classes AutomationUITests:1"
 classes="$classes CommunityRestoreUITests:2"
 # kosmos#10857: WakeHelloUITests, Start's wake hello drawn in a chat as Kosmos's line in the board's words (placed, unconfirmed,
 #   not reached), a typed "hello" still the person's, and a reply to the wake naming Kosmos, with its control (2 checks;
-#   KOSMOS_SAMPLE_WAKE). Its own line, as above.
+#   KOSMOS_SAMPLE_WAKE). Its own line, as above; plain arm, half 2/2. Read its time on the first hosted run.
 classes="$classes WakeHelloUITests:2"
 # kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes ReviewAskUITests:2"

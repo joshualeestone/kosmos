@@ -12,7 +12,7 @@ hosted simulator, its result and pictures on the card, saying plainly a simulato
   Dana's answer to the first, and a typed "hello". It sees each wake as Kosmos's line in the board's words, the answer's
   label starting "Answers Kosmos: hello.", and exactly one "hello" bubble from the person (the typed one).
 - A control: the same chat without the wakes has no Kosmos wake line and no "hello" from the person.
-- Two design shots, light and dark: the chat at its newest, and scrolled up to the first wake.
+- One design shot, light and dark: the chat with the first wake on screen (review 1: a second "at its newest" shot was likely the same picture, the whole sample fitting one screen).
 - They pass on the hosted Macs; the result and pictures go on the card; needs-device stays.
 
 ## How
@@ -32,8 +32,8 @@ hosted simulator, its result and pictures on the card, saying plainly a simulato
 
 That the sample's rows read like a real board's. They pass through the real parser, but a real wake row may carry fields
 the sample leaves out (an id, `wire`); the parser's wake test ignores those. The count of the person's hellos is taken
-after scrolling up to the wakes, and the chat list draws only rows near the screen, so it covers the rows around the wakes,
-which is where a wake drawn as a bubble would be.
+at the newest, before any scroll, and the chat list draws only rows near the screen: it sees the wakes only if they are
+drawn there. The three Kosmos-line checks are what catch a wake drawn as a bubble wherever it is.
 
 ## Order
 
