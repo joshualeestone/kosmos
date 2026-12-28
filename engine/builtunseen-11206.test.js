@@ -387,15 +387,17 @@ test('#11918: the builder whose mark it is is offered the wait-only mark on the 
   const many = project(); const a = built(many); const b = built(many);
   const list = run(many);
   assert.equal(list.length, 1);
-  assert.ok(list[0].text.includes('Or, if another agent gathers what your person needs to see, #' + a + ' and #' + b + ' can be marked as waiting on them instead (kosmos task built ' + many + ' <task-number> --waiting person changes only what it waits on and messages nobody); make sure that agent has them.'), list[0].text);
+  assert.ok(list[0].text.includes('Or, if another agent gathers what your person needs to see, #' + a + ' and #' + b + ' can be marked as waiting on them instead of putting it in your message (kosmos task built ' + many + ' <task-number> --waiting person changes only what it waits on and messages nobody); make sure that agent has them.'), list[0].text);
   // Review 3: past the five tasks the line shows, the fit ones are counted, never named unseen.
   const nine = bu.tellText({ projectId: 'p1', project: 'P', tasks: Array.from({ length: 9 }, (_, i) => ({ n: i + 1, sentence: 's', days: 20, waitOnPerson: true })) });
   assert.ok(nine.includes(', #1, #2, #3, #4, #5 and 4 more of yours can be marked'), nine);
   assert.ok(!nine.includes('#6'), nine);
   const hidden = bu.tellText({ projectId: 'p1', project: 'P', tasks: Array.from({ length: 7 }, (_, i) => ({ n: i + 1, sentence: 's', days: 20, waitOnPerson: i >= 5 })) });
   assert.ok(hidden.includes('needs to see, 2 of yours can be marked'), hidden);
+  const late = bu.tellText({ projectId: 'p1', project: 'P', tasks: Array.from({ length: 7 }, (_, i) => ({ n: i + 1, sentence: 's', days: 20, waitOnPerson: i === 6 })) });
+  assert.ok(late.includes('needs to see, #7 can be marked') && late.includes('kosmos task built p1 7 --waiting person'), late);
   const single = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, waitOnPerson: true }, { n: 4, sentence: 'y', days: 20, review: true }] });
-  assert.ok(single.includes(', #3 can be marked as waiting on them instead (kosmos task built p1 3 --waiting person'), single);
+  assert.ok(single.includes(', #3 can be marked as waiting on them instead of putting it in your message (kosmos task built p1 3 --waiting person'), single);
   // Review 2: a mixed list names only the task it fits; the builder's own review wait is left out.
   const mixed = project(); const plainOne = built(mixed); const onReview = built(mixed, { waitingOn: 'review' });
   const mixedSent = run(mixed).find((x) => x.s === REX);
@@ -421,7 +423,7 @@ test('#11918: the suggested mark, followed by the builder, is a change of the wa
   assert.equal(now.builtWaitingOn, 'person');
   assert.equal(now.builtNote, was.builtNote, 'the note was kept');
   assert.equal(now.builtAt, was.builtAt, 'the mark kept its time, so this nudge is not sent again for it');
-  assert.equal(run(id).length, 0, 'the wait-only mark is the same mark, so the nudge is not sent again');
+  assert.equal(run(id).length, 0, 'the told-once record survives the wait-only mark, so the nudge is not sent again');
   const id2 = project(); const m = built(id2);
   const out2 = tasks.setBuilt(id2, m, { by: REX, note: 'a new line for the person', waitingOn: 'person' });
   assert.equal(out2.ok, true, JSON.stringify(out2));

@@ -158,9 +158,10 @@ function tellText(item) {
       if (!fitAll.length) return '';
       const shown = list.slice(0, NAMED_MAX).filter((x) => x.waitOnPerson).map((x) => '#' + x.n);
       const rest = fitAll.length - shown.length;
-      const parts = rest ? shown.concat([rest + (shown.length ? ' more' : '') + ' of yours']) : shown;
+      // Round 4: a single fit task past the shown ones is named, since the command carries its number anyway.
+      const parts = !rest ? shown : fitAll.length === 1 ? ['#' + fitAll[0].n] : shown.concat([rest + (shown.length ? ' more' : '') + ' of yours']);
       const which = parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
-      return 'Or, if another agent gathers what your person needs to see, ' + which + ' can be marked as waiting on them instead'
+      return 'Or, if another agent gathers what your person needs to see, ' + which + ' can be marked as waiting on them instead of putting it in your message'
         + ' (kosmos task built ' + id + ' ' + (fitAll.length === 1 ? fitAll[0].n : '<task-number>') + ' --waiting person changes only what it waits on and messages nobody); make sure that agent has '
         + (fitAll.length === 1 ? 'it' : 'them') + '. ';
     })()
