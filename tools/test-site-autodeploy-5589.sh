@@ -671,6 +671,32 @@ H6771f=$(advance six-seven-seven-one-f); rm -rf "$ST/reported.d"
 ( unset VERCEL_TOKEN; SEC_TOKEN="$(printf 'line1\nline2')" KOSMOS_AUTODEPLOY_SECRETS="$SEC" tick; echo "$RC" > "$T/rc8"; printf '%s' "$OUT" > "$T/out8" )
 { [ "$(cat "$T/rc8")" = 1 ] && grep -q "has more than one line" "$T/out8" && ! grep -q 'line2' "$T/out8"; } && pass "6771: a two-line token is refused and not printed" || bad "6771 two-line token (rc=$(cat "$T/rc8")): $(cat "$T/out8")"
 
+# kosmos#11923: a download the site's dist/ does not have yet is cloned (cp -c -p) from the cut's dist/ before the rsync,
+# and a build above the ceiling (0.7.99, from main's staging pointer) is not. A cp stand-in on PATH logs its arguments and
+# copies without -c, so the arm runs the same on any OS. With a cp that refuses -c (the script's other cp calls still
+# work), the rsync still copies the file.
+mkdir -p "$T/cpbin"
+printf '#!/bin/sh\necho "$*" >> "%s"\n[ "$1" = -c ] && shift\nexec /bin/cp "$@"\n' "$T/cp.log" > "$T/cpbin/cp"
+printf '#!/bin/sh\necho "$*" >> "%s"\n[ "$1" = -c ] && exit 1\nexec /bin/cp "$@"\n' "$T/cp.log" > "$T/cpbin/cp-fails"; chmod +x "$T/cpbin/cp" "$T/cpbin/cp-fails"
+for v in 0.7.30 0.7.200; do printf 'tar %s\n' "$v" > "$CUTDIST/kosmos-$v-arm64.tar.gz"; printf 'sum %s\n' "$v" > "$CUTDIST/kosmos-$v-arm64.tar.gz.sha256"; done
+: > "$T/cp.log"; H11923a=$(advance eleven-nine-two-three-a); rm -rf "$ST/reported.d"; rm -f "$ST/failures" "$ST/parked"
+PATH="$T/cpbin:$PATH" tick
+{ [ "$RC" = 0 ] && grep -qxF -- "-c -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz $T/site/dist/kosmos-0.7.30-arm64.tar.gz" "$T/cp.log" \
+  && grep -qxF -- "-c -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256 $T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256" "$T/cp.log" \
+  && ! grep -q 'kosmos-0.7.200' "$T/cp.log" && ! grep -q 'kosmos-0.7.21-arm64.tar.gz ' "$T/cp.log" \
+  && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" && [ ! -e "$T/site/dist/kosmos-0.7.200-arm64.tar.gz" ]; } \
+  && pass "11923: a new download is cloned (cp -c -p) before the rsync; one already mirrored, and one above the ceiling, are not" \
+  || bad "11923 clone (rc=$RC): cp log '$(tr '\n' '|' < "$T/cp.log")' dist '$(ls "$T/site/dist" | tr '\n' ' ')'"
+rm -f "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256"; : > "$T/cp.log"
+cp "$T/cpbin/cp-fails" "$T/cpbin/cp"; H11923b=$(advance eleven-nine-two-three-b); rm -rf "$ST/reported.d"; rm -f "$ST/failures" "$ST/parked"
+PATH="$T/cpbin:$PATH" tick
+{ [ "$RC" = 0 ] && grep -qF -- "-c -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz " "$T/cp.log" \
+  && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" \
+  && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256"; } \
+  && pass "11923: when the clone fails, the rsync still mirrors the download byte for byte" \
+  || bad "11923 clone fallback (rc=$RC): cp log '$(tr '\n' '|' < "$T/cp.log")' dist '$(ls "$T/site/dist" | tr '\n' ' ')'"
+rm -f "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256" "$CUTDIST/kosmos-0.7.200-arm64.tar.gz" "$CUTDIST/kosmos-0.7.200-arm64.tar.gz.sha256"
+
 # 13) no site configured: a usage error, never a deploy.
 nfinal=$(ndeploys); KOSMOS_AUTODEPLOY_SITE="" bash "$AD" 2>/dev/null; RC=$?
 { [ "$RC" = 2 ] && [ "$(ndeploys)" = "$nfinal" ]; } && pass "no KOSMOS_AUTODEPLOY_SITE: exit 2, nothing deployed" || bad "unset site (rc=$RC)"
