@@ -16,8 +16,9 @@
  * 25-second run_in_background command ran and was gone from the footer once it finished.
  * ⚠️ What this cannot see, kept: a helper agent or command started less than onestep.SHOW_MS ago is not a long step
  * yet, a helper agent started in the background while the agent is still mid-turn draws no wait line yet, and a footer
- * that is off screen reads 0 background commands. Both fail toward saying nothing, as the card did
- * before; the confirm's own sentence still says a restart stops what it is doing.
+ * that is off screen reads 0 background commands, and an agent whose own report says needs_you or blocked carries no
+ * background-wait flag (status.reconcileReport builds those states without it). These fail toward saying nothing, as
+ * the card did before; the confirm's own sentence still says a restart stops what it is doing.
  * ⚠️ And one stale case in the other direction: when this tick's capture failed and the agent's own report says idle,
  * the row carries no 'remembered' mark (status.stateReadFields) while backgroundShellsOf keeps the last count. That can
  * list a command that has just ended and refuse --yes; --force restarts it anyway.
@@ -32,6 +33,8 @@ function runningLines(row, o = {}) {
     if (!row || typeof row !== 'object') return null;
     // As progress.js: no detail on a Windows row, and none from a reading that is only remembered.
     if (row.reachedByChannel === true || row.stateRead === 'remembered' || row.screenRead === 'remembered') return null;
+    // A stopped agent runs nothing: its last frame can still show "1 shell", which must not hold up its restart.
+    if (row.state === 'stopped') return null;
     const now = Number.isFinite(o.now) ? o.now : Date.now();
     const lines = [];
     if (row.stateBackgroundWait === true) lines.push('a helper agent it started in the background');

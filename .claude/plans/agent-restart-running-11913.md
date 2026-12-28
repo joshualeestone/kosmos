@@ -24,7 +24,9 @@
 
 A foreground helper agent or command started less than onestep.SHOW_MS (5 minutes) ago is not a long step yet, and a
 background helper agent started while the agent is still mid-turn draws no wait line yet, so neither is listed; a
-footer off screen reads 0. A held capture under a reported idle can keep a shell count that just ended (it refuses
+footer off screen reads 0; an agent whose own report says needs_you or blocked carries no background-wait flag
+(reconcileReport builds those states without it; carrying it would change that state for every consumer). A stopped
+agent sends no list even if its last frame shows a shell. A held capture under a reported idle can keep a shell count that just ended (it refuses
 --yes; --force overrides). All but the last fail toward saying nothing, which is the old behaviour. Lowering the
 threshold for the restart lookup alone would need the pane and transcript in the route; left for a follow-up if
 feedback shows short helper agents being lost.

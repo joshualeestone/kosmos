@@ -11739,7 +11739,7 @@ cmd_agent() {
       say "  kosmos agent restart \"<name>\" [--yes]           restart one agent, after a confirm (it picks up new settings, skills and hooks;"
       say "                                                  any agent can be restarted this way, as from its page; never yourself;"
       say "                                                  it first says what Kosmos can see the agent has running, nothing for an"
-      say "                                                  agent on Windows; with --yes, that stops the restart unless --force is added)"
+      say "                                                  agent on Windows; with --yes, anything listed stops the restart unless --force)"
       say "  kosmos agent model \"<name>\"                    its model, as its card shows it, and the models it can switch to"
       say "  kosmos agent model \"<name>\" \"<model>\" [--yes]  switch it to that model, after a confirm (as AI Settings' Switch & Restart"
       say "                                                  does: it restarts; <model> as the list shows it, or the model's full id; never yourself)"

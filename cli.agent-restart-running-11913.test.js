@@ -140,4 +140,6 @@ test('engine: runningLines reads the board row (long step, background commands),
   assert.equal(runningLines({ backgroundShells: 1, reachedByChannel: true }), null, 'a Windows row has no reading');
   assert.equal(runningLines({ backgroundShells: 1, screenRead: 'remembered' }), null, 'a held reading is not now');
   assert.equal(runningLines(null), null);
+  assert.equal(runningLines({ state: 'stopped', backgroundShells: 1 }), null, 'a stopped agent\'s last frame held up its restart');
+  assert.deepEqual(runningLines({ state: 'idle', backgroundShells: 1 }), ['1 background command'], 'CONTROL: the same count on a live agent is listed');
 });
