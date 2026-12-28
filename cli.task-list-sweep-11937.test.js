@@ -286,9 +286,10 @@ test('engine verb: a reader that stops after the first line ends it quietly', as
   c.stdout.once('data', () => c.stdout.destroy());
   c.stdin.on('error', () => { /* the verb may stop reading first */ });
   c.stdin.end(JSON.stringify({ all: true, listState: 'built', count: rows.length, tasks: rows }));
-  const code = await new Promise((resolve) => c.on('close', resolve));
+  const done = await new Promise((resolve) => c.on('close', (code, signal) => resolve({ code, signal })));
+  if (typeof done.code !== 'number') throw new Error('no exit code: killed by ' + done.signal);
   assert.equal(err, '', 'stderr');
-  assert.equal(code, 0);
+  assert.equal(done.code, 0);
 });
 test('engine: --state every lists no more done rows than the printed list shows', () => {
   const done = [];
@@ -329,9 +330,13 @@ test('review 5: an older board that ignored mine=1 or every=1 is refused by --id
   const src = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8').split('\n');
   const line = src.find((l) => l.includes('"$_xmod" sweep "$_tout"'));
   assert.ok(line, 'FIXTURE: the across sweep line is not in install/kosmos');
-  const run = (mine, every) => require('node:child_process').spawnSync('/bin/bash', ['-c', 'exec 3>&1; ' + line.trim()], {
-    env: { ...process.env, _xbody: JSON.stringify(OLDER), _xnode: process.execPath, _xmod: path.join(__dirname, 'engine', 'tasklist.js'),
-      _tout: 'ids', _xflag: 'built', _xproj: '', _xdays: '', _tmine: mine, _tevery: every, _tsince: '' }, encoding: 'utf8' });
+  const run = (mine, every) => {
+    const r = require('node:child_process').spawnSync('/bin/bash', ['-c', 'exec 3>&1; ' + line.trim()], {
+      env: { ...process.env, _xbody: JSON.stringify(OLDER), _xnode: process.execPath, _xmod: path.join(__dirname, 'engine', 'tasklist.js'),
+        _tout: 'ids', _xflag: 'built', _xproj: '', _xdays: '', _tmine: mine, _tevery: every, _tsince: '' }, encoding: 'utf8' });
+    if (typeof r.status !== 'number') throw new Error('no exit code: killed by ' + r.signal);
+    return r;
+  };
   const m = run('1', '');
   assert.equal(m.status, 1, 'Mac --mine: ' + m.stdout);
   assert.equal(m.stdout, '', 'Mac --mine: nothing printed as the answer');
@@ -374,9 +379,13 @@ test('review 6: an older board that ignored state= is refused by a project\'s --
   // The two lines before it set _sst and _shide from the words, as they stand.
   const lines = src.slice(at - 2, at + 1).map((l) => l.trim());
   assert.ok(lines[0].includes('_sst=') && lines[1].includes('_shide='), 'FIXTURE: ' + JSON.stringify(lines));
-  const run = (compact, words) => require('node:child_process').spawnSync('/bin/bash', ['-c', 'exec 3>&1; set -- "$@"; ' + lines.join('\n'), 'sh', 'web', ...words], {
-    env: { ...process.env, body: JSON.stringify(WHOLE), _snode: process.execPath, _smod: path.join(__dirname, 'engine', 'tasklist.js'),
-      _tout: 'ids', _compact: compact, _tsince: '', _sst: '', _shide: '' }, encoding: 'utf8' });
+  const run = (compact, words) => {
+    const r = require('node:child_process').spawnSync('/bin/bash', ['-c', 'exec 3>&1; set -- "$@"; ' + lines.join('\n'), 'sh', 'web', ...words], {
+      env: { ...process.env, body: JSON.stringify(WHOLE), _snode: process.execPath, _smod: path.join(__dirname, 'engine', 'tasklist.js'),
+        _tout: 'ids', _compact: compact, _tsince: '', _sst: '', _shide: '' }, encoding: 'utf8' });
+    if (typeof r.status !== 'number') throw new Error('no exit code: killed by ' + r.signal);
+    return r;
+  };
   for (const [form, older] of FORMS) {
     const r = run(form[0] === '--state' ? '' : form[0].slice(2), form);
     assert.equal(r.status, 1, 'Mac web ' + form.join(' ') + ': ' + r.stdout);
@@ -422,7 +431,8 @@ test('engine verb: a --json answer far past 64 KB arrives whole through a pipe',
   const input = JSON.stringify({ all: true, listState: 'built', count: rows.length, tasks: rows });
   const got = await new Promise((resolve, reject) => {
     const c = execFile(process.execPath, [path.join(__dirname, 'engine', 'tasklist.js'), 'sweep', 'json', 'built', '', '', '', '', '', ''], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
-      if (err) { reject(err); return; }
+      if (err && typeof err.code !== 'number') { reject(err); return; }
+      if (err) { reject(new Error('exit ' + err.code)); return; }
       resolve(stdout);
     });
     c.stdin.end(input);
