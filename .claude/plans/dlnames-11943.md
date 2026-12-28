@@ -5,8 +5,9 @@ the V2 check, 4 made by a person that must never be touched).
 
 ## The call
 Names on the existing verb narrow the run to those removed agents, each through the board's own plan and confirm
-(GET then DELETE /api/agent/<name>/leftover). The exact name is used first, else the one name that differs only in case;
-several case-blind matches are ambiguous. Any name that is not a removed agent refuses the whole run with exit 2 before
+(GET then DELETE /api/agent/<name>/leftover). The exact name is used first, else (not with --yes) the one name that differs only in case;
+several case-blind matches are ambiguous. With --yes only the exact name picks an agent, because there a whole leftover goes
+with no question and a case-blind match could land on a person's agent whose name differs only in case (review 1). Any name that is not a removed agent refuses the whole run with exit 2 before
 any plan or DELETE. With names, --yes deletes the whole leftover; without names, --yes keeps the old startup-job-only rule.
 Plans that ask for the name to be typed are still left for the board. Both CLIs (install/kosmos, tools/windows/kosmos-cli.js);
 no engine or route change.
@@ -24,5 +25,9 @@ check must know the exact names it made.
 ## Tests
 cli.agent-delete-leftovers-8547.test.js, both CLIs: named --yes deletes only those agents (full leftover included) and
 reads no other; an unknown name exits 2 with no plan or DELETE (control: a known name deletes); case-blind single match;
---list with names; without names the old rule holds; Windows ambiguous case. The two old arms that refused `tasky --yes`
-as an extra word now use an unknown name. Mutation: disabling either CLI's filter fails only that CLI's arms. 32/32.
+--list with names; without names the old rule holds; with --yes a case-blind name is refused (control: the exact name
+deletes); the ambiguous case; ".", ".." and "" refused before any request; the no-terminal hint with names says --yes
+deletes the whole leftover. All on both CLIs. A name now costs one GET /api/removed before it can be refused, so an
+unreachable board answers 1, not 2. The two old arms that refused `tasky --yes`
+as an extra word now use an unknown name. Mutation: disabling either CLI's filter, or its --yes exact-name rule, fails only that CLI's arms; dropping the
+Windows path-step guard fails its arm. 39/39.

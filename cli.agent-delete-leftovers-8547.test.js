@@ -457,13 +457,37 @@ for (const [label, go] of RUNNERS) {
     assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check2/leftover'], r.out);
     assert.match(r.out, /Left because --yes removes only startup jobs/);
   }));
+  test(`kosmos#11943 ${label}: with --yes only the exact name picks an agent; a case-blind one is refused (control: the exact name deletes)`, () => withStub(NAMED, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'kat', '--yes']);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /kat is not the exact name of a removed agent; with --yes give the exact name, Kat\.[\s\S]*Nothing was deleted\./);
+    assert.equal(seen.filter((x) => x.url !== '/api/removed').length, 0, 'a plan or a delete was sent');
+    const e = await go(port, ['agent', 'delete-leftovers', 'Kat', '--yes']);
+    assert.equal(e.code, 0, e.out);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/Kat/leftover'], 'control: the exact name did not delete');
+  }));
+  test(`kosmos#11943 ${label}: two removed agents differing only in case need the exact name`, () => withStub({ removed: { agents: [{ name: 'Ava' }, { name: 'ava' }] }, plans: { Ava: TASK_ONLY('Ava'), ava: TASK_ONLY('ava') } }, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'AVA', '--list']);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /AVA matches more than one removed agent; give its exact name/);
+    assert.equal(seen.filter((x) => x.url !== '/api/removed').length, 0, 'a plan or a delete was sent');
+    const e = await go(port, ['agent', 'delete-leftovers', 'ava', '--yes']);
+    assert.equal(e.code, 0, e.out);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/ava/leftover']);
+  }));
+  test(`kosmos#11943 ${label}: ".", ".." and an empty name are refused before the board is asked anything`, () => withStub(NAMED, async (port, seen) => {
+    for (const w of ['.', '..', '']) {
+      const r = await go(port, ['agent', 'delete-leftovers', w, '--yes']);
+      assert.equal(r.code, 2, JSON.stringify(w) + ' ' + r.out);
+      assert.match(r.out, /There is no agent called .*, so nothing was deleted\./);
+    }
+    assert.equal(seen.length, 0, 'a path-step name reached the board');
+  }));
+  test(`kosmos#11943 ${label}: names with no terminal and no --yes are refused, and the hint says --yes deletes their whole leftover`, () => withStub(NAMED, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'v2check1']);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /To delete everything left of the named agents without being asked, which cannot be put back, add --yes\./);
+    assert.doesNotMatch(r.out, /only the startup jobs/);
+    assert.equal(seen.length, 0, 'the board was asked');
+  }));
 }
-test('kosmos#11943 Windows: two removed agents differing only in case need the exact name', () => withStub({ removed: { agents: [{ name: 'Ava' }, { name: 'ava' }] }, plans: { Ava: TASK_ONLY('Ava'), ava: TASK_ONLY('ava') } }, async (port, seen) => {
-  const r = await winRun(port, ['agent', 'delete-leftovers', 'AVA', '--yes']);
-  assert.equal(r.code, 2, r.err);
-  assert.match(r.err, /AVA matches more than one removed agent; give its exact name/);
-  assert.equal(deletes(seen).length, 0);
-  const e = await winRun(port, ['agent', 'delete-leftovers', 'ava', '--yes']);
-  assert.equal(e.code, 0, e.err);
-  assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/ava/leftover']);
-}));
