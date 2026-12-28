@@ -370,27 +370,44 @@ test('#11559: the line says how to give a date, for one task and for several, an
   assert.ok(mix.includes('task wake'), 'CONTROL: one of them is the reader\'s own: ' + mix);
 });
 
-test('#11918: the builder is offered marking the task as waiting on the person, unless the mark says so already; a reviewer is not', () => {
-  const choice = (id, n) => '(kosmos task built ' + id + ' ' + n + ' "<what they need to check>" --waiting person)';
+test('#11918: the builder whose mark it is is offered the wait-only mark on the person; not on a review, not when it waits on the person already, not to a reviewer', () => {
+  const choice = (id, n) => 'kosmos task built ' + id + ' ' + n + ' --waiting person keeps your note and tells nobody.';
   const one = project(); const n = built(one);
   const sent = run(one);
   assert.equal(sent.length, 1);
-  assert.ok(sent[0].text.includes('If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them ' + choice(one, n) + '.'), sent[0].text);
+  assert.ok(sent[0].text.includes('If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them: ' + choice(one, n)), sent[0].text);
   const on = project(); built(on, { waitingOn: 'person' });
   const onSent = run(on);
   assert.equal(onSent.length, 1, 'CONTROL: a task already waiting on the person is still told about');
   assert.ok(!onSent[0].text.includes('--waiting person'), 'its mark already says it waits on the person: ' + onSent[0].text);
-  const rv = project(); const m = built(rv, { holders: [REX, ADA], waitingOn: 'review' });
+  const rv = project(); built(rv, { holders: [REX, ADA], waitingOn: 'review' });
   const both = run(rv);
-  const toAda = both.find((x) => x.s === ADA), toRex = both.find((x) => x.s === REX);
-  assert.ok(toAda && toRex, 'CONTROL: builder and reviewer are both told: ' + both.map((x) => x.s).join(','));
-  assert.ok(!toAda.text.includes('--waiting person'), 'a reviewer is asked to review: ' + toAda.text);
-  assert.ok(toRex.text.includes(choice(rv, m)), toRex.text);
+  assert.ok(both.find((x) => x.s === ADA) && both.find((x) => x.s === REX), 'CONTROL: builder and reviewer are both told');
+  for (const x of both) assert.ok(!x.text.includes('--waiting person'), 'review 1: replacing a review wait ends the review unreviewed: ' + x.text);
   const many = project(); built(many); built(many);
   const list = run(many);
   assert.equal(list.length, 1);
-  assert.ok(list[0].text.includes('mark yours as waiting on them instead of messaging them (kosmos task built ' + many + ' <task-number> "<what they need to check>" --waiting person).'), list[0].text);
-  const allOn = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, onPerson: true }, { n: 4, sentence: 'y', days: 20, onPerson: true }] });
-  assert.ok(!allOn.includes('--waiting person'), 'several tasks, all already waiting on the person: ' + allOn);
+  assert.ok(list[0].text.includes('mark yours as waiting on them instead of messaging them: kosmos task built ' + many + ' <task-number> --waiting person keeps your note and tells nobody.'), list[0].text);
+  const allOn = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20 }, { n: 4, sentence: 'y', days: 20 }] });
+  assert.ok(!allOn.includes('--waiting person'), 'no item offers it: ' + allOn);
   assert.ok(!/\u2014/.test(sent[0].text + list[0].text), 'an em dash');
+});
+
+test('#11918: the suggested mark, followed by the builder, is a change of the wait alone (no ready notice, note and time kept); a new note is not (review 1)', () => {
+  const id = project(); const n = built(id);
+  assert.equal(run(id).length, 1, 'CONTROL: the nudge is sent for the mark');
+  const was = stored(id, n);
+  const out = tasks.setBuilt(id, n, { by: REX, waitingOn: 'person' });
+  assert.equal(out.waitsOnly, true, 'the board sends a ready notice for anything but a wait-only change: ' + JSON.stringify(out));
+  const now = stored(id, n);
+  assert.equal(now.builtWaitingOn, 'person');
+  assert.equal(now.builtNote, was.builtNote, 'the note was kept');
+  assert.equal(now.builtAt, was.builtAt, 'the mark kept its time, so this nudge is not sent again for it');
+  assert.equal(run(id).length, 0, 'the wait-only mark is the same mark, so the nudge is not sent again');
+  const id2 = project(); const m = built(id2);
+  const out2 = tasks.setBuilt(id2, m, { by: REX, note: 'a new line for the person', waitingOn: 'person' });
+  assert.notEqual(out2.waitsOnly, true, 'CONTROL: a mark with a new note is new work, which notifies the person');
+  const other = project(); const k = built(other);
+  const out3 = tasks.setBuilt(other, k, { by: ADA, waitingOn: 'person' });
+  assert.notEqual(out3.waitsOnly, true, 'CONTROL: from an agent whose mark it is not, it is a new mark (why only the marker is offered it)');
 });
