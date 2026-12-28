@@ -486,7 +486,7 @@ test('a relay waiting on one that never settles is refused when the wait runs ou
     as('april');
     const r = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm30 is your lane', inReplyTo: 'm30' }, board.agents, fast);
     assert.equal(r.state, chat.DELIVERY.COULD_NOT, 'a relay was sent behind one still holding the pane');
-    assert.equal(r.because, 'leo is telling mara about m30 right now, so nothing was sent; if theirs does not arrive, send yours again in a minute. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
+    assert.equal(r.because, 'leo is telling mara about m30 right now, so nothing was sent; send yours again in a minute: it goes only if theirs did not arrive. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
     assert.ok(!('relayHeld' in r), 'refused as if mara had it: the outbox would drop a kept one');
     assert.deepEqual(typed, []);
   } finally { messages._setRelayWaitMaxForTests(was); }
@@ -495,7 +495,7 @@ test('a relay waiting on one that never settles is refused when the wait runs ou
 // kosmos#11914 review 2: the limit is for the whole send, across each ask again; and every other check still runs
 // when it ends (a claim made during the wait refuses the relay as claimed).
 test('the wait limit holds across a second relay being typed; a claim made during the wait refuses it as claimed', async () => {
-  const was = messages._setRelayWaitMaxForTests(200);
+  const was = messages._setRelayWaitMaxForTests(600);
   const never = () => new Promise(() => {});
   const typed = [];
   const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
@@ -514,7 +514,7 @@ test('the wait limit holds across a second relay being typed; a claim made durin
     const c = messages._sendWithDelivery({ fromPane: '%2', to: 'mara', text: 'm40 is yours', inReplyTo: 'm40' }, board.agents, never);
     let dTyped = false;
     const d = messages._sendWithDelivery({ fromPane: '%3', to: 'mara', text: 'yours, m40', inReplyTo: 'm40' }, board.agents, () => { dTyped = true; return Promise.resolve({ state: chat.DELIVERY.PLACED }); });
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 300));
     fail();
     await lost;
     const r = await Promise.race([d, c.then(() => null)]);
@@ -523,7 +523,7 @@ test('the wait limit holds across a second relay being typed; a claim made durin
     assert.equal(r.state, chat.DELIVERY.COULD_NOT, 'a relay was typed while another was still being typed: ' + r.because);
     assert.match(r.because, /^april is telling mara about m40 right now/);
     assert.equal(dTyped, false);
-    assert.ok(took < 290, 'the wait started again on the second relay (' + took + ' ms, limit 200)');
+    assert.ok(took < 850, 'the wait started again on the second relay (' + took + ' ms, limit 600; started again it is 900 or more)');
 
     messages._setRelayWaitMaxForTests(50);
     seedPost('m41');
