@@ -1,0 +1,39 @@
+'use strict';
+/**
+ * kosmos#11913: what an agent has running now, said before `kosmos agent restart` asks, so a restart does not end a
+ * background command or a helper agent nobody knew about. From a feedback report on 0.8.78: the confirm said a restart
+ * "stops what it is doing now" without saying what that was, and a "1 shell" line from a finished command read the same
+ * as a live one to the agent that had to read the window.
+ *
+ * FROM THE BOARD'S OWN ROW, the reading `kosmos agent list` and "How is it going?" already use (engine/progress.js),
+ * never a second reading of the window:
+ *   - backgroundShells: background commands its footer says are running (status.backgroundShellsOf, kosmos#8846);
+ *   - oneStep: one tool call running for minutes, from its transcript (status.oneStepOf, kosmos#8286), which is how a
+ *     helper agent (Agent, Task) shows as well.
+ * ⚠️ What this cannot see, kept: a helper agent or command started less than onestep.SHOW_MS ago is not a long step
+ * yet, and a footer that is off screen reads 0 background commands. Both fail toward saying nothing, as the card did
+ * before; the confirm's own sentence still says a restart stops what it is doing.
+ *
+ * Pure. runningLines(row) never throws: null when the row gives no reading (no row, a Windows row, a held reading),
+ * else an array of plain phrases, empty when nothing is running.
+ */
+const { toolWords, spokenDuration } = require('./progress');
+
+function runningLines(row, o = {}) {
+  try {
+    if (!row || typeof row !== 'object') return null;
+    // As progress.js: no detail on a Windows row, and none from a reading that is only remembered.
+    if (row.reachedByChannel === true || row.stateRead === 'remembered' || row.screenRead === 'remembered') return null;
+    const now = Number.isFinite(o.now) ? o.now : Date.now();
+    const lines = [];
+    const step = row.oneStep && typeof row.oneStep === 'object' ? row.oneStep : null;
+    const since = step ? Date.parse(step.since) : NaN;
+    if (step && Number.isFinite(since)) lines.push(toolWords(step.tool) + ', running for ' + spokenDuration(now - since));
+    const jobs = Number.isInteger(row.backgroundShells) && row.backgroundShells > 0 ? row.backgroundShells : 0;
+    if (jobs === 1) lines.push('1 background command');
+    else if (jobs > 1) lines.push(jobs + ' background commands');
+    return lines;
+  } catch { return null; }
+}
+
+module.exports = { runningLines };

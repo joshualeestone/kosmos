@@ -245,8 +245,9 @@ const USAGE = {
     '                                                  (<account>: its name as kosmos accounts shows it, or main;',
     '                                                  with --yes, a move that would lose skills or hooks also needs --accept-loss;',
     '                                                  like a move in Settings, the automatic mover then leaves that agent for a day)',
-    '  kosmos agent restart "<name>" [--yes]           restart one agent, after a confirm (it picks up new settings, skills and hooks;',
+    '  kosmos agent restart "<name>" [--yes [--force]] restart one agent, after a confirm (it picks up new settings, skills and hooks;',
     '                                                  any agent can be restarted this way, as from its page; never yourself;',
+    '                                                  it first says what the agent has running; with --yes, that refuses unless --force;',
     '                                                  it needs the board token, which a Windows agent may not hold)',
     '  kosmos agent model "<name>"                    its model, as its card shows it, and the models it can switch to',
     '  kosmos agent model "<name>" "<model>" [--yes]  switch it to that model, after a confirm (as AI Settings\' Switch & Restart',
@@ -4842,10 +4843,11 @@ async function refuseIfSelf(ctx, name, done, selfSentence) {
 }
 /* kosmos#8071: install/kosmos's `agent restart`, through the agent page's own Restart (POST /api/agent/<name>/restart),
    so the engine decides and words everything; a confirm, or --yes; the outcome read back. */
-const AGENT_RESTART_USAGE = 'Usage: kosmos agent restart "<name>" [--yes]   (--yes: do not ask first, for scripts)';
+const AGENT_RESTART_USAGE = 'Usage: kosmos agent restart "<name>" [--yes [--force]]   (--yes: do not ask first, for scripts; --force: with --yes, restart it even while it has something running)';
 async function agentRestart(ctx, args) {
   const yes = args.includes('--yes');
-  const words = args.filter((a) => a !== '--yes');
+  const force = args.includes('--force');   // kosmos#11913
+  const words = args.filter((a) => a !== '--yes' && a !== '--force');
   const typed = typeof words[0] === 'string' ? words[0].trim() : words[0];
   if (!typed) { ctx.err(AGENT_RESTART_USAGE); return 2; }
   let name = typed;
@@ -4862,6 +4864,12 @@ async function agentRestart(ctx, args) {
   if (rj.ok === true && typeof rj.name === 'string' && rj.name) name = flat(rj.name).trim() || name;
   else if (rj.ok === false && typeof rj.because === 'string') { ctx.err('Nothing was restarted: ' + clause(flat(rj.because)) + '.' + (rj.readFailed ? ' Try again in a moment.' : '')); return 1; }
   if (await refuseIfSelf(ctx, name, 'restarted', name + ' is you, and restarting yourself ends this session before you see the answer. Use "Write a handoff, then restart" on your page instead.')) return 2;
+  /* kosmos#11913: what it has running now, as the board reads it (engine/restartrunning.js), before the confirm; with
+     --yes, anything running refuses unless --force is also given (a wedged agent with a stuck command still needs a
+     restart). A board that sends no list (older, or no reading of this agent) says nothing and refuses nothing. */
+  const running = rj.ok === true && Array.isArray(rj.running) ? rj.running.map((l) => flat(l).trim()).filter(Boolean) : [];
+  if (running.length) ctx.out(name + ' has this running now: ' + running.join('; ') + '.');
+  if (yes && running.length && !force) { ctx.err('Nothing was restarted: a restart would stop what ' + name + ' has running. To restart it anyway, add --force with --yes.'); return 1; }
   ctx.out('Restarting ' + name + ' stops what it is doing now, if it is running, and starts it with its current settings, skills and hooks.');
   if (!yes) {
     const answer = await ctx.ask('Restart ' + name + '? [y/N] ');
