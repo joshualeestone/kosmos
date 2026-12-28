@@ -695,7 +695,7 @@ PATH="$T/cpbin:$PATH" tick
 { [ "$RC" = 0 ] && grep -qF -- "-c -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz " "$T/cp.log" \
   && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" \
   && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256" \
-  && printf '%s' "$OUT" | grep -qF 'clone not made for kosmos-0.7.30-arm64.tar.gz (rsync copies it): cp: clone refused (stand-in)'; } \
+  && printf '%s' "$OUT" | grep -cF 'clone not made for kosmos-0.7.30-arm64.tar.gz (rsync copies it): cp: clone refused (stand-in)' >/dev/null; } \
   && pass "11923: when the clone fails, it is logged and the rsync still mirrors the download byte for byte" \
   || bad "11923 clone fallback (rc=$RC): cp log '$(tr '\n' '|' < "$T/cp.log")' dist '$(ls "$T/site/dist" | tr '\n' ' ')'"
 rm -f "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256" "$CUTDIST/kosmos-0.7.200-arm64.tar.gz" "$CUTDIST/kosmos-0.7.200-arm64.tar.gz.sha256"
