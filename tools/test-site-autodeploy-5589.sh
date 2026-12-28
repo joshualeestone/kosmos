@@ -676,21 +676,22 @@ H6771f=$(advance six-seven-seven-one-f); rm -rf "$ST/reported.d"
 # copies without -c, so the arm runs the same on any OS. With a cp that refuses -c (the script's other cp calls still
 # work), the rsync still copies the file.
 mkdir -p "$T/cpbin"
-printf '#!/bin/sh\necho "$*" >> "%s"\n[ "$1" = -c ] && shift\nexec /bin/cp "$@"\n' "$T/cp.log" > "$T/cpbin/cp"
+printf '#!/bin/sh\necho "$*" >> "%s"\n[ "$1" = -c ] || exec /bin/cp "$@"\nshift 2\n/bin/cp "$@" || exit 1\nfor d; do :; done\nls -i "$d" | awk '"'"'{print $1}'"'"' >> "%s"\n' "$T/cp.log" "$T/cp.ino" > "$T/cpbin/cp"
 printf '#!/bin/sh\necho "$*" >> "%s"\n[ "$1" = -c ] && exit 1\nexec /bin/cp "$@"\n' "$T/cp.log" > "$T/cpbin/cp-fails"; chmod +x "$T/cpbin/cp" "$T/cpbin/cp-fails"
-for v in 0.7.30 0.7.200; do printf 'tar %s\n' "$v" > "$CUTDIST/kosmos-$v-arm64.tar.gz"; printf 'sum %s\n' "$v" > "$CUTDIST/kosmos-$v-arm64.tar.gz.sha256"; done
-: > "$T/cp.log"; H11923a=$(advance eleven-nine-two-three-a); rm -rf "$ST/reported.d"; rm -f "$ST/failures" "$ST/parked"
+for v in 0.7.30 0.7.200; do printf 'tar %s\n' "$v" > "$CUTDIST/kosmos-$v-arm64.tar.gz"; printf '%s  kosmos-%s-arm64.tar.gz\n' "$(shasum -a 256 "$CUTDIST/kosmos-$v-arm64.tar.gz" | awk '{print $1}')" "$v" > "$CUTDIST/kosmos-$v-arm64.tar.gz.sha256"; done
+: > "$T/cp.log"; : > "$T/cp.ino"; H11923a=$(advance eleven-nine-two-three-a); rm -rf "$ST/reported.d"; rm -f "$ST/failures" "$ST/parked"
 PATH="$T/cpbin:$PATH" tick
-{ [ "$RC" = 0 ] && grep -qxF -- "-c -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz $T/site/dist/kosmos-0.7.30-arm64.tar.gz" "$T/cp.log" \
-  && grep -qxF -- "-c -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256 $T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256" "$T/cp.log" \
+{ [ "$RC" = 0 ] && grep -qxF -- "-c -X -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz $T/site/dist/kosmos-0.7.30-arm64.tar.gz" "$T/cp.log" \
+  && grep -qxF -- "-c -X -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256 $T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256" "$T/cp.log" \
   && ! grep -q 'kosmos-0.7.200' "$T/cp.log" && ! grep -q 'kosmos-0.7.21-arm64.tar.gz ' "$T/cp.log" \
-  && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" && [ ! -e "$T/site/dist/kosmos-0.7.200-arm64.tar.gz" ]; } \
-  && pass "11923: a new download is cloned (cp -c -p) before the rsync; one already mirrored, and one above the ceiling, are not" \
-  || bad "11923 clone (rc=$RC): cp log '$(tr '\n' '|' < "$T/cp.log")' dist '$(ls "$T/site/dist" | tr '\n' ' ')'"
+  && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" && [ ! -e "$T/site/dist/kosmos-0.7.200-arm64.tar.gz" ] \
+  && [ -n "$(head -1 "$T/cp.ino")" ] && [ "$(head -1 "$T/cp.ino")" = "$(ls -i "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" | awk '{print $1}')" ]; } \
+  && pass "11923: a new download is cloned (cp -c -X -p) before the rsync and rsync keeps that file (same inode); one already mirrored, and one above the ceiling, are not" \
+  || bad "11923 clone (rc=$RC, ino at copy '$(head -1 "$T/cp.ino")' now '$(ls -i "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" 2>/dev/null | awk '{print $1}')'): cp log '$(tr '\n' '|' < "$T/cp.log")' dist '$(ls "$T/site/dist" | tr '\n' ' ')'"
 rm -f "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256"; : > "$T/cp.log"
 cp "$T/cpbin/cp-fails" "$T/cpbin/cp"; H11923b=$(advance eleven-nine-two-three-b); rm -rf "$ST/reported.d"; rm -f "$ST/failures" "$ST/parked"
 PATH="$T/cpbin:$PATH" tick
-{ [ "$RC" = 0 ] && grep -qF -- "-c -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz " "$T/cp.log" \
+{ [ "$RC" = 0 ] && grep -qF -- "-c -X -p $CUTDIST/kosmos-0.7.30-arm64.tar.gz " "$T/cp.log" \
   && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz" \
   && cmp -s "$CUTDIST/kosmos-0.7.30-arm64.tar.gz.sha256" "$T/site/dist/kosmos-0.7.30-arm64.tar.gz.sha256"; } \
   && pass "11923: when the clone fails, the rsync still mirrors the download byte for byte" \
