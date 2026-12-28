@@ -30,7 +30,7 @@ post with its pictures and the line that a simulator is not a phone; needs-devic
 
 ## Weakest premise
 
-That part 1/3 has room for two more methods (about 1 to 2 minutes). Measured 2026-12-28 on the two latest green
-ios.yml runs carrying 30 DesignShots methods (roommissed-10858, duodark-11770): the whole 1/3 job took 49 and 51
-minutes, setup included, against a 75-minute limit.
+That part 1/3 has room for two more methods (about 1 to 2 minutes). Measured 2026-12-28 on two recent green ios.yml runs:
+roommissed-10858 (30 DesignShots methods) took 49 minutes for the whole 1/3 job and duodark-11770 (28) took 51,
+setup included, against a 75-minute limit. Runner speed varies more than two methods add.
 No hosted run of these two shots yet.
