@@ -125,6 +125,8 @@ test('#4884 vote: clear takes a vote back, and never registers an agent with no 
     await cv.vote('mara', 'post', POST, 'up');
     assert.deepEqual(await cv.vote('mara', 'post', POST, 'clear'), { ok: true, text: `Recorded: you took back your vote on post ${POST}. Its score is now 0.` });
     assert.equal(voteCalls(b.st).at(-1).raw, '{"value":0}');
+    // kosmos#11956 review 1: a registered agent clearing a vote it no longer has (the service answers changed: false).
+    assert.deepEqual(await cv.vote('mara', 'post', POST, 'clear'), { ok: true, text: `Nothing to record: you had no vote on post ${POST}. Its score is now 0.` });
   } finally { await b.close(); }
 });
 
