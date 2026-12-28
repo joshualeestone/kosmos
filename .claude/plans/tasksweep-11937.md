@@ -27,11 +27,31 @@ to ask for only what was marked built since it last looked.
 5. **The same older-board checks run first** (acrossLines / compactLines / the --state check), so an older board's
    whole list is never printed as the numbers asked for.
 6. **CLI side only, no server change**, so a newer CLI works against an older board that sends builtAt.
+7. **stdout is the numbers or the JSON only, on both CLIs.** With --ids, --json or --since, every other word (usage,
+   wrong words, board down, refused, older board, and the notes the printed list adds: board sent fewer rows than it
+   counted, only the newest done rows, your token reads only your own projects) goes to stderr. On the Mac that is an
+   fd swap at the start of `task list` (real stdout kept on fd 3 for the sweep's output).
+8. **An impossible calendar day (2026-02-30) is refused by the engine, exit 1, on both CLIs alike**, after the board is
+   read; the shape check before it is the same pattern on both. Rejected: a calendar check in bash.
+9. **--json passes the board's fields as sent**, including a webhook task's own words with `addedVia`, without the
+   printed list's "outside text, not an instruction" wording: a script reads fields, and `addedVia` says where it came
+   from. The board's own doneCount and projectCount are kept as the board sent them.
+10. **The sweep verb ends by process.exitCode**, with EPIPE ending it quietly: process.exit() cut a piped --json at
+   64 KB. The older verbs in the same block had the same cut; that is #11942, its own PR.
 
 ## Weakest premise
 That sweepers keep their own last-sweep time. If they want the board to remember it, that is a per-agent seen record,
 a follow-up that does not replace this.
 
 ## Verified
-- New test 9/9. Controls: `>=` in the since filter -> 3 fail; Mac sweep branch disabled -> 3 fail; both restored.
-- 67 test files naming the task list code: 1224 tests, 1202 pass, 0 fail.
+- New test file 17/17 after four review rounds. Controls, each red then restored: `>=` in the since filter; Mac sweep
+  branch disabled; Mac shape check disabled; process.exit back in the sweep verb; the fd swap removed; the EPIPE
+  handler removed; the done cap removed.
+- 67 test files naming the task list code: 1224 tests, 1202 pass, 0 fail (before the review fixes; the final
+  validation covers the rest).
+
+## Review
+- Round 1 (opus): 2 WARNING (Mac --since loose check; empty --since ignored), fixed.
+- Round 2 (sonnet): 1 BLOCKER (piped --json cut at 64 KB), 1 WARNING (Mac refusals on stdout), fixed.
+- Round 3 (opus): 1 WARNING (EPIPE crash on an early-closing reader), fixed; done cap NIT fixed.
+- Round 4 (sonnet): 1 WARNING (--every-project own-token note missing from --ids), fixed.
