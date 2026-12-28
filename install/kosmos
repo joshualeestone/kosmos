@@ -11750,8 +11750,8 @@ cmd_agent() {
       say "                                                  only leftovers that are nothing but a Windows startup job, so on a Mac"
       say "                                                  or Linux it deletes nothing today: run it at a terminal there"
       say "  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing"
-      say "  kosmos agent delete-leftovers \"<name>\" ... [--yes | --list]   only those removed agents; --yes deletes them with no"
-      say "                                                  question, by exact name only (for a check that deletes the agents it made)"
+      say "  kosmos agent delete-leftovers \"<name>\" ... [--yes | --list]   only those removed agents; --yes: no question, exact"
+      say "                                                  names only (for a check that deletes the agents it made)"
       exit 2 ;;
     delete-leftovers)
       # kosmos#8547 / kosmos#11943: --yes, --list, and removed agents' names; an option-shaped word is refused here.
@@ -12511,7 +12511,7 @@ cmd_agent() {
           const yes=!!process.env.KOSMOS_DL_EXACT;const pick=[];const bad=[];
           for(const w of want){const ex=rows.find((r)=>r.name===w);const f=rows.filter((r)=>r.name.toLowerCase()===w.toLowerCase());const hit=ex||(f.length===1&&!yes?f[0]:null);
             const also=yes&&ex?rows.find((r)=>r.shown===w&&r.name!==w):null;
-            if(also){bad.push(w+" is one removed agent\x27s name and how another is shown ("+also.name+"); with --yes that is not enough to tell them apart");continue;}
+            if(also){bad.push(w+" is one removed agent\x27s name and how another is shown ("+also.name+"); with --yes that is not enough to tell them apart, so delete it at a terminal or from the board");continue;}
             if(hit){if(!pick.includes(hit))pick.push(hit);continue;}
             if(f.length>1)bad.push(w+" matches more than one removed agent; give its exact name");
             else if(f.length===1)bad.push(w+" is not the exact name of a removed agent; with --yes give the exact name, "+f[0].name);
