@@ -250,6 +250,10 @@ test('engine: when the board sent fewer rows than it counted, a warning goes bes
   const e = tasklist.sweepLines({ all: true, listState: 'every', count: 1, doneCount: 25, tasks: [{ projectId: 'web', number: 2, group: 'done' }] }, 'ids', { flag: 'every' });
   assert.deepEqual(e.warn, ['Only the 1 most recently finished of 25 done tasks were sent.']);
   assert.deepEqual(tasklist.sweepLines({ all: true, listState: 'built', count: 1, tasks: [{ projectId: 'web', number: 1 }] }, 'ids', { flag: 'built' }).warn, []);
+  const own = tasklist.sweepLines({ all: true, every: true, member: true, listState: 'built', count: 1, tasks: [{ projectId: 'web', number: 1 }] }, 'ids', { flag: 'built', every: true });
+  assert.deepEqual(own.warn, ['The projects you are not on are not listed: your token reads only your own.'], 'review 4: as the printed list says it');
+  const stale = tasklist.sweepLines({ all: true, listState: 'open', quietDays: 7, count: 2, tasks: [{ projectId: 'web', number: 3 }, { projectId: 'ops', number: 8 }] }, 'ids', { flag: 'stale', days: 7 });
+  assert.deepEqual(stale.lines, ['web 3', 'ops 8'], 'a --stale answer with rows');
   assert.equal(tasklist.sinceMs('2026-02-30'), null);
   assert.equal(tasklist.sinceMs('2028-02-29'), Date.parse('2028-02-29'));
 });

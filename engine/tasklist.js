@@ -521,6 +521,8 @@ function sweepLines(body, out, opts = {}) {
   const warn = [];
   if (Number.isInteger(body.count) && body.count !== body.tasks.length) warn.push('The board counted ' + body.count + ' but sent ' + body.tasks.length + ': list again to see them all.');
   const doneSent = body.tasks.filter((x) => x && x.group === 'done').length;
+  // Review 4: and, as acrossLines says it, that an agent's own token reads only the projects it is on.
+  if (opts.every === true && body.member === true) warn.push('The projects you are not on are not listed: your token reads only your own.');
   if (flag === 'every' && Number.isInteger(body.doneCount) && body.doneCount > doneSent) warn.push('Only the ' + doneSent + ' most recently finished of ' + body.doneCount + ' done tasks were sent.');
   if (out === 'json') {
     const answer = { ...body, tasks, count: tasks.length };
