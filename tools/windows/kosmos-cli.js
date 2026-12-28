@@ -2225,6 +2225,7 @@ async function taskListAcross(ctx, args, sweep = {}) {
     if (typeof tasklist.sweepLines !== 'function') { ctx.err('This install of Kosmos cannot list tasks as --' + sweep.out + ' yet; update Kosmos.'); return 1; }
     const s = tasklist.sweepLines(r.json, sweep.out, { flag, project, days, mine, every, since: sweep.since || '' });
     for (const line of s.lines) (s.rc ? ctx.err : ctx.out)(line);
+    for (const line of s.warn || []) ctx.err(line);
     return s.rc;
   }
   const shown = tasklist.acrossLines(r.json, flag, { project, days, mine, every });
@@ -2259,6 +2260,7 @@ function sweepOut(ctx, tasklist, json, sweep, opts) {
   if (!tasklist || typeof tasklist.sweepLines !== 'function') { ctx.err('This install of Kosmos cannot list tasks as --' + sweep.out + ' yet; update Kosmos.'); return 1; }
   const s = tasklist.sweepLines(json, sweep.out, { ...opts, since: sweep.since || '' });
   for (const line of s.lines) (s.rc ? ctx.err : ctx.out)(line);
+  for (const line of s.warn || []) ctx.err(line);
   return s.rc;
 }
 
