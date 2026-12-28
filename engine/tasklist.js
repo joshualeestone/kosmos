@@ -486,7 +486,8 @@ function sinceMs(text) {
   if (!Number.isFinite(ms)) return null;
   /* Review 1: Date.parse rolls 2026-02-30 over to 2026-03-02; a day that is not on the calendar is refused instead. */
   const [y, m, d] = text.slice(0, 10).split('-').map(Number);
-  const day = new Date(Date.UTC(y, m - 1, d));
+  const day = new Date(0);
+  day.setUTCFullYear(y, m - 1, d);   // review 7: not Date.UTC, which reads years 0 to 99 as 1900 to 1999
   return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d ? ms : null;
 }
 /**
@@ -506,6 +507,8 @@ function sweepLines(body, out, opts = {}) {
   else if (opts.state && body.listState !== opts.state) check = { lines: ['This board is older than --state, so it listed every task. Update Kosmos, or list without --state.'], rc: 1 };
   if (check && check.rc) return check;
   let tasks = body.tasks;
+  // Review 7: a row that is not an object is never a task; dropped here so no filter below can crash on it.
+  tasks = tasks.filter((x) => x && typeof x === 'object');
   if (!flag && opts.hide === true) tasks = tasks.filter((x) => x.isClosed !== true);
   /* Review 3: --state every keeps at most EVERY_DONE_SHOWN done rows, as acrossLines does, so the numbers never list a
      done task the printed list leaves out. */

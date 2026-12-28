@@ -179,6 +179,19 @@ test('both CLIs: --since keeps only tasks marked built after that time', async (
     assert.equal(r.code, 0, label + ': ' + r.err);
     assert.deepEqual(r.out, [A + ' ' + N['a-built'], B + ' ' + N['b-built']], label);
   });
+  // Review 7: and on a project's own forms, which take --since through their own branch on each CLI.
+  await both([A, '--built', '--ids', '--since', FIRST_BUILT], (r, label) => {
+    assert.equal(r.code, 0, label + ': ' + r.err);
+    assert.deepEqual(r.out, [], label + ': a-built was marked at that time, not after it');
+  });
+  await both([A, '--built', '--ids', '--since', '2000-01-01'], (r, label) => {
+    assert.equal(r.code, 0, label + ': ' + r.err);
+    assert.deepEqual(r.out, [String(N['a-built'])], label);
+  });
+  await both([A, '--ids', '--since', '2999-01-01T00:00:00Z'], (r, label) => {
+    assert.equal(r.code, 0, label + ': ' + r.err);
+    assert.deepEqual(r.out, [], label);
+  });
   await both(['--all', '--built', '--ids', '--since', '2999-01-01T00:00:00Z'], (r, label) => {
     assert.equal(r.code, 0, label + ': ' + r.err);
     assert.deepEqual(r.out, [], label + ': nothing marked after it prints nothing');
@@ -256,6 +269,10 @@ test('engine: when the board sent fewer rows than it counted, a warning goes bes
   assert.deepEqual(stale.lines, ['web 3', 'ops 8'], 'a --stale answer with rows');
   assert.equal(tasklist.sinceMs('2026-02-30'), null);
   assert.equal(tasklist.sinceMs('2028-02-29'), Date.parse('2028-02-29'));
+  assert.equal(tasklist.sinceMs('0001-01-01'), Date.parse('0001-01-01'), 'review 7: a year under 100 is a real year');
+  assert.equal(tasklist.sinceMs('0000-01-01'), Date.parse('0000-01-01'));
+  const odd = tasklist.sweepLines({ count: 3, tasks: [null, 'x', { number: 4, builtAt: '2026-12-28T10:00:00Z' }] }, 'ids', { project: 'web', hide: true, since: '2026-01-01' });
+  assert.deepEqual(odd.lines, ['4'], 'review 7: a row that is not an object is skipped, not a crash');
 });
 /* Review 3: a reader that stops early (`| head -1`) closes the pipe; the verb ends quietly (exit 0, nothing on stderr)
    instead of crashing on an unhandled EPIPE. */

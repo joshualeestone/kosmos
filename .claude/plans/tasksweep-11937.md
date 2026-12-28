@@ -57,3 +57,4 @@ a follow-up that does not replace this.
 - Round 4 (sonnet): 1 WARNING (--every-project own-token note missing from --ids), fixed.
 - Round 5 (opus): 1 WARNING (no test that --mine and --every-project reach the older-board checks), fixed with a stub board on Windows and the Mac line run as it stands; NIT done-cap warning counted after the cap and before --since, fixed.
 - Round 6 (sonnet): 2 WARNING, both test gaps (a project's --ids forms reaching the older-board checks; bare numbers on one-project --mine and --stale), fixed; the reviewer's four perturbations each turn the new tests red.
+- Round 7 (opus): 1 WARNING, a test gap (--since on a project's own forms), fixed; NITs fixed: years 0000 to 0099 were refused (Date.UTC), a non-object row could crash a filter.
