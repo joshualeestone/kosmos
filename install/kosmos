@@ -11777,7 +11777,7 @@ cmd_agent() {
       fi
       if [ -z "$KOSMOS_DL_YES" ] && [ -z "$KOSMOS_DL_LIST" ] && [ ! -t 0 ]; then
         if [ -n "$KOSMOS_DL_NAMES" ]; then
-          say "Nothing was deleted: there is no terminal here to confirm on. To delete what is left of the named agents without being asked, add --yes. To see what would be deleted, add --list."
+          say "Nothing was deleted: there is no terminal here to confirm on. To delete what is left of the named agents without being asked, add --yes and give the exact names. To see what would be deleted, add --list."
         else
           say "Nothing was deleted: there is no terminal here to confirm on. To remove only the startup jobs left by removed agents without being asked, add --yes. To see what would be deleted, add --list."
         fi
@@ -12513,6 +12513,8 @@ cmd_agent() {
           const want=[...new Set((process.env.KOSMOS_DL_WANT||"").split("\n").filter(Boolean))];
           const yes=!!process.env.KOSMOS_DL_EXACT;const pick=[];const bad=[];
           for(const w of want){const ex=rows.find((r)=>r.name===w);const f=rows.filter((r)=>r.name.toLowerCase()===w.toLowerCase());const hit=ex||(f.length===1&&!yes?f[0]:null);
+            const also=yes&&ex?rows.find((r)=>r.shown===w&&r.name!==w):null;
+            if(also){bad.push(w+" is one removed agent\x27s name and how another is shown ("+also.name+"); with --yes that is not enough to tell them apart");continue;}
             if(hit){if(!pick.includes(hit))pick.push(hit);continue;}
             if(f.length>1)bad.push(w+" matches more than one removed agent; give its exact name");
             else if(f.length===1)bad.push(w+" is not the exact name of a removed agent; with --yes give the exact name, "+f[0].name);
@@ -12568,7 +12570,7 @@ cmd_agent() {
         [ -z "$dl_folders" ] || say "Their folders would go to the Trash."
         for dl_i in "${!dl_gotask[@]}"; do [ -n "${dl_gotask[$dl_i]}" ] || dl_nfull=$((dl_nfull + 1)); done
         [ "$dl_nfull" -eq 0 ] || say "$dl_nfull of these would delete more than a startup job: once deleted they cannot be put back from the board."
-        if [ -n "$KOSMOS_DL_NAMES" ]; then say "Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first), or with --yes."
+        if [ -n "$KOSMOS_DL_NAMES" ]; then say "Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first), or with --yes and the exact names."
         else say "Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first)."; fi
         exit 0
       fi
