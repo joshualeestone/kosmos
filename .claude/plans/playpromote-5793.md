@@ -6,7 +6,7 @@
 ## Change
 - `android/tools/play-promote.js` (new): `--version-code <n> --notes-file <path>`, with `--from` (default internal), `--track` (default production), `--name`, `--language` (default en-US), `--dry-run`, `--package`, `--key-target`.
   - It refuses unless the `--from` track holds the versionCode in a completed release (never a halted or draft one).
-  - It logs what the target track holds and refuses a staged or halted rollout there, since the PUT replaces every release on it.
+  - It logs what the target track holds and refuses a staged, halted or draft release there, since the PUT replaces every release on it.
   - A flag never takes the next flag as its value.
   - After a commit is attempted, every message says committed or unknown, never "nothing was published".
   - It sets one completed release with the notes, at most 500 characters, which is Play's limit.
