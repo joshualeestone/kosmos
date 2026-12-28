@@ -54,6 +54,7 @@ async function stub(opts = {}) {
       if (req.method === 'POST' && p === EDITS) { n += 1; const id = `edit-${n}`; pending[id] = {}; return send({ id }); }
       let m = p.match(/\/edits\/([^/:]+)\/tracks\/([^/]+)$/);
       if (m && req.method === 'GET') {
+        if (opts.readStatus && m[1] === 'edit-2') return send({ track: m[2], releases: [{ status: opts.readStatus, versionCodes: committed[m[2]] }] });
         const codes = (pending[m[1]] && pending[m[1]][m[2]]) || committed[m[2]] || [];
         const status = (opts.status && opts.status[m[2]]) || 'completed';
         return send({ track: m[2], releases: codes.length ? [{ status, versionCodes: codes }] : [] });
@@ -234,11 +235,11 @@ test('a halted or draft release on the from track is not promoted', async () => 
 });
 
 test('a staged or halted rollout on the target track is refused, and the run says what is there', async () => {
-  for (const status of ['inProgress', 'halted']) {
+  for (const status of ['inProgress', 'halted', 'draft']) {
     const s = await stub({ status: { production: status } });
     const logs = [];
     try {
-      await assert.rejects(runTool(s, ['--version-code', '7'], logs), /has a staged or halted rollout/);
+      await assert.rejects(runTool(s, ['--version-code', '7'], logs), /has a staged, halted or draft release/);
       assert.ok(logs.includes(`track production now: ${status} [4]`), JSON.stringify(logs));
       assert.ok(!seqOf(s).some((x) => x.startsWith('PUT')));
     } finally { await s.close(); }
@@ -268,5 +269,12 @@ test('a failed commit says the outcome is unknown, never that nothing was publis
   try {
     await assert.rejects(runTool(s, ['--version-code', '7'], logs), /whether Google applied it is unknown/);
     assert.ok(!logs.some((l) => l.includes('nothing was published')), JSON.stringify(logs));
+  } finally { await s.close(); }
+});
+
+test('the read-back counts only a completed release: a draft showing the versionCode fails', async () => {
+  const s = await stub({ readStatus: 'draft' });
+  try {
+    await assert.rejects(runTool(s, ['--version-code', '7'], []), /reads back none completed, not 7/);
   } finally { await s.close(); }
 });

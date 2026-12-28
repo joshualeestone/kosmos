@@ -71,9 +71,9 @@ function codesOn(track, status) {
     .flatMap((r) => (r.versionCodes || []).map(String));
 }
 
-/* A staged or halted rollout on the target track: the PUT replaces every release there. */
+/* A staged, halted or draft release on the target track: the PUT replaces every release there. */
 function unfinished(track) {
-  return (track.releases || []).filter((r) => r.status === 'inProgress' || r.status === 'halted');
+  return (track.releases || []).filter((r) => r.status === 'inProgress' || r.status === 'halted' || r.status === 'draft');
 }
 
 const describe = (track) => (track.releases || [])
@@ -124,7 +124,7 @@ async function run(opts = {}) {
     const target = await api(fetchImpl, token, 'GET', trackUrl(editId, o.track));
     log(`track ${o.track} now: ${describe(target)}`);
     if (unfinished(target).length) {
-      throw new Error(`track ${o.track} has a staged or halted rollout (${describe(target)}); finish or stop it in Play Console first`);
+      throw new Error(`track ${o.track} has a staged, halted or draft release (${describe(target)}); finish or stop it in Play Console first`);
     }
     const release = { status: 'completed', versionCodes: [o.versionCode], releaseNotes: [{ language: o.language, text: notes }] };
     if (o.name) release.name = o.name;
