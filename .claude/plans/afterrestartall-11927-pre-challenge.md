@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: afterrestartall-11927
-diff_hash: fda343acdb897e39def82de63bcb09a729b899376487015528e3a304d015957e
-validation: validation helper PASSED on 855203cb83 (hash fda343acdb89); related suites 381/381 (afterrestart-11825, create, create.launchprobes-9486, create.win32-switchedoff-8417, linux-parity-5445, machine.agentautostart-3182, worldstarts); the full suite runs on the PR's CI
+diff_hash: 9157e695eeb04eb687123f04a7a9b2d9c7f82eeae5ebcf6b23ce312facd28cc1
+validation: validation helper PASSED on 05a0bd168d (hash 9157e695eeb0); 41 related test files pass, including every engine test that reads create.js, win32job.js or afterrestart.js as source; the full suite runs on the PR CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-28T08:29:53Z
-iterations: 5
+timestamp: 2026-12-28T09:06:35Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
-**Converged:** Yes. Round 5 (opus, whole branch) raised no BLOCKER and nothing that must change before shipping; its WARNING is older wording, carried to #11928.
-**Total actionable findings:** 0 BLOCKERs, 8 WARNINGs (plus NITs)
-**Fixed:** 6 WARNINGs | **Carried / residual:** 2 WARNINGs (#11928; per-read timeout) | **Asked:** 0
+**Iterations:** 8
+**Converged:** Yes. Round 8 (sonnet, whole branch, the last the 8-round rule allows) raised no BLOCKER and no WARNING, only three wording NITs, listed on the PR and not fixed (the rule: past round 8, list and ship). Rounds 6 and 7 followed a CI red on the #4474 field guard, which round 7 reworked.
+**Total actionable findings:** 0 BLOCKERs, 10 WARNINGs (plus NITs)
+**Fixed:** 8 WARNINGs | **Carried / residual:** 2 WARNINGs (#11928; per-read timeout) | **Asked:** 0
 
-The last suite ran on 855203cb83 (the head this proof covers).
+The last suite ran on 05a0bd168d (the head this proof covers).
 
 ### Per-Iteration Breakdown
 
@@ -58,3 +58,26 @@ The last suite ran on 855203cb83 (the head this proof covers).
 - [WARNING] the partial sentence lumps read and unread agents and says "has not read yet" for a lasting failure (older wording) --> CARRIED to #11928
 - [NIT] one doc line not wrapped --> NOT TAKEN (comment only; listed on the PR)
 - [NIT] one read can outlast the budget --> the iteration 3 RESIDUAL, listed on the PR
+
+#### CI between rounds 5 and 6
+- PR CI on fb46327da8: suite (node linux 2/3) failed engine/team.newrole-4474.test.js, a guard that scans create.js for every opts.X read; opts.all/names/deadline were unclassified --> FIXED first (a473b00bf7) by listing them, then reworked in round 7.
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 2 NITs
+- [NIT] the guard exemption is by name across all of create.js --> taken in round 7
+- [NIT] the partway-deadline test had a 30 ms window, a flake risk on a loaded runner --> FIXED (201a63a848): 250 ms
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 3 NITs
+- [WARNING] exempting all/names/deadline weakens the #4474 guard for every future reader --> FIXED (05a0bd168d): parameter renamed switchOpts (disabledJobsResult is not a create path); the guard file is as on main
+- [WARNING] a named agent with no row in the listing counted as on --> FIXED (05a0bd168d): unread; test and mutant
+- [NIT] mock Date.now in the partway test; refuse non-array names; older wording (#11928) --> NOT TAKEN
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 3 NITs
+- [NIT] the plan file's Decided lines still describe the capped reads and leave out the shared deadline --> LISTED on the PR
+- [NIT] win32job.js doc: "a failed read leaves the memory as it was" holds only under the same Status word --> LISTED on the PR
+- [NIT] afterrestart.js comment "every agent this answer names" means every agent with a job --> LISTED on the PR
