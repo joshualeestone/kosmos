@@ -56,3 +56,4 @@ a follow-up that does not replace this.
 - Round 3 (opus): 1 WARNING (EPIPE crash on an early-closing reader), fixed; done cap NIT fixed.
 - Round 4 (sonnet): 1 WARNING (--every-project own-token note missing from --ids), fixed.
 - Round 5 (opus): 1 WARNING (no test that --mine and --every-project reach the older-board checks), fixed with a stub board on Windows and the Mac line run as it stands; NIT done-cap warning counted after the cap and before --since, fixed.
+- Round 6 (sonnet): 2 WARNING, both test gaps (a project's --ids forms reaching the older-board checks; bare numbers on one-project --mine and --stale), fixed; the reviewer's four perturbations each turn the new tests red.
