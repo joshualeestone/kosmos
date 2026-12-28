@@ -190,27 +190,16 @@ test('#6726: a file outside the agent\'s folders is refused', () => withLeo(asyn
   await refused({ text: 'hi', file: write(path.join(OUTSIDE, 'secret.txt'), 'nope') }, /only a file directly in your Files folder/);
 }));
 
-test('#11958: the refusal for a file outside the folders names the Files folder and the copy command', () => withLeo(async () => {
+const folderOnly = () => 'To attach it, copy it into your Files folder first (' + FILES + '), then attach the copy.';
+
+test('#11958: the refusal for a file outside the folders names the Files folder, with no command', () => withLeo(async () => {
   const src = write(path.join(OUTSIDE, 'colleague.txt'), 'nope');
-  const got = replyfile.attach(WHO, src, { roster: [], platform: 'darwin' });
-  assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS]);
-  assert.equal(got.fix, 'To attach it, copy it into your Files folder first: mkdir -p \'' + FILES + '\' && cp \'' + src + '\' \'' + FILES + '/\' (it replaces a file of the same name there) and attach the copy, ' + FILES + '/colleague.txt.');
+  for (const platform of ['darwin', 'linux']) {
+    const got = replyfile.attach(WHO, src, { roster: [], platform });
+    assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS], platform);
+    assert.equal(got.fix, folderOnly(), platform);
+  }
 }));
-
-test('#11958: a path holding a single quote gets the folder only, with no command', () => withLeo(async () => {
-  const src = write(path.join(OUTSIDE, "a colleague's.txt"), 'nope');
-  const got = replyfile.attach(WHO, src, { roster: [], platform: 'darwin' });
-  assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS]);
-  assert.equal(got.fix, 'To attach it, copy it into your Files folder first (' + FILES + '), then attach the copy.');
-}));
-
-test('#11958: Windows gets the Files folder only, never a command', () => {
-  const dir = 'C:\\Users\\a\\Files';
-  const folderOnly = 'To attach it, copy it into your Files folder first (' + dir + '), then attach the copy.';
-  assert.equal(replyfile.copyFixForTests('D:\\out\\r.txt', dir, true), folderOnly);
-  assert.equal(replyfile.copyFixForTests('D:\\out\\"r.txt', dir, true), folderOnly);
-  assert.equal(replyfile.copyFixForTests('D:\\out\\$(calc) `x` %TEMP%.txt', dir, true), folderOnly);
-});
 
 /* attach() with `home` standing in for the home folder, so the hidden and kept places are the sandbox's. */
 function attachAtHome(home, src) {
@@ -220,33 +209,87 @@ function attachAtHome(home, src) {
   finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = was; }
 }
 
+/* A NOT_YOURS with no fix. */
+function bare(got, src) {
+  assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS], src);
+  assert.equal('fix' in got, false, 'DANGEROUS: a copy was offered for ' + src + ': ' + got.fix);
+}
+
+/* A NOT_YOURS with the fix. */
+function offered(got, src) {
+  assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS], src);
+  assert.equal(got.fix, folderOnly(), src);
+}
+
 test('#11958: a file in a sensitive place is refused with no fix', () => withLeo(async () => {
   const home = path.join(SANDBOX, 'home-11958');
-  const bare = (src) => {
-    const got = attachAtHome(home, src);
-    assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS], src);
-    assert.equal('fix' in got, false, 'DANGEROUS: a copy was offered for ' + src + ': ' + got.fix);
-  };
+  const none = (src) => bare(attachAtHome(home, src), src);
   const key = write(path.join(home, '.ssh', 'id_test'), 'key');
-  bare(key);
+  none(key);
   const link = path.join(home, 'notes-11958.txt');
   fs.symlinkSync(key, link);
-  bare(link);                                                                     // judged by where it lands
-  bare(write(path.join(OUTSIDE, '.env'), 'x'));                                   // a hidden file anywhere
-  bare(write(path.join(store.ROOT, 'kept-11958.txt'), 'x'));
-  bare(write(path.join(home, 'Library', 'Keychains', 'k.db'), 'x'));
-  bare(write(path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara', 'notes-11958.txt'), 'x'));
+  none(link);                                                                     // judged by where it lands
+  none(write(path.join(OUTSIDE, '.env'), 'x'));                                   // a hidden file anywhere
+  none(write(path.join(store.ROOT, 'kept-11958.txt'), 'x'));
+  none(write(path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara', 'loose-11958.txt'), 'x'));
   // CONTROL: an ordinary file under the same home gets the fix.
-  const ordinary = attachAtHome(home, write(path.join(home, 'Downloads', 'plain.txt'), 'x'));
-  assert.match(String(ordinary.fix), /cp '.*plain\.txt'/);
+  const plain = write(path.join(home, 'Downloads', 'plain.txt'), 'x');
+  offered(attachAtHome(home, plain), plain);
 }));
 
-test('#11958: a file in a colleague\'s Files folder, or the sender\'s own folder, keeps the fix', () => withLeo(async () => {
-  for (const src of [path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara', 'Files', 'theirs-11958.txt'), path.join(path.dirname(FILES), 'mine-11958.txt')]) {
-    const got = replyfile.attach(WHO, write(src, 'x'), { roster: [], platform: 'darwin' });
-    assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS], src);
-    assert.match(String(got.fix), /^To attach it, copy it into your Files folder first: mkdir -p /, src);
+test('#11958: a hidden name as given gets no fix, even when it links to a plain file', () => withLeo(async () => {
+  const target = write(path.join(OUTSIDE, 'given-11958', 'plain.txt'), 'x');
+  const link = path.join(OUTSIDE, 'given-11958', '.env');
+  fs.symlinkSync(target, link);
+  bare(replyfile.attach(WHO, link, { roster: [], platform: 'darwin' }), link);
+  offered(replyfile.attach(WHO, target, { roster: [], platform: 'darwin' }), target);   // CONTROL
+  // And the other way round: a plain name that links to a hidden file.
+  const plainName = path.join(OUTSIDE, 'given-11958', 'looks-plain.txt');
+  fs.symlinkSync(write(path.join(OUTSIDE, 'given-11958', '.hidden-target'), 'x'), plainName);
+  bare(replyfile.attach(WHO, plainName, { roster: [], platform: 'darwin' }), plainName);
+}));
+
+test('#11958: in the Library, only iCloud Drive and cloud folders keep the fix', () => withLeo(async () => {
+  const home = path.join(SANDBOX, 'home-library-11958');
+  const lib = path.join(home, 'Library');
+  for (const src of [write(path.join(lib, 'Mobile Documents', 'com~apple~CloudDocs', 'icloud.txt'), 'x'),
+    write(path.join(lib, 'CloudStorage', 'Dropbox', 'cloud.txt'), 'x')]) offered(attachAtHome(home, src), src);
+  const plain = write(path.join(lib, 'Keychains', 'k.db'), 'x');
+  bare(attachAtHome(home, plain), plain);
+}));
+
+test('#11958: a place that cannot be judged counts as sensitive', () => withLeo(async () => {
+  const src = write(path.join(OUTSIDE, 'unjudged-11958.txt'), 'x');
+  // A file outside every project: the roster is read only to judge the fix.
+  const roster = [{ get sessionName() { throw new Error('cannot be read'); } }];
+  bare(replyfile.attach(WHO, src, { roster, platform: 'darwin' }), src);
+  offered(replyfile.attach(WHO, src, { roster: [], platform: 'darwin' }), src);   // CONTROL
+}));
+
+test('#11958: among the agents\' folders, only a file directly in a Files folder keeps the fix', () => withLeo(async () => {
+  const mara = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara');
+  const theirs = write(path.join(mara, 'Files', 'theirs-11958.txt'), 'x');
+  offered(replyfile.attach(WHO, theirs, { roster: [], platform: 'darwin' }), theirs);
+  for (const src of [write(path.join(mara, 'notes-11958.txt'), 'x'), write(path.join(mara, 'Files', 'sub', 'deep-11958.txt'), 'x'),
+    write(path.join(path.dirname(FILES), 'mine-11958.txt'), 'x')]) bare(replyfile.attach(WHO, src, { roster: [], platform: 'darwin' }), src);
+}));
+
+test('#11958: a Files folder that is a link, or is not there, gets no fix', () => withLeo(async () => {
+  const src = write(path.join(OUTSIDE, 'nowhere-11958.txt'), 'x');
+  const attempt = () => replyfile.attach(WHO, src, { roster: [], platform: 'darwin' });
+  const aside = FILES + '.aside-11958';
+  const elsewhere = path.join(SANDBOX, 'linked-files-11958');
+  fs.mkdirSync(elsewhere, { recursive: true });
+  fs.renameSync(FILES, aside);
+  try {
+    bare(attempt(), 'no Files folder');
+    fs.symlinkSync(elsewhere, FILES, 'junction');
+    bare(attempt(), 'a linked Files folder');
+  } finally {
+    try { fs.unlinkSync(FILES); } catch { /* no link was made */ }
+    fs.renameSync(aside, FILES);
   }
+  offered(attempt(), 'CONTROL: the folder put back');
 }));
 
 test('#11958: other refusals carry no fix', () => withLeo(async () => {
@@ -264,7 +307,7 @@ test('#11958: the reply the agent is refused ends with the fix sentence', () => 
   const r = await reply({ text: 'hi', file: src });
   assert.equal(r.json.kept, false, r.text);
   assert.ok(r.json.because.startsWith(replyfile.NOT_YOURS + '. To attach it, '), r.text);
-  assert.ok(r.json.because.endsWith('and attach the copy, ' + FILES + '/routed.txt.'), r.text);
+  assert.ok(r.json.because.endsWith('. ' + folderOnly()), r.text);
 }));
 
 test('#6726: a link in the Files folder that points out is judged by where it lands', () => withLeo(async () => {
@@ -1041,7 +1084,7 @@ test('kosmos#10699: with no words the reply is named after every file', () => wi
 test('kosmos#10699: one refused file sends nothing and keeps no copy of the others', () => withLeo(async () => {
   const ok = write(path.join(FILES, 'fine.txt'), 'fine');
   const bad = write(path.join(OUTSIDE, 'secret.txt'), 'not yours');
-  await refused({ text: 'x', files: [ok, bad] }, /^secret\.txt: .*; nothing was sent\. To attach it, copy it into your Files folder first: mkdir -p '.*' && cp '.*'.*\(it replaces a file of the same name there\) and attach the copy, .*\/Files\/secret\.txt\.$/);
+  await refused({ text: 'x', files: [ok, bad] }, /^secret\.txt: .*; nothing was sent\. To attach it, copy it into your Files folder first \(.*[\\/]Files\), then attach the copy\.$/);
 }));
 
 test('kosmos#10699: a malformed files list is refused before anything is read', () => withLeo(async () => {

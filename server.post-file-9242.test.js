@@ -150,7 +150,7 @@ test('#9242: refused, with nothing posted and no copy left: no agent token, not 
   const src = write(path.join(FILES, 'ok.txt'), 'fine');
   await refused({ project: 'room-9242', text: 'x', file: src }, /only by an agent Kosmos started with its own agent token/, { token: false });
   await refused({ project: 'other-9242', text: 'x', file: src }, /you are not on that project, so nothing was posted and no file was taken/);
-  await refused({ project: 'room-9242', text: 'x', file: write(path.join(OUTSIDE, 'secret.txt'), 'no') }, /so nothing was posted\. To attach it, copy it into your Files folder first: mkdir -p '.*' && cp '.*'.*\(it replaces a file of the same name there\) and attach the copy, .*\/Files\/secret\.txt\.$/);   // kosmos#11958: ends with what to do
+  await refused({ project: 'room-9242', text: 'x', file: write(path.join(OUTSIDE, 'secret.txt'), 'no') }, /so nothing was posted\. To attach it, copy it into your Files folder first \(.*[\\/]Files\), then attach the copy\.$/);   // kosmos#11958: ends with what to do
   await refused({ project: 'room-9242', text: 'x', file: path.join(FILES, 'nope.txt') }, /there is no file at .*so nothing was posted/);
   await refused({ project: 'no-such-room', text: 'x', file: src }, /there is no project by that name/);
   // CONTROL: the same file to the right room from leo's own token is posted (so the refusals above are the checks').
@@ -258,7 +258,7 @@ test('kosmos#10699: with no words the post is named after every file', () => wit
 
 test('kosmos#10699: one refused file posts nothing and keeps no copy of the others; a bad list is a 400', () => withLeo(async () => {
   const ok = write(path.join(FILES, 'okay.txt'), 'fine');
-  await refused({ project: 'room-9242', text: 'x', files: [ok, write(path.join(OUTSIDE, 'theirs.txt'), 'no')] }, /^theirs\.txt: .*, so nothing was posted\. To attach it, copy it into your Files folder first: mkdir -p '.*' && cp '.*'.*\(it replaces a file of the same name there\) and attach the copy, .*\/Files\/theirs\.txt\.$/);
+  await refused({ project: 'room-9242', text: 'x', files: [ok, write(path.join(OUTSIDE, 'theirs.txt'), 'no')] }, /^theirs\.txt: .*, so nothing was posted\. To attach it, copy it into your Files folder first \(.*[\\/]Files\), then attach the copy\.$/);
   await refused({ project: 'room-9242', text: 'x', files: [ok, path.join(SIDEDIR, 'side.txt')] }, /^side\.txt: /);
   const copies = storedCount();
   for (const files of [[ok, ok], [], 'okay.txt']) {
