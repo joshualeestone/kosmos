@@ -10,9 +10,14 @@
  *   - backgroundShells: background commands its footer says are running (status.backgroundShellsOf, kosmos#8846);
  *   - oneStep: one tool call running for minutes, from its transcript (status.oneStepOf, kosmos#8286), which is how a
  *     helper agent (Agent, Task) shows as well.
+ * The footer count follows live commands: measured on Claude Code 2026-12-27 on a real pane, "1 shell" showed while a
+ * 25-second run_in_background command ran and was gone from the footer once it finished.
  * ⚠️ What this cannot see, kept: a helper agent or command started less than onestep.SHOW_MS ago is not a long step
  * yet, and a footer that is off screen reads 0 background commands. Both fail toward saying nothing, as the card did
  * before; the confirm's own sentence still says a restart stops what it is doing.
+ * ⚠️ And one stale case in the other direction: when this tick's capture failed and the agent's own report says idle,
+ * the row carries no 'remembered' mark (status.stateReadFields) while backgroundShellsOf keeps the last count. That can
+ * list a command that has just ended and refuse --yes; --force restarts it anyway.
  *
  * Pure. runningLines(row) never throws: null when the row gives no reading (no row, a Windows row, a held reading),
  * else an array of plain phrases, empty when nothing is running.
