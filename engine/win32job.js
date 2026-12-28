@@ -1424,12 +1424,13 @@ function folderRowsNow() {
  * At most SWITCH_READS_PER_CALL definitions are read per call, because each is a synchronous schtasks spawn on the
  * board's poll; a task not read yet, or not read again since its word moved, is left out until a later call reaches
  * it. The clock is `setRunningClock`'s seam.
- * `opts.all` (kosmos#11927): no cap for the tasks named in `opts.names` (every task when no names are given), and such a
- * switch that could not be read is asked again now rather than a minute later. The rest keep the cap, so a folder full
- * of old tasks (about 125, most switched off, on one real box) costs a poll plus one read per named agent. `opts.deadline`
- * (a Date.now() time) ends the uncapped reads: past it, a named task waits its turn under the cap like any other and
- * stays in `unreadNames`, so a hung schtasks cannot hold the board's thread for one read per agent. For a one-off read
- * that must answer whole (`kosmos after-restart`), never for the poll.
+ * `opts.all` (kosmos#11927): only the tasks named in `opts.names` are read, each one now (not served from the memory
+ * above, so a switch turned off under an unchanged Status word is seen); with no names, every task not read yet or due.
+ * No capped read is made for the rest, so a folder full of old tasks (about 125, most switched off, on one real box)
+ * costs one folder listing plus one read per named agent, and old tasks first in the folder cannot spend the time.
+ * `opts.deadline` (a Date.now() time) ends the reads: past it nothing more is asked, and a named task not read stays in
+ * `unreadNames` (or keeps what was last read), so a hung schtasks holds the board's thread for at most the read that was
+ * running. For a one-off read that must answer whole (`kosmos after-restart`), never for the poll.
  */
 const SWITCH_SEEN = new Map();   // task name -> { status, enabled, dueAt } (enabled undefined: the switch could not be read)
 const SWITCH_READS_PER_CALL = 4;
@@ -1442,7 +1443,7 @@ function switchedOffNames(opts) {
   const rows = folderRows();
   if (!rows.known) return { known: false };
   const now = (nowFn || Date.now)();
-  let reads = SWITCH_READS_PER_CALL;
+  let reads = all ? 0 : SWITCH_READS_PER_CALL;   // kosmos#11927: an all-read makes no capped reads
   const names = new Set();
   const unreadNames = new Set();
   const seen = new Map();
@@ -1451,7 +1452,7 @@ function switchedOffNames(opts) {
     let kept = SWITCH_SEEN.get(tn);
     if (kept && kept.status !== row.status) kept = null;   // the word moved: what was read under the old one is not used
     const whole = all && (!want || want.has(row.name)) && (deadline === null || Date.now() < deadline);   // kosmos#11927
-    const due = !kept || now >= kept.dueAt || (whole && kept.enabled === undefined);
+    const due = !kept || now >= kept.dueAt || (whole && (want !== null || kept.enabled === undefined));
     if (due && (whole || reads > 0)) {
       if (!whole) reads -= 1;
       let en;

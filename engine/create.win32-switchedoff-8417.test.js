@@ -368,7 +368,7 @@ test('kosmos#11927: an all-read asks again at once for a switch that could not b
   assert.deepEqual([[...r.jobs], [...r.unread]], [['h1'], []], 'answering now, it is read and said off');
 });
 
-test('kosmos#11927: with old tasks first in the folder, an all-read of the named agents reads them now and the rest stay capped', () => {
+test('kosmos#11927: with old tasks first in the folder, an all-read reads only the named agents, and the poll keeps its cap', () => {
   const tasks = {};
   for (let i = 0; i < 20; i += 1) tasks['Kosmos\\agent-aold' + String(i).padStart(2, '0')] = { spec: taskFor('aold' + i), off: true, status: 'Disabled' };
   for (const n of ['zlive1', 'zlive2', 'zlive3']) tasks['Kosmos\\agent-' + n] = { spec: taskFor(n), status: 'Running' };
@@ -378,18 +378,34 @@ test('kosmos#11927: with old tasks first in the folder, an all-read of the named
   calls.length = 0;
   const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['zlive1', 'zlive2', 'zlive3'] });
   assert.ok(['zlive1', 'zlive2', 'zlive3'].every((n) => !r.unread.has(n)), 'the named agents are all read: ' + [...r.unread].filter((n) => n.startsWith('z')).join(' '));
-  assert.equal(xmlReads(calls).length, 3 + 4, 'three named reads plus the usual four, not the whole folder');
+  assert.deepEqual(xmlReads(calls).sort(), ['Kosmos\\agent-zlive1', 'Kosmos\\agent-zlive2', 'Kosmos\\agent-zlive3'], 'only the three named, no capped read of an old task');
+  calls.length = 0;
+  create.disabledJobsResult(undefined, 'win32');
+  assert.equal(xmlReads(calls).length, 4, 'CONTROL: the next poll still reads its four');
 });
 
-test('kosmos#11927: past the deadline, the named agents wait their turn under the cap and stay unread', () => {
+test('kosmos#11927: past the deadline nothing more is asked, and the named agents not read are said unread, never on', () => {
   const tasks = {};
   for (let i = 0; i < 8; i += 1) tasks['Kosmos\\agent-bold' + i] = { spec: taskFor('bold' + i), off: true, status: 'Disabled' };
   for (const n of ['ylive1', 'ylive2']) tasks['Kosmos\\agent-' + n] = { spec: taskFor(n), status: 'Running' };
   const calls = scheduler(tasks);
   const late = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ylive1', 'ylive2'], deadline: Date.now() - 1 });
-  assert.equal(xmlReads(calls).length, 4, 'only the cap\'s four, not the named ones on top');
+  assert.deepEqual(xmlReads(calls), [], 'no definition is read past the deadline, capped or named');
   assert.ok(late.unread.has('ylive1') && late.unread.has('ylive2'), 'the named ones not reached are said unread, never on');
   calls.length = 0;
   const inTime = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ylive1', 'ylive2'], deadline: Date.now() + 60000 });
   assert.ok(!inTime.unread.has('ylive1') && !inTime.unread.has('ylive2'), 'CONTROL: in time, the same call reads them');
+});
+
+test('kosmos#11927: an all-read reads a named switch again, so one turned off under the same Status word is seen', () => {
+  const tasks = { 'Kosmos\\agent-xa': { spec: taskFor('xa'), status: 'Running' }, 'Kosmos\\agent-xb': { spec: taskFor('xb'), status: 'Running' } };
+  const calls = scheduler(tasks);
+  assert.deepEqual([...create.disabledJobsResult(undefined, 'win32').jobs], [], 'the poll reads both on');
+  tasks['Kosmos\\agent-xa'].off = true;   // switched off in Task Scheduler while it runs: the Status word stays Running
+  calls.length = 0;
+  assert.deepEqual([...create.disabledJobsResult(undefined, 'win32').jobs], [], 'CONTROL: the poll keeps what it read for ten minutes');
+  assert.deepEqual(xmlReads(calls), []);
+  const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['xa'] });
+  assert.deepEqual([...r.jobs], ['xa'], 'the all-read reads it again and says it off');
+  assert.deepEqual(xmlReads(calls), ['Kosmos\\agent-xa'], 'and asks only the named one');
 });
