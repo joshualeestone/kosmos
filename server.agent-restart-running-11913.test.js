@@ -37,6 +37,9 @@ test.before(async () => {
   board = fleet.install([
     fleet.agent('ada11913', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on \u00b7 1 shell \u00b7 \u2193 to manage') }),
     fleet.agent('bea11913', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on (shift+tab to cycle)') }),
+    // The background-wait screen engine/chat.test.js uses: the turn has ended, a helper agent still runs (#1889).
+    fleet.agent('cal11913', { state: 'working', screen: ['\u273b Waiting for 1 background agent to finish', '', '\u2500\u2500\u2500\u2500', '\u276f ', '\u2500\u2500\u2500\u2500',
+      '  \u23f5\u23f5 bypass permissions on (shift+tab to cycle) \u00b7 \u2190 for agents'].join('\n') }),
   ]);
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
@@ -64,6 +67,13 @@ test('CONTROL: the same idle agent with nothing in its footer answers an empty l
   const r = await look('bea11913');
   assert.equal(r.json.ok, true, r.text);
   assert.deepEqual(r.json.running, [], r.text);
+});
+
+test('the card: a helper agent the agent waits on in the background answers it in the lookup', async () => {
+  assert.equal(board.card('cal11913').stateBackgroundWait, true, 'fixture: the board card reads the background wait');
+  const r = await look('cal11913');
+  assert.equal(r.json.ok, true, r.text);
+  assert.deepEqual(r.json.running, ['a helper agent it started in the background'], r.text);
 });
 
 test.after(() => { try { board && board.restore(); } catch { /* best effort */ } try { server.close(); } catch { /* best effort */ } });

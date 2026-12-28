@@ -134,6 +134,8 @@ test('engine: runningLines reads the board row (long step, background commands),
   assert.deepEqual(runningLines({ oneStep: { tool: 'Agent', since }, backgroundShells: 2 }, { now }), ['a helper agent, running for 12 minutes', '2 background commands']);
   assert.deepEqual(runningLines({ oneStep: { tool: 'Bash', since }, backgroundShells: 1 }, { now }), ['a shell command, running for 12 minutes', '1 background command']);
   assert.deepEqual(runningLines({ backgroundShells: 0, oneStep: null }, { now }), []);
+  assert.deepEqual(runningLines({ state: 'working', stateBackgroundWait: true, backgroundShells: 0, oneStep: null }, { now }), ['a helper agent it started in the background'], 'a background helper agent the turn waits on was not listed');
+  assert.deepEqual(runningLines({ stateBackgroundWait: false, backgroundShells: 0 }, { now }), [], 'CONTROL: no wait, nothing listed');
   assert.deepEqual(runningLines({ oneStep: { tool: 'Agent', since: 'not a time' } }, { now }), []);
   assert.equal(runningLines({ backgroundShells: 1, reachedByChannel: true }), null, 'a Windows row has no reading');
   assert.equal(runningLines({ backgroundShells: 1, screenRead: 'remembered' }), null, 'a held reading is not now');

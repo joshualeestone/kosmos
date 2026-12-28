@@ -8,12 +8,15 @@
  * FROM THE BOARD'S OWN ROW, the reading `kosmos agent list` and "How is it going?" already use (engine/progress.js),
  * never a second reading of the window:
  *   - backgroundShells: background commands its footer says are running (status.backgroundShellsOf, kosmos#8846);
+ *   - stateBackgroundWait: its turn has ended and it waits on a helper agent it started in the background (the
+ *     "Waiting for N background agent(s) to finish" line, status.js #1889), the case progress.js says first;
  *   - oneStep: one tool call running for minutes, from its transcript (status.oneStepOf, kosmos#8286), which is how a
- *     helper agent (Agent, Task) shows as well.
+ *     helper agent run in the foreground (Agent, Task) shows.
  * The footer count follows live commands: measured on Claude Code 2026-12-27 on a real pane, "1 shell" showed while a
  * 25-second run_in_background command ran and was gone from the footer once it finished.
  * ⚠️ What this cannot see, kept: a helper agent or command started less than onestep.SHOW_MS ago is not a long step
- * yet, and a footer that is off screen reads 0 background commands. Both fail toward saying nothing, as the card did
+ * yet, a helper agent started in the background while the agent is still mid-turn draws no wait line yet, and a footer
+ * that is off screen reads 0 background commands. Both fail toward saying nothing, as the card did
  * before; the confirm's own sentence still says a restart stops what it is doing.
  * ⚠️ And one stale case in the other direction: when this tick's capture failed and the agent's own report says idle,
  * the row carries no 'remembered' mark (status.stateReadFields) while backgroundShellsOf keeps the last count. That can
@@ -31,6 +34,7 @@ function runningLines(row, o = {}) {
     if (row.reachedByChannel === true || row.stateRead === 'remembered' || row.screenRead === 'remembered') return null;
     const now = Number.isFinite(o.now) ? o.now : Date.now();
     const lines = [];
+    if (row.stateBackgroundWait === true) lines.push('a helper agent it started in the background');
     const step = row.oneStep && typeof row.oneStep === 'object' ? row.oneStep : null;
     const since = step ? Date.parse(step.since) : NaN;
     if (step && Number.isFinite(since)) lines.push(toolWords(step.tool) + ', running for ' + spokenDuration(now - since));
