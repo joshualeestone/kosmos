@@ -10,7 +10,8 @@ agent card's "OpenAI Codex" everywhere.
 - iPhone Models screen sample build: the OpenAI account's providerName is "OpenAI", which is what the board sends
   (engine/openaiaccounts.js PROVIDER_NAME), so the sample and its UI test show what a real phone shows.
 - ios/LogicTests/models/fixture.json: the grouping fixture's made-up "OpenAI / Codex" provider name becomes
-  "OpenAI (ChatGPT)" (still distinct from its separate "OpenAI" row, so the grouping test means the same thing).
+  "Somebody else", plainly made up like its "Somebody new" (still distinct from its separate "OpenAI" row, so the
+  grouping test means the same thing).
 
 ## Not in this slice, and why
 The agent card's "OpenAI Codex" (no model known) is pinned by about ten tests across the board, the engine and the
@@ -21,5 +22,5 @@ clilists.js). It is a separate slice so this one stays iPhone-only and small.
 "OpenAI (ChatGPT)" in the switch menu also covers an OpenAI API key, as the board's menu already says it for both.
 
 ## Tests
-agentinfo 361/361 (new check: the switch row equals the board's option and no row says Codex; mutation back to
-"OpenAI / Codex" reds it), models 113/113, web.models-ios-parity-8959 4/4. ModelsUITests runs in the iOS UI job.
+agentinfo 361/361 (new check: the switch row equals the openai option inside the board's d-provider select, and no
+row says Codex; mutation back to "OpenAI / Codex" reds it; review 1 narrowed it from the whole page to that select), models 113/113, web.models-ios-parity-8959 4/4. ModelsUITests runs in the iOS UI job.

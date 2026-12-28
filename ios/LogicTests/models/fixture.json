@@ -506,7 +506,7 @@
   {
    "dir": "/o",
    "provider": "openai",
-   "providerName": "OpenAI (ChatGPT)"
+   "providerName": "Somebody else"
   },
   {
    "dir": "/g",
@@ -546,7 +546,7 @@
  "expectedGroups": [
   "Anthropic / Claude",
   "Somebody new",
-  "OpenAI (ChatGPT)",
+  "Somebody else",
   "OpenAI",
   "Google Gemini",
   "Meta Muse",
