@@ -15,7 +15,7 @@ post with its pictures and the line that a simulator is not a phone; needs-devic
 - ios/KosmosUITests/DesignShotsUITests.swift: testTheTextSizeRow and testTheHeldUpdateOffer, the same launch, assert
   and keep pattern as the existing Settings shot (testCommunityHeldAfterARestore). Both cards' behaviour tests already
   exist and pass on hosted runs (TextSizeUITests, UpdatesUITests.testAHeldOfferSaysWhyAndOffersNoInstall); these keep the screens, with the one sample change below.
-- ios/tools/ui-sample.sh: DesignShotsUITests:27 to :29, and one line in its shot list.
+- ios/tools/ui-sample.sh: DesignShotsUITests:30 to :32 (main reached 30 with #11905 and #11926), and one line in its shot list.
 - ios/Kosmos/UpdatesView.swift (Debug sample only): KOSMOS_SAMPLE_UPDATE=held now also picks the held automatic-updates sample, because a real held board does not own its install, so its automatic updates are held too; without it the picture showed "automatic updates on" beside "this board leaves the install alone". No test asserted the old switch (UpdatesUITests checks the line, version and button only).
 
 ## Decisions
@@ -30,6 +30,7 @@ post with its pictures and the line that a simulator is not a phone; needs-devic
 
 ## Weakest premise
 
-That part 1/3 has room for two more methods (about 1 to 2 minutes). Since #11896 (on main) it holds about 32 minutes
-of tests plus about 10 of setup, by main's own figures in ios/tools/ui-sample.sh and ios.yml, against a 75-minute limit.
+That part 1/3 has room for two more methods (about 1 to 2 minutes). Measured 2026-12-28 on the two latest green
+ios.yml runs carrying 30 DesignShots methods (roommissed-10858, duodark-11770): the whole 1/3 job took 49 and 51
+minutes, setup included, against a 75-minute limit.
 No hosted run of these two shots yet.
