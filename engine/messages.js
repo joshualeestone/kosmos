@@ -1838,7 +1838,8 @@ const relayKey = (toName, postId) => toName + '\u0000' + postId;
 const RELAY_WAY_THROUGH = 'If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room';
 /* kosmos#11914: how long, in all, a relay waits for others being typed to the same agent about the same post, before it
    is refused saying so (and to send it again if theirs does not arrive). Well under the CLI's 15-second answer timeout
-   (install/kosmos, tools/windows/kosmos-cli.js), so the sender gets an answer. Not sent at the limit instead: a delivery
+   (install/kosmos, tools/windows/kosmos-cli.js). It bounds the wait, not the delivery after it (a slow one past the
+   timeout is asked again with the same send id, which folds into it). Not sent at the limit instead: a delivery
    still unsettled holds the recipient's pane (chat.deliverAsync types one at a time per pane), so a relay sent then
    would only be typed right after it, unchecked: the duplicate this exists to stop. */
 let RELAY_WAIT_MAX_MS = 8 * 1000;
@@ -2141,7 +2142,7 @@ function sendWithDelivery(input, roster, deliverToPane, relayDeadline) {
   }
 
   /* kosmos#11910: a relay about a room post ("this one is yours"), sent with the post as its in_reply_to, is held back
-     when the recipient already has the post: they hold its claim, or another agent already told them about it while it
+     when the recipient already has the post: they claimed it in the last 30 minutes, or another agent already told them about it while it
      was still unclaimed. After the same-send folds above, so a retry of a relay that went is answered with its own
      receipt, not refused. */
   if (replyTo && !corrects) {
@@ -2158,7 +2159,7 @@ function sendWithDelivery(input, roster, deliverToPane, relayDeadline) {
         const again = () => { clearTimeout(timer); return sendWithDelivery(input, roster, deliverToPane, deadline); };
         return Promise.race([relayHeld.wait.then(() => {}, () => {}), ranOut]).then(again);
       }
-      relayHeld.say = relayHeld.say.replace(/, so nothing was sent\. /, ', so nothing was sent; if theirs does not arrive, send yours again in a minute. ');
+      relayHeld.say = relayHeld.say.replace(/, so nothing was sent\. /, ', so nothing was sent; send yours again in a minute: it goes only if theirs did not arrive. ');
     }
     if (relayHeld) {
       logRefusedSend(from, toName, relayHeld.log, at);
