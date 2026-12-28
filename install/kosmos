@@ -650,6 +650,9 @@ _take_due_flag() {
   [ "$_want" = 0 ] || { say "--due needs a time like 30m, 2h, 3d or 2026-12-27T13:45, so nothing was sent."; exit 2; }
   KOSMOS_TO_REST=(${_keep[@]+"${_keep[@]}"})
   if [ -n "$KOSMOS_DUE_JSON" ] && [ -z "$KOSMOS_TO_JSON" ]; then say "--due asks the agents you name with --to, so name at least one. Nothing was sent."; exit 2; fi
+  # kosmos#11944: refused here, like the other argument refusals (exit 2), not by the board after sending (which exits 1).
+  # Needs KOSMOS_NO_REPLY already read: both callers take --no-reply first.
+  if [ -n "$KOSMOS_DUE_JSON" ] && [ "$KOSMOS_NO_REPLY" = 1 ]; then say "--due asks for an answer and --no-reply says none is needed, so use one or the other. Nothing was sent."; exit 2; fi
 }
 _take_stdin_flag() {
   local _past=0 _a _keep=() _path=0
