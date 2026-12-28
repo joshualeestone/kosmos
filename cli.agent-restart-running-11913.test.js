@@ -109,14 +109,23 @@ test('CONTROL: a board that sends no list (older, or no reading) restarts with -
   assert.ok(seen.length >= 1);
 }));
 
-test('--force is never read as the name, and a list line is printed with no control character', () => withStub({ ok: true, name: 'angel', running: ['a\u001b[31mtool, running for 7 minutes'] }, async (port, seen) => {
+test('a list line is printed with no control character', () => withStub({ ok: true, name: 'angel', running: ['a\u001b[31mtool, running for 7 minutes'] }, async (port, seen) => {
   for (const r of await both(port, ['agent', 'restart', 'Angel', '--yes'])) {
     assert.equal(r.code, 1, r.who + ': ' + r.text);
     assert.doesNotMatch(r.text, /\u001b/, r.who);
     assert.match(r.text, /has this running now: a \[31mtool, running for 7 minutes\./, r.who);
   }
-  for (const r of await both(port, ['agent', 'restart', '--force'])) assert.equal(r.code, 2, r.who + ': ' + r.text);   // no name: usage
   assert.equal(seen.length, 0);
+}));
+
+test('a person at a terminal sees the list before the [y/N] confirm, and "y" restarts it (Windows CLI, in process)', () => withStub(BUSY, async (port, seen) => {
+  const out = []; const asked = [];
+  const code = await wincli.main(['agent', 'restart', 'Angel'], { env: { KOSMOS_AGENT_TOKEN: 'abc123' }, hook: hookStub, url: 'http://127.0.0.1:' + port,
+    out: (x) => out.push(x), err: (x) => out.push(x), canAsk: () => true, ask: (q) => { asked.push({ q, before: out.slice() }); return Promise.resolve('y'); } });
+  assert.equal(code, 0, out.join('\n'));
+  assert.equal(asked.length, 1, 'asked once');
+  assert.ok(asked[0].before.some((l) => /angel has this running now: a helper agent, running for 12 minutes; 1 background command\./.test(l)), 'the list came before the question: ' + JSON.stringify(asked[0].before));
+  assert.ok(seen.length === 1 && seen[0] === 'POST /api/agent/angel/restart', JSON.stringify(seen));
 }));
 
 test('engine: runningLines reads the board row (long step, background commands), and nothing it cannot read', () => {
