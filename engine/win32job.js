@@ -1424,8 +1424,10 @@ function folderRowsNow() {
  * At most SWITCH_READS_PER_CALL definitions are read per call, because each is a synchronous schtasks spawn on the
  * board's poll; a task not read yet, or not read again since its word moved, is left out until a later call reaches
  * it. The clock is `setRunningClock`'s seam.
- * `opts.all` (kosmos#11927): no cap, and a switch that could not be read is asked again now rather than a minute
- * later. For a one-off read that must answer whole (`kosmos after-restart`), never for the poll.
+ * `opts.all` (kosmos#11927): no cap for the tasks named in `opts.names` (every task when no names are given), and such a
+ * switch that could not be read is asked again now rather than a minute later. The rest keep the cap, so a folder full
+ * of old tasks (about 125, most switched off, on one real box) costs no more than a poll. For a one-off read that must
+ * answer whole (`kosmos after-restart`), never for the poll.
  */
 const SWITCH_SEEN = new Map();   // task name -> { status, enabled, dueAt } (enabled undefined: the switch could not be read)
 const SWITCH_READS_PER_CALL = 4;
@@ -1433,10 +1435,11 @@ const SWITCH_RETRY_MS = 60000;
 const SWITCH_RECHECK_MS = 600000;
 function switchedOffNames(opts) {
   const all = !!(opts && opts.all === true);
+  const want = all && opts && Array.isArray(opts.names) ? new Set(opts.names) : null;
   const rows = folderRows();
   if (!rows.known) return { known: false };
   const now = (nowFn || Date.now)();
-  let reads = all ? Infinity : SWITCH_READS_PER_CALL;
+  let reads = SWITCH_READS_PER_CALL;
   const names = new Set();
   const unreadNames = new Set();
   const seen = new Map();
@@ -1444,9 +1447,10 @@ function switchedOffNames(opts) {
     const tn = taskName(row.name);
     let kept = SWITCH_SEEN.get(tn);
     if (kept && kept.status !== row.status) kept = null;   // the word moved: what was read under the old one is not used
-    const due = !kept || now >= kept.dueAt || (all && kept.enabled === undefined);
-    if (due && reads > 0) {
-      reads -= 1;
+    const whole = all && (!want || want.has(row.name));   // kosmos#11927: read now, outside the cap
+    const due = !kept || now >= kept.dueAt || (whole && kept.enabled === undefined);
+    if (due && (whole || reads > 0)) {
+      if (!whole) reads -= 1;
       let en;
       try { en = taskEnabled(row.name); } catch { en = null; }
       const enabled = (en && en.known && en.registered) ? en.enabled : undefined;

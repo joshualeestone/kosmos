@@ -367,3 +367,16 @@ test('kosmos#11927: an all-read asks again at once for a switch that could not b
   const r = create.disabledJobsResult(undefined, 'win32', { all: true });
   assert.deepEqual([[...r.jobs], [...r.unread]], [['h1'], []], 'answering now, it is read and said off');
 });
+
+test('kosmos#11927: with old tasks first in the folder, an all-read of the named agents reads them now and the rest stay capped', () => {
+  const tasks = {};
+  for (let i = 0; i < 20; i += 1) tasks['Kosmos\\agent-aold' + String(i).padStart(2, '0')] = { spec: taskFor('aold' + i), off: true, status: 'Disabled' };
+  for (const n of ['zlive1', 'zlive2', 'zlive3']) tasks['Kosmos\\agent-' + n] = { spec: taskFor(n), status: 'Running' };
+  const calls = scheduler(tasks);
+  const poll = create.disabledJobsResult(undefined, 'win32');
+  assert.ok(['zlive1', 'zlive2', 'zlive3'].every((n) => poll.unread.has(n)), 'CONTROL: the poll reaches old tasks first and leaves the live ones unread');
+  calls.length = 0;
+  const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['zlive1', 'zlive2', 'zlive3'] });
+  assert.ok(['zlive1', 'zlive2', 'zlive3'].every((n) => !r.unread.has(n)), 'the named agents are all read: ' + [...r.unread].filter((n) => n.startsWith('z')).join(' '));
+  assert.equal(xmlReads(calls).length, 3 + 4, 'three named reads plus the usual four, not the whole folder');
+});
