@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: nodesign4-11903
-diff_hash: f54b7096e17dd0109424273e48aba8579dcd116fa50393c65fa3671ffc50680c
+diff_hash: e546626fcee5ad1f6e45f893ed054a28eb84de4484c31ba8fb2ae847a17fe304
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T19:45:32Z
+timestamp: 2026-12-28T18:20:04Z
 iterations: 3
 converged: false
 ---
@@ -42,3 +42,6 @@ Stacked on nodesign3-11865 (#11904); diff_hash is against origin/main as the gat
 
 ### Validation
 validation_log_run_or_skip: PASSED, hash f54b7096e17d, 19:45:14Z. pre-pr 1323 tests, 1320 pass, 0 fail, 3 skipped.
+
+## Restamped 2026-12-28T18:20:04Z
+Rebased onto main c9baf3cf4a after #11904 merged. The branch's changed lines are identical to the reviewed ones (compared line by line). tools.sign-node-11865.test.js 15/15.
