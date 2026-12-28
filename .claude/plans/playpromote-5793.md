@@ -5,11 +5,14 @@
 
 ## Change
 - `android/tools/play-promote.js` (new): `--version-code <n> --notes-file <path>`, with `--from` (default internal), `--track` (default production), `--name`, `--language` (default en-US), `--dry-run`, `--package`, `--key-target`.
-  - It refuses unless the `--from` track holds the versionCode.
+  - It refuses unless the `--from` track holds the versionCode in a completed release (never a halted or draft one).
+  - It logs what the target track holds and refuses a staged or halted rollout there, since the PUT replaces every release on it.
+  - A flag never takes the next flag as its value.
+  - After a commit is attempted, every message says committed or unknown, never "nothing was published".
   - It sets one completed release with the notes, at most 500 characters, which is Play's limit.
   - It validates, then commits, or under `--dry-run` deletes the edit.
   - Any failure deletes the edit. If that delete also fails, the first error is still the one reported.
-  - After a commit it reads the track back through a fresh edit, deleted afterwards, and fails unless the track shows the versionCode.
+  - After a commit it reads the track back through a fresh edit, deleted afterwards, and fails unless the track shows the versionCode in a completed release. A failed read-back delete is only a line.
 - `android/tools/play-upload.js`: exports `mintToken`, `api`, `defaultResolveKeyPath` and `DEFAULTS` so the promote reuses them. No behaviour change.
 - `android.play-promote-5793.test.js`: a stub Play API with per-track state, so a commit shows on read-back. It covers: commit; dry run; refusal (with a control); a failed validate; a read-back mismatch; the notes limits; argument refusals; and a failed delete, with a control.
 

@@ -34,7 +34,7 @@ function parseArgs(argv) {
     const a = argv[i];
     const next = () => {
       const v = argv[++i];
-      if (v === undefined) throw new Error(`${a} needs a value`);
+      if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value`);
       return v;
     };
     switch (a) {
@@ -63,10 +63,21 @@ function readNotes(file) {
   return text;
 }
 
-/* Every versionCode named by any release on a track (a track GET's body). */
-function codesOn(track) {
-  return (track.releases || []).flatMap((r) => (r.versionCodes || []).map(String));
+/* Every versionCode named by a release on a track (a track GET's body), optionally only
+   releases in one status. */
+function codesOn(track, status) {
+  return (track.releases || [])
+    .filter((r) => !status || r.status === status)
+    .flatMap((r) => (r.versionCodes || []).map(String));
 }
+
+/* A staged or halted rollout on the target track: the PUT replaces every release there. */
+function unfinished(track) {
+  return (track.releases || []).filter((r) => r.status === 'inProgress' || r.status === 'halted');
+}
+
+const describe = (track) => (track.releases || [])
+  .map((r) => `${r.status} [${(r.versionCodes || []).join(', ')}]`).join('; ') || 'no release';
 
 async function run(opts = {}) {
   const {
@@ -104,10 +115,16 @@ async function run(opts = {}) {
   log(`opened edit ${editId}`);
   let committed = false;
   let failed = false;
+  let commitTried = false;
   try {
     const from = await api(fetchImpl, token, 'GET', trackUrl(editId, o.from));
-    if (!codesOn(from).includes(o.versionCode)) {
-      throw new Error(`track ${o.from} does not hold versionCode ${o.versionCode} (it holds ${codesOn(from).join(', ') || 'none'})`);
+    if (!codesOn(from, 'completed').includes(o.versionCode)) {
+      throw new Error(`track ${o.from} has no completed release of versionCode ${o.versionCode} (it holds ${describe(from)})`);
+    }
+    const target = await api(fetchImpl, token, 'GET', trackUrl(editId, o.track));
+    log(`track ${o.track} now: ${describe(target)}`);
+    if (unfinished(target).length) {
+      throw new Error(`track ${o.track} has a staged or halted rollout (${describe(target)}); finish or stop it in Play Console first`);
     }
     const release = { status: 'completed', versionCodes: [o.versionCode], releaseNotes: [{ language: o.language, text: notes }] };
     if (o.name) release.name = o.name;
@@ -116,7 +133,12 @@ async function run(opts = {}) {
     await api(fetchImpl, token, 'POST', `${editsUrl}/${encodeURIComponent(editId)}:validate`);
     log('edit validated');
     if (o.dryRun) return { editId, committed: false };
-    await api(fetchImpl, token, 'POST', `${editsUrl}/${encodeURIComponent(editId)}:commit`);
+    commitTried = true;
+    try {
+      await api(fetchImpl, token, 'POST', `${editsUrl}/${encodeURIComponent(editId)}:commit`);
+    } catch (e) {
+      throw new Error(`commit failed, and whether Google applied it is unknown: read track ${o.track} before trying again (${e.message})`);
+    }
     committed = true;
     log(`committed edit ${editId}`);
   } catch (e) {
@@ -126,7 +148,8 @@ async function run(opts = {}) {
     if (!committed) {
       try {
         await deleteEdit(editId);
-        log(o.dryRun ? 'dry-run: edit deleted, nothing was published' : 'edit deleted, nothing was published');
+        if (commitTried) log('edit deleted');
+        else log(o.dryRun ? 'dry-run: edit deleted, nothing was published' : 'edit deleted, nothing was published');
       } catch (e) {
         // With an earlier error in flight, that error is the one to report; this only adds a line.
         if (!failed) throw e;
@@ -135,18 +158,25 @@ async function run(opts = {}) {
     }
   }
 
-  const readId = await openEdit();
   let shown;
-  try { shown = codesOn(await api(fetchImpl, token, 'GET', trackUrl(readId, o.track))); }
-  finally { await deleteEdit(readId); }
+  try {
+    const readId = await openEdit();
+    try { shown = codesOn(await api(fetchImpl, token, 'GET', trackUrl(readId, o.track)), 'completed'); }
+    finally {
+      try { await deleteEdit(readId); }
+      catch (e) { log(`could not delete read-back edit ${readId}: ${e.message}`); }
+    }
+  } catch (e) {
+    throw new Error(`committed, but the read-back failed: ${e.message}`);
+  }
   if (!shown.includes(o.versionCode)) {
-    throw new Error(`committed, but track ${o.track} reads back ${shown.join(', ') || 'none'}, not ${o.versionCode}`);
+    throw new Error(`committed, but track ${o.track} reads back ${shown.join(', ') || 'none'} completed, not ${o.versionCode}`);
   }
   log(`read back: track ${o.track} holds versionCode ${o.versionCode}`);
   return { editId, committed: true, readBack: shown };
 }
 
-module.exports = { run, parseArgs, readNotes, codesOn, NOTES_MAX };
+module.exports = { run, parseArgs, readNotes, codesOn, unfinished, NOTES_MAX };
 
 if (require.main === module) {
   run().then(
