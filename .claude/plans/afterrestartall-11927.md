@@ -13,7 +13,7 @@ On a real Windows restart (12-28), `kosmos after-restart` said "Kosmos has not r
 - Rejected: raising SWITCH_READS_PER_CALL. That would make every 5-second poll slower for everyone, and it still would not answer in one call for a large folder.
 
 ## Tests
-- engine/create.win32-switchedoff-8417.test.js: an all-read takes every switch, with the poll's 4 as the CONTROL; an all-read asks again at once for an unread switch, which stays named while it fails; 20 old tasks before 3 live ones, where the poll leaves the live ones unread (CONTROL) and the named all-read reads them in 3 + 4 reads.
+- engine/create.win32-switchedoff-8417.test.js: an all-read takes every switch, with the poll's 4 as the CONTROL; an all-read asks again at once for an unread switch, which stays named while it fails; 20 old tasks before 3 live ones, where the poll leaves the live ones unread (CONTROL) and the named all-read reads exactly those 3 (an all-read makes no capped reads, from review round 2).
 - engine/afterrestart-11825.test.js: the caller asks with all: true and only the agents that have a job.
 - A mutant (the uncapped branch off) fails 3 tests.
 

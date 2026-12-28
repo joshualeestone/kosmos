@@ -45,9 +45,10 @@ function lastDelivered(rows) {
   };
 }
 
-/* Every Task Scheduler read of this answer shares one budget (as setStartAtSignIn's): the two task reads here and the
-   agents' switch reads (kosmos#11927), so this route blocks the board's thread for about one SCHTASKS_TIMEOUT_MS on them,
-   plus at most one read that was already running when it ran out. Windows only; gather() sets it. */
+/* The Task Scheduler reads of this answer share one budget (as setStartAtSignIn's): the two task reads here and the
+   agents' switch reads (kosmos#11927). Once it is spent, no new read starts. It does not bound the whole route: a read
+   already running keeps its own SCHTASKS_TIMEOUT_MS, and survey's folder listing (register) is outside it, so the worst
+   case on a hung schtasks is about two or three budgets, which the CLI's 45 s can miss. Windows only; gather() sets it. */
 function taskBudget(d) {
   let wb;
   try { wb = d.win32board(); } catch { wb = null; }
