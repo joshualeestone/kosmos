@@ -43,7 +43,8 @@ function taskFor(name, fields) {
 /**
  * A Task Scheduler holding `tasks` (task name -> { spec, off, status }). `off` switches the definition off
  * (`<Enabled>false</Enabled>`); `status` is the CSV Status word (default Ready/Disabled from `off`). `o.listFails`
- * fails the folder query, `o.xmlFails` (a set of task names) fails those definition reads. Returns the calls made.
+ * fails the folder query, `o.xmlFails` (a set of task names) fails those definition reads, `o.onXml(taskName)` runs before
+ * each definition read. Returns the calls made.
  */
 function scheduler(tasks, opts) {
   const o = opts || {};
@@ -66,6 +67,7 @@ function scheduler(tasks, opts) {
       };
     }
     if (args[0] === '/Query' && args.includes('/XML')) {
+      if (o.onXml) o.onXml(tn);   // kosmos#11927: a test can make a read slow
       if (o.xmlFails && o.xmlFails.has(tn)) return { ok: false, out: 'ERROR: Access is denied.' };
       const t = tasks[tn];
       if (!t) return NO_SUCH;
@@ -418,4 +420,36 @@ test('kosmos#11927: an all-read past its deadline lists nothing and says it does
   assert.deepEqual([none.ok, none.jobs.size, none.unread.size, calls.length], [true, 0, 0, 0], 'nothing named: nothing asked');
   const inTime = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['wa'], deadline: Date.now() + 60000 });
   assert.deepEqual([inTime.ok, xmlReads(calls)], [true, ['Kosmos\\agent-wa']], 'CONTROL: in time, the listing and the named read are asked');
+});
+
+test('kosmos#11927: when the time runs out partway, the named agents not reached are said unread, never on or off from memory', () => {
+  const tasks = {};
+  for (const n of ['va', 'vb', 'vc']) tasks['Kosmos\\agent-' + n] = { spec: taskFor(n), status: 'Running' };
+  tasks['Kosmos\\agent-vc'].off = true;
+  const o = {};
+  const calls = scheduler(tasks, o);
+  const first = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['va', 'vb', 'vc'] });
+  assert.deepEqual([[...first.jobs], [...first.unread]], [['vc'], []], 'CONTROL: in time, all three are read and vc is off');
+  calls.length = 0;
+  const deadline = Date.now() + 30;
+  o.onXml = () => { while (Date.now() < deadline + 5) { /* a read that outlasts the budget */ } };
+  const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['va', 'vb', 'vc'], deadline });
+  assert.equal(xmlReads(calls).length, 1, 'one read started in time, and no other after the deadline: ' + xmlReads(calls).join(' '));
+  assert.deepEqual([...r.unread].sort(), ['vb', 'vc'], 'the two not reached are said unread');
+  assert.deepEqual([...r.jobs], [], 'and vc is not said off from what was remembered');
+});
+
+test('kosmos#11927: a named switch whose forced read fails is said unread now, and the poll keeps what it knew', () => {
+  const tasks = { 'Kosmos\\agent-ua': { spec: taskFor('ua'), off: true, status: 'Running' } };
+  const o = { xmlFails: new Set() };
+  const calls = scheduler(tasks, o);
+  assert.deepEqual([...create.disabledJobsResult(undefined, 'win32').jobs], ['ua'], 'CONTROL: the poll reads it off');
+  o.xmlFails.add('Kosmos\\agent-ua');
+  calls.length = 0;
+  const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ua'] });
+  assert.deepEqual(xmlReads(calls), ['Kosmos\\agent-ua'], 'the all-read did ask');
+  assert.deepEqual([[...r.jobs], [...r.unread]], [[], ['ua']], 'failed now: unread in this answer, not off from memory');
+  calls.length = 0;
+  assert.deepEqual([...create.disabledJobsResult(undefined, 'win32').jobs], ['ua'], 'the next poll still knows it is off');
+  assert.deepEqual(xmlReads(calls), [], 'without asking again before its ten minutes');
 });

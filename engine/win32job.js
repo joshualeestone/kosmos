@@ -1430,8 +1430,8 @@ function folderRowsNow() {
  * No capped read is made for the rest, so a folder full of old tasks (about 125, most switched off, on one real box)
  * costs one folder listing plus one read per named agent, and old tasks first in the folder cannot spend the time.
  * `opts.deadline` (a Date.now() time) ends the reads: past it nothing more is asked (already past at the start, not even
- * the folder listing: the answer is unknown), and a named task not read stays in `unreadNames` (or keeps what was last
- * read). Each read keeps run()'s own SCHTASKS_TIMEOUT_MS, so one started just before the deadline can run that long past
+ * the folder listing: the answer is unknown). A named task not read in this call, for time or because its read failed,
+ * is in `unreadNames` and never in `names`, whatever was remembered; a failed read leaves the memory as it was. Each read keeps run()'s own SCHTASKS_TIMEOUT_MS, so one started just before the deadline can run that long past
  * it. For a one-off read that must answer whole (`kosmos after-restart`), never for the poll.
  */
 const SWITCH_SEEN = new Map();   // task name -> { status, enabled, dueAt } (enabled undefined: the switch could not be read)
@@ -1457,17 +1457,25 @@ function switchedOffNames(opts) {
     if (kept && kept.status !== row.status) kept = null;   // the word moved: what was read under the old one is not used
     const whole = all && (!want || want.has(row.name)) && (deadline === null || Date.now() < deadline);   // kosmos#11927
     const due = !kept || now >= kept.dueAt || (whole && (want !== null || kept.enabled === undefined));
+    /* kosmos#11927: a named switch counts in this answer only if it was read now. One not reached in time, or whose read
+       failed, is said unread rather than taken from memory; a failed read keeps what the poll already knew. */
+    const named = want !== null && want.has(row.name);
+    let readNow = false;
     if (due && (whole || reads > 0)) {
       if (!whole) reads -= 1;
       let en;
       try { en = taskEnabled(row.name); } catch { en = null; }
       const enabled = (en && en.known && en.registered) ? en.enabled : undefined;
-      kept = { status: row.status, enabled, dueAt: now + (enabled === undefined ? SWITCH_RETRY_MS : SWITCH_RECHECK_MS) };
+      readNow = enabled !== undefined;
+      if (!(named && enabled === undefined && kept && kept.enabled !== undefined)) {
+        kept = { status: row.status, enabled, dueAt: now + (enabled === undefined ? SWITCH_RETRY_MS : SWITCH_RECHECK_MS) };
+      }
     }
-    if (!kept || kept.enabled === undefined) unreadNames.add(row.name);
+    const notThisTime = named && !readNow;
+    if (!kept || kept.enabled === undefined || notThisTime) unreadNames.add(row.name);
     if (!kept) continue;
     seen.set(tn, kept);
-    if (kept.enabled === false) names.add(row.name);
+    if (kept.enabled === false && !notThisTime) names.add(row.name);
   }
   SWITCH_SEEN.clear();
   for (const [tn, kept] of seen) SWITCH_SEEN.set(tn, kept);
