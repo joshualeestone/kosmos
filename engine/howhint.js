@@ -199,8 +199,7 @@ function hint(command, args, opts) {
 /* kosmos#11957: a line an agent reads at most once a day (the computer's local date), such as task built's --waiting
    line. True when this call should show it. The mark is the agent's key, the name and the day, made with wx, so one
    call per agent per day gets true even with two at once; making it removes every agent's marks for that name dated
-   before that day (never a later date, so two callers whose clocks disagree on the date cannot keep removing each
-   other's marks). It
+   before that day, never a later date. It
    fails OPEN, unlike hint: with nobody known, a test process, or no place to keep the mark it returns true, which is
    the line's behaviour before this (shown at every call), so nothing is hidden where nothing can be recorded. */
 const DAILY_NAME = /^[a-z][a-z-]*$/;
