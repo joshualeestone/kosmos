@@ -66,7 +66,7 @@ function tasks(platform, d) {
   return { windows: true, board, watchdog };
 }
 
-const NO_AGENTS = { known: false, on: [], off: [], missing: [], noFolder: [], unknown: [], notRead: 0, hiddenNotRead: 0, switchesUnread: false, switchesPartial: false };
+const NO_AGENTS = { known: false, on: [], off: [], missing: [], noFolder: [], unknown: [], notRead: 0, hiddenNotRead: 0, switchesUnread: false, switchesPartial: false, switchNotRead: [] };
 
 function agents(platform, d) {
   let s;
@@ -101,9 +101,12 @@ function agents(platform, d) {
   /* A job whose folder is gone starts nothing: survey's own note says it fails every time it runs. Said apart, as wrong. */
   const noFolder = rows.filter((a) => a.job === true && a.folder === false);
   const withJob = rows.filter((a) => a.job === true && a.folder !== false);
+  /* kosmos#11928: a job whose switch the Windows reader could not read is named apart, not lumped in with the ones read as on. */
+  const unreadSet = offSet && dis.unread instanceof Set ? dis.unread : null;
+  const switchNotRead = unreadSet ? withJob.filter((a) => !offSet.has(a.name) && unreadSet.has(a.name)) : [];
   return {
     known: true,
-    on: withJob.filter((a) => !(offSet && offSet.has(a.name))).map((a) => shown(a.name)),
+    on: withJob.filter((a) => !(offSet && offSet.has(a.name)) && !switchNotRead.includes(a)).map((a) => shown(a.name)),
     off: offSet ? withJob.filter((a) => offSet.has(a.name)).map((a) => shown(a.name)) : [],
     missing: names(s.missing),
     noFolder: noFolder.map((a) => shown(a.name)),
@@ -112,7 +115,8 @@ function agents(platform, d) {
     hiddenNotRead,
     switchesUnread: !offSet && withJob.length > 0,
     /* A job whose switch the Windows reader could not read is not called on (read uncapped here: kosmos#11927). */
-    switchesPartial: !!offSet && dis.unread instanceof Set && withJob.some((a) => dis.unread.has(a.name)),
+    switchesPartial: switchNotRead.length > 0,
+    switchNotRead: switchNotRead.map((a) => shown(a.name)),
   };
 }
 
