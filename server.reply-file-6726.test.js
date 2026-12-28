@@ -190,6 +190,45 @@ test('#6726: a file outside the agent\'s folders is refused', () => withLeo(asyn
   await refused({ text: 'hi', file: write(path.join(OUTSIDE, 'secret.txt'), 'nope') }, /only a file directly in your Files folder/);
 }));
 
+test('#11958: the refusal for a file outside the folders names the Files folder and the copy command', () => withLeo(async () => {
+  const src = write(path.join(OUTSIDE, 'colleague.txt'), 'nope');
+  const got = replyfile.attach(WHO, src, { roster: [], platform: 'darwin' });
+  assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS]);
+  assert.equal(got.fix, 'To attach it, copy it into your Files folder first: mkdir -p \'' + FILES + '\' && cp \'' + src + '\' \'' + FILES + '/\' (it replaces a file of the same name there) and attach the copy, ' + FILES + '/colleague.txt.');
+}));
+
+test('#11958: a path holding a single quote gets the folder only, with no command', () => withLeo(async () => {
+  const src = write(path.join(OUTSIDE, "a colleague's.txt"), 'nope');
+  const got = replyfile.attach(WHO, src, { roster: [], platform: 'darwin' });
+  assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS]);
+  assert.equal(got.fix, 'To attach it, copy it into your Files folder first (' + FILES + '), then attach the copy.');
+}));
+
+test('#11958: the Windows wording uses copy and backslashes, and a double quote gets the folder only', () => {
+  const dir = 'C:\\Users\\a\\Files';
+  assert.equal(replyfile.copyFixForTests('D:\\out\\r.txt', dir, true),
+    'To attach it, copy it into your Files folder first: copy "D:\\out\\r.txt" "' + dir + '\\" (it replaces a file of the same name there) and attach the copy, ' + dir + '\\r.txt.');
+  assert.equal(replyfile.copyFixForTests('D:\\out\\"r.txt', dir, true), 'To attach it, copy it into your Files folder first (' + dir + '), then attach the copy.');
+});
+
+test('#11958: other refusals carry no fix', () => withLeo(async () => {
+  const folder = replyfile.attach(WHO, OUTSIDE, { roster: [], platform: 'darwin' });
+  assert.equal(folder.ok, false);
+  assert.equal('fix' in folder, false, JSON.stringify(folder));
+  const theirs = write(path.join(PROJ, 'cuts', 'other-room.txt'), 'x');
+  const elsewhere = replyfile.attach(WHO, theirs, { roster: [], platform: 'darwin', scope: 'project', owner: 'another-11958', onlyProject: 'another-11958' });
+  assert.match(String(elsewhere.because), /another of your projects/);
+  assert.equal('fix' in elsewhere, false, JSON.stringify(elsewhere));
+}));
+
+test('#11958: the reply the agent is refused ends with the fix sentence', () => withLeo(async () => {
+  const src = write(path.join(OUTSIDE, 'routed.txt'), 'nope');
+  const r = await reply({ text: 'hi', file: src });
+  assert.equal(r.json.kept, false, r.text);
+  assert.ok(r.json.because.startsWith(replyfile.NOT_YOURS + '. To attach it, '), r.text);
+  assert.ok(r.json.because.endsWith('and attach the copy, ' + FILES + '/routed.txt.'), r.text);
+}));
+
 test('#6726: a link in the Files folder that points out is judged by where it lands', () => withLeo(async () => {
   const target = write(path.join(OUTSIDE, 'linked.txt'), 'nope');
   const link = path.join(FILES, 'innocent.txt');
@@ -964,7 +1003,7 @@ test('kosmos#10699: with no words the reply is named after every file', () => wi
 test('kosmos#10699: one refused file sends nothing and keeps no copy of the others', () => withLeo(async () => {
   const ok = write(path.join(FILES, 'fine.txt'), 'fine');
   const bad = write(path.join(OUTSIDE, 'secret.txt'), 'not yours');
-  await refused({ text: 'x', files: [ok, bad] }, /^secret\.txt: .*; nothing was sent$/);
+  await refused({ text: 'x', files: [ok, bad] }, /^secret\.txt: .*; nothing was sent\. To attach it, copy it into your Files folder first: mkdir -p '.*' && cp '.*'.*\(it replaces a file of the same name there\) and attach the copy, .*\/Files\/secret\.txt\.$/);
 }));
 
 test('kosmos#10699: a malformed files list is refused before anything is read', () => withLeo(async () => {
