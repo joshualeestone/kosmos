@@ -142,7 +142,7 @@ test('kosmos#11928: the switches not read are named apart from the ones read as 
   assert.equal(r.code, 4, 'something was not read');
   assert.ok(r.lines.includes('Start on their own after a restart: Ana.'), r.lines.join('\n'));
   assert.ok(r.lines.includes('Have a job to start them after a restart, but Kosmos could not read whether each is switched on: Cy.'), r.lines.join('\n'));
-  assert.ok(!r.lines.some((l) => /not read yet/.test(l)), 'no promise of a later read: ' + r.lines.join('\n'));
+  assert.ok(!r.lines.some((l) => /\byet\b/.test(l)), 'no promise of a later read: ' + r.lines.join('\n'));
   // CONTROL: every switch read, so nothing is named apart and the exit is 0
   const all = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: three, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(['bo']), unread: new Set() }) } })));
   assert.deepEqual([all.agents.on, all.agents.switchNotRead, all.agents.switchesPartial], [['Ana', 'Cy'], [], false]);
@@ -154,7 +154,8 @@ test('kosmos#11928: the switches not read are named apart from the ones read as 
   const old = { known: true, on: ['Ana', 'Cy'], off: ['Bo'], missing: [], unknown: [], notRead: 0, switchesUnread: false, switchesPartial: true };
   const ro = words.renderLines(Object.assign({}, part, { agents: old }));
   assert.equal(ro.code, 4);
-  assert.ok(ro.lines.includes('Have a job to start them after a restart (Kosmos has not read yet whether each is switched on): Ana, Cy.'), ro.lines.join('\n'));
+  assert.ok(ro.lines.includes('Have a job to start them after a restart (Kosmos could not read whether each is switched on): Ana, Cy.'), ro.lines.join('\n'));
+  assert.ok(!ro.lines.some((l) => /\byet\b/.test(l)), 'no promise of a later read with an older board either: ' + ro.lines.join('\n'));
   // two agents shown by one name, one read as on and one not: each is said once, neither is dropped
   const twin = Object.assign({}, old, { on: ['Sam', 'Sam'], off: [], switchNotRead: ['Sam'] });
   const rt = words.renderLines(Object.assign({}, part, { agents: twin }));

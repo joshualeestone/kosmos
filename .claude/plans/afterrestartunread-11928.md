@@ -11,7 +11,8 @@ words suggested a later run would help.
   `switchNotRead.length > 0`, the same meaning as before.
 - engine/afterrestartwords.js agentLines(): when the board sends `switchNotRead`, `on` is said with the plain
   "Start on their own after a restart" sentence over `on` minus `switchNotRead`, and the unread ones in a separate sentence that promises no
-  later read. A board without the field (older) keeps the old covering sentence. Exit 4 stays.
+  later read. A board without the field (older) keeps the old covering sentence, with "has not read yet" now "could not
+  read", so no version mix promises a later read. Exit 4 stays.
 
 ## Rejected
 - Dropping switchesPartial: the Windows CLI can read an older board's JSON, so the boolean stays.
@@ -25,4 +26,4 @@ is the safer reading.
 
 ## Tests
 engine/afterrestart-11825.test.js: new 11928 test (split, a control where every switch is read, an older
-board's JSON). Shapes in both afterrestart-11825 test files gain `switchNotRead: []`.
+board's JSON, two agents with one shown name, every switch unread). Shapes in both afterrestart-11825 test files gain `switchNotRead: []`.
