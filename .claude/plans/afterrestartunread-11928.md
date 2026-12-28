@@ -12,7 +12,8 @@ words suggested a later run would help.
 - engine/afterrestartwords.js agentLines(): when the board sends `switchNotRead`, `on` is said with the plain
   "Start on their own after a restart" sentence over `on` minus `switchNotRead`, and the unread ones in a separate sentence that promises no
   later read. A board without the field (older) keeps the old covering sentence, with "has not read yet" now "could not
-  read", so no version mix promises a later read. Exit 4 stays.
+  read". Exit 4 stays. A newer board read by an older words module still prints the old sentence, "yet"
+  included: that module is not changed by this branch.
 
 ## Rejected
 - Dropping switchesPartial: the Windows CLI can read an older board's JSON, so the boolean stays.
