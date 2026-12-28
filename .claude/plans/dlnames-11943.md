@@ -29,7 +29,8 @@ reads no other; an unknown name exits 2 with no plan or DELETE (control: a known
 --list with names; without names the old rule holds; with --yes a case-blind name is refused (control: the exact name
 deletes); the ambiguous case; ".", ".." and "" refused before any request; the no-terminal hint with names says --yes
 deletes the whole leftover; a named --yes still leaves a typed plan for the board; a shown name is refused with the name
-to use (control: that name deletes). All on both CLIs. A name now costs one GET /api/removed before it can be refused, so an
+to use (control: that name deletes); a name with a line break is refused before any request, and the first bad word in
+order is the one named (review 3). All on both CLIs. A name now costs one GET /api/removed before it can be refused, so an
 unreachable board answers 1, not 2. The two old arms that refused `tasky --yes`
 as an extra word now use an unknown name. Mutation: disabling either CLI's filter, or its --yes exact-name rule, fails only that CLI's arms; dropping the
-Windows path-step guard fails its arm; dropping either CLI's shown-name refusal fails only that CLI's arm. 43/43.
+Windows path-step guard fails its arm; dropping either CLI's shown-name refusal fails only that CLI's arm, and so does dropping either line-break refusal. 45/45.

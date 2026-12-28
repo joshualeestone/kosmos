@@ -262,7 +262,7 @@ const USAGE = {
     '                                                  which a Windows agent may not hold',
     '  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing',
     '  kosmos agent delete-leftovers "<name>" ... [--yes | --list]   only those removed agents; with --yes their whole leftover,',
-    '                                                  with no question (for a check that deletes the agents it made)',
+    '                                                  with no question, and only exact names (for a check that deletes the agents it made)',
   ].join('\n'),
   feedback: [
     'Usage: kosmos feedback write [text]      (or --body-file <file>, or pipe the report in on stdin)',
@@ -4718,16 +4718,17 @@ async function agentDeleteLeftovers(ctx, args) {
   // kosmos#8547: --list builds the same plan from the same reads and stops before the question: it sends no DELETE.
   const list = args.includes('--list');
   const words = args.filter((a) => a !== '--yes' && a !== '--list');
-  // kosmos#11943: every other word is a removed agent's name; an option-shaped one is refused, as before.
-  const opt = words.find((w) => /^--[A-Za-z]/.test(w));
-  if (opt) { refuseOption(ctx, 'agent delete-leftovers', AGENT_DELETE_LEFTOVERS_USAGE, opt, 'target'); return 2; }
-  const step = words.find((w) => w === '.' || w === '..' || w === '');
-  if (step !== undefined) { ctx.err('There is no agent called ' + (step || '""') + ', so nothing was deleted.'); return 2; }
+  // kosmos#11943: every other word is a removed agent's name. The first bad word, in order, is refused, as the Mac does.
+  for (const w of words) {
+    if (/^--[A-Za-z]/.test(w)) { refuseOption(ctx, 'agent delete-leftovers', AGENT_DELETE_LEFTOVERS_USAGE, w, 'target'); return 2; }
+    if (w === '.' || w === '..' || w === '') { ctx.err('There is no agent called ' + (w || '""') + ', so nothing was deleted.'); return 2; }
+    if (/[\r\n]/.test(w)) { ctx.err('An agent name holds no line break, so nothing was deleted.'); return 2; }
+  }
   const wanted = [...new Set(words)];
   if (yes && list) { ctx.err('--list only shows what would be deleted and --yes deletes, so use one or the other.'); ctx.err(AGENT_DELETE_LEFTOVERS_USAGE); return 2; }
   if (!yes && !list && !ctx.canAsk()) {
     ctx.err('Nothing was deleted: there is no terminal here to confirm on. ' + (wanted.length
-      ? 'To delete everything left of the named agents without being asked, which cannot be put back, add --yes.'
+      ? 'To delete what is left of the named agents without being asked, add --yes.'
       : 'To remove only the startup jobs left by removed agents without being asked, add --yes.') + ' To see what would be deleted, add --list.');
     return 2;
   }
@@ -4805,7 +4806,7 @@ async function agentDeleteLeftovers(ctx, args) {
     const fullL = go.filter((g) => !g.plan.taskOnly).length;
     if (go.some((g) => g.plan.folder)) ctx.out('Their folders would go to the Recycle Bin.');
     if (fullL) ctx.out(fullL + ' of these would delete more than a startup job: once deleted they cannot be put back from the board.');
-    ctx.out('Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first).');
+    ctx.out('Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first)' + (wanted.length ? ', or with --yes.' : '.'));
     return 0;
   }
   if (!go.length) { ctx.out('Nothing was deleted.'); return leftAny ? 1 : 0; }
