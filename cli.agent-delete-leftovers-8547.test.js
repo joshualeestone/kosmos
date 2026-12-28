@@ -495,6 +495,10 @@ for (const [label, go] of RUNNERS) {
     const o = await go(port, ['agent', 'delete-leftovers', '.', '--force']);
     assert.equal(o.code, 2, o.out);
     assert.match(o.out, /There is no agent called \./);
+    const f = await go(port, ['agent', 'delete-leftovers', '--force', '.']);
+    assert.equal(f.code, 2, f.out);
+    assert.doesNotMatch(f.out, /There is no agent called/);
+    assert.match(f.out, /--force/);
     assert.equal(seen.length, 0, 'a refused word reached the board');
   }));
   test(`kosmos#11943 ${label}: a named --yes still leaves a plan that asks for the name to be typed for the board`, () => withStub(NAMED, async (port, seen) => {
@@ -524,11 +528,20 @@ for (const [label, go] of RUNNERS) {
   test(`kosmos#11943 ${label}: with --yes, a plan the engine resolved to another spelling is not deleted (control: --list shows it)`, () => withStub({ removed: { agents: [{ name: 'kat' }, { name: 'v2check1' }] }, plans: { kat: FULL('Kat'), v2check1: TASK_ONLY('v2check1') } }, async (port, seen) => {
     const r = await go(port, ['agent', 'delete-leftovers', 'kat', 'v2check1', '--yes']);
     assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /Not offered for Kat: Kosmos found it on this computer as Kat, not as the name given, and with --yes only the exact name is deleted\./);
+    assert.match(r.out, /Not offered for Kat: Kosmos found it on this computer as Kat, not as kat, the name given, and with --yes only the exact name is deleted\./);
     assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check1/leftover'], r.out);
     const l = await go(port, ['agent', 'delete-leftovers', 'kat', '--list']);
     assert.equal(l.code, 0, l.out);
     assert.match(l.out, /Kat: Its folder, to the Recycle Bin/);
+  }));
+  test(`kosmos#11943 ${label}: a repeated name, or two spellings of one agent, is planned and deleted once`, () => withStub(NAMED, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'v2check1', 'v2check1', '--yes']);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check1/leftover'], r.out);
+    assert.equal(seen.filter((x) => x.url === '/api/agent/v2check1/leftover' && x.method === 'GET').length, 1, 'planned twice');
+    const l = await go(port, ['agent', 'delete-leftovers', 'kat', 'Kat', '--list']);
+    assert.equal(l.code, 0, l.out);
+    assert.equal(seen.filter((x) => x.url === '/api/agent/Kat/leftover' && x.method === 'GET').length, 1, 'two spellings planned twice');
   }));
   test(`kosmos#11943 ${label}: names with no terminal and no --yes are refused, and the hint says --yes deletes their whole leftover`, () => withStub(NAMED, async (port, seen) => {
     const r = await go(port, ['agent', 'delete-leftovers', 'v2check1']);

@@ -4789,7 +4789,7 @@ async function agentDeleteLeftovers(ctx, args) {
     if (plan.ok !== true) { notOffered.push({ shown: n.shown, because: clause(plan.because || plan.error || '') || 'it did not say why' }); continue; }
     const shown = plan.shown || n.shown;
     const target = typeof plan.name === 'string' && plan.name ? plan.name : n.name;
-    if (yes && wanted.length && target !== n.name) { notOffered.push({ shown, because: 'Kosmos found it on this computer as ' + target + ', not as the name given, and with --yes only the exact name is deleted' }); continue; }
+    if (yes && wanted.length && target !== n.name) { notOffered.push({ shown, because: 'Kosmos found it on this computer as ' + target + ', not as ' + n.name + ', the name given, and with --yes only the exact name is deleted' }); continue; }
     if (seenTargets.has(target)) continue;   // two listed spellings can resolve to one agent (a case-blind disk): listed and deleted once
     seenTargets.add(target);
     if (plan.typeToConfirm) { typed.push(shown); continue; }

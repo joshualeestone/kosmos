@@ -23,7 +23,9 @@ no engine or route change.
 ## Weakest premise
 Named --yes relaxes the old rule that a full delete (which retires the agent's community account and tokens for good)
 needs a person at a terminal. Accepted because each agent is named one by one by the caller who made it. Also: the V2
-check must know the exact names it made.
+check must know the exact names it made. Nothing checks that the caller made the agents it names (the board records no
+maker), so the person-made removed agents are protected only by never being named; review 7 raised this again and it
+stays the accepted trade.
 
 ## Tests
 cli.agent-delete-leftovers-8547.test.js, both CLIs: named --yes deletes only those agents (full leftover included) and
@@ -33,7 +35,9 @@ deletes); the ambiguous case; ".", ".." and "" refused before any request; the n
 deletes the whole leftover; a named --yes still leaves a typed plan for the board; a shown name is refused with the name
 to use (control: that name deletes); a name with a line break is refused before any request, and the first bad word in
 order is the one named (review 3); with --yes a name that is also another's shown name is refused (control: --list
-takes it); with --yes a plan resolved to another spelling is not deleted (control: --list shows it). All on both CLIs. A name now costs one GET /api/removed before it can be refused, so an
+takes it); with --yes a plan resolved to another spelling is not deleted (control: --list shows it); a repeated name or two spellings of
+one agent is planned and deleted once; the first bad word wins in either order. All on both CLIs. A name now costs one GET /api/removed before it can be refused, so an
 unreachable board answers 1, not 2. The two old arms that refused `tasky --yes`
 as an extra word now use an unknown name. Mutation: disabling either CLI's filter, or its --yes exact-name rule, fails only that CLI's arms; dropping the
-Windows path-step guard fails its arm; dropping either CLI's shown-name refusal fails only that CLI's arm, and so does dropping either line-break refusal or either name-and-shown refusal, or either re-spelled-plan refusal. 49/49.
+Windows path-step guard fails its arm; dropping either CLI's shown-name refusal fails only that CLI's arm, and so does dropping either line-break refusal or either name-and-shown refusal, or either re-spelled-plan refusal; dropping either CLI's name dedupe fails
+that CLI's arm. 51/51.

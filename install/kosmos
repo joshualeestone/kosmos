@@ -12547,7 +12547,7 @@ cmd_agent() {
           say "Not offered for $dl_shown: ${dl_why:-it did not say why}${dl_end}"; dl_notoff=1; continue
         fi
         if [ -n "$KOSMOS_DL_YES" ] && [ -n "$KOSMOS_DL_NAMES" ] && [ -n "$dl_target" ] && [ "$dl_target" != "$dl_name" ]; then
-          say "Not offered for $dl_shown: Kosmos found it on this computer as $dl_target, not as the name given, and with --yes only the exact name is deleted."; dl_notoff=1; continue
+          say "Not offered for $dl_shown: Kosmos found it on this computer as $dl_target, not as $dl_name, the name given, and with --yes only the exact name is deleted."; dl_notoff=1; continue
         fi
         # Two listed spellings can resolve to one agent (a case-blind disk): it is listed and deleted once.
         case "$dl_seenl" in *$'\n'"${dl_target:-$dl_name}"$'\n'*) continue ;; esac
