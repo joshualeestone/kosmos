@@ -11056,7 +11056,7 @@ KOSMOS_PIECES
           else
             # kosmos#11936: "Nobody else" means the sender is the task's only holder, so the message reached nobody: say that.
             case "$told" in "Nobody is assigned to it"*) say "To tell an agent anyway, name it: --to <agent>." ;;
-              "Nobody else is assigned to it"*) say "You are the only one assigned to it, so no other agent saw this message; it stays on the task. To tell an agent, use --to <agent> next time, or kosmos msg <agent> now (sending it again records it twice)." ;; esac
+              "Nobody else is assigned to it"*) say "You are the only one assigned to it, so no other agent saw this message. It stays on the task, so do not send it to the task again (that records it twice). To tell an agent, use kosmos msg <agent> now, or --to <agent> next time." ;; esac
           fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because

@@ -15,6 +15,8 @@
 ## Decided
 - Review hint: name close as the other way out, and say the wait lasts "until one of those", so a close right after
   it is consistent with the line. The summary sentence (#11666's wording) is not changed.
+- A REPEATING task keeps the old line, with no close (review 1): closing one ends its rule, and the board refuses an
+  agent's close when the person set the repeat or the reviewer. The test pins both arms.
 - Sole holder: both CLIs print their own line for "Nobody else is assigned": you are the only one assigned, no other
   agent saw it, it stays on the task; --to next time or kosmos msg now; sending it again records it twice.
 - NOT refusing or asking before recording. A holder's note on its own task is a real use (item 1's evidence message is
