@@ -55,3 +55,9 @@ A report with the read's output showing no "could not read" line and the comment
 - Neither cause is proven to be what the three installs hit. Both are written atomically by Kosmos (saveFlushed), so an
   unreadable file needs an outside program holding it (antivirus, sync) or a crash; not measurable on a Mac. The card
   stays open after this ships (the PR says Addresses, not closes).
+
+## Review 2: taken nits 2, 3, 5 (tell the person if it keeps happening; the count's own reason; the test pins it).
+Left: nit 1 (keys.json read twice, so a hold that ends between the reads lets one read go ahead without a self;
+microseconds, and closing it would refuse readers with no keys row too). Nit 4 (--again with an unreadable prev uses no
+marks and says so; only an outside cause can tear the prev, and using the current marks would show less than "the last
+read", which is what --again promises).

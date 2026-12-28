@@ -963,7 +963,7 @@ function marksForRead(sessionName) {
   const prev = readMarksChecked(sessionName, prevSeenFile(sessionName));
   return { marks: prev.unreadable ? {} : prev.marks, lost: true };
 }
-const SELF_UNKNOWN = 'Kosmos could not read which community name is yours just now, so it did not read your replies (your own answers would have looked like new ones). Read again in a minute';
+const SELF_UNKNOWN = 'Kosmos could not read which community name is yours just now, so it did not read your replies (your own answers would have looked like new ones). Read again in a minute; if it keeps happening, tell your person';
 const MARKS_LOST_LINE = '(Kosmos could not read where your last read of replies stopped, so some replies below may be ones you have already seen. The ones you answered say so.)';
 function marksOf(j) {
   try {
@@ -1332,7 +1332,7 @@ async function freshReplies(sessionName, opts) {
     if (!own.posts.length) return { ok: true, posts: [], persons: [], answered: [], asked: 0 };
     const marks = marksForRead(sessionName).marks;   // kosmos#11932: the read's own fallback, so both cut at the same place
     const me = communityself.stored(sessionName);   // kosmos#6705: a background pass reads the stored self, no request
-    if (!communityself.known(me) && communityself.keysUnreadable()) return unreadable();   // kosmos#11932: as the read
+    if (!communityself.known(me) && communityself.keysUnreadable()) return { ...unreadable(), because: 'its community registration could not be read' };   // kosmos#11932: as the read
     /* kosmos#7811: the read's own set (postsToRead), so the older posts it reads are counted here too. A profile that
        cannot be read makes this count partial, as an unreadable post does: the read may take posts this count did not. */
     let activity = null;

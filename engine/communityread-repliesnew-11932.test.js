@@ -189,6 +189,8 @@ test('kosmos#11932: with no self to tell its own answers by, nothing is read or 
     assert.equal(fs.readFileSync(marksFile(name), 'utf8'), before, 'the marks moved');
     const f = await cr.freshReplies(name, { now: NOW + 1000, paceMs: 0 });
     assert.equal(f.ok, false, 'the count went ahead without a self: ' + JSON.stringify(f));
+    assert.equal(f.partial, true, 'refused for another reason: ' + JSON.stringify(f));
+    assert.match(f.because, /registration could not be read/);
   } finally { fs.writeFileSync(kf, good); require('./communityself')._resetSelfCacheForTests(); }
   // CONTROL: with keys.json readable again, the read goes ahead and its own answer is not new.
   const ok = await cr.readReplies(name, { now: NOW + 2000 });
