@@ -6,8 +6,8 @@ only after 0.8.79 is served; the one-time swap of the existing files runs after 
 through Splinter; name what reads the tree.
 
 Change: in tools/site-autodeploy.sh, before the mirror's rsync, each source download (and its .sha256) that the site's
-dist/ does not have yet is copied with `cp -c -X -p` (APFS clone on macOS, mtime kept, no xattrs). rsync's quick check
-(size and mtime) then leaves the file alone; --delete and the filters are unchanged. Any cp error is ignored and rsync
+dist/ does not have yet is copied with `cp -c -p` (APFS clone on macOS, mtime kept; xattrs come along, since macOS refuses -c with -X). rsync's quick check
+(size and mtime) then leaves the file alone; --delete and the filters are unchanged. A cp error is logged and ignored, and rsync
 copies what is missing.
 Builds above the ceiling are skipped, as the rsync already skips them.
 

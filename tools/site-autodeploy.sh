@@ -436,15 +436,18 @@ done
 [ -d "$DIST_FROM" ] || { say "FAIL: no $DIST_FROM to take the older versioned downloads from; deploying without them would take them off the site (parked)"; printf '%s rc=%s %s\n' "$TARGET" dist "$(now)" > "$STATE/last-failure"; park; exit 1; }
 # ${arr[@]+...}: bash 3.2 (macOS /bin/bash) calls an empty array unbound under set -u.
 [ "${#TOO_NEW[@]}" = 0 ] || say "not mirrored, newer than any release pointer on main ($CEIL): ${TOO_NEW[*]}"
-# kosmos#11923: a download this dist/ does not have yet is first copied with cp -c -X -p: on macOS an APFS clone (copy
-# on write; macOS cp falls back to a plain copy where it cannot clone), with the mtime kept (-p) and no extended
-# attributes (-X, as rsync -a here never copied them). Any cp error is ignored; the rsync below copies what is missing.
+# kosmos#11923: a download this dist/ does not have yet is first copied with cp -c -p: on macOS an APFS clone (copy
+# on write; macOS cp falls back to a plain copy where it cannot clone), with the mtime kept (-p), so the rsync below
+# finds size and mtime equal and keeps the file. Extended attributes come along (macOS refuses -c with -X); nothing
+# that reads this dist/ uses them. A cp error is logged and ignored; the rsync below copies what is missing.
 # The case pattern reads TOO_NEW's --exclude=<name> entries (built above), so builds above the ceiling are skipped.
 for _f in "$DIST_FROM"/kosmos-*-arm64.tar.gz; do
   [ -e "$_f" ] || continue
   case " ${TOO_NEW[*]+${TOO_NEW[*]}} " in *" --exclude=${_f##*/} "*) continue ;; esac
   for _c in "$_f" "$_f.sha256"; do
-    if [ -e "$_c" ] && [ ! -e "$SITE/dist/${_c##*/}" ]; then cp -c -X -p "$_c" "$SITE/dist/${_c##*/}" 2>/dev/null || true; fi
+    if [ -e "$_c" ] && [ ! -e "$SITE/dist/${_c##*/}" ]; then
+      _ce=$(cp -c -p "$_c" "$SITE/dist/${_c##*/}" 2>&1) || say "clone not made for ${_c##*/} (rsync copies it): ${_ce%%$'\n'*}"
+    fi
   done
 done
 rsync -a --delete ${TOO_NEW[@]+"${TOO_NEW[@]}"} --include='kosmos-*-arm64.tar.gz' --include='kosmos-*-arm64.tar.gz.sha256' --exclude='*' "$DIST_FROM/" "$SITE/dist/" 2>&1 | tee -a "$LOG"
