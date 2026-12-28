@@ -204,6 +204,7 @@ function withReplyChannel(rows) {
 const PROGRESS_REUSE_MS = 3000;
 /** How long a shared status build may take before the progress route gives up on it. */
 const PROGRESS_GIVE_UP_MS = 15000;
+const restartrunning = require('./engine/restartrunning');   // kosmos#11913
 const progressRows = require('./engine/progress').sharedReader({ reuseMs: PROGRESS_REUSE_MS, giveUpMs: PROGRESS_GIVE_UP_MS });
 /* #7004 (the iPhone plan's slice 2, #6838): each card's word as the computer shows it (engine/cardlabel labelOf) and its
    tone in the phone's list, ready-made, so the phone shows the computer's words instead of keeping its own copy. Run
@@ -10003,7 +10004,9 @@ async function cardsForResolve() {
     const gone = new Set(removedRecs.filter((r) => removal.hidesCard(r)).map((r) => r.name));
     const known = register.survey();
     if (!known || !known.ok || !Array.isArray(known.agents)) return null;
-    const cards = snap.agents.filter((a) => a && !gone.has(a.sessionName)).map((a) => ({ name: a.sessionName, shown: a.name }));
+    /* kosmos#11913: what each running agent has going (engine/restartrunning.js), for the restart lookup to say before
+       its confirm. Only the restart GET sends it on; null when its row gives no reading. */
+    const cards = snap.agents.filter((a) => a && !gone.has(a.sessionName)).map((a) => ({ name: a.sessionName, shown: a.name, running: restartrunning.runningLines(a) }));
     const seen = new Set(cards.map((c) => c.name));
     for (const k of known.agents) {
       if (!k || k.removed || !(k.folder || k.job) || seen.has(k.name) || gone.has(k.name)) continue;
@@ -14377,7 +14380,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (removedAs) { sendJson(res, 200, { ok: true, name: String(removedAs) }); return; }
       if (!card && !r.exact && !onACard) { sendJson(res, 200, { ok: false, found: false, because: `there is no agent called ${asked} on this computer; kosmos agent list shows their names` }); return; }
-      sendJson(res, 200, { ok: true, name: r.name, ...(card && card.shown ? { shown: String(card.shown) } : {}) });
+      /* kosmos#11913: and what it has running now (phrases, empty when nothing; left out when its row gives no reading),
+         which both CLIs print before the confirm and which makes --yes refuse without --force. */
+      sendJson(res, 200, { ok: true, name: r.name, ...(card && card.shown ? { shown: String(card.shown) } : {}),
+        ...(card && Array.isArray(card.running) ? { running: card.running.map(String) } : {}) });
     } catch (err) {
       sendJson(res, 200, { ok: false, readFailed: true, because: 'we could not tell which agent that name is just now', detail: String((err && err.message) || err) });
     }
