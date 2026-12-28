@@ -1426,8 +1426,10 @@ function folderRowsNow() {
  * it. The clock is `setRunningClock`'s seam.
  * `opts.all` (kosmos#11927): no cap for the tasks named in `opts.names` (every task when no names are given), and such a
  * switch that could not be read is asked again now rather than a minute later. The rest keep the cap, so a folder full
- * of old tasks (about 125, most switched off, on one real box) costs no more than a poll. For a one-off read that must
- * answer whole (`kosmos after-restart`), never for the poll.
+ * of old tasks (about 125, most switched off, on one real box) costs a poll plus one read per named agent. `opts.deadline`
+ * (a Date.now() time) ends the uncapped reads: past it, a named task waits its turn under the cap like any other and
+ * stays in `unreadNames`, so a hung schtasks cannot hold the board's thread for one read per agent. For a one-off read
+ * that must answer whole (`kosmos after-restart`), never for the poll.
  */
 const SWITCH_SEEN = new Map();   // task name -> { status, enabled, dueAt } (enabled undefined: the switch could not be read)
 const SWITCH_READS_PER_CALL = 4;
@@ -1436,6 +1438,7 @@ const SWITCH_RECHECK_MS = 600000;
 function switchedOffNames(opts) {
   const all = !!(opts && opts.all === true);
   const want = all && opts && Array.isArray(opts.names) ? new Set(opts.names) : null;
+  const deadline = all && opts && Number.isFinite(opts.deadline) ? opts.deadline : null;
   const rows = folderRows();
   if (!rows.known) return { known: false };
   const now = (nowFn || Date.now)();
@@ -1447,7 +1450,7 @@ function switchedOffNames(opts) {
     const tn = taskName(row.name);
     let kept = SWITCH_SEEN.get(tn);
     if (kept && kept.status !== row.status) kept = null;   // the word moved: what was read under the old one is not used
-    const whole = all && (!want || want.has(row.name));   // kosmos#11927: read now, outside the cap
+    const whole = all && (!want || want.has(row.name)) && (deadline === null || Date.now() < deadline);   // kosmos#11927
     const due = !kept || now >= kept.dueAt || (whole && kept.enabled === undefined);
     if (due && (whole || reads > 0)) {
       if (!whole) reads -= 1;

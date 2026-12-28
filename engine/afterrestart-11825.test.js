@@ -253,4 +253,5 @@ test('kosmos#11927: after-restart asks the switch reader for every switch in its
   assert.deepEqual(seen[0].slice(0, 2), [undefined, 'win32']);
   assert.equal(seen[0][2].all, true, 'all: true, so its agents are not left unread by the poll\'s cap');
   assert.deepEqual(seen[0][2].names, ['ana'], 'and only the agents with a job are named, not every task in the folder');
+  assert.ok(Number.isFinite(seen[0][2].deadline) && seen[0][2].deadline > Date.now(), 'with a deadline still ahead');
 });
