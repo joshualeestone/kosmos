@@ -282,6 +282,8 @@ test('the read-back counts only a completed release: a draft showing the version
 test('the default key target is play-uploader, the name the fleet Mac secrets map uses', () => {
   const { DEFAULTS } = require('./android/tools/play-upload');
   assert.equal(DEFAULTS.keyTarget, 'play-uploader');
+  const { parseArgs } = require('./android/tools/play-promote');
+  assert.equal(parseArgs(['--version-code', '7', '--notes-file', 'n.txt']).keyTarget, 'play-uploader');
 });
 
 test('a halted release on the target is never told to be finished: the message says leave it halted', async () => {
