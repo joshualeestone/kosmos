@@ -146,6 +146,26 @@ function prune(dir) {
   } catch { /* kept as it is */ }
 }
 
+/* Where this call may keep a mark: { root, dir }, or null (a test process, no data folder, one under the temp folder, or
+   no marks folder). Shared by hint and onceToday (kosmos#11957), so both keep marks under the same rules. */
+function keptPlace(env, opts) {
+  const store = (opts && opts.store) || require('./store');   // opts.store: a test's stand-in
+  if (!env.KOSMOS_HOWHINT_ROOT) {
+    try { if (store.isTestProcess(env) || store.isTestProcess(process.env)) return null; } catch { return null; }   // the env handed in, and this process
+  }
+  const root = rootFor(env, store);
+  if (!fs.existsSync(root)) return null;   // never made here: that would block the legacy-store migration and skip its 0700 mode
+  if (!env.KOSMOS_HOWHINT_ROOT) {
+    /* Never write into a data folder under the temp folder: no real one lives there, but a CLI test's sandbox does. */
+    const tmp = fs.realpathSync((opts && opts.tmpdir) || require('node:os').tmpdir());   // opts.tmpdir: a test's stand-in
+    let real = root;
+    try { real = fs.realpathSync(root); } catch { /* checked above */ }
+    if (real === tmp || real.startsWith(tmp + path.sep)) return null;
+  }
+  const dir = marksDir(root);
+  return dir ? { root, dir } : null;
+}
+
 /* The line to show for this call, or '' (not an agent, no guide, already seen, or the agent is reading the guide now).
    Marks the guide seen for this agent either way. */
 function hint(command, args, opts) {
@@ -154,21 +174,9 @@ function hint(command, args, opts) {
     const c = classify(command, args);   // first: most calls have no guide, and need no look-up
     if (!c) return '';
     if (!agentKeyOf(env)) return '';
-    const store = (opts && opts.store) || require('./store');   // opts.store: a test's stand-in
-    if (!env.KOSMOS_HOWHINT_ROOT) {
-      try { if (store.isTestProcess(env) || store.isTestProcess(process.env)) return ''; } catch { return ''; }   // the env handed in, and this process
-    }
-    const root = rootFor(env, store);
-    if (!fs.existsSync(root)) return '';   // never made here: that would block the legacy-store migration and skip its 0700 mode
-    if (!env.KOSMOS_HOWHINT_ROOT) {
-      /* Never write into a data folder under the temp folder: no real one lives there, but a CLI test's sandbox does. */
-      const tmp = fs.realpathSync((opts && opts.tmpdir) || require('node:os').tmpdir());   // opts.tmpdir: a test's stand-in
-      let real = root;
-      try { real = fs.realpathSync(root); } catch { /* checked above */ }
-      if (real === tmp || real.startsWith(tmp + path.sep)) return '';
-    }
-    const dir = marksDir(root);
-    if (!dir) return '';
+    const kept = keptPlace(env, opts);
+    if (!kept) return '';
+    const { root, dir } = kept;
     const session = String(env.KOSMOS_AGENT_SESSION || '');
     const token = tokenOf(env);
     const launch = token ? 'launch:' + short(token) : '';
@@ -184,22 +192,62 @@ function hint(command, args, opts) {
   } catch { return ''; }
 }
 
+/* kosmos#11957: a line an agent reads at most once a day (the computer's local date), such as task built's --waiting
+   line. True when this call should show it. The mark is the agent's key, the name and the day, made with wx, so one
+   call per agent per day gets true even with two at once; making it removes every older day's mark for that name. It
+   fails OPEN, unlike hint: with nobody known, a test process, or no place to keep the mark it returns true, which is
+   the line's behaviour before this (shown at every call), so nothing is hidden where nothing can be recorded. */
+const DAILY_NAME = /^[a-z][a-z-]*$/;
+const dayOf = (now) => { const d = now instanceof Date ? now : new Date(); return String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+function onceToday(name, opts) {
+  try {
+    if (!DAILY_NAME.test(String(name))) return true;
+    const env = (opts && opts.env) || process.env;
+    if (!agentKeyOf(env)) return true;   // a person in their own Terminal: as before
+    const kept = keptPlace(env, opts);
+    if (!kept) return true;
+    const agent = agentKeyOf(env, kept.root);
+    if (!agent) return true;   // who it is could not be read just now
+    const day = dayOf(opts && opts.now);
+    const file = markName(agent, name + '-' + day);
+    try { fs.closeSync(fs.openSync(path.join(kept.dir, file), 'wx', 0o600)); }
+    catch (e) { return !(e && e.code === 'EEXIST'); }   // there already: seen today; any other failure: not kept, so shown
+    const older = new RegExp('^(?:l-)?[0-9a-f]{16}-' + name + '-([0-9]{8})$');   // a key (markName's) then exactly this name, so a longer name ending in it is not matched
+    try {
+      for (const f of fs.readdirSync(kept.dir)) {
+        const m = older.exec(f);
+        if (m && m[1] !== day) { try { fs.unlinkSync(path.join(kept.dir, f)); } catch { /* gone already */ } }
+      }
+    } catch { /* kept as it is */ }
+    return true;
+  } catch { return true; }
+}
+
 /* The marks of an agent that was removed, or whose name is being made again: gone, so whoever has the name next is pointed. */
 function forget(name, root) {
   try {
     for (const agent of new Set([String(name).toLowerCase(), spelled(name, {})])) {
       for (const command of Object.keys(GUIDES)) { try { fs.unlinkSync(path.join(root, 'how-hints', markName(agent, command))); } catch { /* none */ } }
+      /* kosmos#11957: and its once-a-day marks, so whoever has the name next sees those lines today too. */
+      const prefix = markName(agent, '');
+      try { for (const f of fs.readdirSync(path.join(root, 'how-hints'))) { if (f.startsWith(prefix) && /-[0-9]{8}$/.test(f)) { try { fs.unlinkSync(path.join(root, 'how-hints', f)); } catch { /* gone */ } } } } catch { /* none */ }
     }
   } catch { /* a pointer, never the removal */ }
 }
 
-module.exports = { GUIDES, classify, hint, forget, agentKeyOf, MARKS_MAX };
+module.exports = { GUIDES, classify, hint, onceToday, forget, agentKeyOf, MARKS_MAX };
 
-/* install/kosmos runs this as a program: prints the line (or nothing) and always exits 0. */
+/* install/kosmos runs this as a program: prints the line (or nothing), or with --once-today 0 or 1, and always exits 0. */
 if (require.main === module) {
   try {
-    const line = hint(process.argv[2] || '', process.argv.slice(3));
-    if (line) process.stdout.write(line + '\n');
+    /* kosmos#11957: `node howhint.js --once-today <name>` prints 0 when this agent saw the line today, 1 to show it. The
+       caller hides the line only on an exact 0, so a node that fails to start or crashes shows it, as before. */
+    if (process.argv[2] === '--once-today') {
+      process.stdout.write(onceToday(process.argv[3] || '') ? '1\n' : '0\n');
+    } else {
+      const line = hint(process.argv[2] || '', process.argv.slice(3));
+      if (line) process.stdout.write(line + '\n');
+    }
   } catch { /* never in the way of the command */ }
   process.exitCode = 0;
 }

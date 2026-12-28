@@ -3368,7 +3368,12 @@ async function taskBuilt(ctx, args) {
     // what the mark sent.
     // Review 2: only when the task waits on nothing named and this mark changed it (not a repeat of the same mark).
     // Review 8: and only to a board that says it keeps --waiting (an older one would drop the note on the advice).
-    if (!clear && !waiting && !wnow && r.json.changed !== false && r.json.waitingKnown === true) ctx.out('To show the person what it waits on, mark it with --waiting person, review or release (kosmos task --how).');
+    // kosmos#11957, as install/kosmos: and at most once a day per agent (engine/howhint.js decides; shown whenever it cannot tell).
+    if (!clear && !waiting && !wnow && r.json.changed !== false && r.json.waitingKnown === true) {
+      let show = true;
+      try { show = ctx.engine('howhint').onceToday('task-built-waiting', { env: ctx.env || {} }) !== false; } catch { show = true; }
+      if (show) ctx.out('To show the person what it waits on, mark it with --waiting person, review or release (kosmos task --how).');
+    }
     return 0;
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos could not mark that task: ' + ctx.refusedBy(r) + '.'); return 1; }

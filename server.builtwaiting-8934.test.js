@@ -436,3 +436,35 @@ test('review 1: against an older board, both CLIs say it was not recorded, and t
   }
   } finally { olderServer.close(); }
 });
+
+/* kosmos#11957: the --waiting line is shown at most once a day per agent (engine/howhint.js onceToday). Each run names
+   its own record folder (KOSMOS_HOWHINT_ROOT) and agent (KOSMOS_AGENT_SESSION), as a real agent has; without them (the
+   test above) the record cannot be kept, so the line shows at every call, as before. */
+for (const [name, skip] of [['Mac', process.platform === 'win32' && 'the Mac CLI'], ['Windows', false]]) {
+  test(`${name} kosmos#11957: the --waiting line shows once a day per agent; CONTROL: another agent still sees it`, { skip }, async () => {
+    const root = fs.mkdtempSync(path.join(SANDBOX, 'hints-'));
+    const runAs = async (agent, args) => {
+      const extra = { KOSMOS_HOWHINT_ROOT: root, KOSMOS_AGENT_SESSION: agent };
+      if (name === 'Mac') return mac(args, extra);
+      const out = [];
+      const code = await winCli.main(args, {
+        env: { KOSMOS_AGENT_TOKEN: sendertoken.mint('mona').token, KOSMOS_PORT: String(server.address().port), ...extra },
+        out: (s) => out.push(s), err: (s) => out.push(s),
+        fetch: async (url, init) => { const u = new URL(url); const res = await fetch(base + u.pathname + u.search, { method: init.method, headers: init.headers, body: init.body }); return { status: res.status, text: async () => res.text() }; },
+      });
+      return { code, out: out.join('\n') };
+    };
+    const HINT = /mark it with --waiting person, review or release \(kosmos task --how\)/;
+    const first = await runAs('mona', ['task', 'built', projectId, String(newTask(name + ' daily one')), 'done']);
+    assert.equal(first.code, 0, first.out);
+    assert.match(first.out, HINT, 'the first plain mark of the day did not name --waiting: ' + first.out);
+    const second = await runAs('mona', ['task', 'built', projectId, String(newTask(name + ' daily two')), 'done']);
+    assert.equal(second.code, 0, second.out);
+    assert.match(second.out, /built, waiting to be released or checked\./, second.out);
+    assert.doesNotMatch(second.out, HINT, 'the same agent was shown the line twice in one day: ' + second.out);
+    const other = await runAs('pete', ['task', 'built', projectId, String(newTask(name + ' daily three')), 'done']);
+    assert.equal(other.code, 0, other.out);
+    assert.match(other.out, HINT, 'CONTROL: another agent did not see the line on its first mark: ' + other.out);
+    assert.equal(fs.readdirSync(path.join(root, 'how-hints')).filter((f) => /-task-built-waiting-[0-9]{8}$/.test(f)).length, 2, 'one mark per agent for the day');
+  });
+}
