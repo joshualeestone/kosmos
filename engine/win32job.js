@@ -1425,12 +1425,14 @@ function folderRowsNow() {
  * board's poll; a task not read yet, or not read again since its word moved, is left out until a later call reaches
  * it. The clock is `setRunningClock`'s seam.
  * `opts.all` (kosmos#11927): only the tasks named in `opts.names` are read, each one now (not served from the memory
- * above, so a switch turned off under an unchanged Status word is seen); with no names, every task not read yet or due.
+ * above, so a switch turned off under an unchanged Status word is seen); with no names (no caller does this today, only
+ * the tests), every task not read yet or due. An empty `names` lists nothing and reads nothing.
  * No capped read is made for the rest, so a folder full of old tasks (about 125, most switched off, on one real box)
  * costs one folder listing plus one read per named agent, and old tasks first in the folder cannot spend the time.
- * `opts.deadline` (a Date.now() time) ends the reads: past it nothing more is asked, and a named task not read stays in
- * `unreadNames` (or keeps what was last read), so a hung schtasks holds the board's thread for at most the read that was
- * running. For a one-off read that must answer whole (`kosmos after-restart`), never for the poll.
+ * `opts.deadline` (a Date.now() time) ends the reads: past it nothing more is asked (already past at the start, not even
+ * the folder listing: the answer is unknown), and a named task not read stays in `unreadNames` (or keeps what was last
+ * read). Each read keeps run()'s own SCHTASKS_TIMEOUT_MS, so one started just before the deadline can run that long past
+ * it. For a one-off read that must answer whole (`kosmos after-restart`), never for the poll.
  */
 const SWITCH_SEEN = new Map();   // task name -> { status, enabled, dueAt } (enabled undefined: the switch could not be read)
 const SWITCH_READS_PER_CALL = 4;
@@ -1440,6 +1442,8 @@ function switchedOffNames(opts) {
   const all = !!(opts && opts.all === true);
   const want = all && opts && Array.isArray(opts.names) ? new Set(opts.names) : null;
   const deadline = all && opts && Number.isFinite(opts.deadline) ? opts.deadline : null;
+  if (want && want.size === 0) return { known: true, names: new Set(), unreadNames: new Set() };   // nothing asked for
+  if (deadline !== null && Date.now() >= deadline) return { known: false };   // no time left even to list the folder
   const rows = folderRows();
   if (!rows.known) return { known: false };
   const now = (nowFn || Date.now)();

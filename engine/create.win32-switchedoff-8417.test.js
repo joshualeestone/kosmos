@@ -384,14 +384,14 @@ test('kosmos#11927: with old tasks first in the folder, an all-read reads only t
   assert.equal(xmlReads(calls).length, 4, 'CONTROL: the next poll still reads its four');
 });
 
-test('kosmos#11927: past the deadline nothing more is asked, and the named agents not read are said unread, never on', () => {
+test('kosmos#11927: past the deadline nothing more is asked, and the named agents not read are never said on', () => {
   const tasks = {};
   for (let i = 0; i < 8; i += 1) tasks['Kosmos\\agent-bold' + i] = { spec: taskFor('bold' + i), off: true, status: 'Disabled' };
   for (const n of ['ylive1', 'ylive2']) tasks['Kosmos\\agent-' + n] = { spec: taskFor(n), status: 'Running' };
   const calls = scheduler(tasks);
   const late = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ylive1', 'ylive2'], deadline: Date.now() - 1 });
   assert.deepEqual(xmlReads(calls), [], 'no definition is read past the deadline, capped or named');
-  assert.ok(late.unread.has('ylive1') && late.unread.has('ylive2'), 'the named ones not reached are said unread, never on');
+  assert.deepEqual(late, { ok: false }, 'the named ones not reached are not known, never said on');
   calls.length = 0;
   const inTime = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ylive1', 'ylive2'], deadline: Date.now() + 60000 });
   assert.ok(!inTime.unread.has('ylive1') && !inTime.unread.has('ylive2'), 'CONTROL: in time, the same call reads them');
@@ -408,4 +408,14 @@ test('kosmos#11927: an all-read reads a named switch again, so one turned off un
   const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['xa'] });
   assert.deepEqual([...r.jobs], ['xa'], 'the all-read reads it again and says it off');
   assert.deepEqual(xmlReads(calls), ['Kosmos\\agent-xa'], 'and asks only the named one');
+});
+
+test('kosmos#11927: an all-read past its deadline lists nothing and says it does not know; one with no names reads nothing', () => {
+  const calls = scheduler({ 'Kosmos\\agent-wa': { spec: taskFor('wa'), status: 'Running' } });
+  assert.deepEqual(create.disabledJobsResult(undefined, 'win32', { all: true, names: ['wa'], deadline: Date.now() - 1 }), { ok: false }, 'unknown, never "none off"');
+  assert.deepEqual(calls, [], 'not even the folder listing was asked');
+  const none = create.disabledJobsResult(undefined, 'win32', { all: true, names: [] });
+  assert.deepEqual([none.ok, none.jobs.size, none.unread.size, calls.length], [true, 0, 0, 0], 'nothing named: nothing asked');
+  const inTime = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['wa'], deadline: Date.now() + 60000 });
+  assert.deepEqual([inTime.ok, xmlReads(calls)], [true, ['Kosmos\\agent-wa']], 'CONTROL: in time, the listing and the named read are asked');
 });
