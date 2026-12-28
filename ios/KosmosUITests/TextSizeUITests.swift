@@ -58,6 +58,14 @@ final class TextSizeUITests: XCTestCase {
         if failOnMiss { XCTFail("the row did not reach the default in 3 tries on Reset (the row \(reads(row)))") }
     }
 
+    // kosmos#11525: run 52071192341 failed here once with no word on what the row read, just after resetIfNeeded had
+    // seen the default. A miss now names what the row reads and prints the tree, as the step checks below do.
+    private func atDefault(_ row: XCUIElement, in app: XCUIApplication) {
+        if waitValue(row, "100% (default)") { return }
+        print("TEXTSIZE-TREE at the default check:\n\(app.debugDescription)")
+        XCTFail("the row's value at the default: not 100% (default) in 15 s (the row \(reads(row)))")
+    }
+
     // The row is held at the height it had (Mona Lisa 12-03): after a step settles, its top is within 2 points of before.
     private func heldAt(_ row: XCUIElement, _ top: CGFloat) -> Bool {
         let deadline = Date().addingTimeInterval(3)
@@ -89,7 +97,7 @@ final class TextSizeUITests: XCTestCase {
         let row = element(app, "settings-text-size-row")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
         resetIfNeeded(app)
-        XCTAssertTrue(waitValue(row, "100% (default)"), "the row's value at the default")
+        atDefault(row, in: app)
         XCTAssertTrue(element(app, "settings-text-size-reset").waitForNonExistence(timeout: 3), "Reset shows at the default")
         let preview = element(app, "settings-text-size-preview")
         XCTAssertTrue(preview.exists, "no preview")
@@ -130,7 +138,7 @@ final class TextSizeUITests: XCTestCase {
         let row = element(app, "settings-text-size-row")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
         resetIfNeeded(app)
-        XCTAssertTrue(waitValue(row, "100% (default)"), "the row's value at the default")
+        atDefault(row, in: app)
         let win = app.windows.firstMatch.frame
         var settledAt: [String: CGFloat] = [:]
         for (name, f) in [("top", CGFloat(0.2)), ("middle", CGFloat(0.5)), ("bottom", CGFloat(0.78))] {
