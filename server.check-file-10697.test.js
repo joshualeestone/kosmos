@@ -142,7 +142,7 @@ test('kosmos#10697: refusals write nothing and keep no copy', () => withLeo(asyn
   // Through the tunnel (a remote session), even with the agent's own token: everyone on the project can open the file.
   await refused({ check: 1, met: true, how: 'looked', file: ok }, 403, /running on this computer/, { headers: { 'x-forwarded-for': '203.0.113.9' } });
   await refused({ check: 1, met: true, how: 'looked', file: write(path.join(SIDEDIR, 'side.png'), 'png') }, 400, /so the check was not reported/);
-  await refused({ check: 1, met: true, how: 'looked', file: write(path.join(SANDBOX, 'outside', 'x.png'), 'png') }, 400, /so the check was not reported\. To attach it, copy it into your Files folder first: mkdir -p '.*' && cp '.*'.*\(it replaces a file of the same name there\) and attach the copy, .*\/Files\/x\.png\.$/);
+  await refused({ check: 1, met: true, how: 'looked', file: write(path.join(SANDBOX, 'outside', 'x.png'), 'png') }, 400, /so the check was not reported\. To attach it, copy it into your Files folder first \(.*[\\/]Files\), then attach the copy\.$/);
   await refused({ check: 1, met: true, how: 'looked', file: 7 }, 400, /file is the path of one file/);
   // The engine refuses after the copy is made (no such check): the copy is taken back.
   await refused({ check: 9, met: true, how: 'looked', file: ok }, 409, /no check 9/);
