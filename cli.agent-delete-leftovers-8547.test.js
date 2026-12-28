@@ -113,12 +113,12 @@ test('#8547: with no terminal and no --yes, nothing is asked of the board (contr
   assert.ok(deletes(seen).length > 0, 'control: this stub did not record a DELETE');
 }));
 
-test('#8547: an extra word or an unknown option is refused with nothing sent', () => withStub(MIXED, async (port, seen) => {
-  for (const argv of [['agent', 'delete-leftovers', 'tasky', '--yes'], ['agent', 'delete-leftovers', '--force', '--yes']]) {
+test('#8547: an unknown option, or (kosmos#11943) a name that is not a removed agent, is refused with no DELETE sent', () => withStub(MIXED, async (port, seen) => {
+  for (const argv of [['agent', 'delete-leftovers', 'nobody', '--yes'], ['agent', 'delete-leftovers', '--force', '--yes']]) {
     const r = await winRun(port, argv);
     assert.equal(r.code, 2, argv.join(' '));
   }
-  assert.equal(seen.length, 0, 'a refused usage reached the board');
+  assert.equal(deletes(seen).length, 0, 'a refused usage deleted something');
 }));
 
 test('#8547: an empty removed list deletes nothing and exits 0', () => withStub({ removed: { agents: [], leftovers: [] } }, async (port, seen) => {
@@ -186,8 +186,8 @@ test('#8547 Mac: no --yes and no terminal is refused before anything is sent (co
   assert.equal(r.code, 2, r.out);
   assert.match(r.out, /no terminal here to confirm on/);
   assert.equal(seen.length, 0, 'the board was asked');
-  for (const argv of [['agent', 'delete-leftovers', 'tasky', '--yes'], ['agent', 'delete-leftovers', '--force', '--yes']]) assert.equal((await cli(port, argv)).code, 2, argv.join(' '));
-  assert.equal(seen.length, 0, 'a refused usage reached the board');
+  for (const argv of [['agent', 'delete-leftovers', 'nobody', '--yes'], ['agent', 'delete-leftovers', '--force', '--yes']]) assert.equal((await cli(port, argv)).code, 2, argv.join(' '));
+  assert.equal(deletes(seen).length, 0, 'a refused usage deleted something');
   await cli(port, ['agent', 'delete-leftovers', '--yes']);
   assert.ok(deletes(seen).length > 0, 'control: this stub did not record a DELETE');
 }));
@@ -418,3 +418,52 @@ test('#8547 --list with --yes is refused on both CLIs before the board is asked 
     assert.equal(deletes(seen).length, 0);
   });
 });
+
+/* kosmos#11943: names narrow the run to those removed agents. A check deletes exactly what it made, with no terminal: with
+   names, --yes takes the whole leftover. A name not on the removed list refuses the whole run before any plan or DELETE. */
+const NAMED = {
+  removed: { agents: [{ name: 'v2check1' }, { name: 'v2check2' }, { name: 'Kat' }, { name: 'typey' }] },
+  plans: { v2check1: FULL('v2check1'), v2check2: TASK_ONLY('v2check2'), Kat: FULL('Kat'), typey: TYPED('typey') },
+};
+const RUNNERS = [['Windows', (port, argv, seams) => winRun(port, argv, seams).then((r) => ({ code: r.code, out: r.out + '\n' + r.err }))]];
+if (!SKIP_POSIX_SHELL) RUNNERS.push(['Mac', (port, argv) => cli(port, argv)]);
+for (const [label, go] of RUNNERS) {
+  test(`kosmos#11943 ${label}: named --yes deletes only those agents, a full leftover included, and plans no other`, () => withStub(NAMED, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'v2check1', 'v2check2', '--yes']);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check1/leftover', '/api/agent/v2check2/leftover'], r.out);
+    assert.deepEqual(deletes(seen).map((d) => d.body), [{ confirmed: '1.full-v2check1' }, { confirmed: '1.task-v2check2' }]);
+    assert.ok(!seen.some((x) => /Kat|typey/.test(x.url)), 'an agent nobody named was read or deleted');
+    assert.match(r.out, /2 of 2 deleted\./);
+  }));
+  test(`kosmos#11943 ${label}: one unknown name refuses the whole run with no plan and no DELETE (control: known names delete)`, () => withStub(NAMED, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'v2check1', 'nobody', '--yes']);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /nobody is not a removed agent on this board\.[\s\S]*Nothing was deleted\./);
+    assert.equal(seen.filter((x) => x.url !== '/api/removed').length, 0, 'a plan or a delete was sent');
+    await go(port, ['agent', 'delete-leftovers', 'v2check1', '--yes']);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check1/leftover'], 'control: a known name did not delete');
+  }));
+  test(`kosmos#11943 ${label}: a case-blind name resolves to the one removed agent; --list with names shows only them; typed plans still wait`, () => withStub(NAMED, async (port, seen) => {
+    const l = await go(port, ['agent', 'delete-leftovers', 'kat', 'typey', '--list']);
+    assert.equal(l.code, 0, l.out);
+    assert.match(l.out, /Kat: Its folder, to the Recycle Bin/);
+    assert.match(l.out, /Left for the board, where each one asks for its name to be typed first: typey\./);
+    assert.doesNotMatch(l.out, /v2check/);
+    assert.equal(deletes(seen).length, 0, '--list deleted');
+  }));
+  test(`kosmos#11943 ${label}: without names, --yes still holds a full leftover (the old rule)`, () => withStub(NAMED, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', '--yes']);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check2/leftover'], r.out);
+    assert.match(r.out, /Left because --yes removes only startup jobs/);
+  }));
+}
+test('kosmos#11943 Windows: two removed agents differing only in case need the exact name', () => withStub({ removed: { agents: [{ name: 'Ava' }, { name: 'ava' }] }, plans: { Ava: TASK_ONLY('Ava'), ava: TASK_ONLY('ava') } }, async (port, seen) => {
+  const r = await winRun(port, ['agent', 'delete-leftovers', 'AVA', '--yes']);
+  assert.equal(r.code, 2, r.err);
+  assert.match(r.err, /AVA matches more than one removed agent; give its exact name/);
+  assert.equal(deletes(seen).length, 0);
+  const e = await winRun(port, ['agent', 'delete-leftovers', 'ava', '--yes']);
+  assert.equal(e.code, 0, e.err);
+  assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/ava/leftover']);
+}));
