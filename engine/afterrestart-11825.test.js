@@ -250,5 +250,7 @@ test('kosmos#11927: after-restart asks the switch reader for every switch in its
   const f = fakes({ create: { disabledJobsResult: (runner, platform, opts) => { seen.push([runner, platform, opts]); return { ok: true, jobs: new Set() }; } } });
   ar.gather(Object.assign({ platform: 'win32' }, f));
   assert.equal(seen.length, 1, 'CONTROL: the reader was asked once');
-  assert.deepEqual(seen[0], [undefined, 'win32', { all: true }], 'with all: true, so no switch is left unread by the poll\'s cap');
+  assert.deepEqual(seen[0].slice(0, 2), [undefined, 'win32']);
+  assert.equal(seen[0][2].all, true, 'all: true, so its agents are not left unread by the poll\'s cap');
+  assert.deepEqual(seen[0][2].names, ['ana'], 'and only the agents with a job are named, not every task in the folder');
 });
