@@ -58,12 +58,14 @@ final class TextSizeUITests: XCTestCase {
         if failOnMiss { XCTFail("the row did not reach the default in 3 tries on Reset (the row \(reads(row)))") }
     }
 
-    // kosmos#11525: run 52071192341 failed here once with no word on what the row read, just after resetIfNeeded had
-    // seen the default. A miss now names what the row reads and prints the tree, as the step checks below do.
+    // kosmos#11525: run 52071192341 failed here once with no word on what the row read. A miss now names what the row
+    // reads, taken before the tree is printed (printing it can take seconds), then prints the tree.
     private func atDefault(_ row: XCUIElement, in app: XCUIApplication) {
-        if waitValue(row, "100% (default)") { return }
+        let timeout: TimeInterval = 15
+        if waitValue(row, "100% (default)", timeout: timeout) { return }
+        let now = reads(row)
         print("TEXTSIZE-TREE at the default check:\n\(app.debugDescription)")
-        XCTFail("the row's value at the default: not 100% (default) in 15 s (the row \(reads(row)))")
+        XCTFail("the row's value at the default: not 100% (default) in \(Int(timeout)) s (the row \(now))")
     }
 
     // The row is held at the height it had (Mona Lisa 12-03): after a step settles, its top is within 2 points of before.
