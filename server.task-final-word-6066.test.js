@@ -137,7 +137,7 @@ test('review 1: nothing while the task is on hold or waits on the person (someth
 });
 
 /* kosmos#9515: a reviewer that accepted in words left the task reading "waiting on a review". */
-const REVIEW = /It is waiting on a review\. If this was the review and you accept it, kosmos task built (\S+) (\d+) 'what you checked' records that; a message alone leaves it waiting\.$/;
+const REVIEW = /It is waiting on a review\. If this was the review and you accept it, kosmos task built (\S+) (\d+) 'what you checked' records that, or kosmos task close (\S+) (\d+) closes it when nothing is left; until one of those, it stays waiting\.$/;
 /* As the route calls it for an agent it identified (a pane here does not resolve to one without tmux). */
 const mark = (n, by, more = {}) => { const out = tasks.setBuilt(projectId, n, { by, note: 'Done: ' + by, ...more }); assert.equal(out.ok, true, JSON.stringify(out)); };
 const stored = (n) => (projects.readAll().find((p) => p.id === projectId).tasks || []).find((t) => t.number === n);
@@ -155,6 +155,8 @@ test('#9515: a reviewer writing in a task that waits on a review is told how to 
   assert.ok(m, 'no review line: ' + out.summary);
   assert.equal(m[1], projectId);
   assert.equal(Number(m[2]), work.number);
+  assert.equal(m[3], projectId, 'kosmos#11936: the close it names is for another project');
+  assert.equal(Number(m[4]), work.number, 'kosmos#11936: the close it names is for another task');
   assert.doesNotMatch(out.summary, /["\\<>]/);
   assert.equal(stored(work.number).builtWaitingOn, 'review', 'CONTROL: the message alone leaves it waiting, as the line says');
   mark(work.number, 'rev');
@@ -233,4 +235,18 @@ test('#9515: the review line is for a task waiting on a review, and never for an
   assert.match(taskReviewHint(files('lead'), 'rev', 'p-1'), REVIEW, 'CONTROL: the files are others\'');
   assert.equal(taskReviewHint(files('rev'), 'rev', 'p-1'), '', 'a plain mark would take its own file off');
   assert.doesNotMatch(taskReviewHint(t, 'rev', 'p"1\\x'), /["\\]/);
+});
+
+/* kosmos#11936: a reviewer that closes the task right after the review line read the line as the close having failed.
+   The line names close as the other way out, and the close it names ends the wait (the task is closed, not waiting). */
+test('#11936: the review line names close, and the close it names ends the wait', async () => {
+  const work = tasks.create(projectId, { sentence: 'Check the notes', who: 'lead' }, roster);
+  mark(work.number, 'lead', { waitingOn: 'review' });
+  const out = await say(work.number, { text: 'Checked.', from_pane: target('rev') });
+  const m = REVIEW.exec(out.summary);
+  assert.ok(m, 'no review line: ' + out.summary);
+  assert.equal(tasks.taskState(stored(work.number)), 'built', 'CONTROL: the message alone leaves it waiting, as the line says');
+  const closed = tasks.close(projectId, work.number);
+  assert.ok(closed && closed.ok !== false, 'the close did not go through: ' + JSON.stringify(closed));
+  assert.equal(tasks.taskState(stored(work.number)), 'closed', 'the close the line names did not end the wait');
 });

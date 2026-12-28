@@ -3035,7 +3035,9 @@ async function taskMessage(ctx, argsIn) {
     /* Review 2: on stdout, as install/kosmos says it; exit 0 on purpose (the message WAS recorded, so a failing exit would
        invite a resend that records it twice). */
     if (took.to.length) { if (!Array.isArray(r.json.to)) ctx.out('This Kosmos does not know --to yet, so the agents you named were told only if they are assigned to the task. Update Kosmos, or assign the task.'); }
-    else if (/^ Nobody (else )?is assigned to it/.test(told)) ctx.out('To tell an agent anyway, name it: --to <agent>.');
+    else if (/^ Nobody is assigned to it/.test(told)) ctx.out('To tell an agent anyway, name it: --to <agent>.');
+    // kosmos#11936, as install/kosmos: "Nobody else" means the sender is the only holder, so the message reached nobody.
+    else if (/^ Nobody else is assigned to it/.test(told)) ctx.out('You are the only one assigned to it, so no other agent saw this message; it stays on the task. To tell an agent, use --to <agent> next time, or kosmos msg <agent> now (sending it again records it twice).');
     // kosmos#11899, as install/kosmos: a board that answers no "asked" does not know --due (exit 0: the words were recorded).
     if (dueTook.due && !Array.isArray(r.json.asked)) ctx.out('This Kosmos does not know --due yet, so nobody will be reminded. Update Kosmos, or set your own: kosmos remind.');
     return 0;

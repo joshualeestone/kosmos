@@ -440,3 +440,27 @@ test('#7408 review 8: below the limit the advice says how many fit; a limit of 1
     restore();
   }
 });
+
+/* kosmos#11936: a task message from the task's only holder reaches no other agent. Both commands say so in those words,
+   name --to and kosmos msg, and warn that sending it again records it twice (it was recorded: exit 0). CONTROL: a task
+   nobody holds keeps its own line, and a task with another assignee gets neither. */
+test('#11936: the only holder is told its message reached no other agent, from either command', async () => {
+  const SOLE = /You are the only one assigned to it, so no other agent saw this message; it stays on the task\. To tell an agent, use --to <agent> next time, or kosmos msg <agent> now \(sending it again records it twice\)\./;
+  for (const [label, run] of CLIS) {
+    const n = make(label + ' sole holder', 'mara');
+    const r = await run(['task', 'message', projectId, String(n), 'evidence: checks pass'], token('mara'));
+    assert.equal(r.code, 0, label + ': ' + r.text);
+    assert.match(r.text, /Nobody else is assigned to it, so no agent was woken; your message stays on the task\./, label + ': ' + r.text);
+    assert.match(r.text, SOLE, label + ': ' + r.text);
+    assert.doesNotMatch(r.text, /To tell an agent anyway/, label + ': both lines: ' + r.text);
+    assert.equal(said(n).length, 1, label + ': recorded ' + said(n).length + ' times');
+    const none = make(label + ' nobody holds');
+    const r2 = await run(['task', 'message', projectId, String(none), 'a note'], token('mara'));
+    assert.match(r2.text, /To tell an agent anyway, name it: --to <agent>\./, label + ' CONTROL: ' + r2.text);
+    assert.doesNotMatch(r2.text, SOLE, label + ' CONTROL: ' + r2.text);
+    const shared = make(label + ' shared', 'otto');
+    const r3 = await run(['task', 'message', projectId, String(shared), 'over to you'], token('mara'));
+    assert.doesNotMatch(r3.text, SOLE, label + ' CONTROL (another assignee): ' + r3.text);
+    assert.doesNotMatch(r3.text, /To tell an agent anyway/, label + ' CONTROL (another assignee): ' + r3.text);
+  }
+});
