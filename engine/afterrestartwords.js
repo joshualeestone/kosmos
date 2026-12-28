@@ -68,8 +68,8 @@ function agentLines(a, mark) {
   const out = [];
   /* kosmos#11928: the switches the board could not read (switchNotRead) are taken out of `on` and said apart, in words
      that promise no later read. An older board sends no such list, so it keeps the sentence that covers them all. */
-  const split = a.switchesPartial === true && Array.isArray(a.switchNotRead);
-  const switchNotRead = split ? strings(a.switchNotRead) : [];
+  const switchNotRead = a.switchesPartial === true ? strings(a.switchNotRead) : [];
+  const split = switchNotRead.length > 0;
   for (const n of switchNotRead) { const i = on.lastIndexOf(n); if (i >= 0) on.splice(i, 1); }   // one each: two agents can share a shown name
   const onWords = a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): '
     : a.switchesPartial === true && !split ? 'Have a job to start them after a restart (Kosmos could not read whether each is switched on): '

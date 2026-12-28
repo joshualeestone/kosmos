@@ -161,6 +161,10 @@ test('kosmos#11928: the switches not read are named apart from the ones read as 
   const rt = words.renderLines(Object.assign({}, part, { agents: twin }));
   assert.ok(rt.lines.includes('Start on their own after a restart: Sam.'), rt.lines.join('\n'));
   assert.ok(rt.lines.includes('Have a job to start them after a restart, but Kosmos could not read whether each is switched on: Sam.'), rt.lines.join('\n'));
+  // an answer that says partial but names nobody keeps the covering sentence, so no unread switch is said as on
+  const empty = words.renderLines(Object.assign({}, part, { agents: Object.assign({}, old, { switchNotRead: [] }) }));
+  assert.ok(empty.lines.includes('Have a job to start them after a restart (Kosmos could not read whether each is switched on): Ana, Cy.'), empty.lines.join('\n'));
+  assert.equal(empty.code, 4);
   // every switch unread: only the unread sentence, and never "No agent starts on its own"
   const none = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: three, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(), unread: new Set(['ana', 'bo', 'cy']) }) } })));
   const rn = words.renderLines(none);

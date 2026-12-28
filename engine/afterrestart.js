@@ -115,7 +115,6 @@ function agents(platform, d) {
     notRead,
     hiddenNotRead,
     switchesUnread: !offSet && withJob.length > 0,
-    /* Read uncapped here: kosmos#11927. */
     switchesPartial: switchNotRead.length > 0,
     switchNotRead: switchNotRead.map((a) => shown(a.name)),
   };
