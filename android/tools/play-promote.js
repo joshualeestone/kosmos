@@ -124,7 +124,7 @@ async function run(opts = {}) {
     const target = await api(fetchImpl, token, 'GET', trackUrl(editId, o.track));
     log(`track ${o.track} now: ${describe(target)}`);
     if (unfinished(target).length) {
-      throw new Error(`track ${o.track} has a staged, halted or draft release (${describe(target)}): in Play Console, finish a staged one, delete a draft, and leave a halted one halted (release the fix from Play Console)`);
+      throw new Error(`track ${o.track} has a staged, halted or draft release (${describe(target)}): in Play Console, finish a staged one or delete a draft, then run this again; leave a halted one halted, since this tool will not promote over it, and release the fix there by hand`);
     }
     const release = { status: 'completed', versionCodes: [o.versionCode], releaseNotes: [{ language: o.language, text: notes }] };
     if (o.name) release.name = o.name;

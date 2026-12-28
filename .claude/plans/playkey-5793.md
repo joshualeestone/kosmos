@@ -5,8 +5,8 @@ Both `android/tools/play-upload.js` and `android/tools/play-promote.js` default 
 
 ## Change
 - `play-upload.js`: `DEFAULTS.keyTarget` is `play-uploader`, and the header names it. `play-promote.js` reads the same default.
-- `play-promote.js`: the refusal says to finish a staged release, delete a draft, and leave a halted one halted (release the fix from Play Console), as the site runbook does.
-- Tests: the default is `play-uploader`; a halted target's message says to leave it halted and never "finish or stop it". Each test was checked to fail with its change reverted.
+- `play-promote.js`: the refusal says to finish a staged release, delete a draft, and leave a halted one halted, since this tool will not promote over it, and release the fix there by hand. The site runbook's draft PR says the same.
+- Tests: the default is `play-uploader`, read both from play-upload's DEFAULTS and from play-promote's own parseArgs; a halted target's message says to leave it halted and never "finish or stop it". Each test was checked to fail with its change reverted.
 
 ## Order
 Stacked on playpromote-5793 (kosmos PR #11940); opened after that merges.
