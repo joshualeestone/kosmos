@@ -760,22 +760,50 @@ function winRealRefusal(real, given, roots) {
    clouds, AppData on Windows, and whatever keptRoots keeps (Kosmos's data, the legacy folder too, .config, .ssh, the agents' folders). One
    kept place still gets one: a file directly in an agent's Files folder (a colleague's, the card's own case). Anything
    that cannot be judged counts as sensitive. */
-function sensitiveForFix(sessionName, given, real, roster, win) {
+const SECRET_FOLDERS = new Set(['.ssh', '.aws', '.gnupg', '.kube', '.config', '.docker', '.azure']);
+function sensitiveForFix(sessionName, given, real, roster, win, projectList) {
   try {
     const chain = chainOf(real);
     const k = keptRoots(sessionName, roster, { win, real });
     // hiddenRefusal sees a dot file by its real name only, so a `.env` that links to a plain file is judged here.
     if (path.basename(given).startsWith('.') || hiddenRefusal(given, chain, 1, k)) return true;
+    // Round 4 nit: a key folder outside home (a backup volume's .ssh, another person's .aws) is no place to copy from.
+    const secretName = (n) => SECRET_FOLDERS.has(String(n).toLowerCase());
+    if (chain.some((c) => secretName(c.name)) || given.split(/[\\/]/).some(secretName)) return true;
+    // Round 4 W: a file in ANY project folder is refused here only because the agent is not on that project (or a nested
+    // one it is not on holds it), so a copy would carry it past that guard.
+    if (inAnyProject(chain, given, real, win, projectList)) return true;
     const within = (id) => !!id && chain.some((c) => c.id === id);
     // Infinity: no project root, so no app's Documents in iCloud counts as open.
     if (within(k.libraryId) && !libraryOpen(chain, k, Infinity)) return true;
     // Round 3 W1: on Windows, AppData is app data as ~/Library is on a Mac, and has no dot to be caught as hidden.
-    if (win && within(idOf(path.join(k.home, 'AppData')))) return true;
+    // Round 4 BLOCKER: except AppData\Local\Temp, where %TEMP% is, as /tmp gets the fix on a Mac.
+    if (win && within(idOf(path.join(k.home, 'AppData'))) && !within(idOf(path.join(k.home, 'AppData', 'Local', 'Temp')))) return true;
     if (!chain.some((c) => c.id && k.kept.has(c.id))) return false;
     const files = chain[1];
     const agentFiles = !!files && files.name === 'Files' && (k.kept.has(files.id) || (!!k.workersId && !!chain[3] && chain[3].id === k.workersId));
     return !agentFiles;
   } catch { return true; }
+}
+
+/* Whether any project's folder, whoever is on it, holds the file. On Windows, a folder allowedRoot would leave
+   unresolved (a share other than the file's) is judged as allowedRoot judges it, and one that may hold the file counts. */
+function inAnyProject(chain, given, real, win, projectList) {
+  let all = projectList;
+  if (!Array.isArray(all)) all = projects.readAll();
+  const fileShare = win ? shareOf(real) : null;
+  for (const p of all) {
+    if (!p || typeof p.folder !== 'string' || !p.folder) continue;
+    if (win) {
+      const skipped = otherFolderSkip(p.folder, fileShare, !isNetworkSpelling(real));
+      if (skipped) { if (skippedMayHold(skipped, given, real)) return true; continue; }
+    }
+    let root = null;
+    try { root = projects.folderState(p.folder).real; } catch { root = null; }
+    const rid = root ? idOf(root) : null;
+    if (rid && chain.some((c, n) => n > 0 && c.id === rid)) return true;
+  }
+  return false;
 }
 
 /* kosmos#11958: what to do about NOT_YOURS, naming the agent's own Files folder. A sentence of its own beside `because`,
@@ -839,7 +867,9 @@ function attach(sessionName, given, { roster, platform = process.platform, scope
     let own = null;
     try { own = win ? filesDir : dmfiles.filesDir(sessionName); } catch { own = null; }
     // filesRoot: a Files folder that is a link, or not there as a plain folder, is nowhere to send a copy.
-    const offer = own && filesRoot(sessionName, own) && !sensitiveForFix(sessionName, given, real, roster, win);
+    // Round 4 nit: a file the copy would be refused for anyway (empty, or over the size cap) gets no fix.
+    const offer = own && size > 0 && size <= attachments.MAX_BYTES && filesRoot(sessionName, own)
+      && !sensitiveForFix(sessionName, given, real, roster, win, projectList);
     return { ok: false, because: NOT_YOURS, ...(offer ? { fix: copyFix(own) } : {}) };
   }
   if (where.refused) return { ok: false, because: where.refused };

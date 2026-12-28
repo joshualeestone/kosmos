@@ -264,11 +264,43 @@ test('#11958: on Windows, a file under AppData gets no fix; elsewhere in the sam
   const home = path.join(SANDBOX, 'home-appdata-11958');
   const app = write(path.join(home, 'AppData', 'Roaming', 'App', 'state.json'), 'x');
   const plain = write(path.join(home, 'Documents', 'plain-11958.txt'), 'x');
+  // Round 4: %TEMP% (AppData\Local\Temp) keeps the fix, as /tmp does on a Mac.
+  const temp = write(path.join(home, 'AppData', 'Local', 'Temp', 'scratch-11958.txt'), 'x');
+  const local = write(path.join(home, 'AppData', 'Local', 'App', 'cache.db'), 'x');
   await withHome(home, () => {
-    const judge = (src, win) => replyfile.sensitiveForFixForTests(WHO, src, fs.realpathSync(src), [], win);
+    const judge = (src, win) => replyfile.sensitiveForFixForTests(WHO, src, fs.realpathSync(src), [], win, []);
     assert.equal(judge(app, true), true, 'DANGEROUS: a copy would be offered for ' + app);
+    assert.equal(judge(local, true), true, 'DANGEROUS: a copy would be offered for ' + local);
     assert.equal(judge(plain, true), false, 'CONTROL: an ordinary file under the same home');
+    assert.equal(judge(temp, true), false, 'a file in %TEMP% gets the fix');
   });
+}));
+
+test('#11958 round 4: a file in a project the agent is not on gets no fix, nested or apart', () => withLeo(async () => {
+  const kept = projects.readAll();
+  const outer = path.join(OUTSIDE, 'outer-11958');
+  const inner = path.join(outer, 'inner');
+  const apart = path.join(OUTSIDE, 'apart-11958');
+  const innerFile = write(path.join(inner, 'private.txt'), 'x');
+  const apartFile = write(path.join(apart, 'theirs.txt'), 'x');
+  const loose = write(path.join(OUTSIDE, 'loose-r4-11958.txt'), 'x');
+  const at = new Date().toISOString();
+  projects.writeAll([...kept,
+    { id: 'outer-11958', name: 'Outer', folder: outer, agents: [WHO], createdAt: at },
+    { id: 'inner-11958', name: 'Inner', folder: inner, agents: ['mara'], createdAt: at },
+    { id: 'apart-11958', name: 'Apart', folder: apart, agents: ['mara'], createdAt: at }]);
+  try {
+    bare(replyfile.attach(WHO, innerFile, { roster: [], platform: 'darwin' }), innerFile);
+    bare(replyfile.attach(WHO, apartFile, { roster: [], platform: 'darwin' }), apartFile);
+    offered(replyfile.attach(WHO, loose, { roster: [], platform: 'darwin' }), 'CONTROL: ' + loose);
+  } finally { projects.writeAll(kept); }
+}));
+
+test('#11958 round 4: a key folder outside home, and a file the copy would be refused for, get no fix', () => withLeo(async () => {
+  bare(replyfile.attach(WHO, write(path.join(OUTSIDE, 'backup-11958', '.ssh', 'id_rsa'), 'k'), { roster: [], platform: 'darwin' }), '.ssh outside home');
+  bare(replyfile.attach(WHO, write(path.join(OUTSIDE, 'backup-11958', '.AWS', 'credentials'), 'k'), { roster: [], platform: 'darwin' }), '.AWS, any case');
+  bare(replyfile.attach(WHO, write(path.join(OUTSIDE, 'empty-11958.txt'), ''), { roster: [], platform: 'darwin' }), 'an empty file');
+  offered(replyfile.attach(WHO, write(path.join(OUTSIDE, 'backup-11958', 'ssh', 'notes.txt'), 'k'), { roster: [], platform: 'darwin' }), 'CONTROL: ssh with no dot');
 }));
 
 test('#11958: a place that cannot be judged counts as sensitive', () => withLeo(async () => {
