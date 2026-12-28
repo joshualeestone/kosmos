@@ -467,6 +467,56 @@ function acrossLines(body, flag, opts = {}) {
   return { lines, rc: 0 };
 }
 
+/* kosmos#11937 (feedback: a sweeper of built tasks had to parse the display with a regex, and could not ask for only
+   what is new): `kosmos task list ... --ids | --json [--since <time>]`, on both CLIs, printed here, the one copy both
+   run. --ids prints the task numbers only, one per line (on a list across projects, the project, a space, then the
+   number, since a number alone is not unique there); --json prints the board's answer as JSON with the same rows the
+   list would show. --since keeps tasks whose built mark (builtAt) is later than that time: a new mark sets builtAt
+   again (tasks.setBuilt), so a re-marked task counts as new, and a task with no built mark is left out.
+   The same older-board checks the printed list makes come first (acrossLines, compactLines, the --state check), so an
+   older board's whole list is never passed off as the numbers asked for. */
+const SINCE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+const SINCE_WORDS = '--since takes a time like 2026-12-28T17:00:00Z (a date alone is midnight UTC; a time needs its Z or offset).';
+/** The milliseconds of a --since time, or null when it is not one (a time with no zone is refused: it would read as
+    the clock of whichever machine ran the list). */
+function sinceMs(text) {
+  if (typeof text !== 'string' || !SINCE_RE.test(text)) return null;
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? ms : null;
+}
+/**
+ * The lines for `--ids` or `--json` (out) on a board answer `body`. opts: { flag: open|blocked|built|every|stale for
+ * the compact and across forms, or '' for a project's own list; state: the --state word on a project's own list; hide:
+ * the project's own list with nothing after it (finished tasks left out, as it prints); project, days, mine, every as
+ * acrossLines takes them; since: a --since time, already checked }. Returns { lines, rc } as the other printers do.
+ */
+function sweepLines(body, out, opts = {}) {
+  if (out !== 'ids' && out !== 'json') throw new Error('not a sweep output: ' + out);
+  const flag = opts.flag || '';
+  const across = flag === 'stale' || flag === 'every' || !opts.project || opts.mine === true;
+  let check = null;
+  if (flag && across) check = acrossLines(body, flag, opts);
+  else if (flag) check = compactLines(body, flag, opts.project);
+  else if (!body || !Array.isArray(body.tasks)) check = { lines: ['Kosmos sent no task list, so there is nothing to show.'], rc: 1 };
+  else if (opts.state && body.listState !== opts.state) check = { lines: ['This board is older than --state, so it listed every task. Update Kosmos, or list without --state.'], rc: 1 };
+  if (check && check.rc) return check;
+  let tasks = body.tasks;
+  if (!flag && opts.hide === true) tasks = tasks.filter((x) => x.isClosed !== true);
+  let since = null;
+  if (opts.since !== undefined && opts.since !== '') {
+    since = sinceMs(opts.since);
+    if (since === null) return { lines: [SINCE_WORDS], rc: 1 };
+    tasks = tasks.filter((x) => typeof x.builtAt === 'string' && Date.parse(x.builtAt) > since);
+  }
+  if (out === 'json') {
+    const answer = { ...body, tasks, count: tasks.length };
+    if (since !== null) answer.since = new Date(since).toISOString();
+    return { lines: [JSON.stringify(answer)], rc: 0 };
+  }
+  const several = across && !opts.project;
+  return { lines: tasks.map((x) => (several ? one(x.projectId || '?') + ' ' : '') + (x.number != null ? x.number : '?')), rc: 0 };
+}
+
 const scrub = (v) => (typeof v === 'string' ? clean(v)
   : Array.isArray(v) ? v.map(scrub)
     : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, w]) => [k, scrub(w)])) : v);
@@ -1190,6 +1240,14 @@ if (require.main === module) {
     finish(out);
     return;
   }
+  if (verb === 'sweep') {   // kosmos#11937: `node tasklist.js sweep <ids|json> <flag or ""> <project or ""> <days or ""> <mine|every|""> <since or ""> <state or ""> <hide or "">`
+    const [out, flag, proj, days, extra, since, st, hide] = process.argv.slice(3);
+    let body = null;
+    try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
+    const res = sweepLines(body, out, { flag: flag || '', project: proj || '', days: days ? Number(days) : undefined, mine: extra === 'mine', every: extra === 'every', since: since || '', state: st || '', hide: hide === 'hide' });
+    if (res.lines.length) (res.rc ? process.stderr : process.stdout).write(res.lines.join('\n') + '\n');
+    process.exit(res.rc);
+  }
   if (verb === 'files') {   // kosmos#8214: `node tasklist.js files <project or "">`, the board's built list on stdin
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
@@ -1217,4 +1275,4 @@ if (require.main === module) {
   finish(out);
 }
 
-module.exports = { COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, staleBuiltPhrase, STALE_BUILT_DAYS, STALE_DAYS_DEFAULT: 7 };
+module.exports = { sweepLines, sinceMs, SINCE_WORDS, COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, staleBuiltPhrase, STALE_BUILT_DAYS, STALE_DAYS_DEFAULT: 7 };

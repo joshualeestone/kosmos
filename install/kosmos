@@ -9207,6 +9207,7 @@ cmd_task() {
   fi
   local _tmine=""   # kosmos#7992: `task list --mine` / `task list --all --mine`: only the tasks this agent holds
   local _tevery=""   # kosmos#9477: `task list --every-project`: every project, not only the ones this agent is on
+  local _tout="" _tsince=""   # kosmos#11937: `task list ... --ids|--json [--since <time>]`, for sweepers
   local _tmproj="" _tform="--all"   # kosmos#8867: `task list <project-id> --mine`: that one project, kept the same way
   case "$sub" in
     ''|help|-h|--help)
@@ -9222,6 +9223,7 @@ cmd_task() {
       say "  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on"
       say "  kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]]  the same, in that one project"
       say "  kosmos task list <project-id> --stale [<days>]               the same for one project"
+      say "  kosmos task list ... --ids | --json [--since <time>]          for scripts: the numbers only, one per line (across projects: <project-id> <number>), or the board's JSON; --since keeps tasks marked built after that time (like 2026-12-28T17:00:00Z)"
       say "  kosmos task add  <project-id> \"<what the task is>\" [\"more detail\"]  add one (quote each part)"
       say "      --parent <task-number>                                   make it a subtask of that task"
       say "      --pieces-stdin                                           make its pieces under it, one title per line on stdin"
@@ -9281,7 +9283,30 @@ cmd_task() {
     # cmd_post and cmd_room use, so a malformed invocation is named even when the board is stopped
     # (rather than reporting "not running" and hiding the usage).
     list)
-      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or, with no project: --all, --every-project or --mine)"; exit 2; }
+      # kosmos#11937: --ids or --json (one of them) and --since <time>, anywhere after list, are taken out here, so every
+      # check below reads the rest exactly as before. --since needs --ids or --json: it keeps rows by their built mark, and
+      # the printed list's counts and notes would not say a filter was applied.
+      local _tsw _tsrest=() _tswant=""
+      for _tsw in "$@"; do
+        if [ -n "$_tswant" ]; then _tsince="$_tsw"; _tswant=""; continue; fi
+        if [ "$_tsw" = "--ids" ] || [ "$_tsw" = "--json" ]; then
+          [ -z "$_tout" ] || { say "Give one of --ids or --json, once."; exit 2; }
+          _tout="${_tsw#--}"
+        elif [ "$_tsw" = "--since" ]; then
+          [ -z "$_tsince" ] || { say "Give --since once."; exit 2; }
+          _tswant=1
+        else _tsrest+=("$_tsw"); fi
+      done
+      [ -z "$_tswant" ] || { say "--since needs a time after it, like 2026-12-28T17:00:00Z."; exit 2; }
+      if [ -n "$_tsince" ]; then
+        [ -n "$_tout" ] || { say "--since goes with --ids or --json: kosmos task list <...> --built --ids --since <time>"; exit 2; }
+        case "$_tsince" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*[Z+-]*) case "$_tsince" in *[!0-9TZ:.+-]*) say "--since takes a time like 2026-12-28T17:00:00Z (a date alone is midnight UTC; a time needs its Z or offset)."; exit 2 ;; esac ;;
+          *) say "--since takes a time like 2026-12-28T17:00:00Z (a date alone is midnight UTC; a time needs its Z or offset)."; exit 2 ;; esac
+      fi
+      if [ -n "$_tout" ] || [ -n "$_tsince" ]; then
+        if [ "${#_tsrest[@]}" -gt 0 ]; then set -- "${_tsrest[@]}"; else set --; fi
+      fi
+      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]] [--ids | --json [--since <time>]]   (or, with no project: --all, --every-project or --mine)"; exit 2; }
       # kosmos#7992: --mine is --all kept to the tasks this agent holds. `--mine ...` and `--all --mine ...` are the same; the
       # word is taken out here, so the --all checks below read the rest exactly as they read --all's.
       # kosmos#9477: --every-project (also `--all --every-project`) is --all over every project; the word is taken out too.
@@ -9811,6 +9836,12 @@ cmd_task() {
     esac
     _xnode="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to print that list." >&2; exit 1; }
     _xmod="$(kosmos_engine_module tasklist).js"
+    # kosmos#11937: --ids / --json [--since]: engine/tasklist.js sweepLines makes the same older-board checks first.
+    if [ -n "$_tout" ]; then
+      { [ -f "$_xmod" ] && grep -q 'sweepLines' "$_xmod"; } || { say "This install of Kosmos cannot list tasks as --${_tout} yet; update Kosmos." >&2; exit 1; }
+      printf '%s' "$_xbody" | "$_xnode" "$_xmod" sweep "$_tout" "$_xflag" "$_xproj" "$_xdays" "${_tmine:+mine}${_tevery:+every}" "$_tsince" "" ""
+      exit $?
+    fi
     # Review 1 (nit 1), as the Windows CLI's acrossLines check: a module from before kosmos#7057 has no `across` verb.
     { [ -f "$_xmod" ] && grep -q 'acrossLines' "$_xmod"; } || { say "This install of Kosmos cannot list tasks that way yet; update Kosmos." >&2; exit 1; }
     # kosmos#7992 review 1: a printer from before --mine would ignore the word and pass an older board's whole list as
@@ -9867,6 +9898,17 @@ cmd_task() {
         local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
         say "Kosmos refused that: ${because:-it did not say why}."; exit 1 ;;
       esac
+      # kosmos#11937: --ids / --json [--since], the same rows the list would show (engine/tasklist.js sweepLines).
+      if [ -n "$_tout" ]; then
+        local _snode _smod _sst="" _shide=""
+        _snode="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to print that list; list it without --${_tout}." >&2; exit 1; }
+        _smod="$(kosmos_engine_module tasklist).js"
+        { [ -f "$_smod" ] && grep -q 'sweepLines' "$_smod"; } || { say "This install of Kosmos cannot list tasks as --${_tout} yet; update Kosmos." >&2; exit 1; }
+        [ "${2:-}" != "--state" ] || _sst="${3:-}"
+        [ "$#" -ne 1 ] || _shide=hide
+        printf '%s' "$body" | "$_snode" "$_smod" sweep "$_tout" "$_compact" "${1:-}" "" "" "$_tsince" "$_sst" "$_shide"
+        exit $?
+      fi
       if [ -n "$_compact" ]; then
         # The module checks the group the board answered (an older board's whole list is never passed off as it).
         local _tnode _tmod

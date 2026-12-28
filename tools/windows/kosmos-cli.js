@@ -151,6 +151,7 @@ const USAGE = {
     '  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on',
     '  kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]]  the same, in that one project',
     '  kosmos task list <project-id> --stale [<days>]               the same for one project',
+    '  kosmos task list ... --ids | --json [--since <time>]          for scripts: the numbers only, one per line (across projects: <project-id> <number>), or the board\'s JSON; --since keeps tasks marked built after that time (like 2026-12-28T17:00:00Z)',
     '  kosmos task add  <project-id> "<what the task is>" ["more detail"]  add one (quote each part)',
     '      --parent <task-number>                                   make it a subtask of that task',
     '      --pieces-stdin                                           make its pieces under it, one title per line on stdin',
@@ -2146,7 +2147,7 @@ function staleDays(v) {
 /* kosmos#9477: and --every-project anywhere but in --all's place. */
 const EVERY_PLACE = '--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|every|--stale [<days>]]';
 const MINE_PLACE = 'Put --mine right after the project, or use it alone: kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]], or kosmos task list --mine';
-async function taskListAcross(ctx, args) {
+async function taskListAcross(ctx, args, sweep = {}) {
   let project = '';
   let flag = 'open';
   let days;
@@ -2219,15 +2220,56 @@ async function taskListAcross(ctx, args) {
     if (project && mine && /^mine goes with all/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --mine in one project, so it did not list what was asked. Update Kosmos.'); return 1; }
     ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1;
   }
+  /* kosmos#11937, as install/kosmos: --ids / --json [--since], through engine/tasklist.js sweepLines. */
+  if (sweep.out) {
+    if (typeof tasklist.sweepLines !== 'function') { ctx.err('This install of Kosmos cannot list tasks as --' + sweep.out + ' yet; update Kosmos.'); return 1; }
+    const s = tasklist.sweepLines(r.json, sweep.out, { flag, project, days, mine, every, since: sweep.since || '' });
+    for (const line of s.lines) (s.rc ? ctx.err : ctx.out)(line);
+    return s.rc;
+  }
   const shown = tasklist.acrossLines(r.json, flag, { project, days, mine, every });
   for (const line of shown.lines) (shown.rc ? ctx.err : ctx.out)(line);
   return shown.rc;
 }
 
+/* kosmos#11937, as install/kosmos: --ids or --json (one of them) and --since <time>, anywhere after list, are taken out
+   first, so every check below reads the rest exactly as before. --since needs --ids or --json. */
+const SINCE_SHAPE = '--since takes a time like 2026-12-28T17:00:00Z (a date alone is midnight UTC; a time needs its Z or offset).';
+function sweepArgs(args) {
+  const rest = [];
+  let out = '';
+  let since = null;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--ids' || a === '--json') {
+      if (out) return { error: 'Give one of --ids or --json, once.' };
+      out = a.slice(2);
+    } else if (a === '--since') {
+      if (since !== null) return { error: 'Give --since once.' };
+      if (i + 1 >= args.length) return { error: '--since needs a time after it, like 2026-12-28T17:00:00Z.' };
+      since = args[++i];
+    } else rest.push(a);
+  }
+  if (since !== null && !out) return { error: '--since goes with --ids or --json: kosmos task list <...> --built --ids --since <time>' };
+  if (since !== null && !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(since)) return { error: SINCE_SHAPE };
+  return { args: rest, out, since: since === null ? '' : since };
+}
+
+function sweepOut(ctx, tasklist, json, sweep, opts) {
+  if (!tasklist || typeof tasklist.sweepLines !== 'function') { ctx.err('This install of Kosmos cannot list tasks as --' + sweep.out + ' yet; update Kosmos.'); return 1; }
+  const s = tasklist.sweepLines(json, sweep.out, { ...opts, since: sweep.since || '' });
+  for (const line of s.lines) (s.rc ? ctx.err : ctx.out)(line);
+  return s.rc;
+}
+
 async function taskList(ctx, args) {
+  const sw = sweepArgs(args);
+  if (sw.error) { ctx.err(sw.error); return 2; }
+  args = sw.args;
+  const sweep = { out: sw.out, since: sw.since };
   const project = args[0];
-  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or, with no project: --all, --every-project or --mine)'); return 2; }
-  if (project === '--all' || project === '--every-project' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
+  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]] [--ids | --json [--since <time>]]   (or, with no project: --all, --every-project or --mine)'); return 2; }
+  if (project === '--all' || project === '--every-project' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args, sweep);   // kosmos#8867: <project-id> --mine
   if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }   // kosmos#9477
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }   // kosmos#8867: anywhere else, refused, never ignored
   /* kosmos#9734, as install/kosmos: any other word after the project was ignored and every task listed. */
@@ -2255,6 +2297,7 @@ async function taskList(ctx, args) {
     const rc = await ctx.call('GET', '/api/tasks?project=' + projectSlug(project) + '&order=state' + only);
     if (!rc.reached) return ctx.unreachable('list tasks');
     if (ctx.refusedBy(rc)) { ctx.err('Kosmos refused that: ' + ctx.refusedBy(rc) + '.'); return 1; }
+    if (sweep.out) return sweepOut(ctx, tasklist, rc.json, sweep, { flag: compactFlag, project });   // kosmos#11937
     const shown = tasklist.compactLines(rc.json, compactFlag, project);
     for (const line of shown.lines) (shown.rc ? ctx.err : ctx.out)(line);
     return shown.rc;
@@ -2262,6 +2305,11 @@ async function taskList(ctx, args) {
   const r = await ctx.call('GET', '/api/tasks?project=' + projectSlug(project) + '&order=state' + only);   // #4491 slice 4: with the agent's own token
   if (!r.reached) return ctx.unreachable('list tasks');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1; }
+  if (sweep.out) {   // kosmos#11937: the same rows the list shows, finished ones left out when nothing follows the project
+    let stl;
+    try { stl = require(path.join(engineDir(), 'tasklist.js')); } catch { stl = null; }
+    return sweepOut(ctx, stl, r.json, sweep, { flag: '', project, state: only ? args[2] : '', hide: args.length === 1 });
+  }
   const every = (r.json && Array.isArray(r.json.tasks)) ? r.json.tasks : null;
   if (!every) { ctx.out(String(r.text || '')); return 0; }
   /* #5705 review 1: an older board ignores --state and lists every task; never pass that off as the group asked for. */
