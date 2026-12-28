@@ -18,7 +18,7 @@ to ask for only what was marked built since it last looked.
 2. **--json is the board's own answer with the rows the list would show**, `count` matching, and `since` added when
    given. Rejected: the raw answer unchanged, because the plain project list leaves finished tasks out and --ids
    follows the list, so the two outputs would disagree.
-3. **--since <time> keeps tasks whose builtAt is strictly later**, a time the caller passes. No per-agent "seen" record
+3. **--since <time> keeps tasks whose builtAt is strictly later** (any built mark on the row, including one that does not cover the caller, builtForCaller false: a sweeper sees the mark happened), a time the caller passes. No per-agent "seen" record
    exists (engine/taskseen.js is the person's view), so "since I last looked" would need new board state and a
    definition of looking. A date alone is midnight UTC; a time without Z or an offset is refused, since it would read
    as whatever clock ran the list.
@@ -55,3 +55,4 @@ a follow-up that does not replace this.
 - Round 2 (sonnet): 1 BLOCKER (piped --json cut at 64 KB), 1 WARNING (Mac refusals on stdout), fixed.
 - Round 3 (opus): 1 WARNING (EPIPE crash on an early-closing reader), fixed; done cap NIT fixed.
 - Round 4 (sonnet): 1 WARNING (--every-project own-token note missing from --ids), fixed.
+- Round 5 (opus): 1 WARNING (no test that --mine and --every-project reach the older-board checks), fixed with a stub board on Windows and the Mac line run as it stands; NIT done-cap warning counted after the cap and before --since, fixed.

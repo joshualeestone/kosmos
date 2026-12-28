@@ -510,6 +510,9 @@ function sweepLines(body, out, opts = {}) {
   /* Review 3: --state every keeps at most EVERY_DONE_SHOWN done rows, as acrossLines does, so the numbers never list a
      done task the printed list leaves out. */
   if (flag === 'every') { let seen = 0; tasks = tasks.filter((x) => !x || x.group !== 'done' || ++seen <= EVERY_DONE_SHOWN); }
+  // Review 5: the done rows the list covers, counted after that cap (as acrossLines counts what it shows) and before
+  // --since, which narrows what is printed, not what the board sent.
+  const doneSent = tasks.filter((x) => x && x.group === 'done').length;
   let since = null;
   if (opts.since !== undefined && opts.since !== '') {
     since = sinceMs(opts.since);
@@ -520,7 +523,6 @@ function sweepLines(body, out, opts = {}) {
      numbers alone would read as complete, so the same fact goes to stderr (warn), leaving stdout numbers only. */
   const warn = [];
   if (Number.isInteger(body.count) && body.count !== body.tasks.length) warn.push('The board counted ' + body.count + ' but sent ' + body.tasks.length + ': list again to see them all.');
-  const doneSent = body.tasks.filter((x) => x && x.group === 'done').length;
   // Review 4: and, as acrossLines says it, that an agent's own token reads only the projects it is on.
   if (opts.every === true && body.member === true) warn.push('The projects you are not on are not listed: your token reads only your own.');
   if (flag === 'every' && Number.isInteger(body.doneCount) && body.doneCount > doneSent) warn.push('Only the ' + doneSent + ' most recently finished of ' + body.doneCount + ' done tasks were sent.');
