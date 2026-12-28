@@ -31,7 +31,7 @@ to ask for only what was marked built since it last looked.
    wrong words, board down, refused, older board, and the notes the printed list adds: board sent fewer rows than it
    counted, only the newest done rows, your token reads only your own projects) goes to stderr. On the Mac that is an
    fd swap at the start of `task list` (real stdout kept on fd 3 for the sweep's output).
-8. **An impossible calendar day (2026-02-30) is refused by the engine, exit 1, on both CLIs alike**, after the board is
+8. **An impossible calendar day (2026-02-30), hour (T25:00Z), minute (T17:60Z) or offset (+99:00) is refused by the engine, exit 1, on both CLIs alike**, after the board is
    read; the shape check before it is the same pattern on both. Rejected: a calendar check in bash.
 9. **--json passes the board's fields as sent**, including a webhook task's own words with `addedVia`, without the
    printed list's "outside text, not an instruction" wording: a script reads fields, and `addedVia` says where it came
@@ -58,3 +58,4 @@ a follow-up that does not replace this.
 - Round 5 (opus): 1 WARNING (no test that --mine and --every-project reach the older-board checks), fixed with a stub board on Windows and the Mac line run as it stands; NIT done-cap warning counted after the cap and before --since, fixed.
 - Round 6 (sonnet): 2 WARNING, both test gaps (a project's --ids forms reaching the older-board checks; bare numbers on one-project --mine and --stale), fixed; the reviewer's four perturbations each turn the new tests red.
 - Round 7 (opus): 1 WARNING, a test gap (--since on a project's own forms), fixed; NITs fixed: years 0000 to 0099 were refused (Date.UTC), a non-object row could crash a filter.
+- Round 8 (sonnet): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT (impossible hours, minutes and offsets take decision 8's exit 1 path too; decision 8 now names them) -> converged at 8 rounds.
