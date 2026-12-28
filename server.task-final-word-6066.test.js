@@ -138,6 +138,8 @@ test('review 1: nothing while the task is on hold or waits on the person (someth
 
 /* kosmos#9515: a reviewer that accepted in words left the task reading "waiting on a review". */
 const REVIEW = /It is waiting on a review\. If this was the review and you accept it, kosmos task built (\S+) (\d+) 'what you checked' records that, or kosmos task close (\S+) (\d+) closes it when nothing is left; until one of those, it stays waiting\.$/;
+/* kosmos#11936 review 1: a repeating task keeps the line without close (closing ends its rule, or is refused). */
+const REVIEW_REPEAT = /It is waiting on a review\. If this was the review and you accept it, kosmos task built (\S+) (\d+) 'what you checked' records that; a message alone leaves it waiting\.$/;
 /* As the route calls it for an agent it identified (a pane here does not resolve to one without tmux). */
 const mark = (n, by, more = {}) => { const out = tasks.setBuilt(projectId, n, { by, note: 'Done: ' + by, ...more }); assert.equal(out.ok, true, JSON.stringify(out)); };
 const stored = (n) => (projects.readAll().find((p) => p.id === projectId).tasks || []).find((t) => t.number === n);
@@ -218,7 +220,9 @@ test('#9515: the review line is for a task waiting on a review, and never for an
   assert.equal(taskReviewHint({ ...t, closedAt: new Date().toISOString() }, 'rev', 'p-1'), '');
   assert.equal(taskReviewHint({ ...t, onHold: true, onHoldAt: new Date().toISOString() }, 'rev', 'p-1'), '');
   // kosmos#10696 part 3 review 1: a built repeating task can wait on a review, and its acceptance is recorded the same way.
-  assert.match(taskReviewHint({ ...t, repeat: { every: 'daily' } }, 'rev', 'p-1'), REVIEW);
+  assert.match(taskReviewHint({ ...t, repeat: { every: 'daily' } }, 'rev', 'p-1'), REVIEW_REPEAT);
+  assert.doesNotMatch(taskReviewHint({ ...t, repeat: { every: 'daily' } }, 'rev', 'p-1'), /task close/, 'kosmos#11936: close named for a repeating task');
+  assert.doesNotMatch(taskReviewHint(t, 'rev', 'p-1'), REVIEW_REPEAT, 'kosmos#11936 CONTROL: a task that does not repeat gets the close line');
   assert.equal(taskReviewHint(t, 'lead', 'p-1'), '');
   assert.equal(taskReviewHint(t, '', 'p-1'), '');
   // Review 1: another holder whose own part is open and unreported would report that part finished with its mark.
@@ -246,7 +250,10 @@ test('#11936: the review line names close, and the close it names ends the wait'
   const m = REVIEW.exec(out.summary);
   assert.ok(m, 'no review line: ' + out.summary);
   assert.equal(tasks.taskState(stored(work.number)), 'built', 'CONTROL: the message alone leaves it waiting, as the line says');
-  const closed = tasks.close(projectId, work.number);
-  assert.ok(closed && closed.ok !== false, 'the close did not go through: ' + JSON.stringify(closed));
+  // Through the route, as the agent the line was given to (review 1: the engine call skipped the route's own refusals).
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${work.number}/close`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': require('./engine/sendertoken').mint('rev').token }, body: '{}',
+  });
+  assert.equal(res.status, 200, 'the close the line names was refused: ' + await res.text());
   assert.equal(tasks.taskState(stored(work.number)), 'closed', 'the close the line names did not end the wait');
 });

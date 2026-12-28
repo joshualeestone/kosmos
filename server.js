@@ -9067,8 +9067,10 @@ function taskReviewHint(t, senderName, projectId, byKey) {
   if (require('./engine/builtfiles').filesOf(t).some((e) => e.fingerprint && sameAgentName(e.by, senderName, byKey))) return '';
   const pid = String(projectId).replace(/["\\\s\u0000-\u001f\u007f-\u009f\u2028\u2029']/g, '');
   if (!pid || !/^\d+$/.test(String(t.number))) return '';
-  /* kosmos#11936: it names close too, and says the wait as lasting "until one of those", so a reviewer who closes the
-     task right after this message does not read the line as the close having failed (a close ends the wait as well). */
+  /* kosmos#11936: a task that does not repeat names close too, so a reviewer who closes it right after this message does
+     not read the line as the close having failed. A repeating task does not: closing one ends its rule, and the board
+     refuses an agent's close when the person set the repeat or the reviewer. */
+  if (t.repeat) return `It is waiting on a review. If this was the review and you accept it, kosmos task built ${pid} ${t.number} 'what you checked' records that; a message alone leaves it waiting.`;
   return `It is waiting on a review. If this was the review and you accept it, kosmos task built ${pid} ${t.number} 'what you checked' records that, or kosmos task close ${pid} ${t.number} closes it when nothing is left; until one of those, it stays waiting.`;
 }
 

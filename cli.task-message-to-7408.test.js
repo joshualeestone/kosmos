@@ -445,7 +445,7 @@ test('#7408 review 8: below the limit the advice says how many fit; a limit of 1
    name --to and kosmos msg, and warn that sending it again records it twice (it was recorded: exit 0). CONTROL: a task
    nobody holds keeps its own line, and a task with another assignee gets neither. */
 test('#11936: the only holder is told its message reached no other agent, from either command', async () => {
-  const SOLE = /You are the only one assigned to it, so no other agent saw this message; it stays on the task\. To tell an agent, use --to <agent> next time, or kosmos msg <agent> now \(sending it again records it twice\)\./;
+  const SOLE = /You are the only one assigned to it, so no other agent saw this message\. It stays on the task, so do not send it to the task again \(that records it twice\)\. To tell an agent, use kosmos msg <agent> now, or --to <agent> next time\./;
   for (const [label, run] of CLIS) {
     const n = make(label + ' sole holder', 'mara');
     const r = await run(['task', 'message', projectId, String(n), 'evidence: checks pass'], token('mara'));
