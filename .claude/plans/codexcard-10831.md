@@ -19,6 +19,14 @@ Rejected: "OpenAI (ChatGPT)" on the card. The card line elsewhere names the comp
 - Josh's own quote in a web/index.html comment ("under the OpenAI Codex").
 - Test fixtures that copy the Codex CLI's own banner (">_ OpenAI Codex (v0.149.1)"): that is the program's output.
 - engine/openaiaccounts.js's comment naming "OpenAI / Codex" as the old wording.
+- "Codex" alone where it names the program, not the provider, which the card allows ("Codex can stay in
+  technical places"): the usage line "Codex reports it while an agent on it is working" (web/index.html, the
+  program reports usage), "its earlier Codex chat stays with the account it was on" on the agent page and the move
+  dialog (that history is the program's own), and the task receipt's tool name (TKR_PROVIDER and the iPhone's
+  receiptTools in TaskPageLogic.swift: the receipt names the tool that ran). If Josh wants these to say ChatGPT
+  too, that is a further piece on the card.
+- Operator scripts that print "OpenAI/Codex" (tools/promote-channel.sh, tools/staging-agent-online-check.sh):
+  release tooling, not product text.
 
 ## Weakest premise
 "OpenAI" alone could read as an API key agent; the same card already says so for a key-backed agent, and the
