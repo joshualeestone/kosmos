@@ -247,7 +247,7 @@ const chk = (ok, label, extra) => {
     install: !document.getElementById('acct-keyed-install').hidden, ask: document.getElementById('acct-keyed-install-t').textContent,
     grok: !document.getElementById('acct-grok-flow').hidden }));
   // #3713: Kosmos installs grok now, so a sign-in that finds none opens the download box in its place.
-  chk(miss.install && miss.ask === 'In order to connect to xAI Grok we need to download the installer.' && !miss.grok && !/cannot install/.test(miss.msg),
+  chk(miss.install && miss.ask === "To connect xAI Grok, Kosmos downloads xAI's free program: about 45 MB, kept inside Kosmos." && !miss.grok && !/cannot install/.test(miss.msg),
     '#3713 a sign-in that finds no grok opens the download box in its place', JSON.stringify(miss));
   // Windows installs grok now too, so the same answer opens the same download box there.
   // (#3731: "Sign in with Grok" starts the sign-in itself, so the answer is staged before it.)
@@ -260,7 +260,7 @@ const chk = (ok, label, extra) => {
   await q(() => new Promise((r) => setTimeout(r, 50)));
   const winMiss = await q(() => ({ msg: document.getElementById('acct-grok-msg').textContent,
     install: !document.getElementById('acct-keyed-install').hidden, ask: document.getElementById('acct-keyed-install-t').textContent }));
-  chk(winMiss.install && winMiss.ask === 'In order to connect to xAI Grok we need to download the installer.' && !/Windows/.test(winMiss.msg),
+  chk(winMiss.install && winMiss.ask === "To connect xAI Grok, Kosmos downloads xAI's free program: about 45 MB, kept inside Kosmos." && !/Windows/.test(winMiss.msg),
     'on Windows, a sign-in that finds no grok opens the same download box as the Mac', JSON.stringify(winMiss));
   await q(() => { window.__startAnswer = null; document.querySelector('meta[name="kosmos-platform"]').content = '__KOSMOS_PLATFORM__'; });
 
