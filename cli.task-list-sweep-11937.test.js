@@ -220,17 +220,17 @@ test('both CLIs: the wrong words are refused before anything is listed', async (
   for (const [args, want] of cases) {
     await both(args, (r, label) => {
       assert.equal(r.code, 2, label);
-      // The Mac CLI says its refusals on stdout, as every refusal there; no line is a task number either way.
-      assert.ok(!r.out.some((l) => /^(\S+ )?\d+$/.test(l)), label + ': a task number was printed');
-      assert.match(r.out.join('\n') + '\n' + r.err, new RegExp(want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), label);
+      // Review 2: with --ids or --json, stdout is for the numbers only, on both CLIs; refusals go to stderr.
+      assert.deepEqual(r.out, [], label + ': stdout');
+      assert.match(r.err, new RegExp(want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), label);
     });
   }
 });
 test('both CLIs: a day that is not on the calendar is refused, never rolled over to the next month', async () => {
   await both(['--all', '--built', '--ids', '--since', '2026-02-30'], (r, label) => {
     assert.equal(r.code, 1, label);
-    assert.ok(!r.out.some((l) => /^(\S+ )?\d+$/.test(l)), label + ': a task number was printed');
-    assert.match(r.out.join('\n') + '\n' + r.err, /--since takes a time like/, label);
+    assert.deepEqual(r.out, [], label + ': stdout');
+    assert.match(r.err, /--since takes a time like/, label);
   });
 });
 test('both CLIs: --ids on the --stale and --state every forms', async () => {
@@ -256,6 +256,36 @@ test('engine: when the board sent fewer rows than it counted, a warning goes bes
 test('both CLIs: the other list words are still checked as before with --ids', async () => {
   await both([A, '--held', '--ids'], (r, label) => {
     assert.equal(r.code, 2, label);
-    assert.match(r.out.join('\n') + '\n' + r.err, /There is no --held filter/, label);
+    assert.deepEqual(r.out, [], label + ': stdout');
+    assert.match(r.err, /There is no --held filter/, label);
   });
+});
+test('both CLIs: a board refusal with --ids leaves stdout empty', async () => {
+  await both(['no-such-project-11937', '--ids'], (r, label) => {
+    assert.equal(r.code, 1, label);
+    assert.deepEqual(r.out, [], label + ': stdout');
+    assert.match(r.err, /Kosmos refused that|no project/i, label);
+  });
+});
+test('both CLIs: --every-project --built --ids lists every project\'s built tasks', async () => {
+  await both(['--every-project', '--built', '--ids'], (r, label) => {
+    assert.equal(r.code, 0, label + ': ' + r.err);
+    assert.deepEqual(r.out, [A + ' ' + N['a-built'], B + ' ' + N['b-built']], label);
+  });
+});
+/* Review 2: the Mac runs the sweep verb through a pipe; process.exit() there dropped everything past 64 KB with exit 0.
+   execFile reads through a pipe too, so this is the shape that lost it. */
+test('engine verb: a --json answer far past 64 KB arrives whole through a pipe', async () => {
+  const rows = [];
+  for (let i = 1; i <= 2000; i++) rows.push({ projectId: 'web', number: i, sentence: 'x'.repeat(150), builtAt: '2026-12-28T10:00:00Z' });
+  const input = JSON.stringify({ all: true, listState: 'built', count: rows.length, tasks: rows });
+  const got = await new Promise((resolve, reject) => {
+    const c = execFile(process.execPath, [path.join(__dirname, 'engine', 'tasklist.js'), 'sweep', 'json', 'built', '', '', '', '', '', ''], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
+      if (err) { reject(err); return; }
+      resolve(stdout);
+    });
+    c.stdin.end(input);
+  });
+  assert.ok(got.length > 300000, 'only ' + got.length + ' bytes arrived');
+  assert.equal(JSON.parse(got).tasks.length, 2000);
 });

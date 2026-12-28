@@ -472,7 +472,8 @@ function acrossLines(body, flag, opts = {}) {
    run. --ids prints the task numbers only, one per line (on a list across projects, the project, a space, then the
    number, since a number alone is not unique there); --json prints the board's answer as JSON with the same rows the
    list would show. --since keeps tasks whose built mark (builtAt) is later than that time: a new mark sets builtAt
-   again (tasks.setBuilt), so a re-marked task counts as new, and a task with no built mark is left out.
+   again (tasks.setBuilt), so a new delivery counts as new, and a task with no built mark is left out. Two marks do NOT move builtAt: the
+   same mark again with nothing new on the task (setBuilt writes nothing) and a change to only what it waits on.
    The same older-board checks the printed list makes come first (acrossLines, compactLines, the --state check), so an
    older board's whole list is never passed off as the numbers asked for. */
 const SINCE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
@@ -1257,7 +1258,10 @@ if (require.main === module) {
     const res = sweepLines(body, out, { flag: flag || '', project: proj || '', days: days ? Number(days) : undefined, mine: extra === 'mine', every: extra === 'every', since: since || '', state: st || '', hide: hide === 'hide' });
     if (res.lines.length) (res.rc ? process.stderr : process.stdout).write(res.lines.join('\n') + '\n');
     if (Array.isArray(res.warn) && res.warn.length) process.stderr.write(res.warn.join('\n') + '\n');
-    process.exit(res.rc);
+    /* Review 2: exitCode, never process.exit(): on a Mac pipe, exit() drops what is still unwritten past 64 KB, so a
+       large --json reached `| jq` cut off with exit 0. The rest of this block is other verbs, so stop here. */
+    process.exitCode = res.rc;
+    return;
   }
   if (verb === 'files') {   // kosmos#8214: `node tasklist.js files <project or "">`, the board's built list on stdin
     let body = null;
