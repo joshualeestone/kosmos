@@ -757,7 +757,7 @@ function winRealRefusal(real, given, roots) {
 
 /* kosmos#11958: no fix for a file the agent should not be pointed at copying: a hidden name on the path as given or on
    the real one (hiddenRefusal: any dot segment under home, or a dot file anywhere), the Library outside a person's
-   clouds, and whatever keptRoots keeps (Kosmos's data, the legacy folder too, .config, .ssh, the agents' folders). One
+   clouds, AppData on Windows, and whatever keptRoots keeps (Kosmos's data, the legacy folder too, .config, .ssh, the agents' folders). One
    kept place still gets one: a file directly in an agent's Files folder (a colleague's, the card's own case). Anything
    that cannot be judged counts as sensitive. */
 function sensitiveForFix(sessionName, given, real, roster, win) {
@@ -769,6 +769,8 @@ function sensitiveForFix(sessionName, given, real, roster, win) {
     const within = (id) => !!id && chain.some((c) => c.id === id);
     // Infinity: no project root, so no app's Documents in iCloud counts as open.
     if (within(k.libraryId) && !libraryOpen(chain, k, Infinity)) return true;
+    // Round 3 W1: on Windows, AppData is app data as ~/Library is on a Mac, and has no dot to be caught as hidden.
+    if (win && within(idOf(path.join(k.home, 'AppData')))) return true;
     if (!chain.some((c) => c.id && k.kept.has(c.id))) return false;
     const files = chain[1];
     const agentFiles = !!files && files.name === 'Files' && (k.kept.has(files.id) || (!!k.workersId && !!chain[3] && chain[3].id === k.workersId));
@@ -1146,4 +1148,4 @@ function searchFiles(name) {
 }
 
 module.exports = { overWordsForTests: overWords, attach, discard, searchFolders, searchFiles, typeOf, readOwn, seed, allowance, allowanceOf, allowanceText, fitsAt, clockWords, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
-  winSpellingRefusalForTests: winSpellingRefusal };
+  winSpellingRefusalForTests: winSpellingRefusal, sensitiveForFixForTests: sensitiveForFix };
