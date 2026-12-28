@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: importshots-11584
-diff_hash: f0b9c11c78099c2e2eaff5611949409e3e348d9b23e2e816aaf3e9edd72c7a7e
+diff_hash: 8a3ee291e7125575990795a03455fcb9d893431cfb20f7cb9a11dc2a9da202d5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T10:19:32Z
-iterations: 6
+timestamp: 2026-12-28T00:44:44Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
+**Iterations:** 7
 **Converged:** Yes
 **Total findings:** 1 BLOCKER, 6 WARNINGs, 2 CONVENTIONs, 18 NITs
 **Fixed:** 7 (plus 9 NITs) | **Deferred:** 2 | **Asked (awaiting user):** 0
@@ -71,6 +71,17 @@ The branch was squashed onto its merge-base after convergence (main had not move
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
+
+#### Iteration 7 (after rebasing onto main for the iPhone turn, 12-27)
+**Reviewer model:** opus, whole branch, blind
+**Why:** the rebase onto main resolved a conflict in ios/tools/ui-sample.sh with #11896's three-part split (main's DesignShotsUITests:28 kept; MarketplaceUITests 1 to 2, still in uikit 1/3). The round reviewed that tree; the later rebase onto 365c6b5be4 left both commits identical (git range-diff "="), and validation passed on it (hash 8a3ee291e712). The 37 root ios.*.test.js files pass, 232 of 232.
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/NewAgentView.swift:524 — member dictionaries may need `as [String: Any]` to compile --> DEFERRED (measured): range-diff shows the rebase changed only ui-sample.sh context in this patch; the same Swift compiled green on the earlier head 0c24955c1f in "logic tests + simulator build" and "ui build (sample board)".
+- [NIT] ios/Kosmos/NewAgentView.swift:525 — the sample detail label is always "Month-End Close"
+- [NIT] ios/KosmosUITests/MarketplaceUITests.swift:211 — firstMatch may hit either shelf's copy, so the picture can vary
+- [NIT] ios/tools/ui-sample.sh:357 — the comment describes "its first test", then adds the #11584 line
+**Converged** — no new actionable findings.
 
 ### Final Ledger
 
