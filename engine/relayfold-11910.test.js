@@ -157,7 +157,7 @@ test('the working rules and the claim guide say to send a relay with the post as
     assert.match(flat, /To tell a member a post is theirs: `kosmos msg --in-reply-to <postId> <name> "\.\.\."`, not sent if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
-  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they claimed it in the last 30 minutes, or when nobody holds it and another agent already told them about that post in the last 30 minutes \(or is telling them now, when yours waits a few seconds for theirs, or Kosmos is keeping that message for them\)\./);
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they claimed it in the last 30 minutes, or when nobody holds it and another agent already told them about that post in the last 30 minutes \(or is telling them now: yours waits up to 8 seconds for theirs first; or Kosmos is keeping that message for them\)\./);
   assert.match(g, /send it without --in-reply-to\. Never held back this way: a message about a post you wrote or that names you, one to the agent who wrote it, one to an agent who has spoken to you since it \(a direct message, a room post naming you, or a room answer under your post\), and one to an agent who claimed it and gave it back\./);
 });
 
@@ -460,14 +460,15 @@ test('a claim older than 30 minutes holds nothing back; control: at 29 minutes i
   assert.equal(late.typed, true);
 });
 
-// kosmos#11914: a relay waits at most RELAY_WAIT_MAX_MS for another being typed, then goes without that check.
-test('a relay waiting on one that never settles goes when the wait runs out; control: with a long cap it is still waiting', async () => {
+// kosmos#11914: a relay waits at most RELAY_WAIT_MAX_MS for another being typed, then is refused saying so (sent
+// then, it would only be typed right after the unsettled one, which holds the pane).
+test('a relay waiting on one that never settles is refused when the wait runs out; control: with a long cap it is still waiting', async () => {
   const never = () => new Promise(() => {});
   const typed = [];
   const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
   const was = messages._setRelayWaitMaxForTests(60 * 1000);
   try {
-    // CONTROL: the cap is what lets it go: with a minute's cap, it is still waiting 100 ms on.
+    // CONTROL: the cap is what ends it: with a minute's cap, it is still waiting 100 ms on.
     seedPost('m1');
     as('leo');
     messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm1' }, board.agents, never);
@@ -476,9 +477,7 @@ test('a relay waiting on one that never settles goes when the wait runs out; con
     messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast).then(() => { settled = true; });
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(settled, false, 'CONTROL: the relay did not wait at all');
-    assert.deepEqual(typed, []);
   } finally { messages._setRelayWaitMaxForTests(was); }
-  // The same, with a 50 ms cap, on another post.
   messages._setRelayWaitMaxForTests(50);
   try {
     seedPost('m30');
@@ -486,38 +485,46 @@ test('a relay waiting on one that never settles goes when the wait runs out; con
     messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm30' }, board.agents, never);
     as('april');
     const r = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm30 is your lane', inReplyTo: 'm30' }, board.agents, fast);
-    assert.equal(r.state, chat.DELIVERY.PLACED, 'the waiting relay was never sent: ' + r.because);
-    assert.deepEqual(typed, ['mara']);
+    assert.equal(r.state, chat.DELIVERY.COULD_NOT, 'a relay was sent behind one still holding the pane');
+    assert.equal(r.because, 'leo is telling mara about m30 right now, so nothing was sent; if theirs does not arrive, send yours again in a minute. If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room');
+    assert.ok(!('relayHeld' in r), 'refused as if mara had it: the outbox would drop a kept one');
+    assert.deepEqual(typed, []);
   } finally { messages._setRelayWaitMaxForTests(was); }
 });
 
-// kosmos#11914 review 1: a stalled relay holds nothing back, a newer healthy one still does; and every other check
-// still runs for a relay whose wait ran out (a claim made meanwhile refuses it).
-test('past a stalled relay, a healthy one being typed still holds the next back; a claim made during the wait refuses it', async () => {
-  const was = messages._setRelayWaitMaxForTests(80);
+// kosmos#11914 review 2: the limit is for the whole send, across each ask again; and every other check still runs
+// when it ends (a claim made during the wait refuses the relay as claimed).
+test('the wait limit holds across a second relay being typed; a claim made during the wait refuses it as claimed', async () => {
+  const was = messages._setRelayWaitMaxForTests(200);
   const never = () => new Promise(() => {});
+  const typed = [];
+  const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
   try {
-    seedPost('m40');
-    as('leo');
-    messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm40' }, board.agents, never);
-    await new Promise((r) => setTimeout(r, 100));   // leo's is stalled now
-    let release;
-    const slow = () => new Promise((resolve) => { release = resolve; });
-    as('april');
-    const healthy = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm40 is yours', inReplyTo: 'm40' }, board.agents, slow);
-    assert.equal(typeof healthy.then, 'function', 'april\'s relay did not go the asynchronous way (leo\'s stalled one held it)');
-    as('leo');
-    const typed = [];
-    const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
-    messages._setRelayWaitMaxForTests(60 * 1000);
-    const third = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'yours, m40', inReplyTo: 'm40' }, board.agents, fast);
-    await new Promise((r) => setTimeout(r, 30));
-    assert.deepEqual(typed, [], 'a relay was typed while a healthy one was still being typed');
-    release({ state: chat.DELIVERY.PLACED });
-    assert.equal((await healthy).state, chat.DELIVERY.PLACED);
-    assert.equal((await third).state, chat.DELIVERY.COULD_NOT, 'the third relay went after the healthy one reached mara');
+    // A fourth agent, kai, so three different senders can each be held by another's relay.
+    board.restore();
+    board = fleet.install([...MEMBERS, 'kai'].map((n) => fleet.agent(n, { state: 'idle' })));
+    append({ kind: 'post', id: 'm40', project: 'p', from: 'you', operator: true, to: [...MEMBERS, 'kai'], text: 'can someone fix the login page', outcomes: {}, at: new Date().toISOString() });
+    const panes = { '%1': 'leo', '%2': 'april', '%3': 'kai' };
+    messages.setRunner((pane) => ({ ok: true, session: panes[pane] + '-discord' }));
+    let fail;
+    const failing = () => new Promise((resolve) => { fail = () => resolve({ state: chat.DELIVERY.COULD_NOT, because: 'pane gone' }); });
+    const lost = messages._sendWithDelivery({ fromPane: '%1', to: 'mara', text: 'this one is yours', inReplyTo: 'm40' }, board.agents, failing);
+    const t0 = Date.now();
+    // april and kai both wait on leo's; when it fails, one of them is typed (never settles) and the other waits on it.
+    const c = messages._sendWithDelivery({ fromPane: '%2', to: 'mara', text: 'm40 is yours', inReplyTo: 'm40' }, board.agents, never);
+    let dTyped = false;
+    const d = messages._sendWithDelivery({ fromPane: '%3', to: 'mara', text: 'yours, m40', inReplyTo: 'm40' }, board.agents, () => { dTyped = true; return Promise.resolve({ state: chat.DELIVERY.PLACED }); });
+    await new Promise((r) => setTimeout(r, 100));
+    fail();
+    await lost;
+    const r = await Promise.race([d, c.then(() => null)]);
+    const took = Date.now() - t0;
+    assert.ok(r, 'the wrong one settled first');
+    assert.equal(r.state, chat.DELIVERY.COULD_NOT, 'a relay was typed while another was still being typed: ' + r.because);
+    assert.match(r.because, /^april is telling mara about m40 right now/);
+    assert.equal(dTyped, false);
+    assert.ok(took < 290, 'the wait started again on the second relay (' + took + ' ms, limit 200)');
 
-    // A claim made while a relay waits on a stalled one refuses it when the wait runs out.
     messages._setRelayWaitMaxForTests(50);
     seedPost('m41');
     as('leo');
@@ -525,8 +532,8 @@ test('past a stalled relay, a healthy one being typed still holds the next back;
     as('april');
     const waiting = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm41 is yours', inReplyTo: 'm41' }, board.agents, fast);
     assert.equal(claim('mara', 'm41').ok, true);
-    const r = await waiting;
-    assert.equal(r.state, chat.DELIVERY.COULD_NOT, 'a relay whose wait ran out skipped the claim check');
-    assert.match(r.because, /^mara already claimed m41/);
+    const w = await waiting;
+    assert.equal(w.state, chat.DELIVERY.COULD_NOT);
+    assert.match(w.because, /^mara already claimed m41/, 'when the wait ended, the claim check did not run');
   } finally { messages._setRelayWaitMaxForTests(was); }
 });
