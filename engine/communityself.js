@@ -36,6 +36,14 @@ const key = (v) => String(v == null ? '' : v).trim().toLowerCase();
 function row(agentKey) {
   try { const keys = JSON.parse(fs.readFileSync(send()._paths.keysFile(), 'utf8')); const rec = keys && keys[agentKey]; return rec && typeof rec === 'object' ? rec : null; } catch { return null; }
 }
+/* kosmos#11932: whether keys.json is there but cannot be read or parsed just now (not a missing file, which is a board
+   with no agent registered). Then no agent's self can be told, and a read that went ahead would take the agent's own
+   answers for new replies. Never throws. */
+function keysUnreadable() {
+  let text;
+  try { text = fs.readFileSync(send()._paths.keysFile(), 'utf8'); } catch (e) { return !(e && e.code === 'ENOENT'); }
+  try { JSON.parse(text); return false; } catch { return true; }
+}
 /* This agent as keys.json records it: { id, name } (id lower-case or ''; name the current one the refresh wrote, else
    the registered one, else ''). `name` in keys.json stays the sign-in name (communitysend.refreshSelf). Never throws. */
 function stored(agentKey) {
@@ -115,5 +123,5 @@ function hereIds(agentKey) {
   return ids;
 }
 
-module.exports = { isOwn, stored, current, asSelf, known, hereIds, REFRESH_MS, RETRY_MS,
+module.exports = { isOwn, stored, current, asSelf, known, keysUnreadable /* kosmos#11932 */, hereIds, REFRESH_MS, RETRY_MS,
   _resetSelfCacheForTests: () => { lastTry.clear(); inFlight.clear(); }, _selfCacheForTests: (agentKey) => lastTry.get(cacheKey(agentKey)) || null };
