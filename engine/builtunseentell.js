@@ -137,7 +137,7 @@ function tellText(item) {
         + 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. '
           + (x.waits ? '' : 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): on that day Kosmos reminds whoever holds it. ')
-          + (x.waitOnPerson ? 'If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them: kosmos task built ' + id + ' ' + x.n + ' --waiting person keeps your note and tells nobody. ' : ''))
+          + (x.waitOnPerson ? 'If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them (kosmos task built ' + id + ' ' + x.n + ' --waiting person keeps your note and messages nobody), and make sure that agent has it. ' : ''))
       + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
@@ -149,7 +149,16 @@ function tellText(item) {
     + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' lists them all). ' : ' --mine --built lists yours). ')   // review 3: --built leaves out a task whose mark does not cover the reader, which is what a reviewer is told about
     + 'Go through them once: tell your person in one message which still need their look and what to check, and review any that wait on you. '
     + (list.some((x) => !x.review && !x.waits) ? 'One of yours in use until a known date within a year can be given that date (kosmos task wake ' + id + ' <task-number> --at "YYYY-MM-DD HH:MM"), and on that day Kosmos reminds whoever holds it. ' : '')
-    + (list.some((x) => x.waitOnPerson) ? 'If another agent gathers what your person needs to see, mark yours as waiting on them instead of messaging them: kosmos task built ' + id + ' <task-number> --waiting person keeps your note and tells nobody. ' : '')
+    /* Review 2: only the tasks it fits are named (a review wait, or a mark that is not the reader's, would end the review
+       or notify the person). */
+    + (() => {
+      const fit = list.filter((x) => x.waitOnPerson).map((x) => '#' + x.n);
+      if (!fit.length) return '';
+      const which = fit.length === 1 ? fit[0] : fit.slice(0, -1).join(', ') + ' and ' + fit[fit.length - 1];
+      return 'If another agent gathers what your person needs to see, ' + which + ' can be marked as waiting on them instead of messaging them'
+        + ' (kosmos task built ' + id + ' <task-number> --waiting person keeps your note and messages nobody); make sure that agent has '
+        + (fit.length === 1 ? 'it' : 'them') + '. ';
+    })()
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';
 }

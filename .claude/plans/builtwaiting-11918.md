@@ -11,6 +11,8 @@ The line Kosmos sends a builder about built work the person has not opened for t
 - The flag is `task built --waiting person`, not `task hold --for-you`: the card names "the existing waiting flag". A hold would also take the task out of this nudge for good.
 - No note in the suggested command (review 1, BLOCKER): a mark with a new note is new work, and the built route sends the person a `ready` phone notice for it. The wait-only form, from the agent whose mark it is, keeps the note and sends nothing. The reporter asked for a one-line note; the existing note is what the gatherer reads, and an agent that wants new words there knows the note form.
 - Not on a review wait (review 1): replacing it ends the review unreviewed, and the reviewer is never nudged again.
+- The line for several tasks names the tasks the choice fits (review 2): a bare `<task-number>` let a builder apply it to its own review wait, or to a task whose last mark is not its own, which would end the review or notify the person and drop the note.
+- Words: "messages nobody", and "make sure that agent has it" (review 2): the nudge does not come back for this mark, so the gatherer must have it.
 - Worded "If another agent gathers what your person needs to see" (the card's weakest premise): without it the choice reads as a way to park work quietly.
 - Rejected: offering it to a reviewer (their line asks for a review), and offering it when the mark already says it waits on the person.
 
@@ -18,4 +20,4 @@ The line Kosmos sends a builder about built work the person has not opened for t
 One report. A builder with no gatherer in the project could still take the choice and send the person nothing; the line's condition is the only guard. The wait-only mark keeps its time, so this nudge is not sent again for it: once the task says it waits on the person, the gatherer owns getting it seen.
 
 ## Checks run
-builtunseen-11206 21/21; with the related suites (duepasttell, hold*, missedtell, repeatfix, taskwake*) 161/161. Mutants: the choice offered when the mark waits on the person, or on a review, each fail the wording test.
+builtunseen-11206 21/21; with the related suites (duepasttell, hold*, missedtell, repeatfix, taskwake*) 161/161. Mutants: the choice offered when the mark waits on the person, on a review, or to a builder who is not the last marker, each fail the wording test.
