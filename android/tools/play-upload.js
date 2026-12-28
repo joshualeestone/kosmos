@@ -182,7 +182,7 @@ async function run(opts = {}) {
   return { editId, versionCode, committed: true, validated: false };
 }
 
-module.exports = { run, parseArgs, b64url };
+module.exports = { run, parseArgs, b64url, mintToken, api, defaultResolveKeyPath, DEFAULTS };
 
 if (require.main === module) {
   run().then(
