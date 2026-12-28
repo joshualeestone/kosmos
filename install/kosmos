@@ -12509,14 +12509,14 @@ cmd_agent() {
         # plan or delete.
         local dl_pick dl_prc=0
         dl_pick=$(KOSMOS_DL_LISTED="$dl_list" KOSMOS_DL_WANT="$KOSMOS_DL_NAMES" KOSMOS_DL_EXACT="$KOSMOS_DL_YES" "$_node" -e '
-          const rows=(process.env.KOSMOS_DL_LISTED||"").split("\n").filter(Boolean).map((l)=>({name:l.split("\t")[0],line:l}));
+          const rows=(process.env.KOSMOS_DL_LISTED||"").split("\n").filter(Boolean).map((l)=>({name:l.split("\t")[0],shown:l.split("\t")[1],line:l}));
           const want=[...new Set((process.env.KOSMOS_DL_WANT||"").split("\n").filter(Boolean))];
           const yes=!!process.env.KOSMOS_DL_EXACT;const pick=[];const bad=[];
           for(const w of want){const ex=rows.find((r)=>r.name===w);const f=rows.filter((r)=>r.name.toLowerCase()===w.toLowerCase());const hit=ex||(f.length===1&&!yes?f[0]:null);
             if(hit){if(!pick.includes(hit))pick.push(hit);continue;}
             if(f.length>1)bad.push(w+" matches more than one removed agent; give its exact name");
             else if(f.length===1)bad.push(w+" is not the exact name of a removed agent; with --yes give the exact name, "+f[0].name);
-            else bad.push(w+" is not a removed agent on this board");}
+            else{const sh=rows.filter((r)=>r.shown===w&&r.name!==w);bad.push(sh.length===1?w+" is how a removed agent is shown; give its name, "+sh[0].name:w+" is not a removed agent on this board");}}
           if(bad.length){process.stdout.write(bad.map((b)=>b+".").join("\n"));process.exit(3);}
           process.stdout.write(pick.map((r)=>r.line).join("\n"));') || dl_prc=$?
         if [ "$dl_prc" -eq 3 ]; then while IFS= read -r dl_line; do say "$dl_line"; done <<<"$dl_pick"; say "Nothing was deleted."; exit 2; fi
