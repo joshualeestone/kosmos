@@ -244,3 +244,11 @@ test('kosmos#11825: watchdogPresence asks Task Scheduler only, and falls back to
     win32board.setRunner(null);
   }
 });
+
+test('kosmos#11927: after-restart asks the switch reader for every switch in its one answer', () => {
+  const seen = [];
+  const f = fakes({ create: { disabledJobsResult: (runner, platform, opts) => { seen.push([runner, platform, opts]); return { ok: true, jobs: new Set() }; } } });
+  ar.gather(Object.assign({ platform: 'win32' }, f));
+  assert.equal(seen.length, 1, 'CONTROL: the reader was asked once');
+  assert.deepEqual(seen[0], [undefined, 'win32', { all: true }], 'with all: true, so no switch is left unread by the poll\'s cap');
+});

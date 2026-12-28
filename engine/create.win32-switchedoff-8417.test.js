@@ -337,3 +337,33 @@ test('kosmos#11825: the tasks whose switch has not been read are named, so a cal
   assert.equal(first.unread.size, 2, 'four read per call, two left: ' + [...first.unread].join(' '));
   assert.equal(create.disabledJobsResult(undefined, 'win32').unread.size, 0, 'CONTROL: the next call reads the rest');
 });
+
+test('kosmos#11927: an all-read takes every switch in one call, while the poll keeps its four', () => {
+  const tasks = {};
+  for (const n of ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9', 'g10']) tasks['Kosmos\\agent-' + n] = { spec: taskFor(n), status: 'Running' };
+  tasks['Kosmos\\agent-g3'].off = true;
+  let calls = scheduler(tasks);
+  const poll = create.disabledJobsResult(undefined, 'win32');
+  assert.equal(xmlReads(calls).length, 4, 'CONTROL: the poll still reads four definitions per call');
+  assert.equal(poll.unread.size, 6, 'CONTROL: and leaves the other six unread');
+  calls.length = 0;
+  const whole = create.disabledJobsResult(undefined, 'win32', { all: true });
+  assert.equal(whole.unread.size, 0, 'every switch is read: ' + [...whole.unread].join(' '));
+  assert.deepEqual([...whole.jobs], ['g3'], 'and the switched-off one is said');
+  assert.equal(xmlReads(calls).length, 6, 'only the six not read yet are asked, not the four the poll read');
+});
+
+test('kosmos#11927: an all-read asks again at once for a switch that could not be read, and still names it if it fails', () => {
+  const opts = { xmlFails: new Set(['Kosmos\\agent-h1']) };
+  const calls = scheduler({ 'Kosmos\\agent-h1': { spec: taskFor('h1'), off: true }, 'Kosmos\\agent-h2': { spec: taskFor('h2') } }, opts);
+  assert.deepEqual([...create.disabledJobsResult(undefined, 'win32').unread], ['h1'], 'the poll could not read it');
+  calls.length = 0;
+  assert.deepEqual([...create.disabledJobsResult(undefined, 'win32').unread], ['h1'], 'CONTROL: a poll does not ask again before the minute');
+  assert.deepEqual(xmlReads(calls), []);
+  assert.deepEqual([...create.disabledJobsResult(undefined, 'win32', { all: true }).unread], ['h1'], 'still failing: still named unread, never on');
+  assert.deepEqual(xmlReads(calls), ['Kosmos\\agent-h1'], 'the all-read asked it again at once');
+  opts.xmlFails.clear();
+  calls.length = 0;
+  const r = create.disabledJobsResult(undefined, 'win32', { all: true });
+  assert.deepEqual([[...r.jobs], [...r.unread]], [['h1'], []], 'answering now, it is read and said off');
+});
