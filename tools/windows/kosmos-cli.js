@@ -4725,7 +4725,12 @@ async function agentDeleteLeftovers(ctx, args) {
   if (step !== undefined) { ctx.err('There is no agent called ' + (step || '""') + ', so nothing was deleted.'); return 2; }
   const wanted = [...new Set(words)];
   if (yes && list) { ctx.err('--list only shows what would be deleted and --yes deletes, so use one or the other.'); ctx.err(AGENT_DELETE_LEFTOVERS_USAGE); return 2; }
-  if (!yes && !list && !ctx.canAsk()) { ctx.err('Nothing was deleted: there is no terminal here to confirm on. To remove only the startup jobs left by removed agents without being asked, add --yes. To see what would be deleted, add --list.'); return 2; }
+  if (!yes && !list && !ctx.canAsk()) {
+    ctx.err('Nothing was deleted: there is no terminal here to confirm on. ' + (wanted.length
+      ? 'To delete everything left of the named agents without being asked, which cannot be put back, add --yes.'
+      : 'To remove only the startup jobs left by removed agents without being asked, add --yes.') + ' To see what would be deleted, add --list.');
+    return 2;
+  }
   const listed = await ctx.call('GET', '/api/removed', undefined, { timeoutMs: 25000, person: true });
   if (!listed.reached) return ctx.unreachable('read the removed agents');
   const lj = listed.json || {};
@@ -4744,13 +4749,16 @@ async function agentDeleteLeftovers(ctx, args) {
   }
   if (wanted.length) {
     // kosmos#11943: the exact name first; else one name that differs only in case (Windows and the Mac ignore case).
+    // Not with --yes: there a whole leftover goes with no question, so only the exact name picks it.
     const pick = []; const bad = [];
     for (const w of wanted) {
       const exact = names.find((n) => n.name === w);
       const folded = names.filter((n) => n.name.toLowerCase() === w.toLowerCase());
-      const hit = exact || (folded.length === 1 ? folded[0] : null);
-      if (!hit) bad.push(folded.length > 1 ? w + ' matches more than one removed agent; give its exact name' : w + ' is not a removed agent on this board');
-      else if (!pick.includes(hit)) pick.push(hit);
+      const hit = exact || (folded.length === 1 && !yes ? folded[0] : null);
+      if (hit) { if (!pick.includes(hit)) pick.push(hit); continue; }
+      if (folded.length > 1) bad.push(w + ' matches more than one removed agent; give its exact name');
+      else if (folded.length === 1) bad.push(w + ' is not the exact name of a removed agent; with --yes give the exact name, ' + folded[0].name);
+      else bad.push(w + ' is not a removed agent on this board');
     }
     if (bad.length) { for (const b of bad) ctx.err(b + '.'); ctx.err('Nothing was deleted.'); return 2; }
     names.splice(0, names.length, ...pick);

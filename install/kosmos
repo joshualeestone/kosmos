@@ -11754,7 +11754,7 @@ cmd_agent() {
       say "                                                  with no question (for a check that deletes the agents it made)"
       exit 2 ;;
     delete-leftovers)
-      # kosmos#8547: --yes only; any other word is refused before any request.
+      # kosmos#8547 / kosmos#11943: --yes, --list, and removed agents' names; an option-shaped word is refused here.
       local KOSMOS_DL_USAGE='Usage: kosmos agent delete-leftovers ["<name>" ...] [--yes | --list]   (names: only those removed agents; --yes: no question, and without names only leftovers that are nothing but a startup job; --list: show what would be deleted, delete nothing)'
       local _dla
       KOSMOS_DL_YES=""; KOSMOS_DL_LIST=""; KOSMOS_DL_NAMES=""
@@ -11773,7 +11773,11 @@ cmd_agent() {
         say "--list only shows what would be deleted and --yes deletes, so use one or the other."; say "$KOSMOS_DL_USAGE"; exit 2
       fi
       if [ -z "$KOSMOS_DL_YES" ] && [ -z "$KOSMOS_DL_LIST" ] && [ ! -t 0 ]; then
-        say "Nothing was deleted: there is no terminal here to confirm on. To remove only the startup jobs left by removed agents without being asked, add --yes. To see what would be deleted, add --list."
+        if [ -n "$KOSMOS_DL_NAMES" ]; then
+          say "Nothing was deleted: there is no terminal here to confirm on. To delete everything left of the named agents without being asked, which cannot be put back, add --yes. To see what would be deleted, add --list."
+        else
+          say "Nothing was deleted: there is no terminal here to confirm on. To remove only the startup jobs left by removed agents without being asked, add --yes. To see what would be deleted, add --list."
+        fi
         exit 2
       fi
       set -- ;;
@@ -12498,14 +12502,18 @@ cmd_agent() {
              say "Kosmos could not list the removed agents${dl_why:+: $dl_why}."; exit 1; }
       if [ -n "$KOSMOS_DL_NAMES" ]; then
         # kosmos#11943: only the named removed agents, as tools/windows/kosmos-cli.js does: the exact name, else the one name
-        # that differs only in case. Any name that is neither refuses the whole run (exit 2) before any plan or delete.
+        # that differs only in case, but not with --yes. Any name that is neither refuses the whole run (exit 2) before any
+        # plan or delete.
         local dl_pick dl_prc=0
-        dl_pick=$(KOSMOS_DL_LISTED="$dl_list" KOSMOS_DL_WANT="$KOSMOS_DL_NAMES" "$_node" -e '
+        dl_pick=$(KOSMOS_DL_LISTED="$dl_list" KOSMOS_DL_WANT="$KOSMOS_DL_NAMES" KOSMOS_DL_EXACT="$KOSMOS_DL_YES" "$_node" -e '
           const rows=(process.env.KOSMOS_DL_LISTED||"").split("\n").filter(Boolean).map((l)=>({name:l.split("\t")[0],line:l}));
           const want=[...new Set((process.env.KOSMOS_DL_WANT||"").split("\n").filter(Boolean))];
-          const pick=[];const bad=[];
-          for(const w of want){const ex=rows.find((r)=>r.name===w);const f=rows.filter((r)=>r.name.toLowerCase()===w.toLowerCase());const hit=ex||(f.length===1?f[0]:null);
-            if(!hit)bad.push(f.length>1?w+" matches more than one removed agent; give its exact name":w+" is not a removed agent on this board");else if(!pick.includes(hit))pick.push(hit);}
+          const yes=!!process.env.KOSMOS_DL_EXACT;const pick=[];const bad=[];
+          for(const w of want){const ex=rows.find((r)=>r.name===w);const f=rows.filter((r)=>r.name.toLowerCase()===w.toLowerCase());const hit=ex||(f.length===1&&!yes?f[0]:null);
+            if(hit){if(!pick.includes(hit))pick.push(hit);continue;}
+            if(f.length>1)bad.push(w+" matches more than one removed agent; give its exact name");
+            else if(f.length===1)bad.push(w+" is not the exact name of a removed agent; with --yes give the exact name, "+f[0].name);
+            else bad.push(w+" is not a removed agent on this board");}
           if(bad.length){process.stdout.write(bad.map((b)=>b+".").join("\n"));process.exit(3);}
           process.stdout.write(pick.map((r)=>r.line).join("\n"));') || dl_prc=$?
         if [ "$dl_prc" -eq 3 ]; then while IFS= read -r dl_line; do say "$dl_line"; done <<<"$dl_pick"; say "Nothing was deleted."; exit 2; fi
