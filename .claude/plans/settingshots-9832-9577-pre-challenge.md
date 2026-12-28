@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: settingshots-9832-9577
-diff_hash: af083c429317d86e0ae481ee3d9453405d6ad6b5c0da0b4c44fe316f28f39d9d
+diff_hash: 4ba08717c329375b466666dc220d286799a0f5004aba1aa0163c195949d791b8
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T19:37:08Z
-iterations: 8
+timestamp: 2026-12-28T16:45:09Z
+iterations: 9
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8 (6 before the rebase onto #11896, 2 on the resolution)
+**Iterations:** 9 (6 before the rebase onto #11896, 2 on that rebase, 1 on the hand-resolved rebase onto 35b4db9e81)
 **Converged:** Yes
 **Total findings:** 7 actionable (1 BLOCKER, 6 WARNINGs, 0 CONVENTIONs), 15 NITs
 **Fixed:** 7 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-Validation (the repo's pre-PR sequence through queued-heavy) passed on every committed head: 2b47442cd1, 1cd5cdec4b, 3f34a3939b, 3c696bfe6b (its run counted failed only because a file was edited mid-run; every test passed), 7cc43f4570 and 668e482004 (final, clean tree). Swift type-check of ios/KosmosUITests clean on every head.
+Validation (the repo's pre-PR sequence through queued-heavy) passed on every committed head: 2b47442cd1, 1cd5cdec4b, 3f34a3939b, 3c696bfe6b (its run counted failed only because a file was edited mid-run; every test passed), 7cc43f4570 and 668e482004 (final, clean tree). After the 2026-12-28 rebase onto 35b4db9e81 (conflicts in DesignShotsUITests.swift and ui-sample.sh resolved by hand, count 32): passed on d892e714de, clean tree. Swift type-check of ios/KosmosUITests clean on every head.
 
 ### Per-Iteration Breakdown
 
@@ -87,6 +87,14 @@ Validation 7 (rebased head) and 8 (c0127d9692) passed.
 **Converged**: no new actionable findings.
 - [NIT] DesignShotsUITests.swift:1015: held-switch line asserted to exist, not to be on screen
 - [NIT] settle loop timing (raised before)
+
+#### Iteration 9 (after rebase onto origin/main 35b4db9e81; two conflicts resolved by hand: kept main's testNotTheScreenCanSayNo, appended the two methods, DesignShotsUITests:32)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Converged**: no new actionable findings. The reviewer confirmed 32 methods, no duplicates, count 32, 0 commits behind, Debug-only sample, and the plan's measured job minutes against the runs.
+- [NIT] DesignShotsUITests.swift:1143 settle loop can agree before the 0.5 s sample scroll fires (a flaky red at worst, before the picture is kept)
+- [NIT] DesignShotsUITests.swift:1182 the held-switch line is asserted to exist, not to be on screen
 
 ### Final Ledger
 
