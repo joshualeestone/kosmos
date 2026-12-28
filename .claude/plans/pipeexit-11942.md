@@ -22,3 +22,9 @@ the exit code was 0. Measured: 2000 open tasks across projects, 353,025 bytes to
 
 ## Verified
 - New test 5/5. Controls: finish() back to process.exit -> 2 fail; EPIPE handler removed -> 2 fail; both restored.
+
+## Review
+- Round 1 (sonnet): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT -> converged at 1 round. The NIT, recorded and not
+  fixed: a hand-run `node tasklist.js files` on Windows with a path on an unlearned drive letter now waits for
+  windrives' background PowerShell (10 s cap) after printing, where process.exit() abandoned it. No shipped caller runs
+  that verb on Windows (the Windows CLI requires the module), so the wait cannot reach a person.
