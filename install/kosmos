@@ -1532,6 +1532,19 @@ _how_hint() {
   return 0
 }
 
+# kosmos#11957: a line an agent reads at most once a day (task built's --waiting line). Prints 0 when this agent saw
+# it today and anything else to show it, so a person in their own Terminal, a missing node or module, or a failure
+# shows it as before. Only an agent's call reaches node; stdin is not touched.
+_once_today() {
+  [ -n "${KOSMOS_AGENT_SESSION:-}${KOSMOS_AGENT_TOKEN:-}" ] || { printf '1'; return 0; }
+  local _on _om
+  _on="$(kosmos_engine_node)" || { printf '1'; return 0; }
+  _om="$(kosmos_engine_module howhint).js"
+  [ -f "$_om" ] || { printf '1'; return 0; }
+  "$_on" "$_om" --once-today "$1" </dev/null 2>/dev/null || printf '1'
+  return 0
+}
+
 # #5333 (a day-one report): an agent whose token Kosmos could not match is refused by whoami, inbox, reply, msg,
 # post and report with the board's one sentence (sendertoken NO_MATCH), and nothing said what to do. The board keeps that sentence
 # exact on purpose (it must not tell a probe whether a token was ever real), so the next step is said HERE, and only
@@ -10524,7 +10537,8 @@ KOSMOS_PIECES
             # after what the mark sent.
             # Review 2: only when the task waits on nothing named and this mark changed it (not a repeat of the same mark).
             # Review 8: and only to a board that says it keeps --waiting (an older one would drop the note on the advice).
-            if [ -z "$waiting" ] && [ -z "$_wnow" ]; then case "$body" in *'"changed":false'*) ;; *'"waitingKnown":true'*) say "To show the person what it waits on, mark it with --waiting person, review or release (kosmos task --how)." ;; esac; fi
+            # kosmos#11957: and at most once a day per agent (engine/howhint.js decides; shown whenever it cannot tell).
+            if [ -z "$waiting" ] && [ -z "$_wnow" ]; then case "$body" in *'"changed":false'*) ;; *'"waitingKnown":true'*) [ "$(_once_today task-built-waiting)" = 0 ] || say "To show the person what it waits on, mark it with --waiting person, review or release (kosmos task --how)." ;; esac; fi
           fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
