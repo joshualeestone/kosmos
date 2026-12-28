@@ -25018,7 +25018,7 @@ const server = http.createServer(async (req, res) => {
             catch (e) { for (const rec of attachedAll) require('./engine/replyfile').discard(rec); throw e; }   // review 4
             if (!got.ok) {
               for (const rec of attachedAll) require('./engine/replyfile').discard(rec);
-              const because = replyFiles.length > 1 ? path.basename(f) + ': ' + got.because + '; nothing was sent' : got.because;
+              const because = (replyFiles.length > 1 ? path.basename(f) + ': ' + got.because + '; nothing was sent' : got.because) + (got.fix ? '. ' + got.fix : '');
               sendJson(res, 200, { kept: false, because });
               return;
             }
@@ -25774,7 +25774,7 @@ const server = http.createServer(async (req, res) => {
             catch (e) { for (const rec of postFiles) require('./engine/replyfile').discard(rec); throw e; }   // review 4
             if (!got.ok) {
               for (const rec of postFiles) require('./engine/replyfile').discard(rec);
-              const because = (postPaths.length > 1 ? path.basename(f) + ': ' : '') + got.because + ', so nothing was posted';
+              const because = (postPaths.length > 1 ? path.basename(f) + ': ' : '') + got.because + ', so nothing was posted' + (got.fix ? '. ' + got.fix : '');
               sendJson(res, 200, { delivery: { state: 'could_not', because } });
               return;
             }
@@ -33241,7 +33241,7 @@ const server = http.createServer(async (req, res) => {
         if (isRemoteRequest(req)) { sendJson(res, 403, { error: 'a file can be kept with a check only by an agent running on this computer' }); return; }
         if (!presentedAgentToken(req, body) || !who.card) { sendJson(res, 403, { error: 'a file can be kept with a check only by an agent Kosmos started with its own agent token; nothing was reported. ' + NO_AGENT_TOKEN_WHY }); return; }
         const got = require('./engine/replyfile').attach(who.card.sessionName, checkFile, { roster: safeRoster(), scope: 'project', owner: id, onlyProject: id });
-        if (!got.ok) { sendJson(res, 400, { error: got.because + ', so the check was not reported' }); return; }
+        if (!got.ok) { sendJson(res, 400, { error: got.because + ', so the check was not reported' + (got.fix ? '. ' + got.fix : '') }); return; }
         proof = got.rec;
       }
       let kept = false;   // true once the check is stored with the file, which then must not be discarded
@@ -34501,7 +34501,7 @@ const server = http.createServer(async (req, res) => {
           catch (e) { for (const rec of msgFiles) replyfile.discard(rec); throw e; }
           if (!got.ok) {
             for (const rec of msgFiles) replyfile.discard(rec);
-            sendJson(res, 400, { error: (msgPaths.length > 1 ? path.basename(f) + ': ' : '') + got.because + ', so that message was not recorded' });
+            sendJson(res, 400, { error: (msgPaths.length > 1 ? path.basename(f) + ': ' : '') + got.because + ', so that message was not recorded' + (got.fix ? '. ' + got.fix : '') });
             return;
           }
           msgFiles.push(got.rec);

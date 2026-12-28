@@ -755,9 +755,24 @@ function winRealRefusal(real, given, roots) {
   return null;
 }
 
+/* kosmos#11958: what to do about NOT_YOURS, naming the agent's own Files folder and the copy command. A sentence of its
+   own beside `because`, so NOT_YOURS stays one fixed string. A path holding the quote the command uses would break out
+   of it, so that one gets the folder only. */
+function copyFix(given, filesDir, win) {
+  const quote = win ? '"' : "'";
+  if (given.includes(quote) || filesDir.includes(quote)) return 'To attach it, copy it into your Files folder first (' + filesDir + '), then attach the copy.';
+  const into = filesDir + (win ? '\\' : '/');
+  // kosmos#11958 review: mkdir -p makes a Files folder that is not there yet. No cp -n: it would skip a same-named file
+  // silently and the agent would then attach the old one, so the words say the copy replaces it instead.
+  const command = win ? 'copy "' + given + '" "' + into + '"' : "mkdir -p '" + filesDir + "' && cp '" + given + "' '" + into + "'";
+  const name = (win ? path.win32 : path).basename(given);
+  return 'To attach it, copy it into your Files folder first: ' + command + ' (it replaces a file of the same name there) and attach the copy, ' + into + name + '.';
+}
+
 /**
  * Copy one of the agent's own files into the attachment store.
- * Returns { ok: true, rec } (rec as attachments.save returns it) or { ok: false, because }.
+ * Returns { ok: true, rec } (rec as attachments.save returns it) or { ok: false, because }, with `fix` beside a
+ * NOT_YOURS for a file that resolved (kosmos#11958).
  */
 /* kosmos#9242: `scope` and `owner` say where the copy is kept: the agent's own reply ('agent', its session, the default)
    or a room post ('project', the project's id, where the room's attachments live, so the room draws and serves it as a
@@ -804,7 +819,11 @@ function attach(sessionName, given, { roster, platform = process.platform, scope
   if (elsewhere && elsewhere.root && !elsewhere.refused) {
     return { ok: false, because: 'that file is in another of your projects, and a message to a project can attach only from your Files folder or that project\'s own folder' };
   }
-  if (!where) return { ok: false, because: NOT_YOURS };
+  if (!where) {
+    let own = null;
+    try { own = win ? filesDir : dmfiles.filesDir(sessionName); } catch { own = null; }
+    return { ok: false, because: NOT_YOURS, ...(own ? { fix: copyFix(given, own, win) } : {}) };
+  }
   if (where.refused) return { ok: false, because: where.refused };
   if (size > attachments.MAX_BYTES) {
     // Review 5: "larger than", not its rounded size, which reads "100 MB" just past a 100 MB cap.
@@ -1110,5 +1129,5 @@ function searchFiles(name) {
   try { return filesRoot(name); } catch { return null; }
 }
 
-module.exports = { overWordsForTests: overWords, attach, discard, searchFolders, searchFiles, typeOf, readOwn, seed, allowance, allowanceOf, allowanceText, fitsAt, clockWords, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
+module.exports = { overWordsForTests: overWords, copyFixForTests: copyFix, attach, discard, searchFolders, searchFiles, typeOf, readOwn, seed, allowance, allowanceOf, allowanceText, fitsAt, clockWords, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
   winSpellingRefusalForTests: winSpellingRefusal };
