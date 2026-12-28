@@ -17,7 +17,8 @@ file per agent and command in the data folder's `how-hints/`.
 
 - New `onceToday(name, opts)` in howhint.js: true when this call should show the line. The mark is
   `<agent key>-<name>-<YYYYMMDD>` (the computer's local date), made with `wx`, so exactly one call per agent per day
-  gets true even when two run at once. Older dated marks of the same agent and name are removed when a new one is made.
+  gets true even when two run at once. Making a mark removes every agent's marks for that name dated before that day
+  (never a later date), which also clears marks left by launches whose token named nobody (prune does not cap those).
 - Fails OPEN: when it cannot tell who is calling or cannot keep a mark (a person in their own Terminal, a test
   process, a data folder under the temp folder, a sandbox that cannot write), it returns true. That is today's
   behaviour, so nothing is lost where the record cannot be kept. (howhint's guide pointer fails closed instead: a
@@ -35,7 +36,9 @@ file per agent and command in the data folder's `how-hints/`.
 ## Weakest premise
 
 That "a day" on the computer's local clock is the right window. An agent working across midnight sees it twice in
-one sitting. Cheap to change (the date string is the only window).
+one sitting, and agents on one computer whose local dates differ (a TZ set for one process) can each remove the
+other's earlier-dated mark, so at most one extra showing per agent per day. Cheap to change (the date string is the
+only window).
 
 ## Tests
 
