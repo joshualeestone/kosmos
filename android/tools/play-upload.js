@@ -7,7 +7,7 @@
  * under --dry-run, VALIDATES and DELETES the edit so nothing is published.
  *
  * 🔑 THE SERVICE-ACCOUNT KEY IS READ ONLY THROUGH `secrets-map.sh path <target>`
- * (default target `play-upload-service-account`), never from a hand-rolled path,
+ * (default target `play-uploader`, its name on the fleet Mac), never from a hand-rolled path,
  * and neither the key bytes nor the access token are ever handed to `log`. The
  * token lives only in the Authorization header this tool sends; it is never
  * printed, and errors echo the server's response, never the request.
@@ -15,7 +15,7 @@
  * Run:
  *   node android/tools/play-upload.js --aab <path> [--track internal]
  *        [--status completed|draft] [--dry-run] [--package io.kosmos.app]
- *        [--key-target play-upload-service-account]
+ *        [--key-target play-uploader]
  *
  * Testable: `run()` takes injectable `fetchImpl`, `resolveKeyPath`, `now`, `log`
  * and an `apiBase`, so the stub-server unit test drives the whole flow offline.
@@ -29,7 +29,7 @@ const DEFAULTS = Object.freeze({
   pkg: 'io.kosmos.app',
   track: 'internal',
   status: 'completed',
-  keyTarget: 'play-upload-service-account',
+  keyTarget: 'play-uploader',
   apiBase: 'https://androidpublisher.googleapis.com',
   scope: 'https://www.googleapis.com/auth/androidpublisher',
 });

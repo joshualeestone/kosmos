@@ -278,3 +278,15 @@ test('the read-back counts only a completed release: a draft showing the version
     await assert.rejects(runTool(s, ['--version-code', '7'], []), /reads back none completed, not 7/);
   } finally { await s.close(); }
 });
+
+test('the default key target is play-uploader, the name the fleet Mac secrets map uses', () => {
+  const { DEFAULTS } = require('./android/tools/play-upload');
+  assert.equal(DEFAULTS.keyTarget, 'play-uploader');
+});
+
+test('a halted release on the target is never told to be finished: the message says leave it halted', async () => {
+  const s = await stub({ status: { production: 'halted' } });
+  try {
+    await assert.rejects(runTool(s, ['--version-code', '7'], []), (e) => /leave a halted one halted/.test(e.message) && !/finish or stop it/.test(e.message));
+  } finally { await s.close(); }
+});

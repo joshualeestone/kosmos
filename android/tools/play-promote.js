@@ -17,7 +17,7 @@
  *   node android/tools/play-promote.js --version-code <n> --notes-file <path>
  *        [--from internal] [--track production] [--name <release name>]
  *        [--language en-US] [--dry-run] [--package io.kosmos.app]
- *        [--key-target play-upload-service-account]
+ *        [--key-target play-uploader]
  */
 
 const fs = require('node:fs');
@@ -124,7 +124,7 @@ async function run(opts = {}) {
     const target = await api(fetchImpl, token, 'GET', trackUrl(editId, o.track));
     log(`track ${o.track} now: ${describe(target)}`);
     if (unfinished(target).length) {
-      throw new Error(`track ${o.track} has a staged, halted or draft release (${describe(target)}); finish or stop it in Play Console first`);
+      throw new Error(`track ${o.track} has a staged, halted or draft release (${describe(target)}): in Play Console, finish a staged one, delete a draft, and leave a halted one halted (release the fix from Play Console)`);
     }
     const release = { status: 'completed', versionCodes: [o.versionCode], releaseNotes: [{ language: o.language, text: notes }] };
     if (o.name) release.name = o.name;
