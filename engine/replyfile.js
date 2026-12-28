@@ -755,24 +755,44 @@ function winRealRefusal(real, given, roots) {
   return null;
 }
 
-/* kosmos#11958: what to do about NOT_YOURS, naming the agent's own Files folder and the copy command. A sentence of its
-   own beside `because`, so NOT_YOURS stays one fixed string. A path holding the quote the command uses would break out
-   of it, so that one gets the folder only. */
+/* kosmos#11958: no fix for a file the agent should not be shown how to copy out: a hidden name (hiddenRefusal: any dot
+   segment under home, or a dot file anywhere), the Library outside a person's clouds, and whatever keptRoots keeps
+   (Kosmos's data, the legacy folder too, .config, .ssh, the agents' folders). Two kept places still get one: the sender's own folder,
+   and a file directly in an agent's Files folder (a colleague's, the card's own case). `given` and `real` are both
+   judged. Anything that cannot be judged counts as sensitive. */
+function sensitiveForFix(sessionName, given, real, roster, filesDir, win) {
+  try {
+    const chain = chainOf(real);
+    const k = keptRoots(sessionName, roster, { win, real });
+    if (hiddenRefusal(given, chain, 1, k)) return true;
+    const within = (id) => !!id && chain.some((c) => c.id === id);
+    // Infinity: no project root, so no app's Documents in iCloud counts as open.
+    if (within(k.libraryId) && !libraryOpen(chain, k, Infinity)) return true;
+    if (!chain.some((c) => c.id && k.kept.has(c.id))) return false;
+    if (within(idOf(path.dirname(filesDir)))) return false;
+    const files = chain[1];
+    const agentFiles = !!files && files.name === 'Files' && (k.kept.has(files.id) || (!!k.workersId && !!chain[3] && chain[3].id === k.workersId));
+    return !agentFiles;
+  } catch { return true; }
+}
+
+/* kosmos#11958: what to do about NOT_YOURS, naming the agent's own Files folder and, off Windows, the copy command. A
+   sentence of its own beside `because`, so NOT_YOURS stays one fixed string. Windows gets no command: in Git Bash `\"`
+   escapes the closing quote, and `$()`, a backtick or `%VAR%` in a legal file name would run or expand. A path holding a
+   single quote would break out of the Mac command, so that one gets the folder only too. */
 function copyFix(given, filesDir, win) {
-  const quote = win ? '"' : "'";
-  if (given.includes(quote) || filesDir.includes(quote)) return 'To attach it, copy it into your Files folder first (' + filesDir + '), then attach the copy.';
-  const into = filesDir + (win ? '\\' : '/');
+  if (win || given.includes("'") || filesDir.includes("'")) return 'To attach it, copy it into your Files folder first (' + filesDir + '), then attach the copy.';
+  const into = filesDir + '/';
   // kosmos#11958 review: mkdir -p makes a Files folder that is not there yet. No cp -n: it would skip a same-named file
   // silently and the agent would then attach the old one, so the words say the copy replaces it instead.
-  const command = win ? 'copy "' + given + '" "' + into + '"' : "mkdir -p '" + filesDir + "' && cp '" + given + "' '" + into + "'";
-  const name = (win ? path.win32 : path).basename(given);
-  return 'To attach it, copy it into your Files folder first: ' + command + ' (it replaces a file of the same name there) and attach the copy, ' + into + name + '.';
+  const command = "mkdir -p '" + filesDir + "' && cp '" + given + "' '" + into + "'";
+  return 'To attach it, copy it into your Files folder first: ' + command + ' (it replaces a file of the same name there) and attach the copy, ' + into + path.basename(given) + '.';
 }
 
 /**
  * Copy one of the agent's own files into the attachment store.
  * Returns { ok: true, rec } (rec as attachments.save returns it) or { ok: false, because }, with `fix` beside a
- * NOT_YOURS for a file that resolved (kosmos#11958).
+ * NOT_YOURS for a file that resolved and is not in a sensitive place (kosmos#11958).
  */
 /* kosmos#9242: `scope` and `owner` say where the copy is kept: the agent's own reply ('agent', its session, the default)
    or a room post ('project', the project's id, where the room's attachments live, so the room draws and serves it as a
@@ -822,7 +842,8 @@ function attach(sessionName, given, { roster, platform = process.platform, scope
   if (!where) {
     let own = null;
     try { own = win ? filesDir : dmfiles.filesDir(sessionName); } catch { own = null; }
-    return { ok: false, because: NOT_YOURS, ...(own ? { fix: copyFix(given, own, win) } : {}) };
+    const offer = own && !sensitiveForFix(sessionName, given, real, roster, own, win);
+    return { ok: false, because: NOT_YOURS, ...(offer ? { fix: copyFix(given, own, win) } : {}) };
   }
   if (where.refused) return { ok: false, because: where.refused };
   if (size > attachments.MAX_BYTES) {
