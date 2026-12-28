@@ -4695,7 +4695,7 @@ function nameInThisWorld(key, scope) {
    Linux CI runner does not send its fake systemctl questions. */
 function setProbePlatformForTests(platform) { probePlatformOverride = platform || null; }
 function probePlatform(platform) { return platform || probePlatformOverride || process.platform; }   // switchedOffSentence reads it too
-function disabledJobsResult(runner, platform, opts) {   // #5445: platform injectable, as readJob's is; opts.all: kosmos#11927
+function disabledJobsResult(runner, platform, switchOpts) {   // #5445: platform injectable, as readJob's is; switchOpts: kosmos#11927
   // #3182: an optional injected runner so machine.agentAutostartCheck can read the
   // same disabled set through the SAME seam boardAutostartCheck uses (a fake
   // launchctl in a suite, never the operator's real one). Absent, it is the
@@ -4707,9 +4707,9 @@ function disabledJobsResult(runner, platform, opts) {   // #5445: platform injec
      `runner` is a launchctl one and is not asked. */
   if (plat === 'win32') {
     let res;
-    /* kosmos#11927: `opts.all` reads every switch of `opts.names` (or every task) in this one call (a one-off read such as after-restart); the
+    /* kosmos#11927: `switchOpts.all` reads every switch of `switchOpts.names` (or every task) in this one call (a one-off read such as after-restart); the
        poll leaves it out and keeps win32job's per-call cap. Only the Windows arm reads it: the others read whole. */
-    try { res = require('./win32job').switchedOffNames(opts && opts.all === true ? { all: true, names: opts.names, deadline: opts.deadline } : undefined); } catch { return { ok: false }; }
+    try { res = require('./win32job').switchedOffNames(switchOpts && switchOpts.all === true ? { all: true, names: switchOpts.names, deadline: switchOpts.deadline } : undefined); } catch { return { ok: false }; }
     return res && res.known ? { ok: true, jobs: res.names, unread: res.unreadNames } : { ok: false };   // unread: kosmos#11825
   }
   try {

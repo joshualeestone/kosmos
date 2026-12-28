@@ -1477,6 +1477,9 @@ function switchedOffNames(opts) {
     seen.set(tn, kept);
     if (kept.enabled === false && !notThisTime) names.add(row.name);
   }
+  /* kosmos#11927: a named agent with no row in this listing (its task gone or made again since the caller listed the
+     folder) was not read, so it is unread, never on. */
+  if (want) for (const n of want) if (!rows.rows.some((r) => r.name === n)) unreadNames.add(n);
   SWITCH_SEEN.clear();
   for (const [tn, kept] of seen) SWITCH_SEEN.set(tn, kept);
   return { known: true, names, unreadNames };
