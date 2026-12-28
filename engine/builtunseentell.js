@@ -26,10 +26,13 @@
  * The delivery loop is duepasttell.sweep's, with this module's items, words and mark.
  *
  * kosmos#11918 (feedback on 0.8.78): where another agent gathers what the person needs to see into one list, the builder
- * wanted a fourth answer that sends the person nothing: mark it built again as waiting on the person (--waiting person),
- * with a one-line note. That mark goes to the task's other assignees and the holder of the task above, never to the
- * person. Offered only to the builder, only while the mark does not already say it waits on the person, and worded for
- * that setup alone, so it does not read as a way to park work quietly.
+ * wanted a fourth answer that sends the person nothing: say the mark waits on the person. The line names the wait-only
+ * form (`kosmos task built <id> <n> --waiting person`, no note): from the agent whose mark it is, tasks.setBuilt keeps the
+ * note and the mark's time and reads it as a change of the wait alone, so the board sends no `ready` notice to the person
+ * and tells nobody again (review 1: a mark with a new note is new work, and buzzes the person's phone). Offered only to
+ * the agent whose mark it is (a mark from anyone else is a new one), never while the mark waits on a review (replacing
+ * that wait would end the review unreviewed, review 1) or already on the person, and worded for that setup alone, so it
+ * does not read as a way to park work quietly.
  */
 const UNSEEN_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -102,8 +105,9 @@ function owed(projects, now = Date.now(), o = {}) {
         if (!mine.has(who)) mine.set(who, []);
         mine.get(who).push({ n: t.number, sentence: wordsOf(t), builtAt: t.builtAt, days: Math.floor((now - at) / DAY_MS),
           review: who !== builder, askPerson: shared, ...(who !== builder && markedBy ? { markedBy } : {}),
-          waits: !!(t.wake && (!t.wakeMet || t.wake.byPerson === true)),
-          onPerson: t.builtWaitingOn === 'person' });   // kosmos#11918: the mark already says so   // a task holds one wake: a date would replace what it already waits for (or the person's)
+          waits: !!(t.wake && (!t.wakeMet || t.wake.byPerson === true)),   // a task holds one wake: a date would replace what it already waits for (or the person's)
+          // kosmos#11918: the wait-only mark is offered to the agent whose mark it is, when it waits on nothing named yet.
+          waitOnPerson: who === builder && memberNamed(members, t.builtBy) === who && !['person', 'review'].includes(t.builtWaitingOn) });
       }
     }
     for (const [who, list] of mine) {
@@ -133,7 +137,7 @@ function tellText(item) {
         + 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. '
           + (x.waits ? '' : 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): on that day Kosmos reminds whoever holds it. ')
-          + (x.onPerson ? '' : 'If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them (kosmos task built ' + id + ' ' + x.n + ' "<what they need to check>" --waiting person). '))
+          + (x.waitOnPerson ? 'If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them: kosmos task built ' + id + ' ' + x.n + ' --waiting person keeps your note and tells nobody. ' : ''))
       + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
@@ -145,7 +149,7 @@ function tellText(item) {
     + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' lists them all). ' : ' --mine --built lists yours). ')   // review 3: --built leaves out a task whose mark does not cover the reader, which is what a reviewer is told about
     + 'Go through them once: tell your person in one message which still need their look and what to check, and review any that wait on you. '
     + (list.some((x) => !x.review && !x.waits) ? 'One of yours in use until a known date within a year can be given that date (kosmos task wake ' + id + ' <task-number> --at "YYYY-MM-DD HH:MM"), and on that day Kosmos reminds whoever holds it. ' : '')
-    + (list.some((x) => !x.review && !x.onPerson) ? 'If another agent gathers what your person needs to see, mark yours as waiting on them instead of messaging them (kosmos task built ' + id + ' <task-number> "<what they need to check>" --waiting person). ' : '')
+    + (list.some((x) => x.waitOnPerson) ? 'If another agent gathers what your person needs to see, mark yours as waiting on them instead of messaging them: kosmos task built ' + id + ' <task-number> --waiting person keeps your note and tells nobody. ' : '')
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';
 }
