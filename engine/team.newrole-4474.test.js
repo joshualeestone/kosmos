@@ -203,10 +203,7 @@ test('#4474: every field create reads is either one an agent may send or one it 
     'verifiedIdentity', 'keepRecordedUnreadable',
     // job (kosmos#10833): the short box on the person's Describe it yourself form. An agent making a member writes its
     // instructions whole, as before; a job beside a team brief is refused anyway.
-    'job',
-    // all, names, deadline (kosmos#11927): disabledJobsResult's options for the Windows switch reader. Only
-    // engine/afterrestart.js passes them, with names it takes from survey; they are not fields of an agent create.
-    'all', 'names', 'deadline'];
+    'job'];
   assert.ok(read.has('claudeBin') && read.has('reportsTo'), 'CONTROL: the scan of create.js found nothing');
   const unsorted = [...read].filter((k) => !team.AGENT_MEMBER_KEYS.includes(k) && !NOT_FROM_AN_AGENT.includes(k));
   assert.deepEqual(unsorted, [], 'create reads a field nobody decided whether an agent may send: ' + unsorted.join(', '));

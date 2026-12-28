@@ -453,3 +453,10 @@ test('kosmos#11927: a named switch whose forced read fails is said unread now, a
   assert.deepEqual([...create.disabledJobsResult(undefined, 'win32').jobs], ['ua'], 'the next poll still knows it is off');
   assert.deepEqual(xmlReads(calls), [], 'without asking again before its ten minutes');
 });
+
+test('kosmos#11927: a named agent with no row in the listing is said unread, never on', () => {
+  const calls = scheduler({ 'Kosmos\\agent-ta': { spec: taskFor('ta'), status: 'Running' } });
+  const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ta', 'tgone'] });
+  assert.deepEqual([[...r.jobs], [...r.unread]], [[], ['tgone']], 'the one not in the folder is unread');
+  assert.deepEqual(xmlReads(calls), ['Kosmos\\agent-ta'], 'CONTROL: the one in the folder was read, and is neither off nor unread');
+});
