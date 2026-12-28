@@ -11750,14 +11750,25 @@ cmd_agent() {
       say "                                                  only leftovers that are nothing but a Windows startup job, so on a Mac"
       say "                                                  or Linux it deletes nothing today: run it at a terminal there"
       say "  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing"
+      say "  kosmos agent delete-leftovers \"<name>\" ... [--yes | --list]   only those removed agents; with --yes their whole leftover,"
+      say "                                                  with no question (for a check that deletes the agents it made)"
       exit 2 ;;
     delete-leftovers)
       # kosmos#8547: --yes only; any other word is refused before any request.
-      local KOSMOS_DL_USAGE='Usage: kosmos agent delete-leftovers [--yes | --list]   (--yes: no question, and only leftovers that are nothing but a startup job; --list: show what would be deleted, delete nothing)'
-      local _dlw=() _dla
-      KOSMOS_DL_YES=""; KOSMOS_DL_LIST=""
-      for _dla in "$@"; do case "$_dla" in --yes) KOSMOS_DL_YES=1 ;; --list) KOSMOS_DL_LIST=1 ;; *) _dlw+=("$_dla") ;; esac; done
-      _no_more_words "agent delete-leftovers" 0 "$KOSMOS_DL_USAGE" ${_dlw[@]+"${_dlw[@]}"}
+      local KOSMOS_DL_USAGE='Usage: kosmos agent delete-leftovers ["<name>" ...] [--yes | --list]   (names: only those removed agents; --yes: no question, and without names only leftovers that are nothing but a startup job; --list: show what would be deleted, delete nothing)'
+      local _dla
+      KOSMOS_DL_YES=""; KOSMOS_DL_LIST=""; KOSMOS_DL_NAMES=""
+      # kosmos#11943: every other word is a removed agent's name (one per line here; a name holds no newline).
+      for _dla in "$@"; do
+        case "$_dla" in
+          --yes) KOSMOS_DL_YES=1 ;;
+          --list) KOSMOS_DL_LIST=1 ;;
+          --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "agent delete-leftovers" "$KOSMOS_DL_USAGE" "$_dla" target ;;
+          .|..|'') say "There is no agent called ${_dla:-\"\"}, so nothing was deleted."; exit 2 ;;
+          *$'\n'*) say "An agent name holds no line break, so nothing was deleted."; exit 2 ;;
+          *) KOSMOS_DL_NAMES="$KOSMOS_DL_NAMES$_dla"$'\n' ;;
+        esac
+      done
       if [ -n "$KOSMOS_DL_YES" ] && [ -n "$KOSMOS_DL_LIST" ]; then
         say "--list only shows what would be deleted and --yes deletes, so use one or the other."; say "$KOSMOS_DL_USAGE"; exit 2
       fi
@@ -12485,6 +12496,22 @@ cmd_agent() {
         || { dl_why=$(printf '%s' "$body" | "$_node" -e "$_dlparse"'process.stdout.write(one(j.because||j.error))})' 2>/dev/null || true)
              clause dl_why
              say "Kosmos could not list the removed agents${dl_why:+: $dl_why}."; exit 1; }
+      if [ -n "$KOSMOS_DL_NAMES" ]; then
+        # kosmos#11943: only the named removed agents, as tools/windows/kosmos-cli.js does: the exact name, else the one name
+        # that differs only in case. Any name that is neither refuses the whole run (exit 2) before any plan or delete.
+        local dl_pick dl_prc=0
+        dl_pick=$(KOSMOS_DL_LISTED="$dl_list" KOSMOS_DL_WANT="$KOSMOS_DL_NAMES" "$_node" -e '
+          const rows=(process.env.KOSMOS_DL_LISTED||"").split("\n").filter(Boolean).map((l)=>({name:l.split("\t")[0],line:l}));
+          const want=[...new Set((process.env.KOSMOS_DL_WANT||"").split("\n").filter(Boolean))];
+          const pick=[];const bad=[];
+          for(const w of want){const ex=rows.find((r)=>r.name===w);const f=rows.filter((r)=>r.name.toLowerCase()===w.toLowerCase());const hit=ex||(f.length===1?f[0]:null);
+            if(!hit)bad.push(f.length>1?w+" matches more than one removed agent; give its exact name":w+" is not a removed agent on this board");else if(!pick.includes(hit))pick.push(hit);}
+          if(bad.length){process.stdout.write(bad.map((b)=>b+".").join("\n"));process.exit(3);}
+          process.stdout.write(pick.map((r)=>r.line).join("\n"));') || dl_prc=$?
+        if [ "$dl_prc" -eq 3 ]; then while IFS= read -r dl_line; do say "$dl_line"; done <<<"$dl_pick"; say "Nothing was deleted."; exit 2; fi
+        [ "$dl_prc" -eq 0 ] || { say "We could not read the names given."; exit 1; }
+        dl_list="$dl_pick"
+      fi
       if [ -z "$dl_list" ]; then say "Nothing is left of any removed agent on this board, so there is nothing to delete."; exit 0; fi
       dl_n=$(printf '%s\n' "$dl_list" | wc -l | tr -d ' ')
       if [ "$dl_n" = 1 ]; then dl_s=""; else dl_s="s"; fi
@@ -12513,7 +12540,7 @@ cmd_agent() {
         case "$dl_seenl" in *$'\n'"${dl_target:-$dl_name}"$'\n'*) continue ;; esac
         dl_seenl="$dl_seenl${dl_target:-$dl_name}"$'\n'
         if [ -n "$dl_typed" ]; then dl_typedl="${dl_typedl:+$dl_typedl, }$dl_shown"; continue; fi
-        if [ -n "$KOSMOS_DL_YES" ] && [ -z "$dl_task" ]; then dl_heldl="${dl_heldl:+$dl_heldl, }$dl_shown"; continue; fi
+        if [ -n "$KOSMOS_DL_YES" ] && [ -z "$dl_task" ] && [ -z "$KOSMOS_DL_NAMES" ]; then dl_heldl="${dl_heldl:+$dl_heldl, }$dl_shown"; continue; fi
         [ -z "$dl_hasfolder" ] || dl_folders=1
         dl_go+=("${dl_target:-$dl_name}"); dl_goshown+=("$dl_shown"); dl_goconf+=("$dl_conf"); dl_goloses+=("$dl_loses"); dl_gotask+=("$dl_task")
         [ -n "$dl_task" ] || dl_full=1
