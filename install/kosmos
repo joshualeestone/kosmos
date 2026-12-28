@@ -11753,8 +11753,8 @@ cmd_agent() {
       say "                                                  only leftovers that are nothing but a Windows startup job, so on a Mac"
       say "                                                  or Linux it deletes nothing today: run it at a terminal there"
       say "  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing"
-      say "  kosmos agent delete-leftovers \"<name>\" ... [--yes | --list]   only those removed agents; with --yes their whole leftover,"
-      say "                                                  with no question, and only exact names (for a check that deletes the agents it made)"
+      say "  kosmos agent delete-leftovers \"<name>\" ... [--yes | --list]   only those removed agents; --yes deletes them with no"
+      say "                                                  question, by exact name only (for a check that deletes the agents it made)"
       exit 2 ;;
     delete-leftovers)
       # kosmos#8547 / kosmos#11943: --yes, --list, and removed agents' names; an option-shaped word is refused here.
@@ -12548,6 +12548,9 @@ cmd_agent() {
           clause dl_why
           case "${dl_why:-x}" in *[?!\)]) dl_end="" ;; *) dl_end="." ;; esac
           say "Not offered for $dl_shown: ${dl_why:-it did not say why}${dl_end}"; dl_notoff=1; continue
+        fi
+        if [ -n "$KOSMOS_DL_YES" ] && [ -n "$KOSMOS_DL_NAMES" ] && [ -n "$dl_target" ] && [ "$dl_target" != "$dl_name" ]; then
+          say "Not offered for $dl_shown: Kosmos found it on this computer as $dl_target, not as the name given, and with --yes only the exact name is deleted."; dl_notoff=1; continue
         fi
         # Two listed spellings can resolve to one agent (a case-blind disk): it is listed and deleted once.
         case "$dl_seenl" in *$'\n'"${dl_target:-$dl_name}"$'\n'*) continue ;; esac

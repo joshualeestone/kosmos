@@ -261,8 +261,8 @@ const USAGE = {
     '                                                  only leftovers that are nothing but a startup job; it needs the board token,',
     '                                                  which a Windows agent may not hold',
     '  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing',
-    '  kosmos agent delete-leftovers "<name>" ... [--yes | --list]   only those removed agents; with --yes their whole leftover,',
-    '                                                  with no question, and only exact names (for a check that deletes the agents it made)',
+    '  kosmos agent delete-leftovers "<name>" ... [--yes | --list]   only those removed agents; --yes deletes them with no',
+    '                                                  question, by exact name only (for a check that deletes the agents it made)',
   ].join('\n'),
   feedback: [
     'Usage: kosmos feedback write [text]      (or --body-file <file>, or pipe the report in on stdin)',
@@ -4791,6 +4791,7 @@ async function agentDeleteLeftovers(ctx, args) {
     if (plan.ok !== true) { notOffered.push({ shown: n.shown, because: clause(plan.because || plan.error || '') || 'it did not say why' }); continue; }
     const shown = plan.shown || n.shown;
     const target = typeof plan.name === 'string' && plan.name ? plan.name : n.name;
+    if (yes && wanted.length && target !== n.name) { notOffered.push({ shown, because: 'Kosmos found it on this computer as ' + target + ', not as the name given, and with --yes only the exact name is deleted' }); continue; }
     if (seenTargets.has(target)) continue;   // two listed spellings can resolve to one agent (a case-blind disk): listed and deleted once
     seenTargets.add(target);
     if (plan.typeToConfirm) { typed.push(shown); continue; }
