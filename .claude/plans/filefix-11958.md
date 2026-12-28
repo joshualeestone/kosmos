@@ -5,11 +5,12 @@ The folder limit is a privacy guard: an agent hands its person only its own file
 
 ## Change
 - engine/replyfile.js: at attach()'s one refusal for a file outside every allowed folder (`!where`), a `fix` field beside the unchanged `because: NOT_YOURS` (about 25 Windows tests compare `because` to NOT_YOURS exactly). `fix` is the same on every platform and names only the agent's own Files folder: `To attach it, copy it into your Files folder first (<Files>), then attach the copy.`
-- No copy command: a suggested one can write through a link at the destination (into ~/.ssh, say), copies a file onto itself in some cases, and its text differs by platform, so the server tests expecting the Mac form would fail on the Windows CI.
+- No copy command: a suggested one can write through a link at the destination (into ~/.ssh, say), copies a file onto itself in some cases, and its text differs by platform, so a server test expecting the Mac form would fail on the Windows CI (of these tests, server.reply-file-6726 is the one the Windows shards select).
 - No `fix` when the agent's own Files folder is a link, is not there, or cannot be read as a plain folder (`filesRoot`).
 - No `fix` for a sensitive path (`sensitiveForFix`), so the refusal never points an agent at copying out keys, settings or Kosmos's own files. A failure to judge counts as sensitive. Sensitive means:
   - a hidden name on the path as given or on the real path: a dot segment under home or a dot file anywhere (a `.env` that links to a plain file included);
   - in ~/Library outside iCloud Drive and cloud folders (`libraryOpen`);
+  - on Windows, anything under %USERPROFILE%\AppData, which holds app data as ~/Library does and has no dot (round 3);
   - anything `keptRoots` keeps (the Kosmos data folder and the legacy one, ~/.config, ~/.ssh, the workers root and what Kosmos writes in a connected agent's folder).
 - One exception among the kept places: a file directly in an agent's Files folder still gets the fix (a colleague's file is the card's own case, and copying it is the agent's deliberate act). There is no wider exception for the sender's own folder: a connected agent's folder can be something like ~/work and would cover other agents' folders.
 - server.js: the four callers of attach() (reply, room post, task message, check report) append the fix as the last sentence of their error.
@@ -23,4 +24,6 @@ The folder limit is a privacy guard: an agent hands its person only its own file
 - A created agent's file in its own folder, outside Files, gets the refusal with no `fix`, because the whole folder is a kept place.
 - An agent whose Files folder has not been made yet gets no `fix`.
 - On Windows a file on another drive is refused earlier, by the path-spelling check, with no fix.
+- No attach() test runs with platform 'win32' (round 3 W2): it cannot run on this Mac. The AppData rule is tested on the helper alone, with win set.
+- The Files rename-aside test arm may meet EPERM on Windows (round 3 N2); deferred, not seen.
 - The Mac CLI reads `because` with a sed that stops at a `"` or a backslash, so a path holding one is cut short in the shown text. This was already true of every refusal.

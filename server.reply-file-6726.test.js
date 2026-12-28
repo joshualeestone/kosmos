@@ -258,6 +258,19 @@ test('#11958: in the Library, only iCloud Drive and cloud folders keep the fix',
   bare(attachAtHome(home, plain), plain);
 }));
 
+/* Round 3 W1: attach() with platform 'win32' cannot run on a Mac (W2, stated in the PR), so the helper is judged on its
+   own, with win set, on a sandbox home that has an AppData folder. */
+test('#11958: on Windows, a file under AppData gets no fix; elsewhere in the same home it does', () => withLeo(async () => {
+  const home = path.join(SANDBOX, 'home-appdata-11958');
+  const app = write(path.join(home, 'AppData', 'Roaming', 'App', 'state.json'), 'x');
+  const plain = write(path.join(home, 'Documents', 'plain-11958.txt'), 'x');
+  await withHome(home, () => {
+    const judge = (src, win) => replyfile.sensitiveForFixForTests(WHO, src, fs.realpathSync(src), [], win);
+    assert.equal(judge(app, true), true, 'DANGEROUS: a copy would be offered for ' + app);
+    assert.equal(judge(plain, true), false, 'CONTROL: an ordinary file under the same home');
+  });
+}));
+
 test('#11958: a place that cannot be judged counts as sensitive', () => withLeo(async () => {
   const src = write(path.join(OUTSIDE, 'unjudged-11958.txt'), 'x');
   // A file outside every project: the roster is read only to judge the fix.
