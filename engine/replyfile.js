@@ -772,12 +772,18 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     if (chain.some((c) => dotted(c.name)) || given.split(/[\\/]/).some(dotted)) return true;
     if (hiddenRefusal(given, chain, 1, k)) return true;
     // Round 5 W1: any Library but the person's own (judged below), and the computer's own system folders, by name.
-    if (chain.some((c, n) => n > 0 && c.name === 'Library' && c.id !== k.libraryId)) return true;
+    // Round 6 nit: only a Library where macOS keeps one, at the top (/Library) or in a home (Users/<name>/Library).
+    const sysLibrary = (n) => chain[n].name === 'Library' && chain[n].id !== k.libraryId
+      && (n === chain.length - 2 || (!!chain[n + 2] && chain[n + 2].name === 'Users'));
+    if (chain.some((c, n) => n > 0 && sysLibrary(n))) return true;
+    // Round 6 nit: on Windows, any AppData (another person's too), except the person's own Temp, judged below.
+    const ownTemp = win ? idOf(path.join(k.home, 'AppData', 'Local', 'Temp')) : null;
+    if (win && chain.some((c) => String(c.name).toLowerCase() === 'appdata') && !(ownTemp && chain.some((c) => c.id === ownTemp))) return true;
     const top = chain.length >= 2 ? chain[chain.length - 2] : null;
     if (top && SYSTEM_TOPS.has(String(top.name).toLowerCase())) return true;
     // Round 4 W: a file in ANY project folder is refused here only because the agent is not on that project (or a nested
     // one it is not on holds it), so a copy would carry it past that guard.
-    if (inAnyProject(given, real, win, projectList)) return true;
+    if (inAnyProject(given, real, win, projectList, k)) return true;
     const within = (id) => !!id && chain.some((c) => c.id === id);
     // Infinity: no project root, so no app's Documents in iCloud counts as open.
     if (within(k.libraryId) && !libraryOpen(chain, k, Infinity)) return true;
@@ -798,16 +804,26 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
 /* Whether any project's folder, whoever is on it, holds the file, by spelling only (round 5 W3): advice spends no
    I/O, so a refusal never resolves another agent's folder (#7232 B3), a dead mount or a share. The file is judged
    both as given and by its real path. A project folder spelled through a link elsewhere is missed (a known gap). */
-function inAnyProject(given, real, win, projectList) {
+function inAnyProject(given, real, win, projectList, k) {
   let all = projectList;
   if (!Array.isArray(all)) all = projects.readAll();
   const P = win ? path.win32 : path;
-  const norm = (x) => { const r = P.resolve(String(x)); return win ? r.toLowerCase() : r; };
+  /* Round 6 W2: folder names compare as the file system does, case and Unicode form aside, and macOS's /private
+     (where /tmp, /var and /etc really are) is dropped, so a project recorded as /tmp/x still holds /private/tmp/x/f. */
+  const norm = (x) => {
+    let r = P.resolve(String(x)).normalize('NFC').toLowerCase();
+    if (!win && (r === '/private' || r.startsWith('/private/'))) r = r.slice('/private'.length) || '/';
+    return r;
+  };
   const under = (folder, x) => { const rel = P.relative(folder, x); return !!rel && !rel.startsWith('..') && !P.isAbsolute(rel); };
   const spots = [norm(given), norm(real)];
+  /* Round 6 W1: a project at or above home, the data root or the workers root gives nothing (WIDE_PROJECT), so it guards
+     nothing a copy could pass, and counting it would take the fix away for every file. */
+  const wide = [k && k.home, k && k.data, k && k.workers].filter(Boolean).map(norm);
   for (const p of all) {
     if (!p || typeof p.folder !== 'string' || !p.folder) continue;
     const f = norm(p.folder);
+    if (wide.some((w) => w === f || under(f, w))) continue;
     if (spots.some((x) => under(f, x))) return true;
   }
   return false;
