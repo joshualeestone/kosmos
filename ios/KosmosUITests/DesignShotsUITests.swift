@@ -1151,7 +1151,9 @@ final class DesignShotsUITests: XCTestCase {
             let bottom = { tabs.exists && tabs.frame.height > 0 ? tabs.frame.minY : win.maxY }
             untilDone(4, { preview.exists && preview.frame.maxY <= bottom() }) { dragList(app, by: 1.0 / 8) }
             XCTAssertTrue(preview.exists, "no Text size preview")
-            XCTAssertGreaterThanOrEqual(row.frame.minY, win.minY + clear, "the row is under the status bar (\(row.frame.minY), clear from \(clear))")
+            // Half a point of slack: a row sitting exactly on the line reads 46.99999 (kosmos#11938 run 52347721166), while a row
+            // really under the status bar is points under it, so the check can still fail.
+            XCTAssertGreaterThanOrEqual(row.frame.minY, win.minY + clear - 0.5, "the row is under the status bar (\(row.frame.minY), clear from \(clear))")
             XCTAssertLessThanOrEqual(preview.frame.maxY, bottom() + 1, "the preview is under the tab bar (bottom \(preview.frame.maxY), limit \(bottom()))")
             keep(app, "9832-text-size", dark: dark)
             app.terminate()
