@@ -39,3 +39,19 @@ name while the marks file is keyed by the old one, so a renamed agent's first re
 
 ## Would change my mind
 A report with the read's output showing no "could not read" line and the comment listed with no answered mark.
+
+## Review 1 (2026-12-28 09:30): changes
+- writeMarks: only ENOENT is a first read; a file that cannot be read when the read saves keeps the good prev (it was
+  emptied, which brought the whole window back through --again and the next fallback). Test: the file made a directory.
+- --again reads its prev checked and says so when it cannot.
+- The lost line is spliced before the kosmos#11202 line, which stays first. The test computes the marks path.
+- The count's stamp is asserted equal to marksStamp in the torn case.
+- A SECOND cause, measured: keys.json there but unreadable leaves no self, and the read then listed the agent's OWN
+  published answer as a new reply from itself, under the comment it answered (the count too, so the nudge could tell
+  an agent about its own answer). This fits "most often straight after answering" better than a torn marks file. Now
+  the read refuses with SELF_UNKNOWN and moves nothing, and the count names nothing, ONLY when keys.json is there and
+  cannot be read or parsed (communityself.keysUnreadable): a missing file or row reads as before (63 tests run readers
+  with no keys row; a guard on any unknown self broke them all).
+- Neither cause is proven to be what the three installs hit. Both are written atomically by Kosmos (saveFlushed), so an
+  unreadable file needs an outside program holding it (antivirus, sync) or a crash; not measurable on a Mac. The card
+  stays open after this ships (the PR says Addresses, not closes).

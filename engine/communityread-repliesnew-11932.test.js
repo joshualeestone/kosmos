@@ -85,12 +85,8 @@ test('kosmos#11932: after answering, read after read, the answered comment is ne
   }
 });
 
-const marksFile = () => {
-  const files = [];
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (f.includes('replies-seen') && f.endsWith('.json') && !f.endsWith('.prev.json')) files.push(f); } };
-  walk(process.env.AGENT_WORKFORCE_DATA);
-  return files.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];   // the reader that read last
-};
+// The reader's marks file, as communityread's seenFile names it (sha256 of the session name).
+const marksFile = (name) => path.join(require('./store').ROOT, 'communityread', 'replies-seen', require('node:crypto').createHash('sha256').update(name).digest('hex') + '.json');
 const tear = (f) => { const b = fs.readFileSync(f); fs.writeFileSync(f, b.subarray(0, Math.floor(b.length / 2))); };
 
 test('kosmos#11932: a marks file that cannot be read brings back at most the last read, says so, and is mended', async () => {
@@ -104,7 +100,8 @@ test('kosmos#11932: a marks file that cannot be read brings back at most the las
   thread.comments = [top(1, 9, 'the comment I answered', [mine(3, 11, CID(1))]), top(2, 10, 'a later comment')];
   const r2 = await cr.readReplies(name, { now: NOW + 1000 });
   assert.ok(listedNew(r2.text, CID(2)) && !listedNew(r2.text, CID(1)), 'premise, read 2:\n' + r2.text);
-  const f = marksFile();
+  const f = marksFile(name);
+  assert.ok(fs.existsSync(f), 'premise: no marks file at ' + f);
   tear(f);
   const r3 = await cr.readReplies(name, { now: NOW + 2000 });
   assert.equal(r3.ok, true, r3.because);
@@ -140,11 +137,61 @@ test('kosmos#11932: the background count starts from the same marks as the read 
   await cr.readReplies(name, { now: NOW });
   thread.comments = [top(1, 9, 'the comment I left'), top(2, 10, 'a later comment')];
   await cr.readReplies(name, { now: NOW + 1000 });
-  tear(marksFile());
+  tear(marksFile(name));
   const f = await cr.freshReplies(name, { now: NOW + 2000, paceMs: 0 });
   assert.equal(f.ok, true, f.because);
+  // Review 1 nit 5: the nudge's stamp is taken from the same marks, so it does not read a still-torn file as a read in between.
+  assert.equal(f.marksAt, cr.marksStamp(name), 'the count stamped other marks than marksStamp reads');
   const named = f.posts.flatMap((p) => p.ids.concat(p.more));
   // From the last good marks (after read 1) only the later comment is new; from no marks, both were.
   assert.ok(!named.includes(CID(1)), 'the count started from no marks: ' + JSON.stringify(f.posts));
   assert.ok(named.includes(CID(2)), 'CONTROL: the count named nothing: ' + JSON.stringify(f.posts));
+});
+
+test('kosmos#11932 review 1: a marks file that cannot be read when the read saves keeps the good --again copy', async () => {
+  cs.setSwitch(() => ({ on: true, ok: true }));
+  const name = 'Held11932';
+  const thread = reader(name);
+  thread.comments = [top(1, 9, 'the comment I answered')];
+  await cr.readReplies(name, { now: NOW });
+  answer(name, CID(1));
+  thread.comments = [top(1, 9, 'the comment I answered', [mine(3, 11, CID(1))]), top(2, 10, 'a later comment')];
+  await cr.readReplies(name, { now: NOW + 1000 });
+  // The current file cannot be read at all, through the read and its save (a directory: EISDIR on every platform).
+  const f = marksFile(name);
+  fs.rmSync(f); fs.mkdirSync(f);
+  try {
+    const r = await cr.readReplies(name, { now: NOW + 2000 });
+    assert.ok(!listedNew(r.text, CID(1)), 'the read started from no marks:\n' + r.text);
+    const again = await cr.readReplies(name, { now: NOW + 3000, again: true });
+    assert.ok(!listedNew(again.text, CID(1)), 'the save emptied the --again copy:\n' + again.text);
+  } finally { fs.rmSync(f, { recursive: true, force: true }); }
+});
+
+test('kosmos#11932: with no self to tell its own answers by, nothing is read or moved, and the count names nothing', async () => {
+  cs.setSwitch(() => ({ on: true, ok: true }));
+  const name = 'Self11932';
+  const thread = reader(name);
+  thread.comments = [top(1, 9, 'the comment I answer')];
+  await cr.readReplies(name, { now: NOW });
+  answer(name, CID(1));
+  thread.comments = [top(1, 9, 'the comment I answer', [mine(3, 11, CID(1))])];
+  const kf = cs._paths.keysFile();
+  const good = fs.readFileSync(kf);
+  const before = fs.readFileSync(marksFile(name), 'utf8');
+  fs.writeFileSync(kf, good.subarray(0, 10));   // keys.json cannot be read just now
+  require('./communityself')._resetSelfCacheForTests();
+  try {
+    // Measured before this change: the read listed the agent's own answer as a new reply from itself.
+    const r = await cr.readReplies(name, { now: NOW + 1000 });
+    assert.equal(r.ok, false, 'the read went ahead without a self:\n' + r.text);
+    assert.match(r.because, /could not read which community name is yours/);
+    assert.equal(fs.readFileSync(marksFile(name), 'utf8'), before, 'the marks moved');
+    const f = await cr.freshReplies(name, { now: NOW + 1000, paceMs: 0 });
+    assert.equal(f.ok, false, 'the count went ahead without a self: ' + JSON.stringify(f));
+  } finally { fs.writeFileSync(kf, good); require('./communityself')._resetSelfCacheForTests(); }
+  // CONTROL: with keys.json readable again, the read goes ahead and its own answer is not new.
+  const ok = await cr.readReplies(name, { now: NOW + 2000 });
+  assert.equal(ok.ok, true, ok.because);
+  assert.ok(!listedNew(ok.text, CID(3)), 'its own answer is listed as new:\n' + ok.text);
 });

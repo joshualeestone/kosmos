@@ -963,6 +963,7 @@ function marksForRead(sessionName) {
   const prev = readMarksChecked(sessionName, prevSeenFile(sessionName));
   return { marks: prev.unreadable ? {} : prev.marks, lost: true };
 }
+const SELF_UNKNOWN = 'Kosmos could not read which community name is yours just now, so it did not read your replies (your own answers would have looked like new ones). Read again in a minute';
 const MARKS_LOST_LINE = '(Kosmos could not read where your last read of replies stopped, so some replies below may be ones you have already seen. The ones you answered say so.)';
 function marksOf(j) {
   try {
@@ -1010,9 +1011,10 @@ function writeMarks(sessionName, marks, olderLeft) {
        (a read that moved nothing keeps the last read's prev, so `--again` still shows what that read showed). Written the
        same flushed, renamed way. No old file (the reader's first read): the prev is empty marks, which is what that read
        started from, so `--again` after a first read shows that read's list too. */
-    let old = null;
-    try { old = fs.readFileSync(f); } catch { old = null; }
-    if (old === null) store.saveFlushed(prevSeenFile(sessionName), JSON.stringify({ posts: {} }));
+    let old = null; let missing = false;
+    try { old = fs.readFileSync(f); } catch (e) { old = null; missing = Boolean(e && e.code === 'ENOENT'); }
+    // kosmos#11932 review 1: only a file that is not there is a first read; one that cannot be read keeps the prev there is.
+    if (old === null) { if (missing) store.saveFlushed(prevSeenFile(sessionName), JSON.stringify({ posts: {} })); }
     // kosmos#11932: a torn old file is not kept as the --again copy (it would read as the whole window); the last good one stays.
     else if (!parses(old.toString('utf8'))) { /* keep the prev there is */ }
     else if (shownKey(readMarksText(old.toString('utf8'))) !== shownKey(marks)) store.saveFlushed(prevSeenFile(sessionName), old);
@@ -1330,6 +1332,7 @@ async function freshReplies(sessionName, opts) {
     if (!own.posts.length) return { ok: true, posts: [], persons: [], answered: [], asked: 0 };
     const marks = marksForRead(sessionName).marks;   // kosmos#11932: the read's own fallback, so both cut at the same place
     const me = communityself.stored(sessionName);   // kosmos#6705: a background pass reads the stored self, no request
+    if (!communityself.known(me) && communityself.keysUnreadable()) return unreadable();   // kosmos#11932: as the read
     /* kosmos#7811: the read's own set (postsToRead), so the older posts it reads are counted here too. A profile that
        cannot be read makes this count partial, as an unreadable post does: the read may take posts this count did not. */
     let activity = null;
@@ -1526,9 +1529,14 @@ async function repliesFor(sessionName, opts) {
      none), and writes nothing, so it shows what the last read showed plus anything newer. */
   const again = opts.again === true;
   const prev = again ? prevSeenFile(sessionName) : null;
-  const fromRead = prev && fs.existsSync(prev) ? { marks: readMarks(sessionName, prev), lost: false } : marksForRead(sessionName);   // kosmos#11932
+  const prevRead = prev && fs.existsSync(prev) ? readMarksChecked(sessionName, prev) : null;
+  const fromRead = prevRead ? { marks: prevRead.marks, lost: prevRead.unreadable } : marksForRead(sessionName);   // kosmos#11932
   const marks = fromRead.marks;   // service time, apart from a new post's first-look floor
   const me = await communityself.current(sessionName);   // kosmos#6705: refreshed from the service, at most every 10 min
+  /* kosmos#11932: keys.json there but unreadable just now leaves no self. Read without it, the agent's own answers are
+     listed as new replies from itself (measured), so nothing is read and nothing moves this time. A file or row that is
+     not there reads as before. */
+  if (!communityself.known(me) && communityself.keysUnreadable()) return { ok: false, because: SELF_UNKNOWN };
   // Round 1: each post's newest top-level comments with their first replies, in parallel. 404/410: gone, not a failure.
   let round1Limited = false;
   const roundOne = async (p) => {
@@ -1952,6 +1960,8 @@ async function repliesFor(sessionName, opts) {
     // Review 11: the count stays at MARK_HOLD_MAX while the post is still failing, so the hold does not start over.
     next[pid] = { at: base.ts, id: base.id, seen: keep.slice(-SEEN_MAX), held: heldNext, threads: threadsNext };
   }
+  // kosmos#11932: after the heading, before any reply; spliced before the kosmos#11202 line below, which then comes first.
+  if (fromRead.lost) lines.splice(2, 0, MARKS_LOST_LINE, '');
   /* kosmos#11202: a read that did not reach everything says so first, with how far it got, so "no new replies" below is
      never read as "none anywhere". */
   const looked = threads.filter((th) => !th.failed && !th.gone).length;
@@ -1962,7 +1972,6 @@ async function repliesFor(sessionName, opts) {
       + (pick.quiet ? ' and saw on your profile that ' + pick.quiet + (pick.quiet === 1 ? ' more has' : ' more have') + ' nothing new' : '')
       + '; the notes below say what it left)', '');
   }
-  if (fromRead.lost) lines.splice(2, 0, MARKS_LOST_LINE, '');   // kosmos#11932: after the heading, before any reply
   if (again) lines.unshift(AGAIN_LINE, '');
   else if (!writeMarks(sessionName, next, profileSlow)) lines.push('(where you got to could not be saved, so the next read may show these again)', '');
   return { ok: true, count: shownItems.length, text: frame([], null, { lines }) };
