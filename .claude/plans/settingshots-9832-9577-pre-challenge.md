@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: settingshots-9832-9577
-diff_hash: 4ba08717c329375b466666dc220d286799a0f5004aba1aa0163c195949d791b8
+diff_hash: 763f4c1ee749296d3396f58b2896e4d6c689b0c424017a5dafa9a0fe5794f626
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-28T16:45:09Z
-iterations: 9
+timestamp: 2026-12-28T22:49:35Z
+iterations: 10
 converged: true
 ---
 
@@ -95,6 +95,13 @@ Validation 7 (rebased head) and 8 (c0127d9692) passed.
 **Converged**: no new actionable findings. The reviewer confirmed 32 methods, no duplicates, count 32, 0 commits behind, Debug-only sample, and the plan's measured job minutes against the runs.
 - [NIT] DesignShotsUITests.swift:1143 settle loop can agree before the 0.5 s sample scroll fires (a flaky red at worst, before the picture is kept)
 - [NIT] DesignShotsUITests.swift:1182 the held-switch line is asserted to exist, not to be on screen
+
+#### Iteration 10 (the CI fix 7c3dd492f3: half a point of slack on the row's status-bar check, after CI read 46.999999999999886 against 47)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0 of the above
+**Converged**: no new actionable findings. Hosted run 52365163733 on 7c3dd492f3: all 30 checks green, uikit 1/3 included.
+- [NIT] DesignShotsUITests.swift:1152 the drag loop stops on an exact preview.maxY <= bottom() while the assertion allows +1 (predates the fix; no evidence it has happened)
 
 ### Final Ledger
 
