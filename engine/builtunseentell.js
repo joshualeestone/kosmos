@@ -106,8 +106,9 @@ function owed(projects, now = Date.now(), o = {}) {
         mine.get(who).push({ n: t.number, sentence: wordsOf(t), builtAt: t.builtAt, days: Math.floor((now - at) / DAY_MS),
           review: who !== builder, askPerson: shared, ...(who !== builder && markedBy ? { markedBy } : {}),
           waits: !!(t.wake && (!t.wakeMet || t.wake.byPerson === true)),   // a task holds one wake: a date would replace what it already waits for (or the person's)
-          // kosmos#11918: the wait-only mark is offered to the agent whose mark it is, when it waits on nothing named yet.
-          waitOnPerson: who === builder && memberNamed(members, t.builtBy) === who && !['person', 'review'].includes(t.builtWaitingOn) });
+          // kosmos#11918: the wait-only mark is offered to the agent whose mark it is (compared exactly, as setBuilt's
+          // sameButWaits does, review 3), when it waits on nothing named yet.
+          waitOnPerson: who === builder && t.builtBy === who && !['person', 'review'].includes(t.builtWaitingOn) });
       }
     }
     for (const [who, list] of mine) {
@@ -137,7 +138,7 @@ function tellText(item) {
         + 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. '
           + (x.waits ? '' : 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): on that day Kosmos reminds whoever holds it. ')
-          + (x.waitOnPerson ? 'If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them (kosmos task built ' + id + ' ' + x.n + ' --waiting person keeps your note and messages nobody), and make sure that agent has it. ' : ''))
+          + (x.waitOnPerson ? 'If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them (kosmos task built ' + id + ' ' + x.n + ' --waiting person changes only what it waits on and messages nobody), and make sure that agent has it. ' : ''))
       + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
@@ -152,12 +153,16 @@ function tellText(item) {
     /* Review 2: only the tasks it fits are named (a review wait, or a mark that is not the reader's, would end the review
        or notify the person). */
     + (() => {
-      const fit = list.filter((x) => x.waitOnPerson).map((x) => '#' + x.n);
-      if (!fit.length) return '';
-      const which = fit.length === 1 ? fit[0] : fit.slice(0, -1).join(', ') + ' and ' + fit[fit.length - 1];
-      return 'If another agent gathers what your person needs to see, ' + which + ' can be marked as waiting on them instead of messaging them'
-        + ' (kosmos task built ' + id + ' <task-number> --waiting person keeps your note and messages nobody); make sure that agent has '
-        + (fit.length === 1 ? 'it' : 'them') + '. ';
+      // Review 3: only the fit tasks this line shows are named; the rest are counted.
+      const fitAll = list.filter((x) => x.waitOnPerson);
+      if (!fitAll.length) return '';
+      const shown = list.slice(0, NAMED_MAX).filter((x) => x.waitOnPerson).map((x) => '#' + x.n);
+      const rest = fitAll.length - shown.length;
+      const parts = rest ? shown.concat([rest + (shown.length ? ' more' : '') + ' of yours']) : shown;
+      const which = parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+      return 'Or, if another agent gathers what your person needs to see, ' + which + ' can be marked as waiting on them instead'
+        + ' (kosmos task built ' + id + ' ' + (fitAll.length === 1 ? fitAll[0].n : '<task-number>') + ' --waiting person changes only what it waits on and messages nobody); make sure that agent has '
+        + (fitAll.length === 1 ? 'it' : 'them') + '. ';
     })()
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';

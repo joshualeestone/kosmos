@@ -371,7 +371,7 @@ test('#11559: the line says how to give a date, for one task and for several, an
 });
 
 test('#11918: the builder whose mark it is is offered the wait-only mark on the person; not on a review, not when it waits on the person already, not to a reviewer', () => {
-  const choice = (id, n) => '(kosmos task built ' + id + ' ' + n + ' --waiting person keeps your note and messages nobody), and make sure that agent has it.';
+  const choice = (id, n) => '(kosmos task built ' + id + ' ' + n + ' --waiting person changes only what it waits on and messages nobody), and make sure that agent has it.';
   const one = project(); const n = built(one);
   const sent = run(one);
   assert.equal(sent.length, 1);
@@ -387,7 +387,15 @@ test('#11918: the builder whose mark it is is offered the wait-only mark on the 
   const many = project(); const a = built(many); const b = built(many);
   const list = run(many);
   assert.equal(list.length, 1);
-  assert.ok(list[0].text.includes('If another agent gathers what your person needs to see, #' + a + ' and #' + b + ' can be marked as waiting on them instead of messaging them (kosmos task built ' + many + ' <task-number> --waiting person keeps your note and messages nobody); make sure that agent has them.'), list[0].text);
+  assert.ok(list[0].text.includes('Or, if another agent gathers what your person needs to see, #' + a + ' and #' + b + ' can be marked as waiting on them instead (kosmos task built ' + many + ' <task-number> --waiting person changes only what it waits on and messages nobody); make sure that agent has them.'), list[0].text);
+  // Review 3: past the five tasks the line shows, the fit ones are counted, never named unseen.
+  const nine = bu.tellText({ projectId: 'p1', project: 'P', tasks: Array.from({ length: 9 }, (_, i) => ({ n: i + 1, sentence: 's', days: 20, waitOnPerson: true })) });
+  assert.ok(nine.includes(', #1, #2, #3, #4, #5 and 4 more of yours can be marked'), nine);
+  assert.ok(!nine.includes('#6'), nine);
+  const hidden = bu.tellText({ projectId: 'p1', project: 'P', tasks: Array.from({ length: 7 }, (_, i) => ({ n: i + 1, sentence: 's', days: 20, waitOnPerson: i >= 5 })) });
+  assert.ok(hidden.includes('needs to see, 2 of yours can be marked'), hidden);
+  const single = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, waitOnPerson: true }, { n: 4, sentence: 'y', days: 20, review: true }] });
+  assert.ok(single.includes(', #3 can be marked as waiting on them instead (kosmos task built p1 3 --waiting person'), single);
   // Review 2: a mixed list names only the task it fits; the builder's own review wait is left out.
   const mixed = project(); const plainOne = built(mixed); const onReview = built(mixed, { waitingOn: 'review' });
   const mixedSent = run(mixed).find((x) => x.s === REX);
