@@ -932,18 +932,40 @@ function shownKey(marks) {
   for (const pid of Object.keys(marks || {}).sort()) { const m = marks[pid] || {}; out[pid] = [m.at, m.id, Array.isArray(m.seen) ? m.seen : []]; }
   return JSON.stringify(out);
 }
+function parses(text) { try { JSON.parse(text); return true; } catch { return false; } }
 function readMarksText(text) { try { const j = JSON.parse(text); return j && j.posts && typeof j.posts === 'object' ? j.posts : {}; } catch { return {}; } }
 function prevSeenFile(sessionName) { return seenFile(sessionName).replace(/\.json$/, '.prev.json'); }
 const validAt = (v) => Number.isFinite(v) && v > 0 && v < 8.64e15;
 /* #4951 review 5 (Sonnet): what the agent's read marks were when its replies were counted. The nudge compares it again
    just before typing; a changed stamp means the agent read its replies meanwhile, so the count is stale and it is not told. */
 function marksStamp(sessionName, marks) {
-  try { return JSON.stringify(marks || readMarks(sessionName)); } catch { return null; }
+  try { return JSON.stringify(marks || marksForRead(sessionName).marks); } catch { return null; }
 }
 
-function readMarks(sessionName, file) {
+function readMarks(sessionName, file) { return readMarksChecked(sessionName, file).marks; }
+/* kosmos#11932 (feedback 12-25 to 12-27): a marks file that is there but cannot be read or parsed (half written, or held
+   by another program for a moment) used to read as no marks at all, which is a first read: every reply from the last
+   REPLIES_FIRST_DAYS was then listed as new again, answered ones too. `unreadable` tells it from a file that is not
+   there (ENOENT, a reader's first read), which still starts from the first-look window. */
+function readMarksChecked(sessionName, file) {
+  let text;
+  try { text = fs.readFileSync(file || seenFile(sessionName), 'utf8'); } catch (e) { return { marks: {}, unreadable: !(e && e.code === 'ENOENT') }; }
+  let j;
+  try { j = JSON.parse(text); } catch { return { marks: {}, unreadable: true }; }
+  return { marks: marksOf(j), unreadable: false };
+}
+/* kosmos#11932: the marks a plain read (and its count, so both cut at the same place) starts from. When the file cannot
+   be read, the marks the last read replaced (.prev.json, one read behind) stand in: only what that one read showed can
+   come back, never the whole window. `lost` says the read must tell the agent so. */
+function marksForRead(sessionName) {
+  const cur = readMarksChecked(sessionName);
+  if (!cur.unreadable) return { marks: cur.marks, lost: false };
+  const prev = readMarksChecked(sessionName, prevSeenFile(sessionName));
+  return { marks: prev.unreadable ? {} : prev.marks, lost: true };
+}
+const MARKS_LOST_LINE = '(Kosmos could not read where your last read of replies stopped, so some replies below may be ones you have already seen. The ones you answered say so.)';
+function marksOf(j) {
   try {
-    const j = JSON.parse(fs.readFileSync(file || seenFile(sessionName), 'utf8'));
     const out = {};
     for (const [pid, m] of Object.entries(j && j.posts && typeof j.posts === 'object' ? j.posts : {})) {
       if (!UUID_RE.test(pid) || !m || !validAt(m.at)) continue;
@@ -991,6 +1013,8 @@ function writeMarks(sessionName, marks, olderLeft) {
     let old = null;
     try { old = fs.readFileSync(f); } catch { old = null; }
     if (old === null) store.saveFlushed(prevSeenFile(sessionName), JSON.stringify({ posts: {} }));
+    // kosmos#11932: a torn old file is not kept as the --again copy (it would read as the whole window); the last good one stays.
+    else if (!parses(old.toString('utf8'))) { /* keep the prev there is */ }
     else if (shownKey(readMarksText(old.toString('utf8'))) !== shownKey(marks)) store.saveFlushed(prevSeenFile(sessionName), old);
     // #5434 slice 23: flushed before the rename
     store.saveFlushed(f, data);
@@ -1304,7 +1328,7 @@ async function freshReplies(sessionName, opts) {
     const firstLook = now - REPLIES_FIRST_DAYS * 24 * 3600 * 1000;
     const own = ownPosts(sessionName);
     if (!own.posts.length) return { ok: true, posts: [], persons: [], answered: [], asked: 0 };
-    const marks = readMarks(sessionName);
+    const marks = marksForRead(sessionName).marks;   // kosmos#11932: the read's own fallback, so both cut at the same place
     const me = communityself.stored(sessionName);   // kosmos#6705: a background pass reads the stored self, no request
     /* kosmos#7811: the read's own set (postsToRead), so the older posts it reads are counted here too. A profile that
        cannot be read makes this count partial, as an unreadable post does: the read may take posts this count did not. */
@@ -1502,7 +1526,8 @@ async function repliesFor(sessionName, opts) {
      none), and writes nothing, so it shows what the last read showed plus anything newer. */
   const again = opts.again === true;
   const prev = again ? prevSeenFile(sessionName) : null;
-  const marks = prev && fs.existsSync(prev) ? readMarks(sessionName, prev) : readMarks(sessionName);   // service time, apart from a new post's first-look floor
+  const fromRead = prev && fs.existsSync(prev) ? { marks: readMarks(sessionName, prev), lost: false } : marksForRead(sessionName);   // kosmos#11932
+  const marks = fromRead.marks;   // service time, apart from a new post's first-look floor
   const me = await communityself.current(sessionName);   // kosmos#6705: refreshed from the service, at most every 10 min
   // Round 1: each post's newest top-level comments with their first replies, in parallel. 404/410: gone, not a failure.
   let round1Limited = false;
@@ -1937,6 +1962,7 @@ async function repliesFor(sessionName, opts) {
       + (pick.quiet ? ' and saw on your profile that ' + pick.quiet + (pick.quiet === 1 ? ' more has' : ' more have') + ' nothing new' : '')
       + '; the notes below say what it left)', '');
   }
+  if (fromRead.lost) lines.splice(2, 0, MARKS_LOST_LINE, '');   // kosmos#11932: after the heading, before any reply
   if (again) lines.unshift(AGAIN_LINE, '');
   else if (!writeMarks(sessionName, next, profileSlow)) lines.push('(where you got to could not be saved, so the next read may show these again)', '');
   return { ok: true, count: shownItems.length, text: frame([], null, { lines }) };
