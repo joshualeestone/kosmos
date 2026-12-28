@@ -1176,39 +1176,45 @@ function filesLines(body, opts = {}) {
 /* `node tasklist.js compact <state> <project>` and (kosmos#7057) `node tasklist.js across <flag> <project or ""> [days]
    [mine]` (kosmos#7992: a last word `mine` for --mine; kosmos#9477: `every` for --every-project), the board's JSON on stdin (install/kosmos). */
 if (require.main === module) {
+  /* kosmos#11942: every verb ends by process.exitCode, never process.exit(): on a Mac pipe (install/kosmos prints these
+     lists through one, and `kosmos task list --all | grep` adds another) exit() dropped everything past 64 KB with exit
+     0. And a reader that stops early (`| head -1`) closes the pipe, which is its choice, not a failure: end quietly
+     rather than crash on an unhandled EPIPE. */
+  process.stdout.on('error', (e) => { if (e && e.code === 'EPIPE') process.exit(0); throw e; });
+  const finish = (out) => { (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n'); process.exitCode = out.rc; };
   const [verb, state, project, daysArg, mineArg] = process.argv.slice(2);
   if (verb === 'across' && (COMPACT[state] || state === 'stale' || state === 'every')) {   // every: kosmos#11664
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
     const out = acrossLines(body, state, { project: project || '', days: daysArg ? Number(daysArg) : undefined, mine: mineArg === 'mine', every: mineArg === 'every' });
-    (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n');
-    process.exit(out.rc);
+    finish(out);
+    return;
   }
   if (verb === 'files') {   // kosmos#8214: `node tasklist.js files <project or "">`, the board's built list on stdin
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
     const out = filesLines(body, { project: state || '' });
-    (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n');
-    process.exit(out.rc);
+    finish(out);
+    return;
   }
   if (verb === 'show') {   // kosmos#8202: `node tasklist.js show <task-number> <project>`, the board's list on stdin
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
     const out = showLines(body, state, project || '');
-    (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n');
-    process.exit(out.rc);
+    finish(out);
+    return;
   }
   if (verb !== 'compact' || !COMPACT[state]) {
     process.stderr.write('Kosmos could not print that list compactly; list it without the flag to see it whole.\n');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   /* Iteration 1: as the Windows CLI: an answer that is not JSON is "no task list" (compactLines' own sentence), and a
      refusal (rc 1) goes to stderr, a list to stdout. */
   let body = null;
   try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
   const out = compactLines(body, state, project || '');
-  (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n');
-  process.exit(out.rc);
+  finish(out);
 }
 
 module.exports = { COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, staleBuiltPhrase, STALE_BUILT_DAYS, STALE_DAYS_DEFAULT: 7 };
