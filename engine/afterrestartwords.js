@@ -72,7 +72,7 @@ function agentLines(a, mark) {
   const switchNotRead = split ? strings(a.switchNotRead) : [];
   for (const n of switchNotRead) { const i = on.lastIndexOf(n); if (i >= 0) on.splice(i, 1); }   // one each: two agents can share a shown name
   const onWords = a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): '
-    : a.switchesPartial === true && !split ? 'Have a job to start them after a restart (Kosmos has not read yet whether each is switched on): '
+    : a.switchesPartial === true && !split ? 'Have a job to start them after a restart (Kosmos could not read whether each is switched on): '
       : 'Start on their own after a restart: ';
   if (on.length) out.push(onWords + on.join(', ') + '.');
   if (switchNotRead.length) out.push('Have a job to start them after a restart, but Kosmos could not read whether each is switched on: ' + switchNotRead.join(', ') + '.');
