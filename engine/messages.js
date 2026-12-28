@@ -1818,7 +1818,8 @@ function recentSameSend(log, atIso, isSame) {
       claim gets;
    2. the post is unclaimed and a DIFFERENT agent's direct message citing the same post reached the recipient (typed
       within CLAIM_ASKED_MINUTES, the asked members' first-call window, #6952), is still in the recipient's kept queue
-      (limitqueue: it will reach them, at any age), or is being typed to them right now (RELAYS_IN_FLIGHT): most relays
+      (limitqueue: it will reach them, at any age), or is being typed to them right now (RELAYS_IN_FLIGHT; an asynchronous
+      send waits up to RELAY_WAIT_MAX_MS for it, kosmos#11914): most relays
       land in the seconds before the claim.
    Only a message that cites the post is ever matched: its words are never read, so a colleague's follow-up that does
    not cite the post (or a relay to anyone but the holder while someone else holds it) goes as before. A message to the
@@ -1835,10 +1836,11 @@ const RELAYS_IN_FLIGHT = new Map();   // recipient sessionName + NUL + post id -
 const relayKey = (toName, postId) => toName + '\u0000' + postId;
 // No double quote: the Mac CLI reads a refusal with sed, which stops at the first one.
 const RELAY_WAY_THROUGH = 'If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room';
-/* kosmos#11914: how long a relay being typed holds back the next one about the same post to the same agent. Older than
-   this it is stalled and holds nothing back (a possible duplicate is better than one lost behind a delivery that never
-   settles), while a newer one being typed still does. A waiter waits only for what is left of it: well under the CLI's
-   15-second answer timeout (install/kosmos, tools/windows/kosmos-cli.js), so the sender still gets its receipt. */
+/* kosmos#11914: how long, in all, a relay waits for others being typed to the same agent about the same post, before it
+   is refused saying so (and to send it again if theirs does not arrive). Well under the CLI's 15-second answer timeout
+   (install/kosmos, tools/windows/kosmos-cli.js), so the sender gets an answer. Not sent at the limit instead: a delivery
+   still unsettled holds the recipient's pane (chat.deliverAsync types one at a time per pane), so a relay sent then
+   would only be typed right after it, unchecked: the duplicate this exists to stop. */
 let RELAY_WAIT_MAX_MS = 8 * 1000;
 function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   try {
@@ -1892,11 +1894,10 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     const flying = RELAYS_IN_FLIGHT.get(relayKey(to, postId));
     for (const mark of flying ? [...flying] : []) {
       if (now - mark.startedAt > SEND_DEDUP_WINDOW_MS) { flying.delete(mark); continue; }
-      if (Date.now() - mark.startedAt >= RELAY_WAIT_MAX_MS) continue;   // kosmos#11914: stalled
       if (canon(mark.from) === me) continue;
       // Only a synchronous caller reads this (the outbox drain, which tries the kept message again by itself).
       const say = `${mark.from} is telling ${to} about ${postId} right now, so nothing was sent. ${RELAY_WAY_THROUGH}`;
-      return { say, log: say, wait: mark.pending || null, mark };
+      return { say, log: say, wait: mark.pending || null };
     }
     if (flying && !flying.size) RELAYS_IN_FLIGHT.delete(relayKey(to, postId));
     const windowMs = CLAIM_ASKED_MINUTES * 60000;
@@ -1928,7 +1929,7 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   } catch { return null; }
 }
 
-function sendWithDelivery(input, roster, deliverToPane) {
+function sendWithDelivery(input, roster, deliverToPane, relayDeadline) {
   // let: text is filtered below.
   let { fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects, cites, fromOutbox } = input;
   const at = new Date().toISOString();
@@ -2148,12 +2149,16 @@ function sendWithDelivery(input, roster, deliverToPane) {
     /* A relay still being typed: wait for it, then ask again (asynchronous callers only, the ones whose deliveries can
        be in flight; the same input, so every check runs again on the record as it then stands). */
     if (relayHeld && relayHeld.wait && deliverToPane !== chat.deliver) {
-      // kosmos#11914: until it settles or is RELAY_WAIT_MAX_MS old (then stalled), and every check runs again.
-      let timer = null;
-      const left = relayHeld.mark ? relayHeld.mark.startedAt + RELAY_WAIT_MAX_MS - Date.now() : RELAY_WAIT_MAX_MS;
-      const ranOut = new Promise((resolve) => { timer = setTimeout(resolve, Math.max(0, left)); if (timer.unref) timer.unref(); });
-      const again = () => { clearTimeout(timer); return sendWithDelivery(input, roster, deliverToPane); };
-      return Promise.race([relayHeld.wait.then(() => {}, () => {}), ranOut]).then(again);
+      // kosmos#11914: at most RELAY_WAIT_MAX_MS in all, carried across each ask again; past it, refused (below).
+      const deadline = relayDeadline || Date.now() + RELAY_WAIT_MAX_MS;
+      const left = deadline - Date.now();
+      if (left > 0) {
+        let timer = null;
+        const ranOut = new Promise((resolve) => { timer = setTimeout(resolve, left); if (timer.unref) timer.unref(); });
+        const again = () => { clearTimeout(timer); return sendWithDelivery(input, roster, deliverToPane, deadline); };
+        return Promise.race([relayHeld.wait.then(() => {}, () => {}), ranOut]).then(again);
+      }
+      relayHeld.say = relayHeld.say.replace(/, so nothing was sent\. /, ', so nothing was sent; if theirs does not arrive, send yours again in a minute. ');
     }
     if (relayHeld) {
       logRefusedSend(from, toName, relayHeld.log, at);
