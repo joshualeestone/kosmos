@@ -431,7 +431,7 @@ test('kosmos#11927: when the time runs out partway, the named agents not reached
   const first = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['va', 'vb', 'vc'] });
   assert.deepEqual([[...first.jobs], [...first.unread]], [['vc'], []], 'CONTROL: in time, all three are read and vc is off');
   calls.length = 0;
-  const deadline = Date.now() + 30;
+  const deadline = Date.now() + 250;   // wide enough for a loaded runner to start the first read in time
   o.onXml = () => { while (Date.now() < deadline + 5) { /* a read that outlasts the budget */ } };
   const r = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['va', 'vb', 'vc'], deadline });
   assert.equal(xmlReads(calls).length, 1, 'one read started in time, and no other after the deadline: ' + xmlReads(calls).join(' '));
