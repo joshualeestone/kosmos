@@ -1813,8 +1813,9 @@ function recentSameSend(log, atIso, isSame) {
 /* kosmos#11910: why a direct message citing room post `postId` would only repeat what its recipient already has, or
    null to send it. A room request that plainly belongs to one member drew a "this is yours" from two or three others,
    so it reached the owner three or four times. Two cases, each answered in words to the sender:
-   1. the recipient holds the post's claim (claimOf, read against the room's members as the room shows it): the same
-      refusal a second claim gets;
+   1. the recipient holds the post's claim (claimOf, read against the room's members as the room shows it), claimed
+      within CLAIM_ASKED_MINUTES (kosmos#11914: a message citing it later is a follow-up): the same refusal a second
+      claim gets;
    2. the post is unclaimed and a DIFFERENT agent's direct message citing the same post reached the recipient (typed
       within CLAIM_ASKED_MINUTES, the asked members' first-call window, #6952), is still in the recipient's kept queue
       (limitqueue: it will reach them, at any age), or is being typed to them right now (RELAYS_IN_FLIGHT): most relays
@@ -1834,11 +1835,12 @@ const RELAYS_IN_FLIGHT = new Map();   // recipient sessionName + NUL + post id -
 const relayKey = (toName, postId) => toName + '\u0000' + postId;
 // No double quote: the Mac CLI reads a refusal with sed, which stops at the first one.
 const RELAY_WAY_THROUGH = 'If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room';
-/* kosmos#11914: how long a relay waits for another one being typed to the same agent about the same post. Past it, the
-   relay goes without that check (a possible duplicate is better than one lost behind a delivery that never settles). */
-let RELAY_WAIT_MAX_MS = 20 * 1000;
-const RELAY_PAST_WAIT = new WeakSet();   // inputs whose wait ran out: the in-flight check is skipped for them
-function relayAlreadyReached(log, { from, toName, postId, now, roster, pastWait }) {
+/* kosmos#11914: how long a relay being typed holds back the next one about the same post to the same agent. Older than
+   this it is stalled and holds nothing back (a possible duplicate is better than one lost behind a delivery that never
+   settles), while a newer one being typed still does. A waiter waits only for what is left of it: well under the CLI's
+   15-second answer timeout (install/kosmos, tools/windows/kosmos-cli.js), so the sender still gets its receipt. */
+let RELAY_WAIT_MAX_MS = 8 * 1000;
+function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
   try {
     // Only rows after the post can answer, claim or relay it, so every scan below reads from the post on.
     const postIdx = log.findIndex((m) => m && m.kind === 'post' && m.id === postId);
@@ -1888,12 +1890,13 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster, pastWait 
     /* A relay being typed to them now: on the asynchronous path the caller waits for it (`wait`) and asks again, so a
        delivery that fails never leaves them with none; a synchronous caller refuses, saying so. */
     const flying = RELAYS_IN_FLIGHT.get(relayKey(to, postId));
-    for (const mark of flying && !pastWait ? [...flying] : []) {
+    for (const mark of flying ? [...flying] : []) {
       if (now - mark.startedAt > SEND_DEDUP_WINDOW_MS) { flying.delete(mark); continue; }
+      if (Date.now() - mark.startedAt >= RELAY_WAIT_MAX_MS) continue;   // kosmos#11914: stalled
       if (canon(mark.from) === me) continue;
       // Only a synchronous caller reads this (the outbox drain, which tries the kept message again by itself).
       const say = `${mark.from} is telling ${to} about ${postId} right now, so nothing was sent. ${RELAY_WAY_THROUGH}`;
-      return { say, log: say, wait: mark.pending || null };
+      return { say, log: say, wait: mark.pending || null, mark };
     }
     if (flying && !flying.size) RELAYS_IN_FLIGHT.delete(relayKey(to, postId));
     const windowMs = CLAIM_ASKED_MINUTES * 60000;
@@ -2141,20 +2144,16 @@ function sendWithDelivery(input, roster, deliverToPane) {
      was still unclaimed. After the same-send folds above, so a retry of a relay that went is answered with its own
      receipt, not refused. */
   if (replyTo && !corrects) {
-    const relayHeld = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster, pastWait: RELAY_PAST_WAIT.has(input) });
+    const relayHeld = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster });
     /* A relay still being typed: wait for it, then ask again (asynchronous callers only, the ones whose deliveries can
        be in flight; the same input, so every check runs again on the record as it then stands). */
     if (relayHeld && relayHeld.wait && deliverToPane !== chat.deliver) {
-      // kosmos#11914: at most RELAY_WAIT_MAX_MS; then a copy of the input that skips the in-flight check.
+      // kosmos#11914: until it settles or is RELAY_WAIT_MAX_MS old (then stalled), and every check runs again.
       let timer = null;
-      const ranOut = new Promise((resolve) => { timer = setTimeout(() => resolve(true), RELAY_WAIT_MAX_MS); if (timer.unref) timer.unref(); });
-      return Promise.race([relayHeld.wait.then(() => false, () => false), ranOut]).then((late) => {
-        clearTimeout(timer);
-        if (!late) return sendWithDelivery(input, roster, deliverToPane);
-        const past = { ...input };
-        RELAY_PAST_WAIT.add(past);
-        return sendWithDelivery(past, roster, deliverToPane);
-      });
+      const left = relayHeld.mark ? relayHeld.mark.startedAt + RELAY_WAIT_MAX_MS - Date.now() : RELAY_WAIT_MAX_MS;
+      const ranOut = new Promise((resolve) => { timer = setTimeout(resolve, Math.max(0, left)); if (timer.unref) timer.unref(); });
+      const again = () => { clearTimeout(timer); return sendWithDelivery(input, roster, deliverToPane); };
+      return Promise.race([relayHeld.wait.then(() => {}, () => {}), ranOut]).then(again);
     }
     if (relayHeld) {
       logRefusedSend(from, toName, relayHeld.log, at);
