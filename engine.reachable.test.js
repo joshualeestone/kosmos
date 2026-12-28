@@ -21,6 +21,7 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  _setRelayWaitMaxForTests: 'test seam (kosmos#11914): engine/messages.js waits up to RELAY_WAIT_MAX_MS (8 s) for a relay being typed before refusing the next; engine/relayfold-11910.test.js shortens it so the wait-limit arms finish in under a second, and lengthens it for the control that shows the limit is what ends the wait.',
   setForgettingForTests: 'test seam (kosmos#11775): engine/remote.js keeps, in memory, that a Forget is under way; engine/remote-standingemail-11775.test.js sets it during a standing read to show the email is not saved then, without running a Forget against the test tunnel.',
   fetchStanding: 'string form (kosmos#11775): engine/mac-standing.js fetchStanding is fetchStandingAnswer().standing (the refresh in engine/remote.js reads fetchStandingAnswer); no production code calls it; engine/mac-standing.test.js and engine/remote-unreadable-4308.test.js drive the signed read through it.',
   setWindowWait: 'test seam (kosmos#10812): engine/remove.js waits seconds before it ends what a closed window left running; engine/windowleft-10812.test.js stands in for the wait, so it takes none',
