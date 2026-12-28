@@ -369,3 +369,28 @@ test('#11559: the line says how to give a date, for one task and for several, an
   const mix = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, review: true }, { n: 4, sentence: 'y', days: 20 }] });
   assert.ok(mix.includes('task wake'), 'CONTROL: one of them is the reader\'s own: ' + mix);
 });
+
+test('#11918: the builder is offered marking the task as waiting on the person, unless the mark says so already; a reviewer is not', () => {
+  const choice = (id, n) => '(kosmos task built ' + id + ' ' + n + ' "<what they need to check>" --waiting person)';
+  const one = project(); const n = built(one);
+  const sent = run(one);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].text.includes('If another agent gathers what your person needs to see, mark it as waiting on them instead of messaging them ' + choice(one, n) + '.'), sent[0].text);
+  const on = project(); built(on, { waitingOn: 'person' });
+  const onSent = run(on);
+  assert.equal(onSent.length, 1, 'CONTROL: a task already waiting on the person is still told about');
+  assert.ok(!onSent[0].text.includes('--waiting person'), 'its mark already says it waits on the person: ' + onSent[0].text);
+  const rv = project(); const m = built(rv, { holders: [REX, ADA], waitingOn: 'review' });
+  const both = run(rv);
+  const toAda = both.find((x) => x.s === ADA), toRex = both.find((x) => x.s === REX);
+  assert.ok(toAda && toRex, 'CONTROL: builder and reviewer are both told: ' + both.map((x) => x.s).join(','));
+  assert.ok(!toAda.text.includes('--waiting person'), 'a reviewer is asked to review: ' + toAda.text);
+  assert.ok(toRex.text.includes(choice(rv, m)), toRex.text);
+  const many = project(); built(many); built(many);
+  const list = run(many);
+  assert.equal(list.length, 1);
+  assert.ok(list[0].text.includes('mark yours as waiting on them instead of messaging them (kosmos task built ' + many + ' <task-number> "<what they need to check>" --waiting person).'), list[0].text);
+  const allOn = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, onPerson: true }, { n: 4, sentence: 'y', days: 20, onPerson: true }] });
+  assert.ok(!allOn.includes('--waiting person'), 'several tasks, all already waiting on the person: ' + allOn);
+  assert.ok(!/\u2014/.test(sent[0].text + list[0].text), 'an em dash');
+});
