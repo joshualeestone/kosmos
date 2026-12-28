@@ -380,3 +380,16 @@ test('kosmos#11927: with old tasks first in the folder, an all-read of the named
   assert.ok(['zlive1', 'zlive2', 'zlive3'].every((n) => !r.unread.has(n)), 'the named agents are all read: ' + [...r.unread].filter((n) => n.startsWith('z')).join(' '));
   assert.equal(xmlReads(calls).length, 3 + 4, 'three named reads plus the usual four, not the whole folder');
 });
+
+test('kosmos#11927: past the deadline, the named agents wait their turn under the cap and stay unread', () => {
+  const tasks = {};
+  for (let i = 0; i < 8; i += 1) tasks['Kosmos\\agent-bold' + i] = { spec: taskFor('bold' + i), off: true, status: 'Disabled' };
+  for (const n of ['ylive1', 'ylive2']) tasks['Kosmos\\agent-' + n] = { spec: taskFor(n), status: 'Running' };
+  const calls = scheduler(tasks);
+  const late = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ylive1', 'ylive2'], deadline: Date.now() - 1 });
+  assert.equal(xmlReads(calls).length, 4, 'only the cap\'s four, not the named ones on top');
+  assert.ok(late.unread.has('ylive1') && late.unread.has('ylive2'), 'the named ones not reached are said unread, never on');
+  calls.length = 0;
+  const inTime = create.disabledJobsResult(undefined, 'win32', { all: true, names: ['ylive1', 'ylive2'], deadline: Date.now() + 60000 });
+  assert.ok(!inTime.unread.has('ylive1') && !inTime.unread.has('ylive2'), 'CONTROL: in time, the same call reads them');
+});

@@ -4709,7 +4709,7 @@ function disabledJobsResult(runner, platform, opts) {   // #5445: platform injec
     let res;
     /* kosmos#11927: `opts.all` reads every switch of `opts.names` (or every task) in this one call (a one-off read such as after-restart); the
        poll leaves it out and keeps win32job's per-call cap. Only the Windows arm reads it: the others read whole. */
-    try { res = require('./win32job').switchedOffNames(opts && opts.all === true ? { all: true, names: opts.names } : undefined); } catch { return { ok: false }; }
+    try { res = require('./win32job').switchedOffNames(opts && opts.all === true ? { all: true, names: opts.names, deadline: opts.deadline } : undefined); } catch { return { ok: false }; }
     return res && res.known ? { ok: true, jobs: res.names, unread: res.unreadNames } : { ok: false };   // unread: kosmos#11825
   }
   try {

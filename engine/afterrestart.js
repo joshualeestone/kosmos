@@ -87,8 +87,11 @@ function agents(platform, d) {
   /* kosmos#11927: every switch of the agents this answer names, read now. The board's poll reads four Windows task
      definitions per call, in folder order, so with old tasks in the folder a person's runs after a restart said "has not
      read yet" and exited 4 for about 30 runs. Only these names: a folder of old tasks is not read whole. */
-  const withJobNames = rows.filter((a) => a.job === true).map((a) => a.name);
-  try { dis = d.create().disabledJobsResult(undefined, platform, { all: true, names: withJobNames }); } catch { dis = { ok: false }; }
+  const withJobNames = rows.filter((a) => a.job === true && a.folder !== false).map((a) => a.name);   // as withJob below
+  /* One Task Scheduler budget for these reads, as tasks() gives its own: a hung schtasks leaves the rest unread, said so. */
+  let budget = 20000;
+  try { const wb = d.win32board(); if (wb && Number.isFinite(wb.SCHTASKS_TIMEOUT_MS)) budget = wb.SCHTASKS_TIMEOUT_MS; } catch { /* the default */ }
+  try { dis = d.create().disabledJobsResult(undefined, platform, { all: true, names: withJobNames, deadline: Date.now() + budget }); } catch { dis = { ok: false }; }
   const offSet = dis && dis.ok === true && dis.jobs instanceof Set ? dis.jobs : null;
   /* A job whose folder is gone starts nothing: survey's own note says it fails every time it runs. Said apart, as wrong. */
   const noFolder = rows.filter((a) => a.job === true && a.folder === false);
@@ -103,7 +106,7 @@ function agents(platform, d) {
     notRead,
     hiddenNotRead,
     switchesUnread: !offSet && withJob.length > 0,
-    /* A job whose switch the Windows reader could not read is not called on (it reads every one here: kosmos#11927). */
+    /* A job whose switch the Windows reader could not read is not called on (read uncapped here: kosmos#11927). */
     switchesPartial: !!offSet && dis.unread instanceof Set && withJob.some((a) => dis.unread.has(a.name)),
   };
 }
