@@ -34,7 +34,7 @@ const { privateKey } = crypto.generateKeyPairSync('rsa', {
 });
 
 /* opts.tracks: committed state, { name: [versionCode strings] }. opts.failOn: a path
-   suffix that answers 403. opts.failDelete: every DELETE answers 500. opts.ignoreCommit: a commit answers 200 but changes nothing. */
+   suffix that answers 403. opts.failDelete: every DELETE answers 500 (opts.failDeleteOf: only that edit id). opts.status: { track: release status } for GETs. opts.ignoreCommit: a commit answers 200 but changes nothing. */
 async function stub(opts = {}) {
   const calls = [];
   const committed = { internal: ['7'], production: ['4'], ...(opts.tracks || {}) };
@@ -49,17 +49,19 @@ async function stub(opts = {}) {
       calls.push({ method: req.method, path: p, bodyBuf, auth: req.headers.authorization || '' });
       const send = (obj, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (opts.failOn && p.endsWith(opts.failOn)) return send({ error: { message: 'stub denied' } }, 403);
-      if (opts.failDelete && req.method === 'DELETE') return send({ error: { message: 'stub delete denied' } }, 500);
+      if (req.method === 'DELETE' && (opts.failDelete || (opts.failDeleteOf && p.endsWith(`/edits/${opts.failDeleteOf}`)))) return send({ error: { message: 'stub delete denied' } }, 500);
       if (p === '/token') return send({ access_token: ACCESS_TOKEN, expires_in: 3600 });
       if (req.method === 'POST' && p === EDITS) { n += 1; const id = `edit-${n}`; pending[id] = {}; return send({ id }); }
       let m = p.match(/\/edits\/([^/:]+)\/tracks\/([^/]+)$/);
       if (m && req.method === 'GET') {
         const codes = (pending[m[1]] && pending[m[1]][m[2]]) || committed[m[2]] || [];
-        return send({ track: m[2], releases: codes.length ? [{ status: 'completed', versionCodes: codes }] : [] });
+        const status = (opts.status && opts.status[m[2]]) || 'completed';
+        return send({ track: m[2], releases: codes.length ? [{ status, versionCodes: codes }] : [] });
       }
       if (m && req.method === 'PUT') {
         const body = JSON.parse(bodyBuf.toString());
         pending[m[1]][m[2]] = body.releases.flatMap((r) => r.versionCodes);
+        if (opts.status) delete opts.status[m[2]];
         return send(body);
       }
       m = p.match(/\/edits\/([^/:]+):(validate|commit)$/);
@@ -102,6 +104,7 @@ test('commit: checks the from track, sets production with notes, commits, reads 
       'POST /token',
       'POST EDITS',
       'GET EDITS/edit-1/tracks/internal',
+      'GET EDITS/edit-1/tracks/production',
       'PUT EDITS/edit-1/tracks/production',
       'POST EDITS/edit-1:validate',
       'POST EDITS/edit-1:commit',
@@ -137,7 +140,7 @@ test('--dry-run: validates, deletes the edit, never commits, production unchange
 test('a versionCode the from track does not hold is refused, nothing is PUT, the edit is deleted', async () => {
   const s = await stub();
   try {
-    await assert.rejects(runTool(s, ['--version-code', '8'], []), /track internal does not hold versionCode 8 \(it holds 7\)/);
+    await assert.rejects(runTool(s, ['--version-code', '8'], []), /track internal has no completed release of versionCode 8 \(it holds completed \[7\]\)/);
     const seq = seqOf(s);
     assert.ok(!seq.some((x) => x.startsWith('PUT')), 'it set a track for a versionCode it had refused');
     assert.equal(seq[seq.length - 1], 'DELETE EDITS/edit-1');
@@ -166,7 +169,7 @@ test('a failed validate deletes the edit and commits nothing', async () => {
 test('a commit that does not show on read-back fails', async () => {
   const s = await stub({ ignoreCommit: true });
   try {
-    await assert.rejects(runTool(s, ['--version-code', '7'], []), /reads back 4, not 7/);
+    await assert.rejects(runTool(s, ['--version-code', '7'], []), /reads back 4 completed, not 7/);
     assert.equal(seqOf(s).slice(-1)[0], 'DELETE EDITS/edit-2', 'the read-back edit was left open');
   } finally { await s.close(); }
 });
@@ -208,5 +211,62 @@ test('control: a dry run whose delete fails is an error (nothing earlier to repo
   const s = await stub({ failDelete: true });
   try {
     await assert.rejects(runTool(s, ['--version-code', '7', '--dry-run'], []), /DELETE .* returned 500/);
+  } finally { await s.close(); }
+});
+
+test('a flag never takes the next flag as its value (an empty --name must not swallow --dry-run)', async () => {
+  const s = await stub();
+  try {
+    await assert.rejects(runTool(s, ['--version-code', '7', '--name', '--dry-run'], []), /--name needs a value/);
+    assert.equal(s.calls.length, 0);
+    assert.deepEqual(s.committed.production, ['4']);
+  } finally { await s.close(); }
+});
+
+test('a halted or draft release on the from track is not promoted', async () => {
+  for (const status of ['halted', 'draft']) {
+    const s = await stub({ status: { internal: status } });
+    try {
+      await assert.rejects(runTool(s, ['--version-code', '7'], []), new RegExp(`no completed release of versionCode 7 \\(it holds ${status}`));
+      assert.ok(!seqOf(s).some((x) => x.startsWith('PUT')));
+    } finally { await s.close(); }
+  }
+});
+
+test('a staged or halted rollout on the target track is refused, and the run says what is there', async () => {
+  for (const status of ['inProgress', 'halted']) {
+    const s = await stub({ status: { production: status } });
+    const logs = [];
+    try {
+      await assert.rejects(runTool(s, ['--version-code', '7'], logs), /has a staged or halted rollout/);
+      assert.ok(logs.includes(`track production now: ${status} [4]`), JSON.stringify(logs));
+      assert.ok(!seqOf(s).some((x) => x.startsWith('PUT')));
+    } finally { await s.close(); }
+  }
+});
+
+test('after a commit, a failed read-back delete is only a line: the run still succeeds', async () => {
+  const s = await stub({ failDeleteOf: 'edit-2' });
+  const logs = [];
+  try {
+    const r = await runTool(s, ['--version-code', '7'], logs);
+    assert.deepEqual(r.readBack, ['7']);
+    assert.ok(logs.some((l) => l.startsWith('could not delete read-back edit edit-2')));
+  } finally { await s.close(); }
+});
+
+test('a failed read-back GET after a commit says committed', async () => {
+  const s = await stub({ failOn: '/edit-2/tracks/production' });
+  try {
+    await assert.rejects(runTool(s, ['--version-code', '7'], []), /^Error: committed, but the read-back failed/);
+  } finally { await s.close(); }
+});
+
+test('a failed commit says the outcome is unknown, never that nothing was published', async () => {
+  const s = await stub({ failOn: ':commit' });
+  const logs = [];
+  try {
+    await assert.rejects(runTool(s, ['--version-code', '7'], logs), /whether Google applied it is unknown/);
+    assert.ok(!logs.some((l) => l.includes('nothing was published')), JSON.stringify(logs));
   } finally { await s.close(); }
 });
