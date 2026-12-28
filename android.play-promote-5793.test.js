@@ -34,7 +34,7 @@ const { privateKey } = crypto.generateKeyPairSync('rsa', {
 });
 
 /* opts.tracks: committed state, { name: [versionCode strings] }. opts.failOn: a path
-   suffix that answers 403. opts.ignoreCommit: a commit answers 200 but changes nothing. */
+   suffix that answers 403. opts.failDelete: every DELETE answers 500. opts.ignoreCommit: a commit answers 200 but changes nothing. */
 async function stub(opts = {}) {
   const calls = [];
   const committed = { internal: ['7'], production: ['4'], ...(opts.tracks || {}) };
@@ -49,6 +49,7 @@ async function stub(opts = {}) {
       calls.push({ method: req.method, path: p, bodyBuf, auth: req.headers.authorization || '' });
       const send = (obj, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (opts.failOn && p.endsWith(opts.failOn)) return send({ error: { message: 'stub denied' } }, 403);
+      if (opts.failDelete && req.method === 'DELETE') return send({ error: { message: 'stub delete denied' } }, 500);
       if (p === '/token') return send({ access_token: ACCESS_TOKEN, expires_in: 3600 });
       if (req.method === 'POST' && p === EDITS) { n += 1; const id = `edit-${n}`; pending[id] = {}; return send({ id }); }
       let m = p.match(/\/edits\/([^/:]+)\/tracks\/([^/]+)$/);
@@ -191,5 +192,21 @@ test('arguments: a non-digit versionCode, a missing notes file flag, and from eq
     await assert.rejects(run({ argv: ['--version-code', '7'], resolveKeyPath: () => s.keyPath, apiBase: s.base }), /--notes-file <path> is required/);
     await assert.rejects(runTool(s, ['--version-code', '7', '--from', 'production'], []), /--from and --track are both production/);
     assert.equal(s.calls.length, 0);
+  } finally { await s.close(); }
+});
+
+test('a failed validate whose delete also fails reports the validate error, not the delete', async () => {
+  const s = await stub({ failOn: ':validate', failDelete: true });
+  const logs = [];
+  try {
+    await assert.rejects(runTool(s, ['--version-code', '7'], logs), /:validate returned 403/);
+    assert.ok(logs.some((l) => l.startsWith('also could not delete edit edit-1')), `no line about the failed delete: ${JSON.stringify(logs)}`);
+  } finally { await s.close(); }
+});
+
+test('control: a dry run whose delete fails is an error (nothing earlier to report)', async () => {
+  const s = await stub({ failDelete: true });
+  try {
+    await assert.rejects(runTool(s, ['--version-code', '7', '--dry-run'], []), /DELETE .* returned 500/);
   } finally { await s.close(); }
 });

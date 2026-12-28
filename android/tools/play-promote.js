@@ -103,6 +103,7 @@ async function run(opts = {}) {
   const editId = await openEdit();
   log(`opened edit ${editId}`);
   let committed = false;
+  let failed = false;
   try {
     const from = await api(fetchImpl, token, 'GET', trackUrl(editId, o.from));
     if (!codesOn(from).includes(o.versionCode)) {
@@ -118,10 +119,19 @@ async function run(opts = {}) {
     await api(fetchImpl, token, 'POST', `${editsUrl}/${encodeURIComponent(editId)}:commit`);
     committed = true;
     log(`committed edit ${editId}`);
+  } catch (e) {
+    failed = true;
+    throw e;
   } finally {
     if (!committed) {
-      await deleteEdit(editId);
-      log(o.dryRun ? 'dry-run: edit deleted, nothing was published' : 'edit deleted, nothing was published');
+      try {
+        await deleteEdit(editId);
+        log(o.dryRun ? 'dry-run: edit deleted, nothing was published' : 'edit deleted, nothing was published');
+      } catch (e) {
+        // With an earlier error in flight, that error is the one to report; this only adds a line.
+        if (!failed) throw e;
+        log(`also could not delete edit ${editId}: ${e.message}`);
+      }
     }
   }
 
