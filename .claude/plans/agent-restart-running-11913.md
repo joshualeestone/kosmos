@@ -13,7 +13,9 @@
   `Agent`/`Task` step), and `stateBackgroundWait` (the turn ended and it waits on a background helper agent, #1889).
 - Measured 2026-12-27 on a real pane: the footer shows "1 shell" while a run_in_background command runs and drops it
   when the command ends, so the count is of live commands.
-- The Windows help says Kosmos cannot see this for an agent on Windows (its rows give no reading).
+- Both CLIs' help say it lists what Kosmos can see, and nothing for an agent on Windows (its rows give no reading; a
+  Mac board can hold such an agent too). The usage column keeps `[--yes]` so the help stays aligned; the usage
+  string itself names `[--yes [--force]]`.
 - engine/restartrunning.js turns a row into phrases (pure, never throws); server.js cardsForResolve carries them and
   the GET /api/agent/<name>/restart?resolve=1 answer sends them on. No reading (Windows row, remembered reading, older
   board, stopped agent) sends no list, and the CLIs then say nothing and refuse nothing.
@@ -23,7 +25,7 @@
 A foreground helper agent or command started less than onestep.SHOW_MS (5 minutes) ago is not a long step yet, and a
 background helper agent started while the agent is still mid-turn draws no wait line yet, so neither is listed; a
 footer off screen reads 0. A held capture under a reported idle can keep a shell count that just ended (it refuses
---yes; --force overrides). Both fail toward saying nothing, which is the old behaviour. Lowering the
+--yes; --force overrides). All but the last fail toward saying nothing, which is the old behaviour. Lowering the
 threshold for the restart lookup alone would need the pane and transcript in the route; left for a follow-up if
 feedback shows short helper agents being lost.
 
