@@ -755,24 +755,29 @@ function winRealRefusal(real, given, roots) {
   return null;
 }
 
-/* kosmos#11958: no fix for a file the agent should not be pointed at copying: a hidden name on the path as given or on
-   the real one (hiddenRefusal: any dot segment under home, or a dot file anywhere), the Library outside a person's
-   clouds, AppData on Windows, and whatever keptRoots keeps (Kosmos's data, the legacy folder too, .config, .ssh, the agents' folders). One
-   kept place still gets one: a file directly in an agent's Files folder (a colleague's, the card's own case). Anything
-   that cannot be judged counts as sensitive. */
-const SECRET_FOLDERS = new Set(['.ssh', '.aws', '.gnupg', '.kube', '.config', '.docker', '.azure']);
-function sensitiveForFix(sessionName, given, real, roster, win, projectList) {
+/* kosmos#11958: no fix for a file the agent should not be pointed at copying: a dot name anywhere on the path as given
+   or on the real one (round 5: a .git, a .password-store, a backup volume's .ssh), a Library folder (a person's own
+   outside its clouds, another person's, the computer's), the computer's System, ProgramData or Windows folder, AppData
+   on Windows outside Temp, any project's folder, and whatever keptRoots keeps (Kosmos's data, the legacy folder too,
+   the agents' folders). Kept places that still get one: the agent's own Files below its top (a subfolder), and, for a
+   reply to the person only, a file directly in another agent's Files folder (the card's own case; a room post would
+   hand it to the room). Anything that cannot be judged counts as sensitive. */
+const SYSTEM_TOPS = new Set(['system', 'programdata', 'windows']);
+function sensitiveForFix(sessionName, given, real, roster, win, projectList, { ownFiles = '', onlyProject = null } = {}) {
   try {
     const chain = chainOf(real);
     const k = keptRoots(sessionName, roster, { win, real });
-    // hiddenRefusal sees a dot file by its real name only, so a `.env` that links to a plain file is judged here.
-    if (path.basename(given).startsWith('.') || hiddenRefusal(given, chain, 1, k)) return true;
-    // Round 4 nit: a key folder outside home (a backup volume's .ssh, another person's .aws) is no place to copy from.
-    const secretName = (n) => SECRET_FOLDERS.has(String(n).toLowerCase());
-    if (chain.some((c) => secretName(c.name)) || given.split(/[\\/]/).some(secretName)) return true;
+    // Round 5 W1: a dot name ANYWHERE, on the path as given (a `.env` that links to a plain file) or on the real one.
+    const dotted = (n) => { const t = String(n); return t.startsWith('.') && t !== '.' && t !== '..'; };
+    if (chain.some((c) => dotted(c.name)) || given.split(/[\\/]/).some(dotted)) return true;
+    if (hiddenRefusal(given, chain, 1, k)) return true;
+    // Round 5 W1: any Library but the person's own (judged below), and the computer's own system folders, by name.
+    if (chain.some((c, n) => n > 0 && c.name === 'Library' && c.id !== k.libraryId)) return true;
+    const top = chain.length >= 2 ? chain[chain.length - 2] : null;
+    if (top && SYSTEM_TOPS.has(String(top.name).toLowerCase())) return true;
     // Round 4 W: a file in ANY project folder is refused here only because the agent is not on that project (or a nested
     // one it is not on holds it), so a copy would carry it past that guard.
-    if (inAnyProject(chain, given, real, win, projectList)) return true;
+    if (inAnyProject(given, real, win, projectList)) return true;
     const within = (id) => !!id && chain.some((c) => c.id === id);
     // Infinity: no project root, so no app's Documents in iCloud counts as open.
     if (within(k.libraryId) && !libraryOpen(chain, k, Infinity)) return true;
@@ -780,28 +785,30 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList) {
     // Round 4 BLOCKER: except AppData\Local\Temp, where %TEMP% is, as /tmp gets the fix on a Mac.
     if (win && within(idOf(path.join(k.home, 'AppData'))) && !within(idOf(path.join(k.home, 'AppData', 'Local', 'Temp')))) return true;
     if (!chain.some((c) => c.id && k.kept.has(c.id))) return false;
+    // Round 5 nit: a file in a subfolder of the agent's OWN Files is its own, and the copy only moves it up.
+    const ownId = ownFiles ? idOf(ownFiles) : null;
+    if (ownId && chain.some((c, n) => n > 1 && c.id === ownId)) return false;
+    if (onlyProject) return true;   // Round 5 W2: a colleague's Files file, posted to a room, reaches the room.
     const files = chain[1];
     const agentFiles = !!files && files.name === 'Files' && (k.kept.has(files.id) || (!!k.workersId && !!chain[3] && chain[3].id === k.workersId));
     return !agentFiles;
   } catch { return true; }
 }
 
-/* Whether any project's folder, whoever is on it, holds the file. On Windows, a folder allowedRoot would leave
-   unresolved (a share other than the file's) is judged as allowedRoot judges it, and one that may hold the file counts. */
-function inAnyProject(chain, given, real, win, projectList) {
+/* Whether any project's folder, whoever is on it, holds the file, by spelling only (round 5 W3): advice spends no
+   I/O, so a refusal never resolves another agent's folder (#7232 B3), a dead mount or a share. The file is judged
+   both as given and by its real path. A project folder spelled through a link elsewhere is missed (a known gap). */
+function inAnyProject(given, real, win, projectList) {
   let all = projectList;
   if (!Array.isArray(all)) all = projects.readAll();
-  const fileShare = win ? shareOf(real) : null;
+  const P = win ? path.win32 : path;
+  const norm = (x) => { const r = P.resolve(String(x)); return win ? r.toLowerCase() : r; };
+  const under = (folder, x) => { const rel = P.relative(folder, x); return !!rel && !rel.startsWith('..') && !P.isAbsolute(rel); };
+  const spots = [norm(given), norm(real)];
   for (const p of all) {
     if (!p || typeof p.folder !== 'string' || !p.folder) continue;
-    if (win) {
-      const skipped = otherFolderSkip(p.folder, fileShare, !isNetworkSpelling(real));
-      if (skipped) { if (skippedMayHold(skipped, given, real)) return true; continue; }
-    }
-    let root = null;
-    try { root = projects.folderState(p.folder).real; } catch { root = null; }
-    const rid = root ? idOf(root) : null;
-    if (rid && chain.some((c, n) => n > 0 && c.id === rid)) return true;
+    const f = norm(p.folder);
+    if (spots.some((x) => under(f, x))) return true;
   }
   return false;
 }
@@ -867,9 +874,11 @@ function attach(sessionName, given, { roster, platform = process.platform, scope
     let own = null;
     try { own = win ? filesDir : dmfiles.filesDir(sessionName); } catch { own = null; }
     // filesRoot: a Files folder that is a link, or not there as a plain folder, is nowhere to send a copy.
-    // Round 4 nit: a file the copy would be refused for anyway (empty, or over the size cap) gets no fix.
-    const offer = own && size > 0 && size <= attachments.MAX_BYTES && filesRoot(sessionName, own)
-      && !sensitiveForFix(sessionName, given, real, roster, win, projectList);
+    // Round 4 nit: a file the copy would be refused for anyway (empty, over the size cap, or, round 5, over what is
+    // left of today's allowance) gets no fix.
+    const fits = () => { try { return allowance(sessionName).used + size <= DAILY_BYTES; } catch { return false; } };
+    const offer = own && size > 0 && size <= attachments.MAX_BYTES && fits() && filesRoot(sessionName, own)
+      && !sensitiveForFix(sessionName, given, real, roster, win, projectList, { ownFiles: own, onlyProject });
     return { ok: false, because: NOT_YOURS, ...(offer ? { fix: copyFix(own) } : {}) };
   }
   if (where.refused) return { ok: false, because: where.refused };

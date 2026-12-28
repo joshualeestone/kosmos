@@ -319,6 +319,28 @@ test('#11958: among the agents\' folders, only a file directly in a Files folder
     write(path.join(path.dirname(FILES), 'mine-11958.txt'), 'x')]) bare(replyfile.attach(WHO, src, { roster: [], platform: 'darwin' }), src);
 }));
 
+test('#11958 round 5: a colleague\'s Files file gets no fix on a room post; a subfolder of my own Files gets one', () => withLeo(async () => {
+  const mara = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara');
+  const theirs = write(path.join(mara, 'Files', 'theirs-r5-11958.txt'), 'x');
+  const room = { roster: [], platform: 'darwin', scope: 'project', owner: 'room-r5-11958', onlyProject: 'room-r5-11958' };
+  bare(replyfile.attach(WHO, theirs, room), 'a colleague\'s Files file on a room post');
+  offered(replyfile.attach(WHO, theirs, { roster: [], platform: 'darwin' }), 'CONTROL: the same file on a reply');
+  const mine = write(path.join(FILES, 'reports-r5-11958', 'x.txt'), 'x');
+  const got = replyfile.attach(WHO, mine, { roster: [], platform: 'darwin' });
+  assert.equal(got.because, replyfile.NOT_YOURS, 'a subfolder of Files is refused, so this arm tests the fix: ' + JSON.stringify(got));
+  offered(got, mine);
+}));
+
+test('#11958 round 5: a dot folder anywhere, and any Library but my own, get no fix', () => withLeo(async () => {
+  const at = (...p) => write(path.join(OUTSIDE, 'r5-11958', ...p), 'k');
+  const opts = { roster: [], platform: 'darwin' };
+  bare(replyfile.attach(WHO, at('repo', '.git', 'config'), opts), '.git/config');
+  bare(replyfile.attach(WHO, at('vol', '.password-store', 'p.gpg'), opts), '.password-store');
+  bare(replyfile.attach(WHO, at('other-user', 'Library', 'Keychains', 'login.keychain-db'), opts), 'another Library');
+  offered(replyfile.attach(WHO, at('repo', 'git', 'config'), opts), 'CONTROL: git with no dot');
+  offered(replyfile.attach(WHO, at('other-user', 'Librarian', 'notes.txt'), opts), 'CONTROL: Librarian is not Library');
+}));
+
 test('#11958: a Files folder that is a link, or is not there, gets no fix', () => withLeo(async () => {
   const src = write(path.join(OUTSIDE, 'nowhere-11958.txt'), 'x');
   const attempt = () => replyfile.attach(WHO, src, { roster: [], platform: 'darwin' });
