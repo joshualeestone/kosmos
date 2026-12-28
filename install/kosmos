@@ -9274,6 +9274,10 @@ cmd_task() {
       # check below reads the rest exactly as before. --since needs --ids or --json: it keeps rows by their built mark, and
       # the printed list's counts and notes would not say a filter was applied.
       local _tsw _tsrest=() _tswant="" _tsseen=""
+      # Review 2: for a script, stdout is the numbers or the JSON only. With --ids, --json or --since anywhere, every word Kosmos
+      # says from here (a wrong word, usage, board down, refused, older board) goes to stderr, as the Windows CLI sends
+      # it; the sweep's own output goes to fd 3, the real stdout.
+      for _tsw in "$@"; do case "$_tsw" in --ids|--json|--since) exec 3>&1 1>&2; break ;; esac; done
       for _tsw in "$@"; do
         if [ -n "$_tswant" ]; then _tsince="$_tsw"; _tswant=""; continue; fi
         if [ "$_tsw" = "--ids" ] || [ "$_tsw" = "--json" ]; then
@@ -9828,7 +9832,7 @@ cmd_task() {
     # kosmos#11937: --ids / --json [--since]: engine/tasklist.js sweepLines makes the same older-board checks first.
     if [ -n "$_tout" ]; then
       { [ -f "$_xmod" ] && grep -q 'sweepLines' "$_xmod"; } || { say "This install of Kosmos cannot list tasks as --${_tout} yet; update Kosmos." >&2; exit 1; }
-      printf '%s' "$_xbody" | "$_xnode" "$_xmod" sweep "$_tout" "$_xflag" "$_xproj" "$_xdays" "${_tmine:+mine}${_tevery:+every}" "$_tsince" "" ""
+      printf '%s' "$_xbody" | "$_xnode" "$_xmod" sweep "$_tout" "$_xflag" "$_xproj" "$_xdays" "${_tmine:+mine}${_tevery:+every}" "$_tsince" "" "" >&3
       exit $?
     fi
     # Review 1 (nit 1), as the Windows CLI's acrossLines check: a module from before kosmos#7057 has no `across` verb.
@@ -9895,7 +9899,7 @@ cmd_task() {
         { [ -f "$_smod" ] && grep -q 'sweepLines' "$_smod"; } || { say "This install of Kosmos cannot list tasks as --${_tout} yet; update Kosmos." >&2; exit 1; }
         [ "${2:-}" != "--state" ] || _sst="${3:-}"
         [ "$#" -ne 1 ] || _shide=hide
-        printf '%s' "$body" | "$_snode" "$_smod" sweep "$_tout" "$_compact" "${1:-}" "" "" "$_tsince" "$_sst" "$_shide"
+        printf '%s' "$body" | "$_snode" "$_smod" sweep "$_tout" "$_compact" "${1:-}" "" "" "$_tsince" "$_sst" "$_shide" >&3
         exit $?
       fi
       if [ -n "$_compact" ]; then
