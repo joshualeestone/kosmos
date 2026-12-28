@@ -71,7 +71,7 @@ extension Board {
         if d.runner == "codex" && d.accountProvider == "alibaba" {
             return name.map { starts($0, "qwen") ? $0 : "Qwen " + $0 } ?? "Qwen"
         }
-        if d.runner == "codex" { return name.map { starts($0, "^(gpt|openai|codex)\\b") ? $0 : "OpenAI " + $0 } ?? "OpenAI Codex" }
+        if d.runner == "codex" { return name.map { starts($0, "^(gpt|openai|codex)\\b") ? $0 : "OpenAI " + $0 } ?? "OpenAI" }
         if d.runner == "gemini", let name, !d.stopped, let set = d.settingModelName { return name + " (set to " + set + ")" }
         if d.runner == "gemini" || d.runner == "grok" { return name ?? (d.runner == "gemini" ? "Gemini" : "Grok") }
         if d.runner == "antigravity" { return name ?? "Gemini (Google subscription)" }

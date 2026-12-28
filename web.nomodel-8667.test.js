@@ -73,7 +73,7 @@ test('CONTROLS: every other line is the escaped text, with no link', () => {
   assert.equal(cardLine(card('cleo', { plannedModelName: '<b>x</b>' })), 'Claude &lt;b&gt;x&lt;/b&gt;');
   assert.equal(rowCell(card('cleo', { neverRecorded: true })), '<span class="vh">Made before Kosmos recorded this</span>');
   assert.equal(cardLine(card('cleo', { neverRecorded: true })), 'Made before Kosmos recorded this');
-  assert.equal(cardLine(card('cleo', { runner: 'codex' })), 'OpenAI Codex', 'a runner that names itself got the link');
+  assert.equal(cardLine(card('cleo', { runner: 'codex' })), 'OpenAI', 'a runner that names itself got the link');
   assert.equal(cardLine({ isNamedOurs: true }), NO_MODEL, 'a row with no session name had nowhere to link and still got a link');
 });
 

@@ -108,7 +108,7 @@ test('#4428: model order uses exactly the model text displayed on each card', ()
     a('Bea', { runner: 'claude', modelName: 'Sonnet', state: 'idle' }),
     a('Ada', { runner: 'claude', modelName: 'Haiku', plannedModelName: 'Opus', state: 'stopped' }),
   ];
-  assert.deepEqual(rows.map(modelLine), ['Made before Kosmos recorded this', 'OpenAI Codex', 'Claude Sonnet', 'Claude Opus']);
+  assert.deepEqual(rows.map(modelLine), ['Made before Kosmos recorded this', 'OpenAI', 'Claude Sonnet', 'Claude Opus']);
   assert.deepEqual(sortAgents(rows, 'model', projects).map((x) => x.name), ['Ada', 'Bea', 'Zed', 'Missing']);
 });
 

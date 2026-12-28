@@ -25940,7 +25940,7 @@ function modelLine(a) {
      codexsession, read by the board, never asked of the agent), e.g. "GPT 5.6 Sol"; the provider while none is known. */
   // #5977 (UI review): a Qwen agent runs on codex too, and is never "OpenAI": its model, or Qwen while none is known.
   if (a.runner === 'codex' && a.account && a.account.provider === 'alibaba') return name ? (/qwen/i.test(name) ? name : 'Qwen ' + name) : 'Qwen';
-  if (a.runner === 'codex') return name ? (/^(?:gpt|openai|codex)\b/i.test(name) ? name : 'OpenAI ' + name) : 'OpenAI Codex';   // "o3" alone is less recognisable than "OpenAI o3"
+  if (a.runner === 'codex') return name ? (/^(?:gpt|openai|codex)\b/i.test(name) ? name : 'OpenAI ' + name) : 'OpenAI';   // "o3" alone is less recognisable than "OpenAI o3"
   // #7206 (1b review 3): a claude agent on a DeepSeek account is never "Claude": its model, or DeepSeek while none is known.
   if (a.account && a.account.provider === 'deepseek') return name ? (/deepseek/i.test(name) ? name : 'DeepSeek ' + name) : 'DeepSeek';
   if (a.account && a.account.provider === 'glm') return name ? (/glm/i.test(name) ? name : 'Z.ai GLM ' + name) : 'Z.ai GLM';   // #7206 2b
@@ -39634,7 +39634,7 @@ function worldAddClose() {
    idle or unknown agent is not paused either); another Kosmos's providers are known only while it is open, and that
    is said rather than left blank; an unreadable task list is said, never shown as 0; and there is no quota figure,
    because no provider gives Kosmos one. */
-const WV_PROVIDER = { claude: 'Claude', codex: 'OpenAI Codex', gemini: 'Gemini', grok: 'Grok',
+const WV_PROVIDER = { claude: 'Claude', codex: 'OpenAI', gemini: 'Gemini', grok: 'Grok',
   antigravity: 'Gemini (Google subscription)', muse: 'Meta Muse', qwen: 'Qwen', deepseek: 'DeepSeek', glm: 'Z.ai GLM', minimax: 'MiniMax', kimi: 'Kimi', bedrock: 'AWS Bedrock' };   // #5977, #7206: the overview's own words (worldview)
 function wvCount(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 function wvTime(iso, now = new Date()) {
@@ -72059,7 +72059,7 @@ async function changeProviderNow(say, how) {
     if (greet && say) autoHelloOnSwitchRestart(forAgent, switchShown, provName, switchManual, switchWaiting, provName, 'Switched to ' + provName, pickupDeliver);
     /* #4008 (round 3): Runs on names the provider it moved to now, in modelLine's own words for a runner
        with no transcript yet (the same line the next open would draw once the runner is recorded). */
-    const runsOnWord = { openai: 'OpenAI Codex', google: 'Gemini', xai: 'Grok', antigravity: 'Gemini (Google subscription)', anthropic: 'Claude', alibaba: 'Qwen', deepseek: 'DeepSeek', glm: 'Z.ai GLM', minimax: 'MiniMax', kimi: 'Kimi', bedrock: 'AWS Bedrock' }[want];   // #5977, #7206
+    const runsOnWord = { openai: 'OpenAI', google: 'Gemini', xai: 'Grok', antigravity: 'Gemini (Google subscription)', anthropic: 'Claude', alibaba: 'Qwen', deepseek: 'DeepSeek', glm: 'Z.ai GLM', minimax: 'MiniMax', kimi: 'Kimi', bedrock: 'AWS Bedrock' }[want];   // #5977, #7206
     /* #5091 round 2: a partial (switched to Claude, but not onto the picked account) DID change the provider and is
        starting again, so "Runs on" says so too; only the wake hello is skipped for it. */
     const moved = restarted || (out.outcome === 'partial' && out.provider === want && out.restarted === true);

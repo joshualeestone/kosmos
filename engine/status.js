@@ -8447,7 +8447,7 @@ function codexAnswerTo(agentName, needle, since) {
    BEFORE the job file was cannot speak for the job that is running now, so its model is dropped and the card falls
    back to the job's planned model (server.js plannedFor), exactly as for an agent with no turn yet. Only the model:
    the context ring and the rest still read the rollout. On any stat failure the reading is left as it was. Also drops
-   it after an account change (the job is rewritten too), which costs at most "OpenAI Codex" until the next turn, never
+   it after an account change (the job is rewritten too), which costs at most "OpenAI" until the next turn, never
    a wrong name.
    kosmos#8466: on Windows the job's file is the one Task Scheduler keeps the task in (win32job.taskFilePath, kosmos#8454);
    this used to return early there, so after a model change a Windows card named the OLD model until the first turn.

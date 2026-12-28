@@ -49,13 +49,13 @@ check(Board.modelLine(d("", model: "Claude Haiku 4.5")) == "Claude Haiku 4.5", "
 check(Board.modelLine(d("", model: "Opus 5", planned: "Haiku 4.5", running: false, stopped: true)) == "Claude Haiku 4.5", "stopped: what it will start on")
 check(Board.modelLine(d("", model: "Opus 5", planned: "Haiku 4.5", running: true)) == "Claude Opus 5", "running: what it runs")
 check(Board.modelLine(gus) == "Qwen GPT 5.6 Sol" , "Qwen runs on codex and is never OpenAI")
-check(Board.modelLine(d("codex", model: "o3")) == "OpenAI o3" && Board.modelLine(d("codex", model: "GPT 5.6")) == "GPT 5.6" && Board.modelLine(d("codex")) == "OpenAI Codex", "codex")
+check(Board.modelLine(d("codex", model: "o3")) == "OpenAI o3" && Board.modelLine(d("codex", model: "GPT 5.6")) == "GPT 5.6" && Board.modelLine(d("codex")) == "OpenAI", "codex")
 check(Board.modelLine(Board.parseAgentDetails(Data(status.utf8), session: "eli")!) == "Gemini 3.8 Flash (set to Gemini 3.8 Pro)", "a Gemini that fell back says what it was set to")
 check(Board.modelLine(d("grok")) == "Grok" && Board.modelLine(d("antigravity")) == "Gemini (Google subscription)" && Board.modelLine(d("muse")) == "Meta Muse", "the provider while no model is known")
 var ownedNoModel = d(""); ownedNoModel.isNamedOurs = true
 check(Board.modelLine(d("")) == "No model recorded" && Board.modelLine(ownedNoModel) == "No model recorded: set it in AI Settings" && Board.modelLine(d("", never: true)) == "Made before Kosmos recorded this", "no model: the board's words (kosmos#8667: set it in AI Settings only for an agent Kosmos started)")
-check(Board.aiSettingsModelLine(d("")) == "No model recorded" && Board.aiSettingsModelLine(ownedNoModel) == "No model recorded" && Board.aiSettingsModelLine(d("", never: true)) == "Made before Kosmos recorded this" && Board.aiSettingsModelLine(d("codex")) == "OpenAI Codex", "kosmos#8667: inside AI Settings the no-model line is short; every other line as the card")
-for phrase in ["if (a.runner === 'codex') return name ? (/^(?:gpt|openai|codex)\\b/i.test(name) ? name : 'OpenAI ' + name) : 'OpenAI Codex';",
+check(Board.aiSettingsModelLine(d("")) == "No model recorded" && Board.aiSettingsModelLine(ownedNoModel) == "No model recorded" && Board.aiSettingsModelLine(d("", never: true)) == "Made before Kosmos recorded this" && Board.aiSettingsModelLine(d("codex")) == "OpenAI", "kosmos#8667: inside AI Settings the no-model line is short; every other line as the card")
+for phrase in ["if (a.runner === 'codex') return name ? (/^(?:gpt|openai|codex)\\b/i.test(name) ? name : 'OpenAI ' + name) : 'OpenAI';",
                "if (a.runner === 'antigravity') return name || 'Gemini (Google subscription)';",
                "if (!name) return a.neverRecorded === true ? 'Made before Kosmos recorded this' : a.isNamedOurs === true ? 'No model recorded: set it in AI Settings' : 'No model recorded';",
                "return /^claude/i.test(name) ? name : 'Claude ' + name;"] {
