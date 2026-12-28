@@ -261,6 +261,8 @@ const USAGE = {
     '                                                  only leftovers that are nothing but a startup job; it needs the board token,',
     '                                                  which a Windows agent may not hold',
     '  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing',
+    '  kosmos agent delete-leftovers "<name>" ... [--yes | --list]   only those removed agents; with --yes their whole leftover,',
+    '                                                  with no question (for a check that deletes the agents it made)',
   ].join('\n'),
   feedback: [
     'Usage: kosmos feedback write [text]      (or --body-file <file>, or pipe the report in on stdin)',
@@ -4705,8 +4707,11 @@ async function agentRemove(ctx, args) {
      listed, and left for the board, where its reason is shown first;
    - with --yes, anything but a startup-job-only delete: a full delete retires the agent's community account and its
      tokens, which nothing brings back, so it needs a person at the terminal. --yes clears the tasks, which can always be
-     set up again. */
-const AGENT_DELETE_LEFTOVERS_USAGE = 'Usage: kosmos agent delete-leftovers [--yes | --list]   (--yes: no question, and only leftovers that are nothing but a startup job; --list: show what would be deleted, delete nothing)';
+     set up again.
+   kosmos#11943: names (`delete-leftovers <name> ...`) narrow the run to those removed agents and nothing else, and with
+   names --yes deletes their whole leftover: a check that made throwaway agents deletes exactly the ones it made, with no
+   terminal. A name not on the removed list refuses the whole run (exit 2) before any delete. */
+const AGENT_DELETE_LEFTOVERS_USAGE = 'Usage: kosmos agent delete-leftovers ["<name>" ...] [--yes | --list]   (names: only those removed agents; --yes: no question, and without names only leftovers that are nothing but a startup job; --list: show what would be deleted, delete nothing)';
 const LEFTOVER_DELETE_TIMEOUT_MS = 240000;   // a Windows Recycle Bin move can take 120 s (delete-leftover's own limit), after two
 // process listings (kosmos#8640: up to 15 s each) and the drive probe (up to 20 s)
 const LEFTOVER_PLAN_TIMEOUT_MS = 50000;   // the process listing (up to 15 s) then the drive probe (up to 20 s)
@@ -4715,7 +4720,12 @@ async function agentDeleteLeftovers(ctx, args) {
   // kosmos#8547: --list builds the same plan from the same reads and stops before the question: it sends no DELETE.
   const list = args.includes('--list');
   const words = args.filter((a) => a !== '--yes' && a !== '--list');
-  if (tooManyWords(ctx, 'agent delete-leftovers', 0, AGENT_DELETE_LEFTOVERS_USAGE, words)) return 2;
+  // kosmos#11943: every other word is a removed agent's name; an option-shaped one is refused, as before.
+  const opt = words.find((w) => /^--[A-Za-z]/.test(w));
+  if (opt) { refuseOption(ctx, 'agent delete-leftovers', AGENT_DELETE_LEFTOVERS_USAGE, opt, 'target'); return 2; }
+  const step = words.find((w) => w === '.' || w === '..' || w === '');
+  if (step !== undefined) { ctx.err('There is no agent called ' + (step || '""') + ', so nothing was deleted.'); return 2; }
+  const wanted = [...new Set(words)];
   if (yes && list) { ctx.err('--list only shows what would be deleted and --yes deletes, so use one or the other.'); ctx.err(AGENT_DELETE_LEFTOVERS_USAGE); return 2; }
   if (!yes && !list && !ctx.canAsk()) { ctx.err('Nothing was deleted: there is no terminal here to confirm on. To remove only the startup jobs left by removed agents without being asked, add --yes. To see what would be deleted, add --list.'); return 2; }
   const listed = await ctx.call('GET', '/api/removed', undefined, { timeoutMs: 25000, person: true });
@@ -4733,6 +4743,19 @@ async function agentDeleteLeftovers(ctx, args) {
     if (!n || n === '.' || n === '..' || seen.has(n)) continue;
     seen.add(n);
     names.push({ name: n, shown: (a && a.shownAs) || n });
+  }
+  if (wanted.length) {
+    // kosmos#11943: the exact name first; else one name that differs only in case (Windows and the Mac ignore case).
+    const pick = []; const bad = [];
+    for (const w of wanted) {
+      const exact = names.find((n) => n.name === w);
+      const folded = names.filter((n) => n.name.toLowerCase() === w.toLowerCase());
+      const hit = exact || (folded.length === 1 ? folded[0] : null);
+      if (!hit) bad.push(folded.length > 1 ? w + ' matches more than one removed agent; give its exact name' : w + ' is not a removed agent on this board');
+      else if (!pick.includes(hit)) pick.push(hit);
+    }
+    if (bad.length) { for (const b of bad) ctx.err(b + '.'); ctx.err('Nothing was deleted.'); return 2; }
+    names.splice(0, names.length, ...pick);
   }
   if (!names.length) { ctx.out('Nothing is left of any removed agent on this board, so there is nothing to delete.'); return 0; }
   ctx.out('Looking at what is left of ' + names.length + ' removed agent' + (names.length === 1 ? '' : 's') + '...');
@@ -4756,7 +4779,7 @@ async function agentDeleteLeftovers(ctx, args) {
     if (seenTargets.has(target)) continue;   // two listed spellings can resolve to one agent (a case-blind disk): listed and deleted once
     seenTargets.add(target);
     if (plan.typeToConfirm) { typed.push(shown); continue; }
-    if (yes && !plan.taskOnly) { fullHeld.push(shown); continue; }
+    if (yes && !plan.taskOnly && !wanted.length) { fullHeld.push(shown); continue; }
     go.push({ name: target, shown, plan });
   }
   for (const x of notOffered) ctx.out('Not offered for ' + x.shown + ': ' + x.because + (/[?!.)]$/.test(x.because) ? '' : '.'));
