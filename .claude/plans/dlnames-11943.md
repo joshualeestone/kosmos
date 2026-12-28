@@ -1,0 +1,28 @@
+# dlnames-11943: `kosmos agent delete-leftovers "<name>" ... [--yes | --list]`
+
+Card: kosmos#11943. Spec comment 8160004709; Homer's read 8159984327 (114 removed agents on the Windows box, 110 made by
+the V2 check, 4 made by a person that must never be touched).
+
+## The call
+Names on the existing verb narrow the run to those removed agents, each through the board's own plan and confirm
+(GET then DELETE /api/agent/<name>/leftover). The exact name is used first, else the one name that differs only in case;
+several case-blind matches are ambiguous. Any name that is not a removed agent refuses the whole run with exit 2 before
+any plan or DELETE. With names, --yes deletes the whole leftover; without names, --yes keeps the old startup-job-only rule.
+Plans that ask for the name to be typed are still left for the board. Both CLIs (install/kosmos, tools/windows/kosmos-cli.js);
+no engine or route change.
+
+## Rejected
+- A separate `kosmos agent delete <name>`: a second path to the same plan, with its own words and checks to keep in step.
+- Pattern matching (`v2*`): a pattern is exactly what could catch a person's agent.
+- Deleting the task at removal: Restore switches the task back on, so removal would stop being reversible.
+
+## Weakest premise
+Named --yes relaxes the old rule that a full delete (which retires the agent's community account and tokens for good)
+needs a person at a terminal. Accepted because each agent is named one by one by the caller who made it. Also: the V2
+check must know the exact names it made.
+
+## Tests
+cli.agent-delete-leftovers-8547.test.js, both CLIs: named --yes deletes only those agents (full leftover included) and
+reads no other; an unknown name exits 2 with no plan or DELETE (control: a known name deletes); case-blind single match;
+--list with names; without names the old rule holds; Windows ambiguous case. The two old arms that refused `tasky --yes`
+as an extra word now use an unknown name. Mutation: disabling either CLI's filter fails only that CLI's arms. 32/32.
