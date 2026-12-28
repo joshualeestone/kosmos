@@ -247,11 +247,30 @@ test('kosmos#11825: watchdogPresence asks Task Scheduler only, and falls back to
 
 test('kosmos#11927: after-restart asks the switch reader for every switch in its one answer', () => {
   const seen = [];
-  const f = fakes({ create: { disabledJobsResult: (runner, platform, opts) => { seen.push([runner, platform, opts]); return { ok: true, jobs: new Set() }; } } });
+  const f = fakes({
+    create: { disabledJobsResult: (runner, platform, opts) => { seen.push([runner, platform, opts]); return { ok: true, jobs: new Set() }; } },
+    register: survey([row('ana', 'Ana', true), row('bo', 'Bo', false), row('eve', 'Eve', true, { folder: false })], { missing: ['bo'] }),
+  });
+  const before = Date.now();
   ar.gather(Object.assign({ platform: 'win32' }, f));
   assert.equal(seen.length, 1, 'CONTROL: the reader was asked once');
   assert.deepEqual(seen[0].slice(0, 2), [undefined, 'win32']);
   assert.equal(seen[0][2].all, true, 'all: true, so its agents are not left unread by the poll\'s cap');
-  assert.deepEqual(seen[0][2].names, ['ana'], 'and only the agents with a job are named, not every task in the folder');
-  assert.ok(Number.isFinite(seen[0][2].deadline) && seen[0][2].deadline > Date.now(), 'with a deadline still ahead');
+  assert.deepEqual(seen[0][2].names, ['ana'], 'and only the agents with a job whose folder is there are named, not every task in the folder');
+  assert.ok(seen[0][2].deadline >= before + 20000 && seen[0][2].deadline <= Date.now() + 20000, 'with the answer\'s one Task Scheduler deadline');
+  seen.length = 0;
+  ar.gather(Object.assign({ platform: 'darwin' }, f));
+  assert.deepEqual(seen.map((s) => s.slice(1)), [['darwin', undefined]], 'CONTROL: off Windows the reader is asked as the poll asks it');
+});
+
+test('kosmos#11927: the task reads and the switch reads share one deadline', () => {
+  const got = {};
+  const f = fakes({
+    create: { disabledJobsResult: (runner, platform, opts) => { got.switches = opts.deadline; return { ok: true, jobs: new Set() }; } },
+    // status() takes a few milliseconds, as a real schtasks read does, so a deadline taken after it would differ
+    win32board: { SCHTASKS_TIMEOUT_MS: 30000, status: () => { const t = Date.now() + 5; while (Date.now() < t) { /* a slow read */ } return { known: true, registered: true, enabled: true }; }, watchdogPresence: (o) => { got.watchdog = o.deadline; return { known: true, registered: true, enabled: true }; } },
+  });
+  ar.gather(Object.assign({ platform: 'win32' }, f));
+  assert.ok(Number.isFinite(got.watchdog), 'CONTROL: the watchdog look was given a deadline');
+  assert.equal(got.switches, got.watchdog, 'one budget, not one each');
 });

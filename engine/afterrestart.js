@@ -45,14 +45,19 @@ function lastDelivered(rows) {
   };
 }
 
-/* The two task reads share one Task Scheduler budget (as setStartAtSignIn's), so this route blocks the board's thread
-   for at most one SCHTASKS_TIMEOUT_MS on them, as /api/machine's sign-in row does. */
+/* Every Task Scheduler read of this answer shares one budget (as setStartAtSignIn's): the two task reads here and the
+   agents' switch reads (kosmos#11927), so this route blocks the board's thread for about one SCHTASKS_TIMEOUT_MS on them,
+   plus at most one read that was already running when it ran out. Windows only; gather() sets it. */
+function taskBudget(d) {
+  let wb;
+  try { wb = d.win32board(); } catch { wb = null; }
+  return wb && Number.isFinite(wb.SCHTASKS_TIMEOUT_MS) ? wb.SCHTASKS_TIMEOUT_MS : 20000;
+}
 function tasks(platform, d) {
   if (platform !== 'win32') return { windows: false };
   let wb;
   try { wb = d.win32board(); } catch { wb = null; }
-  const budget = wb && Number.isFinite(wb.SCHTASKS_TIMEOUT_MS) ? wb.SCHTASKS_TIMEOUT_MS : 20000;
-  const deadline = Date.now() + budget;
+  const deadline = d.deadline;
   let board;
   try { board = wb.status(); } catch { board = { known: false, because: 'we could not look' }; }
   let watchdog;
@@ -84,14 +89,13 @@ function agents(platform, d) {
   const hiddenNotRead = unread.length - notRead;   // not named or counted, but no answer then says "no agent" outright
   /* A job that is there can still be switched off (launchd, systemd, Task Scheduler: kosmos#8417's reader). */
   let dis;
-  /* kosmos#11927: every switch of the agents this answer names, read now. The board's poll reads four Windows task
-     definitions per call, in folder order, so with old tasks in the folder a person's runs after a restart said "has not
-     read yet" and exited 4 for about 30 runs. Only these names: a folder of old tasks is not read whole. */
+  /* kosmos#11927: the switch of every agent this answer names is read now, not taken from the poll's memory. The board's
+     poll reads four Windows task definitions per call, in folder order, so with old tasks in the folder a person's runs
+     after a restart said "has not read yet" and exited 4 for about 30 runs. Only these names: a folder of old tasks is not
+     read. Within this answer's one Task Scheduler budget (taskBudget): one that runs out leaves the rest unread, said so. */
   const withJobNames = rows.filter((a) => a.job === true && a.folder !== false).map((a) => a.name);   // as withJob below
-  /* One Task Scheduler budget for these reads, as tasks() gives its own: a hung schtasks leaves the rest unread, said so. */
-  let budget = 20000;
-  try { const wb = d.win32board(); if (wb && Number.isFinite(wb.SCHTASKS_TIMEOUT_MS)) budget = wb.SCHTASKS_TIMEOUT_MS; } catch { /* the default */ }
-  try { dis = d.create().disabledJobsResult(undefined, platform, { all: true, names: withJobNames, deadline: Date.now() + budget }); } catch { dis = { ok: false }; }
+  const sw = platform === 'win32' ? { all: true, names: withJobNames, deadline: d.deadline } : undefined;
+  try { dis = d.create().disabledJobsResult(undefined, platform, sw); } catch { dis = { ok: false }; }
   const offSet = dis && dis.ok === true && dis.jobs instanceof Set ? dis.jobs : null;
   /* A job whose folder is gone starts nothing: survey's own note says it fails every time it runs. Said apart, as wrong. */
   const noFolder = rows.filter((a) => a.job === true && a.folder === false);
@@ -147,6 +151,7 @@ function gather(opts) {
     create: o.create ? () => o.create : () => require('./create'),
   };
   const platform = o.platform || process.platform;
+  if (platform === 'win32') d.deadline = Date.now() + taskBudget(d);   // one budget for every Task Scheduler read below
   return {
     version: typeof o.version === 'string' ? o.version : null,
     tasks: tasks(platform, d),
