@@ -84,7 +84,9 @@ function agents(platform, d) {
   const hiddenNotRead = unread.length - notRead;   // not named or counted, but no answer then says "no agent" outright
   /* A job that is there can still be switched off (launchd, systemd, Task Scheduler: kosmos#8417's reader). */
   let dis;
-  try { dis = d.create().disabledJobsResult(undefined, platform); } catch { dis = { ok: false }; }
+  /* kosmos#11927: every switch in this one answer. The board's poll reads four Windows task definitions per call, so with
+     more agents a person's first runs after a restart said "has not read yet" and exited 4. */
+  try { dis = d.create().disabledJobsResult(undefined, platform, { all: true }); } catch { dis = { ok: false }; }
   const offSet = dis && dis.ok === true && dis.jobs instanceof Set ? dis.jobs : null;
   /* A job whose folder is gone starts nothing: survey's own note says it fails every time it runs. Said apart, as wrong. */
   const noFolder = rows.filter((a) => a.job === true && a.folder === false);
@@ -99,7 +101,7 @@ function agents(platform, d) {
     notRead,
     hiddenNotRead,
     switchesUnread: !offSet && withJob.length > 0,
-    /* The Windows reader reads a few task definitions per call; a job whose switch it has not read yet is not called on. */
+    /* A job whose switch the Windows reader could not read is not called on (it reads every one here: kosmos#11927). */
     switchesPartial: !!offSet && dis.unread instanceof Set && withJob.some((a) => dis.unread.has(a.name)),
   };
 }
