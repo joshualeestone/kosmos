@@ -11754,7 +11754,7 @@ cmd_agent() {
       say "                                                  or Linux it deletes nothing today: run it at a terminal there"
       say "  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing"
       say "  kosmos agent delete-leftovers \"<name>\" ... [--yes | --list]   only those removed agents; with --yes their whole leftover,"
-      say "                                                  with no question (for a check that deletes the agents it made)"
+      say "                                                  with no question, and only exact names (for a check that deletes the agents it made)"
       exit 2 ;;
     delete-leftovers)
       # kosmos#8547 / kosmos#11943: --yes, --list, and removed agents' names; an option-shaped word is refused here.
@@ -11768,7 +11768,7 @@ cmd_agent() {
           --list) KOSMOS_DL_LIST=1 ;;
           --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "agent delete-leftovers" "$KOSMOS_DL_USAGE" "$_dla" target ;;
           .|..|'') say "There is no agent called ${_dla:-\"\"}, so nothing was deleted."; exit 2 ;;
-          *$'\n'*) say "An agent name holds no line break, so nothing was deleted."; exit 2 ;;
+          *$'\n'*|*$'\r'*) say "An agent name holds no line break, so nothing was deleted."; exit 2 ;;
           *) KOSMOS_DL_NAMES="$KOSMOS_DL_NAMES$_dla"$'\n' ;;
         esac
       done
@@ -11777,7 +11777,7 @@ cmd_agent() {
       fi
       if [ -z "$KOSMOS_DL_YES" ] && [ -z "$KOSMOS_DL_LIST" ] && [ ! -t 0 ]; then
         if [ -n "$KOSMOS_DL_NAMES" ]; then
-          say "Nothing was deleted: there is no terminal here to confirm on. To delete everything left of the named agents without being asked, which cannot be put back, add --yes. To see what would be deleted, add --list."
+          say "Nothing was deleted: there is no terminal here to confirm on. To delete what is left of the named agents without being asked, add --yes. To see what would be deleted, add --list."
         else
           say "Nothing was deleted: there is no terminal here to confirm on. To remove only the startup jobs left by removed agents without being asked, add --yes. To see what would be deleted, add --list."
         fi
@@ -12490,7 +12490,7 @@ cmd_agent() {
       # kosmos#8547: delete what is left of every removed agent, as tools/windows/kosmos-cli.js agentDeleteLeftovers does
       # (the reasons are there): GET /api/removed for the names, GET .../leftover for each plan in the engine's words,
       # DELETE .../leftover with that plan's `confirm`, as the board's Delete sends it. A plan asking for the name to be
-      # typed is left for the board; with --yes only startup-job-only plans are acted on. Every call goes with the
+      # typed is left for the board; with --yes and no names only startup-job-only plans are acted on. Every call goes with the
       # board token: these routes are the person's.
       local dl_bt dl_list dl_n dl_s dl_path dl_line dl_ok dl_shown dl_target dl_typed dl_task dl_conf dl_why dl_loses
       local dl_notoff="" dl_seenl=$'\n' dl_hasfolder dl_folders="" dl_end dl_nfull=0 dl_ask
@@ -12568,7 +12568,8 @@ cmd_agent() {
         [ -z "$dl_folders" ] || say "Their folders would go to the Trash."
         for dl_i in "${!dl_gotask[@]}"; do [ -n "${dl_gotask[$dl_i]}" ] || dl_nfull=$((dl_nfull + 1)); done
         [ "$dl_nfull" -eq 0 ] || say "$dl_nfull of these would delete more than a startup job: once deleted they cannot be put back from the board."
-        say "Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first)."
+        if [ -n "$KOSMOS_DL_NAMES" ]; then say "Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first), or with --yes."
+        else say "Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first)."; fi
         exit 0
       fi
       if [ "${#dl_go[@]}" -eq 0 ]; then
