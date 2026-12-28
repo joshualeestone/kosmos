@@ -204,12 +204,50 @@ test('#11958: a path holding a single quote gets the folder only, with no comman
   assert.equal(got.fix, 'To attach it, copy it into your Files folder first (' + FILES + '), then attach the copy.');
 }));
 
-test('#11958: the Windows wording uses copy and backslashes, and a double quote gets the folder only', () => {
+test('#11958: Windows gets the Files folder only, never a command', () => {
   const dir = 'C:\\Users\\a\\Files';
-  assert.equal(replyfile.copyFixForTests('D:\\out\\r.txt', dir, true),
-    'To attach it, copy it into your Files folder first: copy "D:\\out\\r.txt" "' + dir + '\\" (it replaces a file of the same name there) and attach the copy, ' + dir + '\\r.txt.');
-  assert.equal(replyfile.copyFixForTests('D:\\out\\"r.txt', dir, true), 'To attach it, copy it into your Files folder first (' + dir + '), then attach the copy.');
+  const folderOnly = 'To attach it, copy it into your Files folder first (' + dir + '), then attach the copy.';
+  assert.equal(replyfile.copyFixForTests('D:\\out\\r.txt', dir, true), folderOnly);
+  assert.equal(replyfile.copyFixForTests('D:\\out\\"r.txt', dir, true), folderOnly);
+  assert.equal(replyfile.copyFixForTests('D:\\out\\$(calc) `x` %TEMP%.txt', dir, true), folderOnly);
 });
+
+/* attach() with `home` standing in for the home folder, so the hidden and kept places are the sandbox's. */
+function attachAtHome(home, src) {
+  const was = process.env.AGENT_WORKFORCE_HOME;
+  process.env.AGENT_WORKFORCE_HOME = home;
+  try { return replyfile.attach(WHO, src, { roster: [], platform: 'darwin' }); }
+  finally { if (was === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = was; }
+}
+
+test('#11958: a file in a sensitive place is refused with no fix', () => withLeo(async () => {
+  const home = path.join(SANDBOX, 'home-11958');
+  const bare = (src) => {
+    const got = attachAtHome(home, src);
+    assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS], src);
+    assert.equal('fix' in got, false, 'DANGEROUS: a copy was offered for ' + src + ': ' + got.fix);
+  };
+  const key = write(path.join(home, '.ssh', 'id_test'), 'key');
+  bare(key);
+  const link = path.join(home, 'notes-11958.txt');
+  fs.symlinkSync(key, link);
+  bare(link);                                                                     // judged by where it lands
+  bare(write(path.join(OUTSIDE, '.env'), 'x'));                                   // a hidden file anywhere
+  bare(write(path.join(store.ROOT, 'kept-11958.txt'), 'x'));
+  bare(write(path.join(home, 'Library', 'Keychains', 'k.db'), 'x'));
+  bare(write(path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara', 'notes-11958.txt'), 'x'));
+  // CONTROL: an ordinary file under the same home gets the fix.
+  const ordinary = attachAtHome(home, write(path.join(home, 'Downloads', 'plain.txt'), 'x'));
+  assert.match(String(ordinary.fix), /cp '.*plain\.txt'/);
+}));
+
+test('#11958: a file in a colleague\'s Files folder, or the sender\'s own folder, keeps the fix', () => withLeo(async () => {
+  for (const src of [path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara', 'Files', 'theirs-11958.txt'), path.join(path.dirname(FILES), 'mine-11958.txt')]) {
+    const got = replyfile.attach(WHO, write(src, 'x'), { roster: [], platform: 'darwin' });
+    assert.deepEqual([got.ok, got.because], [false, replyfile.NOT_YOURS], src);
+    assert.match(String(got.fix), /^To attach it, copy it into your Files folder first: mkdir -p /, src);
+  }
+}));
 
 test('#11958: other refusals carry no fix', () => withLeo(async () => {
   const folder = replyfile.attach(WHO, OUTSIDE, { roster: [], platform: 'darwin' });
