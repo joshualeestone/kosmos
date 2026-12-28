@@ -507,6 +507,9 @@ function sweepLines(body, out, opts = {}) {
   if (check && check.rc) return check;
   let tasks = body.tasks;
   if (!flag && opts.hide === true) tasks = tasks.filter((x) => x.isClosed !== true);
+  /* Review 3: --state every keeps at most EVERY_DONE_SHOWN done rows, as acrossLines does, so the numbers never list a
+     done task the printed list leaves out. */
+  if (flag === 'every') { let seen = 0; tasks = tasks.filter((x) => !x || x.group !== 'done' || ++seen <= EVERY_DONE_SHOWN); }
   let since = null;
   if (opts.since !== undefined && opts.since !== '') {
     since = sinceMs(opts.since);
@@ -1255,6 +1258,9 @@ if (require.main === module) {
     const [out, flag, proj, days, extra, since, st, hide] = process.argv.slice(3);
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
+    /* Review 3: a reader that stops early (`| head -1`) closes the pipe; that is the reader's choice, not a failure, so
+       end quietly as the other verbs do rather than crash on an unhandled EPIPE. */
+    process.stdout.on('error', (e) => { if (e && e.code === 'EPIPE') process.exit(0); throw e; });
     const res = sweepLines(body, out, { flag: flag || '', project: proj || '', days: days ? Number(days) : undefined, mine: extra === 'mine', every: extra === 'every', since: since || '', state: st || '', hide: hide === 'hide' });
     if (res.lines.length) (res.rc ? process.stderr : process.stdout).write(res.lines.join('\n') + '\n');
     if (Array.isArray(res.warn) && res.warn.length) process.stderr.write(res.warn.join('\n') + '\n');

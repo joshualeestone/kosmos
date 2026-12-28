@@ -253,6 +253,28 @@ test('engine: when the board sent fewer rows than it counted, a warning goes bes
   assert.equal(tasklist.sinceMs('2026-02-30'), null);
   assert.equal(tasklist.sinceMs('2028-02-29'), Date.parse('2028-02-29'));
 });
+/* Review 3: a reader that stops early (`| head -1`) closes the pipe; the verb ends quietly (exit 0, nothing on stderr)
+   instead of crashing on an unhandled EPIPE. */
+test('engine verb: a reader that stops after the first line ends it quietly', async () => {
+  const rows = [];
+  for (let i = 1; i <= 200000; i++) rows.push({ projectId: 'w', number: i, builtAt: '2026-12-28T10:00:00Z' });
+  const { spawn } = require('node:child_process');
+  const c = spawn(process.execPath, [path.join(__dirname, 'engine', 'tasklist.js'), 'sweep', 'ids', 'built', '', '', '', '', '', ''], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let err = '';
+  c.stderr.on('data', (d) => { err += d; });
+  c.stdout.once('data', () => c.stdout.destroy());
+  c.stdin.on('error', () => { /* the verb may stop reading first */ });
+  c.stdin.end(JSON.stringify({ all: true, listState: 'built', count: rows.length, tasks: rows }));
+  const code = await new Promise((resolve) => c.on('close', resolve));
+  assert.equal(err, '', 'stderr');
+  assert.equal(code, 0);
+});
+test('engine: --state every lists no more done rows than the printed list shows', () => {
+  const done = [];
+  for (let i = 1; i <= tasklist.EVERY_DONE_SHOWN + 5; i++) done.push({ projectId: 'web', number: i, group: 'done' });
+  const s = tasklist.sweepLines({ all: true, listState: 'every', count: done.length, doneCount: done.length, tasks: done }, 'ids', { flag: 'every' });
+  assert.equal(s.lines.length, tasklist.EVERY_DONE_SHOWN);
+});
 test('both CLIs: the other list words are still checked as before with --ids', async () => {
   await both([A, '--held', '--ids'], (r, label) => {
     assert.equal(r.code, 2, label);
