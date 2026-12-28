@@ -248,7 +248,7 @@ const USAGE = {
     '  kosmos agent restart "<name>" [--yes]           restart one agent, after a confirm (it picks up new settings, skills and hooks;',
     '                                                  any agent can be restarted this way, as from its page; never yourself;',
     '                                                  it first says what Kosmos can see the agent has running, nothing for an',
-    '                                                  agent on Windows; with --yes, that stops the restart unless --force is added;',
+    '                                                  agent on Windows; with --yes, anything listed stops the restart unless --force;',
     '                                                  it needs the board token, which a Windows agent may not hold)',
     '  kosmos agent model "<name>"                    its model, as its card shows it, and the models it can switch to',
     '  kosmos agent model "<name>" "<model>" [--yes]  switch it to that model, after a confirm (as AI Settings\' Switch & Restart',
