@@ -483,6 +483,20 @@ for (const [label, go] of RUNNERS) {
     }
     assert.equal(seen.length, 0, 'a path-step name reached the board');
   }));
+  test(`kosmos#11943 ${label}: a named --yes still leaves a plan that asks for the name to be typed for the board`, () => withStub(NAMED, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'typey', 'v2check1', '--yes']);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check1/leftover'], r.out);
+    assert.match(r.out, /Left for the board, where each one asks for its name to be typed first: typey\./);
+  }));
+  test(`kosmos#11943 ${label}: a shown name is refused, and the refusal gives the name to use (control: that name deletes)`, () => withStub({ removed: { agents: [{ name: 'v2-check-1', shownAs: 'V2 Check 1' }] }, plans: { 'v2-check-1': FULL('v2-check-1') } }, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'V2 Check 1', '--yes']);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /V2 Check 1 is how a removed agent is shown; give its name, v2-check-1\./);
+    assert.equal(seen.filter((x) => x.url !== '/api/removed').length, 0, 'a plan or a delete was sent');
+    const e = await go(port, ['agent', 'delete-leftovers', 'v2-check-1', '--yes']);
+    assert.equal(e.code, 0, e.out);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2-check-1/leftover']);
+  }));
   test(`kosmos#11943 ${label}: names with no terminal and no --yes are refused, and the hint says --yes deletes their whole leftover`, () => withStub(NAMED, async (port, seen) => {
     const r = await go(port, ['agent', 'delete-leftovers', 'v2check1']);
     assert.equal(r.code, 2, r.out);

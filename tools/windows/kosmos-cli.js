@@ -4758,7 +4758,11 @@ async function agentDeleteLeftovers(ctx, args) {
       if (hit) { if (!pick.includes(hit)) pick.push(hit); continue; }
       if (folded.length > 1) bad.push(w + ' matches more than one removed agent; give its exact name');
       else if (folded.length === 1) bad.push(w + ' is not the exact name of a removed agent; with --yes give the exact name, ' + folded[0].name);
-      else bad.push(w + ' is not a removed agent on this board');
+      else {
+        // A shown name is not taken as the name (it can repeat); the refusal says which name to give instead.
+        const shown = names.filter((x) => x.shown === w && x.name !== w);
+        bad.push(shown.length === 1 ? w + ' is how a removed agent is shown; give its name, ' + shown[0].name : w + ' is not a removed agent on this board');
+      }
     }
     if (bad.length) { for (const b of bad) ctx.err(b + '.'); ctx.err('Nothing was deleted.'); return 2; }
     names.splice(0, names.length, ...pick);
