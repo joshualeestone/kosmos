@@ -70,7 +70,7 @@ function agentLines(a, mark) {
      that promise no later read. An older board sends no such list, so it keeps the sentence that covers them all. */
   const split = a.switchesPartial === true && Array.isArray(a.switchNotRead);
   const switchNotRead = split ? strings(a.switchNotRead) : [];
-  if (split) for (let i = on.length - 1; i >= 0; i -= 1) if (switchNotRead.includes(on[i])) on.splice(i, 1);
+  for (const n of switchNotRead) { const i = on.lastIndexOf(n); if (i >= 0) on.splice(i, 1); }   // one each: two agents can share a shown name
   const onWords = a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): '
     : a.switchesPartial === true && !split ? 'Have a job to start them after a restart (Kosmos has not read yet whether each is switched on): '
       : 'Start on their own after a restart: ';

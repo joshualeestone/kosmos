@@ -155,6 +155,16 @@ test('kosmos#11928: the switches not read are named apart from the ones read as 
   const ro = words.renderLines(Object.assign({}, part, { agents: old }));
   assert.equal(ro.code, 4);
   assert.ok(ro.lines.includes('Have a job to start them after a restart (Kosmos has not read yet whether each is switched on): Ana, Cy.'), ro.lines.join('\n'));
+  // two agents shown by one name, one read as on and one not: each is said once, neither is dropped
+  const twin = Object.assign({}, old, { on: ['Sam', 'Sam'], off: [], switchNotRead: ['Sam'] });
+  const rt = words.renderLines(Object.assign({}, part, { agents: twin }));
+  assert.ok(rt.lines.includes('Start on their own after a restart: Sam.'), rt.lines.join('\n'));
+  assert.ok(rt.lines.includes('Have a job to start them after a restart, but Kosmos could not read whether each is switched on: Sam.'), rt.lines.join('\n'));
+  // every switch unread: only the unread sentence, and never "No agent starts on its own"
+  const none = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: three, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(), unread: new Set(['ana', 'bo', 'cy']) }) } })));
+  const rn = words.renderLines(none);
+  assert.equal(rn.code, 4);
+  assert.deepEqual(rn.lines.filter((l) => /^(Start on their own|Have a job|No agent)/.test(l)), ['Have a job to start them after a restart, but Kosmos could not read whether each is switched on: Ana, Bo, Cy.']);
 });
 
 test('kosmos#11825: a part that cannot be read says so, and the others are still answered', () => {

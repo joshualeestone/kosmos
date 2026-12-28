@@ -115,7 +115,7 @@ function agents(platform, d) {
     notRead,
     hiddenNotRead,
     switchesUnread: !offSet && withJob.length > 0,
-    /* A job whose switch the Windows reader could not read is not called on (read uncapped here: kosmos#11927). */
+    /* Read uncapped here: kosmos#11927. */
     switchesPartial: switchNotRead.length > 0,
     switchNotRead: switchNotRead.map((a) => shown(a.name)),
   };
