@@ -73,10 +73,10 @@ test('engine: --ids prints numbers only; across projects each line names its pro
     { projectId: 'web', number: 4, sentence: 'Fix', builtAt: '2026-12-28T10:00:00.000Z' },
     { projectId: 'ops', number: 9, sentence: 'Rotate', builtAt: '2026-12-28T12:00:00.000Z' },
   ] };
-  assert.deepEqual(tasklist.sweepLines(across, 'ids', { flag: 'built' }), { lines: ['web 4', 'ops 9'], rc: 0 });
+  assert.deepEqual(tasklist.sweepLines(across, 'ids', { flag: 'built' }), { lines: ['web 4', 'ops 9'], rc: 0, warn: [] });
   const one = { listState: 'built', count: 1, tasks: [{ number: 7, sentence: 'x', builtAt: '2026-12-28T10:00:00Z' }] };
-  assert.deepEqual(tasklist.sweepLines(one, 'ids', { flag: 'built', project: 'web' }), { lines: ['7'], rc: 0 });
-  assert.deepEqual(tasklist.sweepLines({ all: true, listState: 'built', count: 0, tasks: [] }, 'ids', { flag: 'built' }), { lines: [], rc: 0 });
+  assert.deepEqual(tasklist.sweepLines(one, 'ids', { flag: 'built', project: 'web' }), { lines: ['7'], rc: 0, warn: [] });
+  assert.deepEqual(tasklist.sweepLines({ all: true, listState: 'built', count: 0, tasks: [] }, 'ids', { flag: 'built' }), { lines: [], rc: 0, warn: [] });
 });
 test('engine: --since keeps only marks strictly later, leaves out tasks never marked, and --json says the since time', () => {
   const body = { all: true, listState: 'every', count: 3, tasks: [
@@ -211,6 +211,11 @@ test('both CLIs: the wrong words are refused before anything is listed', async (
     [['--all', '--built', '--ids', '--since', '2026-12-28T10:00'], SHAPE],
     [['--all', '--built', '--ids', '--since', 'yesterday'], SHAPE],
     [['--all', '--built', '--ids', '--since', '2026-12-28', '--since', '2026-12-29'], 'Give --since once.'],
+    // Review 1: shapes the Mac's first check let through, and an empty value (a first sweep with an empty $LAST).
+    [['--all', '--built', '--ids', '--since', '2026-12-28T17Z'], SHAPE],
+    [['--all', '--built', '--ids', '--since', '2026-12-28T17:00:00+0600'], SHAPE],
+    [['--all', '--built', '--ids', '--since', ''], SHAPE],
+    [['--all', '--built', '--ids', '--since', '', '--since', '2026-12-28'], 'Give --since once.'],
   ];
   for (const [args, want] of cases) {
     await both(args, (r, label) => {
@@ -220,6 +225,33 @@ test('both CLIs: the wrong words are refused before anything is listed', async (
       assert.match(r.out.join('\n') + '\n' + r.err, new RegExp(want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), label);
     });
   }
+});
+test('both CLIs: a day that is not on the calendar is refused, never rolled over to the next month', async () => {
+  await both(['--all', '--built', '--ids', '--since', '2026-02-30'], (r, label) => {
+    assert.equal(r.code, 1, label);
+    assert.ok(!r.out.some((l) => /^(\S+ )?\d+$/.test(l)), label + ': a task number was printed');
+    assert.match(r.out.join('\n') + '\n' + r.err, /--since takes a time like/, label);
+  });
+});
+test('both CLIs: --ids on the --stale and --state every forms', async () => {
+  await both([A, '--stale', '--ids'], (r, label) => {
+    assert.equal(r.code, 0, label + ': ' + r.err);
+    assert.deepEqual(r.out, [], label + ': nothing made here has been quiet for 7 days');
+  });
+  await both(['--all', '--state', 'every', '--ids', '--since', FIRST_BUILT], (r, label) => {
+    assert.equal(r.code, 0, label + ': ' + r.err);
+    assert.deepEqual(r.out, [B + ' ' + N['b-built']], label);
+  });
+});
+test('engine: when the board sent fewer rows than it counted, a warning goes beside the numbers, not among them', () => {
+  const s = tasklist.sweepLines({ all: true, listState: 'built', count: 3, tasks: [{ projectId: 'web', number: 1 }] }, 'ids', { flag: 'built' });
+  assert.deepEqual(s.lines, ['web 1']);
+  assert.deepEqual(s.warn, ['The board counted 3 but sent 1: list again to see them all.']);
+  const e = tasklist.sweepLines({ all: true, listState: 'every', count: 1, doneCount: 25, tasks: [{ projectId: 'web', number: 2, group: 'done' }] }, 'ids', { flag: 'every' });
+  assert.deepEqual(e.warn, ['Only the 1 most recently finished of 25 done tasks were sent.']);
+  assert.deepEqual(tasklist.sweepLines({ all: true, listState: 'built', count: 1, tasks: [{ projectId: 'web', number: 1 }] }, 'ids', { flag: 'built' }).warn, []);
+  assert.equal(tasklist.sinceMs('2026-02-30'), null);
+  assert.equal(tasklist.sinceMs('2028-02-29'), Date.parse('2028-02-29'));
 });
 test('both CLIs: the other list words are still checked as before with --ids', async () => {
   await both([A, '--held', '--ids'], (r, label) => {

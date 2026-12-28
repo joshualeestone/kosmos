@@ -9273,24 +9273,26 @@ cmd_task() {
       # kosmos#11937: --ids or --json (one of them) and --since <time>, anywhere after list, are taken out here, so every
       # check below reads the rest exactly as before. --since needs --ids or --json: it keeps rows by their built mark, and
       # the printed list's counts and notes would not say a filter was applied.
-      local _tsw _tsrest=() _tswant=""
+      local _tsw _tsrest=() _tswant="" _tsseen=""
       for _tsw in "$@"; do
         if [ -n "$_tswant" ]; then _tsince="$_tsw"; _tswant=""; continue; fi
         if [ "$_tsw" = "--ids" ] || [ "$_tsw" = "--json" ]; then
           [ -z "$_tout" ] || { say "Give one of --ids or --json, once."; exit 2; }
           _tout="${_tsw#--}"
         elif [ "$_tsw" = "--since" ]; then
-          [ -z "$_tsince" ] || { say "Give --since once."; exit 2; }
-          _tswant=1
+          [ -z "$_tsseen" ] || { say "Give --since once."; exit 2; }
+          _tswant=1; _tsseen=1   # review 1: seen, apart from its value, so an empty --since "" is refused, not ignored
         else _tsrest+=("$_tsw"); fi
       done
       [ -z "$_tswant" ] || { say "--since needs a time after it, like 2026-12-28T17:00:00Z."; exit 2; }
-      if [ -n "$_tsince" ]; then
+      if [ -n "$_tsseen" ]; then
         [ -n "$_tout" ] || { say "--since goes with --ids or --json: kosmos task list <...> --built --ids --since <time>"; exit 2; }
-        case "$_tsince" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*[Z+-]*) case "$_tsince" in *[!0-9TZ:.+-]*) say "--since takes a time like 2026-12-28T17:00:00Z (a date alone is midnight UTC; a time needs its Z or offset)."; exit 2 ;; esac ;;
-          *) say "--since takes a time like 2026-12-28T17:00:00Z (a date alone is midnight UTC; a time needs its Z or offset)."; exit 2 ;; esac
+        # Review 1: the very pattern tools/windows/kosmos-cli.js and engine/tasklist.js (SINCE_RE) use, so the two CLIs
+        # refuse the same words here, before the board is asked. In a variable, as bash 3.2's =~ wants it.
+        local _tsre='^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,3})?)?(Z|[+-][0-9]{2}:[0-9]{2}))?$'
+        [[ "$_tsince" =~ $_tsre ]] || { say "--since takes a time like 2026-12-28T17:00:00Z (a date alone is midnight UTC; a time needs its Z or offset)."; exit 2; }
       fi
-      if [ -n "$_tout" ] || [ -n "$_tsince" ]; then
+      if [ -n "$_tout" ] || [ -n "$_tsseen" ]; then
         if [ "${#_tsrest[@]}" -gt 0 ]; then set -- "${_tsrest[@]}"; else set --; fi
       fi
       [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]] [--ids | --json [--since <time>]]   (or, with no project: --all, --every-project or --mine)"; exit 2; }

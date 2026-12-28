@@ -482,7 +482,11 @@ const SINCE_WORDS = '--since takes a time like 2026-12-28T17:00:00Z (a date alon
 function sinceMs(text) {
   if (typeof text !== 'string' || !SINCE_RE.test(text)) return null;
   const ms = Date.parse(text);
-  return Number.isFinite(ms) ? ms : null;
+  if (!Number.isFinite(ms)) return null;
+  /* Review 1: Date.parse rolls 2026-02-30 over to 2026-03-02; a day that is not on the calendar is refused instead. */
+  const [y, m, d] = text.slice(0, 10).split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d ? ms : null;
 }
 /**
  * The lines for `--ids` or `--json` (out) on a board answer `body`. opts: { flag: open|blocked|built|every|stale for
@@ -508,13 +512,19 @@ function sweepLines(body, out, opts = {}) {
     if (since === null) return { lines: [SINCE_WORDS], rc: 1 };
     tasks = tasks.filter((x) => typeof x.builtAt === 'string' && Date.parse(x.builtAt) > since);
   }
+  /* Review 1: the printed list says when the board sent fewer rows than it counted, or only the newest done ones; the
+     numbers alone would read as complete, so the same fact goes to stderr (warn), leaving stdout numbers only. */
+  const warn = [];
+  if (Number.isInteger(body.count) && body.count !== body.tasks.length) warn.push('The board counted ' + body.count + ' but sent ' + body.tasks.length + ': list again to see them all.');
+  const doneSent = body.tasks.filter((x) => x && x.group === 'done').length;
+  if (flag === 'every' && Number.isInteger(body.doneCount) && body.doneCount > doneSent) warn.push('Only the ' + doneSent + ' most recently finished of ' + body.doneCount + ' done tasks were sent.');
   if (out === 'json') {
     const answer = { ...body, tasks, count: tasks.length };
     if (since !== null) answer.since = new Date(since).toISOString();
-    return { lines: [JSON.stringify(answer)], rc: 0 };
+    return { lines: [JSON.stringify(answer)], rc: 0, warn };
   }
   const several = across && !opts.project;
-  return { lines: tasks.map((x) => (several ? one(x.projectId || '?') + ' ' : '') + (x.number != null ? x.number : '?')), rc: 0 };
+  return { lines: tasks.map((x) => (several ? one(x.projectId || '?') + ' ' : '') + (x.number != null ? x.number : '?')), rc: 0, warn };
 }
 
 const scrub = (v) => (typeof v === 'string' ? clean(v)
@@ -1246,6 +1256,7 @@ if (require.main === module) {
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
     const res = sweepLines(body, out, { flag: flag || '', project: proj || '', days: days ? Number(days) : undefined, mine: extra === 'mine', every: extra === 'every', since: since || '', state: st || '', hide: hide === 'hide' });
     if (res.lines.length) (res.rc ? process.stderr : process.stdout).write(res.lines.join('\n') + '\n');
+    if (Array.isArray(res.warn) && res.warn.length) process.stderr.write(res.warn.join('\n') + '\n');
     process.exit(res.rc);
   }
   if (verb === 'files') {   // kosmos#8214: `node tasklist.js files <project or "">`, the board's built list on stdin
