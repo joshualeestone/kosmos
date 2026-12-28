@@ -62,8 +62,10 @@ android {
         applicationId "io.kosmos.app"
         minSdk 24
         targetSdk 36
-        versionCode 7
-        versionName "0.2.1"
+        // kosmos#8046: 8 is the first build with the microphone (Talk mode #11691, dictation #11247). 7 (0.2.1,
+        // no microphone) is the build on Play; never upload 8 before 7 is live in production.
+        versionCode 8
+        versionName "0.2.2"
         // kosmos#8046 native push: empty unless KOSMOS_FIREBASE_CONFIG is set (see firebaseSettings above).
         // Written as Java string literals, so a quote or backslash in the file cannot break the generated class.
         def javaString = { String v -> '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"' }
