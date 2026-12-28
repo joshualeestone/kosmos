@@ -278,6 +278,54 @@ test('engine: --state every lists no more done rows than the printed list shows'
   for (let i = 1; i <= tasklist.EVERY_DONE_SHOWN + 5; i++) done.push({ projectId: 'web', number: i, group: 'done' });
   const s = tasklist.sweepLines({ all: true, listState: 'every', count: done.length, doneCount: done.length, tasks: done }, 'ids', { flag: 'every' });
   assert.equal(s.lines.length, tasklist.EVERY_DONE_SHOWN);
+  assert.deepEqual(s.warn, ['Only the ' + tasklist.EVERY_DONE_SHOWN + ' most recently finished of ' + done.length + ' done tasks were sent.'], 'review 5: as the printed list says it');
+  // And --since narrows what is printed, not what the board sent: no warning when every done row came.
+  const few = [{ projectId: 'web', number: 1, group: 'done', builtAt: '2026-12-01T00:00:00Z' }, { projectId: 'web', number: 2, group: 'done' }];
+  const f = tasklist.sweepLines({ all: true, listState: 'every', count: 2, doneCount: 2, tasks: few }, 'ids', { flag: 'every', since: '2026-12-02' });
+  assert.deepEqual(f.lines, []);
+  assert.deepEqual(f.warn, [], 'a false warning after --since');
+});
+/* Review 5: --mine and --every-project reach sweepLines' older-board checks only if each CLI passes them on. A board
+   that ignored mine=1 (or every=1) sends everyone's (or only the caller's) tasks unmarked; dropping the word would print
+   those as the answer. Windows runs against a stub board; the Mac's sweep line is run as it stands in install/kosmos
+   (read from the file, not a copy), since a stub cannot pass its health and token checks. */
+test('review 5: an older board that ignored mine=1 or every=1 is refused by --ids on both CLIs', async () => {
+  const http = require('node:http');
+  const OLDER = { all: true, listState: 'built', count: 2, tasks: [{ projectId: 'web', number: 1 }, { projectId: 'ops', number: 2 }] };   // no mine, no every
+  const stub = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(req.url.startsWith('/api/tasks') ? OLDER : { ok: true, app: 'kosmos' }));
+  });
+  await new Promise((r) => stub.listen(0, '127.0.0.1', r));
+  try {
+    const url = `http://127.0.0.1:${stub.address().port}`;
+    for (const [args, older] of [[['--mine', '--built', '--ids'], /older than --mine/], [['--every-project', '--built', '--ids'], /older than --every-project/]]) {
+      const out = []; const err = [];
+      const code = await cli.main(['task', 'list', ...args], { env: {}, url,
+        hook: { resolveUrl: () => url, readBoardToken: () => null, agentToken: () => 'ab12cd34' }, out: (x) => out.push(x), err: (x) => err.push(x) });
+      assert.equal(code, 1, 'Windows ' + args.join(' ') + ': ' + out.join('|'));
+      assert.deepEqual(out, [], 'Windows ' + args.join(' ') + ': nothing printed as the answer');
+      assert.match(err.join('\n'), older, 'Windows ' + args.join(' '));
+    }
+  } finally { await new Promise((r) => stub.close(r)); }
+  if (SKIP_POSIX_SHELL) return;
+  const src = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8').split('\n');
+  const line = src.find((l) => l.includes('"$_xmod" sweep "$_tout"'));
+  assert.ok(line, 'FIXTURE: the across sweep line is not in install/kosmos');
+  const run = (mine, every) => require('node:child_process').spawnSync('/bin/bash', ['-c', 'exec 3>&1; ' + line.trim()], {
+    env: { ...process.env, _xbody: JSON.stringify(OLDER), _xnode: process.execPath, _xmod: path.join(__dirname, 'engine', 'tasklist.js'),
+      _tout: 'ids', _xflag: 'built', _xproj: '', _xdays: '', _tmine: mine, _tevery: every, _tsince: '' }, encoding: 'utf8' });
+  const m = run('1', '');
+  assert.equal(m.status, 1, 'Mac --mine: ' + m.stdout);
+  assert.equal(m.stdout, '', 'Mac --mine: nothing printed as the answer');
+  assert.match(m.stderr, /older than --mine/);
+  const e = run('', '1');
+  assert.equal(e.status, 1, 'Mac --every-project: ' + e.stdout);
+  assert.match(e.stderr, /older than --every-project/);
+  // CONTROL: neither word, so the same answer is a plain --all list and is printed.
+  const plain = run('', '');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.stdout, 'web 1\nops 2\n');
 });
 test('both CLIs: the other list words are still checked as before with --ids', async () => {
   await both([A, '--held', '--ids'], (r, label) => {
