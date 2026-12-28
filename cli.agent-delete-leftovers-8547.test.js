@@ -514,7 +514,7 @@ for (const [label, go] of RUNNERS) {
   test(`kosmos#11943 ${label}: with --yes, a name that is also how another removed agent is shown is refused (control: --list takes it)`, () => withStub({ removed: { agents: [{ name: 'Kat', shownAs: 'Old' }, { name: 'agent-7', shownAs: 'Kat' }] }, plans: { Kat: FULL('Kat'), 'agent-7': FULL('agent-7') } }, async (port, seen) => {
     const r = await go(port, ['agent', 'delete-leftovers', 'Kat', '--yes']);
     assert.equal(r.code, 2, r.out);
-    assert.match(r.out, /Kat is one removed agent's name and how another is shown \(agent-7\); with --yes that is not enough to tell them apart\./);
+    assert.match(r.out, /Kat is one removed agent's name and how another is shown \(agent-7\); with --yes that is not enough to tell them apart, so delete it at a terminal or from the board\./);
     assert.equal(seen.filter((x) => x.url !== '/api/removed').length, 0, 'a plan or a delete was sent');
     const l = await go(port, ['agent', 'delete-leftovers', 'Kat', '--list']);
     assert.equal(l.code, 0, l.out);

@@ -261,8 +261,8 @@ const USAGE = {
     '                                                  only leftovers that are nothing but a startup job; it needs the board token,',
     '                                                  which a Windows agent may not hold',
     '  kosmos agent delete-leftovers --list            show what it would delete and what each one loses, and delete nothing',
-    '  kosmos agent delete-leftovers "<name>" ... [--yes | --list]   only those removed agents; --yes deletes them with no',
-    '                                                  question, by exact name only (for a check that deletes the agents it made)',
+    '  kosmos agent delete-leftovers "<name>" ... [--yes | --list]   only those removed agents; --yes: no question, exact',
+    '                                                  names only (for a check that deletes the agents it made)',
   ].join('\n'),
   feedback: [
     'Usage: kosmos feedback write [text]      (or --body-file <file>, or pipe the report in on stdin)',
@@ -4705,7 +4705,7 @@ async function agentRemove(ctx, args) {
    What is NOT done in bulk, by design:
    - a plan that asks for the name to be typed (something may be lost for good, or the folder may only be out of sight):
      listed, and left for the board, where its reason is shown first;
-   - with --yes, anything but a startup-job-only delete: a full delete retires the agent's community account and its
+   - with --yes and no names, anything but a startup-job-only delete: a full delete retires the agent's community account and its
      tokens, which nothing brings back, so it needs a person at the terminal. --yes clears the tasks, which can always be
      set up again.
    kosmos#11943: names (`delete-leftovers <name> ...`) narrow the run to those removed agents and nothing else, and with
@@ -4759,7 +4759,7 @@ async function agentDeleteLeftovers(ctx, args) {
       const folded = names.filter((n) => n.name.toLowerCase() === w.toLowerCase());
       const hit = exact || (folded.length === 1 && !yes ? folded[0] : null);
       const alsoShown = yes && exact ? names.find((x) => x.shown === w && x.name !== w) : null;
-      if (alsoShown) { bad.push(w + ' is one removed agent\'s name and how another is shown (' + alsoShown.name + '); with --yes that is not enough to tell them apart'); continue; }
+      if (alsoShown) { bad.push(w + ' is one removed agent\'s name and how another is shown (' + alsoShown.name + '); with --yes that is not enough to tell them apart, so delete it at a terminal or from the board'); continue; }
       if (hit) { if (!pick.includes(hit)) pick.push(hit); continue; }
       if (folded.length > 1) bad.push(w + ' matches more than one removed agent; give its exact name');
       else if (folded.length === 1) bad.push(w + ' is not the exact name of a removed agent; with --yes give the exact name, ' + folded[0].name);
