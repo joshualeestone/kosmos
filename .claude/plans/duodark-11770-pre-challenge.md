@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: duodark-11770
-diff_hash: bba0282bcfb9b447eba2051784ef8a4d59197eca28fab422fb94bed352fbb435
+diff_hash: c79a370e5b713433c8da6910aa1c3abf0f17d1b3999bbd35cc372172deb18a74
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T12:33:01Z
-iterations: 5
+timestamp: 2026-12-28T03:37:10Z
+iterations: 6
 converged: true
 ---
 
@@ -59,6 +59,17 @@ After convergence the branch was squashed onto its merge-base and rebased onto o
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
 **Self-generated:** 0 of the above
+**Converged** - no new actionable findings.
+
+
+#### Iteration 6 (after rebasing onto main 80771c69df for the iPhone turn, 12-27)
+**Reviewer model:** sonnet, whole branch. It was not fully blind: this proof is in the branch diff, and it says so.
+**Why:** the rebase left both commits identical (git range-diff "="). Since the last round, main changed ios-duo.yml (#11908 keeps result bundles 3 days), so a round read that file whole. Validation passed on this tree (hash c79a370e5b71). The root ios.*.test.js files pass, 232 of 232.
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 0 new NITs
+**Self-generated:** 0 of the above
+- [WARNING] DuoPanesUITests.swift:586 - nothing checks that Dana's and Cleo's rows are on screen when the dark pictures are taken, while the light test drags rows into view --> DEFERRED (measured on the light twin): the light test launches the same way ("tap", KOSMOS_SAMPLE_OPEN=dana; only the theme differs). Its first "unfolded" picture, taken before any drag, shows Dana's row with no count, Cleo 3 and Eli 1 (ios-duo run 52098492749, design-shot-panes-unfolded). The drag in the light test comes after a relaunch, for Farah. A theme does not move rows. This run's dark pictures are looked at before they go on the card as evidence.
+- NITs re-raised, already listed: "the light one" comment (iteration 5), the third copy of brightness (iterations 3 to 5).
+- STRENGTH: ios-duo.yml fits together: 14 tests and want=14; the xcresult, log, upload and export names match; the failed-run bundle (3 days) and the design shots (14 days) do not collide.
 **Converged** - no new actionable findings.
 
 ### Final Ledger
