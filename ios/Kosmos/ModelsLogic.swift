@@ -87,7 +87,7 @@ enum Models {
     {"accounts":[
      {"dir":"/s/claude","provider":"anthropic","providerName":"Anthropic / Claude","email":"dana@example.com","connection":{"badge":"working","observedAgeMs":120000}},
      {"dir":"/s/claude2","provider":"anthropic","providerName":"Anthropic / Claude","name":"Team account","connection":{"badge":"signed_in_unverified"}},
-     {"dir":"/s/openai","provider":"openai","providerName":"OpenAI / Codex","keyTail":"4f2a","connection":{"state":"none","because":"The key was refused."}}
+     {"dir":"/s/openai","provider":"openai","providerName":"OpenAI","keyTail":"4f2a","connection":{"state":"none","because":"The key was refused."}}
     ]}
     """#
 

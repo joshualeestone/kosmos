@@ -30,7 +30,7 @@ final class ModelsUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "models-account").matching(NSPredicate(format: "label == %@", label)).firstMatch.exists,
                           "no row reads: " + label)
         }
-        XCTAssertTrue(app.staticTexts["Anthropic / Claude"].waitForExistence(timeout: 5) && app.staticTexts["OpenAI / Codex"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Anthropic / Claude"].waitForExistence(timeout: 5) && app.staticTexts["OpenAI"].waitForExistence(timeout: 5),
                       "one section per provider, its name as written")
         XCTAssertTrue(app.staticTexts["To check, sign in, add or change an account, use Settings on your computer."].waitForExistence(timeout: 5),
                       "the footer that sends changes to the computer")
