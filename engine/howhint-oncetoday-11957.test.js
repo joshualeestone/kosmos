@@ -102,3 +102,29 @@ test('#11957 removing older days takes only this line\'s marks; CONTROL: a longe
   assert.equal(daily(root).filter((f) => f.endsWith('-x-' + NAME + '-20261228')).length, 1, 'a longer name\'s mark was taken as this line\'s older day: ' + daily(root));
   assert.equal(daily(root).filter((f) => /[0-9a-f]{16}-task-built-waiting-20261228$/.test(f) && !f.includes('-x-')).length, 0, 'this line\'s older day was kept: ' + daily(root));
 });
+
+test('#11957 the sweep takes earlier days only, any agent\'s; CONTROL: a later date (a caller whose clock is ahead) is kept', () => {
+  const root = fresh();
+  assert.equal(hh.onceToday(NAME, { env: envFor('pete', root), now: DAY1 }), true);
+  assert.equal(hh.onceToday(NAME, { env: envFor('kitty', root), now: DAY2 }), true);   // a caller a day ahead
+  assert.equal(hh.onceToday(NAME, { env: envFor('mona', root), now: DAY1 }), true);   // mona on DAY1 must not take kitty's DAY2
+  assert.equal(daily(root).filter((f) => f.endsWith('-20261229')).length, 1, 'a later-dated mark was removed: ' + daily(root));
+  assert.equal(hh.onceToday(NAME, { env: envFor('kitty', root), now: DAY2 }), false, 'the caller ahead saw it twice on its day');
+  assert.equal(hh.onceToday(NAME, { env: envFor('mona', root), now: DAY2 }), true);
+  assert.deepEqual(daily(root).map((f) => f.slice(-8)), ['20261229', '20261229'], 'earlier days of other agents were not swept: ' + daily(root));
+});
+
+test('#11957 a token agent whose name cannot be read just now is shown the line and nothing is marked', { skip: (process.platform === 'win32' || (process.getuid && process.getuid() === 0)) && 'needs file modes' }, () => {
+  const root = fresh();
+  fs.mkdirSync(path.join(root, 'sendertokens'));
+  const f = path.join(root, 'sendertokens', 'mona.json');
+  fs.writeFileSync(f, JSON.stringify({ tokens: [{ token: 'cccc3333', name: 'mona' }] }));
+  fs.chmodSync(f, 0o000);
+  try {
+    for (let k = 0; k < 2; k += 1) assert.equal(hh.onceToday(NAME, { env: { KOSMOS_AGENT_TOKEN: 'cccc3333', KOSMOS_HOWHINT_ROOT: root }, now: DAY1 }), true, 'hidden although who it is could not be read');
+    assert.deepEqual(daily(root), [], 'a mark was made for an agent that could not be named');
+  } finally { fs.chmodSync(f, 0o600); }
+  // CONTROL: readable again, the same token is named and marked once.
+  assert.equal(hh.onceToday(NAME, { env: { KOSMOS_AGENT_TOKEN: 'cccc3333', KOSMOS_HOWHINT_ROOT: root }, now: DAY1 }), true);
+  assert.equal(hh.onceToday(NAME, { env: { KOSMOS_AGENT_TOKEN: 'cccc3333', KOSMOS_HOWHINT_ROOT: root }, now: DAY1 }), false, 'CONTROL: the readable token was not marked');
+});

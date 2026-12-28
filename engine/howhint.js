@@ -29,6 +29,10 @@
  *
  * Both CLIs call this one module (install/kosmos through `node howhint.js <command> [args]`, the Windows CLI through
  * require), so the rule and the record are the same everywhere. The data folder is store.currentDataRoot(). Never throws.
+ *
+ * kosmos#11957: onceToday(name) is a second, separate rule for a line an agent reads at most once a day (task built's
+ * --waiting line): same agent key and same marks folder, a dated mark per agent, and it fails OPEN (shown where nothing
+ * can be recorded), the reverse of the pointer above. install/kosmos asks it as `node howhint.js --once-today <name>`.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -194,7 +198,9 @@ function hint(command, args, opts) {
 
 /* kosmos#11957: a line an agent reads at most once a day (the computer's local date), such as task built's --waiting
    line. True when this call should show it. The mark is the agent's key, the name and the day, made with wx, so one
-   call per agent per day gets true even with two at once; making it removes every older day's mark for that name. It
+   call per agent per day gets true even with two at once; making it removes every agent's marks for that name dated
+   before that day (never a later date, so two callers whose clocks disagree on the date cannot keep removing each
+   other's marks). It
    fails OPEN, unlike hint: with nobody known, a test process, or no place to keep the mark it returns true, which is
    the line's behaviour before this (shown at every call), so nothing is hidden where nothing can be recorded. */
 const DAILY_NAME = /^[a-z][a-z-]*$/;
@@ -216,7 +222,7 @@ function onceToday(name, opts) {
     try {
       for (const f of fs.readdirSync(kept.dir)) {
         const m = older.exec(f);
-        if (m && m[1] !== day) { try { fs.unlinkSync(path.join(kept.dir, f)); } catch { /* gone already */ } }
+        if (m && m[1] < day) { try { fs.unlinkSync(path.join(kept.dir, f)); } catch { /* gone already */ } }   // YYYYMMDD sorts as text
       }
     } catch { /* kept as it is */ }
     return true;
