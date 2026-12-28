@@ -451,6 +451,7 @@ for (const [label, go] of RUNNERS) {
     assert.match(l.out, /Kat: Its folder, to the Recycle Bin/);
     assert.match(l.out, /Left for the board, where each one asks for its name to be typed first: typey\./);
     assert.doesNotMatch(l.out, /v2check/);
+    assert.ok(!seen.some((x) => /v2check/.test(x.url)), 'an agent nobody named was read');
     assert.match(l.out, /it asks once first\), or with --yes and the exact names\./);
     assert.equal(deletes(seen).length, 0, '--list deleted');
   }));
@@ -519,6 +520,15 @@ for (const [label, go] of RUNNERS) {
     assert.equal(l.code, 0, l.out);
     assert.ok(seen.some((x) => x.url === '/api/agent/Kat/leftover'), 'control: --list did not read the exact name');
     assert.equal(deletes(seen).length, 0);
+  }));
+  test(`kosmos#11943 ${label}: with --yes, a plan the engine resolved to another spelling is not deleted (control: --list shows it)`, () => withStub({ removed: { agents: [{ name: 'kat' }, { name: 'v2check1' }] }, plans: { kat: FULL('Kat'), v2check1: TASK_ONLY('v2check1') } }, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'kat', 'v2check1', '--yes']);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /Not offered for Kat: Kosmos found it on this computer as Kat, not as the name given, and with --yes only the exact name is deleted\./);
+    assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2check1/leftover'], r.out);
+    const l = await go(port, ['agent', 'delete-leftovers', 'kat', '--list']);
+    assert.equal(l.code, 0, l.out);
+    assert.match(l.out, /Kat: Its folder, to the Recycle Bin/);
   }));
   test(`kosmos#11943 ${label}: names with no terminal and no --yes are refused, and the hint says --yes deletes their whole leftover`, () => withStub(NAMED, async (port, seen) => {
     const r = await go(port, ['agent', 'delete-leftovers', 'v2check1']);
