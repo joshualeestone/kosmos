@@ -2920,6 +2920,8 @@ async function taskMessage(ctx, argsIn) {
   const noReply = lead || nr.noReply;
   const dueTook = takeDueFlag(ctx, nr.rest, took.to.length);   // kosmos#11899
   if (!dueTook) return 2;
+  // kosmos#11944: refused here with the other argument refusals (2), not by the board after sending (which exits 1).
+  if (dueTook.due && noReply) { ctx.err('--due asks for an answer and --no-reply says none is needed, so use one or the other. Nothing was sent.'); return 2; }
   const tookFiles = takeFileArg(ctx, dueTook.rest, TASK_FILE_WORDS);   // kosmos#11297
   if (tookFiles.code) return tookFiles.code;
   const files = tookFiles.files;

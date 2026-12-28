@@ -145,6 +145,26 @@ for (const [label, run] of CLIS) {
     assert.deepEqual(asksFor('otto', n), []);
   });
 
+  // kosmos#11944: --due with --no-reply is an argument refusal like the others, so it exits 2 from the CLI (its own
+  // sentence, "Nothing was sent.") instead of 1 from the board's 400 ("that message was not recorded"). Both spellings.
+  test(`kosmos#11944 ${label}: --due with --no-reply exits 2 from the CLI, leading or among the options, and records nothing`, async () => {
+    const n = make(label + ' noreply');
+    const lead = await run(['task', 'message', '--no-reply', projectId, String(n), '--to', 'otto', '--due', '30m', 'hello'], token('mara'));
+    assert.equal(lead.code, 2, lead.text);
+    assert.match(lead.text, /--due asks for an answer and --no-reply says none is needed, so use one or the other\. Nothing was sent\./);
+    assert.doesNotMatch(lead.text, /not recorded/, 'refused by the board, not the CLI');
+    const among = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--due', '30m', '--no-reply', 'hello'], token('mara'));
+    assert.equal(among.code, 2, among.text);
+    assert.match(among.text, /Nothing was sent\./);
+    assert.doesNotMatch(among.text, /not recorded/, 'refused by the board, not the CLI');
+    assert.equal(said(n).length, 0, 'a refused message was recorded');
+    assert.deepEqual(asksFor('otto', n), []);
+    // Control: --no-reply alone still sends.
+    const fyi = await run(['task', 'message', projectId, String(n), '--to', 'otto', '--no-reply', 'fyi only'], token('mara'));
+    assert.equal(fyi.code, 0, fyi.text);
+    assert.equal(said(n).at(-1).text, 'fyi only');
+  });
+
   test(`kosmos#11899 ${label} control: the same message without --due sets no ask`, async () => {
     const n = make(label + ' control');
     const r = await run(['task', 'message', projectId, String(n), '--to', 'otto', 'post the script path'], token('mara'));
