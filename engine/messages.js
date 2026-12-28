@@ -1834,7 +1834,11 @@ const RELAYS_IN_FLIGHT = new Map();   // recipient sessionName + NUL + post id -
 const relayKey = (toName, postId) => toName + '\u0000' + postId;
 // No double quote: the Mac CLI reads a refusal with sed, which stops at the first one.
 const RELAY_WAY_THROUGH = 'If this is something else they need, not a relay, send it again without --in-reply-to; if it is not theirs after all, say so under the post in the room';
-function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
+/* kosmos#11914: how long a relay waits for another one being typed to the same agent about the same post. Past it, the
+   relay goes without that check (a possible duplicate is better than one lost behind a delivery that never settles). */
+let RELAY_WAIT_MAX_MS = 20 * 1000;
+const RELAY_PAST_WAIT = new WeakSet();   // inputs whose wait ran out: the in-flight check is skipped for them
+function relayAlreadyReached(log, { from, toName, postId, now, roster, pastWait }) {
   try {
     // Only rows after the post can answer, claim or relay it, so every scan below reads from the post on.
     const postIdx = log.findIndex((m) => m && m.kind === 'post' && m.id === postId);
@@ -1872,6 +1876,8 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     const holder = claimOf(postId, after, members);
     if (holder) {
       if (canon(holder.by) !== to) return null;
+      // kosmos#11914: a claim older than the asked window is held work; a message citing its post now is a follow-up.
+      if (!(now - Date.parse(holder.at) <= CLAIM_ASKED_MINUTES * 60 * 1000)) return null;
       const tail = 'so nothing was sent: it is theirs. ' + RELAY_WAY_THROUGH;
       return { say: `${to} already claimed ${postId} (${claimAge(holder.at, now)}), ${tail}`, log: `${to} already claimed ${postId}, ${tail}` };
     }
@@ -1882,7 +1888,7 @@ function relayAlreadyReached(log, { from, toName, postId, now, roster }) {
     /* A relay being typed to them now: on the asynchronous path the caller waits for it (`wait`) and asks again, so a
        delivery that fails never leaves them with none; a synchronous caller refuses, saying so. */
     const flying = RELAYS_IN_FLIGHT.get(relayKey(to, postId));
-    for (const mark of flying ? [...flying] : []) {
+    for (const mark of flying && !pastWait ? [...flying] : []) {
       if (now - mark.startedAt > SEND_DEDUP_WINDOW_MS) { flying.delete(mark); continue; }
       if (canon(mark.from) === me) continue;
       // Only a synchronous caller reads this (the outbox drain, which tries the kept message again by itself).
@@ -2135,12 +2141,20 @@ function sendWithDelivery(input, roster, deliverToPane) {
      was still unclaimed. After the same-send folds above, so a retry of a relay that went is answered with its own
      receipt, not refused. */
   if (replyTo && !corrects) {
-    const relayHeld = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster });
+    const relayHeld = relayAlreadyReached(log, { from, toName, postId: replyTo, now: Date.parse(at), roster, pastWait: RELAY_PAST_WAIT.has(input) });
     /* A relay still being typed: wait for it, then ask again (asynchronous callers only, the ones whose deliveries can
        be in flight; the same input, so every check runs again on the record as it then stands). */
     if (relayHeld && relayHeld.wait && deliverToPane !== chat.deliver) {
-      const again = () => sendWithDelivery(input, roster, deliverToPane);
-      return relayHeld.wait.then(again, again);
+      // kosmos#11914: at most RELAY_WAIT_MAX_MS; then a copy of the input that skips the in-flight check.
+      let timer = null;
+      const ranOut = new Promise((resolve) => { timer = setTimeout(() => resolve(true), RELAY_WAIT_MAX_MS); if (timer.unref) timer.unref(); });
+      return Promise.race([relayHeld.wait.then(() => false, () => false), ranOut]).then((late) => {
+        clearTimeout(timer);
+        if (!late) return sendWithDelivery(input, roster, deliverToPane);
+        const past = { ...input };
+        RELAY_PAST_WAIT.add(past);
+        return sendWithDelivery(past, roster, deliverToPane);
+      });
     }
     if (relayHeld) {
       logRefusedSend(from, toName, relayHeld.log, at);
@@ -6451,6 +6465,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   quotedSegments, quoteWorthy, QUOTE_MIN_CHARS, QUOTE_MIN_WORDS,
   projectOfPost, kindOfId, owedElsewhere,
   _withPendingForTests: withPending,
+  _setRelayWaitMaxForTests: (ms) => { const was = RELAY_WAIT_MAX_MS; RELAY_WAIT_MAX_MS = ms; return was; },   // kosmos#11914
   _setPendingForTests: (id, entry) => { if (entry) PENDING_POSTS.set(id, entry); else PENDING_POSTS.delete(id); },
   /* kosmos#8178: what a board restart forgets (every id it handed out, and the posts still pending), keeping the files. */
   _idsRetryNowForTests: () => { IDS_RETRY_AFTER = 0; },   // kosmos#8178 round 5: the pause has passed

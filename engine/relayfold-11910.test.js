@@ -157,7 +157,7 @@ test('the working rules and the claim guide say to send a relay with the post as
     assert.match(flat, /To tell a member a post is theirs: `kosmos msg --in-reply-to <postId> <name> "\.\.\."`, not sent if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
-  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they already hold the claim, or when nobody holds it and another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they claimed it in the last 30 minutes, or when nobody holds it and another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
   assert.match(g, /send it without --in-reply-to\. Never held back this way: a message about a post you wrote or that names you, one to the agent who wrote it, one to an agent who has spoken to you since it \(a direct message, a room post naming you, or a room answer under your post\), and one to an agent who claimed it and gave it back\./);
 });
 
@@ -444,4 +444,52 @@ test('a relay written while its post was being delivered still counts after the 
   append({ kind: 'message', id: 'm90', from: 'leo', to: 'mara', text: 'this one is yours', in_reply_to: 'm91', at: ago(31), state: 'placed' });
   append({ kind: 'post', id: 'm91', project: 'p', from: 'you', operator: true, to: MEMBERS, text: 'another one', outcomes: {}, at: old });
   assert.equal(relay('april', 'mara', 'm91').r.state, chat.DELIVERY.PLACED, 'CONTROL: a relay past the window still counted');
+});
+
+// kosmos#11914: the holder case lasts the asked window from the claim; a message citing the post after it is a follow-up.
+test('a claim older than 30 minutes holds nothing back; control: at 29 minutes it does', () => {
+  seedPost('m1');
+  seedPost('m31');
+  assert.equal(claim('mara', 'm1').ok, true);
+  assert.equal(claim('mara', 'm31').ok, true);
+  // Both backdated in one rewrite, before anything reads the record again (a same-length rewrite later would be cached).
+  const age = { m1: 29, m31: 31 };
+  const rows = fs.readFileSync(messages.LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  for (const r of rows) if (r.kind === 'reaction' && r.claim === true && age[r.of]) r.at = ago(age[r.of]);
+  fs.writeFileSync(messages.LOG, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: a claim 29 minutes old held nothing back');
+  const late = relay('leo', 'mara', 'm31', 'your fix for m31 broke the sign-in page');
+  assert.equal(late.r.state, chat.DELIVERY.PLACED, late.r.because);
+  assert.equal(late.typed, true);
+});
+
+// kosmos#11914: a relay waits at most RELAY_WAIT_MAX_MS for another being typed, then goes without that check.
+test('a relay waiting on one that never settles goes when the wait runs out; control: with a long cap it is still waiting', async () => {
+  const never = () => new Promise(() => {});
+  const typed = [];
+  const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
+  const was = messages._setRelayWaitMaxForTests(60 * 1000);
+  try {
+    // CONTROL: the cap is what lets it go: with a minute's cap, it is still waiting 100 ms on.
+    seedPost('m1');
+    as('leo');
+    messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm1' }, board.agents, never);
+    as('april');
+    let settled = false;
+    messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm1 is your lane', inReplyTo: 'm1' }, board.agents, fast).then(() => { settled = true; });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(settled, false, 'CONTROL: the relay did not wait at all');
+    assert.deepEqual(typed, []);
+  } finally { messages._setRelayWaitMaxForTests(was); }
+  // The same, with a 50 ms cap, on another post.
+  messages._setRelayWaitMaxForTests(50);
+  try {
+    seedPost('m30');
+    as('leo');
+    messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm30' }, board.agents, never);
+    as('april');
+    const r = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm30 is your lane', inReplyTo: 'm30' }, board.agents, fast);
+    assert.equal(r.state, chat.DELIVERY.PLACED, 'the waiting relay was never sent: ' + r.because);
+    assert.deepEqual(typed, ['mara']);
+  } finally { messages._setRelayWaitMaxForTests(was); }
 });
