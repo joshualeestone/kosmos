@@ -66,16 +66,16 @@ function agentLines(a, mark) {
   const missing = strings(a.missing);
   const unknown = strings(a.unknown);
   const out = [];
-  /* kosmos#11928: a board that names the switches it could not read (switchNotRead) has left them out of `on`, so `on` is
-     said plainly and the rest apart, in words that promise no later read. An older board sends no such list: its `on`
-     still holds them, so it keeps the sentence that covers them all. */
+  /* kosmos#11928: the switches the board could not read (switchNotRead) are taken out of `on` and said apart, in words
+     that promise no later read. An older board sends no such list, so it keeps the sentence that covers them all. */
   const split = a.switchesPartial === true && Array.isArray(a.switchNotRead);
   const switchNotRead = split ? strings(a.switchNotRead) : [];
+  if (split) for (let i = on.length - 1; i >= 0; i -= 1) if (switchNotRead.includes(on[i])) on.splice(i, 1);
   const onWords = a.switchesUnread === true ? 'Have a job to start them after a restart (Kosmos could not read whether it is switched on): '
     : a.switchesPartial === true && !split ? 'Have a job to start them after a restart (Kosmos has not read yet whether each is switched on): '
       : 'Start on their own after a restart: ';
   if (on.length) out.push(onWords + on.join(', ') + '.');
-  if (switchNotRead.length) out.push('Have a job to start them after a restart, but Kosmos could not read whether it is switched on: ' + switchNotRead.join(', ') + '.');
+  if (switchNotRead.length) out.push('Have a job to start them after a restart, but Kosmos could not read whether each is switched on: ' + switchNotRead.join(', ') + '.');
   if (a.switchesUnread === true || a.switchesPartial === true) mark(4);
   if (off.length) out.push('Their job is switched off, so they do not start by themselves after a restart: ' + off.join(', ') + '.');
   if (missing.length) { mark(1); out.push('Will not come back by themselves after a restart (no job starts them): ' + missing.join(', ') + '.'); }

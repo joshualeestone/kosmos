@@ -6,15 +6,18 @@ words suggested a later run would help.
 
 ## Change
 - engine/afterrestart.js agents(): `switchNotRead` lists the withJob agents in the reader's `unread` set (not
-  off), shown names. They are left out of `on`. `switchesPartial` is now `switchNotRead.length > 0`.
+  off), shown names. They STAY in `on`, as before, so a words module from an older install (board and engine
+  files on disk at different versions) still names them under its old sentence. `switchesPartial` is now
+  `switchNotRead.length > 0`, the same meaning as before.
 - engine/afterrestartwords.js agentLines(): when the board sends `switchNotRead`, `on` is said with the plain
-  "Start on their own after a restart" sentence and the unread ones in a separate sentence that promises no
+  "Start on their own after a restart" sentence over `on` minus `switchNotRead`, and the unread ones in a separate sentence that promises no
   later read. A board without the field (older) keeps the old covering sentence. Exit 4 stays.
 
 ## Rejected
 - Dropping switchesPartial: the Windows CLI can read an older board's JSON, so the boolean stays.
+- Leaving the unread agents out of `on` in the JSON (round 1): an older words module would then never name them.
 - Card's example wording "Kosmos could not read whether these are switched on": used the existing
-  switchesUnread sentence's shape instead so the two read alike.
+  switchesUnread sentence's shape ("whether each is switched on") so the two read alike.
 
 ## Weakest premise
 That `dis.unread` never also holds an agent in `dis.jobs`; if it did, the agent is said as off (read), which

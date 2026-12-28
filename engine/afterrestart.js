@@ -101,12 +101,13 @@ function agents(platform, d) {
   /* A job whose folder is gone starts nothing: survey's own note says it fails every time it runs. Said apart, as wrong. */
   const noFolder = rows.filter((a) => a.job === true && a.folder === false);
   const withJob = rows.filter((a) => a.job === true && a.folder !== false);
-  /* kosmos#11928: a job whose switch the Windows reader could not read is named apart, not lumped in with the ones read as on. */
+  /* kosmos#11928: a job whose switch the Windows reader could not read is also named in switchNotRead. It stays in `on`, as
+     before, so a words module from an older install still names it; the words take it out of `on` when this list is sent. */
   const unreadSet = offSet && dis.unread instanceof Set ? dis.unread : null;
   const switchNotRead = unreadSet ? withJob.filter((a) => !offSet.has(a.name) && unreadSet.has(a.name)) : [];
   return {
     known: true,
-    on: withJob.filter((a) => !(offSet && offSet.has(a.name)) && !switchNotRead.includes(a)).map((a) => shown(a.name)),
+    on: withJob.filter((a) => !(offSet && offSet.has(a.name))).map((a) => shown(a.name)),
     off: offSet ? withJob.filter((a) => offSet.has(a.name)).map((a) => shown(a.name)) : [],
     missing: names(s.missing),
     noFolder: noFolder.map((a) => shown(a.name)),
