@@ -4728,7 +4728,7 @@ async function agentDeleteLeftovers(ctx, args) {
   if (yes && list) { ctx.err('--list only shows what would be deleted and --yes deletes, so use one or the other.'); ctx.err(AGENT_DELETE_LEFTOVERS_USAGE); return 2; }
   if (!yes && !list && !ctx.canAsk()) {
     ctx.err('Nothing was deleted: there is no terminal here to confirm on. ' + (wanted.length
-      ? 'To delete what is left of the named agents without being asked, add --yes.'
+      ? 'To delete what is left of the named agents without being asked, add --yes and give the exact names.'
       : 'To remove only the startup jobs left by removed agents without being asked, add --yes.') + ' To see what would be deleted, add --list.');
     return 2;
   }
@@ -4756,6 +4756,8 @@ async function agentDeleteLeftovers(ctx, args) {
       const exact = names.find((n) => n.name === w);
       const folded = names.filter((n) => n.name.toLowerCase() === w.toLowerCase());
       const hit = exact || (folded.length === 1 && !yes ? folded[0] : null);
+      const alsoShown = yes && exact ? names.find((x) => x.shown === w && x.name !== w) : null;
+      if (alsoShown) { bad.push(w + ' is one removed agent\'s name and how another is shown (' + alsoShown.name + '); with --yes that is not enough to tell them apart'); continue; }
       if (hit) { if (!pick.includes(hit)) pick.push(hit); continue; }
       if (folded.length > 1) bad.push(w + ' matches more than one removed agent; give its exact name');
       else if (folded.length === 1) bad.push(w + ' is not the exact name of a removed agent; with --yes give the exact name, ' + folded[0].name);
@@ -4806,7 +4808,7 @@ async function agentDeleteLeftovers(ctx, args) {
     const fullL = go.filter((g) => !g.plan.taskOnly).length;
     if (go.some((g) => g.plan.folder)) ctx.out('Their folders would go to the Recycle Bin.');
     if (fullL) ctx.out(fullL + ' of these would delete more than a startup job: once deleted they cannot be put back from the board.');
-    ctx.out('Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first)' + (wanted.length ? ', or with --yes.' : '.'));
+    ctx.out('Nothing was deleted: --list only shows. To delete them, run it again without --list at a terminal (it asks once first)' + (wanted.length ? ', or with --yes and the exact names.' : '.'));
     return 0;
   }
   if (!go.length) { ctx.out('Nothing was deleted.'); return leftAny ? 1 : 0; }

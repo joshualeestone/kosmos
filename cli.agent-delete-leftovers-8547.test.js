@@ -1,9 +1,9 @@
 'use strict';
 /**
- * kosmos#8547: `kosmos agent delete-leftovers [--yes]` (the Windows CLI) deletes what is left of every removed agent through
+ * kosmos#8547: `kosmos agent delete-leftovers [--yes]` (the Windows CLI, and the Mac's below) deletes what is left of every removed agent through
  * the board's own routes: GET /api/removed for the names, GET .../leftover for each plan, DELETE .../leftover with that
- * plan's `confirm`. A plan that asks for the name to be typed is never done here; with --yes only startup-job-only plans
- * are. Run in process against a stub board, as cli.agent-remove-7362.test.js runs the Windows CLI. Every "nothing sent"
+ * plan's `confirm`. A plan that asks for the name to be typed is never done here; with --yes and no names only
+ * startup-job-only plans are (kosmos#11943: names, at the end of this file). Run in process against a stub board, as cli.agent-remove-7362.test.js runs the Windows CLI. Every "nothing sent"
  * case has a control showing the same stub records a DELETE when one is sent.
  */
 require('./test-support/tmpscope');
@@ -451,7 +451,7 @@ for (const [label, go] of RUNNERS) {
     assert.match(l.out, /Kat: Its folder, to the Recycle Bin/);
     assert.match(l.out, /Left for the board, where each one asks for its name to be typed first: typey\./);
     assert.doesNotMatch(l.out, /v2check/);
-    assert.match(l.out, /it asks once first\), or with --yes\./);
+    assert.match(l.out, /it asks once first\), or with --yes and the exact names\./);
     assert.equal(deletes(seen).length, 0, '--list deleted');
   }));
   test(`kosmos#11943 ${label}: without names, --yes still holds a full leftover (the old rule)`, () => withStub(NAMED, async (port, seen) => {
@@ -510,10 +510,20 @@ for (const [label, go] of RUNNERS) {
     assert.equal(e.code, 0, e.out);
     assert.deepEqual(deletes(seen).map((d) => d.url), ['/api/agent/v2-check-1/leftover']);
   }));
+  test(`kosmos#11943 ${label}: with --yes, a name that is also how another removed agent is shown is refused (control: --list takes it)`, () => withStub({ removed: { agents: [{ name: 'Kat', shownAs: 'Old' }, { name: 'agent-7', shownAs: 'Kat' }] }, plans: { Kat: FULL('Kat'), 'agent-7': FULL('agent-7') } }, async (port, seen) => {
+    const r = await go(port, ['agent', 'delete-leftovers', 'Kat', '--yes']);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /Kat is one removed agent's name and how another is shown \(agent-7\); with --yes that is not enough to tell them apart\./);
+    assert.equal(seen.filter((x) => x.url !== '/api/removed').length, 0, 'a plan or a delete was sent');
+    const l = await go(port, ['agent', 'delete-leftovers', 'Kat', '--list']);
+    assert.equal(l.code, 0, l.out);
+    assert.ok(seen.some((x) => x.url === '/api/agent/Kat/leftover'), 'control: --list did not read the exact name');
+    assert.equal(deletes(seen).length, 0);
+  }));
   test(`kosmos#11943 ${label}: names with no terminal and no --yes are refused, and the hint says --yes deletes their whole leftover`, () => withStub(NAMED, async (port, seen) => {
     const r = await go(port, ['agent', 'delete-leftovers', 'v2check1']);
     assert.equal(r.code, 2, r.out);
-    assert.match(r.out, /To delete what is left of the named agents without being asked, add --yes\./);
+    assert.match(r.out, /To delete what is left of the named agents without being asked, add --yes and give the exact names\./);
     assert.doesNotMatch(r.out, /only the startup jobs/);
     assert.equal(seen.length, 0, 'the board was asked');
   }));
