@@ -122,7 +122,7 @@ test('kosmos#11825: a job the person switched off is said as their choice; switc
   assert.equal(part.agents.switchesPartial, true);
   const pr = words.renderLines(part);
   assert.equal(pr.code, 4);
-  assert.ok(pr.lines.includes('Have a job to start them after a restart, but Kosmos could not read whether it is switched on: Ana.'), pr.lines.join('\n'));
+  assert.ok(pr.lines.includes('Have a job to start them after a restart, but Kosmos could not read whether each is switched on: Ana.'), pr.lines.join('\n'));
   // CONTROL: an unread switch of an agent with no job does not count
   const other = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: two, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(), unread: new Set(['zed']) }) } })));
   assert.equal(other.agents.switchesPartial, false);
@@ -137,11 +137,11 @@ test('kosmos#11825: a job the person switched off is said as their choice; switc
 test('kosmos#11928: the switches not read are named apart from the ones read as on, in words that promise no later read', () => {
   const three = survey([row('ana', 'Ana', true), row('bo', 'Bo', true), row('cy', 'Cy', true)]);
   const part = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: three, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(['bo']), unread: new Set(['cy']) }) } })));
-  assert.deepEqual([part.agents.on, part.agents.off, part.agents.switchNotRead, part.agents.switchesPartial], [['Ana'], ['Bo'], ['Cy'], true]);
+  assert.deepEqual([part.agents.on, part.agents.off, part.agents.switchNotRead, part.agents.switchesPartial], [['Ana', 'Cy'], ['Bo'], ['Cy'], true], '`on` keeps Cy, so an older words module still names it');
   const r = words.renderLines(part);
   assert.equal(r.code, 4, 'something was not read');
   assert.ok(r.lines.includes('Start on their own after a restart: Ana.'), r.lines.join('\n'));
-  assert.ok(r.lines.includes('Have a job to start them after a restart, but Kosmos could not read whether it is switched on: Cy.'), r.lines.join('\n'));
+  assert.ok(r.lines.includes('Have a job to start them after a restart, but Kosmos could not read whether each is switched on: Cy.'), r.lines.join('\n'));
   assert.ok(!r.lines.some((l) => /not read yet/.test(l)), 'no promise of a later read: ' + r.lines.join('\n'));
   // CONTROL: every switch read, so nothing is named apart and the exit is 0
   const all = ar.gather(Object.assign({ platform: 'win32' }, fakes({ register: three, create: { disabledJobsResult: () => ({ ok: true, jobs: new Set(['bo']), unread: new Set() }) } })));
