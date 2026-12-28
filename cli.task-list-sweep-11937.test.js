@@ -327,6 +327,56 @@ test('review 5: an older board that ignored mine=1 or every=1 is refused by --id
   assert.equal(plain.status, 0, plain.stderr);
   assert.equal(plain.stdout, 'web 1\nops 2\n');
 });
+/* Review 6: the one-project forms reach the older-board checks only if each CLI passes the compact flag or the
+   --state word on. A board that ignored state= sends the whole list with no listState; dropping the word would print
+   every task number as the filtered answer. Same harness as review 5. */
+test('review 6: an older board that ignored state= is refused by a project\'s --ids forms on both CLIs', async () => {
+  const http = require('node:http');
+  const WHOLE = { count: 2, tasks: [{ number: 1 }, { number: 2, isClosed: true }] };   // no listState
+  const stub = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(req.url.startsWith('/api/tasks') ? WHOLE : { ok: true, app: 'kosmos' }));
+  });
+  await new Promise((r) => stub.listen(0, '127.0.0.1', r));
+  const FORMS = [[['--built'], /older than --built/], [['--open'], /older than --open/], [['--blocked'], /older than --blocked/], [['--state', 'built'], /older than --state/]];
+  try {
+    const url = `http://127.0.0.1:${stub.address().port}`;
+    for (const [form, older] of FORMS) {
+      const out = []; const err = [];
+      const code = await cli.main(['task', 'list', 'web', ...form, '--ids'], { env: {}, url,
+        hook: { resolveUrl: () => url, readBoardToken: () => null, agentToken: () => null }, out: (x) => out.push(x), err: (x) => err.push(x) });
+      assert.equal(code, 1, 'Windows web ' + form.join(' ') + ': ' + out.join('|'));
+      assert.deepEqual(out, [], 'Windows web ' + form.join(' '));
+      assert.match(err.join('\n'), older, 'Windows web ' + form.join(' '));
+    }
+  } finally { await new Promise((r) => stub.close(r)); }
+  if (SKIP_POSIX_SHELL) return;
+  const src = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8').split('\n');
+  const at = src.findIndex((l) => l.includes('"$_smod" sweep "$_tout"'));
+  assert.ok(at > 0, 'FIXTURE: the per-project sweep line is not in install/kosmos');
+  // The two lines before it set _sst and _shide from the words, as they stand.
+  const lines = src.slice(at - 2, at + 1).map((l) => l.trim());
+  assert.ok(lines[0].includes('_sst=') && lines[1].includes('_shide='), 'FIXTURE: ' + JSON.stringify(lines));
+  const run = (compact, words) => require('node:child_process').spawnSync('/bin/bash', ['-c', 'exec 3>&1; set -- "$@"; ' + lines.join('\n'), 'sh', 'web', ...words], {
+    env: { ...process.env, body: JSON.stringify(WHOLE), _snode: process.execPath, _smod: path.join(__dirname, 'engine', 'tasklist.js'),
+      _tout: 'ids', _compact: compact, _tsince: '', _sst: '', _shide: '' }, encoding: 'utf8' });
+  for (const [form, older] of FORMS) {
+    const r = run(form[0] === '--state' ? '' : form[0].slice(2), form);
+    assert.equal(r.status, 1, 'Mac web ' + form.join(' ') + ': ' + r.stdout);
+    assert.equal(r.stdout, '', 'Mac web ' + form.join(' '));
+    assert.match(r.stderr, older, 'Mac web ' + form.join(' '));
+  }
+  // CONTROL: the project alone takes the whole list, leaving the finished one out, as the printed list does.
+  const plain = run('', []);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.stdout, '1\n');
+});
+test('review 6: a one-project --mine or --stale answer prints bare numbers, without the project', () => {
+  const mine = tasklist.sweepLines({ mine: true, project: 'web', listState: 'built', count: 1, tasks: [{ projectId: 'web', number: 7 }] }, 'ids', { flag: 'built', project: 'web', mine: true });
+  assert.deepEqual(mine, { lines: ['7'], rc: 0, warn: [] });
+  const stale = tasklist.sweepLines({ listState: 'open', quietDays: 7, count: 1, tasks: [{ projectId: 'web', number: 3 }] }, 'ids', { flag: 'stale', project: 'web', days: 7 });
+  assert.deepEqual(stale.lines, ['3']);
+});
 test('both CLIs: the other list words are still checked as before with --ids', async () => {
   await both([A, '--held', '--ids'], (r, label) => {
     assert.equal(r.code, 2, label);
