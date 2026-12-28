@@ -776,9 +776,14 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     const sysLibrary = (n) => chain[n].name === 'Library' && chain[n].id !== k.libraryId
       && (n === chain.length - 2 || (!!chain[n + 2] && chain[n + 2].name === 'Users'));
     if (chain.some((c, n) => n > 0 && sysLibrary(n))) return true;
-    // Round 6 nit: on Windows, any AppData (another person's too), except the person's own Temp, judged below.
-    const ownTemp = win ? idOf(path.join(k.home, 'AppData', 'Local', 'Temp')) : null;
-    if (win && chain.some((c) => String(c.name).toLowerCase() === 'appdata') && !(ownTemp && chain.some((c) => c.id === ownTemp))) return true;
+    /* Round 6 nit: on Windows, any AppData (another person's too). Round 7 BLOCKER: only one NEARER the file than a Temp
+       it is in (the person's own, or this process's os.tmpdir()), since every Temp folder is itself inside an AppData. */
+    if (win) {
+      const temps = [idOf(path.join(k.home, 'AppData', 'Local', 'Temp')), idOf(os.tmpdir())].filter(Boolean);
+      const cut = chain.findIndex((c) => !!c.id && temps.includes(c.id));
+      const below = cut < 0 ? chain : chain.slice(0, cut);
+      if (below.some((c) => String(c.name).toLowerCase() === 'appdata')) return true;
+    }
     const top = chain.length >= 2 ? chain[chain.length - 2] : null;
     if (top && SYSTEM_TOPS.has(String(top.name).toLowerCase())) return true;
     // Round 4 W: a file in ANY project folder is refused here only because the agent is not on that project (or a nested
