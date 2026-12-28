@@ -38,7 +38,7 @@ test('#11395 CONTROL: an agent whose model can change keeps its block', () => {
   const many = [
     ['Claude on a Claude account', { runner: 'claude', provider: 'anthropic', account: { dir: '/h/.claude' } }],
     ['Claude with no account recorded', { runner: 'claude' }],
-    ['OpenAI Codex', { runner: 'codex', account: { dir: '/h/.codex' } }],
+    ['OpenAI', { runner: 'codex', account: { dir: '/h/.codex' } }],
     ['codex on a DeepSeek account (not a vendor agent: only claude agents run on vendor accounts)', { runner: 'codex', account: { provider: 'deepseek' } }],
   ];
   for (const [name, a] of many) assert.equal(oneModelAgent(a), false, name + ' lost its model block');

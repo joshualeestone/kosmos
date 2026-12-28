@@ -132,7 +132,7 @@ function pageFns() {
 test('#4416: every runner shows its own model, never "Claude <another vendor\'s model>"', () => {
   const { modelLine } = pageFns();
   assert.equal(modelLine({ runner: 'codex', modelName: 'GPT 5.6 Sol', state: 'working' }), 'GPT 5.6 Sol');
-  assert.equal(modelLine({ runner: 'codex', state: 'working' }), 'OpenAI Codex', 'no turn yet: the provider');
+  assert.equal(modelLine({ runner: 'codex', state: 'working' }), 'OpenAI', 'no turn yet: the provider');
   assert.equal(modelLine({ runner: 'codex', modelName: 'o3', state: 'working' }), 'OpenAI o3', 'a bare codex model name gets its vendor');
   assert.equal(modelLine({ runner: 'gemini', modelName: 'Gemini 3.8 Flash', state: 'working' }), 'Gemini 3.8 Flash');
   assert.equal(modelLine({ runner: 'grok', plannedModelName: 'Grok 4.6 (default)', state: 'stopped' }), 'Grok 4.6 (default)');

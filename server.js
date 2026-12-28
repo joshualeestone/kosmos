@@ -5545,7 +5545,7 @@ function markGuide(rows, guideName) {
     a.isGuide = Boolean(guideName) && a.sessionName === guideName;
     if (!a.isGuide) continue;
     a.role = roles.GUIDE_TITLE;
-    /* Claude only: every other runner's card already names its provider when no model is known ("OpenAI Codex",
+    /* Claude only: every other runner's card already names its provider when no model is known ("OpenAI",
        "Gemini", "Grok"), and a Gemini or Grok job's pinned default is named by plannedFor. */
     if (!a.modelName && !a.plannedModelName && (!a.runner || a.runner === 'claude')) {
       a.plannedModelName = 'Claude (its default model)';

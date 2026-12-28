@@ -1513,7 +1513,7 @@ enum Board {
         let name = (notRunning ? text("plannedModelName") : nil) ?? text("modelName") ?? text("plannedModelName")
         let line: String
         if runner == "codex" && provider == "alibaba" { line = name.map { has($0, "qwen") ? $0 : "Qwen " + $0 } ?? "Qwen" }
-        else if runner == "codex" { line = name.map { has($0, "^(gpt|openai|codex)\\b") ? $0 : "OpenAI " + $0 } ?? "OpenAI Codex" }
+        else if runner == "codex" { line = name.map { has($0, "^(gpt|openai|codex)\\b") ? $0 : "OpenAI " + $0 } ?? "OpenAI" }
         else if provider == "deepseek" { line = name.map { has($0, "deepseek") ? $0 : "DeepSeek " + $0 } ?? "DeepSeek" }
         else if runner == "gemini", let n = name, !notRunning, let set = text("settingModelName") { line = n + " (set to " + set + ")" }
         else if runner == "gemini" || runner == "grok" { line = name ?? (runner == "gemini" ? "Gemini" : "Grok") }

@@ -379,11 +379,11 @@ function initStub() {
   check('#4008 real provider switch: the finished dialog is titled "Switched to OpenAI", with a check and a gold Done',
     s11b.title === 'Switched to OpenAI' && s11b.check && s11b.gold, JSON.stringify(s11b));
   /* #5091 review 5 (122d46e94): the bracket follows the NEW account. This fixture's bracket is the agent's CLAUDE
-     account, and an agent switched to OpenAI no longer runs on it, so keeping it under "OpenAI Codex" said something
+     account, and an agent switched to OpenAI no longer runs on it, so keeping it under "OpenAI" said something
      false; that commit fixed its own check (render-switch-claude-5091) and missed this sibling, which aborted the
      0.7.21 cut. With no OpenAI account picked (no picker in this fixture), the line names the provider and no account. */
   check('#4008 real provider switch: Runs on names the provider it moved to, and not the old Claude model or the Claude account',
-    s11b.runsOn === 'Right now: OpenAI Codex' && !/hello@example\.com|Sonnet/.test(s11b.runsOn), JSON.stringify(s11b.runsOn));
+    s11b.runsOn === 'Right now: OpenAI' && !/hello@example\.com|Sonnet/.test(s11b.runsOn), JSON.stringify(s11b.runsOn));
 
   // ---- Arm 11b2 (#5145): the route names the account it landed on, and Right now names it ----
   const s11b2 = await page.evaluate(async () => {
@@ -410,7 +410,7 @@ function initStub() {
     let runsOn = '';
     // Wait out the whole switch as arm 11b does (its wake hello included), or the hello lands in the next arm.
     while (Date.now() - t0 < 3500) {
-      if (/OpenAI Codex/.test(document.getElementById('d-runson').textContent) && window.__posted.some((x) => /\/thread$/.test(x.url))) break;
+      if (/Right now: OpenAI/.test(document.getElementById('d-runson').textContent) && window.__posted.some((x) => /\/thread$/.test(x.url))) break;
       await sleep(20);
     }
     await sleep(300);
@@ -421,7 +421,7 @@ function initStub() {
     return out;
   });
   check('#5145 real provider switch with no account sent: Right now names the account the route landed on',
-    s11b2.runsOn === 'Right now: OpenAI Codex (work@example.com)', JSON.stringify(s11b2));
+    s11b2.runsOn === 'Right now: OpenAI (work@example.com)', JSON.stringify(s11b2));
   check('#5145 the agent is recorded on the landed account (not left with none)',
     s11b2.account === '/accts/openai-work', JSON.stringify(s11b2));
 
@@ -450,7 +450,7 @@ function initStub() {
     let runsOn = '';
     // Wait out the whole switch as arm 11b does (its wake hello included), or the hello lands in the next arm.
     while (Date.now() - t0 < 3500) {
-      if (/OpenAI Codex/.test(document.getElementById('d-runson').textContent) && window.__posted.some((x) => /\/thread$/.test(x.url))) break;
+      if (/Right now: OpenAI/.test(document.getElementById('d-runson').textContent) && window.__posted.some((x) => /\/thread$/.test(x.url))) break;
       await sleep(20);
     }
     await sleep(300);
@@ -461,7 +461,7 @@ function initStub() {
     return out;
   });
   check('#5145 review 1: a landed account that is not a listed row leaves no bracket (no false "gone" account)',
-    s11b3.runsOn === 'Right now: OpenAI Codex', JSON.stringify(s11b3));
+    s11b3.runsOn === 'Right now: OpenAI', JSON.stringify(s11b3));
   check('#5145 review 1: and the agent is NOT recorded on that unlisted dir',
     s11b3.account === null, JSON.stringify(s11b3));
 

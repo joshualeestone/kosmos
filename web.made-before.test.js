@@ -255,7 +255,7 @@ test('kosmos#8662: signed out, a tile still names the model an earlier session r
    providers) comes before the signed-out line, so a reorder that put the guard above any of them turns red. */
 test('kosmos#8672: signed out, an agent on another runner or provider with no model still names its provider', () => {
   const cases = [
-    [{ runner: 'codex' }, 'OpenAI Codex'],
+    [{ runner: 'codex' }, 'OpenAI'],
     [{ runner: 'gemini' }, 'Gemini'],
     [{ runner: 'grok' }, 'Grok'],
     [{ runner: 'muse' }, 'Meta Muse'],

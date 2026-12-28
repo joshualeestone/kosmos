@@ -120,7 +120,7 @@ const check = (ok, label, got) => results.push({ ok: !!ok, label, got });
     check(/^Home \(open now\)/.test(home), `@${w}: the open Kosmos is named and marked`, home);
     // The fixture's time is two hours ahead, which is tomorrow after 22:00: the day may lead the time.
     check(/Claude: Paused until (\S+ )?\d/.test(home), `@${w}: a paused provider says until when`, home);
-    check(/OpenAI Codex: Not paused\. 1 agent could not sign in/.test(home), `@${w}: not paused, never "Working", and the failed sign-in`, home);
+    check(/OpenAI: Not paused\. 1 agent could not sign in/.test(home), `@${w}: not paused, never "Working", and the failed sign-in`, home);
     check(!/working/i.test(home), `@${w}: no provider is called working`, home);
     check(/1 agent with no AI provider shown here/.test(home), `@${w}: agents with no provider are counted`, home);
     check(/3 tasks waiting for someone, and 1 on hold/.test(home), `@${w}: tasks nobody is on`, home);

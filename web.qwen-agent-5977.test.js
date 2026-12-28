@@ -107,7 +107,7 @@ test('#5977 UI review: modelLine, run, never calls a Qwen agent OpenAI', () => {
   assert.equal(modelLine({ ...QWEN }), 'Qwen', 'no model known yet: the provider');
   assert.equal(modelLine({ ...QWEN, modelName: 'kosmos-qwen2.5-7b-16k' }), 'kosmos-qwen2.5-7b-16k');
   assert.equal(modelLine({ ...QWEN, modelName: 'my-finetune' }), 'Qwen my-finetune');
-  assert.equal(modelLine({ ...OPENAI }), 'OpenAI Codex', 'CONTROL: an OpenAI codex agent');
+  assert.equal(modelLine({ ...OPENAI }), 'OpenAI', 'CONTROL: an OpenAI codex agent');
   assert.equal(modelLine({ ...OPENAI, modelName: 'o3' }), 'OpenAI o3', 'CONTROL');
 });
 
