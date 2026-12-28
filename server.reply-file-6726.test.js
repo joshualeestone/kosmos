@@ -303,6 +303,42 @@ test('#11958 round 4: a key folder outside home, and a file the copy would be re
   offered(replyfile.attach(WHO, write(path.join(OUTSIDE, 'backup-11958', 'ssh', 'notes.txt'), 'k'), { roster: [], platform: 'darwin' }), 'CONTROL: ssh with no dot');
 }));
 
+test('#11958 round 6: a wide project does not take the fix away; a project spelled in another case or via /tmp still counts', () => withLeo(async () => {
+  const kept = projects.readAll();
+  const home = path.join(SANDBOX, 'home-wide-11958');
+  const dl = write(path.join(home, 'Downloads', 'a-r6.txt'), 'x');
+  const proj = path.join(OUTSIDE, 'Proj-R6-11958');
+  const inProj = write(path.join(proj, 'theirs.txt'), 'x');
+  const at = new Date().toISOString();
+  const rows = [{ id: 'wide-r6-11958', name: 'Wide', folder: home, agents: ['mara'], createdAt: at },
+    { id: 'case-r6-11958', name: 'Case', folder: path.join(OUTSIDE, 'proj-r6-11958'), agents: ['mara'], createdAt: at }];
+  let tmpDir = null;
+  if (process.platform === 'darwin') {
+    tmpDir = fs.mkdtempSync('/tmp/aw-r6-11958-');
+    rows.push({ id: 'tmp-r6-11958', name: 'Tmp', folder: tmpDir, agents: ['mara'], createdAt: at });
+  }
+  projects.writeAll([...kept, ...rows]);
+  try {
+    offered(attachAtHome(home, dl), 'a file under home, with a home-folder project of another agent\'s');
+    if (fs.existsSync(path.join(OUTSIDE, 'proj-r6-11958'))) bare(replyfile.attach(WHO, inProj, { roster: [], platform: 'darwin' }), 'recorded in another case');
+    if (tmpDir) bare(replyfile.attach(WHO, write(path.join(fs.realpathSync(tmpDir), 'f.txt'), 'x'), { roster: [], platform: 'darwin' }), 'recorded as /tmp');
+  } finally {
+    projects.writeAll(kept);
+    if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}));
+
+test('#11958 round 6: on Windows, another person\'s AppData gets no fix', () => withLeo(async () => {
+  const home = path.join(SANDBOX, 'home-appdata-r6-11958');
+  const theirs = write(path.join(OUTSIDE, 'r6-11958', 'Users', 'other', 'AppData', 'Roaming', 'App', 's.json'), 'x');
+  const plain = write(path.join(OUTSIDE, 'r6-11958', 'Users', 'other', 'Documents', 'p.txt'), 'x');
+  await withHome(home, () => {
+    const judge = (src) => replyfile.sensitiveForFixForTests(WHO, src, fs.realpathSync(src), [], true, []);
+    assert.equal(judge(theirs), true, 'DANGEROUS: a copy would be offered for ' + theirs);
+    assert.equal(judge(plain), false, 'CONTROL: a plain file beside it');
+  });
+}));
+
 test('#11958: a place that cannot be judged counts as sensitive', () => withLeo(async () => {
   const src = write(path.join(OUTSIDE, 'unjudged-11958.txt'), 'x');
   // A file outside every project: the roster is read only to judge the fix.
@@ -336,9 +372,11 @@ test('#11958 round 5: a dot folder anywhere, and any Library but my own, get no 
   const opts = { roster: [], platform: 'darwin' };
   bare(replyfile.attach(WHO, at('repo', '.git', 'config'), opts), '.git/config');
   bare(replyfile.attach(WHO, at('vol', '.password-store', 'p.gpg'), opts), '.password-store');
-  bare(replyfile.attach(WHO, at('other-user', 'Library', 'Keychains', 'login.keychain-db'), opts), 'another Library');
+  bare(replyfile.attach(WHO, at('Users', 'other', 'Library', 'Keychains', 'login.keychain-db'), opts), 'another person\'s Library');
   offered(replyfile.attach(WHO, at('repo', 'git', 'config'), opts), 'CONTROL: git with no dot');
-  offered(replyfile.attach(WHO, at('other-user', 'Librarian', 'notes.txt'), opts), 'CONTROL: Librarian is not Library');
+  offered(replyfile.attach(WHO, at('Users', 'other', 'Librarian', 'notes.txt'), opts), 'CONTROL: Librarian is not Library');
+  // Round 6: a folder a person named Library, not where macOS keeps one, keeps the fix.
+  offered(replyfile.attach(WHO, at('Documents', 'Library', 'book.pdf'), opts), 'a person\'s own folder named Library');
 }));
 
 test('#11958: a Files folder that is a link, or is not there, gets no fix', () => withLeo(async () => {
