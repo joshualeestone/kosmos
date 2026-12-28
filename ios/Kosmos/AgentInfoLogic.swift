@@ -364,7 +364,7 @@ extension Board {
         var label: String {
             switch self {
             case .anthropic: return "Anthropic / Claude"
-            case .openai: return "OpenAI / Codex"
+            case .openai: return "OpenAI (ChatGPT)"
             case .google: return "Google Gemini (API key)"
             case .xai: return "xAI Grok"
             case .alibaba: return "Alibaba Qwen"
