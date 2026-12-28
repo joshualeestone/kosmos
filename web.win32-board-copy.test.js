@@ -978,3 +978,36 @@ test('kosmos#10832: each system\'s "about N MB" stays within 10 MB of every pinn
       Math.round(mb(b)) + ' MB is outside the unknown-system range ' + range[1] + ' to ' + range[2] + ' MB');
   }
 });
+
+/* kosmos#10832: Gemini's and Grok's download sentences follow GPT's (#3731): what is downloaded, from whom, and the
+   MEASURED size. Each is pinned whole, both first-run copies carry it as their static text, and each figure stays within
+   10 MB of every build engine/runners.js pins for that runner, so a re-pin that moves a build further goes red here. */
+test('kosmos#10832: Gemini and Grok say what they download and its measured size, within 10 MB of every pinned build', () => {
+  const ask = (which) => runPage(undefined, ['keyedInstallAsk'], 'keyedInstallAsk(' + JSON.stringify(which) + ')');
+  const want = {
+    google: 'To connect Google Gemini, Kosmos downloads Google\'s free program: about 20 MB, kept inside Kosmos.',
+    xai: 'To connect xAI Grok, Kosmos downloads xAI\'s free program: about 45 MB, kept inside Kosmos.',
+  };
+  for (const [which, sentence] of Object.entries(want)) assert.equal(ask(which), sentence, which);
+  assert.equal(ask('nobody'), 'To connect, Kosmos downloads the provider\'s free program, kept inside Kosmos.', 'the fallback');
+  assert.ok(PAGE.includes('id="fr-gemini-confirm-t">' + want.google + '</p>'), 'the first-run Gemini copy');
+  assert.ok(PAGE.includes('id="fr-grok-confirm-t">' + want.xai + '</p>'), 'the first-run Grok copy');
+  assert.doesNotMatch(PAGE, /need to download the installer/, 'the old sentence is left somewhere');
+
+  const runners = require('./engine/runners');
+  const builds = { gemini: [['darwin', 'arm64'], ['darwin', 'x64'], ['win32', 'x64'], ['win32', 'arm64'], ['linux', 'x64'], ['linux', 'arm64']],
+    grok: [['darwin', 'arm64'], ['darwin', 'x64'], ['win32', 'x64'], ['win32', 'arm64'], ['linux', 'x64'], ['linux', 'arm64']] };
+  const figure = { gemini: Number(want.google.match(/about (\d+) MB,/)[1]), grok: Number(want.xai.match(/about (\d+) MB,/)[1]) };
+  let read = 0;
+  for (const [runner, list] of Object.entries(builds)) {
+    for (const [platform, arch] of list) {
+      const m = runners.manifestFor(runner, platform, arch);
+      assert.ok(m && Number.isInteger(m.downloadBytes) && m.downloadBytes > 0, runner + ' ' + platform + '-' + arch + ': downloadBytes is not measured');
+      read++;
+      const mb = Math.round(m.downloadBytes / 1e6);
+      assert.ok(Math.abs(mb - figure[runner]) <= 10, runner + ' ' + platform + '-' + arch + ' is ' + mb + ' MB, more than 10 MB from "about '
+        + figure[runner] + ' MB": re-measure keyedInstallAsk in web/index.html');
+    }
+  }
+  assert.equal(read, 12, 'expected a pinned build for every system and CPU of both runners');
+});

@@ -165,7 +165,7 @@ const chk = (ok, label, extra) => {
       key: !document.getElementById('fr-gemini-flow').hidden, ask: document.getElementById('fr-gemini-confirm-t').textContent,
       focus: document.activeElement && document.activeElement.id, expanded: document.getElementById('fr-gemini-connect').getAttribute('aria-expanded') };
   });
-  chk(miss.posts === 0 && miss.confirm && !miss.key && miss.ask === 'In order to connect to Google Gemini we need to download the installer.'
+  chk(miss.posts === 0 && miss.confirm && !miss.key && miss.ask === "To connect Google Gemini, Kosmos downloads Google's free program: about 20 MB, kept inside Kosmos."
       && miss.focus === 'fr-gemini-confirm-go' && miss.expanded === 'true',
     '#3731 a missing tool shows GPT\'s install confirm under Gemini, in GPT\'s words, and no key box', JSON.stringify(miss));
   await shot('3731-1-gemini-install-confirm');
@@ -241,7 +241,7 @@ const chk = (ok, label, extra) => {
       gemOpen: !document.getElementById('fr-gemini-flow').hidden, gem: document.getElementById('fr-gemini-connect').getAttribute('aria-expanded'),
       grok: document.getElementById('fr-grok-connect').getAttribute('aria-expanded'), focus: document.activeElement && document.activeElement.id };
   }, kc);
-  chk(k.confirm && k.ask === 'In order to connect to xAI Grok we need to download the installer.', '#3731 Grok\'s install confirm, in GPT\'s words', JSON.stringify(k));
+  chk(k.confirm && k.ask === "To connect xAI Grok, Kosmos downloads xAI's free program: about 45 MB, kept inside Kosmos.", '#3731 Grok\'s install confirm, in GPT\'s words', JSON.stringify(k));
   chk(k.pick && k.pickT === 'Download complete. Choose how to connect xAI Grok.' && k.sub === 'Sign in with Subscription' && k.key === 'Use an API key'
       && !k.gemOpen && k.gem === 'false' && k.grok === 'true' && k.focus === 'fr-grok-pick-sub',
     '#3731 then GPT\'s choice for Grok, and Gemini\'s panels closed', JSON.stringify(k));
@@ -513,7 +513,7 @@ const chk = (ok, label, extra) => {
     m.content = was;
     return out;
   });
-  chk(win.confirm && /download the installer/.test(win.ask) && !/Windows|command/i.test(win.msg + win.ask), 'on Windows, a missing tool offers the same install as the Mac', JSON.stringify(win));
+  chk(win.confirm && /downloads .*'s free program/.test(win.ask) && !/Windows|command/i.test(win.msg + win.ask), 'on Windows, a missing tool offers the same install as the Mac', JSON.stringify(win));
 
   // Entering the step paints a row whose account already connected.
   const entry = await q(async () => {
