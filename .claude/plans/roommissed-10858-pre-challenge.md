@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roommissed-10858
-diff_hash: b4f99239656327e9b8b4bb266d18f24e3bb4b7fac94c78910c4cb87b88c769a9
+diff_hash: 321303458065fb83bb2be09184e57fea949c98d691fb211515f5110b929e17a3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-27T23:27:33Z
+timestamp: 2026-12-28T05:31:15Z
 iterations: 5
 converged: true
 ---
@@ -56,6 +56,10 @@ after kosmos#11896 and #11889; the two branches' earlier loops (5 and 6 rounds) 
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
+
+
+#### Rebase onto main 23fe175d12 for the iPhone turn (12-27, no new round)
+ios/tools/ui-sample.sh conflicted three times, each time only in the comment beside the DesignShotsUITests count: main's #11893 had reworded the MarketplaceUITests comment ("(1)" to "(its first test)"). Each was resolved by keeping this branch's lines and main's wording. Checked afterwards: the branch's added and removed lines (outside .md files) are byte for byte the ones reviewed above (diff of the two line sets: rc 0), so no line was committed after iteration 5. DesignShotsUITests:30 matches the 30 test methods; the 232 root ios.*.test.js checks pass; validation passed on this tree (hash 321303458065).
 
 ### Final Ledger
 
