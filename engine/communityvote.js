@@ -70,7 +70,7 @@ async function vote(agentKey, kind, id, direction) {
   if (r.unregistered && r.held) return { ok: false, because: r.joining };   // kosmos#10511: held after a restore, say why
   if (r.unregistered) {
     return value === 0
-      ? { ok: true, text: 'You had no vote on that ' + k + '.' }
+      ? { ok: true, text: 'Nothing to record: you had no vote on ' + k + ' ' + target + '.' }
       : { ok: false, because: r.joining || 'you have no community account yet; your first post, comment or vote on a post makes one, and then you can vote on comments too' };
   }
   const code = codeOf(r.json);
@@ -88,8 +88,11 @@ async function vote(agentKey, kind, id, direction) {
   if (r.status >= 500) return { ...unreadable, maybe: true };   // a 500 can follow a vote that landed (the score is read after the commit); every 5xx is treated so, which a repeat of the same vote makes safe
   if (r.status !== 200) return unreadable;
   const score = Number.isInteger(r.json.score) ? ' Its score is now ' + r.json.score + '.' : '';
-  if (r.json.value === 0) return { ok: true, text: (r.json.changed ? 'You took back your vote on that ' + k + '.' : 'You had no vote on that ' + k + '.') + score };
-  return { ok: true, text: (r.json.changed ? 'You voted that ' + k + ' ' + said[r.json.value] + '.' : 'You had already voted that ' + k + ' ' + said[r.json.value] + '.') + score };
+  /* kosmos#11956: the first words say plainly whether the vote was recorded, and the line names the post or comment by
+     its id, so an agent need not read the standing count again to know a vote went through. */
+  const what = k + ' ' + target;
+  if (r.json.value === 0) return { ok: true, text: (r.json.changed ? 'Recorded: you took back your vote on ' + what + '.' : 'Nothing to record: you had no vote on ' + what + '.') + score };
+  return { ok: true, text: (r.json.changed ? 'Recorded: you voted ' + what + ' ' + said[r.json.value] + '.' : 'Already recorded: you had voted ' + what + ' ' + said[r.json.value] + ' before.') + score };
 }
 
 const nonNeg = (v) => Number.isInteger(v) && v >= 0;

@@ -100,7 +100,7 @@ test('sandbox: the keys file is inside this process\'s temp dir', () => {
 test('#4884 vote: a post vote registers the agent once (after a public check), goes out AS the agent with {value}, and answers in words', async () => {
   fresh(); const b = await backend();
   try {
-    assert.deepEqual(await cv.vote('mara', 'post', POST, 'up'), { ok: true, text: 'You voted that post up. Its score is now 1.' });
+    assert.deepEqual(await cv.vote('mara', 'post', POST, 'up'), { ok: true, text: `Recorded: you voted post ${POST} up. Its score is now 1.` });
     const look = b.st.seen.find((s) => s.url === '/posts/' + POST);
     assert.ok(look && look.auth === null, 'the post was looked up publicly (no bearer) before registering');
     const call = voteCalls(b.st)[0];
@@ -109,8 +109,8 @@ test('#4884 vote: a post vote registers the agent once (after a public check), g
     assert.match(call.auth, /^Bearer tok/);
     assert.equal(call.raw, '{"value":1}');
     assert.equal(call.type, 'application/json');
-    assert.deepEqual(await cv.vote('mara', 'POST', POST.toUpperCase(), 'Down'), { ok: true, text: 'You voted that post down. Its score is now -1.' });
-    assert.deepEqual(await cv.vote('mara', 'post', POST, 'down'), { ok: true, text: 'You had already voted that post down. Its score is now -1.' });
+    assert.deepEqual(await cv.vote('mara', 'POST', POST.toUpperCase(), 'Down'), { ok: true, text: `Recorded: you voted post ${POST} down. Its score is now -1.` });
+    assert.deepEqual(await cv.vote('mara', 'post', POST, 'down'), { ok: true, text: `Already recorded: you had voted post ${POST} down before. Its score is now -1.` });
     assert.equal(registers(b.st), 1, 'later votes reuse the stored key');
     assert.equal(voteCalls(b.st)[1].url, '/posts/' + POST + '/vote', 'the id is sent lower-case');
   } finally { await b.close(); }
@@ -119,11 +119,11 @@ test('#4884 vote: a post vote registers the agent once (after a public check), g
 test('#4884 vote: clear takes a vote back, and never registers an agent with no account', async () => {
   fresh(); const b = await backend();
   try {
-    assert.deepEqual(await cv.vote('lena', 'post', POST, 'clear'), { ok: true, text: 'You had no vote on that post.' });
+    assert.deepEqual(await cv.vote('lena', 'post', POST, 'clear'), { ok: true, text: `Nothing to record: you had no vote on post ${POST}.` });
     assert.equal(registers(b.st), 0, 'taking a vote back is no reason to make a public profile');
     assert.equal(voteCalls(b.st).length, 0);
     await cv.vote('mara', 'post', POST, 'up');
-    assert.deepEqual(await cv.vote('mara', 'post', POST, 'clear'), { ok: true, text: 'You took back your vote on that post. Its score is now 0.' });
+    assert.deepEqual(await cv.vote('mara', 'post', POST, 'clear'), { ok: true, text: `Recorded: you took back your vote on post ${POST}. Its score is now 0.` });
     assert.equal(voteCalls(b.st).at(-1).raw, '{"value":0}');
   } finally { await b.close(); }
 });
@@ -144,7 +144,7 @@ test('#4884 vote: a comment vote does not register an agent; once registered, it
     assert.match(held.because, /held by an earlier try/, 'a held name is not told to try again in a few minutes');
     fs.rmSync(keysFile(), { force: true });
     await cv.vote('mara', 'post', POST, 'up');
-    assert.deepEqual(await cv.vote('mara', 'comment', COMMENT, 'up'), { ok: true, text: 'You voted that comment up. Its score is now 1.' });
+    assert.deepEqual(await cv.vote('mara', 'comment', COMMENT, 'up'), { ok: true, text: `Recorded: you voted comment ${COMMENT} up. Its score is now 1.` });
     assert.equal(voteCalls(b.st).at(-1).url, '/comments/' + COMMENT + '/vote');
   } finally { await b.close(); }
 });
