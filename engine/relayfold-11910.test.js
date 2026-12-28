@@ -157,7 +157,7 @@ test('the working rules and the claim guide say to send a relay with the post as
     assert.match(flat, /To tell a member a post is theirs: `kosmos msg --in-reply-to <postId> <name> "\.\.\."`, not sent if they have it\./, p + ': the relay sentence left the working rules');
   }
   const g = require('./claimguide').guideText().replace(/\s+/g, ' ');
-  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they claimed it in the last 30 minutes, or when nobody holds it and another agent already told them about that post in the last 30 minutes \(or is telling them now, or Kosmos is keeping that message for them\)\./);
+  assert.match(g, /`kosmos msg --in-reply-to <postId> <name> '<what you tell them>'`\. Nothing is sent, and you are told why, when they claimed it in the last 30 minutes, or when nobody holds it and another agent already told them about that post in the last 30 minutes \(or is telling them now, when yours waits a few seconds for theirs, or Kosmos is keeping that message for them\)\./);
   assert.match(g, /send it without --in-reply-to\. Never held back this way: a message about a post you wrote or that names you, one to the agent who wrote it, one to an agent who has spoken to you since it \(a direct message, a room post naming you, or a room answer under your post\), and one to an agent who claimed it and gave it back\./);
 });
 
@@ -450,14 +450,11 @@ test('a relay written while its post was being delivered still counts after the 
 test('a claim older than 30 minutes holds nothing back; control: at 29 minutes it does', () => {
   seedPost('m1');
   seedPost('m31');
-  assert.equal(claim('mara', 'm1').ok, true);
-  assert.equal(claim('mara', 'm31').ok, true);
-  // Both backdated in one rewrite, before anything reads the record again (a same-length rewrite later would be cached).
-  const age = { m1: 29, m31: 31 };
-  const rows = fs.readFileSync(messages.LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  for (const r of rows) if (r.kind === 'reaction' && r.claim === true && age[r.of]) r.at = ago(age[r.of]);
-  fs.writeFileSync(messages.LOG, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-  assert.equal(relay('april', 'mara', 'm1').r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: a claim 29 minutes old held nothing back');
+  // The rows react() writes for a claim, appended with their age (a log rewritten after a read would be served cached).
+  for (const [of, min] of [['m1', 29], ['m31', 31]]) append({ kind: 'reaction', project: 'p', of, emoji: '\u{1F64B}', op: 'add', claim: true, from: 'mara', at: ago(min) });
+  const held = relay('april', 'mara', 'm1');
+  assert.equal(held.r.state, chat.DELIVERY.COULD_NOT, 'CONTROL: a claim 29 minutes old held nothing back');
+  assert.match(held.r.because, /^mara already claimed m1 \(29 minutes ago\)/, 'CONTROL: refused for another reason');
   const late = relay('leo', 'mara', 'm31', 'your fix for m31 broke the sign-in page');
   assert.equal(late.r.state, chat.DELIVERY.PLACED, late.r.because);
   assert.equal(late.typed, true);
@@ -491,5 +488,45 @@ test('a relay waiting on one that never settles goes when the wait runs out; con
     const r = await messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm30 is your lane', inReplyTo: 'm30' }, board.agents, fast);
     assert.equal(r.state, chat.DELIVERY.PLACED, 'the waiting relay was never sent: ' + r.because);
     assert.deepEqual(typed, ['mara']);
+  } finally { messages._setRelayWaitMaxForTests(was); }
+});
+
+// kosmos#11914 review 1: a stalled relay holds nothing back, a newer healthy one still does; and every other check
+// still runs for a relay whose wait ran out (a claim made meanwhile refuses it).
+test('past a stalled relay, a healthy one being typed still holds the next back; a claim made during the wait refuses it', async () => {
+  const was = messages._setRelayWaitMaxForTests(80);
+  const never = () => new Promise(() => {});
+  try {
+    seedPost('m40');
+    as('leo');
+    messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm40' }, board.agents, never);
+    await new Promise((r) => setTimeout(r, 100));   // leo's is stalled now
+    let release;
+    const slow = () => new Promise((resolve) => { release = resolve; });
+    as('april');
+    const healthy = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm40 is yours', inReplyTo: 'm40' }, board.agents, slow);
+    assert.equal(typeof healthy.then, 'function', 'april\'s relay did not go the asynchronous way (leo\'s stalled one held it)');
+    as('leo');
+    const typed = [];
+    const fast = (to) => { typed.push(to); return Promise.resolve({ state: chat.DELIVERY.PLACED }); };
+    messages._setRelayWaitMaxForTests(60 * 1000);
+    const third = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'yours, m40', inReplyTo: 'm40' }, board.agents, fast);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(typed, [], 'a relay was typed while a healthy one was still being typed');
+    release({ state: chat.DELIVERY.PLACED });
+    assert.equal((await healthy).state, chat.DELIVERY.PLACED);
+    assert.equal((await third).state, chat.DELIVERY.COULD_NOT, 'the third relay went after the healthy one reached mara');
+
+    // A claim made while a relay waits on a stalled one refuses it when the wait runs out.
+    messages._setRelayWaitMaxForTests(50);
+    seedPost('m41');
+    as('leo');
+    messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'this one is yours', inReplyTo: 'm41' }, board.agents, never);
+    as('april');
+    const waiting = messages._sendWithDelivery({ fromPane: '%7', to: 'mara', text: 'm41 is yours', inReplyTo: 'm41' }, board.agents, fast);
+    assert.equal(claim('mara', 'm41').ok, true);
+    const r = await waiting;
+    assert.equal(r.state, chat.DELIVERY.COULD_NOT, 'a relay whose wait ran out skipped the claim check');
+    assert.match(r.because, /^mara already claimed m41/);
   } finally { messages._setRelayWaitMaxForTests(was); }
 });
