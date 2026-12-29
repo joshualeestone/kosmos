@@ -29,8 +29,8 @@ final class A11yScrollUITests: XCTestCase {
         XCTAssertTrue(marker.waitForExistence(timeout: 30), "CONTROL: the scroll never reported")
         // "sample a11y scroll pins <n>, at end <bool>, moved <n>, window <bool>, dragged <bool>, short <n>, graced <bool>,
         // y0 <n>, target <n>, height <n>, content <n>, onscreen <bool>, moves <n>, up <n>, content2 <n>, onscreen2 <bool>,
-        // lastpin <ms|none>, events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are for reading a failure;
-        // only that an opened window is in events is asserted, below). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
+        // lastpin <ms|none>, events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are mostly for reading a
+        // failure; up, lastpin and an opened window or a grace in events are asserted, below). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
         // askgone (the ask let go without opening a window), mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying
         // out), mv:<f|w|a|n> for the first 6 other moves (a finger's, a window already open, an ask waiting so it opens, no
         // ask or one already let go), open, grace, lapse, lapse:finger, finger, end:<how>[:kept][:person], newest, goto, rowsabove, dropped,

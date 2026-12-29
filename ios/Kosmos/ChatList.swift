@@ -343,10 +343,9 @@ struct ChatList: UIViewRepresentable {
             debugLastPinMs = -1
             debugWindowOpened = false
             debugGraced = false
-            // kosmos#9726: the fix-off controls (see finish() below) count on past the watch, so no pin falls between the
-            // watch's end and finish()'s first look.
+            // kosmos#9726: the fix-off controls (see finish() below) count until their report is sent.
             let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
-            debugPinsUntil = CACurrentMediaTime() + watch + (control ? 0.3 : 0)
+            debugPinsUntil = control ? .greatestFiniteMagnitude : CACurrentMediaTime() + watch
             debugDragLog = []
             debugDragMoves = 0
             debugDragOwnMoves = 0
@@ -395,12 +394,12 @@ struct ChatList: UIViewRepresentable {
             func finish() {
                 guard let list = self.list else { return }
                 if control, self.debugPins == 0, CACurrentMediaTime() < latest {
-                    self.debugPinsUntil = CACurrentMediaTime() + 0.2
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { finish() }
                     return
                 }
                 report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), lastpin \(self.debugLastPinMs < 0 ? "none" : String(self.debugLastPinMs)), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
                 self.debugDragT0 = 0   // the log is closed once reported
+                if control { self.debugPinsUntil = 0 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { finish() }
         }
