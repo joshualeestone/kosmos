@@ -17,15 +17,15 @@ function auditPattern() {
   return new RegExp(m[1]);
 }
 
-/* What tools/build-kosmos-bundle.sh puts under the tree the audit greps: server.js, package.json, non-test engine
-   *.js and the signed service key set, all of bin/ (more than ships), every text file in web/, the two install/ files it copies, and the
-   release notes, which it builds from release/whats-new-pool.json (the whole pool is read: a superset, errs safe). Not
-   covered: the Info.plist the build writes from a heredoc in install/setup.sh, and the service key .sig staged at build
-   time; neither is in the repo; nor the text the build writes itself (VERSION, runtime/LICENSE, release-notes.json
-   as whats-new-pool.js renders it). */
+/* What tools/build-kosmos-bundle.sh puts under the tree the audit greps: server.js, package.json, non-test
+   engine/*.js and the signed service key set, all of bin/ (more than ships), every text file in web/, the two install/
+   files it copies, and the release notes, which it builds from release/whats-new-pool.json (the whole pool is read: a
+   superset, errs safe). install/setup.sh is swept whole, since the build writes the app's Info.plist from a heredoc in
+   it. Not covered: the service key .sig staged at build time, which is not in the repo; nor the text the build writes
+   itself (VERSION, runtime/LICENSE, release-notes.json as whats-new-pool.js renders it). */
 function isText(p) { return !fs.readFileSync(p).includes(0); }
 function shippedFiles() {
-  const out = ['server.js', 'package.json', 'install/kosmos', 'install/kosmos-report-hook.sh',
+  const out = ['server.js', 'package.json', 'install/kosmos', 'install/kosmos-report-hook.sh', 'install/setup.sh',
     'release/whats-new-pool.json'].map((f) => path.join(ROOT, f));
   for (const f of fs.readdirSync(path.join(ROOT, 'engine'))) {
     if ((f.endsWith('.js') && !f.endsWith('.test.js')) || f === 'service-keys.json') out.push(path.join(ROOT, 'engine', f));
@@ -54,16 +54,17 @@ test('every alternative of the audit pattern fires in JS (control)', () => {
   alts.forEach((a, i) => assert.ok(new RegExp(a).test(SAMPLES[i]), 'alternative ' + a + ' does not fire on its sample'));
 });
 
-/* Every repo file or folder the build copies from $REPO is on the swept list (or under a swept folder), unless named
-   here with why. So a new copy line in the build reds this until the list learns it. */
+/* Every "$REPO/..." path on a cp line of the build is on the swept list (or under a swept folder), unless named here
+   with why. So a new cp line, or a new source on an existing one, reds this until the list learns it. Not seen: copies
+   in a for loop over a glob or inside a sourced tools/lib script (today's are swept by hand). */
 const NOT_SWEPT = {
   'assets/Kosmos.icns': 'binary icon; grep -I skips it too',
-  'install/setup.sh': 'copied beside the tarball as /setup, not into the tree the audit greps',
 };
 test('every file the build copies from the repo is swept', () => {
   const build = fs.readFileSync(path.join(ROOT, 'tools', 'build-kosmos-bundle.sh'), 'utf8');
-  const sources = [...new Set([...build.matchAll(/cp (?:-[A-Za-z]+ )?"\$REPO\/([^"]+)"/g)].map((m) => m[1]))];
-  assert.ok(sources.includes('server.js'), 'the build copy-line reader found no server.js; its pattern is stale');
+  const cpLines = build.split('\n').filter((l) => /^\s*cp\s/.test(l));
+  const sources = [...new Set(cpLines.flatMap((l) => [...l.matchAll(/"\$REPO\/([^"]+)"/g)].map((m) => m[1])))];
+  for (const s of ['server.js', 'package.json']) assert.ok(sources.includes(s), 'the build cp-line reader missed ' + s);
   const files = shippedFiles().map((f) => path.relative(ROOT, f));
   const covered = (s) => files.some((f) => f === s || f.startsWith(s.replace(/\/$/, '') + '/'));
   const missing = sources.filter((s) => !NOT_SWEPT[s] && !covered(s));
