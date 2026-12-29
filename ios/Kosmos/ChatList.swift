@@ -300,6 +300,7 @@ struct ChatList: UIViewRepresentable {
         // 0.95 s before the first move (kosmos#9726).
         var debugPinsUntil: CFTimeInterval = 0
         var debugPins = 0
+        var debugLastPinMs = -1   // kosmos#9726: when the last counted pin landed, ms after the ask (-1: none)
         var debugWindowOpened = false
         var debugGraced = false   // kosmos#8442 review 3: whether a lapse check gave the stall grace during the sample scroll
         var debugMoves = 0                      // kosmos#9726: scrollViewDidScroll calls while the sample is watched
@@ -338,6 +339,7 @@ struct ChatList: UIViewRepresentable {
             debugLowY = .greatestFiniteMagnitude
             let watch: TimeInterval = mode == "stalled" || mode == "heldAsk" ? 4.0 : mode == "stalledAnimated" ? 2.5 : mode == "stepped" ? 3.0 : 1.5   // kosmos#8442: a stall of 0.6 s, watched 1 s longer
             debugPins = 0
+            debugLastPinMs = -1
             debugWindowOpened = false
             debugGraced = false
             debugPinsUntil = CACurrentMediaTime() + watch
@@ -381,11 +383,21 @@ struct ChatList: UIViewRepresentable {
                 list.setContentOffset(CGPoint(x: 0, y: y), animated: true)
             }
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in
-                guard let self, let list = self.list else { return }
-                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+            // kosmos#9726: a control arm (the fix off) exists to see the pin; on a slow runner it can land after the watch.
+            // There the report waits for the first pin, up to 5 s more, counting pins meanwhile. Fix-on arms keep their window.
+            let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1"
+            let latest = CACurrentMediaTime() + watch + 5.1
+            func finish() {
+                guard let list = self.list else { return }
+                if control, self.debugPins == 0, CACurrentMediaTime() < latest {
+                    self.debugPinsUntil = CACurrentMediaTime() + 0.2
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in if self != nil { finish() } }
+                    return
+                }
+                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), lastpin \(self.debugLastPinMs < 0 ? "none" : String(self.debugLastPinMs)), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
                 self.debugDragT0 = 0   // the log is closed once reported
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in if self != nil { finish() } }
         }
 
         // kosmos#8221 slice 12: KOSMOS_SAMPLE_A11YFOCUS. Assistive focus moved to a message, as VoiceOver's one-finger swipe
@@ -1285,7 +1297,10 @@ struct ChatList: UIViewRepresentable {
             let y = maxY(list)
             guard abs(list.contentOffset.y - y) > 0.5 else { return }
             #if DEBUG
-            if CACurrentMediaTime() < debugPinsUntil { debugPins += 1 }
+            if CACurrentMediaTime() < debugPinsUntil {
+                debugPins += 1
+                if debugDragT0 > 0 { debugLastPinMs = Int(((CACurrentMediaTime() - debugDragT0) * 1000).rounded()) }
+            }
             #endif
             pinning = true
             list.contentOffset = CGPoint(x: 0, y: y)
