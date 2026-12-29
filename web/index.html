@@ -65555,7 +65555,16 @@ async function plusHandoversApprove(e) {
    company, and again after an approval; everything shown is set as text; an approval sends back the id, the challenge
    (a hash of exactly what is signed) and whether it was shown as this computer's invite, and the board signs only if the
    entry still matches both. The email is Kosmos+'s word, and the line says so. */
-const PLUS_DK = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '', readErr: '', seq: 0 };
+// seen: each id's challenge when first shown, and the order rows were first shown in (round 6 W1: a minute's read must
+// not slip a different request under the Approve button while a person is comparing keys).
+const PLUS_DK = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map() };
+/* Rows keep the order they were first shown in (new ones go last), and a row whose request changed since it was first
+   shown says so. */
+function plusDevkeysOrder(list) {
+  for (const e of list) if (!PLUS_DK.seen.has(e.id)) PLUS_DK.seen.set(e.id, { challenge: e.challenge, at: PLUS_DK.seen.size });
+  return list.map((e) => ({ ...e, changedSinceShown: PLUS_DK.seen.get(e.id).challenge !== e.challenge }))
+    .sort((a, b) => PLUS_DK.seen.get(a.id).at - PLUS_DK.seen.get(b.id).at);
+}
 function plusDevkeysWho(e) { return e.email ? e.email + '\'s computer' : 'A member\'s computer'; }
 function plusDevkeysName(e) { return e.email ? e.email + '\'s computer, as Kosmos+ names it' : 'A member\'s computer'; }
 // enrolsign's refusals are fixed lower-case sentences; shown as a sentence.
@@ -65577,6 +65586,7 @@ function plusDevkeysShow() {
     if (e.fingerprint) parts.push(p('Its key: ' + e.fingerprint, 'plus-dk-code'));
     if (e.refused) parts.push(p(plusDevkeysSentence(e.refused)));
     else if (e.challenge) {
+      if (e.changedSinceShown) parts.push(p('This request changed since it was first shown. Check its key again before approving.'));
       if (e.inviterChecked) parts.push(p('You invited this computer, and its key matches your invite.'));
       else if (e.invitedBy) parts.push(p('Invited by ' + e.invitedBy + '.'));
       // Round 2 W2: the flag is about the request's own names, not the email shown.
@@ -65604,14 +65614,14 @@ function plusDevkeysMaybe(company, force = false) {
   if (!box) return Promise.resolve();
   if (PLUS_DK.company && !company) PLUS_DK.left += 1;
   PLUS_DK.company = !!company;
-  if (!company) { Object.assign(PLUS_DK, { list: [], key: false, at: 0, said: '', readErr: '' }); box.hidden = true; return Promise.resolve(); }
+  if (!company) { Object.assign(PLUS_DK, { list: [], key: false, at: 0, said: '', readErr: '', seen: new Map() }); box.hidden = true; return Promise.resolve(); }
   if (PLUS_DK.busy || (!force && Date.now() - PLUS_DK.at < 60000)) { plusDevkeysShow(); return Promise.resolve(); }
   PLUS_DK.at = Date.now();
   const left = PLUS_DK.left, seq = ++PLUS_DK.seq;
   return fetch('/api/org/devkeys', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
     if (!j || left !== PLUS_DK.left || seq !== PLUS_DK.seq || PLUS_DK.busy) return;
     PLUS_DK.key = j.key === true;
-    PLUS_DK.list = Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : [];
+    PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
     if (!force) PLUS_DK.said = '';
     plusDevkeysShow();
