@@ -8,6 +8,7 @@
  *  - no admin key, and a key with nothing waiting, show nothing;
  *  - a waiting computer, in its own box, names whose it is (or "A member's computer" with no email), its key in the
  *    code font, how many admins approved, whether this computer sent the invite, and one Approve;
+ *  - another admin's invite names who sent it ("Invited by"); this computer's own does not;
  *  - a refused entry says why in a sentence and offers no Approve;
  *  - Approve sends back only the id, the challenge (a hash of what is signed) and the invite flag shown, once; while it
  *    is out every Approve is off;

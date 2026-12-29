@@ -42,7 +42,8 @@ const SAY = Object.freeze({
   // Round 2 W3: no answer, or none Kosmos+ explained: the signature may have arrived.
   unknown: 'Kosmos+ did not answer, so the approval may have arrived or not. Look at the list again before trying.',
   // Round 7 W2: the same, when the computer no longer waits for this admin (added, kept, or ended at Kosmos+).
-  unknownGone: 'Kosmos+ did not answer, and that computer no longer waits for your approval. If it was not added, it has to start again from its own Kosmos.',
+  // Round 8 W1: usually the approval arrived and the computer waits only for the others, so restarting is not the advice.
+  unknownGone: 'Kosmos+ did not answer, and that computer no longer waits for your approval. It may still need the other approvals. If it is never added, it has to start again from its own Kosmos.',
   // Round 7 W1: the device-key service named this admin's own signature as the one it refused.
   yourKey: 'Kosmos+ did not accept your admin key for this approval. Ask another admin to approve it.',
   ended: 'Kosmos+ refused it, so that computer has to start again from its own Kosmos.',
