@@ -39,6 +39,8 @@ const SAY = Object.freeze({
   codes: 'The invites saved on this computer could not be read, so nothing was signed.',
   usedElsewhere: 'Your invite was already used for another computer, so nothing was signed. Send a new invite.',
   codeGone: 'Your invite for that computer is no longer on this computer, so nothing was signed. Send a new invite.',
+  // Round 3 nit 3: a re-invite since the list was read; the key itself may be the same.
+  reinvited: 'You sent a new invite for that computer since it was listed, so nothing was signed. Look at it again.',
   notSignedAsk: 'It was not signed. Press Approve again to try once more.',
   noHelper: 'This Kosmos cannot sign as an admin, because its admin key helper is not installed.',
 });
@@ -47,7 +49,7 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX = 16;   // the coordinator keeps at most 16 entries per company (devkeyroutes.rs PER_ORG)
 
 // Review 1 N3: enrolsign's fixed refusals say "enrolment"; a person reads "request".
-const plain = (t) => t.replace(/enrolment/g, 'request');
+const plain = (t) => t.replace(/enrolment/g, 'request').replace(/its join code/g, 'that invite');   // round 3 nit 4
 
 const on = () => String(process.env.KOSMOS_ORG_DEVKEY_ENROL || '').trim() === '1';
 const es = (deps) => (deps && deps.enrolsign) || require('./enrolsign');
@@ -69,6 +71,10 @@ function view(row) {
   return {
     id: row.id, email, fingerprint: typeof row.fingerprint === 'string' ? row.fingerprint : null,
     challenge: row.prepared && typeof row.prepared.challenge === 'string' ? row.prepared.challenge : null,
+    // Round 3 W2: who sent the invite, from the signed bytes (an admin id is that admin's email), escaped by seadmin's
+    // shownFields. Not shown when it is this computer's own invite (the row says so instead).
+    invitedBy: row.prepared && row.inviterChecked !== true && row.prepared.shown && typeof row.prepared.shown.inviterAdminId === 'string'
+      ? row.prepared.shown.inviterAdminId : null,
     inviterChecked: row.inviterChecked === true, unusual: row.unusual === true,
     approvals: Array.isArray(row.signedBy) ? row.signedBy.length : 0,
     refused: typeof row.refused === 'string' && row.refused ? plain(row.refused) : null,
@@ -80,7 +86,12 @@ async function pending({ org, signing, send, dataRoot, deps } = {}) {
   if (!signing) return { ok: true, list: [] };
   let rows;
   try { rows = await es(deps).adminQueue({ adminId: signing.adminId, send, dataRoot }); }
-  catch { return { ok: false, because: SAY.notRead }; }
+  catch (err) {
+    // Round 3 W1: a 404 is the routes switched off on that coordinator, and org_not_admin an admin key kept by someone
+    // who is no longer an admin: nothing waits for this computer in either case, so nothing is said every minute.
+    if (err && (err.status === 404 || err.code === 'org_not_admin')) return { ok: true, list: [], rows: [] };
+    return { ok: false, because: SAY.notRead };
+  }
   // Round 2 nit: two rows for one id is Kosmos+ contradicting itself, so nothing it listed is shown (as handoverapprove).
   if (new Set(rows.map((r) => r.id)).size !== rows.length) return { ok: false, because: SAY.notRead };
   const kept = rows.slice(0, MAX).map((r) => forOrg(r, org));
@@ -117,7 +128,8 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
     }
     if (m === 'this invite was already used for another computer') return { ok: false, because: SAY.usedElsewhere };
     if (m === 'you sent this invite, but its join code is no longer on this computer' || m === 'this invite has expired: send a new one') return { ok: false, because: SAY.codeGone };
-    if (m === 'you sent a new invite since this one: review it again' || m === 'you sent this invite: review it again') return { ok: false, because: SAY.changed };
+    if (m === 'you sent a new invite since this one: review it again') return { ok: false, because: SAY.reinvited };
+    if (m === 'you sent this invite: review it again') return { ok: false, because: SAY.changed };
     if (m === 'you sent this invite, but the enrolment names another admin as the one who sent it') return { ok: false, because: SAY.refused };
     if (m === 'the saved invite codes are not readable' || m === 'the saved invite codes could not be read' || m === 'the invite code could not be saved on this computer') {
       return { ok: false, because: SAY.codes };

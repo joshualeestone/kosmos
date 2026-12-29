@@ -251,6 +251,8 @@ const answerOf = (r, doing, entry) => {
       : r && r.notSent ? 'this computer is not connected to Kosmos+' : 'Kosmos+ did not answer';
     const err = new Error('could not ' + doing + ': ' + why);
     if (r && r.refusal && typeof r.refusal.code === 'string') err.code = r.refusal.code;
+    // kosmos#7116 slice 1: the refusal's HTTP status, so a screen can read a 404 (the routes are off there) as nothing waiting.
+    if (r && r.refusal && Number.isSafeInteger(r.refusal.status)) err.status = r.refusal.status;
     if (entry) {
       err.id = entry.id; err.expiresAt = entry.expiresAt === undefined ? null : entry.expiresAt;
       if (err.code) err.ended = endsEntry(err.code);
