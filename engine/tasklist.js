@@ -1265,14 +1265,10 @@ if (require.main === module) {
     const [out, flag, proj, days, extra, since, st, hide] = process.argv.slice(3);
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
-    /* Review 3: a reader that stops early (`| head -1`) closes the pipe; that is the reader's choice, not a failure, so
-       end quietly as the other verbs do rather than crash on an unhandled EPIPE. */
-    process.stdout.on('error', (e) => { if (e && e.code === 'EPIPE') process.exit(0); throw e; });
     const res = sweepLines(body, out, { flag: flag || '', project: proj || '', days: days ? Number(days) : undefined, mine: extra === 'mine', every: extra === 'every', since: since || '', state: st || '', hide: hide === 'hide' });
     if (res.lines.length) (res.rc ? process.stderr : process.stdout).write(res.lines.join('\n') + '\n');
     if (Array.isArray(res.warn) && res.warn.length) process.stderr.write(res.warn.join('\n') + '\n');
-    /* Review 2: exitCode, never process.exit(): on a Mac pipe, exit() drops what is still unwritten past 64 KB, so a
-       large --json reached `| jq` cut off with exit 0. The rest of this block is other verbs, so stop here. */
+    // exitCode, as every verb here ends (kosmos#11942, top of this block); the EPIPE handler there covers this verb too.
     process.exitCode = res.rc;
     return;
   }
