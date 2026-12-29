@@ -83780,7 +83780,9 @@ function tskRow(t, at) {
        grouping mixes states, so the chip stays there. */
     : TSK.by !== 'project' && (t.state === 'nobody' || t.state === 'scheduled') ? ''
       /* #5456: a repeating task with nobody on it is run by its schedule; its repeat line says when. */
-      : t.state === 'scheduled' || (t.repeat && t.state === 'decision' && !(t.onHold === true && t.onHoldForPerson === true)) ? '<span class="tsk-who nobody">On a schedule</span>'   // kosmos#11974
+      : t.state === 'scheduled' ? '<span class="tsk-who nobody">On a schedule</span>'
+      /* kosmos#11974: a repeating task nobody is on that waits on the person for missed runs is still run by its schedule. */
+      : t.repeat && t.state === 'decision' && !(t.onHold === true && t.onHoldForPerson === true) ? '<span class="tsk-who nobody">On a schedule</span>'
       : '<span class="tsk-who nobody">Nobody yet</span>';
   /* The claim could not be read: say WHY on the row, so "Assigned but not started" is never read
      as a fact about a task we simply could not check. */
