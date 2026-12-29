@@ -152,6 +152,13 @@ function standIn() {
     await page.waitForFunction(() => /another company/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
     say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
     await pic('joinrefused', join);
+    // Round 7: a refusal that keeps the request open at Kosmos+ shows the key the admins will compare.
+    await page.evaluate(() => { window.__b.joinAnswer = { ok: false, fingerprint: '11112222 33334444 55556666 77778888', because: 'Kosmos+ has this computer\'s key but has not added it yet. Ask your admins to compare the key shown here and approve it again.' }; });
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.kept');
+    await page.locator('#plus-org-dkjoin-go').click();
+    await page.waitForFunction(() => /has not added it yet/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
+    say((await page.locator('#plus-org-dkjoin-key').innerText()) === 'This computer\'s key: 11112222 33334444 55556666 77778888' && (await page.locator('#plus-org-dkjoin-text').inputValue()) !== '',
+      `${tag} a request kept open shows the key, and the invite stays pasted`);
     await page.evaluate((a) => { window.__b.joinAnswer = a; }, { code: 'remote_step_up', error: 'Sign in again on this device to make this change.' });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.abc');
     await page.locator('#plus-org-dkjoin-go').click();

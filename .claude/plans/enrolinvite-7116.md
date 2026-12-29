@@ -46,4 +46,7 @@ Relay needs a tunnel built with devkey-enrol/members in MAC_REQUEST_ROUTES on th
 read members; until then it says Kosmos+ could not be asked (dark anyway).
 
 ## Review
-(filled by challenge-loop)
+Blind rounds alternating opus and sonnet; per-round findings and fixes are in the pre-challenge proof. Deferred:
+- Two tabs making an invite for the same member keep only the last code; the first tab's invite then fails closed at
+  the inviter's review (round 7). Not serialised, as nothing is lost and nothing wrong is enrolled.
+- The page's fallback sentences repeat the engine's (round 5): the page cannot import them, as elsewhere in this file.

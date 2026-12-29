@@ -65568,6 +65568,10 @@ function plusDkBoxes() {
   if (inv.hidden) {   // no admin key here now: a made invite (it holds a join code) does not wait behind the hidden box
     document.getElementById('plus-org-dkinvite-out').hidden = true;
     document.getElementById('plus-org-dkinvite-text').value = '';
+    document.getElementById('plus-org-dkinvite-pick').hidden = true;
+    document.getElementById('plus-org-dkinvite-who').replaceChildren();
+    document.getElementById('plus-org-dkinvite-start').textContent = 'Choose a member';
+    PLUS_DKI.members = [];
   }
   join.hidden = !(PLUS_DK.company && PLUS_DK.join);
 }
@@ -65599,10 +65603,12 @@ async function plusDkInviteStart() {
   const sel = document.getElementById('plus-org-dkinvite-who');
   const was = sel.value;   // reading the list again keeps the member already chosen, while they are still listed
   sel.replaceChildren(...PLUS_DKI.members.map((m) => { const o = document.createElement('option'); o.value = m.member; o.textContent = m.email; return o; }));
-  if (was && PLUS_DKI.members.some((m) => m.member === was)) sel.value = was;
+  const kept = !was || PLUS_DKI.members.some((m) => m.member === was);
+  if (was && kept) sel.value = was;
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
+  else if (!kept) msg.textContent = 'The member you chose is no longer listed. Choose again.';
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';
 }
 async function plusDkInviteMake() {
@@ -65647,10 +65653,10 @@ async function plusDkJoin() {
   btn.disabled = false;
   btn.textContent = 'Add this computer';
   if (left !== PLUS_DK.left) return;
-  if (j && j.ok === true && typeof j.fingerprint === 'string') {
+  if (j && typeof j.fingerprint === 'string') {   // also on a refusal that keeps the request open (round 7)
     key.textContent = 'This computer\'s key: ' + j.fingerprint;
     key.hidden = false;
-    t.value = '';
+    if (j.ok === true) t.value = '';
   }
   msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ did not take this computer\'s request. Try again in a moment.';
   msg.focus();

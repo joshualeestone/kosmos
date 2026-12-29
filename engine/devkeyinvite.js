@@ -43,6 +43,8 @@ const SAY = Object.freeze({
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
   added: 'Added. This computer\'s key is now in your company\'s list.',
   again: 'That request did not go through. Paste the invite again.',
+  noEmail: 'This computer is not signed in to Kosmos+ with an email, so it cannot tell whom this invite is for. Sign in to Kosmos+ first.',
+  stillOpen: 'Kosmos+ has this computer\'s key but has not added it yet. Ask your admins to compare the key shown here and approve it again.',
   unsure: 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.',
   unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
@@ -138,7 +140,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
   if (typeof org !== 'string' || !org || inv.org !== org) return { ok: false, because: SAY.otherCompany };
   // A start replaces this account's own request waiting at Kosmos+, so an invite naming another email is refused before
   // asking. Nothing signs an invite: this catches one sent to the wrong person, not one made up.
-  if (typeof email === 'string' && email && inv.email.toLowerCase() !== email.trim().toLowerCase()) return { ok: false, because: SAY.notMine };
+  if (typeof email !== 'string' || !email.trim()) return { ok: false, because: SAY.noEmail };
+  if (inv.email.toLowerCase() !== email.trim().toLowerCase()) return { ok: false, because: SAY.notMine };
   let r;
   try {
     r = await es(deps).startAndSign({ org, member: inv.member, joinCode: inv.code, inviterAdminId: inv.inviter, send, ...(deviceKey ? { deviceKey } : {}) });
@@ -179,6 +182,9 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
   if (a.ok === true) return { ok: true, fingerprint, because: SAY.added };
   if (a.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
   if (r.ended === true) return { ok: false, because: SAY.ended };
+  // Refused, and the entry stays open at Kosmos+ with this computer's key in it: the admins can still see it, so the
+  // key they compare is shown here too.
+  if (r.ended === false && typeof a.code === 'string') return { ok: false, fingerprint, because: SAY.stillOpen };
   return { ok: false, because: SAY.notSent };
 }
 
