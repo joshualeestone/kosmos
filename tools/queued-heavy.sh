@@ -328,7 +328,7 @@ fi
 # whether a release is announced and until when (HH:MM with its zone, and minutes left), who holds the box (the lib's
 # kosmos_machine_claim_status, as tools/who-has-the-box.sh prints it), and how many queued runs are running and waiting.
 # Exit 0 when none of these holds an ordinary run queued now: no live announcement, the box line is the free line, and
-# no queued run waits; 1 when one does (also when the box could not be read but an announcement is live); 3 when nothing
+# no queued run waits or runs (review 2: a long run can outlive its renewed claim, and still runs); 1 when one does (also when the box could not be read but an announcement is live); 3 when nothing
 # read holds it but the box could not be read (no lib that knows announcements: never a false clear); 2 usage. Not read
 # here (review 1): a bare run-tests.sh suite, an install harness, a relay pre-push build. The queue still waits for
 # those; before a heavy run outside the queue, tools/heavy-gate.sh is the check that reads them. Read-only
@@ -345,7 +345,7 @@ if [ "${1:-}" = --status ]; then
   fi
   if [ -n "$_qsl" ]; then
     _qsrc=1
-    echo "announced: \"$_qsl\" until $(date -r "$_qse" '+%H:%M %Z' 2>/dev/null || date -d "@$_qse" '+%H:%M %Z' 2>/dev/null) ($(( (_qse - _qsnow + 59) / 60 )) min left, or until --announce-end \"$_qsl\"); ordinary runs wait behind it"
+    echo "announced: \"$_qsl\" until $(date -r "$_qse" '+%H:%M %Z' 2>/dev/null || date -d "@$_qse" '+%H:%M %Z' 2>/dev/null || printf 'epoch %s' "$_qse") ($(( (_qse - _qsnow + 59) / 60 )) min left, or until --announce-end \"$_qsl\"); ordinary runs wait behind it"
   else
     echo "announced: nothing; ordinary runs go in their queue order"
   fi
@@ -372,7 +372,7 @@ if [ "${1:-}" = --status ]; then
     if [ "$(sed -n 2p "$_qsf" 2>/dev/null)" = waiting ]; then _qswait=$((_qswait + 1)); else _qsrun=$((_qsrun + 1)); fi
   done
   echo "queue: $_qsrun running, $_qswait waiting (--where \"<label>\" for one run's place)"
-  [ "$_qswait" = 0 ] || _qsrc=1
+  { [ "$_qswait" = 0 ] && [ "$_qsrun" = 0 ]; } || _qsrc=1
   exit "$_qsrc"
 fi
 if [ "${1:-}" = --light ]; then export KOSMOS_QUEUE_CLASS=light; shift; fi

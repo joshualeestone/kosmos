@@ -191,6 +191,14 @@ o=$(qh --status 2>&1); rc=$?
 ok "CONTROL: --status with nothing announced and the box free exits 0 (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -qx "announced: nothing; ordinary runs go in their queue order" && printf "%s" "$o" | grep -q "^queue: 0 running, 0 waiting"'
 o=$(qh --status extra 2>&1); rc=$?  # pipe-status-ok
 ok "--status with an argument is usage, exit 2 (rc=$rc)" '[ "$rc" = 2 ]'
+# Review 2: the announcement alone (no waiter, free box) exits 1; and with no lib it is still 1, never 3.
+qh --announce "promote alone" >/dev/null 2>&1
+o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status with only a live announcement exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "^queue: 0 running, 0 waiting" && printf "%s" "$o" | grep -qx "box: no release holds the machine right now."'
+mkdir -p "$S/solo2/tools" "$S/nolib2"; cp "$REAL_QH" "$S/solo2/tools/queued-heavy.sh"
+o=$(QUEUED_HEAVY_LIB="$S/nolib2" perl -e 'alarm(60); exec @ARGV or die' /bin/bash "$S/solo2/tools/queued-heavy.sh" --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status with no lib and a live announcement exits 1, not 3 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "^box: could not be read"'
+qh --announce-end "promote alone" >/dev/null 2>&1
 # Review 1: an expired or malformed announcement holds nothing (--status reads the file itself, not through the lib).
 printf '%s\n%s\n%s\n' "promote old" "$(( $(date +%s) - 7200 ))" "$(( $(date +%s) - 60 ))" > "$AF"
 o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
@@ -207,7 +215,7 @@ ok "--status counts no dead label, the empty start time included (rc=$rc)" '[ "$
 rm -f "$S/m/qh-label.999998" "$S/m/qh-label.999999"
 # Review 1: a release claim holding the box, with nothing announced, is a hold (read from inside the claimer, so its
 # pid is live; a fresh process so the claimer's cookie is not inherited).
-o=$(lib 'kosmos_claim_machine 5 >/dev/null 2>&1 || exit 98; KOSMOS_MACHINE_CLAIM_COOKIE= /bin/bash "'"$REAL_QH"'" --status 2>&1; echo "rc=$?"; kosmos_release_machine >/dev/null 2>&1')
+o=$(lib 'kosmos_claim_machine 5 >/dev/null 2>&1 || exit 98; KOSMOS_MACHINE_CLAIM_COOKIE= perl -e "alarm(60); exec @ARGV or die" /bin/bash "'"$REAL_QH"'" --status 2>&1; echo "rc=$?"; kosmos_release_machine >/dev/null 2>&1')
 ok "--status with a release claim and nothing announced exits 1 and says so" 'printf "%s" "$o" | grep -q "^rc=1" && printf "%s" "$o" | grep -q "^box: the machine is reserved for a release"'
 # A copy with no lib beside it and none at QUEUED_HEAVY_LIB cannot read the box: exit 3, never a false clear.
 mkdir -p "$S/solo/tools" "$S/nolib"; cp "$REAL_QH" "$S/solo/tools/queued-heavy.sh"
@@ -219,6 +227,14 @@ rm -f "$S/go"; ( qh "busy run" sh -c 'while [ ! -e "$1" ]; do sleep 0.3; done' _
 for i in $(seq 1 40); do grep -qs '^bg$' "$S/m"/qh-label.* && break; sleep 0.5; done
 o=$(qh --where "busy run" 2>&1); rc=$?
 ok "--where finds a running run as running (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "\"busy run\": running (bg, pid"'
+# Review 2: a run that outlived its claim (the renewer stops after its renewals) still holds: drop the claim file and
+# --status still exits 1 on the running run alone. CONTROL first: with the claim, the box line holds it.
+o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status with a queued run holding the box exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "^queue: 1 running"'
+mv "$S/m/machine-claim" "$S/m/machine-claim.aside" 2>/dev/null
+o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status with a running run and no claim still exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -qx "box: no release holds the machine right now." && printf "%s" "$o" | grep -q "^queue: 1 running, 0 waiting"'
+mv "$S/m/machine-claim.aside" "$S/m/machine-claim" 2>/dev/null
 : > "$S/go"
 # Review 1: wait until the busy run has left (its label file gone), so the next arm's wait cannot match it.
 for i in $(seq 1 40); do grep -qsx 'busy run' "$S/m"/qh-label.* || break; sleep 0.5; done
