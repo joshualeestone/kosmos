@@ -46,4 +46,7 @@ the grace and the test fails; atEnd false had the same sensitivity before this c
 
 ## Verification
 Swift builds and runs only on CI (no simulator on the fleet Mac). The PR needs the ui-ready label; read the uikit list
-shard log to confirm A11yScrollUITests ran and print its UI-NOTE lines.
+shard log to confirm A11yScrollUITests ran and print its UI-NOTE lines. ui-sample.sh cuts a UI-NOTE line at 200
+characters, so lastpin and pinaftergrace show in failure messages (cut at 2000), not in a passing run's notes.
+The fix-off controls' wait also holds until the scroll has moved the list up (review 6), so a pin from a growing chat
+alone does not end it before the scroll runs.
