@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: codexcard-10831
-diff_hash: abd4c31f561c18cc984d02cf1f3c0ac403670c2d797006c5daefc17e57b28015
+diff_hash: e585deadcd24d89803aeacb135bd0564604a5c6e8d86cb26074fcf1037ad598f
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-28T19:28:46Z
@@ -57,3 +57,9 @@ engine/clilists.js to "OpenAI Codex" turned engine/clilists.modelline-8665 red (
 - Drift is caught: agentinfo quotes the page's modelLine, clilists parity test compares CLI and page, browser checks updated (iteration 1)
 - The iPhone switch row is compared with the board's d-provider option only (iteration 2)
 - Tests: node files 57/57, agentinfo 361/361, models 113/113, main 3502/3502, models parity 4/4 (iterations 1, 2)
+
+### Restamp after a clean rebase (2026-12-29 00:00 CST)
+Slice 1 (PR #11952) merged as f7df2ed330. This branch was rebased with `rebase --onto origin/main 208492081f`,
+which dropped slice 1's commits and applied slice 2's three with no conflicts. Slice 2's own patch is byte-identical
+to the reviewed one (diffed with index lines removed; the only difference is one hunk header in web/index.html moved
+by 5 lines). The old hash covered slice 1 and slice 2 together, so diff_hash is restamped; the review stands.
