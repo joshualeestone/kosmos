@@ -832,9 +832,11 @@ function chk(ok, label, extra) {
         /* kosmos#11974: the same task with NOBODY on it (run by a schedule outside Kosmos, #5456) waits on the person too, says
            to check what runs it (no agent to ask), and its who chip says On a schedule rather than Nobody yet. The parts
            are put back after, for the steps below. */
-        const keptParts = projects.readAll().find((x) => x.id === news.id).tasks.find((t) => t.number === 1).parts;
+        /* Both holder fields: an empty parts list falls back to the task's single `who` (tasks.partsOf). */
+        const keptTask = projects.readAll().find((x) => x.id === news.id).tasks.find((t) => t.number === 1);
+        const keptParts = keptTask.parts; const keptWho = keptTask.who;
         /* It reported a run three days ago (review 2: a schedule that never reported waits on nobody), before the missed runs. */
-        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: [], lastRunAt: back } : t)) }));
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? (({ who, ...rest }) => ({ ...rest, parts: [], lastRunAt: back }))(t) : t)) }));
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
         const nobodyRow = await repeatRow();
@@ -843,7 +845,7 @@ function chk(ok, label, extra) {
         chk(nobodyRow.state === 'decision' && /No run has been reported for these, so it waits on you\. Check what runs it on its schedule, or leave it for the next run\./.test(nobodyRow.line || '')
           && !/Ask its agent/.test(nobodyRow.line || '') && nobodyChip === 'On a schedule',
           `${tag} #11974 a repeating task nobody is on, its runs missed in a row, waits on the person and says to check what runs it`, JSON.stringify({ nobodyRow, nobodyChip }));
-        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: keptParts } : t)) }));
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: keptParts, ...(keptWho === undefined ? {} : { who: keptWho }) } : t)) }));
         tasks.setRepeat(news.id, 1, null);
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
