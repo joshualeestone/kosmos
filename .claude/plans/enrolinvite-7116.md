@@ -32,6 +32,12 @@ computer". All of it off unless KOSMOS_ORG_DEVKEY_ENROL=1.
 That a person compares the fingerprint read aloud or sent by the member with the one on the admin's screen. The
 inviter's check (kept code) covers a swapped key only on the inviting admin's computer; a second admin relies on
 the comparison.
+Second residual (relay review 2): which account id is which email is the coordinator's word, as is the member it
+writes into start's bytes. A breached coordinator that lies in both can have one member's computer key recorded
+under another member, and both screens then show the same fingerprint. The member's computer cannot check its own
+account id independently today. Recorded for the switch-on decision; not fixed in this slice.
+Relay needs a tunnel built with devkey-enrol/members in MAC_REQUEST_ROUTES on the Mac before the invite form can
+read members; until then it says Kosmos+ could not be asked (dark anyway).
 
 ## Review
 (filled by challenge-loop)
