@@ -44,7 +44,7 @@ function standIn() {
 const FP = '3f9a2c71 0be4d855 91c07a3e 6d2f18b4';
 const CH = 'a'.repeat(64);
 const ROW = { id: 'dk-1', email: 'sam.lee@meridian.example.gov', fingerprint: FP, challenge: CH, inviterChecked: true, unusual: false, approvals: 1, refused: null };
-const ROW2 = { id: 'dk-2', email: null, fingerprint: '00aa11bb 22cc33dd 44ee55ff 66007788', challenge: 'b'.repeat(64), inviterChecked: false, unusual: false, approvals: 0, refused: null };
+const ROW2 = { id: 'dk-2', invitedBy: 'kim.park@meridian.example.gov', email: null, fingerprint: '00aa11bb 22cc33dd 44ee55ff 66007788', challenge: 'b'.repeat(64), inviterChecked: false, unusual: false, approvals: 0, refused: null };
 const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, inviterChecked: false, unusual: false, approvals: 0, refused: 'this request could not be read' };
 
 (async () => {
@@ -89,6 +89,7 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     say(items[0].includes('You invited this computer, and its key matches your invite.'), `${tag} it says this computer sent the invite`);
     say(items[0].includes('Kosmos+ says one admin has approved it so far.'), `${tag} it says how many admins approved, as Kosmos+'s word`);
     say(/^A member's computer\n/.test(items[1]) && !items[1].includes('You invited') && !items[1].includes('approved it so far'), `${tag} with no email it says a member's computer, and claims nothing else`, JSON.stringify(items[1]));
+    say(items[1].includes('Invited by kim.park@meridian.example.gov.') && !items[0].includes('Invited by'), `${tag} another admin's invite names who sent it; this computer's own does not`, JSON.stringify(items));
     say(await page.evaluate(() => getComputedStyle(document.querySelector('#plus-org-devkeys .plus-dk-code')).fontFamily !== getComputedStyle(document.querySelector('#plus-org-devkeys-list li p')).fontFamily), `${tag} the code is in the code font`);
     say(items[2].includes('This request could not be read.'), `${tag} a refused one says why in a sentence`, JSON.stringify(items[2]));
     const buttons = await page.locator('#plus-org-devkeys-list li').evaluateAll((ls) => ls.map((l) => l.querySelectorAll('button').length));

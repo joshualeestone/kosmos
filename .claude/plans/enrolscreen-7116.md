@@ -52,3 +52,10 @@ signed).
   forge sec-fetch-site and raise a Touch ID prompt (as every screen-only route; presence is the last defence, known);
   buttons rebuilt per paint (as hand-overs); otherAccount stubbed to a constant (its own tests cover it); the browser
   check calls plusDevkeysMaybe directly (as the hand-over check).
+- Round 3 (opus, blind): 0 blockers, 2 warnings, 7 nits. Taken: W1 (enrolsign keeps the refusal's status; a 404, the
+  routes off on that coordinator, or org_not_admin is an empty list, not a line every minute), W2 ("Invited by <admin>"
+  from the signed bytes, escaped by shownFields, when it is not this computer's own invite), nits 1 (signatures counted
+  across every fake), 3 (a re-invite has its own sentence), 4 ("its join code" reads "that invite"). Left: nit 2 (a send
+  that never left also says "may have arrived": true enough, and the next read settles it), 5 (duplicate check after
+  this admin's own rows are dropped: denial only), 6 (the intro's wording waits for slice 2's member screen), 7 (leaving
+  the view mid Touch ID drops the answer, as hand-overs).
