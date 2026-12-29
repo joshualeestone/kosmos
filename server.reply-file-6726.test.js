@@ -984,6 +984,8 @@ test('#11962: a connected agent\'s Inbox, launch log and briefs get no fix; its 
     const logTarget = write(path.join(app, 'logs', 'launch-11962.txt'), 'kosmos wrote this');   // no kept name in its path
     fs.symlinkSync(logTarget, path.join(app, 'start.log'));
     kept.push(logTarget);
+    // The kept-name arms are answered by the full-list fallback; logs/launch-11962.txt (no kept name in its path) and
+    // src/main.js are the arms that reach agentKeptIn's per-folder rule.
     for (const f of kept) bare(at(f), f);
     // Review 3: a brief she links OUT of her folder (a shared repo's CLAUDE.md) keeps its target too.
     const shared = write(path.join(OUTSIDE, 'shared-repo-11962', 'CLAUDE.md'), '# shared');
