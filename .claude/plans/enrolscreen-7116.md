@@ -65,3 +65,8 @@ signed).
   the list again, and when Kosmos+ kept this admin's signature says that the computer or the other admin must approve
   again. Nits: org_not_member and org_unpaid list nothing; the noHelper mapping is tested through the real enrolsign;
   the inviter's missing code reads "you sent this invite from another computer, or it is no longer saved here".
+- Round 5 (opus, blind): 0 blockers, 1 warning, 3 nits. W1 taken: on a thrown post refusal the status decides (401 and
+  403 with a code are "refused, nothing changed", since the coordinator answers a refusal that ends or keeps an entry
+  with a 2xx); enrolsign's `ended` is used only when no status came back. Nits 1 (an apostrophe is allowed in an
+  address) and 2 (the kept-refusal line is neutral) taken; nit 3 left (the 409 "has ended" says nothing changed: as
+  round 3's nit 2, the next read settles it).

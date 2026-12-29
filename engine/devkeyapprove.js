@@ -35,7 +35,8 @@ const SAY = Object.freeze({
   // Round 4 W2: Kosmos+ answered with a refusal that names no code (another admin signed as you, too many signed, ...).
   refusedNow: 'Kosmos+ refused that approval, so nothing changed. Look at the list again.',
   // Round 4 W3: refused, but Kosmos+ kept this admin's signature, so the row leaves this admin's list.
-  keptMine: 'Kosmos+ has your approval, but that computer is not added yet: its own Kosmos or the other admin has to approve again.',
+  // Round 5 nit 2: neutral, since the list cannot show whether Kosmos+ kept this admin's signature or the entry went.
+  keptMine: 'That computer is not added yet, and it no longer waits for your approval. Its own Kosmos or the other admin may have to approve again.',
   // Round 2 W3: no answer, or none Kosmos+ explained: the signature may have arrived.
   unknown: 'Kosmos+ did not answer, so the approval may have arrived or not. Look at the list again before trying.',
   ended: 'Kosmos+ refused it, so that computer has to start again from its own Kosmos.',
@@ -72,7 +73,7 @@ function forOrg(row, org) {
 /* Round 2 W1: the email is not in the signed bytes, so a breached coordinator could send any text there. Only a plain
    address is shown; anything else (look-alike or direction characters, a sentence) and the row says "A member's
    computer". */
-const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
+const EMAIL = /^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;   // round 5 nit 1: o'brien@ is an address
 function view(row) {
   const email = typeof row.email === 'string' && EMAIL.test(row.email) ? row.email : null;
   return {
@@ -135,12 +136,16 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
     // Posting failed after signing: say what Kosmos+ said (W4: a key already enrolled is not "start again").
     if (m.startsWith('could not send the approval: ')) {
       if (err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
-      if (err.ended === true) return { ok: false, because: SAY.ended };
-      if (err.ended === false) return kept(row.id);
-      // Round 4 W2: no code but a status means Kosmos+ answered: 404 is the entry gone, another 4xx a refusal, 429 busy.
+      /* Round 5 W1: a refusal of the call itself (signing the request, org_not_admin, org_unpaid) carries a code that
+         enrolsign reads as "ended", but the entry is untouched: the coordinator answers a refusal that ends or keeps an
+         entry with a 2xx { ok: false, code, ended } (below). So on this path the status decides, not `ended`. */
       if (err.status === 404) return { ok: false, because: SAY.gone };
+      if (err.status === 401 || err.status === 403) return { ok: false, because: SAY.refusedNow };
       if (err.status === 429) return { ok: false, because: SAY.notSent };
       if (Number.isSafeInteger(err.status) && err.status >= 400 && err.status < 500) return { ok: false, because: SAY.refusedNow };
+      // No status at all (an older tunnel that printed none): fall back to what enrolsign worked out from the code.
+      if (!Number.isSafeInteger(err.status) && err.ended === true) return { ok: false, because: SAY.ended };
+      if (!Number.isSafeInteger(err.status) && err.ended === false) return kept(row.id);
       return { ok: false, because: SAY.unknown };
     }
     if (m === 'this invite was already used for another computer') return { ok: false, because: SAY.usedElsewhere };
