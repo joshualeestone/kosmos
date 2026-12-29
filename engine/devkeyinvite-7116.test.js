@@ -91,6 +91,7 @@ test('#7116 slice 2: the round trip. The admin\'s invite, pasted on the member\'
   const joined = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: c.send, deviceKey: mac });
   assert.equal(joined.ok, true, joined.because);
   assert.equal(joined.because, di.SAY.sent);
+  assert.match(di.SAY.sent, /up to 30 minutes/, 'the member is told the request lapses (round 26; coordinator MAX_LIFE_SECS 1800)');
   // The fingerprint is the one slice 1's admin screen shows for that request.
   const prepared = es.review(c.calls.bytes, { dataRoot });
   assert.equal(prepared.inviterChecked, true, 'the admin\'s computer checks the request with its kept code');

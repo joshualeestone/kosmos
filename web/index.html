@@ -65686,7 +65686,8 @@ async function plusDkJoin() {
     key.hidden = false;
     if (j.ok === true) t.value = '';
   }
-  msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ did not take this computer\'s request. Try again in a moment.';
+  // Round 26: no readable answer may still have reached Kosmos+, so say that, as the engine's unsure does.
+  msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.';
   msg.focus();
 }
 document.getElementById('plus-org-dkinvite-start').addEventListener('click', plusDkInviteStart);

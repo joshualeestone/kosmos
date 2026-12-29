@@ -52,7 +52,7 @@ const SAY = Object.freeze({
   notAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then paste the invite again.',
   notAllowedFinal: 'Kosmos+ will not allow this computer on your account. Retire it from your account page and set it up again, then paste the invite again.',
   newKeySig: 'Kosmos+ did not take this computer\'s signature. Paste the invite again to send a new one.',
-  sent: 'Sent. Your admins check this key against the one shown here, then approve it.',
+  sent: 'Sent. Your admins check this key against the one shown here, then approve it. It waits up to 30 minutes; if it is not approved by then, paste the invite again.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
   busy: 'Too many computers are waiting to be added right now. Try again later.',

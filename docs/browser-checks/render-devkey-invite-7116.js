@@ -33,7 +33,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
 function standIn() {
   const b = window.__b = { key: true, join: true, members: { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }, { member: 'acct_2', email: 'kim.park@meridian.example.gov' }] },
     invite: { ok: true, because: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and replaces any invite you made for them before.', invite: 'kosmos-computer-invite-1.' + 'eyJvIjoib3JnXzEiLCJtIjoiYWNjdF8yIn0'.repeat(4), email: 'kim.park@meridian.example.gov' },
-    joinAnswer: { ok: true, because: 'Sent. Your admins check this key against the one shown here, then approve it.', fingerprint: '3f9a2c71 0be4d855 91c07a3e 6d2f18b4' },
+    joinAnswer: { ok: true, because: 'Sent. Your admins check this key against the one shown here, then approve it. It waits up to 30 minutes; if it is not approved by then, paste the invite again.', fingerprint: '3f9a2c71 0be4d855 91c07a3e 6d2f18b4' },
     posts: [], memberReads: 0, hold: false, release: null };
   window.setInterval = () => 0;
   window.fetch = async (url, init) => {
@@ -51,6 +51,7 @@ function standIn() {
       b.posts.push([url, JSON.parse(init.body)]);
       if (b.hold) await new Promise((r) => { b.release = r; });
       const a = url.endsWith('invite') ? b.invite : b.joinAnswer;
+      if (a === 'no-json') return { ok: false, status: 500, json: async () => { throw new Error('not json'); } };
       return answer(a, a.ok ? 200 : 409);
     }
     return { ok: false, status: 404, json: async () => ({}) };
@@ -230,6 +231,12 @@ function standIn() {
     await page.waitForFunction(() => /another company/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
     say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
     await pic('joinrefused', join);
+    // Round 26: no readable answer may still have arrived, so the page says that.
+    await page.evaluate(() => { window.__b.joinAnswer = 'no-json'; });
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.nojson');
+    await page.locator('#plus-org-dkjoin-go').click();
+    await page.waitForFunction(() => /may or may not have arrived/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
+    say(true, `${tag} no readable answer says the key may or may not have arrived`);
     // Round 25: a join answered after its box hid (the switch went off between reads) writes nothing into it.
     await page.evaluate(() => { Object.assign(window.__b, { hold: true, release: null, joinAnswer: { ok: true, fingerprint: 'aaaaaaaa bbbbbbbb cccccccc dddddddd', because: 'LATE ANSWER' } }); });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.late');
