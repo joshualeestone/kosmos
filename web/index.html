@@ -83570,8 +83570,12 @@ function tskDayWhy(t) {
     const because = typeof t.onHoldBecause === 'string' ? t.onHoldBecause.trim() : '';
     return (because ? 'On hold until you answer: ' + because + (/[.!?]$/.test(because) ? '' : '.') : 'On hold until you answer.') + tskHoldSuggestWords(t);
   }
-  /* kosmos#11974: a missed-run wait asks nothing (and a task nobody is on has nobody to ask): say what happened. */
-  if ((t.repeatMissedRow === true || t.repeatMissedDown === true) && !(Array.isArray(t.waitingOn) && t.waitingOn.length)) return 'Its scheduled run did not happen.';
+  /* kosmos#11974: a missed-run wait asks nothing (and a task nobody is on has nobody to ask): say what happened. Never
+     beside the question whether a post was the run (#10696 review 2, as the row), and for a task nobody is on only
+     that no run was reported, which is all Kosmos knows. */
+  if ((t.repeatMissedRow === true || t.repeatMissedDown === true) && !t.repeatRunPost && !(Array.isArray(t.waitingOn) && t.waitingOn.length)) {
+    return (t.whoNames || []).length ? 'Its scheduled run did not happen.' : 'No scheduled run was reported.';
+  }
   return 'Waiting for your answer.';
 }
 function tskDayPaint(scoped, asking) {
@@ -83776,7 +83780,7 @@ function tskRow(t, at) {
        grouping mixes states, so the chip stays there. */
     : TSK.by !== 'project' && (t.state === 'nobody' || t.state === 'scheduled') ? ''
       /* #5456: a repeating task with nobody on it is run by its schedule; its repeat line says when. */
-      : t.state === 'scheduled' || (t.repeat && t.state === 'decision') ? '<span class="tsk-who nobody">On a schedule</span>'   // kosmos#11974
+      : t.state === 'scheduled' || (t.repeat && t.state === 'decision' && !(t.onHold === true && t.onHoldForPerson === true)) ? '<span class="tsk-who nobody">On a schedule</span>'   // kosmos#11974
       : '<span class="tsk-who nobody">Nobody yet</span>';
   /* The claim could not be read: say WHY on the row, so "Assigned but not started" is never read
      as a fact about a task we simply could not check. */
