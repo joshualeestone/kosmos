@@ -179,7 +179,7 @@ test('#7116: every answer and failure is one of the fixed sentences', async () =
   assert.deepEqual(await run(new Error('could not send the approval: Kosmos+ did not answer')), { ok: false, because: da.SAY.unknown });
   // Round 4 W2: Kosmos+ answered with no code: the entry gone, a refusal, or busy.
   const post = (status) => Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { status });
-  assert.deepEqual(await run(post(404)), { ok: false, because: da.SAY.gone });
+  assert.deepEqual(await run(post(404)), { ok: false, because: da.SAY.goneAfter });
   assert.deepEqual(await run(post(409)), { ok: false, because: da.SAY.refusedNow });
   assert.deepEqual(await run(post(400)), { ok: false, because: da.SAY.refusedNow });
   assert.deepEqual(await run(post(429)), { ok: false, because: da.SAY.notSent });

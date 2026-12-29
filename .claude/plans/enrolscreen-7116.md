@@ -70,3 +70,9 @@ signed).
   with a 2xx); enrolsign's `ended` is used only when no status came back. Nits 1 (an apostrophe is allowed in an
   address) and 2 (the kept-refusal line is neutral) taken; nit 3 left (the 409 "has ended" says nothing changed: as
   round 3's nit 2, the next read settles it).
+- Round 6 (sonnet, blind): 0 blockers, 1 warning, 2 nits. W1 taken: the page keeps rows in the order first shown (new
+  ones last) and a row whose request changed since it was first shown says "This request changed since it was first
+  shown. Check its key again before approving", so a minute's read cannot slip a different request under the button
+  unnoticed (the board still signs only the challenge the page sent). Nit 2 taken: a 404 after Touch ID has its own
+  sentence. Nit 1 left: with no email every row reads "A member's computer"; the key line tells rows apart, and slice 3
+  sends the email.

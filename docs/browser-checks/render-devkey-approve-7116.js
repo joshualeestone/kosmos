@@ -12,6 +12,8 @@
  *  - Approve sends back only the id, the challenge (a hash of what is signed) and the invite flag shown, once; while it
  *    is out every Approve is off;
  *  - the answer names the computer, keeps the focus, and the list is read again; a refusal keeps it, Approve on again;
+ *  - a minute's read keeps rows in the order first shown (a new one goes last), and a row whose request changed since it
+ *    was first shown says so (so a different request cannot slip under the Approve button unnoticed);
  *  - a failed read is said; a phone has no sideways scroll; the page throws nothing.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-devkey-approve-7116.js
@@ -120,6 +122,13 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     say((await page.locator('#plus-org-devkeys-list li').count()) === 2, `${tag} a refused computer stays`);
     say(!(await page.locator('#plus-org-devkeys-list button').first().isDisabled()), `${tag} Approve is on again after a refusal`);
     await pic('refused');
+
+    // A minute's read: a new request first, and one with the same id but other bytes. Order stays; the change is said.
+    await board({ answer: { ok: true, because: 'x' }, list: [{ ...ROW, id: 'dk-9', email: 'new@meridian.example.gov' }, { ...ROW2, challenge: 'e'.repeat(64) }, BAD] });
+    const after = await page.locator('#plus-org-devkeys-list li').allInnerTexts();
+    say(/^A member's computer/.test(after[0]) && /^new@meridian/.test(after[2]), `${tag} rows keep the order first shown, a new one last`, JSON.stringify(after.map((t) => t.split('\n')[0])));
+    say(after[0].includes('This request changed since it was first shown.') && !after[2].includes('changed since'), `${tag} a request that changed since it was first shown says so`, JSON.stringify(after[0]));
+    await pic('changed');
 
     await board({ error: 'Kosmos+ could not be asked which computers are waiting. Try again in a moment.', list: [] });
     say(await box.isVisible() && /could not be asked/.test(await msg.innerText()), `${tag} a failed read is said`);

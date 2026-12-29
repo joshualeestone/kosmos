@@ -25,6 +25,8 @@ const SAY = Object.freeze({
   notRead: 'Kosmos+ could not be asked which computers are waiting. Try again in a moment.',
   // Review 1 W7: also what this admin sees after approving it already (the list leaves out what they signed).
   gone: 'That computer is no longer waiting for your approval, so nothing was signed.',
+  // Round 6 nit 2: the same, after Touch ID, when Kosmos+ no longer had the request.
+  goneAfter: 'That computer was no longer waiting when your approval reached Kosmos+, so it was not added.',
   changed: 'That computer\'s key is not the one shown any more, so nothing was signed. Look at it again before approving.',
   refused: 'Kosmos cannot approve that computer from here, so nothing was signed.',
   noKey: 'This computer has no admin key for this company, so it cannot approve a computer.',
@@ -139,7 +141,7 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
       /* Round 5 W1: a refusal of the call itself (signing the request, org_not_admin, org_unpaid) carries a code that
          enrolsign reads as "ended", but the entry is untouched: the coordinator answers a refusal that ends or keeps an
          entry with a 2xx { ok: false, code, ended } (below). So on this path the status decides, not `ended`. */
-      if (err.status === 404) return { ok: false, because: SAY.gone };
+      if (err.status === 404) return { ok: false, because: SAY.goneAfter };
       if (err.status === 401 || err.status === 403) return { ok: false, because: SAY.refusedNow };
       if (err.status === 429) return { ok: false, because: SAY.notSent };
       if (Number.isSafeInteger(err.status) && err.status >= 400 && err.status < 500) return { ok: false, because: SAY.refusedNow };
