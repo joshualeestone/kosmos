@@ -108,7 +108,15 @@ final class A11yScrollUITests: XCTestCase {
         let r = try scrollUp(mode: "stalled", windowByClock: true)
         XCTAssertTrue(r.window, "CONTROL: the person's-scroll window never opened: \(r.label)")
         XCTAssertTrue(r.graced, "the lapse check did not give the stall grace: \(r.label)")
-        XCTAssertGreaterThan(r.moved, 300, "the stalled scroll was stopped short: \(r.label)")
+        // kosmos#9726: not a distance. One pin may land before the late check (above), and on a slow runner it lands later, so
+        // fewer steps follow it (CI 12-28: moved 163, pins 1, graced). The claim is that once graced, nothing puts it back.
+        let words = r.label.replacingOccurrences(of: ",", with: "").split(separator: " ").map(String.init)
+        let lastPin = words.firstIndex(of: "lastpin").flatMap { $0 + 1 < words.count ? Int(words[$0 + 1]) : nil }
+        let events = words.firstIndex(of: "events").flatMap { $0 + 1 < words.count ? words[$0 + 1] : nil } ?? ""
+        let grace = events.split(separator: "/").first(where: { $0.hasPrefix("grace@") }).flatMap { Int($0.dropFirst(6)) }
+        XCTAssertTrue(words.contains("lastpin"), "CONTROL: the report has no lastpin field, so the check below cannot run: \(r.label)")
+        if let lastPin, let grace { XCTAssertLessThan(lastPin, grace, "the list was put back at the end after the grace: \(r.label)") }
+        XCTAssertGreaterThan(r.moved, 0, "the stalled scroll was undone: \(r.label)")
         XCTAssertFalse(r.atEnd, "the reader is still counted at the newest after scrolling up: \(r.label)")
     }
 
