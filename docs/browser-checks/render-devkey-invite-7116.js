@@ -38,7 +38,10 @@ function standIn() {
   window.setInterval = () => 0;
   window.fetch = async (url, init) => {
     const answer = (j, status = 200) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(j)) });
-    if (url === '/api/org/devkeys' && (!init || init.method !== 'POST')) return answer({ key: b.key, list: [], ...(b.join ? { join: true } : {}) });
+    if (url === '/api/org/devkeys' && (!init || init.method !== 'POST')) {
+      if (b.holdRead) await new Promise((r) => { b.releaseRead = r; });
+      return answer({ key: b.key, list: [], ...(b.join ? { join: true } : {}) });
+    }
     if (url === '/api/org/devkeys/members') { b.memberReads += 1; return answer(b.members, b.members.ok ? 200 : 409); }
     if (url === '/api/org/devkeys/invite' || url === '/api/org/devkeys/join') {
       b.posts.push([url, JSON.parse(init.body)]);
@@ -209,6 +212,19 @@ function standIn() {
     await board({ key: true, join: true }, 'org-other');
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
       `${tag} another company shows nothing from the last one`);
+    // Round 12: cleared at once, not when the new company's list answers.
+    await page.evaluate(() => {
+      document.getElementById('plus-org-dkinvite-out').hidden = false;
+      document.getElementById('plus-org-dkinvite-text').value = 'kosmos-computer-invite-1.fromtheoldcompany';
+      document.getElementById('plus-org-dkjoin-text').value = 'kosmos-computer-invite-1.pastedintheold';
+      Object.assign(window.__b, { holdRead: true, releaseRead: null });
+      PLUS_DK.at = 0;
+      window.__pending = plusDevkeysMaybe('org-third');
+    });
+    await page.waitForFunction(() => typeof window.__b.releaseRead === 'function');
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
+      `${tag} another company clears the last one before its list answers`);
+    await page.evaluate(async () => { window.__b.holdRead = false; window.__b.releaseRead(); await window.__pending; });
 
     say(errs.length === 0, `${tag} the page threw nothing`, errs.join(' | '));
     await browser.close();

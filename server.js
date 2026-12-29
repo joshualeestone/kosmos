@@ -7372,10 +7372,14 @@ let handoverApproving = false;
    signed-in account's email, the signing options; `theirs` when the key here was made for another email. Shared by
    /api/org/devkeys and /api/org/devkeys/members, /invite and /join, which pass the request handler's signedInEmail.
    Throws when the enrolment cannot be read. */
-function devkeyHere(signedInEmail) {
+// This computer's company id for the device-key routes, or null (none, or a family). Throws when the enrolment cannot be read.
+function devkeyOrg() {
   const oe = require('./engine/orgenroll');
   const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
-  const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+  return rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+}
+function devkeyHere(signedInEmail) {
+  const org = devkeyOrg();
   const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
   const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
   return { org, signing: theirs ? null : signing, theirs };
@@ -17433,7 +17437,8 @@ const server = http.createServer(async (req, res) => {
       if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see the computers waiting for an admin, from Settings' }); return; }
       if (!da.on()) { sendJson(res, 200, { key: false, list: [] }); return; }
       let h;
-      try { h = here(); } catch { sendJson(res, 200, { key: false, list: [] }); return; }
+      // An admin key record that cannot be read leaves a member's paste box: joining never uses that key (round 12).
+      try { h = here(); } catch { let org = null; try { org = devkeyOrg(); } catch { /* not read */ } sendJson(res, 200, { key: false, list: [], ...(org ? { join: true } : {}) }); return; }
       // kosmos#7116 slice 2: `join` says this computer is in a company and the switch is on, so it can paste an invite.
       if (!h.signing) { sendJson(res, 200, { key: false, list: [], ...(h.org ? { join: true } : {}) }); return; }
       da.pending({ org: h.org, signing: h.signing })
@@ -17495,7 +17500,8 @@ const server = http.createServer(async (req, res) => {
         if (!isViaScreen(req, body) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can do this, from Settings' }); return; }
         if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
         let h;
-        try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
+        // A join reads only the company: an admin key record that cannot be read does not stop it (round 12).
+        try { h = pathname === '/api/org/devkeys/join' ? { org: devkeyOrg() } : here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
         if (pathname === '/api/org/devkeys/invite') {
           if (typeof body.member !== 'string' || !di.ID.test(body.member)) { sendJson(res, 400, { ok: false, because: 'Say who the invite is for.' }); return; }

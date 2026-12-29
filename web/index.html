@@ -65507,6 +65507,7 @@ function plusDevkeysMaybe(company, force = false) {
   if (PLUS_DK.company && key !== PLUS_DK.company) {
     PLUS_DK.left += 1;
     Object.assign(PLUS_DK, { list: [], key: false, join: false, at: 0, said: '', readErr: '', seen: new Map() });
+    plusDkBoxes();   // now, not when the new company's list answers (round 12)
   }
   PLUS_DK.company = key;
   if (!company) { Object.assign(PLUS_DK, { list: [], key: false, join: false, at: 0, said: '', readErr: '', seen: new Map() }); box.hidden = true; plusDkBoxes(); return Promise.resolve(); }

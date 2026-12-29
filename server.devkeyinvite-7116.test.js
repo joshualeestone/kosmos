@@ -129,6 +129,30 @@ test('#7116 slice 2: without an admin key here the invite is refused by the engi
   assert.equal((await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE })).status, 200);
 });
 
+test('#7116 slice 2 round 12: an admin key record that cannot be read still lets this computer join', async (t) => {
+  const seen = stub(t);
+  ON(t);
+  enroll();
+  fs.writeFileSync(recordFile(), '{ damaged');   // adminkey.read throws on it
+  assert.throws(() => ak.signingOpts('org_1'), 'CONTROL: the record here cannot be read');
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [], join: true });
+  const r = await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(seen.map((x) => [x[0], x[2] && x[2].org]), [['join', 'org_1']]);
+  assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 500, 'an invite needs the key: said, not made');
+});
+
+test('#7116 slice 2 round 12: a family is not a company here: no paste box, no invite, no join', async (t) => {
+  const seen = stub(t);
+  ON(t);
+  enroll('family');
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [] });
+  assert.equal((await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE })).status, 409);
+  assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 409);
+  assert.equal(seen.length, 0);
+});
+
 test('#7116 slice 2: a remote session signs in again before it makes an invite or starts a join', () => {
   const t = Math.floor(Date.now() / 1000);
   const caps = new Set(['session-headers']);
