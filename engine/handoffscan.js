@@ -18,9 +18,8 @@
  *
  * Kept, knowing it over-warns (review 1, measured): the bare "key:" rule fires on ordinary notes such as "Cache key:
  * run-52141740261", and the named shapes fire on placeholders (an "sk-ant-" key followed by the word REDACTED,
- * "x-access-token:${TOKEN}@"). A
- * "key: <value>" line is also how a real key gets pasted into notes, so the rule stays; a warning the agent can see is
- * a placeholder costs one look. Not caught: a key wrapped across two lines (each line is checked alone), and a file
+ * "x-access-token:${TOKEN}@"). A "key: <value>" line is also how a real key gets pasted into notes, so the rule
+ * stays; a warning the agent can see is a placeholder costs one look. Not caught: a key wrapped across two lines (each line is checked alone), and a file
  * whose only line breaks are bare CR (it reads as line 1, and still warns).
  *
  * Never blocks. A warned pickup is better than a missing one (the card's call), so an unreadable, missing or oversized
