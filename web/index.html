@@ -65561,6 +65561,7 @@ function plusDkBoxes() {
   if (PLUS_DKI.left !== PLUS_DK.left) {   // another company, or none: nothing from before is kept on screen
     PLUS_DKI.left = PLUS_DK.left;
     PLUS_DKI.members = [];
+    document.getElementById('plus-org-dkinvite-who').replaceChildren();   // no last company's member stays chosen (round 15)
     document.getElementById('plus-org-dkinvite-pick').hidden = true;
     document.getElementById('plus-org-dkinvite-out').hidden = true;
     document.getElementById('plus-org-dkinvite-start').textContent = 'Choose a member';

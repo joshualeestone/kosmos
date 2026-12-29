@@ -32,7 +32,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
 
 function standIn() {
   const b = window.__b = { key: true, join: true, members: { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }, { member: 'acct_2', email: 'kim.park@meridian.example.gov' }] },
-    invite: { ok: true, because: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer.', invite: 'kosmos-computer-invite-1.' + 'eyJvIjoib3JnXzEiLCJtIjoiYWNjdF8yIn0'.repeat(4), email: 'kim.park@meridian.example.gov' },
+    invite: { ok: true, because: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer, and replaces any invite you made for them before.', invite: 'kosmos-computer-invite-1.' + 'eyJvIjoib3JnXzEiLCJtIjoiYWNjdF8yIn0'.repeat(4), email: 'kim.park@meridian.example.gov' },
     joinAnswer: { ok: true, because: 'Sent. Your admins check this key against the one shown here, then approve it.', fingerprint: '3f9a2c71 0be4d855 91c07a3e 6d2f18b4' },
     posts: [], memberReads: 0, hold: false, release: null };
   window.setInterval = () => 0;
@@ -218,12 +218,15 @@ function standIn() {
       document.getElementById('plus-org-dkinvite-out').hidden = false;
       document.getElementById('plus-org-dkinvite-text').value = 'kosmos-computer-invite-1.fromcompanya';
       document.getElementById('plus-org-dkjoin-text').value = 'kosmos-computer-invite-1.pastedina';
+      const o = document.createElement('option'); o.value = 'acct_a1'; o.textContent = 'a member of A';
+      document.getElementById('plus-org-dkinvite-who').replaceChildren(o);
     });
     await board({ key: true, join: true, org: 'org_A' }, 'company');
     say((await page.locator('#plus-org-dkinvite-text').inputValue()) === 'kosmos-computer-invite-1.fromcompanya', `${tag} CONTROL: the same company keeps its invite`);
     await board({ key: true, join: true, org: 'org_B' }, 'company');
-    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
-      `${tag} another company with the same words shows nothing from the last one`);
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === ''
+      && (await page.locator('#plus-org-dkinvite-who option').count()) === 0,
+      `${tag} another company with the same words shows nothing from the last one, and keeps no member chosen`);
     // Round 14: an answer naming no company (a read that failed) is not a change of company.
     await page.evaluate(() => { document.getElementById('plus-org-dkinvite-text').value = 'kosmos-computer-invite-1.fromcompanyb'; });
     await board({ key: true, join: true, org: '' }, 'company');
