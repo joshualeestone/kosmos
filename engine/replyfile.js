@@ -796,7 +796,14 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     // Round 3 W1: on Windows, AppData is app data as ~/Library is on a Mac, and has no dot to be caught as hidden.
     // By identity, so a home AppData reached through a junction counts too. Round 4 BLOCKER and round 8 nit: except
     // inside the same Temp folders as above, where %TEMP% is, as /tmp gets the fix on a Mac.
-    if (win && within(idOf(path.join(k.home, 'AppData'))) && !temps.some(within)) return true;
+    // kosmos#11962 item 3: by position, as the name rule above: refused unless a Temp is NEARER the file than this AppData
+    // (a junctioned AppData with TEMP set at or above its target was offered the fix).
+    if (win) {
+      const appId = idOf(path.join(k.home, 'AppData'));
+      const ai = appId ? chain.findIndex((c) => c.id === appId) : -1;
+      const ti = chain.findIndex((c) => !!c.id && temps.includes(c.id));
+      if (ai >= 0 && (ti < 0 || ti >= ai)) return true;
+    }
     const agentKept = agentKeptIn(sessionName, roster, chain, win, real);
     const keptHere = (id) => !!id && (k.kept.has(id) || agentKept.has(id));
     if (!chain.some((c) => keptHere(c.id))) return false;
