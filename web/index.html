@@ -65648,7 +65648,8 @@ async function plusDkInviteCopy() {
 }
 async function plusDkJoin() {
   const t = document.getElementById('plus-org-dkjoin-text');
-  if (PLUS_DKI.joining || !t.value.trim()) return;
+  if (PLUS_DKI.joining) return;
+  if (!t.value.trim()) { document.getElementById('plus-org-dkjoin-msg').textContent = 'Paste the invite first.'; return; }   // round 19
   const invite = t.value.replace(/\s+/g, '');   // sent as measured: the board's bound reads the text it is given
   if (invite.length > 2048) {   // engine decode's own bound; a larger body never reaches the board
     document.getElementById('plus-org-dkjoin-key').hidden = true;

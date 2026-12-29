@@ -175,3 +175,12 @@ test('#7116 slice 2: a remote session signs in again before it makes an invite o
     assert.equal(remoteStepUpRefusal(remote(true), p, t, caps), null, 'CONTROL: a fresh full sign-in, ' + p);
   }
 });
+
+test('#7116 slice 2 round 19: a remote session signs in again before it reads the member list (every member\'s email)', () => {
+  const t = Math.floor(Date.now() / 1000);
+  const caps = new Set(['session-headers']);
+  const remote = (second) => ({ method: 'GET', headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid',
+    'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - 60), 'x-kosmos-session-second': second ? '1' : '0' } });
+  assert.notEqual(remoteStepUpRefusal(remote(false), '/api/org/devkeys/members', t, caps), null, 'read without signing in again');
+  assert.equal(remoteStepUpRefusal(remote(true), '/api/org/devkeys/members', t, caps), null, 'CONTROL: a fresh full sign-in');
+});

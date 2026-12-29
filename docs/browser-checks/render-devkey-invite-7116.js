@@ -170,6 +170,11 @@ function standIn() {
     await board({ key: true, join: true });
 
     // The member's computer.
+    // Round 19: an empty press says what to do, and sends nothing.
+    await page.evaluate(() => { window.__b.posts = []; });
+    await page.locator('#plus-org-dkjoin-text').fill('  ');
+    await page.locator('#plus-org-dkjoin-go').click();
+    say((await page.locator('#plus-org-dkjoin-msg').innerText()) === 'Paste the invite first.' && (await page.evaluate(() => window.__b.posts.length)) === 0, `${tag} an empty paste says so and sends nothing`);
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.\n  ab c\n');   // a mail program's line breaks
     await page.evaluate(() => { window.__b.hold = true; window.__b.posts = []; });
     await page.locator('#plus-org-dkjoin-go').click();

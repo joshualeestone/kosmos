@@ -7405,6 +7405,8 @@ const REMOTE_STEP_UP_EXACT = new Set([
   // its device key from a pasted one.
   'POST /api/org/devkeys/invite',
   'POST /api/org/devkeys/join',
+  // kosmos#7116 slice 2 round 19: the company's member list, every member's email.
+  'GET /api/org/devkeys/members',
   // kosmos#11288: making (or removing) the key a company's restore of a member's backup is opened with on this computer.
   'POST /api/org/restorekey',
   // and reading that backup's list, or starting or stopping its restore (slice 6).
