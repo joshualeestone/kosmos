@@ -7365,7 +7365,8 @@ function remoteSessionFresh(headers, nowSecs, maxAgeSecs) {
 }
 /* kosmos#7404 plan screen: the plans read shared by every caller (see the plans route). */
 let PB_PLANS_READ = { at: 0, p: null };
-/* kosmos#8710 slice 5b: whether an approval (POST /api/org/handovers) is running on this computer; at most one is. */
+/* kosmos#8710 slice 5b: whether an approval (POST /api/org/handovers, or kosmos#7116's POST /api/org/devkeys) is running on
+   this computer; at most one is. */
 let handoverApproving = false;
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
@@ -7377,6 +7378,8 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/org/adminkey',
   // kosmos#8710 slice 5b: approving a hand-over, which signs with that key and lets a member's agents move to another person.
   'POST /api/org/handovers',
+  // kosmos#7116 step 2: approving a computer's key into the company's device-key history, which signs with that key too.
+  'POST /api/org/devkeys',
   // kosmos#11288: making (or removing) the key a company's restore of a member's backup is opened with on this computer.
   'POST /api/org/restorekey',
   // and reading that backup's list, or starting or stopping its restore (slice 6).
@@ -17393,6 +17396,62 @@ const server = http.createServer(async (req, res) => {
         try { r = await ha.approve({ id: a.id, from: a.from, to: a.to, agents: a.agents }, { org: h.org, signing: h.signing }); }
         finally { handoverApproving = false; }
         sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}), ...(r.kosmosSays ? { kosmosSays: true } : {}) });
+      })
+      .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));
+    return;
+  }
+  /* kosmos#7116 step 2, slice 1: the computers in this computer's company waiting for an admin to add their key to the
+     company's device-key history (engine/devkeyapprove.js over engine/enrolsign.js). The screen only, and only on a
+     computer holding this company's admin key made for the signed-in account's email, as /api/org/handovers. Off unless
+     KOSMOS_ORG_DEVKEY_ENROL=1 in the board's environment: then GET answers { key: false, list: [] } and asks Kosmos+
+     nothing, and POST refuses.
+     GET: { key: true, list: [{ id, email, fingerprint, inviterChecked, unusual, approvals, keySigned, expiresAt, refused }] },
+     or { key: true, list: [], error } when Kosmos+ could not be asked. POST { approve: { id, fingerprint } } signs exactly
+     that entry, read again first, with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when
+     approved and 409 when not (400 for a malformed body, 403 off this computer's own screen, 500 when the company
+     cannot be read). */
+  if (pathname === '/api/org/devkeys' && (req.method === 'GET' || req.method === 'POST')) {
+    const da = require('./engine/devkeyapprove');
+    const here = () => {
+      const oe = require('./engine/orgenroll');
+      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+      const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
+      const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
+      return { org, signing: theirs ? null : signing, theirs };
+    };
+    if (req.method === 'GET') {
+      if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see the computers waiting for an admin, from Settings' }); return; }
+      if (!da.on()) { sendJson(res, 200, { key: false, list: [] }); return; }
+      let h;
+      try { h = here(); } catch { sendJson(res, 200, { key: false, list: [] }); return; }
+      if (!h.signing) { sendJson(res, 200, { key: false, list: [] }); return; }
+      da.pending({ signing: h.signing })
+        .then((r) => sendJson(res, 200, r.ok ? { key: true, list: r.list } : { key: true, list: [], error: r.because }))
+        .catch(() => sendJson(res, 200, { key: true, list: [], error: da.SAY.notRead }));
+      return;
+    }
+    readBody(req, 4096)
+      .then(async (buf) => {
+        let body = {};
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
+        if (!isViaScreen(req, body) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can approve a computer, from Settings' }); return; }
+        if (!da.on()) { sendJson(res, 409, { ok: false, because: 'This Kosmos cannot add a computer\'s key yet.' }); return; }
+        const a = body && body.approve;
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !da.ID.test(a.id) || typeof a.fingerprint !== 'string' || a.fingerprint.length > 64) {
+          sendJson(res, 400, { ok: false, because: 'Say which computer to approve.' }); return;
+        }
+        let h;
+        try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
+        if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a computer.' }); return; }
+        if (h.theirs) { sendJson(res, 409, { ok: false, because: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot approve a computer.' }); return; }
+        // One approval at a time on this computer, shared with hand-overs, so Touch ID never asks twice at once.
+        if (handoverApproving) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
+        handoverApproving = true;
+        let r;
+        try { r = await da.approve({ id: a.id, fingerprint: a.fingerprint }, { signing: h.signing }); }
+        finally { handoverApproving = false; }
+        sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}) });
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));
     return;
