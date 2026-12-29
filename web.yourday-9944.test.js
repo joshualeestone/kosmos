@@ -66,6 +66,12 @@ test('kosmos#9944: Waiting on you is the tile\'s set: decision tasks plus questi
   assert.match(h, /On hold until you answer: needs your yes\./);
   assert.match(h, /data-day-open="p1#6"[\s\S]*?Waiting for your answer\./);
   assert.doesNotMatch(h, /p1#5/, 'CONTROL: a task in progress is not waiting on the person');
+  // kosmos#11974: a missed-run wait asks nothing, so it says what happened, not "Waiting for your answer".
+  api.tskDayPaint([task(7, { waitingOnPerson: true, repeatMissedRow: true }), task(8, { waitingOnPerson: true, repeatMissedDown: true })], []);
+  const m = els['tsk-day-body'].innerHTML;
+  assert.match(m, /data-day-open="p1#7"[\s\S]*?Its scheduled run did not happen\./);
+  assert.match(m, /data-day-open="p1#8"[\s\S]*?Its scheduled run did not happen\./);
+  assert.doesNotMatch(m, /Waiting for your answer/);
   assert.match(h, /data-day-task="p1#1"/, 'a finished row opens its task too');
 });
 

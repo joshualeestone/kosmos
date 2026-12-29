@@ -3756,7 +3756,8 @@ function retireOffers(rows, records, getRoster, historyOf) {
  *              (`waitingOnPerson`, set by the Tasks route from the roster), or an agent held it for the person
  *              (kosmos#7788: `onHoldForPerson`, ahead of held; engine/holdforperson-7788.test.js); it
  *              wins over working and assigned, so each open task is in one group. Never in a paused project
- *              (kosmos#7812, #6341: a paused project flags nobody)
+ *              (kosmos#7812, #6341: a paused project flags nobody). kosmos#11974: also a repeating task with nobody on
+ *              it whose missed-run rule (engine/missedtell.js) puts it on the person, ahead of 'scheduled'
  *   'held'     (#4771, #5864) the task's own hold (before built), or a paused project (after built, so a built task in a
  *              paused project reads built), including a paused project's task that would otherwise read decision
  *   'built'    (#3951) open, and marked built (`builtAt`, by `kosmos task built`): Josh's "Built but waiting". After
@@ -3765,6 +3766,7 @@ function retireOffers(rows, records, getRoster, historyOf) {
  *   'scheduled' (#5456) open, nobody named on it, and it REPEATS (`repeat`, #4787): a schedule outside Kosmos runs it
  *              (Kosmos never starts a repeating job), so it is not waiting for anyone and is not counted as unassigned.
  *              Checked just before 'nobody'; a repeating task with an agent on it stays working or assigned.
+ *              While its runs are missed by the missed-run rules it reads 'decision' instead (kosmos#11974).
  */
 function taskState(task) {
   if (!task) return 'nobody';

@@ -37668,7 +37668,7 @@ function start(port = PORT) {
            ack once it no longer does (engine/missedtell.js missedPushSweep). Its own try: it runs whatever the tell does. */
         try {
           missedtell.missedPushTick({ projects: projs, now: Date.now(), readDowns: () => require('./engine/boardup').read(),
-            seedMark: path.join(store.ROOT, 'missedpush-seeded-11034'),   // kosmos#11034: a new mark, so tasks the new rule finds already waiting are recorded at its first sweep, not each sent
+            seedMark: path.join(store.ROOT, 'missedpush-seeded-11974'),   // kosmos#11034, kosmos#11974: a new mark for each widening of who waits, so tasks the widened rule finds already waiting (a holderless task whose schedule stopped long ago) are recorded at its first sweep, not each sent
             happened: (ev) => phonenotify.happened(ev), acked: (id) => phonenotify.acked(id),
             nameOf: (sn) => { try { const c = safeRoster().find((a) => a && a.sessionName === sn); return (c && c.name) || sn; } catch { return sn; } } });
         } catch { /* best-effort, as the tell below */ }
