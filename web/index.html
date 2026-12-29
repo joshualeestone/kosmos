@@ -65427,8 +65427,6 @@ function plusDevkeysOrder(list) {
 }
 function plusDevkeysWho(e) { return e.email ? e.email + '\'s computer' : 'A member\'s computer'; }
 function plusDevkeysName(e) { return e.email ? e.email + '\'s computer, as Kosmos+ names it' : 'A member\'s computer'; }
-// enrolsign's refusals are fixed lower-case sentences; shown as a sentence.
-function plusDevkeysSentence(t) { return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); }
 function plusDevkeysShow() {
   const box = document.getElementById('plus-org-devkeys');
   if (!box) return;
@@ -65444,7 +65442,7 @@ function plusDevkeysShow() {
     const p = (text, cls) => { const el = document.createElement('p'); el.className = 'fhint' + (cls ? ' ' + cls : ''); el.textContent = text; return el; };
     const parts = [p(plusDevkeysName(e))];
     if (e.fingerprint) parts.push(p('Its key: ' + e.fingerprint, 'plus-dk-code'));
-    if (e.refused) parts.push(p(plusDevkeysSentence(e.refused)));
+    if (e.refused) parts.push(p(asSentence(e.refused)));   // enrolsign's fixed lower-case refusals, as a sentence
     else if (e.challenge) {
       if (e.changedSinceShown) parts.push(p('This request changed since it was first shown. Check its key again before approving.'));
       if (e.inviterChecked) parts.push(p('You invited this computer, and its key matches your invite.'));
