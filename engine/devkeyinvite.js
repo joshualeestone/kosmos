@@ -133,7 +133,8 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
 
 /**
  * The member's computer: start this computer's request from a pasted invite. `org` is this computer's own company.
- * Answers `{ ok: true, fingerprint, because }` (the request waits for the admins) or `{ ok: false, because }`.
+ * Answers `{ ok: true, fingerprint, because }` (the request waits for the admins) or `{ ok: false, because }`, with
+ * `fingerprint` too when a refusal leaves the request open with this computer's key in it.
  */
 async function join(text, { org, email, send, deviceKey, deps } = {}) {
   const inv = decode(text);

@@ -126,9 +126,9 @@ function standIn() {
     await pic('refused', inv);
     // Round 8: Presenting blurs both fields (an invite holds a join code).
     const blurred = await page.evaluate(() => { document.body.classList.add('presenting');
-      const f = (id) => getComputedStyle(document.getElementById(id)).filter; const out = [f('plus-org-dkinvite-text'), f('plus-org-dkjoin-text')];
+      const f = (id) => getComputedStyle(document.getElementById(id)).filter; const out = [f('plus-org-dkinvite-text'), f('plus-org-dkjoin-text'), f('plus-org-dkinvite-who'), f('plus-org-dkinvite-for')];
       document.body.classList.remove('presenting'); return out; });
-    say(blurred.every((x) => /blur/.test(x)), `${tag} Presenting blurs the invite and the pasted invite`, JSON.stringify(blurred));
+    say(blurred.every((x) => /blur/.test(x)), `${tag} Presenting blurs the invite, the pasted invite and the members' emails`, JSON.stringify(blurred));
     // Round 8: the chosen member gone from a list read again leaves nothing chosen, so Make invite makes nothing.
     await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }] }; window.__b.posts = []; });
     await page.locator('#plus-org-dkinvite-start').click();
@@ -224,6 +224,10 @@ function standIn() {
     await board({ key: true, join: true, org: 'org_B' }, 'company');
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
       `${tag} another company with the same words shows nothing from the last one`);
+    // Round 14: an answer naming no company (a read that failed) is not a change of company.
+    await page.evaluate(() => { document.getElementById('plus-org-dkinvite-text').value = 'kosmos-computer-invite-1.fromcompanyb'; });
+    await board({ key: true, join: true, org: '' }, 'company');
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()) === 'kosmos-computer-invite-1.fromcompanyb', `${tag} a read naming no company keeps what is shown`);
     await page.evaluate(() => { window.__b.org = ''; });
     // Round 12: cleared at once, not when the new company's list answers.
     await page.evaluate(() => {

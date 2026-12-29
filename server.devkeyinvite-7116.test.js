@@ -139,7 +139,9 @@ test('#7116 slice 2 round 12: an admin key record that cannot be read still lets
   const r = await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual(seen.map((x) => [x[0], x[2] && x[2].org]), [['join', 'org_1']]);
-  assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 500, 'an invite needs the key: said, not made');
+  const iv = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
+  assert.deepEqual([iv.status, iv.json.because], [500, 'This computer\'s admin key could not be read.'], 'an invite needs the key: said, not made');
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).json.because, 'This computer\'s admin key could not be read.', 'the key, not the company (round 14)');
 });
 
 test('#7116 slice 2 round 13: a computer in no company is told so by the member list, and Kosmos+ is not asked', async (t) => {

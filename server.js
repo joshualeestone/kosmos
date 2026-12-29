@@ -7384,6 +7384,11 @@ function devkeyHere(signedInEmail) {
   const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
   return { org, signing: theirs ? null : signing, theirs };
 }
+// For a 500 from devkeyHere: which read failed, the company's or this computer's admin key record (round 14).
+function devkeyUnread() {
+  try { devkeyOrg(); } catch { return 'This computer\'s company could not be read.'; }
+  return 'This computer\'s admin key could not be read.';
+}
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
   // recently (REMOTE_RECENT_READS). The page's ?check=1 look is the same route, so it meets the same answer first.
@@ -17488,7 +17493,7 @@ const server = http.createServer(async (req, res) => {
       if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see your company\'s members, from Settings' }); return; }
       if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
       let h;
-      try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
+      try { h = here(); } catch { sendJson(res, 500, { ok: false, because: devkeyUnread() }); return; }
       if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
       di.members({ signing: h.signing, theirs: h.theirs })
         .then((r) => sendJson(res, r.ok ? 200 : 409, r))
@@ -17503,7 +17508,7 @@ const server = http.createServer(async (req, res) => {
         if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
         let h;
         // A join reads only the company: an admin key record that cannot be read does not stop it (round 12).
-        try { h = pathname === '/api/org/devkeys/join' ? { org: devkeyOrg() } : here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
+        try { h = pathname === '/api/org/devkeys/join' ? { org: devkeyOrg() } : here(); } catch { sendJson(res, 500, { ok: false, because: devkeyUnread() }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
         if (pathname === '/api/org/devkeys/invite') {
           if (typeof body.member !== 'string' || !di.ID.test(body.member)) { sendJson(res, 400, { ok: false, because: 'Say who the invite is for.' }); return; }
