@@ -65636,13 +65636,14 @@ async function plusDkInviteMake() {
   const sel = document.getElementById('plus-org-dkinvite-who');
   if (PLUS_DKI.busy) return;
   if (!sel.value) { document.getElementById('plus-org-dkinvite-msg').textContent = 'Choose a member first.'; return; }   // round 23
+  const who = sel.value;   // round 36: the member asked for, even if the choice changes while it is out
   plusDkInviteBusy(true);
   const msg = document.getElementById('plus-org-dkinvite-msg');
   msg.textContent = '';
   document.getElementById('plus-org-dkinvite-out').hidden = true;
   document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = '';   // round 21: the old code goes with its box
   const left = PLUS_DK.left;
-  const j = await plusDkJson('/api/org/devkeys/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: sel.value }) });
+  const j = await plusDkJson('/api/org/devkeys/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: who }) });
   plusDkInviteBusy(false);
   // The admin key went away while it was out: the invite (a join code) is not written behind the hidden box (round 17).
   if (left !== PLUS_DK.left || document.getElementById('plus-org-dkinvite').hidden) return;
@@ -65650,7 +65651,7 @@ async function plusDkInviteMake() {
     document.getElementById('plus-org-dkinvite-for').textContent = 'Invite for ' + j.email;
     document.getElementById('plus-org-dkinvite-text').value = j.invite;
     document.getElementById('plus-org-dkinvite-out').hidden = false;
-    PLUS_DKI.madeFor = sel.value;   // round 28: whom the shown invite is for
+    PLUS_DKI.madeFor = who;   // round 28: whom the shown invite is for
   }
   msg.textContent = j && typeof j.because === 'string' ? j.because : 'The invite could not be made. Try again in a moment.';
   msg.focus();
