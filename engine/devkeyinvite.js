@@ -106,7 +106,7 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     list.push({ member: r.accountId, email: r.email });
   }
   if (rows.length && !list.length) return { ok: false, because: SAY.notRead };   // Kosmos+ listed members, none usable here
-  const left = rows.length - list.length;   // past the page's 500, or not usable here
+  const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
   return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}) };
 }
 

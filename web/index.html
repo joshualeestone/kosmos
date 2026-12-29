@@ -4469,7 +4469,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
-  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pj-join-code, #fr-conn-code, #acct-gemini-sub-paste, #fr-gemini-sub-paste, #fedinv-whole, .fr-scanpreview, #plus-restore-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
+  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pj-join-code, #fr-conn-code, #acct-gemini-sub-paste, #fr-gemini-sub-paste, #fedinv-whole, .fr-scanpreview, #plus-restore-code, #plus-org-dkinvite-text, #plus-org-dkjoin-text, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
   input[id$="-key"], input[type="password"], input[type="email"], input[autocomplete="one-time-code"]) {
   -webkit-text-security: disc; filter: blur(6px); }
 .presenting-mark { font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
@@ -65608,7 +65608,7 @@ async function plusDkInviteStart() {
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
-  else if (!kept) msg.textContent = 'The member you chose is no longer listed. Choose again.';
+  else if (!kept) { sel.selectedIndex = -1; msg.textContent = 'The member you chose is no longer listed. Choose again.'; }   // Make invite then does nothing until a choice
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';
 }
 async function plusDkInviteMake() {
@@ -65639,6 +65639,10 @@ async function plusDkInviteCopy() {
 async function plusDkJoin() {
   const t = document.getElementById('plus-org-dkjoin-text');
   if (PLUS_DKI.joining || !t.value.trim()) return;
+  if (t.value.replace(/\s+/g, '').length > 2048) {   // engine decode's own bound; a larger body never reaches the board
+    document.getElementById('plus-org-dkjoin-msg').textContent = 'That is longer than an invite. Copy only the invite and paste it again.';
+    return;
+  }
   PLUS_DKI.joining = true;
   const btn = document.getElementById('plus-org-dkjoin-go');
   btn.disabled = true;

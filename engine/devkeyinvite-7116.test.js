@@ -142,7 +142,7 @@ test('#7116 slice 2: an invite is only made for a member Kosmos+ lists now, and 
 test('#7116 slice 2: the member list keeps only plain rows, once each, and says why when it cannot be read', async () => {
   const c = coordinator({ members: [{ accountId: MEMBER, email: 'mia@acme.test' }, { accountId: MEMBER, email: 'dup@acme.test' },
     { accountId: 'acct_x', email: 'not an email' }, { accountId: '../x', email: 'x@acme.test' }, { accountId: 'acct_y', email: 'yan@acme.test' }] });
-  assert.deepEqual(await di.members({ signing: SIGNING, send: c.send }), { ok: true, list: [{ member: MEMBER, email: 'mia@acme.test' }, { member: 'acct_y', email: 'yan@acme.test' }], leftOut: 2 });   // the repeat and the bad email; ../x never reaches here (enrolsign)
+  assert.deepEqual(await di.members({ signing: SIGNING, send: c.send }), { ok: true, list: [{ member: MEMBER, email: 'mia@acme.test' }, { member: 'acct_y', email: 'yan@acme.test' }], leftOut: 1 });   // the bad email; the repeat is the same account, and ../x never reaches here (enrolsign)
   const off = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 404 } } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: off.send }), { ok: false, because: di.SAY.notYet });
   const demoted = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 403, code: 'org_not_admin' } } } });
@@ -250,7 +250,7 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.notRead });
   // One account listed twice with its email is still one account, and kept.
   const again = [{ accountId: 'acct_c', email: 'lee@acme.test' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
-  assert.deepEqual((await di.members({ signing: SIGNING, send: coordinator({ members: again }).send })).list, [{ member: 'acct_c', email: 'lee@acme.test' }]);
+  assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: again }).send }), { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }] }, 'and nobody is counted as left out');
   // CONTROL: an empty list really is no members.
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: [] }).send }), { ok: true, list: [] });
 });

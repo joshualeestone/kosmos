@@ -121,6 +121,21 @@ function standIn() {
     await page.waitForFunction(() => /no longer a member/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} a refused invite is said and no invite is shown`);
     await pic('refused', inv);
+    // Round 8: Presenting blurs both fields (an invite holds a join code).
+    const blurred = await page.evaluate(() => { document.body.classList.add('presenting');
+      const f = (id) => getComputedStyle(document.getElementById(id)).filter; const out = [f('plus-org-dkinvite-text'), f('plus-org-dkjoin-text')];
+      document.body.classList.remove('presenting'); return out; });
+    say(blurred.every((x) => /blur/.test(x)), `${tag} Presenting blurs the invite and the pasted invite`, JSON.stringify(blurred));
+    // Round 8: the chosen member gone from a list read again leaves nothing chosen, so Make invite makes nothing.
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }] }; window.__b.posts = []; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /no longer listed/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    await page.locator('#plus-org-dkinvite-make').click();
+    say((await page.locator('#plus-org-dkinvite-who').inputValue()) === '' && (await page.evaluate(() => window.__b.posts.length)) === 0, `${tag} a chosen member gone leaves nothing chosen and makes no invite`);
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }, { member: 'acct_2', email: 'kim.park@meridian.example.gov' }] }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 2);
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
     // Round 6: a remote session asked to sign in again is shown that sentence, not "try again in a moment".
     await page.evaluate((a) => { window.__b.invite = a; }, { code: 'remote_step_up', error: 'Sign in again on this device to make this change.' });
     await page.locator('#plus-org-dkinvite-make').click();
@@ -152,6 +167,11 @@ function standIn() {
     await page.waitForFunction(() => /another company/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
     say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
     await pic('joinrefused', join);
+    // Round 8: a paste far longer than an invite is said at once and nothing is sent.
+    await page.evaluate(() => { window.__b.posts = []; });
+    await page.locator('#plus-org-dkjoin-text').fill('x'.repeat(5000));
+    await page.locator('#plus-org-dkjoin-go').click();
+    say(/longer than an invite/.test(await page.locator('#plus-org-dkjoin-msg').innerText()) && (await page.evaluate(() => window.__b.posts.length)) === 0, `${tag} an oversized paste is said and nothing is sent`);
     // Round 7: a refusal that keeps the request open at Kosmos+ shows the key the admins will compare.
     await page.evaluate(() => { window.__b.joinAnswer = { ok: false, fingerprint: '11112222 33334444 55556666 77778888', because: 'Kosmos+ has this computer\'s key but has not added it yet. Ask your admins to compare the key shown here and approve it again.' }; });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.kept');
