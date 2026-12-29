@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: s7dc6-6590
-diff_hash: 369e4cd1954ce5ef6243de1b683afc2686706e76fe7d5a484e9cfa07abb02271
+diff_hash: b9438a48c98baaa1bb103c14ab5fd0eff685569194f3581bf6433c970a1d2048
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T18:14:10Z
-iterations: 6
+timestamp: 2026-12-29T21:08:15Z
+iterations: 7
 converged: true
 ---
 
@@ -91,6 +91,13 @@ green under its mutant (a Forget turns the switch off first) and was replaced.
 **Self-generated:** 0 of the above
 **Duplicates of prior findings (confirmed resolved or deferred):** 2 (the latch-only cloud guard, iteration 2; the opt-out, iteration 4)
 **Converged** - no new actionable findings; 6j then passed.
+
+#### Iteration 7 (after the 12-29 rebase onto main, a blind round on the hand resolution)
+**Reviewer model:** sonnet
+**Scope:** the two hand-resolved conflicts, engine/remote.js resetForTests (main's resets kept, boardV2Failure = null added) and engine/rawwrites-8718.test.js (both ratchet rows kept)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0 of the above
+**Converged** - no new actionable findings; validation then passed on 072799bf1f (1495 tests, 1479 pass, 0 fail, rc 0).
 
 ### Final Ledger
 
