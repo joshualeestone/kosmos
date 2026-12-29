@@ -829,6 +829,20 @@ function chk(ok, label, extra) {
         chk(inRow.state === 'decision' && inRowRed.missed && inRowLeave && missedState === 'assigned' && neverState === 'assigned'
           && /^Missed \d+ runs, the latest due .+\. Nobody is set to be told about missed runs, so it waits on you\. Ask its agent to run it now, or leave it for the next run\. (Leave it )?Repeats every day at /.test(inRow.line || ''),
           `${tag} #11034 runs missed in a row while Kosmos ran, nobody named to review them, are the person's, say why, and offer Leave it (control: one missed run was not)`, JSON.stringify({ inRow, inRowRed, inRowLeave, missedState, neverState }));
+        /* kosmos#11974: the same task with NOBODY on it (run by a schedule outside Kosmos, #5456) waits on the person too, says
+           to check what runs it (no agent to ask), and its who chip says On a schedule rather than Nobody yet. The parts
+           are put back after, for the steps below. */
+        const keptParts = projects.readAll().find((x) => x.id === news.id).tasks.find((t) => t.number === 1).parts;
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: [] } : t)) }));
+        await page.evaluate(() => tskLoad());
+        await page.waitForTimeout(300);
+        const nobodyRow = await repeatRow();
+        const nobodyChip = await page.evaluate(() => { const r = [...document.querySelectorAll('#tsk-groups .tsk-row')].find((x) => x.querySelector('.tl').textContent === 'Clean up bounced addresses');
+          const c = r && r.querySelector('.tsk-who'); return c ? c.textContent : null; });
+        chk(nobodyRow.state === 'decision' && /Nobody is set to be told about missed runs, so it waits on you\. Check what runs it on its schedule, or leave it for the next run\./.test(nobodyRow.line || '')
+          && !/Ask its agent/.test(nobodyRow.line || '') && (nobodyChip === null || nobodyChip === 'On a schedule'),
+          `${tag} #11974 a repeating task nobody is on, its runs missed in a row, waits on the person and says to check what runs it`, JSON.stringify({ nobodyRow, nobodyChip }));
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: keptParts } : t)) }));
         tasks.setRepeat(news.id, 1, null);
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
