@@ -3773,7 +3773,10 @@ function taskState(task) {
      the project's already paused"), so its tasks do not read decision, from either source below: they fall through to
      held or built. The project page already hides that red; the agent's own card still shows it. */
   const paused = task.projectPaused === true;
-  if (!paused && task.waitingOnPerson === true && whoOf(task).length > 0) return 'decision';
+  /* kosmos#11974: a repeating task with nobody on it (run by a schedule outside Kosmos, #5456) waits on the person too: the
+     only thing that sets waitingOnPerson on it is a missed-run rule (missedtell), and with nobody on it the person is the
+     only one who can notice that its schedule stopped. */
+  if (!paused && task.waitingOnPerson === true && (whoOf(task).length > 0 || !!task.repeat)) return 'decision';
   /* kosmos#7788: a hold an agent set for the person (`kosmos task hold --for-you`) waits on the person, so it reads
      decision, ahead of held: the red tile counts it and its group lists it. The hold itself is unchanged (isOnHold
      is still true), so the Assigner and nudger, which read isOnHold and never this state, still leave it alone. */

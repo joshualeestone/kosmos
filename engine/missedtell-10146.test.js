@@ -55,8 +55,8 @@ test('#10146: the icon count: one per task, the person-reviewed ones too, never 
   assert.equal(mt.missedForPersonCount(oneMiss, NOW, []), 1, 'one missed run while Kosmos ran put a no-reviewer task on the person');
 });
 
-test('#10146 review 1: nobody on it (the page reads it scheduled, never decision), or its holder already asks the person: not on the icon', () => {
-  assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [daily({ number: 1, parts: [] })] }], NOW, ASLEEP), 0, 'a task nobody is on was counted');
+test('#10146 review 1: a closed task, or one whose holder already asks the person: not on the icon (kosmos#11974: nobody on it IS)', () => {
+  assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [daily({ number: 1, parts: [] })] }], NOW, ASLEEP), 1, 'kosmos#11974: a task nobody is on counts');
   assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [daily({ number: 1, closedAt: iso(NOW - H) })] }], NOW, ASLEEP), 0, 'a closed task was counted');
   const list = [{ id: 'a', tasks: [daily({ number: 1 })] }];
   assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP, new Map([['ada-1', 'a']])), 0, 'counted twice: its holder asks about this project');

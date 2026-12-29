@@ -160,9 +160,10 @@ test('#10152: an ack the board could not hand over is tried again, then let go',
 });
 
 test('#10152: the pushes a removed project still owes are found for its removal to ack', () => {
-  const st = store([daily(), daily({ number: 5, parts: [] })]);
+  const st = store([daily(), daily({ number: 5, parts: [] })]);   // kosmos#11974: the task nobody is on sends too
   const first = run(st);
-  assert.deepEqual(mt.sentPushIds(st.list), [first.sent[0].id]);
+  assert.deepEqual(mt.sentPushIds(st.list), first.sent.map((s) => s.id));
+  assert.equal(first.sent.length, 2);
   assert.deepEqual(mt.sentPushIds([{ id: 'x', tasks: [{ missedPushId: 'missedrun:a', missedPushSent: undefined }] }]), [], 'not one never sent');
 });
 
@@ -181,10 +182,13 @@ test('#10152: a send that reached no phone still records the run, so it is never
   assert.deepEqual(run(st, NOW + 60 * 1000).sent, []);
 });
 
-test('#10152: a task the person reviews (#4787) sends too; a task nobody is on does not', () => {
+test('#10152: a task the person reviews (#4787) sends too; kosmos#11974: so does a task nobody is on, named Kosmos', () => {
   const reviewed = daily({ repeatReviewerPerson: true, repeatReviewerSetAt: iso(NOW - 30 * D) });
   assert.equal(run(store([reviewed]), NOW, []).sent.length, 1);
-  assert.deepEqual(run(store([daily({ parts: [] })])).sent, []);
+  const nobody = run(store([daily({ parts: [] })])).sent;
+  assert.equal(nobody.length, 1);
+  assert.equal(nobody[0].agent, 'Kosmos', 'not the phone\'s "An agent" fallback');
+  assert.equal(run(store([daily()])).sent[0].agent === 'Kosmos', false, 'CONTROL: a task someone is on names its agent');
 });
 
 test('#10152: the board runs the sweep each minute with the phone sender and its ack', () => {
@@ -253,11 +257,12 @@ test('#10152: the minute step skips on an unreadable down-time record, seeds onc
     happened: () => true, acked: () => true, nameOf: (x) => x }).sent, 0, 'control: a record with no down times does not');
 });
 
-test('#10152: every other way a task stops waiting acks the push: hold, close, archive, no holder, no person review', () => {
+test('#10152: every other way a task stops waiting acks the push: hold, close, archive, no person review', () => {
+  /* kosmos#11974: losing its holder no longer ends the wait (a task nobody is on waits on the person too), so it is
+     no longer one of these ways; the next test checks it keeps the push. */
   const ways = {
     hold: (t) => ({ ...t, onHold: true }),
     close: (t) => ({ ...t, isClosed: true, closedAt: iso(NOW) }),
-    'no holder': (t) => ({ ...t, parts: [] }),
   };
   for (const [name, change] of Object.entries(ways)) {
     const st = store([daily()]);
@@ -273,6 +278,16 @@ test('#10152: every other way a task stops waiting acks the push: hold, close, a
   const rfirst = run(rv, NOW, []);
   rv.list[0].tasks[0] = { ...rv.list[0].tasks[0], repeatReviewerPerson: false };
   assert.deepEqual(run(rv, NOW + 60 * 1000, []).acks, [rfirst.sent[0].id], 'person review turned off');
+});
+
+test('kosmos#11974: a task whose holder leaves it keeps waiting on the person: its push is not acked, and none is sent again', () => {
+  const st = store([daily()]);
+  const first = run(st);
+  assert.equal(first.sent.length, 1);
+  st.list[0].tasks[0] = { ...st.list[0].tasks[0], parts: [] };
+  const next = run(st, NOW + 60 * 1000);
+  assert.deepEqual(next.acks, [], 'acked as if it had stopped waiting');
+  assert.deepEqual(next.sent, [], 'sent again for the same stall');
 });
 
 test('#10152: an ack still being retried when the task waits again is finished first, then the new stall is sent', () => {

@@ -57,9 +57,11 @@ test('#11034: a named reviewer, a hold, a paused or archived project, or a task 
   assert.equal(mt.unreviewedMissedRepeat(weekly(3, { projectPaused: false }), NOW), true, 'CONTROL');
 });
 
-test('#11034: the app icon counts it once, whatever the number of runs; a task nobody is on is not counted', () => {
+test('#11034: the app icon counts it once, whatever the number of runs; kosmos#11974: a task nobody is on counts too', () => {
   const list = [{ id: 'a', tasks: [weekly(3, { number: 1 }), weekly(1, { number: 2 }), weekly(3, { number: 3, parts: [] })] }];
-  assert.equal(mt.missedForPersonCount(list, NOW, []), 1);
+  assert.equal(mt.missedForPersonCount(list, NOW, []), 2);
+  assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [weekly(1, { number: 3, parts: [] })] }], NOW, []), 0,
+    'CONTROL: one run missed on a task nobody is on is not the person\'s');
 });
 
 test('#11034: one phone notification for the stall, nothing more on the next sweeps; none for a single miss', () => {
@@ -174,4 +176,15 @@ test('#11034 review 1: the board seeds the phone notification under a new mark, 
   mt.missedPushSweep({ projects: list, now: NOW + 60000, downs: [], mutate, seed: false, happened: (ev) => { sent.push(ev); return true; },
     acked: () => true, nameOf: (sn) => sn });
   assert.deepEqual(sent, [], 'and the stall it recorded is not sent on the next sweep');
+});
+
+test('kosmos#11974: a repeating task nobody is on reads decision while a missed-run rule puts it on the person', () => {
+  const tasks = require('./tasks');
+  const nobody = weekly(3, { parts: [] });
+  assert.equal(tasks.taskState(nobody), 'scheduled', 'CONTROL: not waiting, it is On a schedule as before (#5456)');
+  assert.equal(tasks.taskState({ ...nobody, waitingOnPerson: mt.unreviewedMissed(nobody, NOW, []) }), 'decision');
+  assert.equal(mt.unreviewedMissed(weekly(1, { parts: [] }), NOW, []), false, 'CONTROL: one missed run is not the person\'s');
+  assert.equal(tasks.taskState({ number: 2, sentence: 'once', parts: [], waitingOnPerson: true }), 'nobody',
+    'CONTROL: a task that does not repeat with nobody on it is unchanged');
+  assert.equal(tasks.taskState({ ...nobody, waitingOnPerson: true, projectPaused: true }), 'held', 'CONTROL: a paused project flags nobody (#7812)');
 });
