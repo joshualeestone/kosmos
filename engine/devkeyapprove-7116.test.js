@@ -63,6 +63,19 @@ test('#7116: the page sees the fields shown and never the bytes or what is signe
   assert.ok(!JSON.stringify(r.list).includes(b.toString('base64url')), 'the bytes reached the page');
 });
 
+test('#7116: an email that is not a plain address is not shown; two rows for one id show nothing', async () => {
+  const b = bytesFor().toString('base64url');
+  const row = (email) => ({ id: 'e1', bytes: b, signedBy: [], email });
+  for (const email of ['sam@co.com\'s computer. You invited this computer, and its key matches your invite.', 'sam@co\u202e.com', 'sam@c\u043e.com', 'not an address', 'a@b']) {
+    const r = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([row(email)]) });
+    assert.equal(r.list[0].email, null, JSON.stringify(email));
+  }
+  // CONTROL: a plain address is shown.
+  assert.equal((await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([row('sam.lee@meridian.example.gov')]) })).list[0].email, 'sam.lee@meridian.example.gov');
+  const dup = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([row(null), { ...row(null), bytes: bytesFor().toString('base64url') }]) });
+  assert.deepEqual(dup, { ok: false, because: da.SAY.notRead });
+});
+
 test('#7116: no admin key asks nothing; a failed read is one sentence', async () => {
   let asked = 0;
   const r = await da.pending({ signing: null, send: async () => { asked += 1; return { ok: true, data: { pending: [] } }; } });
@@ -121,9 +134,12 @@ test('#7116: every answer and failure is one of the fixed sentences', async () =
   assert.deepEqual(await run({ ok: false, ended: true, code: 'devkey_already_enrolled' }), { ok: false, because: da.SAY.already });
   assert.deepEqual(await run(Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { code: 'devkey_already_enrolled', ended: true })), { ok: false, because: da.SAY.already });
   assert.deepEqual(await run({ ok: false, ended: true, code: 'devkey_nonce_spent' }), { ok: false, because: da.SAY.ended });
-  assert.deepEqual(await run({ ok: false }), { ok: false, because: da.SAY.notSent });
+  // Round 2 W3: a refusal that leaves the entry open is "not taken"; no readable answer is "may have arrived".
+  assert.deepEqual(await run({ ok: false, ended: false, code: 'roster_signers' }), { ok: false, because: da.SAY.notSent });
+  assert.deepEqual(await run({ ok: false }), { ok: false, because: da.SAY.unknown });
   assert.deepEqual(await run(Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { ended: true })), { ok: false, because: da.SAY.ended });
-  assert.deepEqual(await run(new Error('could not send the approval: Kosmos+ did not answer')), { ok: false, because: da.SAY.notSent });
+  assert.deepEqual(await run(Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { ended: false })), { ok: false, because: da.SAY.notSent });
+  assert.deepEqual(await run(new Error('could not send the approval: Kosmos+ did not answer')), { ok: false, because: da.SAY.unknown });
   assert.deepEqual(await run(new Error('this Kosmos cannot sign as an admin: its admin key helper is not installed')), { ok: false, because: da.SAY.noHelper });
   assert.deepEqual(await run(new Error('you sent a new invite since this one: review it again')), { ok: false, because: da.SAY.changed });
   // Review 1 W5: each refusal about this computer's invites by its own sentence, none of them "press again".

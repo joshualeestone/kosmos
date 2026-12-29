@@ -65,7 +65,8 @@ test('#7116: with the switch off nothing is listed, Kosmos+ is not asked, and no
   let calls = 0, asked = 0;
   da.approve = async () => { calls += 1; return { ok: true, because: da.SAY.added }; };
   // Review 1 W6: a real admin key record for this company, so the GET's only reason to answer nothing is the switch.
-  da.pending = async () => { asked += 1; return { ok: true, list: [{ id: 'dk-1' }] }; };
+  // Round 2 W4: the stub carries `rows` with a prepared object, as the real one does; the page must never get it.
+  da.pending = async () => { asked += 1; return { ok: true, list: [{ id: 'dk-1' }], rows: [{ id: 'dk-1', prepared: { secret: 1 } }] }; };
   t.after(() => { da.approve = realApprove; da.pending = realPending; fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); });
   delete process.env.KOSMOS_ORG_DEVKEY_ENROL;
   enroll();
@@ -139,6 +140,31 @@ test('#7116: it shares the hand-overs\' one-approval-at-a-time guard', async (t)
   // CONTROL: once it is done, the computer approval runs.
   assert.equal((await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW })).status, 200);
   assert.equal(calls, 2);
+});
+
+test('#7116: a computer approval holds the guard too, against a second one and a hand-over', async (t) => {
+  ON(t);
+  const ha = require('./engine/handoverapprove');
+  const realHa = ha.approve;
+  let release, calls = 0, hoCalls = 0;
+  da.approve = async () => { calls += 1; if (calls === 1) await new Promise((r) => { release = r; }); return { ok: true, because: da.SAY.added }; };
+  ha.approve = async () => { hoCalls += 1; return { ok: true, because: ha.SAY.approved }; };
+  t.after(() => { ha.approve = realHa; da.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); });
+  enroll();
+  const first = call('POST', '/api/org/devkeys', SCREEN, { approve: ROW });
+  while (calls === 0) await new Promise((r) => setTimeout(r, 10));
+  const second = await call('POST', '/api/org/devkeys', SCREEN, { approve: { ...ROW, id: 'dk-2' } });
+  const ho = await call('POST', '/api/org/handovers', SCREEN, { approve: { id: 'ho-1', from: 'a', to: 'b', agents: ['notes'] } });
+  assert.equal(second.status, 409);
+  assert.equal(ho.status, 409);
+  assert.match(ho.json.because, /already under way/);
+  assert.equal(calls, 1);
+  assert.equal(hoCalls, 0, 'a hand-over approval started while a computer approval was out');
+  release();
+  await first;
+  // CONTROL: once it is done, a hand-over approval runs.
+  assert.equal((await call('POST', '/api/org/handovers', SCREEN, { approve: { id: 'ho-1', from: 'a', to: 'b', agents: ['notes'] } })).status, 200);
+  assert.equal(hoCalls, 1);
 });
 
 test('#7116: a computer whose admin key was made for another email lists nothing and approves nothing', async (t) => {
