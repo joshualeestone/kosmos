@@ -1540,7 +1540,7 @@ kosmos_refuse_if_release_announced() {
   [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$label" ] && return 0
   kosmos_holds_machine_claim 2>/dev/null && return 0   # any claim holder's steps go (the header says why)
   now="$(_kosmos_now_epoch)"; left=$(( (exp - now + 59) / 60 ))
-  echo "\"$label\" is announced on this machine (kosmos#10628), so $what waits behind it and keeps its place; it starts when the owner of \"$label\" ends the announcement (tools/queued-heavy.sh --announce-end \"$label\"; only if that run has ended), or when it expires in ${left} min, if this run's own wait bound has not run out first. tools/queued-heavy.sh --where \"<label>\" shows a run's place." >&2
+  echo "\"$label\" is announced on this machine (kosmos#10628), so $what waits behind it and keeps its place; it starts when the owner of \"$label\" ends the announcement (tools/queued-heavy.sh --announce-end \"$label\"; only if that run has ended), or when it expires at $(_kosmos_epoch_hhmm "$exp") (in ${left} min), if this run's own wait bound has not run out first. tools/queued-heavy.sh --status shows the hold and the queue; --where \"<label>\" shows a run's place." >&2
   return 1
 }
 
