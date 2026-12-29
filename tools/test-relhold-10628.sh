@@ -36,11 +36,12 @@ ok "with no announcement the hold passes (rc=$rc)" '[ "$rc" = 0 ] && [ -z "$o" ]
 o=$(qh --announce "promote 9.9.9" 2>&1); rc=$?
 ok "--announce exits 0 and says so, 50 min by default (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "announced \"promote 9.9.9\" for 50 min"'
 ok "the file has the label and two epochs, 50 min apart, and no lock is left" '[ "$(sed -n 1p "$AF")" = "promote 9.9.9" ] && [ "$(sed -n "\$=" "$AF")" = 3 ] && [ $(( $(sed -n 3p "$AF") - $(sed -n 2p "$AF") )) = 3000 ] && [ ! -e "$AF.lock" ]'
-o=$(lib 'kosmos_refuse_if_release_announced "t2" 2>&1'); rc=$?
+o=$(lib 'kosmos_refuse_if_release_announced "t2" 2>&1'); rc=$?  # pipe-status-ok
 ok "a plain run is held while it is live (rc=$rc)" '[ "$rc" = 1 ]'
 ok "the hold names the label, keeping its place, and who ends it" 'printf "%s" "$o" | grep -q "\"promote 9.9.9\" is announced" && printf "%s" "$o" | grep -q "keeps its place" && printf "%s" "$o" | grep -q "the owner of \"promote 9.9.9\" ends"'
+ok "the hold says the clock time it expires at, with its zone" 'printf "%s" "$o" | grep -Eq "expires at [0-9]{2}:[0-9]{2} [A-Z+0-9-]+ \(in [0-9]+ min\)"'
 # 3. The announced run's own processes are not held; another label in the env is.
-o=$(KOSMOS_ANNOUNCED_RUN="promote 9.9.9" lib 'kosmos_refuse_if_release_announced "t3" 2>&1'); rc=$?
+o=$(KOSMOS_ANNOUNCED_RUN="promote 9.9.9" lib 'kosmos_refuse_if_release_announced "t3" 2>&1'); rc=$?  # pipe-status-ok
 ok "KOSMOS_ANNOUNCED_RUN equal to the label passes (rc=$rc)" '[ "$rc" = 0 ]'
 o=$(KOSMOS_ANNOUNCED_RUN="promote 9.9.8" lib 'kosmos_refuse_if_release_announced "t3b" 2>&1'); rc=$?
 ok "KOSMOS_ANNOUNCED_RUN naming another label is held (rc=$rc)" '[ "$rc" = 1 ]'
@@ -48,7 +49,7 @@ ok "KOSMOS_ANNOUNCED_RUN naming another label is held (rc=$rc)" '[ "$rc" = 1 ]'
 # 3b. A run holding the live machine claim (a cut's own step) is not held; the same process without the claim is.
 o=$(lib 'kosmos_claim_machine >/dev/null 2>&1 || exit 98; kosmos_refuse_if_release_announced "t3c" 2>&1; echo "rc=$?"; kosmos_release_machine >/dev/null 2>&1')
 ok "the machine-claim holder passes while announced" 'printf "%s" "$o" | grep -q "^rc=0"'
-o=$(lib 'kosmos_refuse_if_release_announced "t3d" 2>&1; echo "rc=$?"')
+o=$(lib 'kosmos_refuse_if_release_announced "t3d" 2>&1; echo "rc=$?"')  # pipe-status-ok
 ok "CONTROL: the same check without the claim is held" 'printf "%s" "$o" | grep -q "^rc=1"'
 # 3c. A lock left by a dead announcer is taken over; one held by a live process makes --announce wait, then refuse.
 printf '%s\n' 999999 > "$AF.lock"
@@ -69,13 +70,13 @@ ok "a warning naming the old lib when it does not" 'printf "%s" "$o" | grep -q "
 # 4. A second label is refused while the first is live (exit 6, names it); the same label extends it.
 o=$(qh --announce "cut 9.9.10" 2>&1); rc=$?
 ok "a second label is refused with exit 6 and names the live one (rc=$rc)" '[ "$rc" = 6 ] && printf "%s" "$o" | grep -q "\"promote 9.9.9\" is announced" && [ "$(sed -n 1p "$AF")" = "promote 9.9.9" ]'
-o=$(qh --announce "promote 9.9.9" --for 30 2>&1); rc=$?
+o=$(qh --announce "promote 9.9.9" --for 30 2>&1); rc=$?  # pipe-status-ok
 ok "the same label is extended (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "(extended)" && [ $(( $(sed -n 3p "$AF") - $(sed -n 2p "$AF") )) = 1800 ]'
 
 # 5. --announce-end: the wrong label is refused and changes nothing; the right one removes it and the hold lifts.
 o=$(qh --announce-end "cut 9.9.10" 2>&1); rc=$?
 ok "--announce-end with another label exits 1 and leaves it (rc=$rc)" '[ "$rc" = 1 ] && [ -f "$AF" ] && printf "%s" "$o" | grep -q "\"promote 9.9.9\" is live"'
-o=$(qh --announce-end "promote 9.9.9" 2>&1); rc=$?
+o=$(qh --announce-end "promote 9.9.9" 2>&1); rc=$?  # pipe-status-ok
 ok "--announce-end with its label removes it (rc=$rc)" '[ "$rc" = 0 ] && [ ! -e "$AF" ]'
 o=$(lib 'kosmos_refuse_if_release_announced "t5" 2>&1'); rc=$?
 ok "after it ends the hold passes (rc=$rc)" '[ "$rc" = 0 ]'
@@ -87,12 +88,12 @@ ok "an expired announcement holds nothing (rc=$rc)" '[ "$rc" = 0 ]'
 o=$(qh --announce "promote 9.9.11" --for 5 2>&1); rc=$?
 ok "a new label replaces an expired one (rc=$rc)" '[ "$rc" = 0 ] && [ "$(sed -n 1p "$AF")" = "promote 9.9.11" ] && ! printf "%s" "$o" | grep -q extended'
 printf 'bad\n%s\nsoon\nx\n' "$now" > "$AF"
-o=$(lib 'kosmos_refuse_if_release_announced "t6b" 2>&1'); rc=$?
+o=$(lib 'kosmos_refuse_if_release_announced "t6b" 2>&1'); rc=$?  # pipe-status-ok
 ok "a malformed expiry holds nothing (rc=$rc)" '[ "$rc" = 0 ]'
 rm -f "$AF"
 
 # 7. Usage errors exit 2 and write nothing.
-for args in '--announce' '--announce ""' '--announce "x" --for' '--announce "x" --for abc' '--announce "x" --for 12345' '--announce "x" extra' '--announce-end' '--where' '--where "a" "b"'; do
+for args in '--announce' '--announce ""' '--announce "x" --for' '--announce "x" --for abc' '--announce "x" --for 12345' '--announce "x" extra' '--announce-end' '--where' '--where "a" "b"' '--status x'; do
   o=$(eval "qh $args" 2>&1); rc=$?
   ok "usage: queued-heavy.sh $args exits 2 (rc=$rc)" '[ "$rc" = 2 ] && [ ! -e "$AF" ]'
 done
@@ -110,7 +111,7 @@ o=$(lib "_rt_suite_check=0; _rt_harness_check=0; $RT"'
 _rt_box_clear 2>&1'); rc=$?
 ok "_rt_box_clear is held by a live announcement (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "this test run waits behind it"'
 o=$(KOSMOS_ANNOUNCED_RUN="promote rt" lib "_rt_suite_check=0; _rt_harness_check=0; $RT"'
-_rt_box_clear 2>&1'); rc=$?
+_rt_box_clear 2>&1'); rc=$?  # pipe-status-ok
 ok "and passes the announced run (rc=$rc)" '[ "$rc" = 0 ]'
 qh --announce-end "promote rt" >/dev/null 2>&1
 o=$(lib "_rt_suite_check=0; _rt_harness_check=0; $RT"'
@@ -128,7 +129,7 @@ qh --announce-end "promote side" >/dev/null 2>&1
 qh --announce "promote e2e" >/dev/null 2>&1
 rm -f "$S/ran"; o=$(KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
 ok "queued-heavy.sh refuses a plain run while announced (rc=$rc), naming the announcement" '[ "$rc" != 0 ] && [ ! -e "$S/ran" ] && printf "%s" "$o" | grep -q "\"promote e2e\" is announced"'
-rm -f "$S/ran"; o=$(KOSMOS_NO_WAIT=1 KOSMOS_ANNOUNCED_RUN="promote e2e" qh "the promote gate" touch "$S/ran" 2>&1); rc=$?
+rm -f "$S/ran"; o=$(KOSMOS_NO_WAIT=1 KOSMOS_ANNOUNCED_RUN="promote e2e" qh "the promote gate" touch "$S/ran" 2>&1); rc=$?  # pipe-status-ok
 ok "the announced run's own queued step goes (rc=$rc)" '[ "$rc" = 0 ] && [ -e "$S/ran" ]'
 qh --announce-end "promote e2e" >/dev/null 2>&1
 rm -f "$S/ran"; o=$(KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
@@ -173,11 +174,27 @@ ok "--where names the live announcement" 'printf "%s" "$o" | grep -q "announced:
 # Review 2: asked from inside the announced run (its label inherited), the position is still the waiter's real one.
 o=$(KOSMOS_ANNOUNCED_RUN="promote wait" qh --where "held waiter" 2>&1)
 ok "--where from inside the announced run still reports the waiter's own place" 'printf "%s" "$o" | grep -q "\"held waiter\": waiting, 0 ahead of it"'
-o=$(qh --where "no such run" 2>&1); rc=$?
+o=$(qh --where "no such run" 2>&1); rc=$?  # pipe-status-ok
 ok "--where with no live run of that label exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "no live run with that label"'
+# 12b. --status, the one check before acting (12-21 feedback): the announcement with its end time, and the waiter.
+o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status while announced exits 1 (rc=$rc)" '[ "$rc" = 1 ]'
+ok "--status names the announcement, its end time with zone, and minutes left" 'printf "%s" "$o" | grep -Eq "^announced: \"promote wait\" until [0-9]{2}:[0-9]{2} [A-Z+0-9-]+ \([0-9]+ min left"'
+ok "--status counts the held waiter" 'printf "%s" "$o" | grep -q "^queue: 0 running, 1 waiting"'
+ok "--status reads the box (the free line, nothing claims it)" 'printf "%s" "$o" | grep -qx "box: no release holds the machine right now."'
+o=$(KOSMOS_ANNOUNCED_RUN="promote wait" qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status from inside the announced run still reports it (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "^announced: \"promote wait\""'
 qh --announce-end "promote wait" >/dev/null 2>&1
 for i in $(seq 1 40); do [ -e "$S/ran" ] && grep -q '^rc=' "$S/held.out" 2>/dev/null && break; sleep 0.5; done
 ok "after --announce-end the waiter ran and ended 0" '[ -e "$S/ran" ] && grep -q "^rc=0" "$S/held.out"'
+o=$(qh --status 2>&1); rc=$?
+ok "CONTROL: --status with nothing announced and the box free exits 0 (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -qx "announced: nothing; ordinary runs go in their queue order" && printf "%s" "$o" | grep -q "^queue: 0 running, 0 waiting"'
+o=$(qh --status extra 2>&1); rc=$?  # pipe-status-ok
+ok "--status with an argument is usage, exit 2 (rc=$rc)" '[ "$rc" = 2 ]'
+# A copy with no lib beside it and none at QUEUED_HEAVY_LIB cannot read the box: exit 3, never a false clear.
+mkdir -p "$S/solo/tools" "$S/nolib"; cp "$REAL_QH" "$S/solo/tools/queued-heavy.sh"
+o=$(QUEUED_HEAVY_LIB="$S/nolib" perl -e 'alarm(60); exec @ARGV or die' /bin/bash "$S/solo/tools/queued-heavy.sh" --status 2>&1); rc=$?
+ok "--status with no lib exits 3 and says the box could not be read (rc=$rc)" '[ "$rc" = 3 ] && printf "%s" "$o" | grep -q "^box: could not be read"'
 
 # 13. --where on a running run: a second label whose command blocks until released.
 rm -f "$S/go"; ( qh "busy run" sh -c 'while [ ! -e "$1" ]; do sleep 0.3; done' _ "$S/go" > "$S/busy.out" 2>&1 ) & KIDS="$KIDS $!"
@@ -194,6 +211,8 @@ rm -f "$S/go2"; ( qh "first holder" sh -c 'while [ ! -e "$1" ]; do sleep 0.3; do
 holder_bg() { local f; for f in "$S/m"/qh-label.*; do [ -e "$f" ] || continue; [ "$(sed -n 1p "$f")" = "first holder" ] && [ "$(sed -n 2p "$f")" = bg ] && return 0; done; return 1; }
 for i in $(seq 1 40); do holder_bg && break; sleep 0.5; done
 ok "the first holder holds the box" 'holder_bg'
+o=$(qh --status 2>&1); rc=$?
+ok "--status with an ordinary turn holding the box and nothing announced exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "^box: the machine is held by an ordinary queued turn" && printf "%s" "$o" | grep -q "^queue: 1 running, 0 waiting"'
 # Review 5: each waiter starts only once the one before it has its queue marker (and a second has passed, since queue
 # times are whole seconds), so their order cannot swap on a busy machine.
 nmarks() { ls "$S/m"/suitewait.* 2>/dev/null | wc -l | tr -d ' '; }
@@ -217,7 +236,7 @@ for i in $(seq 1 40); do ls "$S/m"/suitewait.* >/dev/null 2>&1 || break; sleep 0
 # kosmos#10628 slice 2: an unknown --option is refused (exit 2) and never queued as "<what>" with a command after it.
 o=$(qh --frobnicate "x" touch "$S/ran-unknown" 2>&1); rc=$?
 ok "unknown --option: exit 2, nothing run" '[ "$rc" = 2 ] && [ ! -e "$S/ran-unknown" ] && printf "%s" "$o" | grep -q "unknown option --frobnicate"'
-o=$(qh "--" touch "$S/ran-dashdash" 2>&1); rc=$?
+o=$(qh "--" touch "$S/ran-dashdash" 2>&1); rc=$?  # pipe-status-ok
 ok "a bare -- is refused the same way" '[ "$rc" = 2 ] && [ ! -e "$S/ran-dashdash" ]'
 
 echo "relhold-10628: $oks ok, $bads bad"

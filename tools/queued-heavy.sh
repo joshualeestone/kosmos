@@ -324,10 +324,55 @@ if [ "${1:-}" = --where ]; then
   [ "$_qwn" -gt 0 ] || { echo "\"$_qw\": no live run with that label here"; exit 1; }
   exit 0
 fi
+# kosmos#10628 (the 12-21 feedback): `queued-heavy.sh --status`: the one check to run just before acting. Three lines:
+# whether a release is announced and until when (HH:MM with its zone, and minutes left), who holds the box (the lib's
+# kosmos_machine_claim_status, as tools/who-has-the-box.sh prints it), and how many queued runs are running and waiting.
+# Exit 0 when an ordinary run queued now is held by neither (no live announcement, and the box line is the free line),
+# 1 when one of them holds it, 3 when the box could not be read (no lib that knows announcements), 2 usage. Read-only
+# (like every reader, the lib's claim read removes a claim whose holder is gone). Not in who-has-the-box.sh on purpose:
+# heavy-gate.sh compares that script's whole answer with its free line, and an announced promote's own gates call it.
+if [ "${1:-}" = --status ]; then
+  [ "$#" = 1 ] || { echo "usage: queued-heavy.sh --status" >&2; exit 2; }
+  unset KOSMOS_ANNOUNCED_RUN
+  _qsd="$(_qh_marker_dir_raw)"; _qsnow="$(date +%s)"; _qsrc=0
+  _qsl=""; _qse=""
+  if [ -f "$_qsd/release-announce" ]; then
+    { IFS= read -r _qsl; IFS= read -r _; IFS= read -r _qse; } < "$_qsd/release-announce" 2>/dev/null || true
+    case "$_qse" in ''|*[!0-9]*) _qsl="" ;; *) [ "$_qse" -gt "$_qsnow" ] || _qsl="" ;; esac
+  fi
+  if [ -n "$_qsl" ]; then
+    _qsrc=1
+    echo "announced: \"$_qsl\" until $(date -r "$_qse" '+%H:%M %Z' 2>/dev/null || date -d "@$_qse" '+%H:%M %Z' 2>/dev/null) ($(( (_qse - _qsnow + 59) / 60 )) min left, or until --announce-end \"$_qsl\"); ordinary runs wait behind it"
+  else
+    echo "announced: nothing; ordinary runs go in their queue order"
+  fi
+  _qslib=""
+  for _qsf in "${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh" "$(dirname "$0")/lib/cut-guard.sh"; do
+    [ -f "$_qsf" ] && . "$_qsf" 2>/dev/null && command -v _kosmos_release_announce_live >/dev/null 2>&1 \
+      && command -v kosmos_machine_claim_status >/dev/null 2>&1 && { _qslib=1; break; }
+  done
+  if [ -n "$_qslib" ]; then
+    _qsbox="$(kosmos_machine_claim_status 2>/dev/null)"
+    printf '%s\n' "$_qsbox" | sed 's/^/box: /'
+    [ "$_qsbox" = "no release holds the machine right now." ] || _qsrc=1
+  else
+    echo "box: could not be read (no lib that knows kosmos#10628 was found; run this from a current checkout of main)"
+    [ "$_qsrc" = 1 ] || _qsrc=3
+  fi
+  _qsrun=0; _qswait=0
+  for _qsf in "$_qsd"/qh-label.*; do
+    [ -e "$_qsf" ] || continue
+    _qsp="${_qsf##*.}"; case "$_qsp" in ''|*[!0-9]*) continue ;; esac
+    [ "$(sed -n 3p "$_qsf" 2>/dev/null)" = "$(_qh_pid_start "$_qsp")" ] || continue   # gone, or the pid was reused
+    if [ "$(sed -n 2p "$_qsf" 2>/dev/null)" = waiting ]; then _qswait=$((_qswait + 1)); else _qsrun=$((_qsrun + 1)); fi
+  done
+  echo "queue: $_qsrun running, $_qswait waiting (--where \"<label>\" for one run's place)"
+  exit "$_qsrc"
+fi
 if [ "${1:-}" = --light ]; then export KOSMOS_QUEUE_CLASS=light; shift; fi
 # kosmos#10628: an option this copy does not know (a newer verb, or a typo) is refused, never read as "<what>" with
 # the next argument run as the command. On 12-09 `--where "<label>"` on a copy older than --where joined the queue.
-case "${1:-}" in --*) echo "QUEUED-HEAVY: unknown option $1 (this copy knows --light, --withdraw, --where, --announce, --announce-end; an older copy may lack a newer one: run it from a current checkout of main)" >&2; exit 2 ;; esac
+case "${1:-}" in --*) echo "QUEUED-HEAVY: unknown option $1 (this copy knows --light, --withdraw, --where, --status, --announce, --announce-end; an older copy may lack a newer one: run it from a current checkout of main)" >&2; exit 2 ;; esac
 WHAT="${1:?what}"; shift
 # 2026-09-30 10:44: a batch waited 97 minutes for its turn and then died "Permission denied" (rc 126): the script it
 # ran was never made executable. Refuse NOW, before the wait, when the command is a file that cannot be executed.
