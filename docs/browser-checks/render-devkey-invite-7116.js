@@ -104,6 +104,7 @@ function standIn() {
     say(JSON.stringify(opts) === JSON.stringify([['acct_1', 'sam.lee@meridian.example.gov'], ['acct_2', 'kim.park@meridian.example.gov']]), `${tag} members are offered by email`, JSON.stringify(opts));
     say((await page.evaluate(() => window.__b.memberReads)) === 1, `${tag} the members were read once`);
     say((await page.locator('#plus-org-dkinvite-start').innerText()) === 'Read the list again', `${tag} once the list is open the button reads it again`);
+    say(await page.evaluate(() => { document.body.classList.add('plus-active'); const c = getComputedStyle(document.getElementById('plus-org-dkinvite-who')); const out = c.color !== c.backgroundColor && c.color === 'rgb(20, 22, 26)'; document.body.classList.remove('plus-active'); return out; }), `${tag} the member choice is dark text on white on the Kosmos+ skin (round 32)`);
     say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-dkinvite-who'), `${tag} focus goes to the member choice (round 18)`);
     // Round 23: nobody is chosen until the admin chooses, and Make invite then asks for a choice and sends nothing.
     await page.evaluate(() => { window.__b.posts = []; });

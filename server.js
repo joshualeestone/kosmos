@@ -17487,7 +17487,7 @@ const server = http.createServer(async (req, res) => {
      { ok, because, invite, email }. POST /api/org/devkeys/join { invite }, on any computer in a company: starts this
      computer's request with its device key and answers { ok, because, fingerprint }. 409 when not done, 400 for a
      malformed body, 403 off this computer's own screen. */
-  if ((pathname === '/api/org/devkeys/members' && req.method === 'GET') || ((pathname === '/api/org/devkeys/invite' || pathname === '/api/org/devkeys/join') && req.method === 'POST')) {
+  if ((pathname === '/api/org/devkeys/members' && req.method === 'GET') || (pathname === '/api/org/devkeys/invite' && req.method === 'POST') || (pathname === '/api/org/devkeys/join' && req.method === 'POST')) {
     const da = require('./engine/devkeyapprove');
     const di = require('./engine/devkeyinvite');
     const here = () => devkeyHere(signedInEmail);
