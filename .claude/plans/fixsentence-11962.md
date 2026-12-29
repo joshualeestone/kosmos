@@ -91,3 +91,12 @@ KOSMOS_WRITES entry (a kept FILE that is a link elsewhere: keptRoots used idOf(o
   gets no fix (red without the fallback). Weakest premise now: a kept name linked to a target with a DIFFERENT name
   outside the agent's folder (Inbox -> /Volumes/X/mail) is still missed; link targets usually keep the name.
 - Nits taken: the item 3 rule reuses the name rule's Temp cut; the test's folder restore says what failed.
+
+## Challenge loop iteration 4 (sonnet)
+- W: the full-list fallback also looks at the path as given, so GEMINI.md linked to a repo's instructions.md, attached
+  through the link, gets no fix (test; red without the given check). Left: naming a differently-named target directly.
+- W x2: two tests had been answered by the fallback instead of agentKeptIn. The created-agent test now uses an ordinary
+  name (notes-11962.txt), and the in-folder link targets logs/launch-11962.txt. Each is red under its own mutation
+  (created-agent branch dropped; child-only rule), proven 20:05 after this round.
+- Card wording (nit): the cost saving is for a refusal whose path carries no kept name. A file in a colleague's Files,
+  the card's own case, still reads every agent's names, as main did.
