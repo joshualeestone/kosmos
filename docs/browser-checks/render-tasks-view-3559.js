@@ -833,13 +833,14 @@ function chk(ok, label, extra) {
            to check what runs it (no agent to ask), and its who chip says On a schedule rather than Nobody yet. The parts
            are put back after, for the steps below. */
         const keptParts = projects.readAll().find((x) => x.id === news.id).tasks.find((t) => t.number === 1).parts;
-        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: [] } : t)) }));
+        /* It reported a run three days ago (review 2: a schedule that never reported waits on nobody), before the missed runs. */
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: [], lastRunAt: back } : t)) }));
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
         const nobodyRow = await repeatRow();
         const nobodyChip = await page.evaluate(() => { const r = [...document.querySelectorAll('#tsk-groups .tsk-row')].find((x) => x.querySelector('.tl').textContent === 'Clean up bounced addresses');
           const c = r && r.querySelector('.tsk-who'); return c ? c.textContent : null; });
-        chk(nobodyRow.state === 'decision' && /Nobody is set to be told about missed runs, so it waits on you\. Check what runs it on its schedule, or leave it for the next run\./.test(nobodyRow.line || '')
+        chk(nobodyRow.state === 'decision' && /No run has been reported for these, so it waits on you\. Check what runs it on its schedule, or leave it for the next run\./.test(nobodyRow.line || '')
           && !/Ask its agent/.test(nobodyRow.line || '') && nobodyChip === 'On a schedule',
           `${tag} #11974 a repeating task nobody is on, its runs missed in a row, waits on the person and says to check what runs it`, JSON.stringify({ nobodyRow, nobodyChip }));
         projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: keptParts } : t)) }));

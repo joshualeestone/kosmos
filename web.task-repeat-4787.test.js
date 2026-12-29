@@ -373,9 +373,11 @@ test('kosmos#10146: a run due while Kosmos was not running, waiting on the perso
   assert.ok(tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'decision', whoNames: ['ada-1'] }, NOW10146).startsWith(why));
   // kosmos#11974: a task nobody is on has no agent to ask; its schedule runs it.
   assert.ok(tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'decision' }, NOW10146).startsWith(
-    'Missed the run due today at 9am. Kosmos was not running then, so the run did not happen. Check what runs it on its schedule, or leave it for the next run. Repeats'));
+    'Missed the run due today at 9am. Kosmos was not running then, so no run was reported. Check what runs it on its schedule, or leave it for the next run. Repeats'));
   assert.ok(tskRepeatSentence({ ...t, repeatMissed: 3, repeatMissedRow: true, state: 'decision' }, NOW10146).includes(
-    'Nobody is set to be told about missed runs, so it waits on you. Check what runs it on its schedule, or leave it for the next run.'));
+    'No run has been reported for these, so it waits on you. Check what runs it on its schedule, or leave it for the next run.'));
+  assert.ok(tskRepeatSentence({ ...t, repeatMissed: 3, repeatMissedRow: true, state: 'decision', whoNames: ['ada-1'] }, NOW10146).includes(
+    'Nobody is set to be told about missed runs, so it waits on you. Ask its agent to run it now, or leave it for the next run.'), 'CONTROL: an owned task keeps its words');
   assert.ok(tskRepeatSentence({ ...t, state: 'scheduled' }, NOW10146).startsWith('Missed the run due today at 9am. Repeats'),
     'CONTROL: a miss the owner answers says only that it was missed');
   assert.ok(!tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'scheduled' }, NOW10146).includes('Kosmos was not running'),

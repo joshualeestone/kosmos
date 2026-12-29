@@ -72,6 +72,8 @@ test('kosmos#9944: Waiting on you is the tile\'s set: decision tasks plus questi
   assert.match(m, /data-day-open="p1#7"[\s\S]*?Its scheduled run did not happen\./);
   assert.match(m, /data-day-open="p1#8"[\s\S]*?Its scheduled run did not happen\./);
   assert.doesNotMatch(m, /Waiting for your answer/);
+  api.tskDayPaint([task(9, { waitingOnPerson: true, repeatMissedRow: true, waitingOn: [{ who: 'ada-1', reason: 'question' }] })], []);
+  assert.match(els['tsk-day-body'].innerHTML, /data-day-open="p1#9"[\s\S]*?Waiting for your answer\./, 'an agent question on the same task is not hidden');
   assert.match(h, /data-day-task="p1#1"/, 'a finished row opens its task too');
 });
 
