@@ -52,6 +52,8 @@ const SAY = Object.freeze({
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
   notAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then paste the invite again.',
   notAllowedFinal: 'Kosmos+ will not allow this computer on your account. Retire it from your account page and set it up again, then paste the invite again.',
+  adminNotAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then try again.',
+  adminNotAllowedFinal: 'Kosmos+ will not allow this computer on your account, so it cannot make invites.',
   newKeySig: 'Kosmos+ did not take this computer\'s signature. Paste the invite again to send a new one.',
   sent: 'Sent. Your admins check this key against the one shown here, then approve it. It waits up to 30 minutes; if it is not approved by then, paste the invite again.',
   already: 'This computer\'s key is already in your company\'s list.',
@@ -98,6 +100,8 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
   try { rows = await es(deps).members({ send }); }
   catch (err) {
     const c = err && err.code;
+    // Round 30: a computer not yet allowed on its account (macs.rs held_refusal) is told so, never "try again".
+    if (c === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.adminNotAllowedFinal : SAY.adminNotAllowed };
     return { ok: false, because: quiet(err) ? SAY.notYet : c === 'org_not_admin' ? SAY.notAdmin : c === 'org_unpaid' ? SAY.unpaid : c === 'org_not_member' ? SAY.notInCompany : SAY.notRead };
   }
   // An email listed for two accounts is left out: the admin could not tell which one an invite is for.
@@ -197,6 +201,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     // calling computer and account (org.rs mac_caller, devkeyroutes.rs member_of), never from the invite. So none says
     // ask for a new invite. A computer not yet allowed on its account (macs.rs held_refusal) is told what to do.
     if (err && err.code === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.notAllowedFinal : SAY.notAllowed };
+    // Round 30: a start that got no answer at all may have arrived (unsigned), as the sign path's unsure says.
+    if (st === null && !(err && err.code) && !(err && err.notSent) && /: Kosmos\+ did not answer$/.test(m)) return { ok: false, because: SAY.unsure };
     // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls here too.
     return { ok: false, because: SAY.notSent };
   }

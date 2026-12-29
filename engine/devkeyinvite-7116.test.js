@@ -280,6 +280,10 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   // One account listed twice with its email is still one account, and kept.
   const again = [{ accountId: 'acct_c', email: 'lee@acme.test' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: again }).send }), { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }] }, 'and nobody is counted as left out');
+  // Round 30: an admin computer not yet allowed on its account is told so.
+  const held = (because) => coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, because, refusal: { status: 403, code: 'own_lineage' } } } });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer is not allowed yet; allow it from your other computer first').send }), { ok: false, because: di.SAY.adminNotAllowed });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer was not allowed on your account; retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowedFinal });
   // CONTROL: an empty list really is no members.
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: [] }).send }), { ok: true, list: [] });
 });
@@ -290,6 +294,8 @@ test('#7116 slice 2 round 3: bytes that can never be right for this invite say a
   assert.equal(await say('the enrolment names a different inviting admin from the one asked'), di.SAY.ended);
   assert.equal(await say('these bytes are not for the invite this computer joined with'), di.SAY.ended);
   assert.equal(await say('these bytes carry a nonce escrowd did not issue (not 32 bytes)'), di.SAY.ended);
+  // Round 30: a start that got no answer may have arrived.
+  assert.equal(await say('could not start the enrolment: Kosmos+ did not answer'), di.SAY.unsure);
   // CONTROL: a coordinator that named no enrolment is worth trying again.
   assert.equal(await say('the coordinator did not name the enrolment'), di.SAY.notSent);
 });
