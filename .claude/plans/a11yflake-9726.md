@@ -16,11 +16,15 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
 - The stall-grace test asserts the claim instead of a distance: no pin after grace@ (lastpin < grace), moved > 0, not at the
   end. A graced report with no grace@ in the log fails unless the log was full ("more"), as the open@ check does.
 - Control arms (KOSMOS_SAMPLE_NOPERSONSCROLL=1) except "still" keep counting and delay the report until the first pin, up to
-  watch + 5.1 s, and count from the start to watch + 0.3 so no pin falls in the gap before finish() first looks. The two
+  watch + 5.1 s, and count pins from the ask until the report is sent (CI's failing label read dragged false, at end
+  false: the scroll's end was reported before the report, so on that 48.9 s run the frames, and the pins a frame's layout
+  makes while atEnd holds, most likely ran in a stall after the 1.5 s count window). The two
   fix-off pin controls also assert up > 0, so a pin from a growing chat with no scroll cannot pass them. Fix-on arms keep their 1.5 to 4 s window, so their pins 0 asserts are not widened. "still" reads dragged,
   not pins, so it does not wait. The report wait in the test goes from 20 s to 30 s to cover the longer control arm.
 
 ## Rejected
+- Not setting dragged at the ask for the animated control (review 2): then scrolled() pins at the animation's end, a
+  different defect from the one the slice fixed (laidOut pinning every frame of a person's fingerless scroll).
 - Longer windows for every arm: widens the fix-on pins 0 asserts, which could then catch a late pin that is not the defect.
 - Lowering 300 to a smaller distance: still a runner-speed measurement.
 
