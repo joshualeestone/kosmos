@@ -17,21 +17,26 @@ function auditPattern() {
   return new RegExp(m[1]);
 }
 
+/* What tools/build-kosmos-bundle.sh puts under the tree the audit greps: server.js, package.json, non-test engine
+   *.js and the signed service key set, bin/, every text file in web/, the two install/ files it copies, and the
+   release notes, which it builds from release/whats-new-pool.json (the whole pool is read: a superset, errs safe). */
+function isText(p) { return !fs.readFileSync(p).includes(0); }
 function shippedFiles() {
-  const out = [path.join(ROOT, 'server.js')];
+  const out = ['server.js', 'package.json', 'install/kosmos', 'install/kosmos-report-hook.sh',
+    'release/whats-new-pool.json'].map((f) => path.join(ROOT, f));
   for (const f of fs.readdirSync(path.join(ROOT, 'engine'))) {
-    if (f.endsWith('.js') && !f.endsWith('.test.js')) out.push(path.join(ROOT, 'engine', f));
+    if ((f.endsWith('.js') && !f.endsWith('.test.js')) || f === 'service-keys.json') out.push(path.join(ROOT, 'engine', f));
   }
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (/\.(js|html|json|sh)$/.test(e.name) || e.name === 'kosmos') out.push(p);
+      else if (isText(p)) out.push(p);
     }
   };
+  walk(path.join(ROOT, 'bin'));
   walk(path.join(ROOT, 'web'));
-  walk(path.join(ROOT, 'install'));
-  return out;
+  return out.filter((p) => fs.existsSync(p));
 }
 
 test('the audit pattern fires on a credential-shaped placeholder (control)', () => {
@@ -41,7 +46,9 @@ test('the audit pattern fires on a credential-shaped placeholder (control)', () 
 test('no shipped file holds a string the cut audit counts as a credential', () => {
   const pat = auditPattern();
   const files = shippedFiles();
-  assert.ok(files.length > 50, 'expected the shipped tree, found ' + files.length + ' files');
+  for (const must of ['server.js', 'web/index.html', 'bin/board-watchdog.sh', 'install/kosmos', 'release/whats-new-pool.json']) {
+    assert.ok(files.includes(path.join(ROOT, must)), 'the shipped list lost ' + must);
+  }
   const hits = files.filter((f) => pat.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f));
   assert.deepEqual(hits, []);
 });

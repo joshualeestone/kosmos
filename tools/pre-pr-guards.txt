@@ -73,3 +73,4 @@ tools/test-zsh-tied-names.sh
 tools/test-gnu-only-forms-6808.sh
 tools/test-touch-t-utc-7725.sh
 tools/test-plist-heredoc-clean.sh
+engine/shippedcreds-11964.test.js

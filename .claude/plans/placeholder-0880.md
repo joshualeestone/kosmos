@@ -13,5 +13,8 @@ No key was involved.
 
 ## Not done, decided
 - No re-cut of 0.8.80: prod 0.8.79 already carries the same comment; a bump costs a full cut for a comment.
-- The shipped-file list is an approximation of the build's copy list, not read from the build; a file the build ships
-  from elsewhere is not covered. Weakest premise.
+- The shipped-file list follows tools/build-kosmos-bundle.sh by hand (round 2: package.json, bin/, every text file in
+  web/, the two install/ files, the service key set, and the whole What's New pool as a superset of the release
+  notes), with named entries asserted. It is not parsed from the build, so a new copy line there is not covered until
+  this list learns it. Weakest premise.
+- Listed in tools/pre-pr-guards.txt, since it sweeps the repo and requires no module a branch would touch.
