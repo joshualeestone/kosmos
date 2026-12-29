@@ -87,8 +87,8 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
 
     await board({ key: true, list: [UNSIGNED] });
     const un = await page.locator('#plus-org-devkeys-list li').allInnerTexts();
-    say(un.length === 1 && un[0].includes('Waiting for that computer to send its key.') && (await page.locator('#plus-org-devkeys-list button').count()) === 0,
-      `${tag} a request its computer has not signed yet says so and offers no Approve`, JSON.stringify(un));
+    say(un.length === 1 && un[0].includes('Waiting for that computer to send its key.') && !un[0].includes('12345678') && (await page.locator('#plus-org-devkeys-list button').count()) === 0,
+      `${tag} a request its computer has not signed yet says so, shows no key yet (round 23) and offers no Approve`, JSON.stringify(un));
     await page.evaluate(() => { PLUS_DK.seen = new Map(); });
     await board({ key: true, list: [ROW, ROW2, BAD] });
     say(await box.isVisible(), `${tag} waiting computers are shown`);

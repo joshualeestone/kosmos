@@ -65471,7 +65471,8 @@ function plusDevkeysShow() {
     const li = document.createElement('li');
     const p = (text, cls) => { const el = document.createElement('p'); el.className = 'fhint' + (cls ? ' ' + cls : ''); el.textContent = text; return el; };
     const parts = [p(plusDevkeysName(e))];
-    if (e.fingerprint) parts.push(p('Its key: ' + e.fingerprint, 'plus-dk-code'));
+    // Round 23: a request its computer has not signed shows no key yet: the bytes are only the coordinator's so far.
+    if (e.fingerprint && e.waitingForComputer !== true) parts.push(p('Its key: ' + e.fingerprint, 'plus-dk-code'));
     if (e.refused) parts.push(p(asSentence(e.refused)));   // enrolsign's fixed lower-case refusals, as a sentence
     else if (e.waitingForComputer === true) parts.push(p('Waiting for that computer to send its key.'));   // kosmos#7116 slice 2
     else if (e.challenge) {
@@ -65613,6 +65614,7 @@ async function plusDkInviteStart() {
   sel.replaceChildren(...PLUS_DKI.members.map((m) => { const o = document.createElement('option'); o.value = m.member; o.textContent = m.email; return o; }));
   const kept = !was || PLUS_DKI.members.some((m) => m.member === was);
   if (was && kept) sel.value = was;
+  else if (!was) sel.selectedIndex = -1;   // round 23: the first read chooses nobody, so an invite is always for someone chosen
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
@@ -65627,7 +65629,8 @@ async function plusDkInviteStart() {
 }
 async function plusDkInviteMake() {
   const sel = document.getElementById('plus-org-dkinvite-who');
-  if (PLUS_DKI.busy || !sel.value) return;
+  if (PLUS_DKI.busy) return;
+  if (!sel.value) { document.getElementById('plus-org-dkinvite-msg').textContent = 'Choose a member first.'; return; }   // round 23
   plusDkInviteBusy(true);
   const msg = document.getElementById('plus-org-dkinvite-msg');
   msg.textContent = '';

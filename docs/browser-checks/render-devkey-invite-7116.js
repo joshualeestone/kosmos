@@ -104,6 +104,11 @@ function standIn() {
     say((await page.evaluate(() => window.__b.memberReads)) === 1, `${tag} the members were read once`);
     say((await page.locator('#plus-org-dkinvite-start').innerText()) === 'Read the list again', `${tag} once the list is open the button reads it again`);
     say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-dkinvite-who'), `${tag} focus goes to the member choice (round 18)`);
+    // Round 23: nobody is chosen until the admin chooses, and Make invite then asks for a choice and sends nothing.
+    await page.evaluate(() => { window.__b.posts = []; });
+    say((await page.locator('#plus-org-dkinvite-who').inputValue()) === '', `${tag} the first read chooses nobody`);
+    await page.locator('#plus-org-dkinvite-make').click();
+    say((await page.locator('#plus-org-dkinvite-msg').innerText()) === 'Choose a member first.' && (await page.evaluate(() => window.__b.posts.length)) === 0, `${tag} Make invite with nobody chosen asks for a choice`);
     await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
     await pic('pick', inv);
     await page.locator('#plus-org-dkinvite-make').click();
