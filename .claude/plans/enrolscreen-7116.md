@@ -59,3 +59,9 @@ signed).
   that never left also says "may have arrived": true enough, and the next read settles it), 5 (duplicate check after
   this admin's own rows are dropped: denial only), 6 (the intro's wording waits for slice 2's member screen), 7 (leaving
   the view mid Touch ID drops the answer, as hand-overs).
+- Round 4 (sonnet, blind): 0 blockers, 3 warnings, 3 nits, all taken. W1: "Invited by" only for a plain address, and a
+  non-address inviter id marks the row unusual. W2: a post refused with no code is read by its status (404 gone, 429
+  busy, other 4xx "refused, nothing changed"); "may have arrived" is kept for no status or 5xx. W3: a kept refusal reads
+  the list again, and when Kosmos+ kept this admin's signature says that the computer or the other admin must approve
+  again. Nits: org_not_member and org_unpaid list nothing; the noHelper mapping is tested through the real enrolsign;
+  the inviter's missing code reads "you sent this invite from another computer, or it is no longer saved here".
