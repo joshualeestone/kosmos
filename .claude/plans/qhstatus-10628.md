@@ -8,8 +8,8 @@ acting, instead of reading room posts).
    - `announced:` the live announcement's label, its end as HH:MM with the zone, minutes left; or "nothing".
    - `box:` the lib's `kosmos_machine_claim_status` (what `tools/who-has-the-box.sh` prints).
    - `queue:` how many runs this wrapper started are running and waiting.
-   Exit 0 when an ordinary run queued now is held by neither, 1 when one holds it, 3 when the box cannot be read (no
-   lib that knows announcements: never a false clear), 2 usage.
+   Exit 0 when nothing read holds an ordinary run queued now (no announcement, the free box line, no queued run waiting
+   or running), 1 when something does, 3 when the box cannot be read and nothing else holds it, 2 usage.
 2. The lib's hold message (`kosmos_refuse_if_release_announced`) says the clock time it expires at, not only the
    minutes, and names `--status`.
 
