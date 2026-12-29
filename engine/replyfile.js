@@ -781,8 +781,8 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     /* Round 6 nit: on Windows, any AppData (another person's too). Round 7 BLOCKER: only one NEARER the file than a Temp
        it is in (the person's own, or this process's os.tmpdir()), since every Temp folder is itself inside an AppData. */
     const temps = win ? [idOf(path.join(k.home, 'AppData', 'Local', 'Temp')), idOf(os.tmpdir())].filter(Boolean) : [];
+    const cut = win ? chain.findIndex((c) => !!c.id && temps.includes(c.id)) : -1;
     if (win) {
-      const cut = chain.findIndex((c) => !!c.id && temps.includes(c.id));
       const below = cut < 0 ? chain : chain.slice(0, cut);
       if (below.some((c) => String(c.name).toLowerCase() === 'appdata')) return true;
     }
@@ -802,10 +802,15 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     if (win) {
       const appId = idOf(path.join(k.home, 'AppData'));
       const ai = appId ? chain.findIndex((c) => c.id === appId) : -1;
-      const ti = chain.findIndex((c) => !!c.id && temps.includes(c.id));
-      if (ai >= 0 && (ti < 0 || ti >= ai)) return true;
+      if (ai >= 0 && (cut < 0 || cut >= ai)) return true;
     }
-    const agentKept = agentKeptIn(sessionName, roster, chain, win, real, k.workersId);
+    let agentKept = agentKeptIn(sessionName, roster, chain, win, real, k.workersId);
+    /* Review 3: a kept name an agent links OUT of its folder (a brief linked to a shared repo's CLAUDE.md, a Files on
+       another disk) is seen only by the full list, which reads every agent's names. Read it only when the file or a
+       folder above it carries one of those names, so a plain refusal still reads none. */
+    if (chain.some((c) => KEPT_NAMES.has(String(c.name).toLowerCase()))) {
+      agentKept = new Set([...agentKept, ...keptRoots(sessionName, roster, { win, real }).kept]);
+    }
     const keptHere = (id) => !!id && (k.kept.has(id) || agentKept.has(id));
     if (!chain.some((c) => keptHere(c.id))) return false;
     // Round 5 nit: a file in a subfolder of the agent's OWN Files is its own, and the copy only moves it up.
@@ -820,7 +825,9 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
 
 /* kosmos#11962 item 2: what keptRoots keeps for the agents, judged against this one file's chain. Only an agent whose
    folder is in the chain has its KOSMOS_WRITES names read, so a plain refusal reads no agent's names. Returns the kept
-   ids found in the chain. A kept name that links OUT of the agent's folder is not followed here (see the plan). */
+   ids found in the chain. A kept name that links OUT of the agent's folder is not followed here; sensitiveForFix reads
+   the full list for a file whose path carries a kept name. */
+const KEPT_NAMES = new Set(KOSMOS_WRITES.map((f) => f.toLowerCase()));
 function agentKeptIn(sessionName, roster, chain, win, real, workersId) {
   const found = new Set();
   const create = require('./create');
