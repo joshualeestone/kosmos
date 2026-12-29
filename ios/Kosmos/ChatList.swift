@@ -384,20 +384,22 @@ struct ChatList: UIViewRepresentable {
             }
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
             // kosmos#9726: a control arm (the fix off) exists to see the pin; on a slow runner it can land after the watch.
-            // There the report waits for the first pin, up to 5 s more, counting pins meanwhile. Fix-on arms keep their window.
-            let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1"
+            // There the report waits for the first pin, up to 5 s more, counting pins meanwhile. Fix-on arms keep their window,
+            // and so does "still", whose control reads dragged, not pins (nothing moves, so no pin comes to wait for).
+            // finish() holds self strongly until it reports (at most watch + 5.1 s, a DEBUG sample only).
+            let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
             let latest = CACurrentMediaTime() + watch + 5.1
             func finish() {
                 guard let list = self.list else { return }
                 if control, self.debugPins == 0, CACurrentMediaTime() < latest {
                     self.debugPinsUntil = CACurrentMediaTime() + 0.2
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in if self != nil { finish() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { finish() }
                     return
                 }
                 report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), lastpin \(self.debugLastPinMs < 0 ? "none" : String(self.debugLastPinMs)), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
                 self.debugDragT0 = 0   // the log is closed once reported
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in if self != nil { finish() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { finish() }
         }
 
         // kosmos#8221 slice 12: KOSMOS_SAMPLE_A11YFOCUS. Assistive focus moved to a message, as VoiceOver's one-finger swipe

@@ -26,7 +26,7 @@ final class A11yScrollUITests: XCTestCase {
         let marker = app.descendants(matching: .any).matching(identifier: "sample-a11y-scroll").firstMatch
         // kosmos#8221: the newest row, or the scroll's report that the newest message was on screen when it acted.
         XCTAssertTrue(UIKitListArm.openedAtNewest(newest, orReported: marker), "CONTROL: the long chat did not open at its newest message")
-        XCTAssertTrue(marker.waitForExistence(timeout: 20), "CONTROL: the scroll never reported")
+        XCTAssertTrue(marker.waitForExistence(timeout: 30), "CONTROL: the scroll never reported")
         // "sample a11y scroll pins <n>, at end <bool>, moved <n>, window <bool>, dragged <bool>, short <n>, graced <bool>,
         // y0 <n>, target <n>, height <n>, content <n>, onscreen <bool>, moves <n>, up <n>, content2 <n>, onscreen2 <bool>,
         // events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are for reading a failure;
@@ -115,6 +115,7 @@ final class A11yScrollUITests: XCTestCase {
         let events = words.firstIndex(of: "events").flatMap { $0 + 1 < words.count ? words[$0 + 1] : nil } ?? ""
         let grace = events.split(separator: "/").first(where: { $0.hasPrefix("grace@") }).flatMap { Int($0.dropFirst(6)) }
         XCTAssertTrue(words.contains("lastpin"), "CONTROL: the report has no lastpin field, so the check below cannot run: \(r.label)")
+        XCTAssertTrue(grace != nil || events.hasSuffix("more"), "CONTROL: graced, and the event log has no grace@, so the check below cannot run: \(r.label)")
         if let lastPin, let grace { XCTAssertLessThan(lastPin, grace, "the list was put back at the end after the grace: \(r.label)") }
         XCTAssertGreaterThan(r.moved, 0, "the stalled scroll was undone: \(r.label)")
         XCTAssertFalse(r.atEnd, "the reader is still counted at the newest after scrolling up: \(r.label)")
