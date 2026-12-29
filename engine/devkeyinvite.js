@@ -34,6 +34,7 @@ const SAY = Object.freeze({
   noKey: 'This computer has no admin key for this company, so it cannot invite a computer.',
   notAdmin: 'Kosmos+ says you are no longer an admin of this company, so you cannot invite a computer.',
   gone: 'That person is no longer a member of your company, so no invite was made.',
+  unclear: 'Kosmos+ lists that person\'s email for another account too, so no invite was made.',
   notSaved: 'The invite could not be saved on this computer, so none was made. Try again in a moment.',
   made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and replaces any invite you made for them before.',
   badInvite: 'That is not a computer invite from Kosmos. Copy the whole invite and paste it again.',
@@ -108,15 +109,17 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
   }
   const seen = new Set();
   const list = [];
+  const unclear = new Set();   // round 27: accounts left out only because their email is listed for another account too
   for (const r of rows) {
     if (!all && list.length >= MAX_MEMBERS) break;   // the page's list; invite() looks a member up in all of them
-    if (seen.has(r.accountId) || !EMAIL.test(r.email) || emails.get(r.email.toLowerCase()).size !== 1) continue;
+    if (seen.has(r.accountId) || !EMAIL.test(r.email)) continue;
+    if (emails.get(r.email.toLowerCase()).size !== 1) { unclear.add(r.accountId); continue; }
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
   }
   if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable };   // Kosmos+ listed members, none usable here: trying again cannot help
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
-  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}) };
+  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(all ? { unclear } : {}) };
 }
 
 /**
@@ -132,7 +135,7 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   const now = await members({ signing, send, deps, all: true });
   if (!now.ok) return { ok: false, because: now.because };
   const row = now.list.find((r) => r.member === member);
-  if (!row) return { ok: false, because: SAY.gone };
+  if (!row) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : SAY.gone };
   const code = require('./devkeyenrol').newJoinCode();
   try { es(deps).keepJoinCode(org, member, code, { dataRoot }); }
   catch { return { ok: false, because: SAY.notSaved }; }
