@@ -8,7 +8,7 @@ No key was involved.
 ## What
 1. The comment describes the placeholder in words; no code change.
 2. engine/shippedcreds-11964.test.js reads the audit's PAT from tools/kosmos-artifact-check.sh (not a copy) and runs it
-   over the files that ship (server.js, non-test engine/*.js, web/, install/), with a control that the pattern fires,
+   over the files that ship (see the test's own list), with a control that the pattern fires,
    so such a string reds a PR, not a cut. Mutation control: with the old comment back, the test fails.
 
 ## Not done, decided
@@ -16,5 +16,6 @@ No key was involved.
 - The shipped-file list follows tools/build-kosmos-bundle.sh by hand (round 2: package.json, bin/, every text file in
   web/, the two install/ files, the service key set, and the whole What's New pool as a superset of the release
   notes), with named entries asserted. It is not parsed from the build, so a new copy line there is not covered until
-  this list learns it. Weakest premise.
+  this list learns it; round 4: a test now reds when the build copies a repo path the list does not sweep, and every
+  alternative of the pattern has a JS sample. Weakest premise: the list is still hand-kept, now with a check.
 - Listed in tools/pre-pr-guards.txt, since it sweeps the repo and requires no module a branch would touch.

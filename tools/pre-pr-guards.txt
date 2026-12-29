@@ -35,6 +35,7 @@ engine/usage-world-5532.test.js
 engine/use-strict-first-5663.test.js
 engine/win32-separator-guard.test.js
 engine/windows-coupling-audit-1732.test.js
+engine/shippedcreds-11964.test.js
 engine/windows-tests-1777.test.js
 engine/world-mac-identity-1704.test.js
 fixture-discipline.test.js
@@ -73,4 +74,3 @@ tools/test-zsh-tied-names.sh
 tools/test-gnu-only-forms-6808.sh
 tools/test-touch-t-utc-7725.sh
 tools/test-plist-heredoc-clean.sh
-engine/shippedcreds-11964.test.js
