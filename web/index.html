@@ -65565,6 +65565,10 @@ function plusDkBoxes() {
     document.getElementById('plus-org-dkjoin-text').value = '';
   }
   inv.hidden = !(PLUS_DK.company && PLUS_DK.key);
+  if (inv.hidden) {   // no admin key here now: a made invite (it holds a join code) does not wait behind the hidden box
+    document.getElementById('plus-org-dkinvite-out').hidden = true;
+    document.getElementById('plus-org-dkinvite-text').value = '';
+  }
   join.hidden = !(PLUS_DK.company && PLUS_DK.join);
 }
 async function plusDkJson(url, opts) {

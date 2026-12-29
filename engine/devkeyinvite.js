@@ -72,11 +72,11 @@ function decode(text) {
   try { v = JSON.parse(Buffer.from(rest, 'base64url').toString('utf8')); } catch { return null; }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const { o, m, i, c, e } = v;
-  if (e !== undefined && (typeof e !== 'string' || !EMAIL.test(e))) return null;
+  if (typeof e !== 'string' || !EMAIL.test(e)) return null;   // every invite names its member's email (round 5)
   if (![o, m, i].every((x) => typeof x === 'string' && PLAIN.test(x))) return null;
   if (!ID.test(m)) return null;   // an account id, as enrolsign's idOk
   if (typeof c !== 'string' || !/^[0-9a-f]{32}$/.test(c)) return null;
-  return { org: o, member: m, inviter: i, code: Buffer.from(c, 'hex'), email: e || null };
+  return { org: o, member: m, inviter: i, code: Buffer.from(c, 'hex'), email: e };
 }
 
 const quiet = (err) => err && (err.status === 404);
@@ -93,13 +93,13 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     return { ok: false, because: quiet(err) ? SAY.notYet : c === 'org_not_admin' ? SAY.notAdmin : c === 'org_unpaid' ? SAY.unpaid : c === 'org_not_member' ? SAY.notInCompany : SAY.notRead };
   }
   // An email listed for two accounts is left out: the admin could not tell which one an invite is for.
-  const emails = new Map();
-  for (const r of rows) if (EMAIL.test(r.email)) emails.set(r.email.toLowerCase(), (emails.get(r.email.toLowerCase()) || 0) + 1);
+  const emails = new Map();   // email -> the distinct accounts listed with it
+  for (const r of rows) if (EMAIL.test(r.email)) emails.set(r.email.toLowerCase(), (emails.get(r.email.toLowerCase()) || new Set()).add(r.accountId));
   const seen = new Set();
   const list = [];
   for (const r of rows) {
     if (!all && list.length >= MAX_MEMBERS) break;   // the page's list; invite() looks a member up in all of them
-    if (seen.has(r.accountId) || !EMAIL.test(r.email) || emails.get(r.email.toLowerCase()) !== 1) continue;
+    if (seen.has(r.accountId) || !EMAIL.test(r.email) || emails.get(r.email.toLowerCase()).size !== 1) continue;
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
   }
@@ -117,6 +117,7 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   if (!signing) return { ok: false, because: SAY.noKey };
   if (typeof org !== 'string' || !org || typeof member !== 'string' || !ID.test(member)) return { ok: false, because: SAY.gone };
   if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.noKey };   // decode's own bound
+  if (!PLAIN.test(org)) return { ok: false, because: SAY.gone };
   const now = await members({ signing, send, deps, all: true });
   if (!now.ok) return { ok: false, because: now.because };
   const row = now.list.find((r) => r.member === member);
@@ -135,10 +136,9 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
   const inv = decode(text);
   if (!inv) return { ok: false, because: SAY.badInvite };
   if (typeof org !== 'string' || !org || inv.org !== org) return { ok: false, because: SAY.otherCompany };
-  /* Checked before Kosmos+ is asked: a start replaces this member's own request waiting at the coordinator, so an
-     invite made for someone else is refused here when the email it names is not the one this computer is signed in
-     with. An invite with no email, or a computer with none, goes on to deviceSign's check of the member. */
-  if (inv.email && typeof email === 'string' && email && inv.email.toLowerCase() !== email.trim().toLowerCase()) return { ok: false, because: SAY.notMine };
+  // A start replaces this account's own request waiting at Kosmos+, so an invite naming another email is refused before
+  // asking. Nothing signs an invite: this catches one sent to the wrong person, not one made up.
+  if (typeof email === 'string' && email && inv.email.toLowerCase() !== email.trim().toLowerCase()) return { ok: false, because: SAY.notMine };
   let r;
   try {
     r = await es(deps).startAndSign({ org, member: inv.member, joinCode: inv.code, inviterAdminId: inv.inviter, send, ...(deviceKey ? { deviceKey } : {}) });

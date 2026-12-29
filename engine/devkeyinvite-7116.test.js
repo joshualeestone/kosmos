@@ -54,20 +54,21 @@ function coordinator({ caller = MEMBER, members = [{ accountId: MEMBER, email: '
 const wrongE = (o) => di.PREFIX + Buffer.from(JSON.stringify(o)).toString('base64url');
 test('#7116 slice 2: an invite is one line that decodes back to what was put in, and nothing else decodes', () => {
   const code = dk.newJoinCode();
-  const t = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code });
+  const t = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code, email: 'mia@acme.test' });
   assert.ok(t.startsWith(di.PREFIX));
   assert.ok(!/\s/.test(t), 'one line');
   const d = di.decode(t);
-  assert.deepEqual({ ...d, code: d.code.toString('hex') }, { org: ORG, member: MEMBER, inviter: ADMIN, code: code.toString('hex'), email: null });
+  assert.deepEqual({ ...d, code: d.code.toString('hex') }, { org: ORG, member: MEMBER, inviter: ADMIN, code: code.toString('hex'), email: 'mia@acme.test' });
   assert.equal(di.decode(di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code, email: 'mia@acme.test' })).email, 'mia@acme.test');
   assert.equal(di.decode(wrongE({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex'), e: 'not an email' })), null, 'a bad email is a bad invite');
+  assert.equal(di.decode(wrongE({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex') })), null, 'an invite with no email is a bad invite (round 5)');
   // A mail program's line breaks and spaces are ignored.
   assert.ok(di.decode('  ' + t.slice(0, 30) + '\n' + t.slice(30) + ' \n'));
   // Not ours, damaged, or the wrong shape.
   for (const bad of ['', 'hello', t.slice(0, -5) + '!!!!!', di.PREFIX, di.PREFIX + 'e30', t.replace(di.PREFIX, 'kosmos-computer-invite-2.'), 'x'.repeat(3000), null, 7]) {
     assert.equal(di.decode(bad), null, String(bad).slice(0, 40));
   }
-  const wrong = (o) => di.PREFIX + Buffer.from(JSON.stringify(o)).toString('base64url');
+  const wrong = (o) => di.PREFIX + Buffer.from(JSON.stringify({ e: 'mia@acme.test', ...o })).toString('base64url');
   assert.equal(di.decode(wrong({ o: ORG, m: MEMBER, i: ADMIN, c: 'ab' })), null, 'short code');
   assert.equal(di.decode(wrong({ o: ORG, m: 'a b', i: ADMIN, c: code.toString('hex') })), null, 'member with a space');
   assert.equal(di.decode(wrong({ o: ORG, m: MEMBER, i: 'a\u202eb', c: code.toString('hex') })), null, 'inviter not plain ASCII');
@@ -231,6 +232,7 @@ test('#7116 slice 2: an admin id too long for an invite makes none, and a member
   const long = { ...SIGNING, adminId: 'a'.repeat(120) + '@acme.test' };
   assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: long, send: coordinator().send, dataRoot }), { ok: false, because: di.SAY.noKey });
   assert.equal(es.joinCodeFor(ORG, MEMBER, { dataRoot }), null);
+  assert.deepEqual(await di.invite(MEMBER, { org: 'org with\nnewline', signing: SIGNING, send: coordinator().send, dataRoot }), { ok: false, because: di.SAY.gone }, 'an org id no invite could carry makes none');
   const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
   const r = await di.invite('acct_650', { org: ORG, signing: SIGNING, send: coordinator({ members: many }).send, dataRoot });
   assert.equal(r.ok, true, r.because);
@@ -245,12 +247,15 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.gone });
   const junk = [{ accountId: 'acct_a', email: 'not an email' }];
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.notRead });
+  // One account listed twice with its email is still one account, and kept.
+  const again = [{ accountId: 'acct_c', email: 'lee@acme.test' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
+  assert.deepEqual((await di.members({ signing: SIGNING, send: coordinator({ members: again }).send })).list, [{ member: 'acct_c', email: 'lee@acme.test' }]);
   // CONTROL: an empty list really is no members.
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: [] }).send }), { ok: true, list: [] });
 });
 
 test('#7116 slice 2 round 3: bytes that can never be right for this invite say ask for a new one, not try again', async () => {
-  const inv = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code: Buffer.alloc(16, 1) });
+  const inv = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code: Buffer.alloc(16, 1), email: 'mia@acme.test' });
   const say = async (message) => (await di.join(inv, { org: ORG, send: async () => ({}), deps: { enrolsign: { startAndSign: async () => { throw new Error(message); } } } })).because;
   assert.equal(await say('the enrolment names a different inviting admin from the one asked'), di.SAY.ended);
   assert.equal(await say('these bytes are not for the invite this computer joined with'), di.SAY.ended);
