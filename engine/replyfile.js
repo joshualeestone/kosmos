@@ -229,7 +229,7 @@ function aboveIds(p) {
    brief under every runner's name with the backup instructions.js keeps beside it (<brief>.previous), since a
    runner switch leaves the old name's file behind. Every agent is listed: the sender, the roster the route hands
    in, and every agent created on this computer. With agents false (kosmos#11962) none is: sensitiveForFix judges
-   them per file in agentKeptIn. */
+   them per file in agentKeptIn, and reads the full list only for a path that carries a kept name. */
 const KOSMOS_WRITES = ['Files', 'Inbox', 'start.log'].concat(...['CLAUDE.md', 'AGENTS.md', 'GEMINI.md'].map((b) => [b, b + '.previous']));
 function keptRoots(sessionName, roster, { win = false, real = '', agents = true } = {}) {
   const home = process.env.AGENT_WORKFORCE_HOME || os.homedir();
@@ -807,8 +807,10 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     let agentKept = agentKeptIn(sessionName, roster, chain, win, real, k.workersId);
     /* Review 3: a kept name an agent links OUT of its folder (a brief linked to a shared repo's CLAUDE.md, a Files on
        another disk) is seen only by the full list, which reads every agent's names. Read it only when the file or a
-       folder above it carries one of those names, so a plain refusal still reads none. */
-    if (chain.some((c) => KEPT_NAMES.has(String(c.name).toLowerCase()))) {
+       folder above it carries one of those names, as given or on the real path (review 4: GEMINI.md linked to a repo's
+       instructions.md), so a plain refusal still reads none. */
+    const keptName = (n) => KEPT_NAMES.has(String(n).toLowerCase());
+    if (chain.some((c) => keptName(c.name)) || given.split(/[\\/]/).some(keptName)) {
       agentKept = new Set([...agentKept, ...keptRoots(sessionName, roster, { win, real }).kept]);
     }
     const keptHere = (id) => !!id && (k.kept.has(id) || agentKept.has(id));

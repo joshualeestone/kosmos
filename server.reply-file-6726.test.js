@@ -952,7 +952,8 @@ test('#11962: a created agent\'s folder linked elsewhere is still kept whole', (
   const had = fs.existsSync(mara);
   if (had) fs.renameSync(mara, aside);
   try {
-    const brief = write(path.join(target, 'CLAUDE.md'), '# mara');
+    // An ordinary name: a kept name in the path would bring in the full list and hide this rule (review 4).
+    const brief = write(path.join(target, 'notes-11962.txt'), 'mara');
     fs.symlinkSync(target, mara, 'junction');
     const real = fs.realpathSync(brief);
     assert.equal(real.startsWith(fs.realpathSync(process.env.AGENT_WORKFORCE_WORKERS)), false, 'the real path must be outside the workers root, or this arm proves nothing');
@@ -980,7 +981,7 @@ test('#11962: a connected agent\'s Inbox, launch log and briefs get no fix; its 
     const roster = board.roster;
     const at = (src) => replyfile.attach(WHO, src, { roster, platform: 'darwin' });
     // A kept name that is a link to a file deeper in her folder keeps its target (review: by link target, not position).
-    const logTarget = write(path.join(app, 'logs', 'start.log'), 'kosmos wrote this');
+    const logTarget = write(path.join(app, 'logs', 'launch-11962.txt'), 'kosmos wrote this');   // no kept name in its path
     fs.symlinkSync(logTarget, path.join(app, 'start.log'));
     kept.push(logTarget);
     for (const f of kept) bare(at(f), f);
@@ -989,6 +990,11 @@ test('#11962: a connected agent\'s Inbox, launch log and briefs get no fix; its 
     fs.rmSync(path.join(app, 'AGENTS.md'));
     fs.symlinkSync(shared, path.join(app, 'AGENTS.md'));
     bare(at(shared), shared);
+    // Review 4: attached THROUGH the link, to a target of another name, the kept name is in the path as given.
+    const instructions = write(path.join(OUTSIDE, 'shared-repo-11962', 'instructions.md'), '# shared');
+    fs.rmSync(path.join(app, 'GEMINI.md'));
+    fs.symlinkSync(instructions, path.join(app, 'GEMINI.md'));
+    bare(at(path.join(app, 'GEMINI.md')), path.join(app, 'GEMINI.md'));
     // Her Files: a reply to the person gets the fix (the card's own case), a room post does not.
     const hers = write(path.join(app, 'Files', 'hers-11962.txt'), 'x');
     offered(at(hers), hers);
