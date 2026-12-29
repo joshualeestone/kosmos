@@ -330,6 +330,16 @@ async function pending({ send } = {}) {
     email: typeof e.email === 'string' && e.email.length > 0 && e.email.length <= 320 ? e.email : null }));
 }
 
+/** kosmos#7116 slice 2: an admin's list of the company's current members, [{ accountId, email }] (Kosmos+'s word), to
+ * make a computer's invite for one. Rows that are not a plain id and a bounded email are left out. */
+async function members({ send } = {}) {
+  const data = answerOf(await sendOf(send)('POST', ROUTE + '/members', {}), 'read the company\'s members');
+  const list = data && Array.isArray(data.members) ? data.members : null;
+  if (!list) throw new Error('the coordinator answered without a list');
+  return list.filter((m) => m && idOk(m.accountId) && typeof m.email === 'string' && m.email.length > 0 && m.email.length <= 320)
+    .map((m) => ({ accountId: m.accountId, email: m.email }));
+}
+
 /** Post one admin's signature (approve()'s { adminId, sig }) for entry `id`, as escrowd's Wire object. */
 async function postAdminSig(id, signed, { send } = {}) {
   if (!idOk(id)) throw new Error('not an enrolment id');
@@ -381,4 +391,4 @@ async function adminQueue({ adminId, send, dataRoot, now } = {}) {
 }
 
 module.exports = { CODE_MAX_AGE_MS, helperPath, keepJoinCode, joinCodeFor, forgetJoinCode, review, approve,
-  startAndSign, pending, postAdminSig, adminQueue, approveAndSend, endsEntry, endedOf };
+  startAndSign, pending, members, postAdminSig, adminQueue, approveAndSend, endsEntry, endedOf };

@@ -1,0 +1,155 @@
+'use strict';
+// Browser-check-surface: plus-org-dkinvite
+// Browser-check-surface: plus-org-dkjoin
+
+/**
+ * kosmos#7116 step 2, slice 2: a computer's invite, in Settings, Kosmos+. An admin's computer makes one for a member
+ * (#plus-org-dkinvite); a member's computer pastes it in (#plus-org-dkjoin) and shows its key. The shipped page loaded
+ * from disk, no board: fetch is a small stand-in answering as /api/org/devkeys, /members, /invite and /join do, and
+ * every press is a real click, at a computer's width and a phone's, in Chromium and WebKit:
+ *  - the switch off (no `join`, no `key`) shows neither box; in a company without an admin key only the paste box shows;
+ *    with the company's admin key both show;
+ *  - Choose a member reads the members once, and offers them by email; Make invite sends only the member's account id,
+ *    shows the invite for that email in the code font with a Copy button, and says what to do with it;
+ *  - a refusal is said and no invite is shown;
+ *  - Add this computer sends the pasted text once (the button is off and says so while it is out), then shows this
+ *    computer's key and what happens next, and clears the field; a refusal is said and shows no key;
+ *  - leaving the company takes both boxes and everything in them away;
+ *  - a phone has no sideways scroll; the page throws nothing.
+ *
+ *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-devkey-invite-7116.js
+ *   SHOTS=<folder> also saves a picture of each state; CONSOLE_SCHEME=dark draws them dark.
+ */
+
+const nodePath = require('node:path');
+let pw;
+try { pw = require('playwright'); }
+catch { console.log('render-devkey-invite-7116: playwright is not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
+
+const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
+const fails = [];
+const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (!ok && extra ? '  ' + extra : '')); if (!ok) fails.push(label); };
+
+function standIn() {
+  const b = window.__b = { key: true, join: true, members: { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }, { member: 'acct_2', email: 'kim.park@meridian.example.gov' }] },
+    invite: { ok: true, because: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer.', invite: 'kosmos-computer-invite-1.' + 'eyJvIjoib3JnXzEiLCJtIjoiYWNjdF8yIn0'.repeat(4), email: 'kim.park@meridian.example.gov' },
+    joinAnswer: { ok: true, because: 'Sent. Your admins check this key against the one shown here, then approve it.', fingerprint: '3f9a2c71 0be4d855 91c07a3e 6d2f18b4' },
+    posts: [], memberReads: 0, hold: false, release: null };
+  window.setInterval = () => 0;
+  window.fetch = async (url, init) => {
+    const answer = (j, status = 200) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(j)) });
+    if (url === '/api/org/devkeys' && (!init || init.method !== 'POST')) return answer({ key: b.key, list: [], ...(b.join ? { join: true } : {}) });
+    if (url === '/api/org/devkeys/members') { b.memberReads += 1; return answer(b.members, b.members.ok ? 200 : 409); }
+    if (url === '/api/org/devkeys/invite' || url === '/api/org/devkeys/join') {
+      b.posts.push([url, JSON.parse(init.body)]);
+      if (b.hold) await new Promise((r) => { b.release = r; });
+      const a = url.endsWith('invite') ? b.invite : b.joinAnswer;
+      return answer(a, a.ok ? 200 : 409);
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+}
+
+(async () => {
+  const dark = process.env.CONSOLE_SCHEME === 'dark';
+  for (const engine of ['chromium', 'webkit']) for (const width of [1280, 390]) {
+    const tag = `[${engine} ${width}]`;
+    let browser;
+    try { browser = await pw[engine].launch({ headless: process.env.HEADED === '0' }); }
+    catch (err) { say(false, tag + ' could not start a browser', String(err && err.message).split('\n')[0]); continue; }
+    const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: dark ? 'dark' : 'light' });
+    const errs = [];
+    page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errs.push(e.message); });
+    await page.addInitScript(standIn);
+    await page.goto('file://' + PAGE);
+    await page.waitForFunction(() => typeof plusDkBoxes === 'function');
+    await page.evaluate(() => {
+      for (let a = document.getElementById('plus-org-dkinvite'); a && a !== document.body; a = a.parentElement) { a.hidden = false; if (getComputedStyle(a).display === 'none') a.style.display = 'block'; }
+      for (const d of document.querySelectorAll('[id^="s-sec-"]')) if (d.id !== 's-sec-plus') d.hidden = true;
+    });
+    const inv = page.locator('#plus-org-dkinvite');
+    const join = page.locator('#plus-org-dkjoin');
+    const board = async (more, company = true) => {
+      await page.evaluate(([m, c]) => { Object.assign(window.__b, m); PLUS_DK.at = 0; return plusDevkeysMaybe(c); }, [more, company]);
+    };
+    const pic = async (name, loc) => {
+      if (process.env.SHOTS && await loc.isVisible()) await loc.screenshot({ path: nodePath.join(process.env.SHOTS, `devkey-invite-${name}-${width}-${dark ? 'dark' : 'light'}-${engine}.png`) });
+      const over = await page.evaluate(() => [document.getElementById('plus-org-dkinvite'), document.getElementById('plus-org-dkjoin')].some((box) => {
+        const r = box.getBoundingClientRect(); return [...box.querySelectorAll('*')].some((e) => e.getClientRects().length && e.getBoundingClientRect().right > r.right + 1); }));
+      if (width === 390) say(!over, `${tag} ${name}: nothing runs past the section's edge`);
+    };
+
+    await board({ key: false, join: false });
+    say(!(await inv.isVisible()) && !(await join.isVisible()), `${tag} the switch off shows neither box`);
+    await board({ key: false, join: true });
+    say(!(await inv.isVisible()) && await join.isVisible(), `${tag} in a company with no admin key here, only the paste box shows`);
+    await board({ key: true, join: true });
+    say(await inv.isVisible() && await join.isVisible(), `${tag} with the company's admin key here, both show`);
+    say((await page.locator('#plus-org-dkinvite-head').innerText()) === 'Invite a member\'s computer', `${tag} the invite box says what it is`);
+    say(!(await page.locator('#plus-org-dkinvite-pick').isVisible()) && !(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} nothing is asked of Kosmos+ or shown before Choose a member`);
+    say((await page.evaluate(() => window.__b.memberReads)) === 0, `${tag} the members are not read until asked`);
+    await pic('start', inv);
+
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-pick').hidden);
+    const opts = await page.locator('#plus-org-dkinvite-who option').evaluateAll((os) => os.map((o) => [o.value, o.textContent]));
+    say(JSON.stringify(opts) === JSON.stringify([['acct_1', 'sam.lee@meridian.example.gov'], ['acct_2', 'kim.park@meridian.example.gov']]), `${tag} members are offered by email`, JSON.stringify(opts));
+    say((await page.evaluate(() => window.__b.memberReads)) === 1, `${tag} the members were read once`);
+    say(!(await page.locator('#plus-org-dkinvite-start').isVisible()), `${tag} Choose a member goes once the list is open`);
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
+    await pic('pick', inv);
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-out').hidden);
+    const posts = await page.evaluate(() => window.__b.posts);
+    say(posts.length === 1 && JSON.stringify(posts[0]) === JSON.stringify(['/api/org/devkeys/invite', { member: 'acct_2' }]), `${tag} Make invite sends only the member's account id, once`, JSON.stringify(posts));
+    say((await page.locator('#plus-org-dkinvite-for').innerText()) === 'Invite for kim.park@meridian.example.gov', `${tag} it says whom the invite is for`);
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()).startsWith('kosmos-computer-invite-1.'), `${tag} the invite is shown`);
+    say(await page.evaluate(() => getComputedStyle(document.getElementById('plus-org-dkinvite-text')).fontFamily !== getComputedStyle(document.getElementById('plus-org-dkinvite-head')).fontFamily), `${tag} the invite is in the code font`);
+    say((await page.locator('#plus-org-dkinvite-copy').innerText()) === 'Copy invite', `${tag} there is a Copy button`);
+    say(/^Send this invite to them\./.test(await page.locator('#plus-org-dkinvite-msg').innerText()), `${tag} it says what to do with it`);
+    say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-dkinvite-msg'), `${tag} the answer takes the focus`);
+    await pic('made', inv);
+
+    await page.evaluate(() => { window.__b.invite = { ok: false, because: 'That person is no longer a member of your company, so no invite was made.' }; });
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => /no longer a member/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} a refused invite is said and no invite is shown`);
+    await pic('refused', inv);
+
+    // The member's computer.
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.abc');
+    await page.evaluate(() => { window.__b.hold = true; window.__b.posts = []; });
+    await page.locator('#plus-org-dkjoin-go').click();
+    await page.waitForFunction(() => typeof window.__b.release === 'function');
+    const go = page.locator('#plus-org-dkjoin-go');
+    say(await go.isDisabled() && (await go.innerText()) === 'Adding...', `${tag} while it is out the button is off and says so`);
+    await go.click({ force: true }).catch(() => {});
+    await page.evaluate(() => { window.__b.hold = false; window.__b.release(); });
+    await page.waitForFunction(() => !document.getElementById('plus-org-dkjoin-key').hidden);
+    const jp = await page.evaluate(() => window.__b.posts);
+    say(jp.length === 1 && JSON.stringify(jp[0]) === JSON.stringify(['/api/org/devkeys/join', { invite: 'kosmos-computer-invite-1.abc' }]), `${tag} it sends the pasted invite, once`, JSON.stringify(jp));
+    say((await page.locator('#plus-org-dkjoin-key').innerText()) === 'This computer\'s key: 3f9a2c71 0be4d855 91c07a3e 6d2f18b4', `${tag} it shows this computer's key`);
+    say(/^Sent\. Your admins check this key/.test(await page.locator('#plus-org-dkjoin-msg').innerText()), `${tag} it says what happens next`);
+    say((await page.locator('#plus-org-dkjoin-text').inputValue()) === '', `${tag} the field is cleared`);
+    say((await go.innerText()) === 'Add this computer' && !(await go.isDisabled()), `${tag} the button is back`);
+    await pic('joined', join);
+
+    await page.evaluate(() => { window.__b.joinAnswer = { ok: false, because: 'That invite is for another company, not the one this computer is in.' }; });
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.zzz');
+    await page.locator('#plus-org-dkjoin-go').click();
+    await page.waitForFunction(() => /another company/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
+    say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
+    await pic('joinrefused', join);
+
+    await board({}, false);
+    say(!(await inv.isVisible()) && !(await join.isVisible()), `${tag} leaving the company takes both boxes away`);
+    await board({ key: true, join: true });
+    say(await page.locator('#plus-org-dkinvite-start').isVisible() && !(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-msg').innerText()) === '',
+      `${tag} coming back shows nothing from before`);
+
+    say(errs.length === 0, `${tag} the page threw nothing`, errs.join(' | '));
+    await browser.close();
+  }
+  console.log(fails.length ? `${fails.length} FAILED` : 'all passed');
+  process.exit(fails.length ? 1 : 0);
+})();

@@ -7380,6 +7380,10 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/org/handovers',
   // kosmos#7116 step 2: approving a computer's key into the company's device-key history, which signs with that key too.
   'POST /api/org/devkeys',
+  // kosmos#7116 slice 2: making a computer's invite (it keeps a join code here), and starting this computer's request with
+  // its device key from a pasted one.
+  'POST /api/org/devkeys/invite',
+  'POST /api/org/devkeys/join',
   // kosmos#11288: making (or removing) the key a company's restore of a member's backup is opened with on this computer.
   'POST /api/org/restorekey',
   // and reading that backup's list, or starting or stopping its restore (slice 6).
@@ -17425,10 +17429,11 @@ const server = http.createServer(async (req, res) => {
       if (!da.on()) { sendJson(res, 200, { key: false, list: [] }); return; }
       let h;
       try { h = here(); } catch { sendJson(res, 200, { key: false, list: [] }); return; }
-      if (!h.signing) { sendJson(res, 200, { key: false, list: [] }); return; }
+      // kosmos#7116 slice 2: `join` says this computer is in a company and the switch is on, so it can paste an invite.
+      if (!h.signing) { sendJson(res, 200, { key: false, list: [], ...(h.org ? { join: true } : {}) }); return; }
       da.pending({ org: h.org, signing: h.signing })
-        .then((r) => sendJson(res, 200, r.ok ? { key: true, list: r.list } : { key: true, list: [], error: r.because }))
-        .catch(() => sendJson(res, 200, { key: true, list: [], error: da.SAY.notRead }));
+        .then((r) => sendJson(res, 200, r.ok ? { key: true, join: true, list: r.list } : { key: true, join: true, list: [], error: r.because }))
+        .catch(() => sendJson(res, 200, { key: true, join: true, list: [], error: da.SAY.notRead }));
       return;
     }
     readBody(req, 4096)
@@ -17454,6 +17459,57 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}) });
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));
+    return;
+  }
+  /* kosmos#7116 step 2, slice 2: a computer's invite (engine/devkeyinvite.js). The screen only, off unless
+     KOSMOS_ORG_DEVKEY_ENROL=1, as /api/org/devkeys.
+     GET /api/org/devkeys/members, on a computer holding this company's admin key: { ok, list: [{ member, email }] } or
+     { ok: false, because }. POST /api/org/devkeys/invite { member }: keeps a new join code here and answers
+     { ok, because, invite, email }. POST /api/org/devkeys/join { invite }, on any computer in a company: starts this
+     computer's request with its device key and answers { ok, because, fingerprint }. 409 when not done, 400 for a
+     malformed body, 403 off this computer's own screen. */
+  if ((pathname === '/api/org/devkeys/members' && req.method === 'GET') || ((pathname === '/api/org/devkeys/invite' || pathname === '/api/org/devkeys/join') && req.method === 'POST')) {
+    const da = require('./engine/devkeyapprove');
+    const di = require('./engine/devkeyinvite');
+    const here = () => {
+      const oe = require('./engine/orgenroll');
+      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+      const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
+      const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
+      return { org, signing: theirs ? null : signing };
+    };
+    const offLine = 'This Kosmos cannot add a computer\'s key yet.';
+    if (req.method === 'GET') {
+      if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see your company\'s members, from Settings' }); return; }
+      if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
+      let h;
+      try { h = here(); } catch { sendJson(res, 409, { ok: false, because: di.SAY.noKey }); return; }
+      di.members({ signing: h.signing })
+        .then((r) => sendJson(res, r.ok ? 200 : 409, r))
+        .catch(() => sendJson(res, 409, { ok: false, because: di.SAY.notRead }));
+      return;
+    }
+    readBody(req, 4096)
+      .then(async (buf) => {
+        let body = {};
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
+        if (!isViaScreen(req, body) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can do this, from Settings' }); return; }
+        if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
+        let h;
+        try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
+        if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
+        if (pathname === '/api/org/devkeys/invite') {
+          if (typeof body.member !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.member)) { sendJson(res, 400, { ok: false, because: 'Say who the invite is for.' }); return; }
+          const r = await di.invite(body.member, { org: h.org, signing: h.signing });
+          sendJson(res, r.ok ? 200 : 409, r);
+          return;
+        }
+        if (typeof body.invite !== 'string' || !body.invite || body.invite.length > 2048) { sendJson(res, 400, { ok: false, because: di.SAY.badInvite }); return; }
+        const r = await di.join(body.invite, { org: h.org });
+        sendJson(res, r.ok ? 200 : 409, r);
+      })
+      .catch(() => sendJson(res, 500, { ok: false, because: 'That could not be finished. Try again in a moment.' }));
     return;
   }
   /* kosmos#11288 slice 2: this computer's key for receiving a company's restore (engine/restorekey.js). The screen only.
