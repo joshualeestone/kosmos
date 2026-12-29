@@ -840,7 +840,7 @@ function agentKeptIn(sessionName, roster, chain, win, real, workersId) {
     const oid = idOf(own);
     const n = oid ? at.get(oid) : undefined;
     if (n === undefined || n < 1) continue;
-    if (workersId && aboveIds(own).has(workersId)) continue;   // a created agent: the base keeps the workers root
+    if (workersId && aboveIds(own).has(workersId)) { found.add(oid); continue; }   // a created agent: all of it
     for (const f of KOSMOS_WRITES) {
       const id = idOf(path.join(own, f));
       if (id && at.has(id) && at.get(id) < n) found.add(id);

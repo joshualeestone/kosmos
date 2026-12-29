@@ -943,6 +943,26 @@ test('#11962: a linked home AppData with the Temp at its target still gets no fi
   } finally { os.tmpdir = realTmp; }
 }));
 
+/* kosmos#11962 review 2: a created agent whose folder in the workers root is a link to another disk is still kept whole:
+   its files, reached by their real path (outside the workers root), get no fix. */
+test('#11962: a created agent\'s folder linked elsewhere is still kept whole', () => withLeo(async (board) => {
+  const mara = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'mara');
+  const aside = mara + '-aside-11962';
+  const target = path.join(SANDBOX, 'elsewhere-11962', 'mara');
+  const had = fs.existsSync(mara);
+  if (had) fs.renameSync(mara, aside);
+  try {
+    const brief = write(path.join(target, 'CLAUDE.md'), '# mara');
+    fs.symlinkSync(target, mara, 'junction');
+    const real = fs.realpathSync(brief);
+    assert.equal(real.startsWith(fs.realpathSync(process.env.AGENT_WORKFORCE_WORKERS)), false, 'the real path must be outside the workers root, or this arm proves nothing');
+    bare(replyfile.attach(WHO, brief, { roster: board.roster, platform: 'darwin' }), brief);
+  } finally {
+    try { fs.unlinkSync(mara); } catch { /* no link was made */ }
+    if (had) fs.renameSync(aside, mara);
+  }
+}));
+
 /* kosmos#11962 item 4: what Kosmos writes in a CONNECTED agent's folder gets no fix (a copy would carry it past the
    kept-folder refusal), and an ordinary file there, in no project of leo's, still gets one. Item 2: a refusal of a file
    outside every agent's folder reads no agent's kept names (one stat of each agent's folder, nothing below it). */
@@ -962,6 +982,10 @@ test('#11962: a connected agent\'s Inbox, launch log and briefs get no fix; its 
     fs.symlinkSync(logTarget, path.join(app, 'start.log'));
     kept.push(logTarget);
     for (const f of kept) bare(at(f), f);
+    // Her Files: a reply to the person gets the fix (the card's own case), a room post does not.
+    const hers = write(path.join(app, 'Files', 'hers-11962.txt'), 'x');
+    offered(at(hers), hers);
+    bare(replyfile.attach(WHO, hers, { roster, platform: 'darwin', scope: 'project', owner: 'room-11962', onlyProject: 'room-11962' }), hers);
     const code = write(path.join(app, 'src', 'main.js'), 'console.log(1)');
     offered(at(code), code);
     // Anything BELOW mara's folder, by any of the calls that touch a path, counts as reading her kept names.

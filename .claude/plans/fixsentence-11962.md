@@ -72,3 +72,12 @@ KOSMOS_WRITES entry (a kept FILE that is a link elsewhere: keptRoots used idOf(o
 - W3: the item 3 test makes the link with type 'junction', so Windows CI runs it against a real junction.
 - Nits taken: workersId passed in (no second stat), keptRoots header names agents:false, the created-agent branch
   only continues (the base keeps the workers root).
+
+## Challenge loop iteration 2 (sonnet)
+- BLOCKER (from my iteration 1 nit): dropping found.add(oid) for a created agent lost a created agent whose folder in
+  the workers root links to another disk (its real path is outside the workers root, so the base set never saw it).
+  Restored; test with a linked worker folder (red without it).
+- W: a connected agent's Files now has its own arms: a reply gets the fix, a room post does not (red when the agentFiles
+  check reads only the base set).
+- Nit: the "links OUT" gap above also covers a connected agent's Files linked to another disk: a room post then gets
+  the fix for a colleague's file there. Same reasoning; the attach is still refused.
