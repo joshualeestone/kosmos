@@ -21,7 +21,7 @@ function auditPattern() {
    engine/*.js and the signed service key set, all of bin/ (more than ships), every text file in web/, the two install/
    files it copies, and the release notes, which it builds from release/whats-new-pool.json (the whole pool is read: a
    superset, errs safe). install/setup.sh is swept whole, since the build writes the app's Info.plist from a heredoc in
-   it. Not covered: the service key .sig staged at build time, which is not in the repo; nor the text the build writes
+   it. Not covered: the service key .sig (not tracked today; the .json is swept when it lands); nor the text the build writes
    itself (VERSION, runtime/LICENSE, release-notes.json as whats-new-pool.js renders it). */
 function isText(p) { return !fs.readFileSync(p).includes(0); }
 function shippedFiles() {
@@ -48,8 +48,7 @@ const SAMPLES = ['sk-ant-' + 'REDACTED', 'github_pat_' + 'ABCDEFGH', 'ghp_' + 'A
   '-----BEGIN ' + 'RSA PRIVATE KEY', 'xoxb-' + '12345678'];
 
 test('every alternative of the audit pattern fires in JS (control)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'tools', 'kosmos-artifact-check.sh'), 'utf8');
-  const pat = src.match(/^PAT='([^']+)'$/m)[1];
+  const pat = auditPattern().source;
   assert.ok(!pat.includes('('), 'the audit pattern now groups an alternation; split it some other way than on |');
   const alts = pat.split('|');
   assert.equal(alts.length, SAMPLES.length, 'the audit pattern gained or lost an alternative: add or drop a sample');
@@ -59,14 +58,14 @@ test('every alternative of the audit pattern fires in JS (control)', () => {
 /* Every "$REPO/..." path on a cp line of the build is on the swept list (or under a swept folder), unless named here
    with why. So a new cp line, or a new source on an existing one, reds this until the list learns it. Not seen: copies
    in a for loop over a glob or inside a sourced tools/lib script (today's are swept by hand). cp, ditto, rsync and install
-   are read anywhere a command can start on the line (after then, do, ;, && or ||), with $REPO quoted or not. */
+   are read anywhere a command can start on the line (after then, do, else, ;, &&, ||, {, ( or !), with $REPO or "$REPO"/ quoted or not. */
 const NOT_SWEPT = {
   'assets/Kosmos.icns': 'binary icon; grep -I skips it too',
 };
 test('every file the build copies from the repo is swept', () => {
   const build = fs.readFileSync(path.join(ROOT, 'tools', 'build-kosmos-bundle.sh'), 'utf8');
-  const cpLines = build.split('\n').filter((l) => /(^\s*|[;&|]\s*|\bthen\s+|\bdo\s+)(cp|ditto|rsync|install)\s/.test(l));
-  const sources = [...new Set(cpLines.flatMap((l) => [...l.matchAll(/"?\$\{?REPO\}?\/([^"\s;]+)"?/g)].map((m) => m[1])))];
+  const cpLines = build.split('\n').filter((l) => /(^\s*|[;&|{(!]\s*|\b(?:then|do|else)\s+)(cp|ditto|rsync|install)\s/.test(l));
+  const sources = [...new Set(cpLines.flatMap((l) => [...l.matchAll(/"?\$\{?REPO\}?"?\/([^"\s;]+)"?/g)].map((m) => m[1])))];
   for (const k of Object.keys(NOT_SWEPT)) assert.ok(sources.includes(k), 'NOT_SWEPT names ' + k + ', which the build no longer copies');
   for (const s of ['server.js', 'package.json']) assert.ok(sources.includes(s), 'the build cp-line reader missed ' + s);
   const files = shippedFiles().map((f) => path.relative(ROOT, f));
