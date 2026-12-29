@@ -313,7 +313,7 @@ async function startAndSign({ org, member, joinCode, inviterAdminId, deviceKey, 
   return { id: started.id, decoded, expiresAt: exp, answer, ended: endedOf(answer) };
 }
 
-/** An admin's list of what waits: [{ id, bytes, signedBy, keySigned, ready, expiresAt }], each entry's bytes decoded
+/** An admin's list of what waits: [{ id, bytes, signedBy, keySigned, ready, expiresAt, email }], each entry's bytes decoded
  * later. `ready`: K's, the inviter's and one other admin's signatures are all there (the coordinator's word). */
 async function pending({ send } = {}) {
   const data = answerOf(await sendOf(send)('POST', ROUTE + '/pending', {}), 'read the computers waiting for approval');
@@ -323,7 +323,9 @@ async function pending({ send } = {}) {
   const bytesOf = (t) => { try { return unb64(t, 'enrolment bytes'); } catch { return null; } };
   return list.filter((e) => e && idOk(e.id)).map((e) => ({ id: e.id, bytes: bytesOf(e.bytes),
     signedBy: Array.isArray(e.signedBy) ? e.signedBy.filter((x) => typeof x === 'string') : [], keySigned: e.keySigned === true, ready: e.ready === true,
-    expiresAt: (typeof e.expiresAt === 'string' && e.expiresAt.length <= 64) || Number.isFinite(e.expiresAt) ? e.expiresAt : null }));
+    expiresAt: (typeof e.expiresAt === 'string' && e.expiresAt.length <= 64) || Number.isFinite(e.expiresAt) ? e.expiresAt : null,
+    // kosmos#7116 slice 1: the member's email, Kosmos+'s word, shown as such (a coordinator that sends none leaves it null).
+    email: typeof e.email === 'string' && e.email.length > 0 && e.email.length <= 320 ? e.email : null }));
 }
 
 /** Post one admin's signature (approve()'s { adminId, sig }) for entry `id`, as escrowd's Wire object. */
@@ -348,7 +350,7 @@ async function adminQueue({ adminId, send, dataRoot, now } = {}) {
   const out = [];
   for (const e of await pending({ send })) {
     if (e.signedBy.includes(adminId)) continue;
-    const row = { id: e.id, signedBy: e.signedBy, keySigned: e.keySigned, ready: e.ready, expiresAt: e.expiresAt };
+    const row = { id: e.id, signedBy: e.signedBy, keySigned: e.keySigned, ready: e.ready, expiresAt: e.expiresAt, email: e.email };
     try {
       if (!e.bytes) throw new Error('unreadable');
       const { prepared, keptOther } = reviewOf(e.bytes, { dataRoot, now });
