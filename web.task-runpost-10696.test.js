@@ -51,7 +51,7 @@ test('#10972: withoutClash leaves the clash out; the default and the Tasks list 
 });
 
 test('#10696 review 2: a run missed while Kosmos was down, with a post, never adds "the run did not happen"; control: without a post it does', () => {
-  const t = { repeatWords: 'every day at 9:30am', repeatMissed: 1, repeatMissedWords: 'today at 9:30am', repeatMissedDown: true, state: 'decision' };
+  const t = { repeatWords: 'every day at 9:30am', repeatMissed: 1, repeatMissedWords: 'today at 9:30am', repeatMissedDown: true, state: 'decision', whoNames: ['rex'] };   // kosmos#11974: a task someone is on (nobody on it says only that no run was reported)
   assert.match(tskRepeatSentence(t, Date.now()), /so the run did not happen/, 'control');
   assert.doesNotMatch(tskRepeatSentence({ ...t, repeatRunPost: 'm42', repeatRunPostFrom: 'rex', repeatRunPostWhen: 'today at 9:40am' }, Date.now()), /did not happen/);
 });
