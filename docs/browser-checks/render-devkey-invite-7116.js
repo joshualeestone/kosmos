@@ -144,7 +144,7 @@ function standIn() {
     say(!(await page.locator('#plus-org-dkinvite-make').isDisabled()) && !(await page.locator('#plus-org-dkinvite-start').isDisabled()), `${tag} both invite buttons work again afterwards`);
 
     // The member's computer.
-    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.abc');
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.\n  ab c\n');   // a mail program's line breaks
     await page.evaluate(() => { window.__b.hold = true; window.__b.posts = []; });
     await page.locator('#plus-org-dkjoin-go').click();
     await page.waitForFunction(() => typeof window.__b.release === 'function');
@@ -154,7 +154,7 @@ function standIn() {
     await page.evaluate(() => { window.__b.hold = false; window.__b.release(); });
     await page.waitForFunction(() => !document.getElementById('plus-org-dkjoin-key').hidden);
     const jp = await page.evaluate(() => window.__b.posts);
-    say(jp.length === 1 && JSON.stringify(jp[0]) === JSON.stringify(['/api/org/devkeys/join', { invite: 'kosmos-computer-invite-1.abc' }]), `${tag} it sends the pasted invite, once`, JSON.stringify(jp));
+    say(jp.length === 1 && JSON.stringify(jp[0]) === JSON.stringify(['/api/org/devkeys/join', { invite: 'kosmos-computer-invite-1.abc' }]), `${tag} it sends the pasted invite once, without its spaces and line breaks`, JSON.stringify(jp));
     say((await page.locator('#plus-org-dkjoin-key').innerText()) === 'This computer\'s key: 3f9a2c71 0be4d855 91c07a3e 6d2f18b4', `${tag} it shows this computer's key`);
     say(/^Sent\. Your admins check this key/.test(await page.locator('#plus-org-dkjoin-msg').innerText()), `${tag} it says what happens next`);
     say((await page.locator('#plus-org-dkjoin-text').inputValue()) === '', `${tag} the field is cleared`);

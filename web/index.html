@@ -65639,7 +65639,8 @@ async function plusDkInviteCopy() {
 async function plusDkJoin() {
   const t = document.getElementById('plus-org-dkjoin-text');
   if (PLUS_DKI.joining || !t.value.trim()) return;
-  if (t.value.replace(/\s+/g, '').length > 2048) {   // engine decode's own bound; a larger body never reaches the board
+  const invite = t.value.replace(/\s+/g, '');   // sent as measured: the board's bound reads the text it is given
+  if (invite.length > 2048) {   // engine decode's own bound; a larger body never reaches the board
     document.getElementById('plus-org-dkjoin-msg').textContent = 'That is longer than an invite. Copy only the invite and paste it again.';
     return;
   }
@@ -65652,7 +65653,7 @@ async function plusDkJoin() {
   key.hidden = true;
   msg.textContent = '';
   const left = PLUS_DK.left;
-  const j = await plusDkJson('/api/org/devkeys/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite: t.value }) });
+  const j = await plusDkJson('/api/org/devkeys/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite }) });
   PLUS_DKI.joining = false;
   btn.disabled = false;
   btn.textContent = 'Add this computer';
