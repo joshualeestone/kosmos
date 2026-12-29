@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: tasksweep-11937
-diff_hash: 77208074df300470be3128f59e5f9f028a5e7510b3fb14783dcc6eec0a40eedb
+diff_hash: bc20bce855bb4ad486680fd37e0450baa98234c169c0a6786a451e23a8e2854c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-28T19:04:28Z
+timestamp: 2026-12-29T01:26:29Z
 iterations: 8
 converged: true
 ---
@@ -18,6 +18,8 @@ converged: true
 **Fixed:** 10 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Final validation ran on head 12e902ddbb: 1558 tests, 1544 pass, 0 fail, hash 77208074df30. The first final validation, on 003bf8e927, failed 1 test: the #3628 guard (every process call in a cli.* test checks its exit code is a number), which flagged the new test's calls; fixed in 12e902ddbb (test harness only), then validated again.
+
+Rebased 12-28 19:0x onto main 0a919caf0e (after #11946, #11959, #11961). Two commits after review, both in the require.main block #11946 changed: the sweep verb now uses the shared EPIPE handler (its own was a duplicate), and that handler also treats ENOTCONN as a reader leaving early (the first validation after the rebase failed #11946's early-reader test once; reproduced 1 in 24 parallel runs on main, 0 in 48 with the change). Validation on c5bfdab214: PASSED, hash bc20bce855bb.
 
 ### Per-Iteration Breakdown
 
