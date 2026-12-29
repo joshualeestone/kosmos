@@ -65555,7 +65555,7 @@ async function plusDevkeysApprove(e) {
 /* kosmos#7116 slice 2: an admin makes a computer's invite for a member, and a member's computer pastes one in. Shown only
    when /api/org/devkeys says so (key: this computer holds the company's admin key; join: the switch is on and this
    computer is in a company). Everything shown is set as text. The member list is read from Kosmos+ only when asked. */
-const PLUS_DKI = { busy: false, joining: false, members: [], left: -1 };   // busy: the invite box; joining: the paste box
+const PLUS_DKI = { busy: false, joining: false, members: [], left: -1, madeFor: '' };   // busy: the invite box; joining: the paste box
 function plusDkBoxes() {
   const inv = document.getElementById('plus-org-dkinvite'), join = document.getElementById('plus-org-dkjoin');
   if (!inv || !join) return;
@@ -65566,7 +65566,7 @@ function plusDkBoxes() {
     document.getElementById('plus-org-dkinvite-pick').hidden = true;
     document.getElementById('plus-org-dkinvite-out').hidden = true;
     document.getElementById('plus-org-dkinvite-start').textContent = 'Choose a member';
-    document.getElementById('plus-org-dkinvite-text').value = '';
+    document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = '';
     document.getElementById('plus-org-dkinvite-msg').textContent = '';
     document.getElementById('plus-org-dkjoin-key').hidden = true;
     document.getElementById('plus-org-dkjoin-msg').textContent = '';
@@ -65575,7 +65575,7 @@ function plusDkBoxes() {
   inv.hidden = !(PLUS_DK.company && PLUS_DK.key);
   if (inv.hidden) {   // no admin key here now: a made invite (it holds a join code) does not wait behind the hidden box
     document.getElementById('plus-org-dkinvite-out').hidden = true;
-    document.getElementById('plus-org-dkinvite-text').value = '';
+    document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = '';
     document.getElementById('plus-org-dkinvite-pick').hidden = true;
     document.getElementById('plus-org-dkinvite-who').replaceChildren();
     document.getElementById('plus-org-dkinvite-start').textContent = 'Choose a member';
@@ -65620,7 +65620,7 @@ async function plusDkInviteStart() {
   const madeGone = !!PLUS_DKI.madeFor && !PLUS_DKI.members.some((m) => m.member === PLUS_DKI.madeFor);   // round 28
   if (PLUS_DKI.members.length === 0 || !kept || madeGone) {   // round 22, 24 and 28: a gone member's invite goes with them
     document.getElementById('plus-org-dkinvite-out').hidden = true;
-    document.getElementById('plus-org-dkinvite-text').value = '';
+    document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = '';
   }
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
   else if (!kept) {
@@ -65638,7 +65638,7 @@ async function plusDkInviteMake() {
   const msg = document.getElementById('plus-org-dkinvite-msg');
   msg.textContent = '';
   document.getElementById('plus-org-dkinvite-out').hidden = true;
-  document.getElementById('plus-org-dkinvite-text').value = '';   // round 21: the old code goes with its box
+  document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = '';   // round 21: the old code goes with its box
   const left = PLUS_DK.left;
   const j = await plusDkJson('/api/org/devkeys/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: sel.value }) });
   plusDkInviteBusy(false);

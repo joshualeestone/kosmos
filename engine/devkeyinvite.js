@@ -56,7 +56,7 @@ const SAY = Object.freeze({
   sent: 'Sent. Your admins check this key against the one shown here, then approve it. It waits up to 30 minutes; if it is not approved by then, paste the invite again.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
-  busy: 'Too many computers are waiting to be added right now. Try again later.',
+  busy: 'Kosmos+ has too many requests like this one waiting right now. Try again in a few minutes.',   // round 29: 409 room, 429 nonce_wait or devkey_member_wait
   notSent: 'Kosmos+ did not take this computer\'s request. Try again in a moment.',
 });
 
