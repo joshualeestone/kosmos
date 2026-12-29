@@ -778,8 +778,8 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     if (chain.some((c, n) => n > 0 && sysLibrary(n))) return true;
     /* Round 6 nit: on Windows, any AppData (another person's too). Round 7 BLOCKER: only one NEARER the file than a Temp
        it is in (the person's own, or this process's os.tmpdir()), since every Temp folder is itself inside an AppData. */
+    const temps = win ? [idOf(path.join(k.home, 'AppData', 'Local', 'Temp')), idOf(os.tmpdir())].filter(Boolean) : [];
     if (win) {
-      const temps = [idOf(path.join(k.home, 'AppData', 'Local', 'Temp')), idOf(os.tmpdir())].filter(Boolean);
       const cut = chain.findIndex((c) => !!c.id && temps.includes(c.id));
       const below = cut < 0 ? chain : chain.slice(0, cut);
       if (below.some((c) => String(c.name).toLowerCase() === 'appdata')) return true;
@@ -793,8 +793,9 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     // Infinity: no project root, so no app's Documents in iCloud counts as open.
     if (within(k.libraryId) && !libraryOpen(chain, k, Infinity)) return true;
     // Round 3 W1: on Windows, AppData is app data as ~/Library is on a Mac, and has no dot to be caught as hidden.
-    // Round 4 BLOCKER: except AppData\Local\Temp, where %TEMP% is, as /tmp gets the fix on a Mac.
-    if (win && within(idOf(path.join(k.home, 'AppData'))) && !within(idOf(path.join(k.home, 'AppData', 'Local', 'Temp')))) return true;
+    // By identity, so a home AppData reached through a junction counts too. Round 4 BLOCKER and round 8 nit: except
+    // inside the same Temp folders as above, where %TEMP% is, as /tmp gets the fix on a Mac.
+    if (win && within(idOf(path.join(k.home, 'AppData'))) && !temps.some(within)) return true;
     if (!chain.some((c) => c.id && k.kept.has(c.id))) return false;
     // Round 5 nit: a file in a subfolder of the agent's OWN Files is its own, and the copy only moves it up.
     const ownId = ownFiles ? idOf(ownFiles) : null;
