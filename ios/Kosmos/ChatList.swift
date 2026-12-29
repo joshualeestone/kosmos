@@ -304,6 +304,7 @@ struct ChatList: UIViewRepresentable {
         var debugWindowOpened = false
         var debugGraced = false   // kosmos#8442 review 3: whether a lapse check gave the stall grace during the sample scroll
         var debugPinAfterGrace = false   // kosmos#9726: whether pin() moved the list after that grace, before the report
+        var debugLayoutEachMove = false  // kosmos#9726: the fix-off controls lay the list out after each move not its own
         var debugMoves = 0                      // kosmos#9726: scrollViewDidScroll calls while the sample is watched
         var debugLowY: CGFloat = .greatestFiniteMagnitude   // kosmos#9726: the lowest offset y (the highest point) reached
         // kosmos#9726 step 2: the person's-scroll events while the sample is watched, each "<what>@<ms since the scroll was
@@ -350,6 +351,7 @@ struct ChatList: UIViewRepresentable {
             // the highest point and the mv: events, which read the same clock.
             let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
             debugPinsUntil = control ? .greatestFiniteMagnitude : CACurrentMediaTime() + watch
+            debugLayoutEachMove = control
             debugDragLog = []
             debugDragMoves = 0
             debugDragOwnMoves = 0
@@ -390,14 +392,15 @@ struct ChatList: UIViewRepresentable {
                 list.setContentOffset(CGPoint(x: 0, y: y), animated: true)
             }
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
-            // kosmos#9726: the fix-off controls (KOSMOS_SAMPLE_NOPERSONSCROLL) exist to see the pin; on a slow runner it can
-            // land after the watch. There the report waits for the first pin, up to 5 s more, counting pins meanwhile. Every
-            // other arm keeps its window: the fix-on arms, the by-the-clock control (it does not set that variable), and
-            // "still", whose control reads dragged, not pins. finish() holds self strongly until it reports (a DEBUG sample only).
+            // kosmos#9726: the fix-off controls (KOSMOS_SAMPLE_NOPERSONSCROLL) exist to see the pin, which their layout after
+            // each move makes on the first move; if that move comes after the watch, the report waits for the first pin, up to
+            // 5 s more. Every other arm keeps its window: the fix-on arms, the by-the-clock control (it does not set that
+            // variable), and "still", whose control reads dragged, not pins. finish() holds self strongly until it reports.
             let latest = CACurrentMediaTime() + watch + 5.1
             func finish() {
                 guard let list = self.list else {
                     self.debugDragT0 = 0
+                    self.debugLayoutEachMove = false
                     if control { self.debugPinsUntil = 0 }
                     return
                 }
@@ -407,6 +410,7 @@ struct ChatList: UIViewRepresentable {
                 }
                 report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), lastpin \(self.debugLastPinMs < 0 ? "none" : String(self.debugLastPinMs)), pinaftergrace \(self.debugPinAfterGrace), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
                 self.debugDragT0 = 0   // the log is closed once reported
+                self.debugLayoutEachMove = false
                 if control { self.debugPinsUntil = 0 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { finish() }
@@ -700,6 +704,12 @@ struct ChatList: UIViewRepresentable {
                 place = nil
                 movedAt = CACurrentMediaTime()
             }
+            #if DEBUG
+            // kosmos#9726: CI read "pins 0, moved 408, dragged false" from the animated fix-off control: on a stalled runner the
+            // animation's last frame and its end most likely came in one turn of the main thread, before any layout, so laidOut never ran
+            // while atEnd held. A device lays out on every frame; the control does so on every move, as the list before the fix.
+            if debugLayoutEachMove, !own, let list { list.setNeedsLayout(); list.layoutIfNeeded() }
+            #endif
         }
         // Whether the person has scrolled the list (a finger, or a scroll List.personScrolls asked for, once it moves) since a
         // scroll last ended or a lapsed window was let go (slice 11).

@@ -8,7 +8,10 @@
 The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + watch) and reports at watch + 0.1.
 - Failure 2: the test already allows one pin before the late lapse check. On a slow runner that check runs later, so the
   one allowed pin lands later and fewer of the scripted steps follow it. moved > 300 measured runner speed, not the claim.
-- Failure 1: the defect's pin most likely landed after the 1.5 s count window on a slow runner.
+- Failure 1: the label read pins 0, moved 408, dragged false, at end false. dragged false means scrolled() had already run
+  with byPerson true and set atEnd false; moved 408 means no pin ran at all (a pin during the animation leaves it where it
+  began). So on that stalled run the animation's last frame and its end came in one main-thread turn, before any layout,
+  and laidOut never ran while atEnd held. (My first reading, that the pin was late, was wrong: reviews 2 and 4.)
 
 ## Change
 - pin() records debugLastPinMs (ms after debugDragT0, the same base as the event log's @ms), reported as "lastpin <ms|none>"
@@ -16,7 +19,9 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
 - pin() records whether it moved the list after the stall grace, until the report ("pinaftergrace <bool>"). The stall-grace
   test asserts that instead of a distance: pinaftergrace false, moved > 0, not at the end. Comparing lastpin with grace@
   (review 3) could tie at a whole millisecond, and needed grace@ in a log that can fill; the flag has neither problem.
-- Control arms (KOSMOS_SAMPLE_NOPERSONSCROLL=1) except "still" keep counting and delay the report until the first pin, up to
+- The fix-off control arms (KOSMOS_SAMPLE_NOPERSONSCROLL=1) except "still" lay the list out after each move that is not
+  the list's own (DEBUG, sample only), as a device does on every frame, so the pre-fix laidOut pins on the first move
+  whatever the frame timing. They also keep counting and delay the report until the first pin, up to
   watch + 5.1 s, and count pins from the ask until the report is sent (CI's failing label read dragged false, at end
   false: the scroll's end was reported before the report, so on that 48.9 s run the frames, and the pins a frame's layout
   makes while atEnd holds, most likely ran in a stall after the 1.5 s count window). The two
@@ -30,8 +35,8 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
 - Lowering 300 to a smaller distance: still a runner-speed measurement.
 
 ## Weakest premise
-That failure 1's pin was late, not absent. If a control still reads pins 0 after waiting 5 s more, the report's lastpin
-none says so and the cause is elsewhere.
+That the forced layout reaches laidOut's pin on the first move in the fix-off arms (no window, atEnd still true, not
+tracking). If a control still reads pins 0, lastpin none and the events log say where it stopped.
 
 ## Verification
 Swift builds and runs only on CI (no simulator on the fleet Mac). The PR needs the ui-ready label; read the uikit list
