@@ -290,7 +290,11 @@ async function startAndSign({ org, member, joinCode, inviterAdminId, deviceKey, 
   text(org, 'company'); text(member, 'member'); text(inviterAdminId, 'inviting admin');
   const dk = require('./devkeyenrol');
   const key = deviceKey || require('./backupdevicekey').deviceKey();
-  if (!key || key.ok !== true) throw new Error('this computer\'s device key could not be read');   // review 2: fixed
+  if (!key || key.ok !== true) {   // review 2: a fixed sentence
+    // kosmos#7116 slice 2: and whether the key was never made here (`missing`), so a screen tells that apart from a read
+    // that failed and can be tried again.
+    throw Object.assign(new Error('this computer\'s device key could not be read'), { missing: !!(key && key.missing === true) });
+  }
   const k = dk.rawPublic(key.publicKey);
   const go = sendOf(send);
   // The body never names the org (the coordinator uses the caller's own), but the join tag binds it, so a Mac that

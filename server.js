@@ -7368,6 +7368,18 @@ let PB_PLANS_READ = { at: 0, p: null };
 /* kosmos#8710 slice 5b: whether an approval (POST /api/org/handovers, or kosmos#7116's POST /api/org/devkeys) is running on
    this computer; at most one is. */
 let handoverApproving = false;
+/* kosmos#7116: this computer's company (never a family) and, when it holds that company's admin key made for the
+   signed-in account's email, the signing options; `theirs` when the key here was made for another email. Shared by
+   /api/org/devkeys and /api/org/devkeys/members, /invite and /join, which pass the request handler's signedInEmail.
+   Throws when the enrolment cannot be read. */
+function devkeyHere(signedInEmail) {
+  const oe = require('./engine/orgenroll');
+  const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+  const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+  const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
+  const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
+  return { org, signing: theirs ? null : signing, theirs };
+}
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
   // recently (REMOTE_RECENT_READS). The page's ?check=1 look is the same route, so it meets the same answer first.
@@ -17416,14 +17428,7 @@ const server = http.createServer(async (req, res) => {
      cannot be read). */
   if (pathname === '/api/org/devkeys' && (req.method === 'GET' || req.method === 'POST')) {
     const da = require('./engine/devkeyapprove');
-    const here = () => {
-      const oe = require('./engine/orgenroll');
-      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
-      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
-      const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
-      const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
-      return { org, signing: theirs ? null : signing, theirs };
-    };
+    const here = () => devkeyHere(signedInEmail);
     if (req.method === 'GET') {
       if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see the computers waiting for an admin, from Settings' }); return; }
       if (!da.on()) { sendJson(res, 200, { key: false, list: [] }); return; }
@@ -17471,21 +17476,14 @@ const server = http.createServer(async (req, res) => {
   if ((pathname === '/api/org/devkeys/members' && req.method === 'GET') || ((pathname === '/api/org/devkeys/invite' || pathname === '/api/org/devkeys/join') && req.method === 'POST')) {
     const da = require('./engine/devkeyapprove');
     const di = require('./engine/devkeyinvite');
-    const here = () => {
-      const oe = require('./engine/orgenroll');
-      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
-      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
-      const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
-      const theirs = !!signing && require('./engine/adminkey').otherAccount(signing, signedInEmail());
-      return { org, signing: theirs ? null : signing };
-    };
+    const here = () => devkeyHere(signedInEmail);
     const offLine = 'This Kosmos cannot add a computer\'s key yet.';
     if (req.method === 'GET') {
       if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see your company\'s members, from Settings' }); return; }
       if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
       let h;
       try { h = here(); } catch { sendJson(res, 409, { ok: false, because: di.SAY.noKey }); return; }
-      di.members({ signing: h.signing })
+      di.members({ signing: h.signing, theirs: h.theirs })
         .then((r) => sendJson(res, r.ok ? 200 : 409, r))
         .catch(() => sendJson(res, 409, { ok: false, because: di.SAY.notRead }));
       return;
@@ -17500,8 +17498,8 @@ const server = http.createServer(async (req, res) => {
         try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
         if (pathname === '/api/org/devkeys/invite') {
-          if (typeof body.member !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.member)) { sendJson(res, 400, { ok: false, because: 'Say who the invite is for.' }); return; }
-          const r = await di.invite(body.member, { org: h.org, signing: h.signing });
+          if (typeof body.member !== 'string' || !di.ID.test(body.member)) { sendJson(res, 400, { ok: false, because: 'Say who the invite is for.' }); return; }
+          const r = await di.invite(body.member, { org: h.org, signing: h.signing, theirs: h.theirs });
           sendJson(res, r.ok ? 200 : 409, r);
           return;
         }

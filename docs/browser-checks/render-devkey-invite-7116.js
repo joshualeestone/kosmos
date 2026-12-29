@@ -14,7 +14,7 @@
  *  - a refusal is said and no invite is shown;
  *  - Add this computer sends the pasted text once (the button is off and says so while it is out), then shows this
  *    computer's key and what happens next, and clears the field; a refusal is said and shows no key;
- *  - leaving the company takes both boxes and everything in them away;
+ *  - leaving the company takes both boxes and everything in them away, a pasted invite too;
  *  - a phone has no sideways scroll; the page throws nothing.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-devkey-invite-7116.js
@@ -141,10 +141,11 @@ function standIn() {
     say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
     await pic('joinrefused', join);
 
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.leftover');
     await board({}, false);
     say(!(await inv.isVisible()) && !(await join.isVisible()), `${tag} leaving the company takes both boxes away`);
     await board({ key: true, join: true });
-    say(await page.locator('#plus-org-dkinvite-start').isVisible() && !(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-msg').innerText()) === '',
+    say(await page.locator('#plus-org-dkinvite-start').isVisible() && !(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-msg').innerText()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
       `${tag} coming back shows nothing from before`);
 
     say(errs.length === 0, `${tag} the page threw nothing`, errs.join(' | '));

@@ -13,10 +13,9 @@
  *     starts and signs its request with its own device key (enrolsign.startAndSign) and shows its key's fingerprint,
  *     the one the admins compare before approving.
  *
- * What a wrong invite can do, by design: nothing is enrolled. An invite for another member makes bytes for THIS
- * computer's account that name the other member, and devkeyenrol.deviceSign refuses them; a code that does not match
- * fails the inviter's check. If Kosmos+ lies about which account is which email, the inviter's check refuses the real
- * member's request: a denial, never a wrong key enrolled.
+ * An invite pasted on another member's computer: the coordinator builds bytes for the calling account, and
+ * devkeyenrol.deviceSign refuses bytes naming a member other than the invite's (engine/devkeyinvite-7116.test.js).
+ * Which account id belongs to which email is Kosmos+'s word, as the member in the bytes is.
  *
  * Off unless KOSMOS_ORG_DEVKEY_ENROL=1 (devkeyapprove.on): escrowd's confirms are off and restore is dark.
  * The page never gets a code except inside the invite it is shown to send, and never any device key material.
@@ -40,6 +39,9 @@ const SAY = Object.freeze({
   otherCompany: 'That invite is for another company, not the one this computer is in.',
   notMine: 'That invite was made for another member. Ask your admin for one made for you.',
   noDeviceKey: 'This computer has no device key yet. Turn on Kosmos+ remote access on this computer first.',
+  keyUnread: 'This computer\'s device key could not be read just now. Try again in a moment.',
+  otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
+  added: 'Added. This computer\'s key is now in your company\'s list.',
   sent: 'Sent. Your admins check this key against the one shown here, then approve it.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
@@ -73,9 +75,11 @@ function decode(text) {
 }
 
 const quiet = (err) => err && (err.status === 404);
+const MAX_MEMBERS = 500;   // a bound on what a coordinator can put in the page's list
 
 /** The company's members an invite can be made for: `{ ok: true, list: [{ member, email }] }` or `{ ok: false, because }`. */
-async function members({ signing, send, deps } = {}) {
+async function members({ signing, theirs, send, deps } = {}) {
+  if (theirs) return { ok: false, because: SAY.otherEmail };
   if (!signing) return { ok: false, because: SAY.noKey };
   let rows;
   try { rows = await es(deps).members({ send }); }
@@ -83,6 +87,7 @@ async function members({ signing, send, deps } = {}) {
   const seen = new Set();
   const list = [];
   for (const r of rows) {
+    if (list.length >= MAX_MEMBERS) break;
     if (seen.has(r.accountId) || !EMAIL.test(r.email)) continue;
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
@@ -94,7 +99,8 @@ async function members({ signing, send, deps } = {}) {
  * Make an invite for `member` (an account id the page was shown): read the members again, make and keep a new code
  * (replacing an earlier one for that member), and answer `{ ok: true, invite, email, because }` or `{ ok: false, because }`.
  */
-async function invite(member, { org, signing, send, dataRoot, deps } = {}) {
+async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {}) {
+  if (theirs) return { ok: false, because: SAY.otherEmail };
   if (!signing) return { ok: false, because: SAY.noKey };
   if (typeof org !== 'string' || !org || typeof member !== 'string' || !ID.test(member)) return { ok: false, because: SAY.gone };
   const now = await members({ signing, send, deps });
@@ -120,21 +126,26 @@ async function join(text, { org, send, deviceKey, deps } = {}) {
     r = await es(deps).startAndSign({ org, member: inv.member, joinCode: inv.code, inviterAdminId: inv.inviter, send, ...(deviceKey ? { deviceKey } : {}) });
   } catch (err) {
     const m = String(err && err.message);
-    if (m === 'this computer\'s device key could not be read') return { ok: false, because: SAY.noDeviceKey };
+    if (m === 'this computer\'s device key could not be read') return { ok: false, because: err.missing === true ? SAY.noDeviceKey : SAY.keyUnread };
     if (m === 'these bytes enrol a key for a different company or member') return { ok: false, because: SAY.notMine };
     if (err && err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
     if (err && err.status === 404) return { ok: false, because: SAY.notYet };
     if (err && (err.status === 409 || err.status === 429)) return { ok: false, because: SAY.busy };
     if (err && err.ended === true) return { ok: false, because: SAY.ended };
+    // A start refused with a code (a 4xx other than the ones above): trying the same invite again cannot help.
+    if (err && typeof err.code === 'string' && Number.isSafeInteger(err.status) && err.status >= 400 && err.status < 500) return { ok: false, because: SAY.ended };
     return { ok: false, because: SAY.notSent };
   }
   const se = require('./seadmin');
   const fingerprint = se.fingerprintDisplay(se.devkeyFingerprint(r.decoded.org, r.decoded.member, r.decoded.key));
-  if (r.ended === true) {
-    const code = r.answer && typeof r.answer.code === 'string' ? r.answer.code : null;
-    return { ok: false, because: code === 'devkey_already_enrolled' ? SAY.already : SAY.ended };
-  }
-  return { ok: true, fingerprint, because: SAY.sent };
+  // The coordinator's sign answer: { ok: true, waiting: true } while signatures are missing; escrowd's own answer once
+  // it relayed the set ({ ok: true } accepted, or ok: false with a code), with `ended` saying whether the entry is gone.
+  const a = r.answer && typeof r.answer === 'object' ? r.answer : {};
+  if (a.ok === true && a.waiting === true) return { ok: true, fingerprint, because: SAY.sent };
+  if (a.ok === true) return { ok: true, fingerprint, because: SAY.added };
+  if (a.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
+  if (r.ended === true) return { ok: false, because: SAY.ended };
+  return { ok: false, because: SAY.notSent };
 }
 
-module.exports = { PREFIX, SAY, encode, decode, members, invite, join };
+module.exports = { PREFIX, SAY, ID, encode, decode, members, invite, join };

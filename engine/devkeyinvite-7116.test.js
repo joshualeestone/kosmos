@@ -160,6 +160,33 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
   assert.deepEqual(await di.join(made.invite, { org: ORG, send: ended.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
   const already = coordinator({ sign: { ok: false, code: 'devkey_already_enrolled' } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, send: already.send, deviceKey: macKey() }), { ok: false, because: di.SAY.already });
-  // No device key on this computer.
-  assert.deepEqual(await di.join(made.invite, { org: ORG, send: coordinator().send, deviceKey: { ok: false, because: 'x' } }), { ok: false, because: di.SAY.noDeviceKey });
+  // No device key made on this computer, and one that could not be read just now (try again, never "set up again").
+  assert.deepEqual(await di.join(made.invite, { org: ORG, send: coordinator().send, deviceKey: { ok: false, missing: true, because: 'x' } }), { ok: false, because: di.SAY.noDeviceKey });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, send: coordinator().send, deviceKey: { ok: false, retry: true, because: 'x' } }), { ok: false, because: di.SAY.keyUnread });
+  // Escrowd accepted the set (the coordinator adds ended: true, the entry being done): added, never "refused".
+  const accepted = coordinator({ sign: { ok: true, ended: true } });
+  const acc = await di.join(made.invite, { org: ORG, send: accepted.send, deviceKey: macKey() });
+  assert.equal(acc.ok, true);
+  assert.equal(acc.because, di.SAY.added);
+  assert.match(acc.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/);
+  // A refusal escrowd keeps open, and a refusal with no code: not sent, never "Sent".
+  for (const sign of [{ ok: false, code: 'roster_new_key_signature', ended: false }, { ok: false }]) {
+    const c = coordinator({ sign });
+    assert.deepEqual(await di.join(made.invite, { org: ORG, send: c.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent }, JSON.stringify(sign));
+  }
+  // Start answered with escrowd's refusal and no entry (2xx, ended: true), and start refused for good with a code.
+  const noNonce = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: true, data: { ok: false, code: 'roster_nonce_unavailable', ended: true } } } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, send: noNonce.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
+  const badJoin = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400, code: 'devkey_bad_join' } } } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
+  // CONTROL: the plain waiting answer is "Sent".
+  assert.equal((await di.join(made.invite, { org: ORG, send: coordinator().send, deviceKey: macKey() })).because, di.SAY.sent);
+});
+
+test('#7116 slice 2: an admin key made for another email says so, and the member list is bounded', async () => {
+  assert.deepEqual(await di.members({ signing: null, theirs: true, send: coordinator().send }), { ok: false, because: di.SAY.otherEmail });
+  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: null, theirs: true, send: coordinator().send, dataRoot: fresh() }), { ok: false, because: di.SAY.otherEmail });
+  const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
+  const r = await di.members({ signing: SIGNING, send: coordinator({ members: many }).send });
+  assert.equal(r.list.length, 500);
 });
