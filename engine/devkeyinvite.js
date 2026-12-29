@@ -174,9 +174,10 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     if (err && err.id !== undefined) {
       if (err.notSent === true) return { ok: false, because: SAY.again };   // the signature never left this computer
       if (st === 404 || st === 409) return { ok: false, because: SAY.again };
-      // Round 17: the code says whether the entry ended or stays, with a 4xx status or with none. A 401 refused the call
-      // itself, and a 5xx says nothing about the entry.
-      const aboutEntry = st === null || (st >= 400 && st < 500 && st !== 401);
+      // Round 22, measured in the relay (devkeyroutes.rs sign): escrowd's verdict on the entry comes back in a 2xx with
+      // `ended` (read below the catch). Every non-2xx is the coordinator refusing the call (a 429, a 403 org_not_admin), so
+      // only a code with no status, from a tunnel that drops it, is read as the entry's.
+      const aboutEntry = st === null;
       if (aboutEntry && err.ended === true) return { ok: false, because: SAY.ended };
       if (aboutEntry && err.ended === false && err.decoded) return { ok: false, fingerprint: fingerprintOf(err.decoded), because: SAY.stillOpen };
       if (st !== null) return { ok: false, because: SAY.notSent };

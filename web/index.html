@@ -65616,7 +65616,12 @@ async function plusDkInviteStart() {
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
-  else if (!kept) { sel.selectedIndex = -1; msg.textContent = 'The member you chose is no longer listed. Choose again.'; }   // Make invite then does nothing until a choice
+  else if (!kept) {
+    sel.selectedIndex = -1;
+    document.getElementById('plus-org-dkinvite-out').hidden = true;   // round 22: their invite goes with them
+    document.getElementById('plus-org-dkinvite-text').value = '';
+    msg.textContent = 'The member you chose is no longer listed. Choose again.';
+  }   // Make invite then does nothing until a choice
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';
   (PLUS_DKI.members.length ? sel : msg).focus();   // round 18: the pressed button was off, so focus goes where to act next
 }

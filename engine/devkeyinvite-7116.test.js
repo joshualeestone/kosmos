@@ -221,10 +221,12 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended);
   // A code that keeps the entry open (no status): the admins can still see it, so this computer's key is shown.
   assert.equal(await say({ code: 'roster_signers' }), di.SAY.stillOpen);
-  // Round 17: the same codes through a tunnel that keeps the status.
-  assert.equal(await say({ status: 400, code: 'devkey_bad_join' }), di.SAY.ended, 'the entry ended: a new invite, not "try again"');
+  // Round 22: a status means the coordinator refused the call, not escrowd the entry (the relay's sign route).
+  assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended, 'no status: the entry ended, a new invite');
+  assert.equal(await say({ status: 400, code: 'devkey_bad_join' }), di.SAY.notSent, 'a 400 refused the call');
+  assert.equal(await say({ status: 429, code: 'rate_limited' }), di.SAY.notSent, 'a rate limit is not a dead invite');
   const mk = macKey();
-  const kept = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: signRefused({ status: 400, code: 'roster_signers' }).send, deviceKey: mk });
+  const kept = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: signRefused({ code: 'roster_signers' }).send, deviceKey: mk });
   assert.equal(kept.because, di.SAY.stillOpen);
   assert.match(kept.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/, 'the key the admins will compare');
   const okAnswer = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: mk });

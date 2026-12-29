@@ -134,10 +134,16 @@ function standIn() {
       const f = (id) => getComputedStyle(document.getElementById(id)).filter; const out = [f('plus-org-dkinvite-text'), f('plus-org-dkjoin-text'), f('plus-org-dkinvite-who'), f('plus-org-dkinvite-for')];
       document.body.classList.remove('presenting'); return out; });
     say(blurred.every((x) => /blur/.test(x)), `${tag} Presenting blurs the invite, the pasted invite and the members' emails`, JSON.stringify(blurred));
+    // Round 22: an invite shown for a member who then drops off the list goes with them.
+    await page.evaluate(() => { window.__b.invite = { ok: true, because: 'Send this invite to them.', invite: 'kosmos-computer-invite-1.kim', email: 'kim.park@meridian.example.gov' }; });
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-out').hidden);
     // Round 8: the chosen member gone from a list read again leaves nothing chosen, so Make invite makes nothing.
     await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }] }; window.__b.posts = []; });
     await page.locator('#plus-org-dkinvite-start').click();
     await page.waitForFunction(() => /no longer listed/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && !(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} the gone member's invite is no longer shown`);
     await page.locator('#plus-org-dkinvite-make').click();
     say((await page.locator('#plus-org-dkinvite-who').inputValue()) === '' && (await page.evaluate(() => window.__b.posts.length)) === 0, `${tag} a chosen member gone leaves nothing chosen and makes no invite`);
     await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }, { member: 'acct_2', email: 'kim.park@meridian.example.gov' }] }; });
