@@ -65575,17 +65575,24 @@ async function plusDkJson(url, opts) {
   try {
     const r = await fetch(url, { cache: 'no-store', ...(opts || {}) });
     const j = await r.json().catch(() => null);
+    const stepUp = fedRemoteSays(j);   // a remote session asked to sign in again: its own sentence says what to do
+    if (stepUp) return { ok: false, because: stepUp };
     return j && typeof j === 'object' ? j : null;
   } catch { return null; }
 }
+// Both invite buttons wait while either read is out, so a press is never quietly dropped.
+function plusDkInviteBusy(on) {
+  PLUS_DKI.busy = on;
+  for (const id of ['plus-org-dkinvite-start', 'plus-org-dkinvite-make']) document.getElementById(id).disabled = on;
+}
 async function plusDkInviteStart() {
   if (PLUS_DKI.busy) return;
-  PLUS_DKI.busy = true;
+  plusDkInviteBusy(true);
   const msg = document.getElementById('plus-org-dkinvite-msg');
   msg.textContent = '';
   const left = PLUS_DK.left;
   const j = await plusDkJson('/api/org/devkeys/members');
-  PLUS_DKI.busy = false;
+  plusDkInviteBusy(false);
   if (left !== PLUS_DK.left) return;
   if (!j || j.ok !== true || !Array.isArray(j.list)) { msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.'; return; }
   PLUS_DKI.members = j.list.filter((m) => m && typeof m.member === 'string' && typeof m.email === 'string');
@@ -65601,16 +65608,13 @@ async function plusDkInviteStart() {
 async function plusDkInviteMake() {
   const sel = document.getElementById('plus-org-dkinvite-who');
   if (PLUS_DKI.busy || !sel.value) return;
-  PLUS_DKI.busy = true;
-  const btn = document.getElementById('plus-org-dkinvite-make');
-  btn.disabled = true;
+  plusDkInviteBusy(true);
   const msg = document.getElementById('plus-org-dkinvite-msg');
   msg.textContent = '';
   document.getElementById('plus-org-dkinvite-out').hidden = true;
   const left = PLUS_DK.left;
   const j = await plusDkJson('/api/org/devkeys/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: sel.value }) });
-  PLUS_DKI.busy = false;
-  btn.disabled = false;
+  plusDkInviteBusy(false);
   if (left !== PLUS_DK.left) return;
   if (j && j.ok === true && typeof j.invite === 'string' && typeof j.email === 'string') {
     document.getElementById('plus-org-dkinvite-for').textContent = 'Invite for ' + j.email;

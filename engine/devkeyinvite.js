@@ -156,6 +156,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     // enrolsign's sign refusals carry the entry's id (answerOf); a start refusal does not. The two routes give the same
     // status different meanings, so each is read on its own.
     if (err && err.id !== undefined) {
+      if (err.notSent === true) return { ok: false, because: SAY.again };   // the signature never left this computer
       if (st === 404 || st === 409) return { ok: false, because: SAY.again };
       if (st !== null) return { ok: false, because: SAY.notSent };
       if (err.ended === true) return { ok: false, because: SAY.ended };

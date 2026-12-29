@@ -121,6 +121,12 @@ function standIn() {
     await page.waitForFunction(() => /no longer a member/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} a refused invite is said and no invite is shown`);
     await pic('refused', inv);
+    // Round 6: a remote session asked to sign in again is shown that sentence, not "try again in a moment".
+    await page.evaluate((a) => { window.__b.invite = a; }, { code: 'remote_step_up', error: 'Sign in again on this device to make this change.' });
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-msg').textContent !== '');
+    say((await page.locator('#plus-org-dkinvite-msg').innerText()) === 'Sign in again on this device to make this change.', `${tag} Make invite shows a sign-in-again refusal as given`);
+    say(!(await page.locator('#plus-org-dkinvite-make').isDisabled()) && !(await page.locator('#plus-org-dkinvite-start').isDisabled()), `${tag} both invite buttons work again afterwards`);
 
     // The member's computer.
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.abc');
@@ -146,6 +152,11 @@ function standIn() {
     await page.waitForFunction(() => /another company/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
     say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
     await pic('joinrefused', join);
+    await page.evaluate((a) => { window.__b.joinAnswer = a; }, { code: 'remote_step_up', error: 'Sign in again on this device to make this change.' });
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.abc');
+    await page.locator('#plus-org-dkjoin-go').click();
+    await page.waitForFunction(() => /Sign in again/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
+    say((await page.locator('#plus-org-dkjoin-msg').innerText()) === 'Sign in again on this device to make this change.', `${tag} Add this computer shows a sign-in-again refusal as given`);
 
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.leftover');
     await board({}, false);

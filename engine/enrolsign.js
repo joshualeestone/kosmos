@@ -10,8 +10,9 @@
  *     admin's Mac leaves it, and it then expires). One invite enrols one computer;
  *   - review() decodes an enrolment and checks it with the kept code when this Mac holds one; approve() signs the
  *     reviewed bytes with this Mac's Enclave admin key;
- *   - talks to the coordinator's three routes (Renet Tilley's pinned interface, #7116 comment 7021733967): the member's
- *     Mac starts and signs (startAndSign), an admin lists (pending, adminQueue) and posts an approval (postAdminSig).
+ *   - talks to the coordinator's devkey routes (Renet Tilley's pinned interface, #7116 comment 7021733967): the member's
+ *     Mac starts and signs (startAndSign), an admin lists (pending, adminQueue), posts an approval (postAdminSig) and
+ *     reads the company's members to make an invite (members, slice 2).
  * Not here: the screen (it waits on where invites are made, #7116 comment 7021307518); making the admin key (a person at
  * the screen, #7892 gate 6); shipping kosmos-se (sebundle-7116, with Baron). */
 
@@ -251,6 +252,7 @@ const answerOf = (r, doing, entry) => {
       : r && r.notSent ? 'this computer is not connected to Kosmos+' : 'Kosmos+ did not answer';
     const err = new Error('could not ' + doing + ': ' + why);
     if (r && r.refusal && typeof r.refusal.code === 'string') err.code = r.refusal.code;
+    if (r && r.notSent) err.notSent = true;   // kosmos#7116 slice 2: never left this computer
     // kosmos#7116 slice 1: the refusal's HTTP status, so a screen can read a 404 (the routes are off there) as nothing waiting.
     if (r && r.refusal && Number.isSafeInteger(r.refusal.status)) err.status = r.refusal.status;
     if (entry) {

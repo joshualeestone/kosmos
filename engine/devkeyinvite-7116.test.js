@@ -222,6 +222,8 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended);
   assert.equal(await say({ code: 'roster_signers' }), di.SAY.notSent);
   assert.equal(await say({}), di.SAY.unsure, 'no answer at all: it may have arrived');
+  const never = coordinator({ refuse: { '/v1/org/devkey-enrol/sign': { ok: false, notSent: true, because: 'not connected' } } });
+  assert.equal((await di.join(made.invite, { org: ORG, send: never.send, deviceKey: macKey() })).because, di.SAY.again, 'it never left this computer: paste again, not "may have arrived"');
   // On start, the same 401 is not "ask for a new invite" either.
   const startRefused = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 401, code: 'replayed' } } } });
   assert.equal((await di.join(made.invite, { org: ORG, send: startRefused.send, deviceKey: macKey() })).because, di.SAY.notSent);
