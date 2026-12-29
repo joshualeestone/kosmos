@@ -17511,7 +17511,7 @@ const server = http.createServer(async (req, res) => {
         if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
         let h;
         // A join reads only the company: an admin key record that cannot be read does not stop it (round 12).
-        try { h = pathname === '/api/org/devkeys/join' ? { org: devkeyOrg() } : here(); } catch { sendJson(res, 500, { ok: false, because: devkeyUnread() }); return; }
+        try { h = pathname === '/api/org/devkeys/join' ? { org: devkeyOrg() } : here(); } catch { sendJson(res, 500, { ok: false, because: pathname === '/api/org/devkeys/join' ? 'This computer\'s company could not be read.' : devkeyUnread() }); return; }   // round 35: a join reads no admin key
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
         if (pathname === '/api/org/devkeys/invite') {
           if (typeof body.member !== 'string' || !di.ID.test(body.member)) { sendJson(res, 400, { ok: false, because: 'Say who the invite is for.' }); return; }
