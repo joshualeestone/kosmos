@@ -65525,7 +65525,7 @@ function plusDevkeysMaybe(company, force = false) {
     if (j.keyUnread !== true) PLUS_DK.key = j.key === true;   // round 24: one failed read keeps what was known
     PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
-    PLUS_DK.join = j.join === true;   // kosmos#7116 slice 2
+    if (j.keyUnread !== true || j.join === true) PLUS_DK.join = j.join === true;   // kosmos#7116 slice 2; round 28: a failed read keeps it
     if (!force) PLUS_DK.said = '';
     plusDevkeysShow();
   }).catch(() => { /* the next minute tries again */ });
@@ -65617,7 +65617,8 @@ async function plusDkInviteStart() {
   else if (!was) sel.selectedIndex = -1;   // round 23: the first read chooses nobody, so an invite is always for someone chosen
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
-  if (PLUS_DKI.members.length === 0 || !kept) {   // round 22 and 24: a gone member's invite goes with them
+  const madeGone = !!PLUS_DKI.madeFor && !PLUS_DKI.members.some((m) => m.member === PLUS_DKI.madeFor);   // round 28
+  if (PLUS_DKI.members.length === 0 || !kept || madeGone) {   // round 22, 24 and 28: a gone member's invite goes with them
     document.getElementById('plus-org-dkinvite-out').hidden = true;
     document.getElementById('plus-org-dkinvite-text').value = '';
   }
@@ -65647,6 +65648,7 @@ async function plusDkInviteMake() {
     document.getElementById('plus-org-dkinvite-for').textContent = 'Invite for ' + j.email;
     document.getElementById('plus-org-dkinvite-text').value = j.invite;
     document.getElementById('plus-org-dkinvite-out').hidden = false;
+    PLUS_DKI.madeFor = sel.value;   // round 28: whom the shown invite is for
   }
   msg.textContent = j && typeof j.because === 'string' ? j.because : 'The invite could not be made. Try again in a moment.';
   msg.focus();
@@ -65668,6 +65670,7 @@ async function plusDkJoin() {
     return;
   }
   PLUS_DKI.joining = true;
+  t.readOnly = true;   // round 28: a paste made during the wait would be cleared by a success
   const btn = document.getElementById('plus-org-dkjoin-go');
   btn.disabled = true;
   btn.textContent = 'Adding...';
@@ -65678,6 +65681,7 @@ async function plusDkJoin() {
   const left = PLUS_DK.left;
   const j = await plusDkJson('/api/org/devkeys/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite }) });
   PLUS_DKI.joining = false;
+  t.readOnly = false;
   btn.disabled = false;
   btn.textContent = 'Add this computer';
   if (left !== PLUS_DK.left || document.getElementById('plus-org-dkjoin').hidden) return;   // round 25
@@ -65687,7 +65691,7 @@ async function plusDkJoin() {
     if (j.ok === true) t.value = '';
   }
   // Round 26: no readable answer may still have reached Kosmos+, so say that, as the engine's unsure does.
-  msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.';
+  msg.textContent = j && typeof j.because === 'string' ? j.because : j && typeof j.error === 'string' ? asSentence(j.error) : 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.';
   msg.focus();
 }
 document.getElementById('plus-org-dkinvite-start').addEventListener('click', plusDkInviteStart);

@@ -147,6 +147,8 @@ function standIn() {
     await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-out').hidden);
     await board({ key: false, keyUnread: true, join: true });
     say((await page.locator('#plus-org-dkinvite-text').inputValue()) === 'kosmos-computer-invite-1.kept' && (await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} one failed read of the admin key keeps the invite shown`);
+    await board({ key: false, keyUnread: true, join: false });
+    say(await page.locator('#plus-org-dkjoin').isVisible(), `${tag} a read that failed for the company too keeps the paste box (round 28)`);
     await board({ key: true, keyUnread: false, join: true });
     // Round 24: a list read again that comes back empty takes the shown invite with it too.
     const listWas = await page.evaluate(() => window.__b.members);
@@ -155,6 +157,20 @@ function standIn() {
     await page.waitForFunction(() => /no members/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
     say((await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && !(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} an empty list read again takes the shown invite with it`);
     await page.evaluate((l) => { window.__b.members = l; }, listWas);
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 2);
+    // Round 28: the shown invite's own member, not the dropdown's, decides: Kim's invite goes when Kim leaves.
+    await page.evaluate(() => { window.__b.invite = { ok: true, because: 'Send this invite to them.', invite: 'kosmos-computer-invite-1.kim2', email: 'kim.park@meridian.example.gov' }; });
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-out').hidden);
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_1');
+    const fullList = await page.evaluate(() => window.__b.members);
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }] }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 1);
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '', `${tag} the shown invite goes when its member leaves, whoever the dropdown shows`);
+    await page.evaluate((l) => { window.__b.members = l; }, fullList);
     await page.locator('#plus-org-dkinvite-start').click();
     await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 2);
     // Round 22: an invite shown for a member who then drops off the list goes with them.
@@ -231,17 +247,24 @@ function standIn() {
     await page.waitForFunction(() => /another company/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
     say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
     await pic('joinrefused', join);
+    // Round 28: a refusal with only the board's own error says that error.
+    await page.evaluate(() => { window.__b.joinAnswer = { ok: false, error: 'only you can add this computer, from Settings' }; });
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.err');
+    await page.locator('#plus-org-dkjoin-go').click();
+    await page.waitForFunction(() => /^Only you can add/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
+    say(/from Settings/.test(await page.locator('#plus-org-dkjoin-msg').innerText()), `${tag} a refusal with only the board's error says it`);
     // Round 26: no readable answer may still have arrived, so the page says that.
     await page.evaluate(() => { window.__b.joinAnswer = 'no-json'; });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.nojson');
     await page.locator('#plus-org-dkjoin-go').click();
     await page.waitForFunction(() => /may or may not have arrived/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
-    say(true, `${tag} no readable answer says the key may or may not have arrived`);
+    say(/may or may not have arrived/.test(await page.locator('#plus-org-dkjoin-msg').innerText()), `${tag} no readable answer says the key may or may not have arrived`);
     // Round 25: a join answered after its box hid (the switch went off between reads) writes nothing into it.
     await page.evaluate(() => { Object.assign(window.__b, { hold: true, release: null, joinAnswer: { ok: true, fingerprint: 'aaaaaaaa bbbbbbbb cccccccc dddddddd', because: 'LATE ANSWER' } }); });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.late');
     await page.locator('#plus-org-dkjoin-go').click();
     await page.waitForFunction(() => typeof window.__b.release === 'function');
+    say(await page.locator('#plus-org-dkjoin-text').evaluate((e) => e.readOnly), `${tag} the field is read-only while the join is out (round 28)`);
     await board({ key: true, join: false });
     await page.evaluate(async () => { window.__b.hold = false; window.__b.release(); await new Promise((r) => setTimeout(r, 50)); });
     await board({ key: true, join: true });
