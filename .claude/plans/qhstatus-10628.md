@@ -23,3 +23,11 @@ acting, instead of reading room posts).
 `tools/test-relhold-10628.sh`: announced (rc 1, end time with zone, waiter counted, box free line), from inside the
 announced run, CONTROL nothing announced (rc 0), usage, no lib (rc 3), an ordinary turn holding the box (rc 1), and the
 lib message's clock time. Mutants: announced read as clear (2 BAD), box held read as clear (1 BAD).
+
+## Review rounds
+- r1 (sonnet): narrowed the clear claim (a bare suite, a harness and a relay pre-push are not read; heavy-gate.sh is
+  the check for those), waiters exit 1, own lib first, empty start time never matches, expiry/dead-label/claim arms.
+- r2 (opus): the announcement's own exit 1 tested alone (and with no lib: 1, not 3), a running run with no live claim
+  exits 1, a raw-epoch fallback for the clock, deadlines on every wrapper run, "from a current checkout of main" in the
+  hold message. Left, decided: `--where` keeps its lib order (not this card's change; it reads one run's place, and a
+  difference shows only between two checkouts' libs).
