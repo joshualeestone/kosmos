@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: schedmissed-11974
-diff_hash: d0e7feb1de4c211a48da821861539d57813c1011c85b3668c1133eb3eb90da23
-validation: node --test on the 8 touched suites passed (123/123, then 37/37 after review 3); 5 mutants red; render-tasks-view-3559 and yarn test:pre-pr queued (see the PR)
+diff_hash: c15b771f007adf8da7d4506997d2107642fbb1da746f831323c8319dba7634d2
+validation: yarn test:pre-pr found two pins in other suites (web.task-runpost-10696, web.tasks-view-3559), fixed in the last code commit; rerun queued, plus render-tasks-view-3559
 subdir_audit: not run (no subdir CLAUDE.md in the diff)
 timestamp: 2026-12-29T22:03:35Z
 iterations: 4
