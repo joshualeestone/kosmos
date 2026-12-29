@@ -1250,8 +1250,9 @@ if (require.main === module) {
   /* kosmos#11942: every verb ends by process.exitCode, never process.exit(): on a Mac pipe (install/kosmos prints these
      lists through one, and `kosmos task list --all | grep` adds another) exit() dropped everything past 64 KB with exit
      0. And a reader that stops early (`| head -1`) closes the pipe, which is its choice, not a failure: end quietly
-     rather than crash on an unhandled EPIPE. */
-  process.stdout.on('error', (e) => { if (e && e.code === 'EPIPE') process.exit(0); throw e; });
+     rather than crash on an unhandled EPIPE. kosmos#11937: on a Mac the same early close can also come back as
+     ENOTCONN (seen under load, 1 run in 24 of the pipeexit test), so both mean the reader left. */
+  process.stdout.on('error', (e) => { if (e && (e.code === 'EPIPE' || e.code === 'ENOTCONN')) process.exit(0); throw e; });
   const finish = (out) => { (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n'); process.exitCode = out.rc; };
   const [verb, state, project, daysArg, mineArg] = process.argv.slice(2);
   if (verb === 'across' && (COMPACT[state] || state === 'stale' || state === 'every')) {   // every: kosmos#11664
