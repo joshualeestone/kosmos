@@ -73,6 +73,7 @@ test('#7116: an email that is not a plain address is not shown; two rows for one
   }
   // CONTROL: a plain address is shown.
   assert.equal((await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([row('sam.lee@meridian.example.gov')]) })).list[0].email, 'sam.lee@meridian.example.gov');
+  assert.equal((await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([row("o'brien@acme.example.com")]) })).list[0].email, "o'brien@acme.example.com");
   const dup = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([row(null), { ...row(null), bytes: bytesFor().toString('base64url') }]) });
   assert.deepEqual(dup, { ok: false, because: da.SAY.notRead });
 });
@@ -183,6 +184,11 @@ test('#7116: every answer and failure is one of the fixed sentences', async () =
   assert.deepEqual(await run(post(400)), { ok: false, because: da.SAY.refusedNow });
   assert.deepEqual(await run(post(429)), { ok: false, because: da.SAY.notSent });
   assert.deepEqual(await run(post(503)), { ok: false, because: da.SAY.unknown });
+  // Round 5 W1: a refusal of the request itself, with a code, as the coordinator sends it: the entry is untouched.
+  const refused = (code, status) => Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { code, status, ended: true });
+  assert.deepEqual(await run(refused('replayed', 401)), { ok: false, because: da.SAY.refusedNow });
+  assert.deepEqual(await run(refused('org_not_admin', 403)), { ok: false, because: da.SAY.refusedNow });
+  assert.deepEqual(await run(refused('org_unpaid', 403)), { ok: false, because: da.SAY.refusedNow });
   assert.deepEqual(await run(new Error('this Kosmos cannot sign as an admin: its admin key helper is not installed')), { ok: false, because: da.SAY.noHelper });
   assert.deepEqual(await run(new Error('you sent a new invite since this one: review it again')), { ok: false, because: da.SAY.reinvited });
   assert.deepEqual(await run(new Error('you sent this invite: review it again')), { ok: false, because: da.SAY.changed });
