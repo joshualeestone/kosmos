@@ -234,3 +234,24 @@ test('#7116 slice 2: an admin id too long for an invite makes none, and a member
   const unpaid = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 403, code: 'org_unpaid' } } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: unpaid.send }), { ok: false, because: di.SAY.unpaid });
 });
+
+test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a list with nothing usable is not "no members"', async () => {
+  const twice = [{ accountId: 'acct_a', email: 'Sam@acme.test' }, { accountId: 'acct_b', email: 'sam@acme.test' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
+  const r = await di.members({ signing: SIGNING, send: coordinator({ members: twice }).send });
+  assert.deepEqual(r, { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }] });
+  assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.gone });
+  const junk = [{ accountId: 'acct_a', email: 'not an email' }];
+  assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.notRead });
+  // CONTROL: an empty list really is no members.
+  assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: [] }).send }), { ok: true, list: [] });
+});
+
+test('#7116 slice 2 round 3: bytes that can never be right for this invite say ask for a new one, not try again', async () => {
+  const inv = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code: Buffer.alloc(16, 1) });
+  const say = async (message) => (await di.join(inv, { org: ORG, send: async () => ({}), deps: { enrolsign: { startAndSign: async () => { throw new Error(message); } } } })).because;
+  assert.equal(await say('the enrolment names a different inviting admin from the one asked'), di.SAY.ended);
+  assert.equal(await say('these bytes are not for the invite this computer joined with'), di.SAY.ended);
+  assert.equal(await say('these bytes carry a nonce escrowd did not issue (not 32 bytes)'), di.SAY.ended);
+  // CONTROL: a coordinator that named no enrolment is worth trying again.
+  assert.equal(await say('the coordinator did not name the enrolment'), di.SAY.notSent);
+});

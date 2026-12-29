@@ -91,14 +91,18 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     const c = err && err.code;
     return { ok: false, because: quiet(err) ? SAY.notYet : c === 'org_not_admin' ? SAY.notAdmin : c === 'org_unpaid' ? SAY.unpaid : c === 'org_not_member' ? SAY.notInCompany : SAY.notRead };
   }
+  // An email listed for two accounts is left out: the admin could not tell which one an invite is for.
+  const emails = new Map();
+  for (const r of rows) if (EMAIL.test(r.email)) emails.set(r.email.toLowerCase(), (emails.get(r.email.toLowerCase()) || 0) + 1);
   const seen = new Set();
   const list = [];
   for (const r of rows) {
     if (!all && list.length >= MAX_MEMBERS) break;   // the page's list; invite() looks a member up in all of them
-    if (seen.has(r.accountId) || !EMAIL.test(r.email)) continue;
+    if (seen.has(r.accountId) || !EMAIL.test(r.email) || emails.get(r.email.toLowerCase()) !== 1) continue;
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
   }
+  if (rows.length && !list.length) return { ok: false, because: SAY.notRead };   // Kosmos+ listed members, none usable here
   return { ok: true, list };
 }
 
@@ -140,6 +144,9 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     const m = String(err && err.message);
     if (m === 'this computer\'s device key could not be read') return { ok: false, because: err.missing === true ? SAY.noDeviceKey : SAY.keyUnread };
     if (m === 'these bytes enrol a key for a different company or member') return { ok: false, because: SAY.notMine };
+    // Bytes that can never be right for this invite: the same invite fails the same way every time.
+    if (m === 'the enrolment names a different inviting admin from the one asked' || m === 'these bytes are not for the invite this computer joined with'
+      || m === 'these bytes enrol a different key from this computer\'s' || m.startsWith('these bytes carry a nonce escrowd did not issue')) return { ok: false, because: SAY.ended };
     if (err && err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
     if (err && err.code === 'org_unpaid') return { ok: false, because: SAY.unpaid };
     if (err && err.code === 'org_not_member') return { ok: false, because: SAY.notInCompany };

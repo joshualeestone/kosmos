@@ -65446,7 +65446,7 @@ async function plusHandoversApprove(e) {
    entry still matches both. The email is Kosmos+'s word, and the line says so. */
 // seen: each id's challenge when first shown, and the order rows were first shown in (round 6 W1: a minute's read must
 // not slip a different request under the Approve button while a person is comparing keys).
-const PLUS_DK = { at: 0, list: [], key: false, join: false, company: false, left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map() };
+const PLUS_DK = { at: 0, list: [], key: false, join: false, company: '', left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map() };
 /* Rows keep the order they were first shown in (new ones go last), and a row whose request changed since it was first
    shown says so. */
 function plusDevkeysOrder(list) {
@@ -65501,8 +65501,14 @@ function plusDevkeysShow() {
 function plusDevkeysMaybe(company, force = false) {
   const box = document.getElementById('plus-org-devkeys');
   if (!box) return Promise.resolve();
-  if (PLUS_DK.company && !company) PLUS_DK.left += 1;
-  PLUS_DK.company = !!company;
+  // kosmos#7116 slice 2: which company, not only whether one, so moving from one company to another also clears what the
+  // last one showed (an invite carries a join code).
+  const key = company ? String(company) : '';
+  if (PLUS_DK.company && key !== PLUS_DK.company) {
+    PLUS_DK.left += 1;
+    Object.assign(PLUS_DK, { list: [], key: false, join: false, at: 0, said: '', readErr: '', seen: new Map() });
+  }
+  PLUS_DK.company = key;
   if (!company) { Object.assign(PLUS_DK, { list: [], key: false, join: false, at: 0, said: '', readErr: '', seen: new Map() }); box.hidden = true; plusDkBoxes(); return Promise.resolve(); }
   if (PLUS_DK.busy || (!force && Date.now() - PLUS_DK.at < 60000)) { plusDevkeysShow(); return Promise.resolve(); }
   PLUS_DK.at = Date.now();
@@ -65580,7 +65586,9 @@ async function plusDkInviteStart() {
   if (!j || j.ok !== true || !Array.isArray(j.list)) { msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.'; return; }
   PLUS_DKI.members = j.list.filter((m) => m && typeof m.member === 'string' && typeof m.email === 'string');
   const sel = document.getElementById('plus-org-dkinvite-who');
+  const was = sel.value;   // reading the list again keeps the member already chosen, while they are still listed
   sel.replaceChildren(...PLUS_DKI.members.map((m) => { const o = document.createElement('option'); o.value = m.member; o.textContent = m.email; return o; }));
+  if (was && PLUS_DKI.members.some((m) => m.member === was)) sel.value = was;
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';   // someone who joins later appears
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
@@ -65988,7 +65996,7 @@ function plusOrgPaint() {
   if (!here) plusOrgLeaveArm(false);   // a Leave confirmation never stays open under a view that is gone (review 31)
   plusAdminKeyMaybe(!!here && st.org.kind !== 'family');   // kosmos#7892
   plusHandoversMaybe(!!here && st.org.kind !== 'family');   // kosmos#8710 slice 5b
-  plusDevkeysMaybe(!!here && st.org.kind !== 'family');   // kosmos#7116 step 2
+  plusDevkeysMaybe(here && st.org.kind !== 'family' ? String(st.org.slug || st.org.name || 'company') : '');   // kosmos#7116 step 2
   if (PLUS_ORG.state) plusRestoreMaybe(here && st.org.kind !== 'family' ? String(st.org.slug || st.org.name || 'company') : '');   // kosmos#11288
   // A record whose company's words are not on record here sends nothing until the board re-accepts them on its own
   // (#5791), and the joined view says so (review 34).

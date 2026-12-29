@@ -17482,7 +17482,7 @@ const server = http.createServer(async (req, res) => {
       if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see your company\'s members, from Settings' }); return; }
       if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
       let h;
-      try { h = here(); } catch { sendJson(res, 409, { ok: false, because: di.SAY.noKey }); return; }
+      try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
       di.members({ signing: h.signing, theirs: h.theirs })
         .then((r) => sendJson(res, r.ok ? 200 : 409, r))
         .catch(() => sendJson(res, 409, { ok: false, because: di.SAY.notRead }));
