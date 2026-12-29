@@ -83303,13 +83303,18 @@ function tskRepeatSentence(t, now, { withoutClash = false } = {}) {
   /* kosmos#10146: a run due while Kosmos was not running, with nobody named to review it, waits on the person; say why
      and what clears it, since the missed words alone are the same as a miss the owner will answer. */
   // kosmos#10696 review 2: never "the run did not happen" beside the question whether a post was the run.
-  /* kosmos#11974: a task nobody is on is run by a schedule outside Kosmos (#5456), so there is no agent to ask. */
-  const ask = (t.whoNames || []).length ? 'Ask its agent to run it now' : 'Check what runs it on its schedule';
-  const down = missed && t.repeatMissedDown === true && t.state === 'decision' && !t.repeatRunPost
-    ? ' Kosmos was not running then, so the run did not happen. ' + ask + ', or leave it for the next run.' : '';
+  /* kosmos#11974: a task nobody is on is run by a schedule outside Kosmos (#5456): there is no agent to ask, and Kosmos
+     only knows no run was reported. The owned words stay literal (the iPhone logic test pins them). */
+  const nobodyOn = !(t.whoNames || []).length;
+  const downOwned = missed && t.repeatMissedDown === true && t.state === 'decision' && !t.repeatRunPost
+    ? ' Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run.' : '';
+  const down = downOwned && nobodyOn
+    ? ' Kosmos was not running then, so no run was reported. Check what runs it on its schedule, or leave it for the next run.' : downOwned;
   /* kosmos#11034: runs missed in a row with nobody named to review them wait on the person too; say why and what clears it. */
-  const row = missed && !down && t.repeatMissedRow === true && t.state === 'decision' && !t.repeatRunPost
-    ? ' Nobody is set to be told about missed runs, so it waits on you. ' + ask + ', or leave it for the next run.' : '';
+  const rowOwned = missed && !down && t.repeatMissedRow === true && t.state === 'decision' && !t.repeatRunPost
+    ? ' Nobody is set to be told about missed runs, so it waits on you. Ask its agent to run it now, or leave it for the next run.' : '';
+  const row = rowOwned && nobodyOn
+    ? ' No run has been reported for these, so it waits on you. Check what runs it on its schedule, or leave it for the next run.' : rowOwned;
   let s = missed + down + row + (missed ? ' ' : '') + 'Repeats ' + words + '.';
   // kosmos#10696 part 2: the board's words when the title names a weekday the rule never runs on.
   // kosmos#10972 (design review): where the page offers the fix, the clash is said on its own line above the button.
@@ -83566,7 +83571,7 @@ function tskDayWhy(t) {
     return (because ? 'On hold until you answer: ' + because + (/[.!?]$/.test(because) ? '' : '.') : 'On hold until you answer.') + tskHoldSuggestWords(t);
   }
   /* kosmos#11974: a missed-run wait asks nothing (and a task nobody is on has nobody to ask): say what happened. */
-  if (t.repeatMissedRow === true || t.repeatMissedDown === true) return 'Its scheduled run did not happen.';
+  if ((t.repeatMissedRow === true || t.repeatMissedDown === true) && !(Array.isArray(t.waitingOn) && t.waitingOn.length)) return 'Its scheduled run did not happen.';
   return 'Waiting for your answer.';
 }
 function tskDayPaint(scoped, asking) {

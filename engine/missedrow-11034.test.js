@@ -189,3 +189,11 @@ test('kosmos#11974: a repeating task nobody is on reads decision while a missed-
     'CONTROL: a task that does not repeat with nobody on it is unchanged');
   assert.equal(tasks.taskState({ ...nobody, waitingOnPerson: true, projectPaused: true }), 'held', 'CONTROL: a paused project flags nobody (#7812)');
 });
+
+test('kosmos#11974 review 2: a task nobody is on that has never reported a run waits on nobody; an owned one still does', () => {
+  const never = (o) => { const t = weekly(3, o); delete t.lastRunAt; return t; };
+  assert.equal(mt.unreviewedMissed(never({ parts: [] }), NOW, []), false, 'a schedule that never reported cannot be shown to have stopped');
+  assert.equal(mt.unreviewedMissed(never({}), NOW, []), true, 'CONTROL: an owned task that never ran still waits (#11034)');
+  assert.equal(mt.unreviewedMissed(weekly(3, { parts: [] }), NOW, []), true, 'CONTROL: once it has reported a run, it waits');
+  assert.equal(mt.missedForPersonCount([{ id: 'a', tasks: [never({ parts: [] })] }], NOW, []), 0);
+});

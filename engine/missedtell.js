@@ -137,8 +137,15 @@ function joinedDowns(downs) {
    owner's nudge (two or more are kosmos#11034's unreviewedMissedRepeat). Never a held task or one in a paused or archived project, as personReviewMissed. Review 1:
    never a task that repeats every few minutes: a short sleep (boardup keeps any gap over three minutes) misses one of
    its runs, which the owner's nudge has run again within minutes, so the person would only see a flash of red. */
+/* kosmos#11974 review 2: a task nobody is on is run by a schedule outside Kosmos (#5456), and many such jobs never report a
+   run at all. One that has never reported cannot be shown to have stopped, so it waits on nobody; once it has reported a
+   run, the missed-run rules below apply to it as to an owned task. */
+function neverReportedNobodyOn(t) {
+  return require('./tasks').whoOf(t).length === 0 && !Number.isFinite(Date.parse(t.lastRunAt || ''));
+}
 function unreviewedMissedDown(t, now = Date.now(), downs = []) {
   if (!t || !t.repeat || t.repeat.every === 'minutes' || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+  if (neverReportedNobodyOn(t)) return false;
   if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
   /* Review 2: only a down time of an hour or more. boardup keeps any gap over three minutes, so a short nap would put
      an hourly task (or two daily runs close together) on the person for a run its owner's nudge restarts within minutes;
@@ -168,6 +175,7 @@ const MISSED_IN_A_ROW = 2;
 const ROW_MIN_GAP_MS = 60 * 60 * 1000;
 function unreviewedMissedRepeat(t, now = Date.now(), downs = []) {
   if (!t || !t.repeat || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+  if (neverReportedNobodyOn(t)) return false;   // kosmos#11974 review 2
   if (!(taskrepeat.gapOf(t.repeat) >= ROW_MIN_GAP_MS)) return false;
   if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
   const slots = taskrepeat.missedSlots(t, now);

@@ -137,7 +137,8 @@ test('#10153 review 2: a refused leave writes nothing (kosmos#11974: a task nobo
 test('kosmos#11974: Leave it works on a task nobody is on (it waits on the person too)', () => {
   asleep();
   const mt = require('./missedtell');
-  const { id, n } = missedTask('pjm nobody', { parts: [] });
+  // It has reported a run before (review 2: one that never has waits on nobody), 20 hours ago, before the missed one.
+  const { id, n } = missedTask('pjm nobody', { parts: [], lastRunAt: new Date(Date.now() - 20 * H).toISOString() });
   const downs = boardup.downs(Date.now());
   const r = mt.leaveMissed(id, n, Date.now(), downs);
   assert.equal(r.ok, true, JSON.stringify(r));
