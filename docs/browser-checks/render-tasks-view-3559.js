@@ -840,7 +840,7 @@ function chk(ok, label, extra) {
         const nobodyChip = await page.evaluate(() => { const r = [...document.querySelectorAll('#tsk-groups .tsk-row')].find((x) => x.querySelector('.tl').textContent === 'Clean up bounced addresses');
           const c = r && r.querySelector('.tsk-who'); return c ? c.textContent : null; });
         chk(nobodyRow.state === 'decision' && /Nobody is set to be told about missed runs, so it waits on you\. Check what runs it on its schedule, or leave it for the next run\./.test(nobodyRow.line || '')
-          && !/Ask its agent/.test(nobodyRow.line || '') && (nobodyChip === null || nobodyChip === 'On a schedule'),
+          && !/Ask its agent/.test(nobodyRow.line || '') && nobodyChip === 'On a schedule',
           `${tag} #11974 a repeating task nobody is on, its runs missed in a row, waits on the person and says to check what runs it`, JSON.stringify({ nobodyRow, nobodyChip }));
         projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, parts: keptParts } : t)) }));
         tasks.setRepeat(news.id, 1, null);

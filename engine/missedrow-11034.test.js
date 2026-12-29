@@ -165,8 +165,9 @@ test('#11034 review 1: excluded by the gap between runs, not by the rule kind', 
 
 test('#11034 review 1: the board seeds the phone notification under a new mark, so stalls found at update are not each sent', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(src, /seedMark: path\.join\(store\.ROOT, 'missedpush-seeded-11034'\)/);
+  assert.match(src, /seedMark: path\.join\(store\.ROOT, 'missedpush-seeded-11974'\)/);   // kosmos#11974 bumped it again
   assert.doesNotMatch(src, /'missedpush-seeded'\)/, 'the old mark is not read any more');
+  assert.doesNotMatch(src, /'missedpush-seeded-11034'\)/, 'kosmos#11974: nor the #11034 mark, which boards already wrote');
   const list = [{ id: 'g2', name: 'G', tasks: [weekly(3, { number: 7 })] }];
   const mutate = (id, fn) => { const i = list.findIndex((p) => p.id === id); list[i] = fn(list[i]); };
   const sent = [];

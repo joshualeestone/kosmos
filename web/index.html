@@ -83565,6 +83565,8 @@ function tskDayWhy(t) {
     const because = typeof t.onHoldBecause === 'string' ? t.onHoldBecause.trim() : '';
     return (because ? 'On hold until you answer: ' + because + (/[.!?]$/.test(because) ? '' : '.') : 'On hold until you answer.') + tskHoldSuggestWords(t);
   }
+  /* kosmos#11974: a missed-run wait asks nothing (and a task nobody is on has nobody to ask): say what happened. */
+  if (t.repeatMissedRow === true || t.repeatMissedDown === true) return 'Its scheduled run did not happen.';
   return 'Waiting for your answer.';
 }
 function tskDayPaint(scoped, asking) {
