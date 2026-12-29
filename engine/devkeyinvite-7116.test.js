@@ -248,7 +248,7 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   assert.deepEqual(r, { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }], leftOut: 2 });
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.gone });
   const junk = [{ accountId: 'acct_a', email: 'not an email' }];
-  assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.notRead });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.noneUsable }, 'not "try again": it stays so (round 16)');
   // One account listed twice with its email is still one account, and kept.
   const again = [{ accountId: 'acct_c', email: 'lee@acme.test' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: again }).send }), { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }] }, 'and nobody is counted as left out');

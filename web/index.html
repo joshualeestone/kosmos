@@ -65578,6 +65578,7 @@ function plusDkBoxes() {
     document.getElementById('plus-org-dkinvite-pick').hidden = true;
     document.getElementById('plus-org-dkinvite-who').replaceChildren();
     document.getElementById('plus-org-dkinvite-start').textContent = 'Choose a member';
+    document.getElementById('plus-org-dkinvite-msg').textContent = '';   // round 16
     PLUS_DKI.members = [];
   }
   join.hidden = !(PLUS_DK.company && PLUS_DK.join);

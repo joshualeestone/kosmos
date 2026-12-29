@@ -199,9 +199,11 @@ function standIn() {
     say((await page.locator('#plus-org-dkinvite-start').innerText()) === 'Choose a member' && !(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-msg').innerText()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
       `${tag} coming back shows nothing from before`);
     // Round 5: the admin key goes away in the same company: a made invite is not kept behind the hidden box.
-    await page.evaluate(() => { document.getElementById('plus-org-dkinvite-out').hidden = false; document.getElementById('plus-org-dkinvite-text').value = 'kosmos-computer-invite-1.made'; });
+    await page.evaluate(() => { document.getElementById('plus-org-dkinvite-out').hidden = false; document.getElementById('plus-org-dkinvite-text').value = 'kosmos-computer-invite-1.made';
+      document.getElementById('plus-org-dkinvite-msg').textContent = 'Send this invite to them.'; });
     await board({ key: false, join: true });
-    say(!(await inv.isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '', `${tag} no admin key any more: the made invite is cleared`);
+    say(!(await inv.isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkinvite-msg').textContent()) === '',
+      `${tag} no admin key any more: the made invite and its sentence are cleared`);
     await board({ key: true, join: true });
     // Round 3: moving straight from one company to another, with no render in between saying "no company".
     await page.evaluate(() => {

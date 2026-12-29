@@ -29,6 +29,7 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 const SAY = Object.freeze({
   notRead: 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.',
+  noneUsable: 'None of your company\'s members can be sent an invite from here.',
   notYet: 'Kosmos+ cannot add computers to your company\'s list yet.',
   noKey: 'This computer has no admin key for this company, so it cannot invite a computer.',
   notAdmin: 'Kosmos+ says you are no longer an admin of this company, so you cannot invite a computer.',
@@ -106,7 +107,7 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
   }
-  if (rows.length && !list.length) return { ok: false, because: SAY.notRead };   // Kosmos+ listed members, none usable here
+  if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable };   // Kosmos+ listed members, none usable here: trying again cannot help
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
   return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}) };
 }
