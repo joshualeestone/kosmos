@@ -65641,6 +65641,7 @@ async function plusDkJoin() {
   if (PLUS_DKI.joining || !t.value.trim()) return;
   const invite = t.value.replace(/\s+/g, '');   // sent as measured: the board's bound reads the text it is given
   if (invite.length > 2048) {   // engine decode's own bound; a larger body never reaches the board
+    document.getElementById('plus-org-dkjoin-key').hidden = true;
     document.getElementById('plus-org-dkjoin-msg').textContent = 'That is longer than an invite. Copy only the invite and paste it again.';
     return;
   }

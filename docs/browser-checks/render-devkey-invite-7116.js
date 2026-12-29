@@ -160,6 +160,10 @@ function standIn() {
     say((await page.locator('#plus-org-dkjoin-text').inputValue()) === '', `${tag} the field is cleared`);
     say((await go.innerText()) === 'Add this computer' && !(await go.isDisabled()), `${tag} the button is back`);
     await pic('joined', join);
+    // Round 10: an oversized paste after a joined one does not leave the earlier key showing.
+    await page.locator('#plus-org-dkjoin-text').fill('x'.repeat(5000));
+    await page.locator('#plus-org-dkjoin-go').click();
+    say(/longer than an invite/.test(await page.locator('#plus-org-dkjoin-msg').innerText()) && !(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} an oversized paste after a joined one shows no key`);
 
     await page.evaluate(() => { window.__b.joinAnswer = { ok: false, because: 'That invite is for another company, not the one this computer is in.' }; });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.zzz');

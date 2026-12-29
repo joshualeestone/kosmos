@@ -198,11 +198,16 @@ connector_verbs_check "$T/no-such-tunnel" "$OPEN" 2>"$T/err" && bad "a missing c
 # Kosmos (mayReport), and enrolling needs a connector with the org routes. An older connector refuses to sign; the tick
 # reads that as a failed send and keeps the events queued (at most 500, 7 days), sending nothing. Reporting refusals
 # never worked before, so nothing that works today breaks.
-# kosmos#7116 step 2 re-decided for engine/enrolsign.js (two-admin device-key enrolment, the caller): it calls the three
+# kosmos#7116 step 2 re-decided for engine/enrolsign.js (two-admin device-key enrolment, the caller): it calls the
 # /v1/org/devkey-enrol routes, which only a connector carrying them (kosmos-relay devkeyroutes-7116) signs, and only when
-# a person starts an enrolment or an admin opens the queue (no screen calls it yet). An older connector refuses to sign;
-# answerOf turns that into a fixed sentence ("Kosmos+ did not answer") and nothing is signed or kept. Enrolment never
-# worked before these connectors, so nothing that works today breaks.
+# a person starts an enrolment or an admin opens the queue. An older connector refuses to sign; answerOf turns that into
+# a fixed sentence ("Kosmos+ did not answer") and nothing is signed or kept. Enrolment never worked before these
+# connectors, so nothing that works today breaks.
+# kosmos#7116 slice 2 re-decided for the same file's members call (/v1/org/devkey-enrol/members, which only a connector
+# built with kosmos-relay devkeymembers-7116 signs) and for its first screens, Settings > Kosmos+ (an admin's invite form,
+# a member's paste), both off unless KOSMOS_ORG_DEVKEY_ENROL=1. An older connector refuses the members call; the invite
+# form says Kosmos+ could not be asked for the members, and no join code is made or kept. Off by default, and inviting a
+# member's computer never worked before, so nothing that works today breaks.
 # kosmos#5744 re-decided for engine/backupmemberkey.js (a member's backup key, slice 2b): it calls /v1/org/backup-key and
 # /v1/org/backup/member-key, which only a connector carrying the backup routes signs (kosmos-relay #358 and #375). An older
 # connector refuses backup-key first ("mac-request does not sign"); ensureMemberKey answers ok:false with no key written.
