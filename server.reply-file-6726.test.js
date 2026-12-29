@@ -923,6 +923,26 @@ test('#6726 r4-3: a connected agent working in a project keeps only its Files, I
   }
 }));
 
+/* kosmos#11962 item 3: the home's AppData reached through a link (a junction on Windows, a symlink here) to a folder of
+   another name, with the Temp set at that target: a file in it is still AppData, so no fix. */
+test('#11962: a linked home AppData with the Temp at its target still gets no fix', () => withLeo(async () => {
+  const home = path.join(SANDBOX, 'home-junction-11962');
+  const target = path.join(SANDBOX, 'data2-11962');
+  const file = write(path.join(target, 'Roaming', 'App', 'state.json'), 'x');
+  fs.mkdirSync(home, { recursive: true });
+  fs.symlinkSync(target, path.join(home, 'AppData'));
+  const os = require('os');
+  const realTmp = os.tmpdir;
+  os.tmpdir = () => target;
+  try {
+    await withHome(home, () => {
+      const judge = (src) => replyfile.sensitiveForFixForTests(WHO, src, fs.realpathSync(src), [], true, []);
+      assert.equal(judge(path.join(home, 'AppData', 'Roaming', 'App', 'state.json')), true, 'DANGEROUS: a copy would be offered for a file in the linked AppData');
+      assert.equal(judge(file), true, 'DANGEROUS: the same file by its real path');
+    });
+  } finally { os.tmpdir = realTmp; }
+}));
+
 /* kosmos#11962 item 4: what Kosmos writes in a CONNECTED agent's folder gets no fix (a copy would carry it past the
    kept-folder refusal), and an ordinary file there, in no project of leo's, still gets one. Item 2: a refusal of a file
    outside every agent's folder reads no agent's kept names (one stat of each agent's folder, nothing below it). */
