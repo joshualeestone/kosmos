@@ -923,6 +923,37 @@ test('#6726 r4-3: a connected agent working in a project keeps only its Files, I
   }
 }));
 
+/* kosmos#11962 item 4: what Kosmos writes in a CONNECTED agent's folder gets no fix (a copy would carry it past the
+   kept-folder refusal), and an ordinary file there, in no project of leo's, still gets one. Item 2: a refusal of a file
+   outside every agent's folder reads no agent's kept names (one stat of each agent's folder, nothing below it). */
+test('#11962: a connected agent\'s Inbox, launch log and briefs get no fix; its other files do; a plain refusal reads none of them', () => withLeo(async () => {
+  const app = path.join(SANDBOX, 'connected-11962');
+  fs.mkdirSync(path.join(app, 'Files'), { recursive: true });
+  const had = store.readProfile('mara');
+  store.writeProfile('mara', { dir: app });
+  try {
+    assert.equal(dmfiles.filesDir('mara'), path.join(app, 'Files'), 'the recorded folder was not followed, so this arm proves nothing');
+    const kept = ['Inbox/long-message.txt', 'start.log', 'CLAUDE.md', 'CLAUDE.md.previous', 'AGENTS.md', 'AGENTS.md.previous', 'GEMINI.md', 'GEMINI.md.previous']
+      .map((n) => write(path.join(app, n), 'kosmos wrote this'));
+    const roster = [{ sessionName: 'mara' }];
+    const at = (src) => replyfile.attach(WHO, src, { roster, platform: 'darwin' });
+    for (const f of kept) bare(at(f), f);
+    const code = write(path.join(app, 'src', 'main.js'), 'console.log(1)');
+    offered(at(code), code);
+    const names = new Set(['Inbox', 'start.log', 'CLAUDE.md', 'AGENTS.md', 'GEMINI.md'].map((n) => path.join(app, n)));
+    const src = write(path.join(OUTSIDE, 'plain-11962.txt'), 'x');
+    const realStat = fs.statSync;
+    const read = [];
+    fs.statSync = function (p, ...rest) { if (names.has(String(p))) read.push(String(p)); return realStat.call(this, p, ...rest); };
+    let got;
+    try { got = at(src); } finally { fs.statSync = realStat; }
+    offered(got, src);
+    assert.deepEqual(read, [], 'a refusal outside mara\'s folder read her kept names: ' + read.join(', '));
+  } finally {
+    store.writeProfile('mara', { dir: had && had.dir ? had.dir : undefined });
+  }
+}));
+
 /* With identity doing the containment, the on-disk spelling (realpathSync.native) still decides the NAME the card
    shows: a file typed in another case is stored under the case it has on disk. */
 test('#6726 r4-1: a file typed in another case is stored under its name as it is on disk', () => withLeo(async () => {
