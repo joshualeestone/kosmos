@@ -228,7 +228,8 @@ function aboveIds(p) {
    writes there is kept (KOSMOS_WRITES): its Files and Inbox, its launch log (start.log, create.logFile), and its
    brief under every runner's name with the backup instructions.js keeps beside it (<brief>.previous), since a
    runner switch leaves the old name's file behind. Every agent is listed: the sender, the roster the route hands
-   in, and every agent created on this computer. */
+   in, and every agent created on this computer. With agents false (kosmos#11962) none is: sensitiveForFix judges
+   them per file in agentKeptIn. */
 const KOSMOS_WRITES = ['Files', 'Inbox', 'start.log'].concat(...['CLAUDE.md', 'AGENTS.md', 'GEMINI.md'].map((b) => [b, b + '.previous']));
 function keptRoots(sessionName, roster, { win = false, real = '', agents = true } = {}) {
   const home = process.env.AGENT_WORKFORCE_HOME || os.homedir();
@@ -804,7 +805,7 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
       const ti = chain.findIndex((c) => !!c.id && temps.includes(c.id));
       if (ai >= 0 && (ti < 0 || ti >= ai)) return true;
     }
-    const agentKept = agentKeptIn(sessionName, roster, chain, win, real);
+    const agentKept = agentKeptIn(sessionName, roster, chain, win, real, k.workersId);
     const keptHere = (id) => !!id && (k.kept.has(id) || agentKept.has(id));
     if (!chain.some((c) => keptHere(c.id))) return false;
     // Round 5 nit: a file in a subfolder of the agent's OWN Files is its own, and the copy only moves it up.
@@ -817,13 +818,12 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
   } catch { return true; }
 }
 
-/* kosmos#11962 item 2: what keptRoots keeps for the agents, judged against this one file's chain. One stat of each
-   agent's folder; only an agent whose folder is in the chain has its KOSMOS_WRITES names read, so a plain refusal no
-   longer reads every name of every agent. Returns the kept ids found in the chain. */
-function agentKeptIn(sessionName, roster, chain, win, real) {
+/* kosmos#11962 item 2: what keptRoots keeps for the agents, judged against this one file's chain. Only an agent whose
+   folder is in the chain has its KOSMOS_WRITES names read, so a plain refusal reads no agent's names. Returns the kept
+   ids found in the chain. A kept name that links OUT of the agent's folder is not followed here (see the plan). */
+function agentKeptIn(sessionName, roster, chain, win, real, workersId) {
   const found = new Set();
   const create = require('./create');
-  const workersId = idOf(create.workersDir());
   const at = new Map();
   chain.forEach((c, n) => { if (c.id && !at.has(c.id)) at.set(c.id, n); });
   const fileLocal = win && !isNetworkSpelling(real);
@@ -840,9 +840,11 @@ function agentKeptIn(sessionName, roster, chain, win, real) {
     const oid = idOf(own);
     const n = oid ? at.get(oid) : undefined;
     if (n === undefined || n < 1) continue;
-    if (workersId && aboveIds(own).has(workersId)) { found.add(oid); continue; }
-    const child = chain[n - 1].id;
-    if (KOSMOS_WRITES.some((f) => idOf(path.join(own, f)) === child)) found.add(child);
+    if (workersId && aboveIds(own).has(workersId)) continue;   // a created agent: the base keeps the workers root
+    for (const f of KOSMOS_WRITES) {
+      const id = idOf(path.join(own, f));
+      if (id && at.has(id) && at.get(id) < n) found.add(id);
+    }
   }
   return found;
 }

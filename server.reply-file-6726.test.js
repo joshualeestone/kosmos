@@ -930,7 +930,7 @@ test('#11962: a linked home AppData with the Temp at its target still gets no fi
   const target = path.join(SANDBOX, 'data2-11962');
   const file = write(path.join(target, 'Roaming', 'App', 'state.json'), 'x');
   fs.mkdirSync(home, { recursive: true });
-  fs.symlinkSync(target, path.join(home, 'AppData'));
+  fs.symlinkSync(target, path.join(home, 'AppData'), 'junction');   // a real junction on Windows CI
   const os = require('os');
   const realTmp = os.tmpdir;
   os.tmpdir = () => target;
@@ -953,20 +953,27 @@ test('#11962: a connected agent\'s Inbox, launch log and briefs get no fix; its 
   store.writeProfile('mara', { dir: app });
   try {
     assert.equal(dmfiles.filesDir('mara'), path.join(app, 'Files'), 'the recorded folder was not followed, so this arm proves nothing');
-    const kept = ['Inbox/long-message.txt', 'start.log', 'CLAUDE.md', 'CLAUDE.md.previous', 'AGENTS.md', 'AGENTS.md.previous', 'GEMINI.md', 'GEMINI.md.previous']
+    const kept = ['Inbox/long-message.txt', 'CLAUDE.md', 'CLAUDE.md.previous', 'AGENTS.md', 'AGENTS.md.previous', 'GEMINI.md', 'GEMINI.md.previous']
       .map((n) => write(path.join(app, n), 'kosmos wrote this'));
     const roster = board.roster;
     const at = (src) => replyfile.attach(WHO, src, { roster, platform: 'darwin' });
+    // A kept name that is a link to a file deeper in her folder keeps its target (review: by link target, not position).
+    const logTarget = write(path.join(app, 'logs', 'start.log'), 'kosmos wrote this');
+    fs.symlinkSync(logTarget, path.join(app, 'start.log'));
+    kept.push(logTarget);
     for (const f of kept) bare(at(f), f);
     const code = write(path.join(app, 'src', 'main.js'), 'console.log(1)');
     offered(at(code), code);
-    const names = new Set(['Inbox', 'start.log', 'CLAUDE.md', 'AGENTS.md', 'GEMINI.md'].map((n) => path.join(app, n)));
+    // Anything BELOW mara's folder, by any of the calls that touch a path, counts as reading her kept names.
+    const below = (p) => { const rel = path.relative(app, String(p)); return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel); };
     const src = write(path.join(OUTSIDE, 'plain-11962.txt'), 'x');
-    const realStat = fs.statSync;
     const read = [];
-    fs.statSync = function (p, ...rest) { if (names.has(String(p))) read.push(String(p)); return realStat.call(this, p, ...rest); };
+    const hooks = ['statSync', 'lstatSync', 'existsSync', 'readlinkSync'].map((m) => [m, fs[m]]);
+    for (const [m, real] of hooks) fs[m] = function (p, ...rest) { if (below(p)) read.push(m + ' ' + p); return real.call(this, p, ...rest); };
+    const realRp = fs.realpathSync.native;
+    fs.realpathSync.native = function (p, ...rest) { if (below(p)) read.push('realpath ' + p); return realRp.call(this, p, ...rest); };
     let got;
-    try { got = at(src); } finally { fs.statSync = realStat; }
+    try { got = at(src); } finally { for (const [m, real] of hooks) fs[m] = real; fs.realpathSync.native = realRp; }
     offered(got, src);
     assert.deepEqual(read, [], 'a refusal outside mara\'s folder read her kept names: ' + read.join(', '));
   } finally {

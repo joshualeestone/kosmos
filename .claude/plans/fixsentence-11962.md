@@ -59,3 +59,16 @@ KOSMOS_WRITES entry (a kept FILE that is a link elsewhere: keptRoots used idOf(o
 - Item 2: done as designed; a connected agent's brief linked to a file elsewhere no longer makes that target kept
   (accepted, advice only). Fewer stats, not a cure for a dead mount: the first stat of each agent's folder remains.
 - Item 3: done by chain position. Item 4: tests added for a connected agent's kept files.
+
+## Challenge loop iteration 1 (opus) and the calls it forced
+- W1: agentKeptIn now counts a kept name by its link target anywhere below the agent's folder (idOf follows the link),
+  not only as the child at the folder: a start.log linked to own/logs/start.log keeps its target (test added; red
+  under the child-only rule). NOT followed, decided: a kept name linking OUT of the agent's folder (own/Inbox ->
+  /Volumes/X/Inbox, or a brief linked elsewhere). Seeing it needs an lstat of every name of every agent on each
+  refusal, which is the cost item 2 removes. Advice only: the attach itself stays refused, and the fix sentence only
+  names the person's own Files folder. Weakest premise: a colleague's Inbox linked to another volume is a real setup.
+- W2: the pin now records stat, lstat, exists, readlink and realpath of ANY path below the agent's folder, not five
+  exact names (red under the full keptRoots on Files).
+- W3: the item 3 test makes the link with type 'junction', so Windows CI runs it against a real junction.
+- Nits taken: workersId passed in (no second stat), keptRoots header names agents:false, the created-agent branch
+  only continues (the base keeps the workers root).
