@@ -20,12 +20,26 @@ signed).
    account ids (relay), since the code is kept by (company, member account id).
 3. (relay, small) devkey-enrol/pending carries each entry's email, as handover/pending does (coordinator's word, shown
    as such). Slice 1 reads it when present and says "A member's computer" when not.
+   Measured 12-29 on relay main: the only member list with emails is the console's session route (org.rs ~1871),
+   which names no account id, so slice 2 also needs a Mac-signed, admin-only route answering [{ member (account id),
+   email }]. If the coordinator lies in that mapping, the code is kept under the wrong id and the real member's entry
+   is refused at the inviter's check ("its join code is not on this computer"): a denial, never a wrong key enrolled,
+   because only the person the admin sent the code to can make a matching joinTag.
 
 ## Decisions
-- The page never receives `prepared` or raw bytes: only shown fields. Approve sends back { id, fingerprint }; the board
-  reads the queue again and signs only when that id is still listed, not refused, and shows the same fingerprint.
+- The page never receives `prepared` or raw bytes: only shown fields and the challenge (seadmin's SHA-256 of the bytes).
+  Approve sends back { id, challenge, inviterChecked }; the board reads the queue again and signs only when that id is
+  still listed, not refused, for this computer's company, with the same challenge and invite flag. (Round 1 W1: the
+  fingerprint alone does not cover the inviter, code hash or nonce, so it was not enough.)
 - Mirrors /api/org/handovers (screen only, sibling reads refused, one approval at a time, step-up from remote).
 - Rejected: putting the screen in the coordinator console. The approving admin signs with their Mac's Enclave key, so
   the approval must happen on their own Mac (Kitty's comment 8196803158; design answer (a), 7021xxxx 11-19 20:43).
-- Weakest premise: that `member` (an account id) plus the fingerprint is enough for a person to approve before slice 3
-  adds the email. Until then the copy tells the admin to compare the fingerprint with the member's own screen.
+- Weakest premise: that the key's fingerprint is enough for a person to approve. The email is Kosmos+'s word and the
+  row says so ("as Kosmos+ names it"); with no email it says "A member's computer". The member's own computer shows its
+  fingerprint only from slice 2, which must ship before the switch is turned on (the switch stays off till then).
+
+## Review
+- Round 1 (opus, blind): 0 blockers, 7 warnings, 5 nits. Taken: W1 (challenge), W2 (company), W3 (email as Kosmos+'s
+  word), W4 (already enrolled), W5 (exact sentences), W6 (switch-off GET measured with a real key record; other-email
+  case tested), W7 (gone sentence true for an admin who already approved), N2 ("Its key"), N3 ("request"), N4 (unused
+  fields dropped), N1 (only signing failures say press again). N5 left: slice 2 adds the member's screen before switch-on.

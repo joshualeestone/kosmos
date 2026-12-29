@@ -6,10 +6,11 @@
  * The shipped page loaded from disk, no board: fetch is a small stand-in answering as /api/org/devkeys does, and every
  * press is a real click, at a computer's width and a phone's, in Chromium and WebKit:
  *  - no admin key, and a key with nothing waiting, show nothing;
- *  - a waiting computer, in its own box, names whose it is (or "A member's computer" with no email), its code in the
+ *  - a waiting computer, in its own box, names whose it is (or "A member's computer" with no email), its key in the
  *    code font, how many admins approved, whether this computer sent the invite, and one Approve;
  *  - a refused entry says why in a sentence and offers no Approve;
- *  - Approve sends back only the id and the code shown, once; while it is out every Approve is off;
+ *  - Approve sends back only the id, the challenge (a hash of what is signed) and the invite flag shown, once; while it
+ *    is out every Approve is off;
  *  - the answer names the computer, keeps the focus, and the list is read again; a refusal keeps it, Approve on again;
  *  - a failed read is said; a phone has no sideways scroll; the page throws nothing.
  *
@@ -41,9 +42,10 @@ function standIn() {
 }
 
 const FP = '3f9a2c71 0be4d855 91c07a3e 6d2f18b4';
-const ROW = { id: 'dk-1', email: 'sam.lee@meridian.example.gov', fingerprint: FP, inviterChecked: true, unusual: false, approvals: 1, keySigned: true, expiresAt: null, refused: null };
-const ROW2 = { id: 'dk-2', email: null, fingerprint: '00aa11bb 22cc33dd 44ee55ff 66007788', inviterChecked: false, unusual: false, approvals: 0, keySigned: true, expiresAt: null, refused: null };
-const BAD = { id: 'dk-3', email: null, fingerprint: null, inviterChecked: false, unusual: false, approvals: 0, keySigned: false, expiresAt: null, refused: 'this enrolment could not be read' };
+const CH = 'a'.repeat(64);
+const ROW = { id: 'dk-1', email: 'sam.lee@meridian.example.gov', fingerprint: FP, challenge: CH, inviterChecked: true, unusual: false, approvals: 1, refused: null };
+const ROW2 = { id: 'dk-2', email: null, fingerprint: '00aa11bb 22cc33dd 44ee55ff 66007788', challenge: 'b'.repeat(64), inviterChecked: false, unusual: false, approvals: 0, refused: null };
+const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, inviterChecked: false, unusual: false, approvals: 0, refused: 'this request could not be read' };
 
 (async () => {
   const dark = process.env.CONSOLE_SCHEME === 'dark';
@@ -83,12 +85,12 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, inviterChecked: false,
     say(await page.evaluate(() => getComputedStyle(document.getElementById('plus-org-devkeys')).borderTopStyle === 'solid'), `${tag} they sit in their own box`);
     const items = await page.locator('#plus-org-devkeys-list li').allInnerTexts();
     say(items.length === 3, `${tag} one row each`, JSON.stringify(items));
-    say(/^sam\.lee@meridian\.example\.gov's computer\n/.test(items[0]) && items[0].includes('Code: ' + FP), `${tag} it names whose computer and shows its code`, JSON.stringify(items[0]));
+    say(/^sam\.lee@meridian\.example\.gov's computer, as Kosmos\+ names it\n/.test(items[0]) && items[0].includes('Its key: ' + FP), `${tag} it names whose computer, as Kosmos+'s word, and shows its key`, JSON.stringify(items[0]));
     say(items[0].includes('You invited this computer, and its key matches your invite.'), `${tag} it says this computer sent the invite`);
     say(items[0].includes('One admin has approved it so far.'), `${tag} it says how many admins approved`);
     say(/^A member's computer\n/.test(items[1]) && !items[1].includes('You invited') && !items[1].includes('approved it so far'), `${tag} with no email it says a member's computer, and claims nothing else`, JSON.stringify(items[1]));
     say(await page.evaluate(() => getComputedStyle(document.querySelector('#plus-org-devkeys .plus-dk-code')).fontFamily !== getComputedStyle(document.querySelector('#plus-org-devkeys-list li p')).fontFamily), `${tag} the code is in the code font`);
-    say(items[2].includes('This enrolment could not be read.'), `${tag} a refused one says why in a sentence`, JSON.stringify(items[2]));
+    say(items[2].includes('This request could not be read.'), `${tag} a refused one says why in a sentence`, JSON.stringify(items[2]));
     const buttons = await page.locator('#plus-org-devkeys-list li').evaluateAll((ls) => ls.map((l) => l.querySelectorAll('button').length));
     say(JSON.stringify(buttons) === '[1,1,0]', `${tag} one Approve each, none on a refused one`, JSON.stringify(buttons));
     say((await page.locator('#plus-org-devkeys-list button').first().innerText()) === 'Approve', `${tag} the button says Approve`);
@@ -103,7 +105,7 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, inviterChecked: false,
     await page.evaluate(() => { window.__b.hold = false; window.__b.release(); });
     await page.waitForFunction(() => !PLUS_DK.busy && document.getElementById('plus-org-devkeys-msg').textContent !== '');
     const posts = await page.evaluate(() => window.__b.posts);
-    say(posts.length === 1 && JSON.stringify(posts[0]) === JSON.stringify({ approve: { id: 'dk-1', fingerprint: FP } }), `${tag} it sends back only the id and the code shown, once`, JSON.stringify(posts));
+    say(posts.length === 1 && JSON.stringify(posts[0]) === JSON.stringify({ approve: { id: 'dk-1', challenge: CH, inviterChecked: true } }), `${tag} it sends back only the id, the challenge and the invite flag shown, once`, JSON.stringify(posts));
     const said = await msg.innerText();
     say(said === 'sam.lee@meridian.example.gov\'s computer: Approved here. It is added once a second admin approves it too.', `${tag} the answer names the computer`, JSON.stringify(said));
     say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-devkeys-msg'), `${tag} the answer keeps the focus`);

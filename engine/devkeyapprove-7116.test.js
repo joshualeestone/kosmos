@@ -38,21 +38,28 @@ const pendingSend = (entries) => async (method, route) => {
 
 test('#7116: the page sees the fields shown and never the bytes or what is signed', async () => {
   const b = bytesFor();
-  const r = await da.pending({ signing: SIGNING, dataRoot: root,
+  const r = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root,
     send: pendingSend([{ id: 'e1', bytes: b.toString('base64url'), signedBy: [INVITER], keySigned: true, expiresAt: 1767000000, email: 'sam@example.com' },
-      { id: 'e2', bytes: 'not*base64', signedBy: [] }]) });
+      { id: 'e2', bytes: 'not*base64', signedBy: [] },
+      { id: 'e3', bytes: bytesFor('org-other').toString('base64url'), signedBy: [] }]) });
   assert.equal(r.ok, true);
-  assert.equal(r.list.length, 2);
-  const [one, bad] = r.list;
-  assert.deepEqual(Object.keys(one).sort(), ['approvals', 'email', 'expiresAt', 'fingerprint', 'id', 'inviterChecked', 'keySigned', 'refused', 'unusual']);
+  assert.equal(r.list.length, 3);
+  const [one, bad, other] = r.list;
+  assert.deepEqual(Object.keys(one).sort(), ['approvals', 'challenge', 'email', 'fingerprint', 'id', 'inviterChecked', 'refused', 'unusual']);
+  assert.equal(one.challenge, crypto.createHash('sha256').update(b).digest('hex'), 'the challenge is the hash of exactly those bytes');
   assert.equal(one.email, 'sam@example.com');
   assert.equal(one.approvals, 1);
   assert.equal(one.refused, null);
   assert.match(one.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/);
   // CONTROL on the fingerprint: it is the one seadmin shows for exactly those bytes.
   assert.equal(one.fingerprint, se.prepare('devkeyEnrol', b).fingerprint);
-  assert.match(bad.refused, /could not be read/);
+  assert.equal(bad.refused, 'this request could not be read', 'enrolsign\'s "enrolment" is said as "request"');
   assert.equal(bad.fingerprint, null);
+  assert.equal(bad.challenge, null);
+  // Review 1 W2: an entry for another company is refused, with nothing to sign.
+  assert.equal(other.refused, 'this request is for another company');
+  assert.equal(other.challenge, null);
+  assert.equal(r.rows[2].prepared, null);
   assert.ok(!JSON.stringify(r.list).includes(b.toString('base64url')), 'the bytes reached the page');
 });
 
@@ -73,37 +80,59 @@ function fake(rows, answer) {
     approveAndSend: async (id, prepared, opts) => { signed.push({ id, prepared, adminId: opts.adminId }); if (answer instanceof Error) throw answer; return answer; },
   } } };
 }
-const P = { marker: 'the prepared object' };
+const CH = 'c'.repeat(64);
+const prep = (over = {}) => ({ challenge: CH, inviterChecked: false, decoded: { org: ORG }, ...over });
+const P = prep();
 const ROW = { id: 'e1', prepared: P, fingerprint: '11111111 22222222 33333333 44444444', refused: null, signedBy: [] };
 
-test('#7116: an approval signs only the entry shown, still listed, not refused, with the same code', async () => {
-  const shown = { id: 'e1', fingerprint: ROW.fingerprint };
+test('#7116: an approval signs only the entry shown: still listed, not refused, this company, the same bytes and invite flag', async () => {
+  const shown = { id: 'e1', challenge: CH, inviterChecked: false };
+  const go = (f, s = shown) => da.approve(s, { org: ORG, signing: SIGNING, deps: f.deps });
   let f = fake([], { ok: true });
-  assert.deepEqual(await da.approve(shown, { signing: SIGNING, deps: f.deps }), { ok: false, because: da.SAY.gone });
+  assert.deepEqual(await go(f), { ok: false, because: da.SAY.gone });
   f = fake([{ ...ROW, prepared: null, refused: 'this enrolment could not be read' }], { ok: true });
-  assert.deepEqual(await da.approve(shown, { signing: SIGNING, deps: f.deps }), { ok: false, because: da.SAY.refused });
-  assert.equal(f.signed.length, 0, 'a refused entry was signed');
-  f = fake([{ ...ROW, fingerprint: '99999999 22222222 33333333 44444444' }], { ok: true });
-  assert.deepEqual(await da.approve(shown, { signing: SIGNING, deps: f.deps }), { ok: false, because: da.SAY.changed });
-  assert.equal(f.signed.length, 0, 'an entry whose key changed was signed');
-  assert.deepEqual(await da.approve({ id: 'e1' }, { signing: SIGNING, deps: f.deps }), { ok: false, because: da.SAY.changed });
-  assert.deepEqual(await da.approve(shown, { signing: null, deps: f.deps }), { ok: false, because: da.SAY.noKey });
+  assert.deepEqual(await go(f), { ok: false, because: da.SAY.refused });
+  // Review 1 W1: other bytes with the SAME fingerprint (another inviter, code hash or nonce) are refused.
+  f = fake([{ ...ROW, prepared: prep({ challenge: 'd'.repeat(64) }) }], { ok: true });
+  assert.deepEqual(await go(f), { ok: false, because: da.SAY.changed });
+  // Shown as "you invited it" and now not (or the other way): refused.
+  f = fake([{ ...ROW, prepared: prep({ inviterChecked: true }) }], { ok: true });
+  assert.deepEqual(await go(f), { ok: false, because: da.SAY.changed });
+  // Review 1 W2: bytes for another company.
+  f = fake([{ ...ROW, prepared: prep({ decoded: { org: 'org-other' } }) }], { ok: true });
+  assert.deepEqual(await go(f), { ok: false, because: da.SAY.refused });
+  assert.deepEqual(await da.approve(shown, { org: '', signing: SIGNING, deps: fake([ROW], { ok: true }).deps }), { ok: false, because: da.SAY.refused });
+  assert.equal(f.signed.length, 0, 'a refused or changed entry was signed');
+  for (const bad of [{ id: 'e1' }, { id: 'e1', challenge: CH }, { id: 'e1', challenge: CH, inviterChecked: 'no' }]) {
+    assert.deepEqual(await go(f, bad), { ok: false, because: da.SAY.changed }, JSON.stringify(bad));
+  }
+  assert.deepEqual(await da.approve(shown, { org: ORG, signing: null, deps: f.deps }), { ok: false, because: da.SAY.noKey });
   // CONTROL: the same entry, unchanged, is signed, with the board's own prepared object and this computer's admin.
   f = fake([ROW], { ok: true, waiting: true });
-  assert.deepEqual(await da.approve(shown, { signing: SIGNING, deps: f.deps }), { ok: true, because: da.SAY.waiting });
+  assert.deepEqual(await go(f), { ok: true, because: da.SAY.waiting });
   assert.deepEqual(f.signed, [{ id: 'e1', prepared: P, adminId: OTHER }]);
 });
 
 test('#7116: every answer and failure is one of the fixed sentences', async () => {
-  const shown = { id: 'e1', fingerprint: ROW.fingerprint };
-  const run = async (answer) => da.approve(shown, { signing: SIGNING, deps: fake([ROW], answer).deps });
+  const shown = { id: 'e1', challenge: CH, inviterChecked: false };
+  const run = async (answer) => da.approve(shown, { org: ORG, signing: SIGNING, deps: fake([ROW], answer).deps });
   assert.deepEqual(await run({ ok: true }), { ok: true, because: da.SAY.added });
-  assert.deepEqual(await run({ ok: false, ended: true, code: 'devkey_already_enrolled' }), { ok: false, because: da.SAY.ended });
+  // Review 1 W4: a key already enrolled is said so, not "start again".
+  assert.deepEqual(await run({ ok: false, ended: true, code: 'devkey_already_enrolled' }), { ok: false, because: da.SAY.already });
+  assert.deepEqual(await run(Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { code: 'devkey_already_enrolled', ended: true })), { ok: false, because: da.SAY.already });
+  assert.deepEqual(await run({ ok: false, ended: true, code: 'devkey_nonce_spent' }), { ok: false, because: da.SAY.ended });
   assert.deepEqual(await run({ ok: false }), { ok: false, because: da.SAY.notSent });
   assert.deepEqual(await run(Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { ended: true })), { ok: false, because: da.SAY.ended });
   assert.deepEqual(await run(new Error('could not send the approval: Kosmos+ did not answer')), { ok: false, because: da.SAY.notSent });
   assert.deepEqual(await run(new Error('this Kosmos cannot sign as an admin: its admin key helper is not installed')), { ok: false, because: da.SAY.noHelper });
   assert.deepEqual(await run(new Error('you sent a new invite since this one: review it again')), { ok: false, because: da.SAY.changed });
+  // Review 1 W5: each refusal about this computer's invites by its own sentence, none of them "press again".
+  assert.deepEqual(await run(new Error('this invite was already used for another computer')), { ok: false, because: da.SAY.usedElsewhere });
+  assert.deepEqual(await run(new Error('you sent this invite, but its join code is no longer on this computer')), { ok: false, because: da.SAY.codeGone });
+  assert.deepEqual(await run(new Error('this invite has expired: send a new one')), { ok: false, because: da.SAY.codeGone });
+  assert.deepEqual(await run(new Error('the saved invite codes are not readable')), { ok: false, because: da.SAY.codes });
+  assert.deepEqual(await run(new Error('the invite code could not be saved on this computer')), { ok: false, because: da.SAY.codes });
+  assert.deepEqual(await run(new Error('you sent this invite, but the enrolment names another admin as the one who sent it')), { ok: false, because: da.SAY.refused });
   assert.deepEqual(await run(new Error('kosmos-se: user canceled at /private/var/x')), { ok: false, because: da.SAY.notSignedAsk, askAgain: true });
   for (const v of Object.values(da.SAY)) assert.ok(!/\u2014/.test(v), 'an em dash in ' + v);
 });
