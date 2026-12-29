@@ -53,7 +53,6 @@ const REC = { v: 1, org: 'org_1', adminId: 'ada@example.com', personId: 'ada@exa
   keyFile: 'admin-0123456789abcdef.key', createdAt: 1 };
 
 /* The route reads approve from the module at request time, so a test can stand it in. */
-/* The route reads approve from the module at request time, so a test can stand it in. */
 const da = require('./engine/devkeyapprove');
 const realApprove = da.approve;
 const ROW = { id: 'dk-1', challenge: 'c'.repeat(64), inviterChecked: false };

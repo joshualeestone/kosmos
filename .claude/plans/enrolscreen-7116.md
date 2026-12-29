@@ -82,3 +82,8 @@ signed).
   its own Kosmos. Nit 2 taken (aria label lower case). Left: nit 1 (the changed line stays while the view lives: it
   is true, and a person who re-checked can approve with it showing), nit 3 (a 409 for two signatures at once reads
   "refused, look at the list again": the 409s carry no code, so they cannot be told apart, and looking again is safe).
+- Round 8 (sonnet, blind, whole branch, last under the cap): 0 blockers, 1 warning, 3 nits. W1 taken (a lost answer no
+  longer advises starting again: "It may still need the other approvals"). Nits 2 (README row and check header list
+  everything it asserts) and 3 (a doubled comment) taken. Nit 1 left: a row dropped by a minute's read lets the next one
+  move up; the one that moves up shows its own key and Approve signs only its own challenge (as hand-overs).
+  Converged: no blocker in any round, no warning left untaken.
