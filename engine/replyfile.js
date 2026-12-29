@@ -230,7 +230,7 @@ function aboveIds(p) {
    runner switch leaves the old name's file behind. Every agent is listed: the sender, the roster the route hands
    in, and every agent created on this computer. */
 const KOSMOS_WRITES = ['Files', 'Inbox', 'start.log'].concat(...['CLAUDE.md', 'AGENTS.md', 'GEMINI.md'].map((b) => [b, b + '.previous']));
-function keptRoots(sessionName, roster, { win = false, real = '' } = {}) {
+function keptRoots(sessionName, roster, { win = false, real = '', agents = true } = {}) {
   const home = process.env.AGENT_WORKFORCE_HOME || os.homedir();
   let legacy = null;
   try { legacy = store.dataRootFor(process.platform, home, process.env, store.LEGACY_APP); } catch { legacy = null; }
@@ -249,7 +249,8 @@ function keptRoots(sessionName, roster, { win = false, real = '' } = {}) {
      2 finding 1: two shares of one server can reach one folder, \\nas\data\team and \\nas\team, which no spelling
      compare sees). */
   const fileLocal = win && !isNetworkSpelling(real);
-  for (const name of agentNames(sessionName, roster)) {
+  // kosmos#11962 item 2: agents false leaves the agents out (sensitiveForFix judges them per folder, agentKeptIn).
+  for (const name of agents ? agentNames(sessionName, roster) : []) {
     let key;
     try { key = store.safeKey(name); } catch { continue; }
     if (fileLocal) {
@@ -766,7 +767,7 @@ const SYSTEM_TOPS = new Set(['system', 'programdata', 'windows']);
 function sensitiveForFix(sessionName, given, real, roster, win, projectList, { ownFiles = '', onlyProject = null } = {}) {
   try {
     const chain = chainOf(real);
-    const k = keptRoots(sessionName, roster, { win, real });
+    const k = keptRoots(sessionName, roster, { win, real, agents: false });
     // Round 5 W1: a dot name ANYWHERE, on the path as given (a `.env` that links to a plain file) or on the real one.
     const dotted = (n) => { const t = String(n); return t.startsWith('.') && t !== '.' && t !== '..'; };
     if (chain.some((c) => dotted(c.name)) || given.split(/[\\/]/).some(dotted)) return true;
@@ -796,15 +797,47 @@ function sensitiveForFix(sessionName, given, real, roster, win, projectList, { o
     // By identity, so a home AppData reached through a junction counts too. Round 4 BLOCKER and round 8 nit: except
     // inside the same Temp folders as above, where %TEMP% is, as /tmp gets the fix on a Mac.
     if (win && within(idOf(path.join(k.home, 'AppData'))) && !temps.some(within)) return true;
-    if (!chain.some((c) => c.id && k.kept.has(c.id))) return false;
+    const agentKept = agentKeptIn(sessionName, roster, chain, win, real);
+    const keptHere = (id) => !!id && (k.kept.has(id) || agentKept.has(id));
+    if (!chain.some((c) => keptHere(c.id))) return false;
     // Round 5 nit: a file in a subfolder of the agent's OWN Files is its own, and the copy only moves it up.
     const ownId = ownFiles ? idOf(ownFiles) : null;
     if (ownId && chain.some((c, n) => n > 1 && c.id === ownId)) return false;
     if (onlyProject) return true;   // Round 5 W2: a colleague's Files file, posted to a room, reaches the room.
     const files = chain[1];
-    const agentFiles = !!files && files.name === 'Files' && (k.kept.has(files.id) || (!!k.workersId && !!chain[3] && chain[3].id === k.workersId));
+    const agentFiles = !!files && files.name === 'Files' && (keptHere(files.id) || (!!k.workersId && !!chain[3] && chain[3].id === k.workersId));
     return !agentFiles;
   } catch { return true; }
+}
+
+/* kosmos#11962 item 2: what keptRoots keeps for the agents, judged against this one file's chain. One stat of each
+   agent's folder; only an agent whose folder is in the chain has its KOSMOS_WRITES names read, so a plain refusal no
+   longer reads every name of every agent. Returns the kept ids found in the chain. */
+function agentKeptIn(sessionName, roster, chain, win, real) {
+  const found = new Set();
+  const create = require('./create');
+  const workersId = idOf(create.workersDir());
+  const at = new Map();
+  chain.forEach((c, n) => { if (c.id && !at.has(c.id)) at.set(c.id, n); });
+  const fileLocal = win && !isNetworkSpelling(real);
+  for (const name of agentNames(sessionName, roster)) {
+    let key;
+    try { key = store.safeKey(name); } catch { continue; }
+    if (fileLocal) {
+      const spelled = create.recordedDirSpelling(key);
+      if (spelled && awayByLinks(spelled)) continue;
+    }
+    let own = null;
+    try { own = create.workerDir(key); } catch { own = null; }
+    if (typeof own !== 'string' || !own) continue;
+    const oid = idOf(own);
+    const n = oid ? at.get(oid) : undefined;
+    if (n === undefined || n < 1) continue;
+    if (workersId && aboveIds(own).has(workersId)) { found.add(oid); continue; }
+    const child = chain[n - 1].id;
+    if (KOSMOS_WRITES.some((f) => idOf(path.join(own, f)) === child)) found.add(child);
+  }
+  return found;
 }
 
 /* Whether any project's folder, whoever is on it, holds the file, by spelling only (round 5 W3): advice spends no
