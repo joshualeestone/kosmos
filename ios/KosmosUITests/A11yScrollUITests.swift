@@ -120,7 +120,7 @@ final class A11yScrollUITests: XCTestCase {
         let afterGrace = words.firstIndex(of: "pinaftergrace").flatMap { $0 + 1 < words.count ? words[$0 + 1] : nil }
         XCTAssertNotNil(afterGrace, "CONTROL: the report has no pinaftergrace field, so the check below cannot run: \(r.label)")
         XCTAssertEqual(afterGrace, "false", "the list was put back at the end after the grace: \(r.label)")
-        XCTAssertGreaterThan(r.moved, 0, "the stalled scroll was undone: \(r.label)")
+        XCTAssertGreaterThan(r.moved, 40, "the stalled scroll was undone or held short of leaving the end: \(r.label)")
         XCTAssertFalse(r.atEnd, "the reader is still counted at the newest after scrolling up: \(r.label)")
     }
 
