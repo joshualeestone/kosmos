@@ -29,7 +29,8 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
   watch + 5.1 s, and count pins from the ask until the report is sent (CI's failing label read dragged false, at end
   false: the scroll's end was reported before the report, so on that 48.9 s run the frames, and the pins a frame's layout
   makes while atEnd holds, most likely ran in a stall after the 1.5 s count window). The two
-  fix-off pin controls also assert up > 0, so a pin from a growing chat with no scroll cannot pass them. Fix-on arms keep their 1.5 to 4 s window, so their pins 0 asserts are not widened. "still" reads dragged,
+  fix-off pin controls also assert below > 0 (the farthest a move not the list's own got from the end, read at that move,
+  so a chat that grew before the first step does not hide it; review 7), so a pin from a growing chat with no scroll cannot pass them. Fix-on arms keep their 1.5 to 4 s window, so their pins 0 asserts are not widened. "still" reads dragged,
   not pins, so it does not wait. The report wait in the test goes from 20 s to 30 s to cover the longer control arm.
 
 ## Rejected

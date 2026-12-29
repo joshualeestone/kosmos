@@ -10,7 +10,7 @@ import XCTest
 final class A11yScrollUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    private struct Report { let pins: Int; let atEnd: Bool; let moved: Int; let window: Bool; let dragged: Bool; let short: Int; let graced: Bool; let up: Int; let label: String }
+    private struct Report { let pins: Int; let atEnd: Bool; let moved: Int; let window: Bool; let dragged: Bool; let short: Int; let graced: Bool; let below: Int; let pinAfterGrace: String?; let label: String }
 
     private func scrollUp(mode: String, fixOff: Bool = false, windowByClock: Bool = false, noStallGrace: Bool = false, askByClock: Bool = false) throws -> Report {
         let app = XCUIApplication()
@@ -29,8 +29,8 @@ final class A11yScrollUITests: XCTestCase {
         XCTAssertTrue(marker.waitForExistence(timeout: 30), "CONTROL: the scroll never reported")
         // "sample a11y scroll pins <n>, at end <bool>, moved <n>, window <bool>, dragged <bool>, short <n>, graced <bool>,
         // y0 <n>, target <n>, height <n>, content <n>, onscreen <bool>, moves <n>, up <n>, content2 <n>, onscreen2 <bool>,
-        // lastpin <ms|none>, pinaftergrace <bool>, events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are mostly for reading a
-        // failure; up, pinaftergrace and an opened window in events are asserted, below). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
+        // lastpin <ms|none>, pinaftergrace <bool>, below <n>, events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are mostly for reading a
+        // failure; below, pinaftergrace and an opened window in events are asserted, below). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
         // askgone (the ask let go without opening a window), mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying
         // out), mv:<f|w|a|n> for the first 6 other moves (a finger's, a window already open, an ask waiting so it opens, no
         // ask or one already let go), open, grace, lapse, lapse:finger, finger, end:<how>[:kept][:person], newest, goto, rowsabove, dropped,
@@ -49,7 +49,7 @@ final class A11yScrollUITests: XCTestCase {
             let events = after("events") ?? ""
             XCTAssertTrue(events.contains("open@") || events.hasSuffix("more"), "CONTROL: the window opened and the event log does not say so, so the log cannot explain a failure: \(label)")
         }
-        return Report(pins: pins, atEnd: words[at + 2] == "true", moved: moved, window: window == "true", dragged: dragged == "true", short: short, graced: after("graced") == "true", up: after("up").flatMap(Int.init) ?? -1, label: label)
+        return Report(pins: pins, atEnd: words[at + 2] == "true", moved: moved, window: window == "true", dragged: dragged == "true", short: short, graced: after("graced") == "true", below: after("below").flatMap(Int.init) ?? -1, pinAfterGrace: after("pinaftergrace"), label: label)
     }
 
     // The controls: before this slice the list pinned itself back during such a scroll. If a control reads 0 pins, the check
@@ -57,15 +57,15 @@ final class A11yScrollUITests: XCTestCase {
     func testWithoutTheFixAnAnimatedScrollIsHeldAtTheEnd() throws {
         let r = try scrollUp(mode: "animated", fixOff: true)
         XCTAssertGreaterThan(r.pins, 0, "CONTROL: without the fix the list was never put back at the end: \(r.label)")
-        // kosmos#9726: the scroll itself moved the list, so the pin above answered the scroll, not only a growing chat.
-        XCTAssertGreaterThan(r.up, 0, "CONTROL: the scroll never moved the list, so the pin did not answer it: \(r.label)")
+        // kosmos#9726: the scroll itself moved the list off its end, so the pin above answered the scroll, not only a growing chat.
+        XCTAssertGreaterThan(r.below, 0, "CONTROL: the scroll never moved the list off its end, so the pin did not answer it: \(r.label)")
     }
 
     func testWithoutTheFixASlowScrollIsHeldAtTheEnd() throws {
         let r = try scrollUp(mode: "stepped", fixOff: true)
         XCTAssertGreaterThan(r.pins, 0, "CONTROL: without the fix the list was never put back at the end: \(r.label)")
-        // kosmos#9726: the scroll itself moved the list, so the pin above answered the scroll, not only a growing chat.
-        XCTAssertGreaterThan(r.up, 0, "CONTROL: the scroll never moved the list, so the pin did not answer it: \(r.label)")
+        // kosmos#9726: the scroll itself moved the list off its end, so the pin above answered the scroll, not only a growing chat.
+        XCTAssertGreaterThan(r.below, 0, "CONTROL: the scroll never moved the list off its end, so the pin did not answer it: \(r.label)")
     }
 
     func testWithoutTheFixAScrollThatMovesNothingCountsAsADrag() throws {
@@ -116,10 +116,8 @@ final class A11yScrollUITests: XCTestCase {
         // kosmos#9726: not a distance. One pin may land before the late check (above), and on a slow runner it lands later, so
         // fewer steps follow it (CI 12-28: moved 163, pins 1, graced). What is asserted is that no pin lands after the grace,
         // up to the report: pin() itself records it, so the order is exact.
-        let words = r.label.replacingOccurrences(of: ",", with: "").split(separator: " ").map(String.init)
-        let afterGrace = words.firstIndex(of: "pinaftergrace").flatMap { $0 + 1 < words.count ? words[$0 + 1] : nil }
-        XCTAssertNotNil(afterGrace, "CONTROL: the report has no pinaftergrace field, so the check below cannot run: \(r.label)")
-        XCTAssertEqual(afterGrace, "false", "the list was put back at the end after the grace: \(r.label)")
+        XCTAssertNotNil(r.pinAfterGrace, "CONTROL: the report has no pinaftergrace field, so the check below cannot run: \(r.label)")
+        XCTAssertEqual(r.pinAfterGrace, "false", "the list was put back at the end after the grace (or the scroll ended within 40 pt of the end, which pins too): \(r.label)")
         XCTAssertGreaterThan(r.moved, 40, "the stalled scroll was undone or held short of leaving the end: \(r.label)")
         XCTAssertFalse(r.atEnd, "the reader is still counted at the newest after scrolling up: \(r.label)")
     }

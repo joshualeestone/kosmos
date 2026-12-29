@@ -17,7 +17,7 @@ grep -q 'FLAKY' "$T/fn" || { echo "FAIL flaky_report was not found in $SCRIPT"; 
 # The log holds at most 24 events and then "more" (debugDrag in ChatList.swift). 45 characters is longer than any it writes.
 events=""; i=0
 while [ "$i" -lt 24 ]; do events="${events}end:a-long-reason-for-ending:kept:person@12345/"; i=$((i + 1)); done
-words="XCTAssertTrue failed - CONTROL: the person's-scroll window never opened: sample a11y scroll pins 10, at end false, moved -11186, window false, dragged false, short 11186, graced false, y0 11186.5, target 10669.5, height 1000.5, content 11186.5, onscreen true, moves 1000, up 11186.5, content2 11186.5, onscreen2 true, events ${events}more, newest shown false, from the end false"
+words="XCTAssertTrue failed - CONTROL: the person's-scroll window never opened: sample a11y scroll pins 10, at end false, moved -11186, window false, dragged false, short 11186, graced false, y0 11186.5, target 10669.5, height 1000.5, content 11186.5, onscreen true, moves 1000, up 11186.5, content2 11186.5, onscreen2 true, lastpin 123456, pinaftergrace false, below 11186, events ${events}more, newest shown false, from the end false"
 log="$T/log"
 { echo "Test Case '-[KosmosUITests.A11yScrollUITests testASlowScroll]' started (Iteration 1 of 2)."
   echo "/w/A11yScrollUITests.swift:96: error: -[KosmosUITests.A11yScrollUITests testASlowScroll] : $words"
