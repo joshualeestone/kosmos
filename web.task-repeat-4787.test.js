@@ -370,7 +370,12 @@ test('kosmos#10146: a run due while Kosmos was not running, waiting on the perso
   const NOW10146 = Date.parse('2026-12-01T18:00:00Z');
   const t = { repeat: { every: 'day', at: '09:00' }, repeatWords: 'every day at 9am', repeatMissed: 1, repeatMissedWords: 'today at 9am' };
   const why = 'Missed the run due today at 9am. Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run. Repeats every day at 9am.';
-  assert.ok(tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'decision' }, NOW10146).startsWith(why));
+  assert.ok(tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'decision', whoNames: ['ada-1'] }, NOW10146).startsWith(why));
+  // kosmos#11974: a task nobody is on has no agent to ask; its schedule runs it.
+  assert.ok(tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'decision' }, NOW10146).startsWith(
+    'Missed the run due today at 9am. Kosmos was not running then, so the run did not happen. Check what runs it on its schedule, or leave it for the next run. Repeats'));
+  assert.ok(tskRepeatSentence({ ...t, repeatMissed: 3, repeatMissedRow: true, state: 'decision' }, NOW10146).includes(
+    'Nobody is set to be told about missed runs, so it waits on you. Check what runs it on its schedule, or leave it for the next run.'));
   assert.ok(tskRepeatSentence({ ...t, state: 'scheduled' }, NOW10146).startsWith('Missed the run due today at 9am. Repeats'),
     'CONTROL: a miss the owner answers says only that it was missed');
   assert.ok(!tskRepeatSentence({ ...t, repeatMissedDown: true, state: 'scheduled' }, NOW10146).includes('Kosmos was not running'),

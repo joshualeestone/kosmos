@@ -204,8 +204,7 @@ function leaveMissed(projectId, n, now = Date.now(), downs = []) {
   const t = (Array.isArray(p.tasks) ? p.tasks : []).find((x) => x && Number(x.number) === Number(n));
   if (!t) return { ok: false, error: 'there is no task by that number' };
   if (tasks.progressOf(t).closed) return { ok: false, error: 'that task is closed' };
-  if (tasks.whoOf(t).length === 0
-    || !unreviewedMissed({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
+  if (!unreviewedMissed({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
     return { ok: false, error: 'that task is not waiting on you for a missed run' };
   }
   const missed = taskrepeat.missedRuns(t, now);
@@ -221,8 +220,9 @@ function leaveMissed(projectId, n, now = Date.now(), downs = []) {
 /* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissed),
    for the app icon's count (status.waitingTotal), with the Tasks route's own rules. `projectList` as the status route
    reads it (projects.readAll()): its tasks carry no projectPaused, so a paused or archived project is skipped here.
-   Review 1: only a task someone is on, as tasks.taskState reads `decision` only then (a task nobody is on is
-   `scheduled` and never runs, so it would stay on the icon with no row to find); and, as heldForPersonCount, not a task
+   kosmos#11974: a task nobody is on counts too. It is run by a schedule outside Kosmos (#5456), and when that schedule
+   stops the person is the only one who can notice; tasks.taskState reads it `decision` like an owned one, so its row is
+   in Needs Your Decision (an earlier review left it out as having no row to find). And, as heldForPersonCount, not a task
    whose open holder the needs-you count already carries (`asking`: session name -> the project its question is about,
    or '*'). */
 function missedForPersonCount(projectList, now = Date.now(), downs = [], asking = new Map()) {
@@ -233,7 +233,7 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
   for (const p of Array.isArray(projectList) ? projectList : []) {
     if (!p || p.archived === true || projects.isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
-      if (!t || !t.repeat || tasks.progressOf(t).closed || tasks.whoOf(t).length === 0) continue;
+      if (!t || !t.repeat || tasks.progressOf(t).closed) continue;   // kosmos#11974: a task nobody is on counts too
       if (tasks.partsOf(t).some((x) => x && x.who && !x.closedAt && (counted.get(x.who) === '*' || counted.get(x.who) === p.id))) continue;
       if (personReviewMissed(t, now) || unreviewedMissed(t, now, downs)) n += 1;
     }
@@ -268,7 +268,7 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
     const off = p.archived === true || projects.isPaused(p);
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (!t) continue;
-      const waiting = !off && !!t.repeat && !tasks.progressOf(t).closed && tasks.whoOf(t).length > 0
+      const waiting = !off && !!t.repeat && !tasks.progressOf(t).closed   // kosmos#11974: nobody on it too
         && (personReviewMissed(t, now) || unreviewedMissed(t, now, downs));
       const held = typeof t.missedPushId === 'string' && t.missedPushId ? t.missedPushId : null;
       if (!waiting) {
@@ -319,7 +319,10 @@ function missedPushSweep({ projects: projectList, now = Date.now(), downs = [], 
     let sent = false;
     if (!seed && !item.quiet) {
       try {
-        sent = typeof happened === 'function' && happened({ kind: 'needs_you', missed: true, id: item.id, agent: nameOf(item.who) || item.who,
+        /* kosmos#11974: a task nobody is on names Kosmos, not the phone's "An agent" fallback: no agent is asking. Such
+           pushes share Kosmos's cooldown key, so two stalls inside one window send one push (the other is recorded quiet,
+           never sent late, and its row is on the board). */
+        sent = typeof happened === 'function' && happened({ kind: 'needs_you', missed: true, id: item.id, agent: (item.who && (nameOf(item.who) || item.who)) || 'Kosmos',
           session: item.who, project: item.project, levelProjectId: item.projectId }) === true;
       } catch { sent = false; }
     }
