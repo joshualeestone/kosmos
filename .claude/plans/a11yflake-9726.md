@@ -17,11 +17,15 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
 - pin() records debugLastPinMs (ms after debugDragT0, the same base as the event log's @ms), reported as "lastpin <ms|none>"
   before "events", so readers of words.last and after(...) are unchanged.
 - pin() records whether it moved the list after the stall grace, until the report ("pinaftergrace <bool>"). The stall-grace
-  test asserts that instead of a distance: pinaftergrace false, moved > 0, not at the end. Comparing lastpin with grace@
+  test asserts that instead of a runner-speed distance: pinaftergrace false, moved > 40 (endSlack: the reader left the
+  end), not at the end. Comparing lastpin with grace@
   (review 3) could tie at a whole millisecond, and needed grace@ in a log that can fill; the flag has neither problem.
-- The fix-off control arms (KOSMOS_SAMPLE_NOPERSONSCROLL=1) except "still" lay the list out after each move that is not
-  the list's own (DEBUG, sample only), as a device does on every frame, so the pre-fix laidOut pins on the first move
-  whatever the frame timing. They also keep counting and delay the report until the first pin, up to
+- "animated" and "stepped", fix on and fix off alike, lay the list out after each move that is not the list's own (DEBUG,
+  sample only), as a device does on every frame, so the pre-fix laidOut pins on the first move whatever the frame timing,
+  and each control runs under the same timing as the check it arms (review 5). On the fix-on arms the window opens before
+  that layout, so they still read pins 0. The stalled modes are left as they were: a layout on every move before the late
+  check would add pre-grace pins to the grace test. The fix-off control arms (KOSMOS_SAMPLE_NOPERSONSCROLL=1) except
+  "still" also keep counting and delay the report until the first pin, up to
   watch + 5.1 s, and count pins from the ask until the report is sent (CI's failing label read dragged false, at end
   false: the scroll's end was reported before the report, so on that 48.9 s run the frames, and the pins a frame's layout
   makes while atEnd holds, most likely ran in a stall after the 1.5 s count window). The two
@@ -36,7 +40,9 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
 
 ## Weakest premise
 That the forced layout reaches laidOut's pin on the first move in the fix-off arms (no window, atEnd still true, not
-tracking). If a control still reads pins 0, lastpin none and the events log say where it stopped.
+tracking). If a control still reads pins 0, lastpin none and the events log say where it stopped. A smaller residual in
+the grace test: if its one allowed pre-grace pin lands so late that under 40 pt of steps follow it, the lapse pins after
+the grace and the test fails; atEnd false had the same sensitivity before this change.
 
 ## Verification
 Swift builds and runs only on CI (no simulator on the fleet Mac). The PR needs the ui-ready label; read the uikit list
