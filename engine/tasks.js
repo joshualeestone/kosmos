@@ -3766,7 +3766,8 @@ function retireOffers(rows, records, getRoster, historyOf) {
  *   'scheduled' (#5456) open, nobody named on it, and it REPEATS (`repeat`, #4787): a schedule outside Kosmos runs it
  *              (Kosmos never starts a repeating job), so it is not waiting for anyone and is not counted as unassigned.
  *              Checked just before 'nobody'; a repeating task with an agent on it stays working or assigned.
- *              While its runs are missed by the missed-run rules it reads 'decision' instead (kosmos#11974).
+ *              While its runs are missed by the missed-run rules it reads 'decision' instead (kosmos#11974), once it has
+ *              reported a run: a schedule that never reported one cannot be shown to have stopped.
  */
 function taskState(task) {
   if (!task) return 'nobody';

@@ -67,13 +67,17 @@ test('kosmos#9944: Waiting on you is the tile\'s set: decision tasks plus questi
   assert.match(h, /data-day-open="p1#6"[\s\S]*?Waiting for your answer\./);
   assert.doesNotMatch(h, /p1#5/, 'CONTROL: a task in progress is not waiting on the person');
   // kosmos#11974: a missed-run wait asks nothing, so it says what happened, not "Waiting for your answer".
-  api.tskDayPaint([task(7, { waitingOnPerson: true, repeatMissedRow: true }), task(8, { waitingOnPerson: true, repeatMissedDown: true })], []);
+  api.tskDayPaint([task(7, { waitingOnPerson: true, repeatMissedRow: true, whoNames: ['ada-1'] }), task(8, { waitingOnPerson: true, repeatMissedDown: true, whoNames: ['ada-1'] })], []);
   const m = els['tsk-day-body'].innerHTML;
   assert.match(m, /data-day-open="p1#7"[\s\S]*?Its scheduled run did not happen\./);
   assert.match(m, /data-day-open="p1#8"[\s\S]*?Its scheduled run did not happen\./);
   assert.doesNotMatch(m, /Waiting for your answer/);
   api.tskDayPaint([task(9, { waitingOnPerson: true, repeatMissedRow: true, waitingOn: [{ who: 'ada-1', reason: 'question' }] })], []);
   assert.match(els['tsk-day-body'].innerHTML, /data-day-open="p1#9"[\s\S]*?Waiting for your answer\./, 'an agent question on the same task is not hidden');
+  api.tskDayPaint([task(10, { waitingOnPerson: true, repeatMissedRow: true })], []);
+  assert.match(els['tsk-day-body'].innerHTML, /data-day-open="p1#10"[\s\S]*?No scheduled run was reported\./, 'a task nobody is on claims only what Kosmos knows');
+  api.tskDayPaint([task(11, { waitingOnPerson: true, repeatMissedRow: true, whoNames: ['ada-1'], repeatRunPost: { at: '2026-12-01T09:05:00Z' } })], []);
+  assert.doesNotMatch(els['tsk-day-body'].innerHTML, /did not happen/, 'never beside the question whether a post was the run (#10696)');
   assert.match(h, /data-day-task="p1#1"/, 'a finished row opens its task too');
 });
 
