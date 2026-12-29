@@ -135,7 +135,7 @@ test('#7116 slice 2 round 12: an admin key record that cannot be read still lets
   enroll();
   fs.writeFileSync(recordFile(), '{ damaged');   // adminkey.read throws on it
   assert.throws(() => ak.signingOpts('org_1'), 'CONTROL: the record here cannot be read');
-  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [], join: true, org: 'org_1' });
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, keyUnread: true, list: [], join: true, org: 'org_1' }, 'a failed read says so: not the key gone');
   const r = await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual(seen.map((x) => [x[0], x[2] && x[2].org]), [['join', 'org_1']]);

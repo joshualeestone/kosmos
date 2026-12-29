@@ -17445,7 +17445,8 @@ const server = http.createServer(async (req, res) => {
       if (!da.on()) { sendJson(res, 200, { key: false, list: [] }); return; }
       let h;
       // An admin key record that cannot be read leaves a member's paste box: joining never uses that key (round 12).
-      try { h = here(); } catch { let org = null; try { org = devkeyOrg(); } catch { /* not read */ } sendJson(res, 200, { key: false, list: [], ...(org ? { join: true, org } : {}) }); return; }
+      // keyUnread (round 24): a read that failed this once is not a key gone, so the page keeps an invite it shows.
+      try { h = here(); } catch { let org = null; try { org = devkeyOrg(); } catch { /* not read */ } sendJson(res, 200, { key: false, keyUnread: true, list: [], ...(org ? { join: true, org } : {}) }); return; }
       // kosmos#7116 slice 2: `join` says this computer is in a company and the switch is on, so it can paste an invite.
       // `org`, the company id read here: the page tells two companies apart by it, not by the words it shows (round 13).
       if (!h.signing) { sendJson(res, 200, { key: false, list: [], ...(h.org ? { join: true, org: h.org } : {}) }); return; }

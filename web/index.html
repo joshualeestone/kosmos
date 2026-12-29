@@ -65522,7 +65522,7 @@ function plusDevkeysMaybe(company, force = false) {
     const org = typeof j.org === 'string' ? j.org : '';
     if (org && PLUS_DK.org && org !== PLUS_DK.org) { PLUS_DK.left += 1; PLUS_DK.seen = new Map(); PLUS_DK.list = []; plusDkBoxes(); }
     if (org) PLUS_DK.org = org;   // an answer naming none (a read that failed) is no change (round 14)
-    PLUS_DK.key = j.key === true;
+    if (j.keyUnread !== true) PLUS_DK.key = j.key === true;   // round 24: one failed read keeps what was known
     PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
     PLUS_DK.join = j.join === true;   // kosmos#7116 slice 2
@@ -65617,11 +65617,13 @@ async function plusDkInviteStart() {
   else if (!was) sel.selectedIndex = -1;   // round 23: the first read chooses nobody, so an invite is always for someone chosen
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
+  if (PLUS_DKI.members.length === 0 || !kept) {   // round 22 and 24: a gone member's invite goes with them
+    document.getElementById('plus-org-dkinvite-out').hidden = true;
+    document.getElementById('plus-org-dkinvite-text').value = '';
+  }
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
   else if (!kept) {
     sel.selectedIndex = -1;
-    document.getElementById('plus-org-dkinvite-out').hidden = true;   // round 22: their invite goes with them
-    document.getElementById('plus-org-dkinvite-text').value = '';
     msg.textContent = 'The member you chose is no longer listed. Choose again.';
   }   // Make invite then does nothing until a choice
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';

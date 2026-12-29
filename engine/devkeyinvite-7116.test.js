@@ -178,11 +178,14 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
   assert.equal(keptOpen.because, di.SAY.stillOpen);
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false } }).send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent });
   // Start answered with escrowd's refusal and no entry (2xx, ended: true): no nonce issued, so try again; start refused
-  // for good with a code: a new invite.
+  // with a code: the caller's checks refused it, never the invite (round 24, the relay's start).
   const noNonce = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: true, data: { ok: false, code: 'roster_nonce_unavailable', ended: true } } } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: noNonce.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent }, 'no nonce turns on nothing in the invite: try again, not a new invite');
   const badJoin = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400, code: 'devkey_bad_join' } } } });
-  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent });
+  const held = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 403, code: 'own_lineage' } } } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: held.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notAllowed },
+    'a computer not yet allowed is told to allow it, not to ask for a new invite');
   // CONTROL: the plain waiting answer is "Sent".
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: macKey() })).because, di.SAY.sent);
 });

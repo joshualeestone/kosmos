@@ -49,6 +49,7 @@ const SAY = Object.freeze({
   unsure: 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.',
   unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
+  notAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then paste the invite again.',
   sent: 'Sent. Your admins check this key against the one shown here, then approve it.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
@@ -185,10 +186,11 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     }
     if (st === 404) return { ok: false, because: SAY.notYet };
     if (st === 409 || st === 429) return { ok: false, because: SAY.busy };
-    // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls to notSent.
-    // A start refused with a code (a 4xx other than the ones above, never 401, a signed request to sign again):
-    // trying the same invite again cannot help.
-    if (err && typeof err.code === 'string' && st !== null && st >= 400 && st < 500 && st !== 401) return { ok: false, because: SAY.ended };
+    // Round 24, measured in the relay: start's own refusals carry no code, and a coded 4xx comes from the checks on the
+    // calling computer and account (org.rs mac_caller, devkeyroutes.rs member_of), never from the invite. So none says
+    // ask for a new invite. A computer not yet allowed on its account (macs.rs held_refusal) is told what to do.
+    if (err && err.code === 'own_lineage') return { ok: false, because: SAY.notAllowed };
+    // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls here too.
     return { ok: false, because: SAY.notSent };
   }
   const fingerprint = fingerprintOf(r.decoded);

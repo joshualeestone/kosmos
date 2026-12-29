@@ -40,7 +40,7 @@ function standIn() {
     const answer = (j, status = 200) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(j)) });
     if (url === '/api/org/devkeys' && (!init || init.method !== 'POST')) {
       if (b.holdRead) await new Promise((r) => { b.releaseRead = r; });
-      return answer({ key: b.key, list: [], ...(b.join ? { join: true } : {}), ...(b.org ? { org: b.org } : {}) });
+      return answer({ key: b.key, list: [], ...(b.keyUnread ? { keyUnread: true } : {}), ...(b.join ? { join: true } : {}), ...(b.org ? { org: b.org } : {}) });
     }
     if (url === '/api/org/devkeys/members') {
       b.memberReads += 1;
@@ -139,6 +139,23 @@ function standIn() {
       const f = (id) => getComputedStyle(document.getElementById(id)).filter; const out = [f('plus-org-dkinvite-text'), f('plus-org-dkjoin-text'), f('plus-org-dkinvite-who'), f('plus-org-dkinvite-for')];
       document.body.classList.remove('presenting'); return out; });
     say(blurred.every((x) => /blur/.test(x)), `${tag} Presenting blurs the invite, the pasted invite and the members' emails`, JSON.stringify(blurred));
+    // Round 24: one failed read of the admin key on the poll keeps the invite shown.
+    await page.evaluate(() => { window.__b.invite = { ok: true, because: 'Send this invite to them.', invite: 'kosmos-computer-invite-1.kept', email: 'kim.park@meridian.example.gov' }; });
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-out').hidden);
+    await board({ key: false, keyUnread: true, join: true });
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()) === 'kosmos-computer-invite-1.kept' && (await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} one failed read of the admin key keeps the invite shown`);
+    await board({ key: true, keyUnread: false, join: true });
+    // Round 24: a list read again that comes back empty takes the shown invite with it too.
+    const listWas = await page.evaluate(() => window.__b.members);
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [] }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /no members/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && !(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} an empty list read again takes the shown invite with it`);
+    await page.evaluate((l) => { window.__b.members = l; }, listWas);
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 2);
     // Round 22: an invite shown for a member who then drops off the list goes with them.
     await page.evaluate(() => { window.__b.invite = { ok: true, because: 'Send this invite to them.', invite: 'kosmos-computer-invite-1.kim', email: 'kim.park@meridian.example.gov' }; });
     await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
