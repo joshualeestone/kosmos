@@ -137,6 +137,11 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
  * Answers `{ ok: true, fingerprint, because }` (the request waits for the admins) or `{ ok: false, because }`, with
  * `fingerprint` too when a refusal leaves the request open with this computer's key in it.
  */
+function fingerprintOf(d) {
+  const se = require('./seadmin');
+  return se.fingerprintDisplay(se.devkeyFingerprint(d.org, d.member, d.key));
+}
+
 async function join(text, { org, email, send, deviceKey, deps } = {}) {
   const inv = decode(text);
   if (!inv) return { ok: false, because: SAY.badInvite };
@@ -164,8 +169,12 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     if (err && err.id !== undefined) {
       if (err.notSent === true) return { ok: false, because: SAY.again };   // the signature never left this computer
       if (st === 404 || st === 409) return { ok: false, because: SAY.again };
+      // Round 17: the code says whether the entry ended or stays, with a 4xx status or with none. A 401 refused the call
+      // itself, and a 5xx says nothing about the entry.
+      const aboutEntry = st === null || (st >= 400 && st < 500 && st !== 401);
+      if (aboutEntry && err.ended === true) return { ok: false, because: SAY.ended };
+      if (aboutEntry && err.ended === false && err.decoded) return { ok: false, fingerprint: fingerprintOf(err.decoded), because: SAY.stillOpen };
       if (st !== null) return { ok: false, because: SAY.notSent };
-      if (err.ended === true) return { ok: false, because: SAY.ended };
       return { ok: false, because: err.code ? SAY.notSent : SAY.unsure };   // no answer at all: it may have arrived
     }
     if (st === 404) return { ok: false, because: SAY.notYet };
@@ -176,8 +185,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     if (err && typeof err.code === 'string' && st !== null && st >= 400 && st < 500 && st !== 401) return { ok: false, because: SAY.ended };
     return { ok: false, because: SAY.notSent };
   }
-  const se = require('./seadmin');
-  const fingerprint = se.fingerprintDisplay(se.devkeyFingerprint(r.decoded.org, r.decoded.member, r.decoded.key));
+  const fingerprint = fingerprintOf(r.decoded);
   // The coordinator's sign answer: { ok: true, waiting: true } while signatures are missing; escrowd's own answer once
   // it relayed the set ({ ok: true } accepted, or ok: false with a code), with `ended` saying whether the entry is gone.
   const a = r.answer && typeof r.answer === 'object' ? r.answer : {};

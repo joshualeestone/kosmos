@@ -65629,7 +65629,8 @@ async function plusDkInviteMake() {
   const left = PLUS_DK.left;
   const j = await plusDkJson('/api/org/devkeys/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: sel.value }) });
   plusDkInviteBusy(false);
-  if (left !== PLUS_DK.left) return;
+  // The admin key went away while it was out: the invite (a join code) is not written behind the hidden box (round 17).
+  if (left !== PLUS_DK.left || document.getElementById('plus-org-dkinvite').hidden) return;
   if (j && j.ok === true && typeof j.invite === 'string' && typeof j.email === 'string') {
     document.getElementById('plus-org-dkinvite-for').textContent = 'Invite for ' + j.email;
     document.getElementById('plus-org-dkinvite-text').value = j.invite;

@@ -316,8 +316,12 @@ async function startAndSign({ org, member, joinCode, inviterAdminId, deviceKey, 
   if (decoded.inviterAdminId !== inviterAdminId) throw new Error('the enrolment names a different inviting admin from the one asked');
   const { signature } = dk.deviceSign(bytes, { org, member, deviceKey: key, joinCode });
   const exp = (typeof started.expiresAt === 'string' && started.expiresAt.length <= 64) || Number.isFinite(started.expiresAt) ? started.expiresAt : null;
-  const answer = answerOf(await go('POST', ROUTE + '/sign', { id: started.id, keySig: b64(signature) }), 'send this computer\'s signature',
-    { id: started.id, expiresAt: exp });
+  const sent = await go('POST', ROUTE + '/sign', { id: started.id, keySig: b64(signature) });
+  let answer;
+  // kosmos#7116 slice 2 round 17: a refused signature carries the decoded bytes, so a refusal that keeps the entry open
+  // can show this computer's key.
+  try { answer = answerOf(sent, 'send this computer\'s signature', { id: started.id, expiresAt: exp }); }
+  catch (err) { err.decoded = decoded; throw err; }
   return { id: started.id, decoded, expiresAt: exp, answer, ended: endedOf(answer) };
 }
 

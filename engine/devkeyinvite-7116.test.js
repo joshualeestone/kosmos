@@ -220,7 +220,17 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   assert.equal(await say({ status: 403, code: 'org_not_member' }), di.SAY.notInCompany);
   // No status (an older tunnel): what enrolsign worked out from the code.
   assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended);
-  assert.equal(await say({ code: 'roster_signers' }), di.SAY.notSent);
+  // A code that keeps the entry open (no status): the admins can still see it, so this computer's key is shown.
+  assert.equal(await say({ code: 'roster_signers' }), di.SAY.stillOpen);
+  // Round 17: the same codes through a tunnel that keeps the status.
+  assert.equal(await say({ status: 400, code: 'devkey_bad_join' }), di.SAY.ended, 'the entry ended: a new invite, not "try again"');
+  const mk = macKey();
+  const kept = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: signRefused({ status: 400, code: 'roster_signers' }).send, deviceKey: mk });
+  assert.equal(kept.because, di.SAY.stillOpen);
+  assert.match(kept.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/, 'the key the admins will compare');
+  const okAnswer = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: mk });
+  assert.equal(kept.fingerprint, okAnswer.fingerprint, 'CONTROL: the same key a sent request shows');
+  assert.equal(await say({ status: 500, code: 'devkey_bad_join' }), di.SAY.notSent, 'a 5xx says nothing about the entry');
   assert.equal(await say({}), di.SAY.unsure, 'no answer at all: it may have arrived');
   const never = coordinator({ refuse: { '/v1/org/devkey-enrol/sign': { ok: false, notSent: true, because: 'not connected' } } });
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: never.send, deviceKey: macKey() })).because, di.SAY.again, 'it never left this computer: paste again, not "may have arrived"');

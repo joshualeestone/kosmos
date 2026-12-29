@@ -145,6 +145,15 @@ function standIn() {
     await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-msg').textContent !== '');
     say((await page.locator('#plus-org-dkinvite-msg').innerText()) === 'Sign in again on this device to make this change.', `${tag} Make invite shows a sign-in-again refusal as given`);
     say(!(await page.locator('#plus-org-dkinvite-make').isDisabled()) && !(await page.locator('#plus-org-dkinvite-start').isDisabled()), `${tag} both invite buttons work again afterwards`);
+    // Round 17: the admin key goes away while Make invite is out: the answer's invite is not written behind the hidden box.
+    await page.evaluate(() => { Object.assign(window.__b, { hold: true, release: null, invite: { ok: true, because: 'Send this invite to them.', invite: 'kosmos-computer-invite-1.late', email: 'kim.park@meridian.example.gov' } }); });
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => typeof window.__b.release === 'function');
+    await board({ key: false, join: true });
+    await page.evaluate(async () => { window.__b.hold = false; window.__b.release(); await new Promise((r) => setTimeout(r, 50)); });
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkinvite-out').evaluate((e) => e.hidden)),
+      `${tag} an invite answered after the admin key went away is not kept`);
+    await board({ key: true, join: true });
 
     // The member's computer.
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.\n  ab c\n');   // a mail program's line breaks
