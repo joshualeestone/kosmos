@@ -303,6 +303,7 @@ struct ChatList: UIViewRepresentable {
         var debugLastPinMs = -1   // kosmos#9726: when the last counted pin landed, ms after the ask (-1: none)
         var debugWindowOpened = false
         var debugGraced = false   // kosmos#8442 review 3: whether a lapse check gave the stall grace during the sample scroll
+        var debugPinAfterGrace = false   // kosmos#9726: whether pin() moved the list after that grace, before the report
         var debugMoves = 0                      // kosmos#9726: scrollViewDidScroll calls while the sample is watched
         var debugLowY: CGFloat = .greatestFiniteMagnitude   // kosmos#9726: the lowest offset y (the highest point) reached
         // kosmos#9726 step 2: the person's-scroll events while the sample is watched, each "<what>@<ms since the scroll was
@@ -330,7 +331,8 @@ struct ChatList: UIViewRepresentable {
             // animated modes' page up would go, the list's size, whether it is on screen), then in the report how many moves
             // were seen while watched, the highest point reached ("up" = y0 - lowest offset), the content height again, and whether
             // this list is still on screen (a list made again after the ask leaves this one off screen, reporting), and when the
-            // last counted pin landed ("lastpin", ms after the ask as in events, "none" if none).
+            // last counted pin landed ("lastpin", ms after the ask as in events, "none" if none), and whether a pin came after
+            // the stall grace ("pinaftergrace").
             // Int(exactly:) of a rounded value, so an odd number in the fields below reads -1 instead of trapping in the very
             // run it measures. `moved` and `short` keep their plain Int(...), which the test already parses as before.
             func n(_ v: CGFloat) -> Int { Int(exactly: v.rounded()) ?? -1 }
@@ -343,7 +345,9 @@ struct ChatList: UIViewRepresentable {
             debugLastPinMs = -1
             debugWindowOpened = false
             debugGraced = false
-            // kosmos#9726: the fix-off controls (see finish() below) count until their report is sent.
+            debugPinAfterGrace = false
+            // kosmos#9726: the fix-off controls (see finish() below) count until their report is sent, and so do the moves,
+            // the highest point and the mv: events, which read the same clock.
             let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
             debugPinsUntil = control ? .greatestFiniteMagnitude : CACurrentMediaTime() + watch
             debugDragLog = []
@@ -392,12 +396,16 @@ struct ChatList: UIViewRepresentable {
             // "still", whose control reads dragged, not pins. finish() holds self strongly until it reports (a DEBUG sample only).
             let latest = CACurrentMediaTime() + watch + 5.1
             func finish() {
-                guard let list = self.list else { return }
+                guard let list = self.list else {
+                    self.debugDragT0 = 0
+                    if control { self.debugPinsUntil = 0 }
+                    return
+                }
                 if control, self.debugPins == 0, CACurrentMediaTime() < latest {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { finish() }
                     return
                 }
-                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), lastpin \(self.debugLastPinMs < 0 ? "none" : String(self.debugLastPinMs)), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), lastpin \(self.debugLastPinMs < 0 ? "none" : String(self.debugLastPinMs)), pinaftergrace \(self.debugPinAfterGrace), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
                 self.debugDragT0 = 0   // the log is closed once reported
                 if control { self.debugPinsUntil = 0 }
             }
@@ -1305,6 +1313,7 @@ struct ChatList: UIViewRepresentable {
                 debugPins += 1
                 if debugDragT0 > 0 { debugLastPinMs = Int(((CACurrentMediaTime() - debugDragT0) * 1000).rounded()) }
             }
+            if debugDragT0 > 0, debugGraced { debugPinAfterGrace = true }
             #endif
             pinning = true
             list.contentOffset = CGPoint(x: 0, y: y)

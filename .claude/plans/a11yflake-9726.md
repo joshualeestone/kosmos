@@ -13,8 +13,9 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
 ## Change
 - pin() records debugLastPinMs (ms after debugDragT0, the same base as the event log's @ms), reported as "lastpin <ms|none>"
   before "events", so readers of words.last and after(...) are unchanged.
-- The stall-grace test asserts the claim instead of a distance: no pin after grace@ (lastpin < grace), moved > 0, not at the
-  end. A graced report with no grace@ in the log fails unless the log was full ("more"), as the open@ check does.
+- pin() records whether it moved the list after the stall grace, until the report ("pinaftergrace <bool>"). The stall-grace
+  test asserts that instead of a distance: pinaftergrace false, moved > 0, not at the end. Comparing lastpin with grace@
+  (review 3) could tie at a whole millisecond, and needed grace@ in a log that can fill; the flag has neither problem.
 - Control arms (KOSMOS_SAMPLE_NOPERSONSCROLL=1) except "still" keep counting and delay the report until the first pin, up to
   watch + 5.1 s, and count pins from the ask until the report is sent (CI's failing label read dragged false, at end
   false: the scroll's end was reported before the report, so on that 48.9 s run the frames, and the pins a frame's layout
