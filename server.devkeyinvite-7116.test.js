@@ -135,11 +135,21 @@ test('#7116 slice 2 round 12: an admin key record that cannot be read still lets
   enroll();
   fs.writeFileSync(recordFile(), '{ damaged');   // adminkey.read throws on it
   assert.throws(() => ak.signingOpts('org_1'), 'CONTROL: the record here cannot be read');
-  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [], join: true });
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [], join: true, org: 'org_1' });
   const r = await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual(seen.map((x) => [x[0], x[2] && x[2].org]), [['join', 'org_1']]);
   assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 500, 'an invite needs the key: said, not made');
+});
+
+test('#7116 slice 2 round 13: a computer in no company is told so by the member list, and Kosmos+ is not asked', async (t) => {
+  const seen = stub(t);
+  ON(t);
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: 'This computer is not in a company.' });
+  assert.equal(seen.length, 0);
+  enroll();
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).status, 200, 'CONTROL: in a company, the list is read');
 });
 
 test('#7116 slice 2 round 12: a family is not a company here: no paste box, no invite, no join', async (t) => {

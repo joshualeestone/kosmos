@@ -40,7 +40,7 @@ function standIn() {
     const answer = (j, status = 200) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(j)) });
     if (url === '/api/org/devkeys' && (!init || init.method !== 'POST')) {
       if (b.holdRead) await new Promise((r) => { b.releaseRead = r; });
-      return answer({ key: b.key, list: [], ...(b.join ? { join: true } : {}) });
+      return answer({ key: b.key, list: [], ...(b.join ? { join: true } : {}), ...(b.org ? { org: b.org } : {}) });
     }
     if (url === '/api/org/devkeys/members') { b.memberReads += 1; return answer(b.members, b.members.ok ? 200 : 409); }
     if (url === '/api/org/devkeys/invite' || url === '/api/org/devkeys/join') {
@@ -212,6 +212,19 @@ function standIn() {
     await board({ key: true, join: true }, 'org-other');
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
       `${tag} another company shows nothing from the last one`);
+    // Round 13: two companies the page names alike (no slug, no name) are told apart by the board's company id.
+    await board({ key: true, join: true, org: 'org_A' }, 'company');
+    await page.evaluate(() => {
+      document.getElementById('plus-org-dkinvite-out').hidden = false;
+      document.getElementById('plus-org-dkinvite-text').value = 'kosmos-computer-invite-1.fromcompanya';
+      document.getElementById('plus-org-dkjoin-text').value = 'kosmos-computer-invite-1.pastedina';
+    });
+    await board({ key: true, join: true, org: 'org_A' }, 'company');
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()) === 'kosmos-computer-invite-1.fromcompanya', `${tag} CONTROL: the same company keeps its invite`);
+    await board({ key: true, join: true, org: 'org_B' }, 'company');
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
+      `${tag} another company with the same words shows nothing from the last one`);
+    await page.evaluate(() => { window.__b.org = ''; });
     // Round 12: cleared at once, not when the new company's list answers.
     await page.evaluate(() => {
       document.getElementById('plus-org-dkinvite-out').hidden = false;

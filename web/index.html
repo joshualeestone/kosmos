@@ -65446,7 +65446,7 @@ async function plusHandoversApprove(e) {
    entry still matches both. The email is Kosmos+'s word, and the line says so. */
 // seen: each id's challenge when first shown, and the order rows were first shown in (round 6 W1: a minute's read must
 // not slip a different request under the Approve button while a person is comparing keys).
-const PLUS_DK = { at: 0, list: [], key: false, join: false, company: '', left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map() };
+const PLUS_DK = { at: 0, list: [], key: false, join: false, company: '', org: '', left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map() };
 /* Rows keep the order they were first shown in (new ones go last), and a row whose request changed since it was first
    shown says so. */
 function plusDevkeysOrder(list) {
@@ -65516,6 +65516,10 @@ function plusDevkeysMaybe(company, force = false) {
   const left = PLUS_DK.left, seq = ++PLUS_DK.seq;
   return fetch('/api/org/devkeys', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
     if (!j || left !== PLUS_DK.left || seq !== PLUS_DK.seq || PLUS_DK.busy) return;
+    // Round 13: the board's company id, so two companies with the same words here are still told apart.
+    const org = typeof j.org === 'string' ? j.org : '';
+    if (PLUS_DK.org && org !== PLUS_DK.org) { PLUS_DK.left += 1; plusDkBoxes(); }
+    PLUS_DK.org = org;
     PLUS_DK.key = j.key === true;
     PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';

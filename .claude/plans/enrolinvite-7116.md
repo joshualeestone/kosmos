@@ -46,6 +46,10 @@ Relay needs a tunnel built with devkey-enrol/members in MAC_REQUEST_ROUTES on th
 read members; until then it says Kosmos+ could not be asked (dark anyway).
 Switch-on check (round 11): Approve needs keySigned: true on each pending row, so the relay's pending must always
 send it; a row without it reads as waiting for that computer and cannot be approved (fails closed).
+Switch-on check (round 13): when the member's computer refuses the bytes start returned (another member, inviter,
+invite or key), the request it just started stays open at Kosmos+ unsigned. Admins see it as waiting for that
+computer, with no Approve, until Kosmos+ lets it lapse or the member pastes a right invite (a start replaces it).
+Nothing is enrolled. Showing when such a request lapses is for the switch-on, not this slice.
 
 ## Review
 Blind rounds alternating opus and sonnet; per-round findings and fixes are in the pre-challenge proof. Deferred:

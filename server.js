@@ -7368,16 +7368,16 @@ let PB_PLANS_READ = { at: 0, p: null };
 /* kosmos#8710 slice 5b: whether an approval (POST /api/org/handovers, or kosmos#7116's POST /api/org/devkeys) is running on
    this computer; at most one is. */
 let handoverApproving = false;
-/* kosmos#7116: this computer's company (never a family) and, when it holds that company's admin key made for the
-   signed-in account's email, the signing options; `theirs` when the key here was made for another email. Shared by
-   /api/org/devkeys and /api/org/devkeys/members, /invite and /join, which pass the request handler's signedInEmail.
-   Throws when the enrolment cannot be read. */
 // This computer's company id for the device-key routes, or null (none, or a family). Throws when the enrolment cannot be read.
 function devkeyOrg() {
   const oe = require('./engine/orgenroll');
   const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
   return rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
 }
+/* kosmos#7116: this computer's company (never a family) and, when it holds that company's admin key made for the
+   signed-in account's email, the signing options; `theirs` when the key here was made for another email. Shared by
+   /api/org/devkeys, /api/org/devkeys/members and /invite, which pass the request handler's signedInEmail (a join reads only devkeyOrg).
+   Throws when the enrolment cannot be read. */
 function devkeyHere(signedInEmail) {
   const org = devkeyOrg();
   const signing = org ? require('./engine/adminkey').signingOpts(org) : null;
@@ -17438,12 +17438,13 @@ const server = http.createServer(async (req, res) => {
       if (!da.on()) { sendJson(res, 200, { key: false, list: [] }); return; }
       let h;
       // An admin key record that cannot be read leaves a member's paste box: joining never uses that key (round 12).
-      try { h = here(); } catch { let org = null; try { org = devkeyOrg(); } catch { /* not read */ } sendJson(res, 200, { key: false, list: [], ...(org ? { join: true } : {}) }); return; }
+      try { h = here(); } catch { let org = null; try { org = devkeyOrg(); } catch { /* not read */ } sendJson(res, 200, { key: false, list: [], ...(org ? { join: true, org } : {}) }); return; }
       // kosmos#7116 slice 2: `join` says this computer is in a company and the switch is on, so it can paste an invite.
-      if (!h.signing) { sendJson(res, 200, { key: false, list: [], ...(h.org ? { join: true } : {}) }); return; }
+      // `org`, the company id read here: the page tells two companies apart by it, not by the words it shows (round 13).
+      if (!h.signing) { sendJson(res, 200, { key: false, list: [], ...(h.org ? { join: true, org: h.org } : {}) }); return; }
       da.pending({ org: h.org, signing: h.signing })
-        .then((r) => sendJson(res, 200, r.ok ? { key: true, join: true, list: r.list } : { key: true, join: true, list: [], error: r.because }))
-        .catch(() => sendJson(res, 200, { key: true, join: true, list: [], error: da.SAY.notRead }));
+        .then((r) => sendJson(res, 200, r.ok ? { key: true, join: true, org: h.org, list: r.list } : { key: true, join: true, org: h.org, list: [], error: r.because }))
+        .catch(() => sendJson(res, 200, { key: true, join: true, org: h.org, list: [], error: da.SAY.notRead }));
       return;
     }
     readBody(req, 4096)
@@ -17488,6 +17489,7 @@ const server = http.createServer(async (req, res) => {
       if (!da.on()) { sendJson(res, 409, { ok: false, because: offLine }); return; }
       let h;
       try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read.' }); return; }
+      if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
       di.members({ signing: h.signing, theirs: h.theirs })
         .then((r) => sendJson(res, r.ok ? 200 : 409, r))
         .catch(() => sendJson(res, 409, { ok: false, because: di.SAY.notRead }));
