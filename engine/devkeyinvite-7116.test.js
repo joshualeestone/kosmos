@@ -141,7 +141,7 @@ test('#7116 slice 2: an invite is only made for a member Kosmos+ lists now, and 
 test('#7116 slice 2: the member list keeps only plain rows, once each, and says why when it cannot be read', async () => {
   const c = coordinator({ members: [{ accountId: MEMBER, email: 'mia@acme.test' }, { accountId: MEMBER, email: 'dup@acme.test' },
     { accountId: 'acct_x', email: 'not an email' }, { accountId: '../x', email: 'x@acme.test' }, { accountId: 'acct_y', email: 'yan@acme.test' }] });
-  assert.deepEqual(await di.members({ signing: SIGNING, send: c.send }), { ok: true, list: [{ member: MEMBER, email: 'mia@acme.test' }, { member: 'acct_y', email: 'yan@acme.test' }] });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: c.send }), { ok: true, list: [{ member: MEMBER, email: 'mia@acme.test' }, { member: 'acct_y', email: 'yan@acme.test' }], leftOut: 2 });   // the repeat and the bad email; ../x never reaches here (enrolsign)
   const off = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 404 } } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: off.send }), { ok: false, because: di.SAY.notYet });
   const demoted = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 403, code: 'org_not_admin' } } } });
@@ -177,9 +177,10 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
     const c = coordinator({ sign });
     assert.deepEqual(await di.join(made.invite, { org: ORG, send: c.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent }, JSON.stringify(sign));
   }
-  // Start answered with escrowd's refusal and no entry (2xx, ended: true), and start refused for good with a code.
+  // Start answered with escrowd's refusal and no entry (2xx, ended: true): no nonce issued, so try again; start refused
+  // for good with a code: a new invite.
   const noNonce = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: true, data: { ok: false, code: 'roster_nonce_unavailable', ended: true } } } });
-  assert.deepEqual(await di.join(made.invite, { org: ORG, send: noNonce.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, send: noNonce.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent }, 'no nonce turns on nothing in the invite: try again, not a new invite');
   const badJoin = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400, code: 'devkey_bad_join' } } } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
   // CONTROL: the plain waiting answer is "Sent".
@@ -192,6 +193,7 @@ test('#7116 slice 2: an admin key made for another email says so, and the member
   const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: many }).send });
   assert.equal(r.list.length, 500);
+  assert.equal(r.leftOut, 200, 'the page is told how many it does not show');
 });
 
 test('#7116 slice 2: the invite names the member\'s email, and a computer signed in with another email asks Kosmos+ nothing', async () => {
@@ -218,6 +220,7 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   // No status (an older tunnel): what enrolsign worked out from the code.
   assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended);
   assert.equal(await say({ code: 'roster_signers' }), di.SAY.notSent);
+  assert.equal(await say({}), di.SAY.unsure, 'no answer at all: it may have arrived');
   // On start, the same 401 is not "ask for a new invite" either.
   const startRefused = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 401, code: 'replayed' } } } });
   assert.equal((await di.join(made.invite, { org: ORG, send: startRefused.send, deviceKey: macKey() })).because, di.SAY.notSent);
@@ -238,7 +241,7 @@ test('#7116 slice 2: an admin id too long for an invite makes none, and a member
 test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a list with nothing usable is not "no members"', async () => {
   const twice = [{ accountId: 'acct_a', email: 'Sam@acme.test' }, { accountId: 'acct_b', email: 'sam@acme.test' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: twice }).send });
-  assert.deepEqual(r, { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }] });
+  assert.deepEqual(r, { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }], leftOut: 2 });
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.gone });
   const junk = [{ accountId: 'acct_a', email: 'not an email' }];
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.notRead });

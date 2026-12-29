@@ -82,6 +82,10 @@ test('#7116 slice 2: with the switch off, no member list, no invite and no join,
   const inv = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
   assert.equal(inv.status, 200);
   assert.equal(inv.json.invite, 'x');
+  // The signed-in email reaches join (it guards another member's waiting request); signed in here as mia.
+  const rm = require('./engine/remote');
+  t.mock.method(rm, 'enrolled', () => true);
+  t.mock.method(rm, 'read', () => ({ email: 'mia@example.com' }));
   assert.equal((await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE })).status, 200);
   assert.deepEqual(seen.map((s) => s[0]), ['members', 'invite', 'join']);
   assert.equal(seen[1][1], 'acct_1');
@@ -89,7 +93,7 @@ test('#7116 slice 2: with the switch off, no member list, no invite and no join,
   assert.equal(seen[1][2].signing.adminId, 'ada@example.com', 'the invite names this computer\'s admin key');
   assert.equal(seen[2][1], INVITE);
   assert.equal(seen[2][2].org, 'org_1', 'join is for this computer\'s own company, never one a body names');
-  assert.equal(typeof seen[2][2].email, 'string', 'join is given this computer\'s signed-in email to check the invite against');
+  assert.equal(seen[2][2].email, 'mia@example.com', 'join is given this computer\'s signed-in email to check the invite against');
 });
 
 test('#7116 slice 2: an agent and another computer are refused; a malformed body is 400; no company is 409', async (t) => {

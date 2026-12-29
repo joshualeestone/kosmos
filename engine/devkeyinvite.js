@@ -43,6 +43,7 @@ const SAY = Object.freeze({
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
   added: 'Added. This computer\'s key is now in your company\'s list.',
   again: 'That request did not go through. Paste the invite again.',
+  unsure: 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.',
   unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
   sent: 'Sent. Your admins check this key against the one shown here, then approve it.',
@@ -103,7 +104,8 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     list.push({ member: r.accountId, email: r.email });
   }
   if (rows.length && !list.length) return { ok: false, because: SAY.notRead };   // Kosmos+ listed members, none usable here
-  return { ok: true, list };
+  const left = rows.length - list.length;   // past the page's 500, or not usable here
+  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}) };
 }
 
 /**
@@ -156,11 +158,12 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     if (err && err.id !== undefined) {
       if (st === 404 || st === 409) return { ok: false, because: SAY.again };
       if (st !== null) return { ok: false, because: SAY.notSent };
-      return { ok: false, because: err.ended === true ? SAY.ended : SAY.notSent };
+      if (err.ended === true) return { ok: false, because: SAY.ended };
+      return { ok: false, because: err.code ? SAY.notSent : SAY.unsure };   // no answer at all: it may have arrived
     }
     if (st === 404) return { ok: false, because: SAY.notYet };
     if (st === 409 || st === 429) return { ok: false, because: SAY.busy };
-    if (err && err.ended === true) return { ok: false, because: SAY.ended };
+    // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls to notSent.
     // A start refused with a code (a 4xx other than the ones above, never 401, a signed request to sign again):
     // trying the same invite again cannot help.
     if (err && typeof err.code === 'string' && st !== null && st >= 400 && st < 500 && st !== 401) return { ok: false, because: SAY.ended };

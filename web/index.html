@@ -65590,8 +65590,9 @@ async function plusDkInviteStart() {
   sel.replaceChildren(...PLUS_DKI.members.map((m) => { const o = document.createElement('option'); o.value = m.member; o.textContent = m.email; return o; }));
   if (was && PLUS_DKI.members.some((m) => m.member === was)) sel.value = was;
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
-  document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';   // someone who joins later appears
+  document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
+  else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';
 }
 async function plusDkInviteMake() {
   const sel = document.getElementById('plus-org-dkinvite-who');

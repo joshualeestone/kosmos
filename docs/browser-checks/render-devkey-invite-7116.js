@@ -109,6 +109,12 @@ function standIn() {
     say(/^Send this invite to them\./.test(await page.locator('#plus-org-dkinvite-msg').innerText()), `${tag} it says what to do with it`);
     say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-dkinvite-msg'), `${tag} the answer takes the focus`);
     await pic('made', inv);
+    await page.locator('#plus-org-dkinvite-copy').click();
+    await page.waitForFunction(() => /^(Copied|Select the invite)/.test(document.getElementById('plus-org-dkinvite-msg').textContent), null, { timeout: 5000 }).catch(() => {});
+    const copied = await page.evaluate(() => { const t = document.getElementById('plus-org-dkinvite-text');
+      return { msg: document.getElementById('plus-org-dkinvite-msg').textContent, all: t.selectionStart === 0 && t.selectionEnd === t.value.length && t.value.length > 0 }; });
+    // Either the clipboard took it, or (no clipboard permission here) the whole invite is selected for the person to copy.
+    say(copied.msg === 'Copied. Send it to them.' || (copied.msg === 'Select the invite and copy it.' && copied.all), `${tag} Copy invite copies it, or selects all of it`, JSON.stringify(copied));
 
     await page.evaluate(() => { window.__b.invite = { ok: false, because: 'That person is no longer a member of your company, so no invite was made.' }; });
     await page.locator('#plus-org-dkinvite-make').click();
