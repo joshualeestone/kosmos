@@ -405,7 +405,8 @@ struct ChatList: UIViewRepresentable {
                     report?("list gone")
                     return
                 }
-                if control, self.debugPins == 0, CACurrentMediaTime() < latest {
+                // Also until the scroll has moved the list up: a pin from a growing chat alone does not end the wait.
+                if control, self.debugPins == 0 || self.debugLowY >= y0, CACurrentMediaTime() < latest {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { finish() }
                     return
                 }
