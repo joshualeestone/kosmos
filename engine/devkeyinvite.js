@@ -121,7 +121,7 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
   }
-  if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable };   // Kosmos+ listed members, none usable here: trying again cannot help
+  if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable, ...(all ? { unclear } : {}) };   // round 31: invite() reads unclear here too   // Kosmos+ listed members, none usable here: trying again cannot help
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
   return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(all ? { unclear } : {}) };
 }
@@ -137,7 +137,7 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.noKey };   // decode's own bound
   if (!PLAIN.test(org)) return { ok: false, because: SAY.gone };
   const now = await members({ signing, send, deps, all: true });
-  if (!now.ok) return { ok: false, because: now.because };
+  if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.because };
   const row = now.list.find((r) => r.member === member);
   if (!row) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : SAY.gone };
   const code = require('./devkeyenrol').newJoinCode();
@@ -207,6 +207,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     return { ok: false, because: SAY.notSent };
   }
   const fingerprint = fingerprintOf(r.decoded);
+  // Round 31: since slice 1 refuses Approve until keySigned, this computer's signature is normally the first, so the
+  // escrowd-verdict branches below (added, ended, stillOpen, newKeySig) fire only after an older admin signed early.
   // The coordinator's sign answer: { ok: true, waiting: true } while signatures are missing; escrowd's own answer once
   // it relayed the set ({ ok: true } accepted, or ok: false with a code), with `ended` saying whether the entry is gone.
   const a = r.answer && typeof r.answer === 'object' ? r.answer : {};

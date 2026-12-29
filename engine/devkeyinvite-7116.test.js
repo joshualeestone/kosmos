@@ -275,6 +275,8 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   // Round 27: that member is told why, not that they left; a member who really is gone still says gone.
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.unclear });
   assert.deepEqual(await di.invite('acct_zz', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.gone }, 'CONTROL');
+  // Round 31: the same when nobody else is usable.
+  assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: twice.slice(0, 2) }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.unclear });
   const junk = [{ accountId: 'acct_a', email: 'not an email' }];
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.noneUsable }, 'not "try again": it stays so (round 16)');
   // One account listed twice with its email is still one account, and kept.

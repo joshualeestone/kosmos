@@ -50,6 +50,8 @@ Switch-on check (round 13): when the member's computer refuses the bytes start r
 invite or key), the request it just started stays open at Kosmos+ unsigned. Admins see it as waiting for that
 computer, with no Approve, until Kosmos+ lets it lapse or the member pastes a right invite (a start replaces it).
 Nothing is enrolled. Showing when such a request lapses is for the switch-on, not this slice.
+Switch-on check (round 31): if escrowd later refuses the member's key signature, the coordinator clears it, and
+the member's fresh paste starts a new entry that drops both admins' approvals; neither screen says so yet.
 Round 19: GET /api/org/devkeys/members (every member's email) needs a fresh sign-in from a remote session, as the two
 POSTs do. Slice 1's GET /api/org/devkeys does not yet; decide that at the switch-on.
 
