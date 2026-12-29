@@ -49,3 +49,13 @@ KOSMOS_WRITES entry (a kept FILE that is a link elsewhere: keptRoots used idOf(o
   card: this cuts the count (116 -> agents + base), not the worst case.
 - Pin: a test that counts fs.statSync calls (wrap it) during attach of a plain /tmp file with N connected agents,
   asserting at most base + N, plus the existing verdict tests unchanged.
+
+## Calls made (19:35)
+- Item 1: kept by spelling. Identity would resolve other agents' project folders on a refusal, which #7232 B3 forbids
+  (dead mount, share, another agent's folder). allowedRoot resolves nothing when no project of the agent holds the
+  file, which is exactly the NOT_YOURS path that gets the fix, so there is no identity to reuse. Rejected: full
+  identity; reusing allowedRoot's depthCache. Weakest premise: a nested project spelled through a link still gets the
+  fix (advice only; the attach itself is still refused).
+- Item 2: done as designed; a connected agent's brief linked to a file elsewhere no longer makes that target kept
+  (accepted, advice only). Fewer stats, not a cure for a dead mount: the first stat of each agent's folder remains.
+- Item 3: done by chain position. Item 4: tests added for a connected agent's kept files.
