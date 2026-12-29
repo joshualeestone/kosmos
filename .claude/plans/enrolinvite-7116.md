@@ -1,0 +1,37 @@
+# enrolinvite-7116: kosmos#7116 step 2, slice 2 (a computer's invite)
+
+Stacked on enrolscreen-7116 (PR #11971, slice 1, not merged yet). Relay half: kosmos-relay branch devkeymembers-7116.
+
+## Finished looks like
+An admin's computer (holding the company's admin key) can make an invite for a current member and keeps its code;
+the member's computer pastes it, starts its enrolment request with its own device key, and shows the key's
+fingerprint; slice 1's screen on the inviting admin's computer then reads that request as "You invited this
+computer". All of it off unless KOSMOS_ORG_DEVKEY_ENROL=1.
+
+## What it is
+- engine/devkeyinvite.js: encode/decode a one-line invite (`kosmos-computer-invite-1.` + base64url JSON of org,
+  member account id, inviter admin id, 16-byte code hex); members() over enrolsign.members (new relay route);
+  invite() re-reads members, makes a code with devkeyenrol.newJoinCode, keeps it with enrolsign.keepJoinCode;
+  join() checks the invite's org is this computer's, calls enrolsign.startAndSign, answers the fingerprint.
+- engine/enrolsign.js: members() for POST /v1/org/devkey-enrol/members.
+- server.js: GET /api/org/devkeys/members, POST /api/org/devkeys/invite, POST /api/org/devkeys/join; both POSTs in
+  REMOTE_STEP_UP_EXACT; GET /api/org/devkeys adds `join: true` when on and in a company.
+- web/index.html: #plus-org-dkinvite (admin key here) and #plus-org-dkjoin (in a company), plusDkBoxes and friends.
+- Relay (devkeymembers-7116): POST /v1/org/devkey-enrol/members (admin only, Mac-signed, read-limited, dark where the
+  devkey routes are); devkey-enrol/pending carries each entry's member email.
+
+## Decisions
+- The invite carries the member's account id; the member's computer does not know its own. A wrong one is safe:
+  the coordinator builds bytes for the CALLING account, and deviceSign refuses bytes naming another member.
+- Rejected: a short human-typable code. The invite must carry org, member, inviter and 128 bits of code; it is
+  copied and pasted, so length costs nothing.
+- Rejected: reading the member list every minute. It is read only when the admin presses Choose a member.
+- The member's computer shows its fingerprint only right after joining; it is not stored (a re-paste restarts).
+
+## Weakest premise
+That a person compares the fingerprint read aloud or sent by the member with the one on the admin's screen. The
+inviter's check (kept code) covers a swapped key only on the inviting admin's computer; a second admin relies on
+the comparison.
+
+## Review
+(filled by challenge-loop)
