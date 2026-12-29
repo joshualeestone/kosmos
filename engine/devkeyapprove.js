@@ -28,9 +28,12 @@ const SAY = Object.freeze({
   changed: 'That computer\'s key is not the one shown any more, so nothing was signed. Look at it again before approving.',
   refused: 'Kosmos cannot approve that computer from here, so nothing was signed.',
   noKey: 'This computer has no admin key for this company, so it cannot approve a computer.',
-  waiting: 'Approved here. It is added once a second admin approves it too.',
+  // Round 2 nit: the wait can be for the member's computer as well as a second admin.
+  waiting: 'Approved here. Kosmos+ adds it once the other approvals are in.',
   added: 'Approved. That computer\'s key is now in your company\'s list.',
   notSent: 'Kosmos+ did not take the approval. Try again in a moment.',
+  // Round 2 W3: no answer, or none Kosmos+ explained: the signature may have arrived.
+  unknown: 'Kosmos+ did not answer, so the approval may have arrived or not. Look at the list again before trying.',
   ended: 'Kosmos+ refused it, so that computer has to start again from its own Kosmos.',
   already: 'That computer\'s key is already in your company\'s list.',
   codes: 'The invites saved on this computer could not be read, so nothing was signed.',
@@ -57,8 +60,12 @@ function forOrg(row, org) {
   return { ...row, prepared: null, refused: 'this enrolment is for another company' };
 }
 /* What a page may see of one adminQueue row. `refused` is enrolsign's fixed sentence; such a row offers no Approve. */
+/* Round 2 W1: the email is not in the signed bytes, so a breached coordinator could send any text there. Only a plain
+   address is shown; anything else (look-alike or direction characters, a sentence) and the row says "A member's
+   computer". */
+const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
 function view(row) {
-  const email = typeof row.email === 'string' && row.email.length <= 320 ? row.email : null;
+  const email = typeof row.email === 'string' && EMAIL.test(row.email) ? row.email : null;
   return {
     id: row.id, email, fingerprint: typeof row.fingerprint === 'string' ? row.fingerprint : null,
     challenge: row.prepared && typeof row.prepared.challenge === 'string' ? row.prepared.challenge : null,
@@ -74,6 +81,8 @@ async function pending({ org, signing, send, dataRoot, deps } = {}) {
   let rows;
   try { rows = await es(deps).adminQueue({ adminId: signing.adminId, send, dataRoot }); }
   catch { return { ok: false, because: SAY.notRead }; }
+  // Round 2 nit: two rows for one id is Kosmos+ contradicting itself, so nothing it listed is shown (as handoverapprove).
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) return { ok: false, because: SAY.notRead };
   const kept = rows.slice(0, MAX).map((r) => forOrg(r, org));
   return { ok: true, list: kept.map(view), rows: kept };
 }
@@ -104,7 +113,7 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
     // Posting failed after signing: say what Kosmos+ said (W4: a key already enrolled is not "start again").
     if (m.startsWith('could not send the approval: ')) {
       if (err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
-      return { ok: false, because: err.ended === true ? SAY.ended : SAY.notSent };
+      return { ok: false, because: err.ended === true ? SAY.ended : err.ended === false ? SAY.notSent : SAY.unknown };
     }
     if (m === 'this invite was already used for another computer') return { ok: false, because: SAY.usedElsewhere };
     if (m === 'you sent this invite, but its join code is no longer on this computer' || m === 'this invite has expired: send a new one') return { ok: false, because: SAY.codeGone };
@@ -120,7 +129,7 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
   if (answer && answer.ok === true && answer.waiting === true) return { ok: true, because: SAY.waiting };
   if (answer && answer.ok === true) return { ok: true, because: SAY.added };
   if (answer && answer.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
-  return { ok: false, because: answer && answer.ended === true ? SAY.ended : SAY.notSent };
+  return { ok: false, because: answer && answer.ended === true ? SAY.ended : answer && answer.ended === false ? SAY.notSent : SAY.unknown };
 }
 
 module.exports = { SAY, ID, on, view, pending, approve };

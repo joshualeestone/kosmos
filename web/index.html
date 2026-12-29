@@ -65438,8 +65438,9 @@ function plusDevkeysShow() {
     if (e.refused) parts.push(p(plusDevkeysSentence(e.refused)));
     else if (e.challenge) {
       if (e.inviterChecked) parts.push(p('You invited this computer, and its key matches your invite.'));
-      if (e.unusual) parts.push(p('Its name has unusual characters, so check it closely.'));
-      if (e.approvals > 0) parts.push(p(e.approvals === 1 ? 'One admin has approved it so far.' : e.approvals + ' admins have approved it so far.', 'plus-ho-when'));
+      // Round 2 W2: the flag is about the request's own names, not the email shown.
+      if (e.unusual) parts.push(p('This request has unusual characters in it, so check its key closely.'));
+      if (e.approvals > 0) parts.push(p(e.approvals === 1 ? 'Kosmos+ says one admin has approved it so far.' : 'Kosmos+ says ' + e.approvals + ' admins have approved it so far.', 'plus-ho-when'));
       const row = document.createElement('div');
       row.className = 'frow';
       const btn = document.createElement('button');

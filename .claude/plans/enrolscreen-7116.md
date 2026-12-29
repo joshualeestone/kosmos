@@ -43,3 +43,12 @@ signed).
   word), W4 (already enrolled), W5 (exact sentences), W6 (switch-off GET measured with a real key record; other-email
   case tested), W7 (gone sentence true for an admin who already approved), N2 ("Its key"), N3 ("request"), N4 (unused
   fields dropped), N1 (only signing failures say press again). N5 left: slice 2 adds the member's screen before switch-on.
+- Round 2 (sonnet, blind): 0 blockers, 4 warnings, 9 nits. Taken: W1 (only a plain email address is shown, else "A
+  member's computer"), W2 (the unusual-characters line names the request, not the email), W3 (no readable answer says
+  "may have arrived"), W4 (route test stubs `rows` with a prepared object and deepEquals the answer; the computer
+  approval is proven to hold the shared guard, with a mutant), nits: duplicate ids show nothing, the waiting sentence
+  covers the member's signature too, the approval count is Kosmos+'s word. Left, with reasons: every signing failure
+  says press again (as handoversign; the key-file cases are rare and pressing again is harmless); a local agent can
+  forge sec-fetch-site and raise a Touch ID prompt (as every screen-only route; presence is the last defence, known);
+  buttons rebuilt per paint (as hand-overs); otherAccount stubbed to a constant (its own tests cover it); the browser
+  check calls plusDevkeysMaybe directly (as the hand-over check).

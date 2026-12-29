@@ -28,7 +28,7 @@ const fails = [];
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (!ok && extra ? '  ' + extra : '')); if (!ok) fails.push(label); };
 
 function standIn() {
-  const b = window.__b = { key: true, list: [], error: null, posts: [], gets: 0, answer: { ok: true, because: 'Approved here. It is added once a second admin approves it too.' }, hold: false, release: null };
+  const b = window.__b = { key: true, list: [], error: null, posts: [], gets: 0, answer: { ok: true, because: 'Approved here. Kosmos+ adds it once the other approvals are in.' }, hold: false, release: null };
   window.setInterval = () => 0;
   window.fetch = async (url, init) => {
     const answer = (j, status = 200) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(j)) });
@@ -87,7 +87,7 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     say(items.length === 3, `${tag} one row each`, JSON.stringify(items));
     say(/^sam\.lee@meridian\.example\.gov's computer, as Kosmos\+ names it\n/.test(items[0]) && items[0].includes('Its key: ' + FP), `${tag} it names whose computer, as Kosmos+'s word, and shows its key`, JSON.stringify(items[0]));
     say(items[0].includes('You invited this computer, and its key matches your invite.'), `${tag} it says this computer sent the invite`);
-    say(items[0].includes('One admin has approved it so far.'), `${tag} it says how many admins approved`);
+    say(items[0].includes('Kosmos+ says one admin has approved it so far.'), `${tag} it says how many admins approved, as Kosmos+'s word`);
     say(/^A member's computer\n/.test(items[1]) && !items[1].includes('You invited') && !items[1].includes('approved it so far'), `${tag} with no email it says a member's computer, and claims nothing else`, JSON.stringify(items[1]));
     say(await page.evaluate(() => getComputedStyle(document.querySelector('#plus-org-devkeys .plus-dk-code')).fontFamily !== getComputedStyle(document.querySelector('#plus-org-devkeys-list li p')).fontFamily), `${tag} the code is in the code font`);
     say(items[2].includes('This request could not be read.'), `${tag} a refused one says why in a sentence`, JSON.stringify(items[2]));
@@ -107,7 +107,7 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     const posts = await page.evaluate(() => window.__b.posts);
     say(posts.length === 1 && JSON.stringify(posts[0]) === JSON.stringify({ approve: { id: 'dk-1', challenge: CH, inviterChecked: true } }), `${tag} it sends back only the id, the challenge and the invite flag shown, once`, JSON.stringify(posts));
     const said = await msg.innerText();
-    say(said === 'sam.lee@meridian.example.gov\'s computer: Approved here. It is added once a second admin approves it too.', `${tag} the answer names the computer`, JSON.stringify(said));
+    say(said === 'sam.lee@meridian.example.gov\'s computer: Approved here. Kosmos+ adds it once the other approvals are in.', `${tag} the answer names the computer`, JSON.stringify(said));
     say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-devkeys-msg'), `${tag} the answer keeps the focus`);
     say((await page.locator('#plus-org-devkeys-list li').count()) === 2, `${tag} the list is read again and the approved one is gone`);
     await pic('approved');
