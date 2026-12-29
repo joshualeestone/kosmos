@@ -65519,7 +65519,7 @@ function plusDevkeysMaybe(company, force = false) {
     if (!j || left !== PLUS_DK.left || seq !== PLUS_DK.seq || PLUS_DK.busy) return;
     // Round 13: the board's company id, so two companies with the same words here are still told apart.
     const org = typeof j.org === 'string' ? j.org : '';
-    if (org && PLUS_DK.org && org !== PLUS_DK.org) { PLUS_DK.left += 1; plusDkBoxes(); }
+    if (org && PLUS_DK.org && org !== PLUS_DK.org) { PLUS_DK.left += 1; PLUS_DK.seen = new Map(); PLUS_DK.list = []; plusDkBoxes(); }
     if (org) PLUS_DK.org = org;   // an answer naming none (a read that failed) is no change (round 14)
     PLUS_DK.key = j.key === true;
     PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
@@ -65627,6 +65627,7 @@ async function plusDkInviteMake() {
   const msg = document.getElementById('plus-org-dkinvite-msg');
   msg.textContent = '';
   document.getElementById('plus-org-dkinvite-out').hidden = true;
+  document.getElementById('plus-org-dkinvite-text').value = '';   // round 21: the old code goes with its box
   const left = PLUS_DK.left;
   const j = await plusDkJson('/api/org/devkeys/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: sel.value }) });
   plusDkInviteBusy(false);

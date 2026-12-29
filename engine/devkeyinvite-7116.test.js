@@ -275,6 +275,23 @@ test('#7116 slice 2 round 3: bytes that can never be right for this invite say a
   assert.equal(await say('the coordinator did not name the enrolment'), di.SAY.notSent);
 });
 
+test('#7116 slice 2 round 21: every sentence join() matches is still thrown where it comes from', () => {
+  const fs = require('node:fs');
+  const src = (f) => fs.readFileSync(require('node:path').join(__dirname, f), 'utf8');
+  const mine = src('devkeyinvite.js');
+  const thrown = src('enrolsign.js') + src('devkeyenrol.js');
+  const lit = (s) => s.replace(/'/g, "\\'");   // as the source spells it
+  const matched = ["this computer's device key could not be read", 'these bytes enrol a key for a different company or member',
+    'the enrolment names a different inviting admin from the one asked', 'these bytes are not for the invite this computer joined with',
+    "these bytes enrol a different key from this computer's", 'these bytes carry a nonce escrowd did not issue'];
+  for (const m of matched) {
+    assert.ok(mine.includes("'" + lit(m) + "'"), 'join() matches: ' + m);
+    assert.ok(thrown.includes("new Error('" + lit(m)), 'still thrown: ' + m);
+  }
+  // CONTROL: a sentence nobody throws is not found.
+  assert.ok(!thrown.includes("new Error('these bytes are for nobody"));
+});
+
 test('#7116 slice 2 round 7: a computer with no signed-in email asks Kosmos+ nothing; a refusal that keeps the request open shows the key', async () => {
   const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot: fresh() });
   for (const email of ['', '   ', undefined]) {

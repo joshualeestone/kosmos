@@ -98,7 +98,11 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
   }
   // An email listed for two accounts is left out: the admin could not tell which one an invite is for.
   const emails = new Map();   // email -> the distinct accounts listed with it
-  for (const r of rows) if (EMAIL.test(r.email)) emails.set(r.email.toLowerCase(), (emails.get(r.email.toLowerCase()) || new Set()).add(r.accountId));
+  for (const r of rows) {
+    if (!EMAIL.test(r.email)) continue;
+    const k = r.email.toLowerCase();
+    emails.set(k, (emails.get(k) || new Set()).add(r.accountId));
+  }
   const seen = new Set();
   const list = [];
   for (const r of rows) {
