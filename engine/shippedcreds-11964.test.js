@@ -19,7 +19,9 @@ function auditPattern() {
 
 /* What tools/build-kosmos-bundle.sh puts under the tree the audit greps: server.js, package.json, non-test engine
    *.js and the signed service key set, bin/, every text file in web/, the two install/ files it copies, and the
-   release notes, which it builds from release/whats-new-pool.json (the whole pool is read: a superset, errs safe). */
+   release notes, which it builds from release/whats-new-pool.json (the whole pool is read: a superset, errs safe). Not
+   covered: the Info.plist the build writes from a heredoc in install/setup.sh, and the service key .sig staged at build
+   time; neither is in the repo. */
 function isText(p) { return !fs.readFileSync(p).includes(0); }
 function shippedFiles() {
   const out = ['server.js', 'package.json', 'install/kosmos', 'install/kosmos-report-hook.sh',
@@ -36,7 +38,7 @@ function shippedFiles() {
   };
   walk(path.join(ROOT, 'bin'));
   walk(path.join(ROOT, 'web'));
-  return out.filter((p) => fs.existsSync(p));
+  return out;
 }
 
 test('the audit pattern fires on a credential-shaped placeholder (control)', () => {
@@ -46,9 +48,11 @@ test('the audit pattern fires on a credential-shaped placeholder (control)', () 
 test('no shipped file holds a string the cut audit counts as a credential', () => {
   const pat = auditPattern();
   const files = shippedFiles();
-  for (const must of ['server.js', 'web/index.html', 'bin/board-watchdog.sh', 'install/kosmos', 'release/whats-new-pool.json']) {
+  for (const must of ['server.js', 'package.json', 'engine/handoffscan.js', 'web/index.html', 'bin/board-watchdog.sh',
+    'install/kosmos', 'install/kosmos-report-hook.sh', 'release/whats-new-pool.json']) {
     assert.ok(files.includes(path.join(ROOT, must)), 'the shipped list lost ' + must);
   }
+  for (const f of files) assert.ok(fs.existsSync(f), 'a listed shipped file is gone: ' + path.relative(ROOT, f));
   const hits = files.filter((f) => pat.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f));
   assert.deepEqual(hits, []);
 });
