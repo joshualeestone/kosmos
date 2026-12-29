@@ -52,6 +52,8 @@ computer, with no Approve, until Kosmos+ lets it lapse or the member pastes a ri
 Nothing is enrolled. Showing when such a request lapses is for the switch-on, not this slice.
 Switch-on check (round 31): if escrowd later refuses the member's key signature, the coordinator clears it, and
 the member's fresh paste starts a new entry that drops both admins' approvals; neither screen says so yet.
+Switch-on check (round 33): an older tunnel or one lacking the route reports "did not answer" for a call that was
+never sent, so the start path's unsure sentence can show then; confirm every member computer's tunnel first.
 Round 19: GET /api/org/devkeys/members (every member's email) needs a fresh sign-in from a remote session, as the two
 POSTs do. Slice 1's GET /api/org/devkeys does not yet; decide that at the switch-on.
 

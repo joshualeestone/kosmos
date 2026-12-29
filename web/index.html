@@ -65525,7 +65525,7 @@ function plusDevkeysMaybe(company, force = false) {
     if (org && PLUS_DK.org && org !== PLUS_DK.org) { PLUS_DK.left += 1; PLUS_DK.seen = new Map(); PLUS_DK.list = []; plusDkBoxes(); }
     if (org) PLUS_DK.org = org;   // an answer naming none (a read that failed) is no change (round 14)
     if (j.keyUnread !== true) PLUS_DK.key = j.key === true;   // round 24: one failed read keeps what was known
-    PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
+    if (j.keyUnread !== true) PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
     if (j.keyUnread !== true || j.join === true) PLUS_DK.join = j.join === true;   // kosmos#7116 slice 2; round 28: a failed read keeps it
     if (!force) PLUS_DK.said = '';

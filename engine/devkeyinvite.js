@@ -140,6 +140,8 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.because };
   const row = now.list.find((r) => r.member === member);
   if (!row) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : SAY.gone };
+  // Round 33: keepJoinCode is a synchronous read-modify-write, so two invites for two members never drop each
+  // other's code; an async write there would need a lock.
   const code = require('./devkeyenrol').newJoinCode();
   try { es(deps).keepJoinCode(org, member, code, { dataRoot }); }
   catch { return { ok: false, because: SAY.notSaved }; }
