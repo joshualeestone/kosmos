@@ -14,7 +14,7 @@ One new test file, `engine/tasklist.plantenotconn-11968.test.js`. No product cod
 ## Decisions
 1. **A real child run, not a stub of the handler.** The handler sits inside `if (require.main === module)` and is not exported. A real run tests the handler that ships. Exporting it only for a test would change the module's surface for no user gain. Rejected: moving the handler into `engine/clipipe.js`, which is a behaviour change with its own review, not a test.
 2. **Not a `cli.*` file**, so the #3628 guard does not scan it. It still checks that the exit status is a number before reading it.
-3. **Weakest premise:** that `setImmediate` in a preload runs after the main block. It does, because the main block is synchronous. The marker assertion would fail if it ever ran first.
+3. **Weakest premise:** that `setImmediate` in a preload runs after the main block. It does, because the main block is synchronous. If it ever ran first, the marker would still print, but the success-line and exit-status checks would fail (measured in review 2 by firing it at preload time: Unhandled 'error' event, rc 1).
 
 ## Measured
 - 3 of 3 pass.
@@ -22,3 +22,5 @@ One new test file, `engine/tasklist.plantenotconn-11968.test.js`. No product cod
   - drop ENOTCONN from the condition: only the ENOTCONN test goes red;
   - swallow every code: only the EIO control goes red.
 - A drifted board answer (`listState: open`) turns all 3 red.
+- Where it runs: Mac and Linux, through `tools/run-tests.sh`. The Windows runner (`tools/windows-tests.js` selectFiles) picks no tasklist test, so nothing here proves the behaviour on Windows. That is acceptable, because ENOTCONN on a closed reader is the Mac case (review 2).
+- The first full validation, on e6c2e12b3d, failed 1 test: the #9104 guard (every suite test file requires `test-support/tmpscope` first). My file did not. Fixed, and the guard, the #3628 guard and this file then passed 11 of 11 run directly.
