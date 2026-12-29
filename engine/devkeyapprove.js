@@ -32,6 +32,10 @@ const SAY = Object.freeze({
   waiting: 'Approved here. Kosmos+ adds it once the other approvals are in.',
   added: 'Approved. That computer\'s key is now in your company\'s list.',
   notSent: 'Kosmos+ did not take the approval. Try again in a moment.',
+  // Round 4 W2: Kosmos+ answered with a refusal that names no code (another admin signed as you, too many signed, ...).
+  refusedNow: 'Kosmos+ refused that approval, so nothing changed. Look at the list again.',
+  // Round 4 W3: refused, but Kosmos+ kept this admin's signature, so the row leaves this admin's list.
+  keptMine: 'Kosmos+ has your approval, but that computer is not added yet: its own Kosmos or the other admin has to approve again.',
   // Round 2 W3: no answer, or none Kosmos+ explained: the signature may have arrived.
   unknown: 'Kosmos+ did not answer, so the approval may have arrived or not. Look at the list again before trying.',
   ended: 'Kosmos+ refused it, so that computer has to start again from its own Kosmos.',
@@ -49,7 +53,10 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX = 16;   // the coordinator keeps at most 16 entries per company (devkeyroutes.rs PER_ORG)
 
 // Review 1 N3: enrolsign's fixed refusals say "enrolment"; a person reads "request".
-const plain = (t) => t.replace(/enrolment/g, 'request').replace(/its join code/g, 'that invite');   // round 3 nit 4
+// Round 4 nit 3: the inviter's missing code, said plainly.
+const plain = (t) => (t === 'you sent this invite, but its join code is not on this computer'
+  ? 'you sent this invite from another computer, or it is no longer saved here: send a new invite'
+  : t.replace(/enrolment/g, 'request').replace(/its join code/g, 'that invite'));
 
 const on = () => String(process.env.KOSMOS_ORG_DEVKEY_ENROL || '').trim() === '1';
 const es = (deps) => (deps && deps.enrolsign) || require('./enrolsign');
@@ -73,9 +80,12 @@ function view(row) {
     challenge: row.prepared && typeof row.prepared.challenge === 'string' ? row.prepared.challenge : null,
     // Round 3 W2: who sent the invite, from the signed bytes (an admin id is that admin's email), escaped by seadmin's
     // shownFields. Not shown when it is this computer's own invite (the row says so instead).
+    // Round 4 W1: a breached coordinator builds these bytes too, so only a plain address is named (as the email).
     invitedBy: row.prepared && row.inviterChecked !== true && row.prepared.shown && typeof row.prepared.shown.inviterAdminId === 'string'
-      ? row.prepared.shown.inviterAdminId : null,
-    inviterChecked: row.inviterChecked === true, unusual: row.unusual === true,
+      && EMAIL.test(row.prepared.shown.inviterAdminId) ? row.prepared.shown.inviterAdminId : null,
+    inviterChecked: row.inviterChecked === true,
+    unusual: row.unusual === true || !!(row.prepared && row.prepared.shown && typeof row.prepared.shown.inviterAdminId === 'string'
+      && !EMAIL.test(row.prepared.shown.inviterAdminId)),
     approvals: Array.isArray(row.signedBy) ? row.signedBy.length : 0,
     refused: typeof row.refused === 'string' && row.refused ? plain(row.refused) : null,
   };
@@ -89,7 +99,8 @@ async function pending({ org, signing, send, dataRoot, deps } = {}) {
   catch (err) {
     // Round 3 W1: a 404 is the routes switched off on that coordinator, and org_not_admin an admin key kept by someone
     // who is no longer an admin: nothing waits for this computer in either case, so nothing is said every minute.
-    if (err && (err.status === 404 || err.code === 'org_not_admin')) return { ok: true, list: [], rows: [] };
+    // Round 4 nit 1: and org_not_member / org_unpaid, which also last until something outside this screen changes.
+    if (err && (err.status === 404 || ['org_not_admin', 'org_not_member', 'org_unpaid'].includes(err.code))) return { ok: true, list: [], rows: [] };
     return { ok: false, because: SAY.notRead };
   }
   // Round 2 nit: two rows for one id is Kosmos+ contradicting itself, so nothing it listed is shown (as handoverapprove).
@@ -124,7 +135,13 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
     // Posting failed after signing: say what Kosmos+ said (W4: a key already enrolled is not "start again").
     if (m.startsWith('could not send the approval: ')) {
       if (err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
-      return { ok: false, because: err.ended === true ? SAY.ended : err.ended === false ? SAY.notSent : SAY.unknown };
+      if (err.ended === true) return { ok: false, because: SAY.ended };
+      if (err.ended === false) return kept(row.id);
+      // Round 4 W2: no code but a status means Kosmos+ answered: 404 is the entry gone, another 4xx a refusal, 429 busy.
+      if (err.status === 404) return { ok: false, because: SAY.gone };
+      if (err.status === 429) return { ok: false, because: SAY.notSent };
+      if (Number.isSafeInteger(err.status) && err.status >= 400 && err.status < 500) return { ok: false, because: SAY.refusedNow };
+      return { ok: false, because: SAY.unknown };
     }
     if (m === 'this invite was already used for another computer') return { ok: false, because: SAY.usedElsewhere };
     if (m === 'you sent this invite, but its join code is no longer on this computer' || m === 'this invite has expired: send a new one') return { ok: false, because: SAY.codeGone };
@@ -141,7 +158,18 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
   if (answer && answer.ok === true && answer.waiting === true) return { ok: true, because: SAY.waiting };
   if (answer && answer.ok === true) return { ok: true, because: SAY.added };
   if (answer && answer.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
-  return { ok: false, because: answer && answer.ended === true ? SAY.ended : answer && answer.ended === false ? SAY.notSent : SAY.unknown };
+  if (answer && answer.ended === true) return { ok: false, because: SAY.ended };
+  if (answer && answer.ended === false) return kept(row.id);
+  return { ok: false, because: SAY.unknown };
+
+  /* Round 4 W3: a refusal that leaves the entry open. If Kosmos+ kept this admin's signature, the entry no longer waits
+     for them (adminQueue leaves out what they signed), so "try again" would point at nothing. */
+  async function kept(id) {
+    let again;
+    try { again = await pending({ org, signing, send, dataRoot, deps }); } catch { again = null; }
+    if (again && again.ok && !again.rows.some((r) => r.id === id)) return { ok: false, because: SAY.keptMine };
+    return { ok: false, because: SAY.notSent };
+  }
 }
 
 module.exports = { SAY, ID, on, view, pending, approve };

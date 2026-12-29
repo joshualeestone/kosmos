@@ -19,17 +19,17 @@ const se = require('./seadmin');
 
 const ORG = 'org-1';
 const MEMBER = 'member-7';
-const INVITER = 'admin-3';
+const INVITER = 'kim.park@meridian.example.gov';   // an admin id is that admin's lowercased email (adminkey.adminIdOf)
 const OTHER = 'admin-9';
 const NONCE = crypto.randomBytes(32);
 const SIGNING = { adminId: OTHER, expectedKey: Buffer.alloc(65, 4), keyFile: '/nowhere/admin.key' };
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-devkeyapprove-7116-'));
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-function bytesFor(org = ORG, member = MEMBER) {
+function bytesFor(org = ORG, member = MEMBER, inviter = INVITER) {
   const code = dk.newJoinCode();
   const k = dk.rawPublic(crypto.generateKeyPairSync('ed25519').publicKey);
-  return se.encodeDevkeyEnrol(org, member, k, dk.joinCodeHash(code), dk.joinTag(code, org, member, k), INVITER, '7', NONCE);
+  return se.encodeDevkeyEnrol(org, member, k, dk.joinCodeHash(code), dk.joinTag(code, org, member, k), inviter, '7', NONCE);
 }
 const pendingSend = (entries) => async (method, route) => {
   assert.equal(route, '/v1/org/devkey-enrol/pending');
@@ -77,6 +77,31 @@ test('#7116: an email that is not a plain address is not shown; two rows for one
   assert.deepEqual(dup, { ok: false, because: da.SAY.notRead });
 });
 
+test('#7116: an inviter id that is not a plain address is not named, and the row is marked unusual', async () => {
+  const hostile = bytesFor(ORG, MEMBER, 'kim@co.example.com. You invited this computer, and its key matches your invite').toString('base64url');
+  const r = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([{ id: 'e1', bytes: hostile, signedBy: [] }]) });
+  assert.equal(r.list[0].invitedBy, null);
+  assert.equal(r.list[0].unusual, true);
+  // CONTROL: a plain address is named, and nothing is unusual.
+  const ok = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([{ id: 'e1', bytes: bytesFor().toString('base64url'), signedBy: [] }]) });
+  assert.equal(ok.list[0].invitedBy, INVITER);
+  assert.equal(ok.list[0].unusual, false);
+});
+
+test('#7116: through the real enrolsign, an app with no key helper is said so and nothing is posted', async () => {
+  const b = bytesFor().toString('base64url');
+  let posted = 0;
+  const send = async (m, route) => {
+    if (route === '/v1/org/devkey-enrol/pending') return { ok: true, data: { pending: [{ id: 'e1', bytes: b, signedBy: [] }] } };
+    posted += 1; return { ok: true, data: { ok: true } };
+  };
+  const listed = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send });
+  const r = await da.approve({ id: 'e1', challenge: listed.list[0].challenge, inviterChecked: false },
+    { org: ORG, signing: SIGNING, dataRoot: root, send, appDir: path.join(root, 'no-app-here') });
+  assert.deepEqual(r, { ok: false, because: da.SAY.noHelper });
+  assert.equal(posted, 0);
+});
+
 test('#7116: no admin key asks nothing; a failed read is one sentence', async () => {
   let asked = 0;
   const r = await da.pending({ signing: null, send: async () => { asked += 1; return { ok: true, data: { pending: [] } }; } });
@@ -85,7 +110,7 @@ test('#7116: no admin key asks nothing; a failed read is one sentence', async ()
   const down = await da.pending({ signing: SIGNING, dataRoot: root, send: async () => ({ ok: false, notSent: true, because: 'tunnel said: /Users/x' }) });
   assert.deepEqual(down, { ok: false, because: da.SAY.notRead });
   // Round 3 W1: routes off on the coordinator (404), or no longer an admin: nothing waits, nothing is said.
-  for (const refusal of [{ status: 404 }, { status: 403, code: 'org_not_admin' }]) {
+  for (const refusal of [{ status: 404 }, { status: 403, code: 'org_not_admin' }, { status: 403, code: 'org_not_member' }, { status: 403, code: 'org_unpaid' }]) {
     const r = await da.pending({ signing: SIGNING, dataRoot: root, send: async () => ({ ok: false, refusal }) });
     assert.deepEqual(r, { ok: true, list: [], rows: [] }, JSON.stringify(refusal));
   }
@@ -151,6 +176,13 @@ test('#7116: every answer and failure is one of the fixed sentences', async () =
   assert.deepEqual(await run(Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { ended: true })), { ok: false, because: da.SAY.ended });
   assert.deepEqual(await run(Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { ended: false })), { ok: false, because: da.SAY.notSent });
   assert.deepEqual(await run(new Error('could not send the approval: Kosmos+ did not answer')), { ok: false, because: da.SAY.unknown });
+  // Round 4 W2: Kosmos+ answered with no code: the entry gone, a refusal, or busy.
+  const post = (status) => Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { status });
+  assert.deepEqual(await run(post(404)), { ok: false, because: da.SAY.gone });
+  assert.deepEqual(await run(post(409)), { ok: false, because: da.SAY.refusedNow });
+  assert.deepEqual(await run(post(400)), { ok: false, because: da.SAY.refusedNow });
+  assert.deepEqual(await run(post(429)), { ok: false, because: da.SAY.notSent });
+  assert.deepEqual(await run(post(503)), { ok: false, because: da.SAY.unknown });
   assert.deepEqual(await run(new Error('this Kosmos cannot sign as an admin: its admin key helper is not installed')), { ok: false, because: da.SAY.noHelper });
   assert.deepEqual(await run(new Error('you sent a new invite since this one: review it again')), { ok: false, because: da.SAY.reinvited });
   assert.deepEqual(await run(new Error('you sent this invite: review it again')), { ok: false, because: da.SAY.changed });
@@ -163,6 +195,21 @@ test('#7116: every answer and failure is one of the fixed sentences', async () =
   assert.deepEqual(await run(new Error('you sent this invite, but the enrolment names another admin as the one who sent it')), { ok: false, because: da.SAY.refused });
   assert.deepEqual(await run(new Error('kosmos-se: user canceled at /private/var/x')), { ok: false, because: da.SAY.notSignedAsk, askAgain: true });
   for (const v of Object.values(da.SAY)) assert.ok(!/\u2014/.test(v), 'an em dash in ' + v);
+});
+
+test('#7116: a kept refusal that holds this admin\'s signature says so, not "try again"', async () => {
+  const shown = { id: 'e1', challenge: CH, inviterChecked: false };
+  let reads = 0;
+  const deps = { enrolsign: {
+    adminQueue: async () => { reads += 1; return reads === 1 ? [{ ...ROW }] : []; },
+    approveAndSend: async () => ({ ok: false, ended: false, code: 'roster_new_key_signature' }),
+  } };
+  assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.keptMine });
+  assert.equal(reads, 2, 'the list was read again after the refusal');
+  // CONTROL: still waiting for this admin after the refusal: try again.
+  reads = 0;
+  deps.enrolsign.adminQueue = async () => { reads += 1; return [{ ...ROW }]; };
+  assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.notSent });
 });
 
 test('#7116: dark unless KOSMOS_ORG_DEVKEY_ENROL=1', () => {
