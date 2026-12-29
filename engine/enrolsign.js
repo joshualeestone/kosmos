@@ -228,7 +228,7 @@ async function approveAndSend(id, prepared, opts = {}) {
 
 /* ---- the coordinator routes (Renet Tilley's pinned interface, #7116 comment 7021733967, as corrected 14:45) ----
    Every call is a signed Mac request (remote.macRequest); the org is always the calling Mac's own, never in a body.
-   All three are POST on fixed paths (a signed request signs its path, so the entry's id goes in the body).
+   All four are POST on fixed paths (a signed request signs its path, so the entry's id goes in the body).
    `send` is that function, injectable for tests. Bytes the coordinator returns are decoded here before anything uses
    them, and a signature leaves only for bytes that decode as an enrolment. */
 const ROUTE = '/v1/org/devkey-enrol';

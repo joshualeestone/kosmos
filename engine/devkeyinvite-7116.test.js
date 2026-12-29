@@ -59,7 +59,6 @@ test('#7116 slice 2: an invite is one line that decodes back to what was put in,
   assert.ok(!/\s/.test(t), 'one line');
   const d = di.decode(t);
   assert.deepEqual({ ...d, code: d.code.toString('hex') }, { org: ORG, member: MEMBER, inviter: ADMIN, code: code.toString('hex'), email: 'mia@acme.test' });
-  assert.equal(di.decode(di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code, email: 'mia@acme.test' })).email, 'mia@acme.test');
   assert.equal(di.decode(wrongE({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex'), e: 'not an email' })), null, 'a bad email is a bad invite');
   assert.equal(di.decode(wrongE({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex') })), null, 'an invite with no email is a bad invite (round 5)');
   assert.throws(() => di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code }), /email/, 'encode never makes an invite decode refuses (round 11)');

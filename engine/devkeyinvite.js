@@ -35,7 +35,7 @@ const SAY = Object.freeze({
   notAdmin: 'Kosmos+ says you are no longer an admin of this company, so you cannot invite a computer.',
   gone: 'That person is no longer a member of your company, so no invite was made.',
   notSaved: 'The invite could not be saved on this computer, so none was made. Try again in a moment.',
-  made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer, and replaces any invite you made for them before.',
+  made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and replaces any invite you made for them before.',
   badInvite: 'That is not a computer invite from Kosmos. Copy the whole invite and paste it again.',
   otherCompany: 'That invite is for another company, not the one this computer is in.',
   notMine: 'That invite was made for another member. Ask your admin for one made for you.',
