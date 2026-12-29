@@ -329,7 +329,8 @@ struct ChatList: UIViewRepresentable {
             // animation). These tell the causes apart at the next sighting: the state as the scroll is asked for (where the
             // animated modes' page up would go, the list's size, whether it is on screen), then in the report how many moves
             // were seen while watched, the highest point reached ("up" = y0 - lowest offset), the content height again, and whether
-            // this list is still on screen (a list made again after the ask leaves this one off screen, reporting).
+            // this list is still on screen (a list made again after the ask leaves this one off screen, reporting), and when the
+            // last counted pin landed ("lastpin", ms after the ask as in events, "none" if none).
             // Int(exactly:) of a rounded value, so an odd number in the fields below reads -1 instead of trapping in the very
             // run it measures. `moved` and `short` keep their plain Int(...), which the test already parses as before.
             func n(_ v: CGFloat) -> Int { Int(exactly: v.rounded()) ?? -1 }
@@ -342,7 +343,10 @@ struct ChatList: UIViewRepresentable {
             debugLastPinMs = -1
             debugWindowOpened = false
             debugGraced = false
-            debugPinsUntil = CACurrentMediaTime() + watch
+            // kosmos#9726: the fix-off controls (see finish() below) count on past the watch, so no pin falls between the
+            // watch's end and finish()'s first look.
+            let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
+            debugPinsUntil = CACurrentMediaTime() + watch + (control ? 0.3 : 0)
             debugDragLog = []
             debugDragMoves = 0
             debugDragOwnMoves = 0
@@ -383,11 +387,10 @@ struct ChatList: UIViewRepresentable {
                 list.setContentOffset(CGPoint(x: 0, y: y), animated: true)
             }
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
-            // kosmos#9726: a control arm (the fix off) exists to see the pin; on a slow runner it can land after the watch.
-            // There the report waits for the first pin, up to 5 s more, counting pins meanwhile. Fix-on arms keep their window,
-            // and so does "still", whose control reads dragged, not pins (nothing moves, so no pin comes to wait for).
-            // finish() holds self strongly until it reports (at most watch + 5.1 s, a DEBUG sample only).
-            let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
+            // kosmos#9726: the fix-off controls (KOSMOS_SAMPLE_NOPERSONSCROLL) exist to see the pin; on a slow runner it can
+            // land after the watch. There the report waits for the first pin, up to 5 s more, counting pins meanwhile. Every
+            // other arm keeps its window: the fix-on arms, the by-the-clock control (it does not set that variable), and
+            // "still", whose control reads dragged, not pins. finish() holds self strongly until it reports (a DEBUG sample only).
             let latest = CACurrentMediaTime() + watch + 5.1
             func finish() {
                 guard let list = self.list else { return }
