@@ -59,7 +59,8 @@ const es = (deps) => (deps && deps.enrolsign) || require('./enrolsign');
 
 /** The one line a person sends. */
 function encode({ org, member, inviter, code, email }) {
-  const body = JSON.stringify({ o: org, m: member, i: inviter, c: Buffer.from(code).toString('hex'), ...(email ? { e: email } : {}) });
+  if (typeof email !== 'string' || !EMAIL.test(email)) throw new Error('an invite names the member\'s email');   // decode refuses one without
+  const body = JSON.stringify({ o: org, m: member, i: inviter, c: Buffer.from(code).toString('hex'), e: email });
   return PREFIX + Buffer.from(body, 'utf8').toString('base64url');
 }
 

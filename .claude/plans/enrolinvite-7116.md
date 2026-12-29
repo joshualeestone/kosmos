@@ -44,6 +44,8 @@ under another member, and both screens then show the same fingerprint. The membe
 account id independently today. Recorded for the switch-on decision; not fixed in this slice.
 Relay needs a tunnel built with devkey-enrol/members in MAC_REQUEST_ROUTES on the Mac before the invite form can
 read members; until then it says Kosmos+ could not be asked (dark anyway).
+Switch-on check (round 11): Approve needs keySigned: true on each pending row, so the relay's pending must always
+send it; a row without it reads as waiting for that computer and cannot be approved (fails closed).
 
 ## Review
 Blind rounds alternating opus and sonnet; per-round findings and fixes are in the pre-challenge proof. Deferred:

@@ -62,6 +62,7 @@ test('#7116 slice 2: an invite is one line that decodes back to what was put in,
   assert.equal(di.decode(di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code, email: 'mia@acme.test' })).email, 'mia@acme.test');
   assert.equal(di.decode(wrongE({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex'), e: 'not an email' })), null, 'a bad email is a bad invite');
   assert.equal(di.decode(wrongE({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex') })), null, 'an invite with no email is a bad invite (round 5)');
+  assert.throws(() => di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code }), /email/, 'encode never makes an invite decode refuses (round 11)');
   // A mail program's line breaks and spaces are ignored.
   assert.ok(di.decode('  ' + t.slice(0, 30) + '\n' + t.slice(30) + ' \n'));
   // Not ours, damaged, or the wrong shape.
