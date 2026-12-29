@@ -27,6 +27,7 @@ engine/kosmos-report-hook.board-proof-1765.test.js
 engine/loginexpiry-sandbox-8050.test.js
 engine/marker-registry.test.js
 engine/rawwrites-8718.test.js
+engine/shippedcreds-11964.test.js
 engine/status.tmux-bin.test.js
 engine/tasks.localpaths-8585.test.js
 engine/tmux-kill-socket-6857.test.js
@@ -35,7 +36,6 @@ engine/usage-world-5532.test.js
 engine/use-strict-first-5663.test.js
 engine/win32-separator-guard.test.js
 engine/windows-coupling-audit-1732.test.js
-engine/shippedcreds-11964.test.js
 engine/windows-tests-1777.test.js
 engine/world-mac-identity-1704.test.js
 fixture-discipline.test.js

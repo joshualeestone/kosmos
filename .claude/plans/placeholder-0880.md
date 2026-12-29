@@ -16,6 +16,6 @@ No key was involved.
 - The shipped-file list follows tools/build-kosmos-bundle.sh by hand (round 2: package.json, bin/, every text file in
   web/, the two install/ files, the service key set, and the whole What's New pool as a superset of the release
   notes), with named entries asserted. It is not parsed from the build, so a new copy line there is not covered until
-  this list learns it; round 4: a test now reds when the build copies a repo path the list does not sweep, and every
+  this list learns it; round 4: a test now reds when a cp line of the build names a repo path the list does not sweep (round 5: every source on the line; loop and sourced-lib copies are not read), and every
   alternative of the pattern has a JS sample. Weakest premise: the list is still hand-kept, now with a check.
 - Listed in tools/pre-pr-guards.txt, since it sweeps the repo and requires no module a branch would touch.
