@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits
 /* kosmos#11968: the tasklist verbs end quietly when stdout fails because the reader left (EPIPE, and ENOTCONN on a Mac,
    kosmos#11937). The ENOTCONN half was proven only by a race (1 run in 24 under load), and a race can simply fail to come
    up. This plants each code straight onto stdout in a real `node engine/tasklist.js` run, so every branch runs once,
@@ -47,7 +48,7 @@ function runPlanted(code) {
 for (const code of ['ENOTCONN', 'EPIPE']) {
   test('kosmos#11968: a planted ' + code + ' on stdout is a quiet exit 0 (the reader left)', () => {
     const r = runPlanted(code);
-    assert.match(r.stdout, /0 built tasks in p\./, 'the verb reached its success path, so its own exit was 0');
+    assert.match(r.stdout, /0 built tasks in p\./, 'the verb reached its success path, so its own exit was 0; stderr: ' + r.stderr);
     assert.match(r.stderr, new RegExp('PLANTED ' + code), 'the planted error must actually have been emitted');
     assert.strictEqual(r.status, 0, code + ' must end quietly; stderr: ' + r.stderr);
     assert.doesNotMatch(r.stderr, /Error: write|Unhandled 'error'|\n\s+at /, 'no stack trace for ' + code);
@@ -56,7 +57,7 @@ for (const code of ['ENOTCONN', 'EPIPE']) {
 
 test('kosmos#11968 control: an unrelated stdout error (EIO) still throws', () => {
   const r = runPlanted('EIO');
-  assert.match(r.stdout, /0 built tasks in p\./, 'the verb reached its success path, so only EIO can make the exit non-zero');
+  assert.match(r.stdout, /0 built tasks in p\./, 'the verb reached its success path, so only EIO can make the exit non-zero; stderr: ' + r.stderr);
   assert.match(r.stderr, /PLANTED EIO/, 'the planted error must actually have been emitted');
   assert.notStrictEqual(r.status, 0, 'EIO is not a reader leaving; it must not exit 0');
   assert.match(r.stderr, /write EIO/, 'the EIO error is reported');
