@@ -132,16 +132,17 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   return { ok: true, invite: encode({ org, member, inviter: signing.adminId, code, email: row.email }), email: row.email, because: SAY.made };
 }
 
-/**
- * The member's computer: start this computer's request from a pasted invite. `org` is this computer's own company.
- * Answers `{ ok: true, fingerprint, because }` (the request waits for the admins) or `{ ok: false, because }`, with
- * `fingerprint` too when a refusal leaves the request open with this computer's key in it.
- */
+// The key's fingerprint as both screens show it.
 function fingerprintOf(d) {
   const se = require('./seadmin');
   return se.fingerprintDisplay(se.devkeyFingerprint(d.org, d.member, d.key));
 }
 
+/**
+ * The member's computer: start this computer's request from a pasted invite. `org` is this computer's own company.
+ * Answers `{ ok: true, fingerprint, because }` (the request waits for the admins) or `{ ok: false, because }`, with
+ * `fingerprint` too when a refusal leaves the request open with this computer's key in it.
+ */
 async function join(text, { org, email, send, deviceKey, deps } = {}) {
   const inv = decode(text);
   if (!inv) return { ok: false, because: SAY.badInvite };

@@ -42,7 +42,11 @@ function standIn() {
       if (b.holdRead) await new Promise((r) => { b.releaseRead = r; });
       return answer({ key: b.key, list: [], ...(b.join ? { join: true } : {}), ...(b.org ? { org: b.org } : {}) });
     }
-    if (url === '/api/org/devkeys/members') { b.memberReads += 1; return answer(b.members, b.members.ok ? 200 : 409); }
+    if (url === '/api/org/devkeys/members') {
+      b.memberReads += 1;
+      if (b.holdMembers) await new Promise((r) => { b.releaseMembers = r; });
+      return answer(b.members, b.members.ok ? 200 : 409);
+    }
     if (url === '/api/org/devkeys/invite' || url === '/api/org/devkeys/join') {
       b.posts.push([url, JSON.parse(init.body)]);
       if (b.hold) await new Promise((r) => { b.release = r; });
@@ -99,6 +103,7 @@ function standIn() {
     say(JSON.stringify(opts) === JSON.stringify([['acct_1', 'sam.lee@meridian.example.gov'], ['acct_2', 'kim.park@meridian.example.gov']]), `${tag} members are offered by email`, JSON.stringify(opts));
     say((await page.evaluate(() => window.__b.memberReads)) === 1, `${tag} the members were read once`);
     say((await page.locator('#plus-org-dkinvite-start').innerText()) === 'Read the list again', `${tag} once the list is open the button reads it again`);
+    say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-dkinvite-who'), `${tag} focus goes to the member choice (round 18)`);
     await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
     await pic('pick', inv);
     await page.locator('#plus-org-dkinvite-make').click();
@@ -153,6 +158,15 @@ function standIn() {
     await page.evaluate(async () => { window.__b.hold = false; window.__b.release(); await new Promise((r) => setTimeout(r, 50)); });
     say((await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkinvite-out').evaluate((e) => e.hidden)),
       `${tag} an invite answered after the admin key went away is not kept`);
+    await board({ key: true, join: true });
+    // Round 18: the same for the member list: an answer after the key went away fills nothing behind the hidden box.
+    await page.evaluate(() => { Object.assign(window.__b, { holdMembers: true, releaseMembers: null }); });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => typeof window.__b.releaseMembers === 'function');
+    await board({ key: false, join: true });
+    await page.evaluate(async () => { window.__b.holdMembers = false; window.__b.releaseMembers(); await new Promise((r) => setTimeout(r, 50)); });
+    say((await page.locator('#plus-org-dkinvite-who option').count()) === 0 && (await page.locator('#plus-org-dkinvite-msg').textContent()) === '',
+      `${tag} a member list answered after the admin key went away is not kept`);
     await board({ key: true, join: true });
 
     // The member's computer.

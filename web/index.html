@@ -65605,8 +65605,8 @@ async function plusDkInviteStart() {
   const left = PLUS_DK.left;
   const j = await plusDkJson('/api/org/devkeys/members');
   plusDkInviteBusy(false);
-  if (left !== PLUS_DK.left) return;
-  if (!j || j.ok !== true || !Array.isArray(j.list)) { msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.'; return; }
+  if (left !== PLUS_DK.left || document.getElementById('plus-org-dkinvite').hidden) return;   // round 18: as Make invite
+  if (!j || j.ok !== true || !Array.isArray(j.list)) { msg.textContent = j && typeof j.because === 'string' ? j.because : 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.'; msg.focus(); return; }
   PLUS_DKI.members = j.list.filter((m) => m && typeof m.member === 'string' && typeof m.email === 'string');
   const sel = document.getElementById('plus-org-dkinvite-who');
   const was = sel.value;   // reading the list again keeps the member already chosen, while they are still listed
@@ -65618,6 +65618,7 @@ async function plusDkInviteStart() {
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
   else if (!kept) { sel.selectedIndex = -1; msg.textContent = 'The member you chose is no longer listed. Choose again.'; }   // Make invite then does nothing until a choice
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';
+  (PLUS_DKI.members.length ? sel : msg).focus();   // round 18: the pressed button was off, so focus goes where to act next
 }
 async function plusDkInviteMake() {
   const sel = document.getElementById('plus-org-dkinvite-who');

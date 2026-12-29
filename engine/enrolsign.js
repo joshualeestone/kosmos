@@ -13,8 +13,8 @@
  *   - talks to the coordinator's devkey routes (Renet Tilley's pinned interface, #7116 comment 7021733967): the member's
  *     Mac starts and signs (startAndSign), an admin lists (pending, adminQueue), posts an approval (postAdminSig) and
  *     reads the company's members to make an invite (members, slice 2).
- * Not here: the screen (it waits on where invites are made, #7116 comment 7021307518); making the admin key (a person at
- * the screen, #7892 gate 6); shipping kosmos-se (sebundle-7116, with Baron). */
+ * Not here: the screens (engine/devkeyapprove.js and engine/devkeyinvite.js, Settings > Kosmos+); making the admin key
+ * (a person at the screen, #7892 gate 6); shipping kosmos-se (sebundle-7116, with Baron). */
 
 const fs = require('node:fs');
 const path = require('node:path');
