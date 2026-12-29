@@ -31,3 +31,21 @@ sensitiveForFix (about line 766), inAnyProject (about 813), keptRoots (233), att
 ## Weakest premise
 That a per-chain identity check over agent folders gives the same verdicts as the kept-set membership for every
 KOSMOS_WRITES entry (a kept FILE that is a link elsewhere: keptRoots used idOf(own/f), which follows the link).
+
+## Design notes for item 2 (19:15, before building)
+- hiddenRefusal reads only k.home / k.homeId, so every check in sensitiveForFix before the final kept check needs only
+  the BASE roots (home, data, workers, library ids, the wholesale named roots). Only the final
+  `chain.some(c => k.kept.has(c.id))` needs the per-agent part.
+- Proposed: keptRoots(..., { agents: false }) builds the base only; sensitiveForFix uses it, and at the end checks the
+  base kept set, then agents one by one: idOf(workerDir(key)) once per agent; if that id is in the chain at index i>0,
+  the file is kept when chain[i-1] is, by identity, own/f for some f in KOSMOS_WRITES (stat those only for THAT agent).
+  Created agents need no per-agent work (the workers root is kept wholesale in the base).
+- Verdict difference to settle (weakest premise): keptRoots kept idOf(own/f), which FOLLOWS a link, so a connected
+  agent's CLAUDE.md linked to a file ELSEWHERE made that target kept. The per-chain check misses a target outside
+  own. Options: (a) accept and record (advice only; a link to a file in the same folder, the common case, is still
+  caught); (b) lstat each own/f and resolve only the links (lstat is cheap, but it is again 9 per agent). Decide (a)
+  unless a reviewer finds a real case; write it on the card.
+- The dead-mount concern is not removed by fewer stats: the first stat of a dead mount still blocks. Say so on the
+  card: this cuts the count (116 -> agents + base), not the worst case.
+- Pin: a test that counts fs.statSync calls (wrap it) during attach of a plain /tmp file with N connected agents,
+  asserting at most base + N, plus the existing verdict tests unchanged.
