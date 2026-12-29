@@ -50,6 +50,8 @@ const SAY = Object.freeze({
   unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
   notAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then paste the invite again.',
+  notAllowedFinal: 'Kosmos+ will not allow this computer on your account. Retire it from your account page and set it up again, then paste the invite again.',
+  newKeySig: 'Kosmos+ did not take this computer\'s signature. Paste the invite again to send a new one.',
   sent: 'Sent. Your admins check this key against the one shown here, then approve it.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
@@ -162,6 +164,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
   } catch (err) {
     const m = String(err && err.message);
     if (m === 'this computer\'s device key could not be read') return { ok: false, because: err.missing === true ? SAY.noDeviceKey : SAY.keyUnread };
+    // Only the member half can happen here: the invite's company was checked against this computer's above.
     if (m === 'these bytes enrol a key for a different company or member') return { ok: false, because: SAY.notMine };
     // Bytes that can never be right for this invite: the same invite fails the same way every time.
     if (m === 'the enrolment names a different inviting admin from the one asked' || m === 'these bytes are not for the invite this computer joined with'
@@ -180,6 +183,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
       // only a code with no status, from a tunnel that drops it, is read as the entry's.
       const aboutEntry = st === null;
       if (aboutEntry && err.ended === true) return { ok: false, because: SAY.ended };
+      if (aboutEntry && err.code === 'roster_new_key_signature') return { ok: false, because: SAY.newKeySig };   // round 25
       if (aboutEntry && err.ended === false && err.decoded) return { ok: false, fingerprint: fingerprintOf(err.decoded), because: SAY.stillOpen };
       if (st !== null) return { ok: false, because: SAY.notSent };
       return { ok: false, because: err.code ? SAY.notSent : SAY.unsure };   // no answer at all: it may have arrived
@@ -189,7 +193,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     // Round 24, measured in the relay: start's own refusals carry no code, and a coded 4xx comes from the checks on the
     // calling computer and account (org.rs mac_caller, devkeyroutes.rs member_of), never from the invite. So none says
     // ask for a new invite. A computer not yet allowed on its account (macs.rs held_refusal) is told what to do.
-    if (err && err.code === 'own_lineage') return { ok: false, because: SAY.notAllowed };
+    if (err && err.code === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.notAllowedFinal : SAY.notAllowed };
     // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls here too.
     return { ok: false, because: SAY.notSent };
   }
@@ -203,6 +207,9 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
   if (r.ended === true) return { ok: false, because: SAY.ended };
   // Refused, and the entry stays open at Kosmos+ with this computer's key in it: the admins can still see it, so the
   // key they compare is shown here too.
+  // Round 25: the coordinator clears this computer's signature on this code (devkeyroutes.rs clear_for), so the admins
+  // see the request waiting for this computer: a fresh paste, not the admins, moves it.
+  if (a.code === 'roster_new_key_signature') return { ok: false, because: SAY.newKeySig };
   if (r.ended === false && typeof a.code === 'string') return { ok: false, fingerprint, because: SAY.stillOpen };
   return { ok: false, because: SAY.notSent };
 }

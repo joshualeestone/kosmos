@@ -174,7 +174,7 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
   assert.equal(acc.because, di.SAY.added);
   assert.match(acc.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/);
   // A refusal escrowd keeps open says so (round 7), never "Sent"; a refusal with no code: not sent.
-  const keptOpen = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false, code: 'roster_new_key_signature', ended: false } }).send, deviceKey: macKey() });
+  const keptOpen = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false, code: 'roster_signers', ended: false } }).send, deviceKey: macKey() });
   assert.equal(keptOpen.because, di.SAY.stillOpen);
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false } }).send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent });
   // Start answered with escrowd's refusal and no entry (2xx, ended: true): no nonce issued, so try again; start refused
@@ -186,6 +186,13 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
   const held = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 403, code: 'own_lineage' } } } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: held.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notAllowed },
     'a computer not yet allowed is told to allow it, not to ask for a new invite');
+  // Round 25: the two final own_lineage sentences (macs.rs held_refusal) say retire and set up again.
+  const final = (said) => coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, because: said, refusal: { status: 403, code: 'own_lineage' } } } });
+  for (const said of ['this computer was not allowed on your account; retire this computer and set it up again',
+    'this computer is still waiting to be allowed, and no other computer on your account is left to allow it; retire this computer and set it up again'])
+    assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: final(said).send, deviceKey: macKey() })).because, di.SAY.notAllowedFinal, said);
+  // CONTROL: the waiting sentence, which also ends in retire, is still a wait.
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: final('this computer is not allowed yet; allow it from your other computer first. If that computer is gone, retire it from your account page once it has been off for a day, then retire this computer and set it up again').send, deviceKey: macKey() })).because, di.SAY.notAllowed);
   // CONTROL: the plain waiting answer is "Sent".
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: macKey() })).because, di.SAY.sent);
 });
@@ -235,6 +242,10 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   const okAnswer = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: mk });
   assert.equal(kept.fingerprint, okAnswer.fingerprint, 'CONTROL: the same key a sent request shows');
   assert.equal(await say({ status: 500, code: 'devkey_bad_join' }), di.SAY.notSent, 'a 5xx says nothing about the entry');
+  // Round 25: a refused key signature is cleared at the coordinator, so this computer sends a new one by pasting again.
+  assert.equal(await say({ code: 'roster_new_key_signature' }), di.SAY.newKeySig);
+  const ks = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false, code: 'roster_new_key_signature' } }).send, deviceKey: macKey() });
+  assert.equal(ks.because, di.SAY.newKeySig, 'the 2xx answer too');
   assert.equal(await say({}), di.SAY.unsure, 'no answer at all: it may have arrived');
   const never = coordinator({ refuse: { '/v1/org/devkey-enrol/sign': { ok: false, notSent: true, because: 'not connected' } } });
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: never.send, deviceKey: macKey() })).because, di.SAY.again, 'it never left this computer: paste again, not "may have arrived"');

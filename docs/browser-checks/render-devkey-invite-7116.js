@@ -230,6 +230,15 @@ function standIn() {
     await page.waitForFunction(() => /another company/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
     say(!(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} a refused invite is said and shows no key`);
     await pic('joinrefused', join);
+    // Round 25: a join answered after its box hid (the switch went off between reads) writes nothing into it.
+    await page.evaluate(() => { Object.assign(window.__b, { hold: true, release: null, joinAnswer: { ok: true, fingerprint: 'aaaaaaaa bbbbbbbb cccccccc dddddddd', because: 'LATE ANSWER' } }); });
+    await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.late');
+    await page.locator('#plus-org-dkjoin-go').click();
+    await page.waitForFunction(() => typeof window.__b.release === 'function');
+    await board({ key: true, join: false });
+    await page.evaluate(async () => { window.__b.hold = false; window.__b.release(); await new Promise((r) => setTimeout(r, 50)); });
+    await board({ key: true, join: true });
+    say(!/LATE ANSWER/.test(await page.locator('#plus-org-dkjoin-msg').innerText()) && !/aaaaaaaa/.test(await page.locator('#plus-org-dkjoin-key').textContent()), `${tag} a join answered after its box hid writes nothing into it`);
     // Round 8: a paste far longer than an invite is said at once and nothing is sent.
     await page.evaluate(() => { window.__b.posts = []; });
     await page.locator('#plus-org-dkjoin-text').fill('x'.repeat(5000));

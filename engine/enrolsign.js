@@ -253,6 +253,10 @@ const answerOf = (r, doing, entry) => {
     const err = new Error('could not ' + doing + ': ' + why);
     if (r && r.refusal && typeof r.refusal.code === 'string') err.code = r.refusal.code;
     if (r && r.notSent) err.notSent = true;   // kosmos#7116 slice 2: never left this computer
+    // kosmos#7116 slice 2 round 25: own_lineage carries three sentences (coordinator macs.rs held_refusal); two are final
+    // (refused, or no computer left to allow it). Which one is kept as a flag; the words stay hidden.
+    if (err.code === 'own_lineage' && r && typeof r.because === 'string')
+      err.lineageFinal = /was not allowed on your account|no other computer on your account is left/.test(r.because);
     // kosmos#7116 slice 1: the refusal's HTTP status, so a screen can read a 404 (the routes are off there) as nothing waiting.
     if (r && r.refusal && Number.isSafeInteger(r.refusal.status)) err.status = r.refusal.status;
     if (entry) {

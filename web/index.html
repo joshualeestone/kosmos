@@ -65680,7 +65680,7 @@ async function plusDkJoin() {
   PLUS_DKI.joining = false;
   btn.disabled = false;
   btn.textContent = 'Add this computer';
-  if (left !== PLUS_DK.left) return;
+  if (left !== PLUS_DK.left || document.getElementById('plus-org-dkjoin').hidden) return;   // round 25
   if (j && typeof j.fingerprint === 'string') {   // also on a refusal that keeps the request open (round 7)
     key.textContent = 'This computer\'s key: ' + j.fingerprint;
     key.hidden = false;
