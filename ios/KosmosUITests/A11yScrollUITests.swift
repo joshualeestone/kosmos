@@ -10,7 +10,7 @@ import XCTest
 final class A11yScrollUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    private struct Report { let pins: Int; let atEnd: Bool; let moved: Int; let window: Bool; let dragged: Bool; let short: Int; let graced: Bool; let label: String }
+    private struct Report { let pins: Int; let atEnd: Bool; let moved: Int; let window: Bool; let dragged: Bool; let short: Int; let graced: Bool; let up: Int; let label: String }
 
     private func scrollUp(mode: String, fixOff: Bool = false, windowByClock: Bool = false, noStallGrace: Bool = false, askByClock: Bool = false) throws -> Report {
         let app = XCUIApplication()
@@ -29,7 +29,7 @@ final class A11yScrollUITests: XCTestCase {
         XCTAssertTrue(marker.waitForExistence(timeout: 30), "CONTROL: the scroll never reported")
         // "sample a11y scroll pins <n>, at end <bool>, moved <n>, window <bool>, dragged <bool>, short <n>, graced <bool>,
         // y0 <n>, target <n>, height <n>, content <n>, onscreen <bool>, moves <n>, up <n>, content2 <n>, onscreen2 <bool>,
-        // events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are for reading a failure;
+        // lastpin <ms|none>, events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are for reading a failure;
         // only that an opened window is in events is asserted, below). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
         // askgone (the ask let go without opening a window), mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying
         // out), mv:<f|w|a|n> for the first 6 other moves (a finger's, a window already open, an ask waiting so it opens, no
@@ -49,7 +49,7 @@ final class A11yScrollUITests: XCTestCase {
             let events = after("events") ?? ""
             XCTAssertTrue(events.contains("open@") || events.hasSuffix("more"), "CONTROL: the window opened and the event log does not say so, so the log cannot explain a failure: \(label)")
         }
-        return Report(pins: pins, atEnd: words[at + 2] == "true", moved: moved, window: window == "true", dragged: dragged == "true", short: short, graced: after("graced") == "true", label: label)
+        return Report(pins: pins, atEnd: words[at + 2] == "true", moved: moved, window: window == "true", dragged: dragged == "true", short: short, graced: after("graced") == "true", up: after("up").flatMap(Int.init) ?? -1, label: label)
     }
 
     // The controls: before this slice the list pinned itself back during such a scroll. If a control reads 0 pins, the check
@@ -57,11 +57,15 @@ final class A11yScrollUITests: XCTestCase {
     func testWithoutTheFixAnAnimatedScrollIsHeldAtTheEnd() throws {
         let r = try scrollUp(mode: "animated", fixOff: true)
         XCTAssertGreaterThan(r.pins, 0, "CONTROL: without the fix the list was never put back at the end: \(r.label)")
+        // kosmos#9726: the scroll itself moved the list, so the pin above answered the scroll, not only a growing chat.
+        XCTAssertGreaterThan(r.up, 0, "CONTROL: the scroll never moved the list, so the pin did not answer it: \(r.label)")
     }
 
     func testWithoutTheFixASlowScrollIsHeldAtTheEnd() throws {
         let r = try scrollUp(mode: "stepped", fixOff: true)
         XCTAssertGreaterThan(r.pins, 0, "CONTROL: without the fix the list was never put back at the end: \(r.label)")
+        // kosmos#9726: the scroll itself moved the list, so the pin above answered the scroll, not only a growing chat.
+        XCTAssertGreaterThan(r.up, 0, "CONTROL: the scroll never moved the list, so the pin did not answer it: \(r.label)")
     }
 
     func testWithoutTheFixAScrollThatMovesNothingCountsAsADrag() throws {
@@ -103,7 +107,8 @@ final class A11yScrollUITests: XCTestCase {
     // kosmos#8442 review 3: the stall grace on its own. With the window read by the clock (the first fix off), the moves
     // after the stall are not the person's and the lapse check comes about 0.35 s late; only the grace (one more quiet period, as
     // it ran late) keeps the window for the moves after it. The report says the grace fired, so this cannot pass on the
-    // first fix; the control below (both off) is undone. Pins are not asserted: one can land before the late check runs.
+    // first fix; the control below (both off) is undone. The pin count is not asserted, as one can land before the late
+    // check runs; that no pin lands after the grace is.
     func testTheStallGraceAloneKeepsAStalledScroll() throws {
         let r = try scrollUp(mode: "stalled", windowByClock: true)
         XCTAssertTrue(r.window, "CONTROL: the person's-scroll window never opened: \(r.label)")
