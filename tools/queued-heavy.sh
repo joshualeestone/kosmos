@@ -353,7 +353,10 @@ if [ "${1:-}" = --status ]; then
   # Review 1: this copy's own lib first (an older checkout's lib can predate the marked-cut line of kosmos#11851).
   for _qsf in "$(dirname "$0")/lib/cut-guard.sh" "${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh"; do
     [ -f "$_qsf" ] && . "$_qsf" 2>/dev/null && command -v _kosmos_release_announce_live >/dev/null 2>&1 \
-      && command -v kosmos_machine_claim_status >/dev/null 2>&1 && { _qslib=1; break; }
+      && command -v kosmos_machine_claim_status >/dev/null 2>&1 \
+      && type kosmos_machine_claim_status 2>/dev/null | grep -q 'a release cut is running' && { _qslib=1; break; }
+    # Review 3: and only a lib whose box line names a marked cut with no claim live (kosmos#11851); an older one says
+    # the free line during such a cut.
   done
   if [ -n "$_qslib" ]; then
     _qsbox="$(kosmos_machine_claim_status 2>/dev/null)"

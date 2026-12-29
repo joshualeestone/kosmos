@@ -230,7 +230,7 @@ ok "--where finds a running run as running (rc=$rc)" '[ "$rc" = 0 ] && printf "%
 # Review 2: a run that outlived its claim (the renewer stops after its renewals) still holds: drop the claim file and
 # --status still exits 1 on the running run alone. CONTROL first: with the claim, the box line holds it.
 o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
-ok "--status with a queued run holding the box exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "^queue: 1 running"'
+ok "--status with a queued run holding the box exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "^queue: 1 running" && printf "%s" "$o" | grep -q "^box: the machine is held by an ordinary queued turn" && [ -f "$S/m/machine-claim" ]'
 mv "$S/m/machine-claim" "$S/m/machine-claim.aside" 2>/dev/null
 o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
 ok "--status with a running run and no claim still exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -qx "box: no release holds the machine right now." && printf "%s" "$o" | grep -q "^queue: 1 running, 0 waiting"'
