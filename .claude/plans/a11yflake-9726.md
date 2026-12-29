@@ -43,7 +43,9 @@ The sample counts pins only while CACurrentMediaTime() < debugPinsUntil (ask + w
 That the forced layout reaches laidOut's pin on the first move in the fix-off arms (no window, atEnd still true, not
 tracking). If a control still reads pins 0, lastpin none and the events log say where it stopped. A smaller residual in
 the grace test: if its one allowed pre-grace pin lands so late that under 40 pt of steps follow it, the lapse pins after
-the grace and the test fails; atEnd false had the same sensitivity before this change.
+the grace and the test fails; atEnd false had the same sensitivity before this change. Likewise, after the grace atEnd holds for the
+first one or two 15 pt steps; with the window read by the clock, a hiccup over 0.3 s between them lets a layout pin, and
+pinaftergrace reads true (moved > 300 failed there too). Both are carried on the follow-up card.
 
 ## Verification
 Swift builds and runs only on CI (no simulator on the fleet Mac). The PR needs the ui-ready label; read the uikit list

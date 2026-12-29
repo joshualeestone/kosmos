@@ -57,14 +57,14 @@ final class A11yScrollUITests: XCTestCase {
     func testWithoutTheFixAnAnimatedScrollIsHeldAtTheEnd() throws {
         let r = try scrollUp(mode: "animated", fixOff: true)
         XCTAssertGreaterThan(r.pins, 0, "CONTROL: without the fix the list was never put back at the end: \(r.label)")
-        // kosmos#9726: the scroll itself moved the list off its end, so the pin above answered the scroll, not only a growing chat.
+        // kosmos#9726: the scroll itself moved the list off its end.
         XCTAssertGreaterThan(r.below, 0, "CONTROL: the scroll never moved the list off its end, so the pin did not answer it: \(r.label)")
     }
 
     func testWithoutTheFixASlowScrollIsHeldAtTheEnd() throws {
         let r = try scrollUp(mode: "stepped", fixOff: true)
         XCTAssertGreaterThan(r.pins, 0, "CONTROL: without the fix the list was never put back at the end: \(r.label)")
-        // kosmos#9726: the scroll itself moved the list off its end, so the pin above answered the scroll, not only a growing chat.
+        // kosmos#9726: the scroll itself moved the list off its end.
         XCTAssertGreaterThan(r.below, 0, "CONTROL: the scroll never moved the list off its end, so the pin did not answer it: \(r.label)")
     }
 
