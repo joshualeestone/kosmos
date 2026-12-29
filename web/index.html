@@ -65599,7 +65599,7 @@ function plusDevkeysShow() {
       btn.className = 'btn uprime';
       btn.textContent = PLUS_DK.busy === e.id ? 'Approving...' : 'Approve';
       btn.disabled = !!PLUS_DK.busy;
-      btn.setAttribute('aria-label', 'Approve ' + plusDevkeysWho(e));
+      btn.setAttribute('aria-label', 'Approve ' + (e.email ? plusDevkeysWho(e) : 'a member\'s computer'));   // round 7 nit 2
       btn.addEventListener('click', () => plusDevkeysApprove(e));
       row.append(btn);
       parts.push(row);

@@ -41,6 +41,10 @@ const SAY = Object.freeze({
   keptMine: 'That computer is not added yet, and it no longer waits for your approval. Its own Kosmos or the other admin may have to approve again.',
   // Round 2 W3: no answer, or none Kosmos+ explained: the signature may have arrived.
   unknown: 'Kosmos+ did not answer, so the approval may have arrived or not. Look at the list again before trying.',
+  // Round 7 W2: the same, when the computer no longer waits for this admin (added, kept, or ended at Kosmos+).
+  unknownGone: 'Kosmos+ did not answer, and that computer no longer waits for your approval. If it was not added, it has to start again from its own Kosmos.',
+  // Round 7 W1: the device-key service named this admin's own signature as the one it refused.
+  yourKey: 'Kosmos+ did not accept your admin key for this approval. Ask another admin to approve it.',
   ended: 'Kosmos+ refused it, so that computer has to start again from its own Kosmos.',
   already: 'That computer\'s key is already in your company\'s list.',
   codes: 'The invites saved on this computer could not be read, so nothing was signed.',
@@ -148,7 +152,7 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
       // No status at all (an older tunnel that printed none): fall back to what enrolsign worked out from the code.
       if (!Number.isSafeInteger(err.status) && err.ended === true) return { ok: false, because: SAY.ended };
       if (!Number.isSafeInteger(err.status) && err.ended === false) return kept(row.id);
-      return { ok: false, because: SAY.unknown };
+      return unknownFor(row.id);
     }
     if (m === 'this invite was already used for another computer') return { ok: false, because: SAY.usedElsewhere };
     if (m === 'you sent this invite, but its join code is no longer on this computer' || m === 'this invite has expired: send a new one') return { ok: false, because: SAY.codeGone };
@@ -166,17 +170,24 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
   if (answer && answer.ok === true) return { ok: true, because: SAY.added };
   if (answer && answer.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
   if (answer && answer.ended === true) return { ok: false, because: SAY.ended };
-  if (answer && answer.ended === false) return kept(row.id);
-  return { ok: false, because: SAY.unknown };
+  if (answer && answer.ended === false) {
+    // Round 7 W1: escrowd names the admin whose signature it refused (devkeyroutes clear_for reads `admin`); when it is
+    // this one, that entry comes back to this admin's list and pressing again fails the same way.
+    const named = typeof answer.admin === 'string' ? answer.admin : answer.answer && typeof answer.answer.admin === 'string' ? answer.answer.admin : null;
+    if (named && named === signing.adminId) return { ok: false, because: SAY.yourKey };
+    return kept(row.id);
+  }
+  return unknownFor(row.id);
 
   /* Round 4 W3: a refusal that leaves the entry open. If Kosmos+ kept this admin's signature, the entry no longer waits
      for them (adminQueue leaves out what they signed), so "try again" would point at nothing. */
-  async function kept(id) {
+  async function gone(id) {
     let again;
     try { again = await pending({ org, signing, send, dataRoot, deps }); } catch { again = null; }
-    if (again && again.ok && !again.rows.some((r) => r.id === id)) return { ok: false, because: SAY.keptMine };
-    return { ok: false, because: SAY.notSent };
+    return !!(again && again.ok && !again.rows.some((r) => r.id === id));
   }
+  async function kept(id) { return { ok: false, because: (await gone(id)) ? SAY.keptMine : SAY.notSent }; }
+  async function unknownFor(id) { return { ok: false, because: (await gone(id)) ? SAY.unknownGone : SAY.unknown }; }
 }
 
 module.exports = { SAY, ID, on, view, pending, approve };

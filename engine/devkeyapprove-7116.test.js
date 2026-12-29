@@ -212,10 +212,33 @@ test('#7116: a kept refusal that holds this admin\'s signature says so, not "try
   } };
   assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.keptMine });
   assert.equal(reads, 2, 'the list was read again after the refusal');
+  // Round 7 W1: escrowd named THIS admin's signature: ask another admin, at the top level or nested.
+  for (const ans of [{ ok: false, ended: false, code: 'roster_bad_signature', admin: OTHER }, { ok: false, ended: false, code: 'roster_bad_signature', answer: { admin: OTHER } }]) {
+    deps.enrolsign.adminQueue = async () => [{ ...ROW }];
+    deps.enrolsign.approveAndSend = async () => ans;
+    assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.yourKey }, JSON.stringify(ans));
+  }
+  // CONTROL: another admin named: the usual kept-refusal reading.
+  deps.enrolsign.approveAndSend = async () => ({ ok: false, ended: false, code: 'roster_bad_signature', admin: 'someone-else@x.example.com' });
+  assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.notSent });
+  deps.enrolsign.approveAndSend = async () => ({ ok: false, ended: false, code: 'roster_new_key_signature' });
   // CONTROL: still waiting for this admin after the refusal: try again.
   reads = 0;
   deps.enrolsign.adminQueue = async () => { reads += 1; return [{ ...ROW }]; };
   assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.notSent });
+});
+
+test('#7116: no readable answer, and the computer left this admin\'s list: says it may have to start again', async () => {
+  const shown = { id: 'e1', challenge: CH, inviterChecked: false };
+  let reads = 0;
+  const deps = { enrolsign: {
+    adminQueue: async () => { reads += 1; return reads === 1 ? [{ ...ROW }] : []; },
+    approveAndSend: async () => { throw Object.assign(new Error('could not send the approval: Kosmos+ did not answer'), { status: 503 }); },
+  } };
+  assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.unknownGone });
+  // CONTROL: still listed: the plain "may have arrived".
+  deps.enrolsign.adminQueue = async () => [{ ...ROW }];
+  assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, deps }), { ok: false, because: da.SAY.unknown });
 });
 
 test('#7116: dark unless KOSMOS_ORG_DEVKEY_ENROL=1', () => {
