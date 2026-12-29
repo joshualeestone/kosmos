@@ -76,3 +76,9 @@ signed).
   unnoticed (the board still signs only the challenge the page sent). Nit 2 taken: a 404 after Touch ID has its own
   sentence. Nit 1 left: with no email every row reads "A member's computer"; the key line tells rows apart, and slice 3
   sends the email.
+- Round 7 (opus, blind): 0 blockers, 2 warnings, 3 nits. W1 taken: when escrowd names this admin's own signature as
+  refused (`admin`, top level or under `answer`), the screen says to ask another admin, not "try again". W2 taken: an
+  unknown answer reads the list again, and when the computer left this admin's list says it may have to start again from
+  its own Kosmos. Nit 2 taken (aria label lower case). Left: nit 1 (the changed line stays while the view lives: it
+  is true, and a person who re-checked can approve with it showing), nit 3 (a 409 for two signatures at once reads
+  "refused, look at the list again": the 409s carry no code, so they cannot be told apart, and looking again is safe).
