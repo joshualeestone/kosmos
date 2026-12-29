@@ -959,7 +959,9 @@ test('#11962: a created agent\'s folder linked elsewhere is still kept whole', (
     bare(replyfile.attach(WHO, brief, { roster: board.roster, platform: 'darwin' }), brief);
   } finally {
     try { fs.unlinkSync(mara); } catch { /* no link was made */ }
-    if (had) fs.renameSync(aside, mara);
+    if (had) {
+      try { fs.renameSync(aside, mara); } catch (e) { throw new Error('could not put mara\'s folder back from ' + aside + ': ' + e.message); }
+    }
   }
 }));
 
@@ -982,6 +984,11 @@ test('#11962: a connected agent\'s Inbox, launch log and briefs get no fix; its 
     fs.symlinkSync(logTarget, path.join(app, 'start.log'));
     kept.push(logTarget);
     for (const f of kept) bare(at(f), f);
+    // Review 3: a brief she links OUT of her folder (a shared repo's CLAUDE.md) keeps its target too.
+    const shared = write(path.join(OUTSIDE, 'shared-repo-11962', 'CLAUDE.md'), '# shared');
+    fs.rmSync(path.join(app, 'AGENTS.md'));
+    fs.symlinkSync(shared, path.join(app, 'AGENTS.md'));
+    bare(at(shared), shared);
     // Her Files: a reply to the person gets the fix (the card's own case), a room post does not.
     const hers = write(path.join(app, 'Files', 'hers-11962.txt'), 'x');
     offered(at(hers), hers);

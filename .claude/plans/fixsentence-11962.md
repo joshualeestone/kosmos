@@ -81,3 +81,13 @@ KOSMOS_WRITES entry (a kept FILE that is a link elsewhere: keptRoots used idOf(o
   check reads only the base set).
 - Nit: the "links OUT" gap above also covers a connected agent's Files linked to another disk: a room post then gets
   the fix for a colleague's file there. Same reasoning; the attach is still refused.
+
+## Challenge loop iteration 3 (opus)
+- W: the "links OUT" deferral from iterations 1 and 2 is REVERSED. The reviewer's point holds: the fix sentence is the
+  very step (copy into your own Files) that carries the file past the kept-folder refusal, so "advice only" was not a
+  reason. Now: when the file or a folder above it carries a kept name (Files, Inbox, start.log, a brief or its
+  .previous), sensitiveForFix also reads the full keptRoots list, as main did. A plain refusal (/tmp/x.txt) still reads
+  no agent's names, so item 2's pin holds. Test: a connected agent's AGENTS.md linked to OUTSIDE/shared-repo/CLAUDE.md
+  gets no fix (red without the fallback). Weakest premise now: a kept name linked to a target with a DIFFERENT name
+  outside the agent's folder (Inbox -> /Volumes/X/mail) is still missed; link targets usually keep the name.
+- Nits taken: the item 3 rule reuses the name rule's Temp cut; the test's folder restore says what failed.
