@@ -17504,7 +17504,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if (typeof body.invite !== 'string' || !body.invite || body.invite.length > 2048) { sendJson(res, 400, { ok: false, because: di.SAY.badInvite }); return; }
-        const r = await di.join(body.invite, { org: h.org });
+        const r = await di.join(body.invite, { org: h.org, email: signedInEmail() });
         sendJson(res, r.ok ? 200 : 409, r);
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'That could not be finished. Try again in a moment.' }));

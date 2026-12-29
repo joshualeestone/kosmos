@@ -23,6 +23,9 @@ computer". All of it off unless KOSMOS_ORG_DEVKEY_ENROL=1.
 ## Decisions
 - The invite carries the member's account id; the member's computer does not know its own. A wrong one is safe:
   the coordinator builds bytes for the CALLING account, and deviceSign refuses bytes naming another member.
+- The invite also names the member's email (Kosmos+'s word), and the member's computer refuses it before asking Kosmos+
+  anything when it is signed in with another email: a start replaces that account's own waiting request (round 2).
+- Slice 1's list offers no Approve on a request its own computer has not signed yet (keySigned false), round 2.
 - Rejected: a short human-typable code. The invite must carry org, member, inviter and 128 bits of code; it is
   copied and pasted, so length costs nothing.
 - Rejected: reading the member list every minute. It is read only when the admin presses Choose a member.

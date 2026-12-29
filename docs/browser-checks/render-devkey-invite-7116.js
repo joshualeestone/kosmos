@@ -95,7 +95,7 @@ function standIn() {
     const opts = await page.locator('#plus-org-dkinvite-who option').evaluateAll((os) => os.map((o) => [o.value, o.textContent]));
     say(JSON.stringify(opts) === JSON.stringify([['acct_1', 'sam.lee@meridian.example.gov'], ['acct_2', 'kim.park@meridian.example.gov']]), `${tag} members are offered by email`, JSON.stringify(opts));
     say((await page.evaluate(() => window.__b.memberReads)) === 1, `${tag} the members were read once`);
-    say(!(await page.locator('#plus-org-dkinvite-start').isVisible()), `${tag} Choose a member goes once the list is open`);
+    say((await page.locator('#plus-org-dkinvite-start').innerText()) === 'Read the list again', `${tag} once the list is open the button reads it again`);
     await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
     await pic('pick', inv);
     await page.locator('#plus-org-dkinvite-make').click();
@@ -145,7 +145,7 @@ function standIn() {
     await board({}, false);
     say(!(await inv.isVisible()) && !(await join.isVisible()), `${tag} leaving the company takes both boxes away`);
     await board({ key: true, join: true });
-    say(await page.locator('#plus-org-dkinvite-start').isVisible() && !(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-msg').innerText()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
+    say((await page.locator('#plus-org-dkinvite-start').innerText()) === 'Choose a member' && !(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '' && (await page.locator('#plus-org-dkjoin-msg').innerText()) === '' && (await page.locator('#plus-org-dkjoin-text').inputValue()) === '',
       `${tag} coming back shows nothing from before`);
 
     say(errs.length === 0, `${tag} the page threw nothing`, errs.join(' | '));

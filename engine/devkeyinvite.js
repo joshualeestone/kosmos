@@ -34,7 +34,7 @@ const SAY = Object.freeze({
   notAdmin: 'Kosmos+ says you are no longer an admin of this company, so you cannot invite a computer.',
   gone: 'That person is no longer a member of your company, so no invite was made.',
   notSaved: 'The invite could not be saved on this computer, so none was made. Try again in a moment.',
-  made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer.',
+  made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer, and replaces any invite you made for them before.',
   badInvite: 'That is not a computer invite from Kosmos. Copy the whole invite and paste it again.',
   otherCompany: 'That invite is for another company, not the one this computer is in.',
   notMine: 'That invite was made for another member. Ask your admin for one made for you.',
@@ -42,6 +42,9 @@ const SAY = Object.freeze({
   keyUnread: 'This computer\'s device key could not be read just now. Try again in a moment.',
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
   added: 'Added. This computer\'s key is now in your company\'s list.',
+  again: 'That request did not go through. Paste the invite again.',
+  unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
+  notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
   sent: 'Sent. Your admins check this key against the one shown here, then approve it.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
@@ -52,8 +55,8 @@ const SAY = Object.freeze({
 const es = (deps) => (deps && deps.enrolsign) || require('./enrolsign');
 
 /** The one line a person sends. */
-function encode({ org, member, inviter, code }) {
-  const body = JSON.stringify({ o: org, m: member, i: inviter, c: Buffer.from(code).toString('hex') });
+function encode({ org, member, inviter, code, email }) {
+  const body = JSON.stringify({ o: org, m: member, i: inviter, c: Buffer.from(code).toString('hex'), ...(email ? { e: email } : {}) });
   return PREFIX + Buffer.from(body, 'utf8').toString('base64url');
 }
 
@@ -67,27 +70,31 @@ function decode(text) {
   let v;
   try { v = JSON.parse(Buffer.from(rest, 'base64url').toString('utf8')); } catch { return null; }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
-  const { o, m, i, c } = v;
+  const { o, m, i, c, e } = v;
+  if (e !== undefined && (typeof e !== 'string' || !EMAIL.test(e))) return null;
   if (![o, m, i].every((x) => typeof x === 'string' && PLAIN.test(x))) return null;
   if (!ID.test(m)) return null;   // an account id, as enrolsign's idOk
   if (typeof c !== 'string' || !/^[0-9a-f]{32}$/.test(c)) return null;
-  return { org: o, member: m, inviter: i, code: Buffer.from(c, 'hex') };
+  return { org: o, member: m, inviter: i, code: Buffer.from(c, 'hex'), email: e || null };
 }
 
 const quiet = (err) => err && (err.status === 404);
 const MAX_MEMBERS = 500;   // a bound on what a coordinator can put in the page's list
 
 /** The company's members an invite can be made for: `{ ok: true, list: [{ member, email }] }` or `{ ok: false, because }`. */
-async function members({ signing, theirs, send, deps } = {}) {
+async function members({ signing, theirs, send, deps, all = false } = {}) {
   if (theirs) return { ok: false, because: SAY.otherEmail };
   if (!signing) return { ok: false, because: SAY.noKey };
   let rows;
   try { rows = await es(deps).members({ send }); }
-  catch (err) { return { ok: false, because: quiet(err) ? SAY.notYet : err && err.code === 'org_not_admin' ? SAY.notAdmin : SAY.notRead }; }
+  catch (err) {
+    const c = err && err.code;
+    return { ok: false, because: quiet(err) ? SAY.notYet : c === 'org_not_admin' ? SAY.notAdmin : c === 'org_unpaid' ? SAY.unpaid : c === 'org_not_member' ? SAY.notInCompany : SAY.notRead };
+  }
   const seen = new Set();
   const list = [];
   for (const r of rows) {
-    if (list.length >= MAX_MEMBERS) break;
+    if (!all && list.length >= MAX_MEMBERS) break;   // the page's list; invite() looks a member up in all of them
     if (seen.has(r.accountId) || !EMAIL.test(r.email)) continue;
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
@@ -103,24 +110,29 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   if (theirs) return { ok: false, because: SAY.otherEmail };
   if (!signing) return { ok: false, because: SAY.noKey };
   if (typeof org !== 'string' || !org || typeof member !== 'string' || !ID.test(member)) return { ok: false, because: SAY.gone };
-  const now = await members({ signing, send, deps });
+  if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.noKey };   // decode's own bound
+  const now = await members({ signing, send, deps, all: true });
   if (!now.ok) return { ok: false, because: now.because };
   const row = now.list.find((r) => r.member === member);
   if (!row) return { ok: false, because: SAY.gone };
   const code = require('./devkeyenrol').newJoinCode();
   try { es(deps).keepJoinCode(org, member, code, { dataRoot }); }
   catch { return { ok: false, because: SAY.notSaved }; }
-  return { ok: true, invite: encode({ org, member, inviter: signing.adminId, code }), email: row.email, because: SAY.made };
+  return { ok: true, invite: encode({ org, member, inviter: signing.adminId, code, email: row.email }), email: row.email, because: SAY.made };
 }
 
 /**
  * The member's computer: start this computer's request from a pasted invite. `org` is this computer's own company.
  * Answers `{ ok: true, fingerprint, because }` (the request waits for the admins) or `{ ok: false, because }`.
  */
-async function join(text, { org, send, deviceKey, deps } = {}) {
+async function join(text, { org, email, send, deviceKey, deps } = {}) {
   const inv = decode(text);
   if (!inv) return { ok: false, because: SAY.badInvite };
   if (typeof org !== 'string' || !org || inv.org !== org) return { ok: false, because: SAY.otherCompany };
+  /* Checked before Kosmos+ is asked: a start replaces this member's own request waiting at the coordinator, so an
+     invite made for someone else is refused here when the email it names is not the one this computer is signed in
+     with. An invite with no email, or a computer with none, goes on to deviceSign's check of the member. */
+  if (inv.email && typeof email === 'string' && email && inv.email.toLowerCase() !== email.trim().toLowerCase()) return { ok: false, because: SAY.notMine };
   let r;
   try {
     r = await es(deps).startAndSign({ org, member: inv.member, joinCode: inv.code, inviterAdminId: inv.inviter, send, ...(deviceKey ? { deviceKey } : {}) });
@@ -129,11 +141,22 @@ async function join(text, { org, send, deviceKey, deps } = {}) {
     if (m === 'this computer\'s device key could not be read') return { ok: false, because: err.missing === true ? SAY.noDeviceKey : SAY.keyUnread };
     if (m === 'these bytes enrol a key for a different company or member') return { ok: false, because: SAY.notMine };
     if (err && err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
-    if (err && err.status === 404) return { ok: false, because: SAY.notYet };
-    if (err && (err.status === 409 || err.status === 429)) return { ok: false, because: SAY.busy };
+    if (err && err.code === 'org_unpaid') return { ok: false, because: SAY.unpaid };
+    if (err && err.code === 'org_not_member') return { ok: false, because: SAY.notInCompany };
+    const st = err && Number.isSafeInteger(err.status) ? err.status : null;
+    // enrolsign's sign refusals carry the entry's id (answerOf); a start refusal does not. The two routes give the same
+    // status different meanings, so each is read on its own.
+    if (err && err.id !== undefined) {
+      if (st === 404 || st === 409) return { ok: false, because: SAY.again };
+      if (st !== null) return { ok: false, because: SAY.notSent };
+      return { ok: false, because: err.ended === true ? SAY.ended : SAY.notSent };
+    }
+    if (st === 404) return { ok: false, because: SAY.notYet };
+    if (st === 409 || st === 429) return { ok: false, because: SAY.busy };
     if (err && err.ended === true) return { ok: false, because: SAY.ended };
-    // A start refused with a code (a 4xx other than the ones above): trying the same invite again cannot help.
-    if (err && typeof err.code === 'string' && Number.isSafeInteger(err.status) && err.status >= 400 && err.status < 500) return { ok: false, because: SAY.ended };
+    // A start refused with a code (a 4xx other than the ones above, never 401, a signed request to sign again):
+    // trying the same invite again cannot help.
+    if (err && typeof err.code === 'string' && st !== null && st >= 400 && st < 500 && st !== 401) return { ok: false, because: SAY.ended };
     return { ok: false, because: SAY.notSent };
   }
   const se = require('./seadmin');

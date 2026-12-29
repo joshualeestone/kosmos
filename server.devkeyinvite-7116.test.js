@@ -89,6 +89,7 @@ test('#7116 slice 2: with the switch off, no member list, no invite and no join,
   assert.equal(seen[1][2].signing.adminId, 'ada@example.com', 'the invite names this computer\'s admin key');
   assert.equal(seen[2][1], INVITE);
   assert.equal(seen[2][2].org, 'org_1', 'join is for this computer\'s own company, never one a body names');
+  assert.equal(typeof seen[2][2].email, 'string', 'join is given this computer\'s signed-in email to check the invite against');
 });
 
 test('#7116 slice 2: an agent and another computer are refused; a malformed body is 400; no company is 409', async (t) => {

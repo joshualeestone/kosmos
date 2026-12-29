@@ -65472,6 +65472,7 @@ function plusDevkeysShow() {
     const parts = [p(plusDevkeysName(e))];
     if (e.fingerprint) parts.push(p('Its key: ' + e.fingerprint, 'plus-dk-code'));
     if (e.refused) parts.push(p(asSentence(e.refused)));   // enrolsign's fixed lower-case refusals, as a sentence
+    else if (e.waitingForComputer === true) parts.push(p('Waiting for that computer to send its key.'));   // kosmos#7116 slice 2
     else if (e.challenge) {
       if (e.changedSinceShown) parts.push(p('This request changed since it was first shown. Check its key again before approving.'));
       if (e.inviterChecked) parts.push(p('You invited this computer, and its key matches your invite.'));
@@ -65550,7 +65551,7 @@ function plusDkBoxes() {
     PLUS_DKI.members = [];
     document.getElementById('plus-org-dkinvite-pick').hidden = true;
     document.getElementById('plus-org-dkinvite-out').hidden = true;
-    document.getElementById('plus-org-dkinvite-start-row').hidden = false;
+    document.getElementById('plus-org-dkinvite-start').textContent = 'Choose a member';
     document.getElementById('plus-org-dkinvite-text').value = '';
     document.getElementById('plus-org-dkinvite-msg').textContent = '';
     document.getElementById('plus-org-dkjoin-key').hidden = true;
@@ -65581,7 +65582,7 @@ async function plusDkInviteStart() {
   const sel = document.getElementById('plus-org-dkinvite-who');
   sel.replaceChildren(...PLUS_DKI.members.map((m) => { const o = document.createElement('option'); o.value = m.member; o.textContent = m.email; return o; }));
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
-  document.getElementById('plus-org-dkinvite-start-row').hidden = PLUS_DKI.members.length > 0;
+  document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';   // someone who joins later appears
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
 }
 async function plusDkInviteMake() {

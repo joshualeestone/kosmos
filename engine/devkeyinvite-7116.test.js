@@ -51,13 +51,16 @@ function coordinator({ caller = MEMBER, members = [{ accountId: MEMBER, email: '
   return { send, calls };
 }
 
+const wrongE = (o) => di.PREFIX + Buffer.from(JSON.stringify(o)).toString('base64url');
 test('#7116 slice 2: an invite is one line that decodes back to what was put in, and nothing else decodes', () => {
   const code = dk.newJoinCode();
   const t = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code });
   assert.ok(t.startsWith(di.PREFIX));
   assert.ok(!/\s/.test(t), 'one line');
   const d = di.decode(t);
-  assert.deepEqual({ ...d, code: d.code.toString('hex') }, { org: ORG, member: MEMBER, inviter: ADMIN, code: code.toString('hex') });
+  assert.deepEqual({ ...d, code: d.code.toString('hex') }, { org: ORG, member: MEMBER, inviter: ADMIN, code: code.toString('hex'), email: null });
+  assert.equal(di.decode(di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code, email: 'mia@acme.test' })).email, 'mia@acme.test');
+  assert.equal(di.decode(wrongE({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex'), e: 'not an email' })), null, 'a bad email is a bad invite');
   // A mail program's line breaks and spaces are ignored.
   assert.ok(di.decode('  ' + t.slice(0, 30) + '\n' + t.slice(30) + ' \n'));
   // Not ours, damaged, or the wrong shape.
@@ -189,4 +192,45 @@ test('#7116 slice 2: an admin key made for another email says so, and the member
   const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: many }).send });
   assert.equal(r.list.length, 500);
+});
+
+test('#7116 slice 2: the invite names the member\'s email, and a computer signed in with another email asks Kosmos+ nothing', async () => {
+  const dataRoot = fresh();
+  const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot });
+  assert.equal(di.decode(made.invite).email, 'mia@acme.test');
+  const c = coordinator();
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'yan@acme.test', send: c.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notMine });
+  assert.equal(c.calls.length, 0, 'not started, so the other member\'s own request is not replaced');
+  // CONTROL: the same email, any case, goes on.
+  assert.equal((await di.join(made.invite, { org: ORG, email: ' MIA@acme.test', send: c.send, deviceKey: macKey() })).ok, true);
+});
+
+test('#7116 slice 2: a refused signature is read as the sign route means it, not as a start', async () => {
+  const dataRoot = fresh();
+  const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot });
+  const signRefused = (refusal) => coordinator({ refuse: { '/v1/org/devkey-enrol/sign': { ok: false, refusal } } });
+  const say = async (refusal) => (await di.join(made.invite, { org: ORG, send: signRefused(refusal).send, deviceKey: macKey() })).because;
+  assert.equal(await say({ status: 404 }), di.SAY.again, 'the entry ended: paste again, not "not yet"');
+  assert.equal(await say({ status: 409 }), di.SAY.again, 'signed at the same moment: not "too many"');
+  assert.equal(await say({ status: 401, code: 'replayed' }), di.SAY.notSent, 'a refusal of the call itself, not "ask for a new invite"');
+  assert.equal(await say({ status: 403, code: 'org_unpaid' }), di.SAY.unpaid);
+  assert.equal(await say({ status: 403, code: 'org_not_member' }), di.SAY.notInCompany);
+  // No status (an older tunnel): what enrolsign worked out from the code.
+  assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended);
+  assert.equal(await say({ code: 'roster_signers' }), di.SAY.notSent);
+  // On start, the same 401 is not "ask for a new invite" either.
+  const startRefused = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 401, code: 'replayed' } } } });
+  assert.equal((await di.join(made.invite, { org: ORG, send: startRefused.send, deviceKey: macKey() })).because, di.SAY.notSent);
+});
+
+test('#7116 slice 2: an admin id too long for an invite makes none, and a member past the page\'s 500 can still be invited', async () => {
+  const dataRoot = fresh();
+  const long = { ...SIGNING, adminId: 'a'.repeat(120) + '@acme.test' };
+  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: long, send: coordinator().send, dataRoot }), { ok: false, because: di.SAY.noKey });
+  assert.equal(es.joinCodeFor(ORG, MEMBER, { dataRoot }), null);
+  const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
+  const r = await di.invite('acct_650', { org: ORG, signing: SIGNING, send: coordinator({ members: many }).send, dataRoot });
+  assert.equal(r.ok, true, r.because);
+  const unpaid = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 403, code: 'org_unpaid' } } } });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: unpaid.send }), { ok: false, because: di.SAY.unpaid });
 });

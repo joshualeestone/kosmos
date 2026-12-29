@@ -48,6 +48,8 @@ const FP = '3f9a2c71 0be4d855 91c07a3e 6d2f18b4';
 const CH = 'a'.repeat(64);
 const ROW = { id: 'dk-1', email: 'sam.lee@meridian.example.gov', fingerprint: FP, challenge: CH, inviterChecked: true, unusual: false, approvals: 1, refused: null };
 const ROW2 = { id: 'dk-2', invitedBy: 'kim.park@meridian.example.gov', email: null, fingerprint: '00aa11bb 22cc33dd 44ee55ff 66007788', challenge: 'b'.repeat(64), inviterChecked: false, unusual: false, approvals: 0, refused: null };
+// kosmos#7116 slice 2: a request its own computer has not signed yet: no Approve, and it says what it waits for.
+const UNSIGNED = { id: 'dk-4', email: 'lee@meridian.example.gov', fingerprint: '12345678 12345678 12345678 12345678', challenge: 'd'.repeat(64), inviterChecked: false, unusual: false, approvals: 0, refused: null, waitingForComputer: true };
 const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, inviterChecked: false, unusual: false, approvals: 0, refused: 'this request could not be read' };
 
 (async () => {
@@ -83,6 +85,11 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     await board({ key: true, list: [] });
     say(!(await box.isVisible()), `${tag} a key and nothing waiting shows nothing`);
 
+    await board({ key: true, list: [UNSIGNED] });
+    const un = await page.locator('#plus-org-devkeys-list li').allInnerTexts();
+    say(un.length === 1 && un[0].includes('Waiting for that computer to send its key.') && (await page.locator('#plus-org-devkeys-list button').count()) === 0,
+      `${tag} a request its computer has not signed yet says so and offers no Approve`, JSON.stringify(un));
+    await page.evaluate(() => { PLUS_DK.seen = new Map(); });
     await board({ key: true, list: [ROW, ROW2, BAD] });
     say(await box.isVisible(), `${tag} waiting computers are shown`);
     say(await page.evaluate(() => getComputedStyle(document.getElementById('plus-org-devkeys')).borderTopStyle === 'solid'), `${tag} they sit in their own box`);
