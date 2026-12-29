@@ -191,6 +191,24 @@ o=$(qh --status 2>&1); rc=$?
 ok "CONTROL: --status with nothing announced and the box free exits 0 (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -qx "announced: nothing; ordinary runs go in their queue order" && printf "%s" "$o" | grep -q "^queue: 0 running, 0 waiting"'
 o=$(qh --status extra 2>&1); rc=$?  # pipe-status-ok
 ok "--status with an argument is usage, exit 2 (rc=$rc)" '[ "$rc" = 2 ]'
+# Review 1: an expired or malformed announcement holds nothing (--status reads the file itself, not through the lib).
+printf '%s\n%s\n%s\n' "promote old" "$(( $(date +%s) - 7200 ))" "$(( $(date +%s) - 60 ))" > "$AF"
+o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status with an expired announcement exits 0 and names none (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -qx "announced: nothing; ordinary runs go in their queue order"'
+printf '%s\n%s\n%s\n' "promote bad" "1" "soon" > "$AF"
+o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status with a malformed expiry exits 0 (rc=$rc)" '[ "$rc" = 0 ]'
+rm -f "$AF"
+# Review 1: a label whose pid is gone, or whose start time is empty, is not counted.
+printf '%s\n%s\n%s\n' "dead one" waiting "Mon Jan  1 00:00:00 2001" > "$S/m/qh-label.999998"
+printf '%s\n%s\n%s\n' "dead two" waiting "" > "$S/m/qh-label.999999"
+o=$(qh --status 2>&1); rc=$?  # pipe-status-ok
+ok "--status counts no dead label, the empty start time included (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "^queue: 0 running, 0 waiting"'
+rm -f "$S/m/qh-label.999998" "$S/m/qh-label.999999"
+# Review 1: a release claim holding the box, with nothing announced, is a hold (read from inside the claimer, so its
+# pid is live; a fresh process so the claimer's cookie is not inherited).
+o=$(lib 'kosmos_claim_machine 5 >/dev/null 2>&1 || exit 98; KOSMOS_MACHINE_CLAIM_COOKIE= /bin/bash "'"$REAL_QH"'" --status 2>&1; echo "rc=$?"; kosmos_release_machine >/dev/null 2>&1')
+ok "--status with a release claim and nothing announced exits 1 and says so" 'printf "%s" "$o" | grep -q "^rc=1" && printf "%s" "$o" | grep -q "^box: the machine is reserved for a release"'
 # A copy with no lib beside it and none at QUEUED_HEAVY_LIB cannot read the box: exit 3, never a false clear.
 mkdir -p "$S/solo/tools" "$S/nolib"; cp "$REAL_QH" "$S/solo/tools/queued-heavy.sh"
 o=$(QUEUED_HEAVY_LIB="$S/nolib" perl -e 'alarm(60); exec @ARGV or die' /bin/bash "$S/solo/tools/queued-heavy.sh" --status 2>&1); rc=$?

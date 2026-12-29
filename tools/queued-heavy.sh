@@ -327,8 +327,11 @@ fi
 # kosmos#10628 (the 12-21 feedback): `queued-heavy.sh --status`: the one check to run just before acting. Three lines:
 # whether a release is announced and until when (HH:MM with its zone, and minutes left), who holds the box (the lib's
 # kosmos_machine_claim_status, as tools/who-has-the-box.sh prints it), and how many queued runs are running and waiting.
-# Exit 0 when an ordinary run queued now is held by neither (no live announcement, and the box line is the free line),
-# 1 when one of them holds it, 3 when the box could not be read (no lib that knows announcements), 2 usage. Read-only
+# Exit 0 when none of these holds an ordinary run queued now: no live announcement, the box line is the free line, and
+# no queued run waits; 1 when one does (also when the box could not be read but an announcement is live); 3 when nothing
+# read holds it but the box could not be read (no lib that knows announcements: never a false clear); 2 usage. Not read
+# here (review 1): a bare run-tests.sh suite, an install harness, a relay pre-push build. The queue still waits for
+# those; before a heavy run outside the queue, tools/heavy-gate.sh is the check that reads them. Read-only
 # (like every reader, the lib's claim read removes a claim whose holder is gone). Not in who-has-the-box.sh on purpose:
 # heavy-gate.sh compares that script's whole answer with its free line, and an announced promote's own gates call it.
 if [ "${1:-}" = --status ]; then
@@ -347,7 +350,8 @@ if [ "${1:-}" = --status ]; then
     echo "announced: nothing; ordinary runs go in their queue order"
   fi
   _qslib=""
-  for _qsf in "${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh" "$(dirname "$0")/lib/cut-guard.sh"; do
+  # Review 1: this copy's own lib first (an older checkout's lib can predate the marked-cut line of kosmos#11851).
+  for _qsf in "$(dirname "$0")/lib/cut-guard.sh" "${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh"; do
     [ -f "$_qsf" ] && . "$_qsf" 2>/dev/null && command -v _kosmos_release_announce_live >/dev/null 2>&1 \
       && command -v kosmos_machine_claim_status >/dev/null 2>&1 && { _qslib=1; break; }
   done
@@ -363,10 +367,12 @@ if [ "${1:-}" = --status ]; then
   for _qsf in "$_qsd"/qh-label.*; do
     [ -e "$_qsf" ] || continue
     _qsp="${_qsf##*.}"; case "$_qsp" in ''|*[!0-9]*) continue ;; esac
-    [ "$(sed -n 3p "$_qsf" 2>/dev/null)" = "$(_qh_pid_start "$_qsp")" ] || continue   # gone, or the pid was reused
+    _qsst="$(sed -n 3p "$_qsf" 2>/dev/null)"   # review 1: an empty start time would match any dead pid's empty one
+    { [ -n "$_qsst" ] && [ "$_qsst" = "$(_qh_pid_start "$_qsp")" ]; } || continue   # gone, or the pid was reused
     if [ "$(sed -n 2p "$_qsf" 2>/dev/null)" = waiting ]; then _qswait=$((_qswait + 1)); else _qsrun=$((_qsrun + 1)); fi
   done
   echo "queue: $_qsrun running, $_qswait waiting (--where \"<label>\" for one run's place)"
+  [ "$_qswait" = 0 ] || _qsrc=1
   exit "$_qsrc"
 fi
 if [ "${1:-}" = --light ]; then export KOSMOS_QUEUE_CLASS=light; shift; fi
