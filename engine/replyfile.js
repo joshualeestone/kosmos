@@ -763,7 +763,10 @@ function winRealRefusal(real, given, roots) {
    on Windows outside Temp, any project's folder, and whatever keptRoots keeps (Kosmos's data, the legacy folder too,
    the agents' folders). Kept places that still get one: the agent's own Files below its top (a subfolder), and, for a
    reply to the person only, a file directly in another agent's Files folder (the card's own case; a room post would
-   hand it to the room). Anything that cannot be judged counts as sensitive. */
+   hand it to the room). Anything that cannot be judged counts as sensitive.
+   kosmos#11962: the agents' part of what keptRoots keeps is read in full only for a path carrying a kept name; otherwise
+   agentKeptIn judges it per folder. RESIDUAL: a connected agent's kept name linked OUT of its folder to a target of
+   another name, attached by the target's own path, gets the fix (it did not on main). */
 const SYSTEM_TOPS = new Set(['system', 'programdata', 'windows']);
 function sensitiveForFix(sessionName, given, real, roster, win, projectList, { ownFiles = '', onlyProject = null } = {}) {
   try {

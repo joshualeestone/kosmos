@@ -100,3 +100,12 @@ KOSMOS_WRITES entry (a kept FILE that is a link elsewhere: keptRoots used idOf(o
   (created-agent branch dropped; child-only rule), proven 20:05 after this round.
 - Card wording (nit): the cost saving is for a refusal whose path carries no kept name. A file in a colleague's Files,
   the card's own case, still reads every agent's names, as main did.
+
+## Challenge loop iteration 5 (opus)
+- W (differently-named link target attached by its own path): duplicate of the gap left in iteration 4; stays deferred.
+  Closing it means an lstat of every connected agent's names on every refusal, the cost item 2 removes, and a dead
+  mount under an agent's folder would then block every plain refusal again. Now also stated at the code, in the
+  sensitiveForFix header, as a RESIDUAL.
+- Nits taken: header accuracy; the connected-agent test says which arms reach agentKeptIn. Not taken: the second
+  keptRoots call re-stats the base roots on kept-name paths (small, kept simple); the read pin's unhooked calls
+  (nothing uses them).
