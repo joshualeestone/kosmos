@@ -56,23 +56,31 @@ const REC = { v: 1, org: 'org_1', adminId: 'ada@example.com', personId: 'ada@exa
 /* The route reads approve from the module at request time, so a test can stand it in. */
 const da = require('./engine/devkeyapprove');
 const realApprove = da.approve;
-const ROW = { id: 'dk-1', fingerprint: 'aaaaaaaa bbbbbbbb cccccccc dddddddd' };
+const ROW = { id: 'dk-1', challenge: 'c'.repeat(64), inviterChecked: false };
+const realPending = da.pending;
 const ON = (t) => { const was = process.env.KOSMOS_ORG_DEVKEY_ENROL; process.env.KOSMOS_ORG_DEVKEY_ENROL = '1';
   t.after(() => { if (was === undefined) delete process.env.KOSMOS_ORG_DEVKEY_ENROL; else process.env.KOSMOS_ORG_DEVKEY_ENROL = was; }); };
 
-test('#7116: with the switch off nothing is listed and nothing is signed, even with a well-formed approval', async (t) => {
-  let calls = 0;
+test('#7116: with the switch off nothing is listed, Kosmos+ is not asked, and nothing is signed', async (t) => {
+  let calls = 0, asked = 0;
   da.approve = async () => { calls += 1; return { ok: true, because: da.SAY.added }; };
-  t.after(() => { da.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); });
+  // Review 1 W6: a real admin key record for this company, so the GET's only reason to answer nothing is the switch.
+  da.pending = async () => { asked += 1; return { ok: true, list: [{ id: 'dk-1' }] }; };
+  t.after(() => { da.approve = realApprove; da.pending = realPending; fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); });
   delete process.env.KOSMOS_ORG_DEVKEY_ENROL;
   enroll();
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  assert.ok(ak.signingOpts('org_1'), 'the test\'s admin key record is read as this company\'s');
   assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [] });
+  assert.equal(asked, 0, 'Kosmos+ was asked with the switch off');
   const r = await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW });
   assert.equal(r.status, 409);
   assert.match(r.json.because, /cannot add a computer/);
   assert.equal(calls, 0, 'an approval reached the signer with the switch off');
-  // CONTROL: the same request with the switch on reaches it.
+  // CONTROL: with the switch on the same GET asks and lists, and the same POST reaches the signer.
   ON(t);
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: true, list: [{ id: 'dk-1' }] });
+  assert.equal(asked, 1);
   assert.equal((await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW })).status, 200);
   assert.equal(calls, 1);
 });
@@ -100,11 +108,12 @@ test('#7116: an approval names an id the list could hold and a code; only that r
   t.after(() => { da.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); });
   enroll();
   for (const body of [{}, { approve: { id: 'dk-1' } }, { approve: { ...ROW, id: 'a/b' } }, { approve: { ...ROW, id: 'x'.repeat(129) } },
-    { approve: { ...ROW, fingerprint: 7 } }, { approve: { ...ROW, fingerprint: 'f'.repeat(65) } }]) {
+    { approve: { ...ROW, challenge: 7 } }, { approve: { ...ROW, challenge: 'C'.repeat(64) } }, { approve: { ...ROW, challenge: 'c'.repeat(63) } },
+    { approve: { ...ROW, inviterChecked: 'true' } }, { approve: { id: 'dk-1', challenge: 'c'.repeat(64) } }]) {
     assert.equal((await call('POST', '/api/org/devkeys', SCREEN, body)).status, 400, JSON.stringify(body));
   }
   assert.equal(seen.length, 0, 'an ill-formed approval reached the signer');
-  // CONTROL: a well-formed one does, with only its id and code (nothing else the page sent).
+  // CONTROL: a well-formed one does, with only its id, challenge and invite flag (nothing else the page sent).
   const ok = await call('POST', '/api/org/devkeys', SCREEN, { approve: { ...ROW, prepared: { evil: true } } });
   assert.equal(ok.status, 200);
   assert.deepEqual(seen, [ROW]);
@@ -130,6 +139,28 @@ test('#7116: it shares the hand-overs\' one-approval-at-a-time guard', async (t)
   // CONTROL: once it is done, the computer approval runs.
   assert.equal((await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW })).status, 200);
   assert.equal(calls, 2);
+});
+
+test('#7116: a computer whose admin key was made for another email lists nothing and approves nothing', async (t) => {
+  ON(t);
+  let calls = 0;
+  da.approve = async () => { calls += 1; return { ok: true, because: da.SAY.added }; };
+  t.after(() => { da.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); });
+  enroll();
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  const ak2 = require('./engine/adminkey');
+  const realOther = ak2.otherAccount;
+  ak2.otherAccount = () => true;
+  t.after(() => { ak2.otherAccount = realOther; });
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [] });
+  const r = await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW });
+  assert.equal(r.status, 409);
+  assert.match(r.json.because, /another Kosmos\+ email/);
+  assert.equal(calls, 0);
+  // CONTROL: the same record for this account's email approves.
+  ak2.otherAccount = () => false;
+  assert.equal((await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW })).status, 200);
+  assert.equal(calls, 1);
 });
 
 test('#7116: a remote session signs in again before it approves a computer', () => {

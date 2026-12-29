@@ -6,21 +6,25 @@
  * approval of one of them. Everything that checks the bytes and signs is engine/enrolsign.js (adminQueue, approveAndSend);
  * this file only decides what a page may see and what it may ask for.
  *
- *   - The page never gets `prepared` or any bytes: only the fields shown, as `view()` builds them. Approving sends back
- *     the entry's id and the fingerprint the page showed; the queue is read again here, and the entry is signed only
- *     when it is still listed, not refused, and shows that same fingerprint. So a page (or a stale list) cannot get a
+ *   - The page never gets `prepared` or any bytes: only the fields shown, as `view()` builds them, and `challenge`,
+ *     seadmin's SHA-256 of the exact bytes (no secret in it). Approving sends back the entry's id and that challenge;
+ *     the queue is read again here, and the entry is signed only when it is still listed, not refused, for this
+ *     computer's company, and its bytes hash to that same challenge, with "you invited it" read the same as when shown
+ *     (review 1: the fingerprint alone covers the company, member and key, not the inviter, code hash or nonce). So a
+ *     page, a stale list or a coordinator that swaps the bytes between the list and the approval cannot get a
  *     signature over an enrolment a person did not see.
  *   - Off unless KOSMOS_ORG_DEVKEY_ENROL=1 in the board's environment (`on()`): escrowd's confirms are off and restore is
  *     dark until Josh switches them on, so this stays dark with them. Off, the route asks Kosmos+ nothing.
- *   - The emails are Kosmos+'s word (`email`, when the coordinator sends one), shown as such; the fingerprint is the part
- *     a person can check, against the one the member's own computer shows.
+ *   - The emails are Kosmos+'s word (`email`, when the coordinator sends one), and the screen says so; the key's
+ *     fingerprint is the part a person can check, against the one the member's own computer shows (slice 2).
  *
  * Not here: making a computer's invite code and the member's computer starting with it (slice 2).
  */
 
 const SAY = Object.freeze({
   notRead: 'Kosmos+ could not be asked which computers are waiting. Try again in a moment.',
-  gone: 'That computer is no longer waiting for an admin, so nothing was signed.',
+  // Review 1 W7: also what this admin sees after approving it already (the list leaves out what they signed).
+  gone: 'That computer is no longer waiting for your approval, so nothing was signed.',
   changed: 'That computer\'s key is not the one shown any more, so nothing was signed. Look at it again before approving.',
   refused: 'Kosmos cannot approve that computer from here, so nothing was signed.',
   noKey: 'This computer has no admin key for this company, so it cannot approve a computer.',
@@ -28,6 +32,10 @@ const SAY = Object.freeze({
   added: 'Approved. That computer\'s key is now in your company\'s list.',
   notSent: 'Kosmos+ did not take the approval. Try again in a moment.',
   ended: 'Kosmos+ refused it, so that computer has to start again from its own Kosmos.',
+  already: 'That computer\'s key is already in your company\'s list.',
+  codes: 'The invites saved on this computer could not be read, so nothing was signed.',
+  usedElsewhere: 'Your invite was already used for another computer, so nothing was signed. Send a new invite.',
+  codeGone: 'Your invite for that computer is no longer on this computer, so nothing was signed. Send a new invite.',
   notSignedAsk: 'It was not signed. Press Approve again to try once more.',
   noHelper: 'This Kosmos cannot sign as an admin, because its admin key helper is not installed.',
 });
@@ -35,57 +43,83 @@ const SAY = Object.freeze({
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX = 16;   // the coordinator keeps at most 16 entries per company (devkeyroutes.rs PER_ORG)
 
+// Review 1 N3: enrolsign's fixed refusals say "enrolment"; a person reads "request".
+const plain = (t) => t.replace(/enrolment/g, 'request');
+
 const on = () => String(process.env.KOSMOS_ORG_DEVKEY_ENROL || '').trim() === '1';
 const es = (deps) => (deps && deps.enrolsign) || require('./enrolsign');
 
+/* Review 1 W2: an entry for another company than this computer's is refused here (the coordinator answers with the
+   caller's own company, so only a breached one sends another), as handoverapprove's entryOf refuses one. */
+function forOrg(row, org) {
+  if (!row.prepared || row.refused) return row;
+  if (typeof org === 'string' && org && row.prepared.decoded.org === org) return row;
+  return { ...row, prepared: null, refused: 'this enrolment is for another company' };
+}
 /* What a page may see of one adminQueue row. `refused` is enrolsign's fixed sentence; such a row offers no Approve. */
 function view(row) {
   const email = typeof row.email === 'string' && row.email.length <= 320 ? row.email : null;
   return {
     id: row.id, email, fingerprint: typeof row.fingerprint === 'string' ? row.fingerprint : null,
+    challenge: row.prepared && typeof row.prepared.challenge === 'string' ? row.prepared.challenge : null,
     inviterChecked: row.inviterChecked === true, unusual: row.unusual === true,
-    approvals: Array.isArray(row.signedBy) ? row.signedBy.length : 0, keySigned: row.keySigned === true,
-    expiresAt: Number.isSafeInteger(row.expiresAt) ? row.expiresAt : null,
-    refused: typeof row.refused === 'string' && row.refused ? row.refused : null,
+    approvals: Array.isArray(row.signedBy) ? row.signedBy.length : 0,
+    refused: typeof row.refused === 'string' && row.refused ? plain(row.refused) : null,
   };
 }
 
 /** The computers waiting, as `{ ok: true, list }` (page-safe rows) or `{ ok: false, because }`. */
-async function pending({ signing, send, dataRoot, deps } = {}) {
+async function pending({ org, signing, send, dataRoot, deps } = {}) {
   if (!signing) return { ok: true, list: [] };
   let rows;
   try { rows = await es(deps).adminQueue({ adminId: signing.adminId, send, dataRoot }); }
   catch { return { ok: false, because: SAY.notRead }; }
-  return { ok: true, list: rows.slice(0, MAX).map(view), rows: rows.slice(0, MAX) };
+  const kept = rows.slice(0, MAX).map((r) => forOrg(r, org));
+  return { ok: true, list: kept.map(view), rows: kept };
 }
 
 /**
- * Approve `shown` ({ id, fingerprint } as the page showed it). `signing` is adminkey.signingOpts(org).
+ * Approve `shown` ({ id, challenge, inviterChecked } as the page showed it) in `org`. `signing` is
+ * adminkey.signingOpts(org).
  * Answers `{ ok, because, askAgain? }`, `because` always one of SAY's sentences.
  */
-async function approve(shown, { signing, send, dataRoot, appDir, deps } = {}) {
+async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {}) {
   if (!signing) return { ok: false, because: SAY.noKey };
-  if (!shown || typeof shown.id !== 'string' || !ID.test(shown.id) || typeof shown.fingerprint !== 'string') return { ok: false, because: SAY.changed };
-  const now = await pending({ signing, send, dataRoot, deps });
+  if (!shown || typeof shown.id !== 'string' || !ID.test(shown.id) || typeof shown.challenge !== 'string' || typeof shown.inviterChecked !== 'boolean') {
+    return { ok: false, because: SAY.changed };
+  }
+  const now = await pending({ org, signing, send, dataRoot, deps });
   if (!now.ok) return { ok: false, because: now.because };
   const row = now.rows.find((r) => r.id === shown.id);
   if (!row) return { ok: false, because: SAY.gone };
   if (!row.prepared || row.refused) return { ok: false, because: SAY.refused };
-  if (row.fingerprint !== shown.fingerprint) return { ok: false, because: SAY.changed };
+  if (row.prepared.challenge !== shown.challenge || row.prepared.inviterChecked !== shown.inviterChecked) return { ok: false, because: SAY.changed };
   let answer;
   try {
     answer = await es(deps).approveAndSend(row.id, row.prepared, { ...signing, ...(appDir ? { appDir } : {}), send, dataRoot });
   } catch (err) {
     const m = String(err && err.message);
-    if (/admin key helper is not installed/.test(m)) return { ok: false, because: SAY.noHelper };
-    if (/^could not send the approval/.test(m)) return { ok: false, because: err.ended === true ? SAY.ended : SAY.notSent };
-    // enrolsign.approve's own refusals about this computer's invite: the entry is not what was listed any more.
-    if (/invite|you sent/.test(m)) return { ok: false, because: SAY.changed };
-    // Anything else threw before or while signing (a cancelled Touch ID among them): nothing left this computer.
+    // Review 1 W5: each of enrolsign's own refusals by its exact fixed sentence, never by a word in it.
+    if (m === 'this Kosmos cannot sign as an admin: its admin key helper is not installed') return { ok: false, because: SAY.noHelper };
+    // Posting failed after signing: say what Kosmos+ said (W4: a key already enrolled is not "start again").
+    if (m.startsWith('could not send the approval: ')) {
+      if (err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
+      return { ok: false, because: err.ended === true ? SAY.ended : SAY.notSent };
+    }
+    if (m === 'this invite was already used for another computer') return { ok: false, because: SAY.usedElsewhere };
+    if (m === 'you sent this invite, but its join code is no longer on this computer' || m === 'this invite has expired: send a new one') return { ok: false, because: SAY.codeGone };
+    if (m === 'you sent a new invite since this one: review it again' || m === 'you sent this invite: review it again') return { ok: false, because: SAY.changed };
+    if (m === 'you sent this invite, but the enrolment names another admin as the one who sent it') return { ok: false, because: SAY.refused };
+    if (m === 'the saved invite codes are not readable' || m === 'the saved invite codes could not be read' || m === 'the invite code could not be saved on this computer') {
+      return { ok: false, because: SAY.codes };
+    }
+    // What is left threw in the signing itself (seadmin.sign: a cancelled Touch ID among them), before anything was
+    // posted, so pressing again can work.
     return { ok: false, because: SAY.notSignedAsk, askAgain: true };
   }
   if (answer && answer.ok === true && answer.waiting === true) return { ok: true, because: SAY.waiting };
   if (answer && answer.ok === true) return { ok: true, because: SAY.added };
+  if (answer && answer.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
   return { ok: false, because: answer && answer.ended === true ? SAY.ended : SAY.notSent };
 }
 

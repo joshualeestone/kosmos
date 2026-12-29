@@ -17754,8 +17754,8 @@ const server = http.createServer(async (req, res) => {
      computer holding this company's admin key made for the signed-in account's email, as /api/org/handovers. Off unless
      KOSMOS_ORG_DEVKEY_ENROL=1 in the board's environment: then GET answers { key: false, list: [] } and asks Kosmos+
      nothing, and POST refuses.
-     GET: { key: true, list: [{ id, email, fingerprint, inviterChecked, unusual, approvals, keySigned, expiresAt, refused }] },
-     or { key: true, list: [], error } when Kosmos+ could not be asked. POST { approve: { id, fingerprint } } signs exactly
+     GET: { key: true, list: [{ id, email, fingerprint, challenge, inviterChecked, unusual, approvals, refused }] },
+     or { key: true, list: [], error } when Kosmos+ could not be asked. POST { approve: { id, challenge, inviterChecked } } signs exactly
      that entry, read again first, with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when
      approved and 409 when not (400 for a malformed body, 403 off this computer's own screen, 500 when the company
      cannot be read). */
@@ -17775,7 +17775,7 @@ const server = http.createServer(async (req, res) => {
       let h;
       try { h = here(); } catch { sendJson(res, 200, { key: false, list: [] }); return; }
       if (!h.signing) { sendJson(res, 200, { key: false, list: [] }); return; }
-      da.pending({ signing: h.signing })
+      da.pending({ org: h.org, signing: h.signing })
         .then((r) => sendJson(res, 200, r.ok ? { key: true, list: r.list } : { key: true, list: [], error: r.because }))
         .catch(() => sendJson(res, 200, { key: true, list: [], error: da.SAY.notRead }));
       return;
@@ -17787,7 +17787,7 @@ const server = http.createServer(async (req, res) => {
         if (!isViaScreen(req, body) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can approve a computer, from Settings' }); return; }
         if (!da.on()) { sendJson(res, 409, { ok: false, because: 'This Kosmos cannot add a computer\'s key yet.' }); return; }
         const a = body && body.approve;
-        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !da.ID.test(a.id) || typeof a.fingerprint !== 'string' || a.fingerprint.length > 64) {
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !da.ID.test(a.id) || typeof a.challenge !== 'string' || !/^[0-9a-f]{64}$/.test(a.challenge) || typeof a.inviterChecked !== 'boolean') {
           sendJson(res, 400, { ok: false, because: 'Say which computer to approve.' }); return;
         }
         let h;
@@ -17798,7 +17798,7 @@ const server = http.createServer(async (req, res) => {
         if (handoverApproving) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
         handoverApproving = true;
         let r;
-        try { r = await da.approve({ id: a.id, fingerprint: a.fingerprint }, { signing: h.signing }); }
+        try { r = await da.approve({ id: a.id, challenge: a.challenge, inviterChecked: a.inviterChecked }, { org: h.org, signing: h.signing }); }
         finally { handoverApproving = false; }
         sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}) });
       })

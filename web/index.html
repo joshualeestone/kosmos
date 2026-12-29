@@ -22599,7 +22599,7 @@ window.kosmosMeasureScrollbarWidth();
           <div id="plus-org-devkeys" class="plus-ho-box" role="group" aria-labelledby="plus-org-devkeys-head" hidden>
             <div id="plus-org-devkeys-waiting">
               <p class="fhint" id="plus-org-devkeys-head"><strong>Computers waiting for an admin</strong></p>
-              <p class="fhint">Approving adds a member's computer to your company's list, so its backups can be restored. First check the code matches the one on their screen. It asks for Touch ID or this computer's password.</p>
+              <p class="fhint">Approving adds a member's computer to your company's list, so its backups can be restored. First check its key matches the one their computer shows. It asks for Touch ID or this computer's password.</p>
               <ul id="plus-org-devkeys-list" class="plus-ho-list" role="list"></ul>
             </div>
             <p class="fhint" id="plus-org-devkeys-msg" role="status" tabindex="-1"></p>
@@ -65552,10 +65552,12 @@ async function plusHandoversApprove(e) {
 }
 /* kosmos#7116 step 2: computers waiting for an admin to add their key to the company's list, on a computer holding this
    company's admin key. As the hand-overs above: read from /api/org/devkeys at most once a minute while the view shows a
-   company, and again after an approval; everything shown is set as text; an approval sends back the id and the code
-   shown, and the board signs only if the entry still shows that code. */
+   company, and again after an approval; everything shown is set as text; an approval sends back the id, the challenge
+   (a hash of exactly what is signed) and whether it was shown as this computer's invite, and the board signs only if the
+   entry still matches both. The email is Kosmos+'s word, and the line says so. */
 const PLUS_DK = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '', readErr: '', seq: 0 };
 function plusDevkeysWho(e) { return e.email ? e.email + '\'s computer' : 'A member\'s computer'; }
+function plusDevkeysName(e) { return e.email ? e.email + '\'s computer, as Kosmos+ names it' : 'A member\'s computer'; }
 // enrolsign's refusals are fixed lower-case sentences; shown as a sentence.
 function plusDevkeysSentence(t) { return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); }
 function plusDevkeysShow() {
@@ -65571,10 +65573,10 @@ function plusDevkeysShow() {
   for (const e of list) {
     const li = document.createElement('li');
     const p = (text, cls) => { const el = document.createElement('p'); el.className = 'fhint' + (cls ? ' ' + cls : ''); el.textContent = text; return el; };
-    const parts = [p(plusDevkeysWho(e))];
-    if (e.fingerprint) parts.push(p('Code: ' + e.fingerprint, 'plus-dk-code'));
+    const parts = [p(plusDevkeysName(e))];
+    if (e.fingerprint) parts.push(p('Its key: ' + e.fingerprint, 'plus-dk-code'));
     if (e.refused) parts.push(p(plusDevkeysSentence(e.refused)));
-    else {
+    else if (e.challenge) {
       if (e.inviterChecked) parts.push(p('You invited this computer, and its key matches your invite.'));
       if (e.unusual) parts.push(p('Its name has unusual characters, so check it closely.'));
       if (e.approvals > 0) parts.push(p(e.approvals === 1 ? 'One admin has approved it so far.' : e.approvals + ' admins have approved it so far.', 'plus-ho-when'));
@@ -65607,14 +65609,14 @@ function plusDevkeysMaybe(company, force = false) {
   return fetch('/api/org/devkeys', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
     if (!j || left !== PLUS_DK.left || seq !== PLUS_DK.seq || PLUS_DK.busy) return;
     PLUS_DK.key = j.key === true;
-    PLUS_DK.list = Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string')) : [];
+    PLUS_DK.list = Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : [];
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
     if (!force) PLUS_DK.said = '';
     plusDevkeysShow();
   }).catch(() => { /* the next minute tries again */ });
 }
 async function plusDevkeysApprove(e) {
-  if (PLUS_DK.busy || !e.fingerprint) return;
+  if (PLUS_DK.busy || !e.challenge) return;
   PLUS_DK.busy = e.id;
   PLUS_DK.seq += 1;
   PLUS_DK.said = '';
@@ -65622,7 +65624,7 @@ async function plusDevkeysApprove(e) {
   const left = PLUS_DK.left;
   let ok = false, because = 'The approval could not be finished, so check the list again before trying.';
   try {
-    const r = await fetch('/api/org/devkeys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: { id: e.id, fingerprint: e.fingerprint } }) });
+    const r = await fetch('/api/org/devkeys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: { id: e.id, challenge: e.challenge, inviterChecked: e.inviterChecked === true } }) });
     const j = await r.json().catch(() => null);
     if (j && typeof j.because === 'string') { because = j.because; ok = j.ok === true; }
   } catch { /* because stays the generic line */ }
