@@ -17,6 +17,10 @@ const crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const SBOM_JS = path.join(__dirname, 'tools', 'lib', 'sbom.js');
+// kosmos#11997: removing a temp folder (most hold a git checkout) can race something still writing inside it, and a
+// bare recursive rmSync then throws ENOTEMPTY from the cleanup and turns a passing test red. removeTree retries that
+// for about 7 s, says on stderr when it needed more than one try, and then throws naming the folder.
+const { removeTree } = require('./test-support/remove-tree');
 // kosmos#8378: readTmuxBundle reads the Mac tmux bundle with /usr/bin/tar, an absolute POSIX path Windows cannot run
 // (the SBOM is built only for the Mac release).
 const SKIP_POSIX_TAR = require('./test-support/skip-on-win32').skipOnWin32('readTmuxBundle reads the bundle with /usr/bin/tar, an absolute POSIX path, which Windows cannot run; the SBOM is built only for the Mac release');
@@ -753,7 +757,7 @@ test('real Cargo, offline: a lock that matches passes; every way a Cargo.toml ca
       }
       assert.ok(!fs.existsSync(mark), 'Cargo ran the rustc a config above its temp folder named');
     } finally {
-      fs.rmSync(above, { recursive: true, force: true });
+      removeTree(above);
     }
   }
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sbom-o05-outside-'));
@@ -790,10 +794,10 @@ test('real Cargo, offline: a lock that matches passes; every way a Cargo.toml ca
     assert.ok(!fs.existsSync(marker), 'the committed build.rustc never ran: refused before Cargo was asked');
     assert.deepEqual(fs.readdirSync(outside).filter((n) => n !== 'ran-rustc.sh'), [], 'nothing was written outside the tree');
   } finally {
-    fs.rmSync(outside, { recursive: true, force: true });
+    removeTree(outside);
   }
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   }
 });
 
@@ -851,7 +855,7 @@ test('a crate checksum is held by Cargo: one changed character refuses (review 3
     fs.writeFileSync(path.join(root, 'Cargo.lock'), flipped);
     assert.throws(() => cargoWorkspace(root, commit()), /checksum for .*itoa.* changed between lock files/, 'Cargo refuses a changed checksum');
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   }
 });
 
@@ -868,7 +872,7 @@ test('a git replace ref in the checkout cannot change what a commit is read as (
     assert.equal(git('show', `${a}:f`), 'fake', 'the control: a plain git show follows the replace ref');
     assert.equal(gitShow(root, a, 'f'), 'real\n', 'the SBOM reads the commit itself');
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   }
 });
 
@@ -885,7 +889,7 @@ test('a partial clone is not allowed to fetch a missing blob while the SBOM read
     assert.throws(() => gitShow(part, c, 'f'), /./, 'the missing blob is not fetched');
     assert.equal(git(part, 'show', `${c}:f`), 'real', 'the control: a plain git show in that clone fetches it');
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   }
 });
 
@@ -896,7 +900,7 @@ test('given the signed hash, a bundle that is not the release\'s refuses before 
     assert.throws(() => readTmuxBundle(junk, SHA('0')), /is not the one this release signed/);
     assert.throws(() => readTmuxBundle(junk), (e) => !/is not the one this release signed/.test(e.message), 'the control: without the hash, tar is what refuses');
   } finally {
-    fs.rmSync(path.dirname(junk), { recursive: true, force: true });
+    removeTree(path.dirname(junk));
   }
 });
 
