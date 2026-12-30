@@ -13,15 +13,16 @@ KOSMOS_SAMPLE_IMPORT=1 answers the scan at once and returns before Market.search
    (the same payload the logic test `ios/LogicTests/market/main.swift` uses as `partialNone`).
 2. `ios/KosmosUITests/MarketplaceUITests.swift`: `testAScanThatNeverFinishesEndsInTryAgain`, light and dark.
    Opens Import existing agent, checks the end sentence is not there yet, waits up to 75 s (the logic test
-   bounds the asking at 24 to 40 s), asserts "Could not scan Documents, Downloads, or Desktop this time." and
+   bounds the asking at 24 to 40 s); checks Loading shows first and is gone at the end, asserts "Could not scan Documents, Downloads, or Desktop this time." and
    Try again, saves a design shot.
 3. `ios/tools/ui-sample.sh`: MarketplaceUITests:2 -> 3, so the run fails if the new test did not run.
 
 ## Not done here, on purpose
 - No simulator or xcodebuild on the fleet Mac (Josh is using Kosmos). The ui-ready label runs it on hosted
   Macs (ios.yml uibuild/ui).
-- Red control: after the PR is green, push one commit that makes the sample mode stop after the first
-  answer (the pre-fix screen: found == [], still scanning, Loading), see the test go red, then revert it.
+- Red control: the PR opens as a DRAFT, so nothing merges it while the control is up. Once it is green, push
+  one commit that makes the sample mode stop after the first answer (the pre-fix screen: found == [], still
+  scanning, Loading), see the test go red, revert it, see green again, then mark the PR ready.
   A branch off the pre-fix commit was rejected: that code has no sample mode at all, so the control would
   be a different patch, not the same test on old code.
 - needs-device stays: a simulator on a CI build of the source is not the served iPhone build.
