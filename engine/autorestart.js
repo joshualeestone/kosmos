@@ -215,7 +215,8 @@ async function passOnceInner(o) {
     const handoffSame = handoffIsFresh(entry.before, snapLast) && Number.isFinite(snapLast && snapLast.mtimeMs) && snapLast.mtimeMs === entry.lastMtime;
     if (!idleNow || !Array.isArray(r) || r.length || fill === null || fill < o.threshold || heldNow || !boxEmpty || !handoffSame || !sameWait) {
       if (o.pending.get(session) === entry) entry.steady = 0;
-      const workingNow = !idleNow || (Array.isArray(r) && r.length > 0);   // kosmos#12016: a designed wait, apart from a failing one
+      // kosmos#12016: working is a designed wait; a fresh read that failed or lost the card is not (it stays failing).
+      const workingNow = !!card && claudeNow && (!idleNow || (Array.isArray(r) && r.length > 0));
       acts.push({ session, act: 'wait', why: !sameWait ? 'it was asked again just before the restart' : heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : workingNow ? 'it was working just before the restart' : 'it held text in its box, or could not be read, just before the restart' });
       return { acts };
     }

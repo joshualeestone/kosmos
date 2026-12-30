@@ -612,3 +612,12 @@ test('kosmos#12016: each failing wait judge and the last check give is in FAILIN
   for (const why of ar.NEUTRAL_WAITS) assert.ok(src.split("'" + why + "'").length >= 3, 'NEUTRAL_WAITS names a reason nothing gives: ' + why);
 });
 
+test('kosmos#12016: a fresh read that fails at the last check stays a failing wait, not "working"', async () => {
+  const { o } = deps({ fresh: async () => null });
+  ask(o.pending);
+  const seen = new Set();
+  for (let i = 0; i < 6; i++) { const out = await ar.passOnce(o); for (const a of out.acts) seen.add(a.why); }
+  assert.ok(!seen.has('it was working just before the restart'), 'a failed fresh read was called working');
+  assert.equal(o.pending.get(A).lastFailingWhy, 'it held text in its box, or could not be read, just before the restart', [...seen].join(' | '));
+});
+
