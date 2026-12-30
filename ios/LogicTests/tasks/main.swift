@@ -311,6 +311,7 @@ let missedRowRow = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = tr
 check(Tasks.rowLine(missedRowRow, now: now, name: name).hasPrefix("Missed 2 runs") && Tasks.rowLine(missedRowRow, now: now, name: name).hasSuffix(" Nobody is set to be told about missed runs, so it waits on you. Ask its agent to run it now, or leave it for the next run. Repeats weekly."), "kosmos#11034: runs missed in a row with no reviewer say why and the choice, as the page")
 let missedRowNotDecision = row(1, "scheduled") { $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true }
 check(!Tasks.rowLine(missedRowNotDecision, now: now, name: name).contains("Nobody is set"), "kosmos#11034 control: not under Needs Your Decision, no reason")
+check(!Tasks.rowLine(missedRowNotDecision, now: now, name: name).contains("waits on you"), "kosmos#11974 review 1: nobody on it and not under Needs Your Decision, no reason in either wording")
 let missedBoth = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatMissedRow = true }
 check(!Tasks.rowLine(missedBoth, now: now, name: name).contains("Nobody is set"), "kosmos#11034: the not-running reason wins, as the page")
 check(page.contains("? '" + Tasks.missedRowWhy + "' : '';"), "kosmos#11034: the reason is the page's tskRepeatSentence words")
@@ -323,6 +324,10 @@ check(Tasks.rowLine(missedRowRow, now: now, name: name).contains(Tasks.missedRow
 check(page.contains("? '" + Tasks.missedDownWhy + "' : '';"), "kosmos#11974: the owned not-running words are the page's")
 check(page.contains("? '" + Tasks.missedDownWhyNobodyOn + "' : downOwned;"), "kosmos#11974: the nobody-on not-running words are the page's")
 check(page.contains("? '" + Tasks.missedRowWhyNobodyOn + "' : rowOwned;"), "kosmos#11974: the nobody-on row words are the page's")
+let nobodyRowPost = row(1, "decision") { $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true; $0.repeatRunPost = true }
+check(!Tasks.rowLine(nobodyRowPost, now: now, name: name).contains("waits on you"), "kosmos#11974 review 1: nobody on it with a run post holds the reason back, as the page")
+let nobodyDownPost = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatRunPost = true }
+check(!Tasks.rowLine(nobodyDownPost, now: now, name: name).contains("Kosmos was not running"), "kosmos#11974 review 1: nobody on it with a run post states no not-running reason, as the page")
 // Review 4: with a post that may have been the run, the page states neither reason (it asks instead); so does the app.
 let missedRowPost = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true; $0.repeatRunPost = true }
 check(!Tasks.rowLine(missedRowPost, now: now, name: name).contains("Nobody is set"), "kosmos#11034 review 4: a run post holds the row reason back, as the page")
