@@ -234,7 +234,7 @@ final class MarketplaceUITests: XCTestCase {
 
     /// kosmos#11585: a scan the board never finishes ends in a sentence and Try again, never in a Loading mark that stays.
     /// KOSMOS_SAMPLE_IMPORT=scanning answers every ask with {"scanning":true,"importable":[]} through the real search and
-    /// its real waits (24 to 40 s in all, ios/LogicTests/market). Before the fix (kosmos#11594) this screen stayed on Loading.
+    /// its real waits (Market.scanWait). Before the fix (kosmos#11594) this screen stayed on Loading.
     func testAScanThatNeverFinishesEndsInTryAgain() {
         for dark in [false, true] {
             let look = dark ? "dark" : "light"
@@ -250,11 +250,14 @@ final class MarketplaceUITests: XCTestCase {
 
             let sentence = app.staticTexts["Could not scan Documents, Downloads, or Desktop this time."]
             let tryAgain = app.buttons["Try again"]
-            // The control: while the search still asks, there is no sentence yet, so the one below is the end, not the start.
-            XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10), "\(look): the import screen did not open")
-            XCTAssertFalse(sentence.exists || tryAgain.exists, "\(look): the sentence showed before the search had asked")
+            let loading = app.descendants(matching: .any)["Loading"]
+            XCTAssertTrue(app.navigationBars["Import existing agent"].waitForExistence(timeout: 10), "\(look): the import screen did not open")
+            // The control: while the asking goes on, Loading shows and the sentence does not, so the sentence below is the end.
+            XCTAssertTrue(loading.waitForExistence(timeout: 5), "\(look): no Loading while the search was still asking")
+            XCTAssertFalse(sentence.exists || tryAgain.exists, "\(look): the sentence showed before the asking had ended")
             XCTAssertTrue(sentence.waitForExistence(timeout: 75), "\(look): a scan that never finishes still shows Loading")
             XCTAssertTrue(tryAgain.exists, "\(look): the sentence has no Try again beside it")
+            XCTAssertFalse(loading.exists, "\(look): Loading stayed beside the sentence")
             assertTheme(app, dark: dark, "\(look) import ended")
             shot(app, "11585-import-scan-never-finished-" + look)
             app.terminate()
