@@ -171,7 +171,8 @@ async function runPaired(input, deps, seen) {
    learnPair is this module's own signal. */
 function stripState(result) {
   // measuredStop (kosmos#7746) is the state's business too: kept in the state file, not passed on.
-  const { added, learnPair, measuredStop, ...rest } = result || {};
+  // poolNames (kosmos#10544 slice i) is the snapshot's, read by nobody until slice (ii): not handed to the caller.
+  const { added, learnPair, measuredStop, poolNames, ...rest } = result || {};
   return rest;
 }
 /* missing: remote access was never set up here, which a person must act on; never a retry (review 3). */
