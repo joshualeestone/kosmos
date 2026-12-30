@@ -161,6 +161,8 @@ async function fetchBounded(fetchObject, key, o, ms) {
    none restored: then it is { ok: false, because, result, fetchProblems }.
    Never throws on what a store, a coordinator or a history hands it; a caller's own mistake (no sink) still throws
    from restoreSnapshot, as there. */
+const NOT_LISTED = 'Kosmos cannot restore this backup: the computer that backed it up was not on your company\'s list of computers at the time. Ask your company\'s admin.';
+
 async function runRestore(opts) {
   const { org, member, manifest } = opts;
   // The caller's own inputs, refused by name (review 1: a missing epoch became "undefined" and read as a key mismatch).
@@ -179,7 +181,9 @@ async function runRestore(opts) {
   if (h && !h.ok) return { ok: false, because: h.because };
   // Every key valid when Kosmos+ recorded the grant (normally one; two only across a re-registration).
   const candidates = byProof ? [] : h.keys.filter((k) => devkeyhist.keyAt(h.keys, k.key, manifest.granted_at));
-  if (!byProof && !candidates.length) return { ok: false, because: 'no device key of this member was valid when this backup was recorded' };
+  /* kosmos#11288: said to the person who chose the backup (company restore returns it as-is, engine/companyrestore.js opens()).
+     It covers both ways here: a key not on the list yet (no backfill or enrolment) and one revoked before the backup. */
+  if (!byProof && !candidates.length) return { ok: false, because: NOT_LISTED };
   if (!keyOk(manifest.key, org, member)) return { ok: false, because: 'the backup\'s manifest is not filed under this member' };
   const bytes = await fetchBounded(opts.fetchObject, manifest.key, { maxBytes: MAX_MANIFEST_OBJECT }, pos(opts.manifestTimeoutMs, ms));
   if (!bytes) {

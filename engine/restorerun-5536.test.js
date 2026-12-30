@@ -103,7 +103,7 @@ test('#5536: the device key is the one valid when Kosmos+ RECORDED the grant, ne
     // The signing key was revoked BEFORE the grant (it was valid at the id's claimed time only): refused, by the grant time.
     const k = rawPub(s.dev.publicKey);
     let r = await run(history('o1', 'm1', [{ kind: 'enrol', key: k, at: GRANTED - 86400, backfill: false }, { kind: 'revoke', key: k, at: GRANTED - 60 }], GRANTED + 60));
-    assert.equal(r.ok, false); assert.match(r.because, /no device key of this member was valid when this backup was recorded/);
+    assert.equal(r.ok, false); assert.match(r.because, /the computer that backed it up was not on your company's list of computers at the time/);
     // Another key valid at the grant, not the one that signed: the manifest does not open.
     const other = crypto.generateKeyPairSync('ed25519');
     r = await run(history('o1', 'm1', enrolled(other), GRANTED + 60));

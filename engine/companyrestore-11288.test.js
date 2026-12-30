@@ -236,7 +236,7 @@ test('a snapshot is opened only under escrowd\'s signed history, never under a m
   const cases = [
     ['no history', {}, (w) => { w.history = null; }, /which computers made these backups/],
     ['a history changed on the way', {}, (w) => { w.history.entries = w.history.entries.map((e) => ({ ...e, key: stranger })); }, /history/],
-    ['a key revoked before the backup', { entries: (key) => [{ kind: 'revoke', key, at: GRANTED - 3600 }] }, () => {}, /no device key of this member/],
+    ['a key revoked before the backup', { entries: (key) => [{ kind: 'revoke', key, at: GRANTED - 3600 }] }, () => {}, /the computer that backed it up was not on your company's list of computers at the time/],
   ];
   for (const [name, over, change, says] of cases) {
     const w = await company({ proof: true, ...over });   // each one would open under its proof
