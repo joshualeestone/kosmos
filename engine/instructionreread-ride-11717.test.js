@@ -235,18 +235,28 @@ test('review 6: a notice turn ends at a person\'s clear, a stop, a start or a ne
     { state: 'stopped', at: t + 60000, by: 'auto' },
     { state: 'started', at: t + 60000, by: 'auto' },
   ]) assert.equal(ir.turnSince([wake, end, ...unmarked], T, [t]), true, 'an outside turn after ' + JSON.stringify(end) + ' was swallowed by the notice span');
+  // Review 7: the hook's own turn end ends the span (decided here alone: the outside turn is unmarked).
+  assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 60000, by: 'auto', turn: 'end' }, ...unmarked], T, [t]), true, 'an outside turn after the notice turn\'s own end was swallowed');
+  // Review 7: an idle the agent reports itself mid-turn does not end it; the marked end after it is still the notice's.
+  assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 30000, by: 'agent' }, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], T, [t]), false, 'the agent\'s own mid-turn idle ended the notice span: its end read as a turn since');
+  // An unmarked notice turn (an older runner): its first hook idle ends it, and the agent's own idle still does not.
+  const wakeU = { state: 'working', at: t + 1000, by: 'auto' };
+  assert.equal(ir.turnSince([wakeU, { state: 'idle', at: t + 60000, by: 'auto' }, ...unmarked], T, [t]), true, 'an unmarked notice turn\'s hook idle did not end it');
+  assert.equal(ir.turnSince([wakeU, { state: 'idle', at: t + 30000, by: 'agent' }, { state: 'idle', at: t + 40000, by: 'auto' }], T, [t]), false, 'the agent\'s own idle ended an unmarked notice span');
   // An interrupted notice turn (no idle at all): the outside turn's own marked start ends the span.
   assert.equal(ir.turnSince([wake, ...outside], T, [t]), true, 'an outside turn after an interrupted notice turn was swallowed');
   // CONTROL: the notice turn alone, ended by a person's clear, is still left out.
   assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 60000, by: 'operator' }], T, [t]), false);
 });
 
-test('review 6: each agent\'s newest notice time is kept for GIVE_UP_MS, older ones for a day; CONTROL: past GIVE_UP_MS it goes', () => {
+test('reviews 6-7: every notice time is kept for GIVE_UP_MS; CONTROL: past GIVE_UP_MS it goes', () => {
   try { fs.rmSync(ir.sentFile(), { force: true }); } catch { /* none */ }
   ir.recordSent('kept-a', T);
   ir.recordSent('kept-a', T + HOUR);
-  ir.recordSent('kept-b', T + 3 * 24 * HOUR);   // a later write prunes kept-a
-  assert.deepEqual(ir.sentTimes('kept-a'), [T + HOUR], 'the newest notice time was dropped after a day: its turn would read as a turn since');
+  ir.recordSent('kept-b', T + 3 * 24 * HOUR);   // a later write prunes
+  assert.deepEqual(ir.sentTimes('kept-a'), [T, T + HOUR], 'a notice time was dropped after a day: its turn would read as a turn since');
+  ir.recordSent('kept-b', T + ir.GIVE_UP_MS + HOUR / 2);
+  assert.deepEqual(ir.sentTimes('kept-a'), [T + HOUR], 'the time just inside GIVE_UP_MS went, or the one past it stayed');
   ir.recordSent('kept-b', T + ir.GIVE_UP_MS + HOUR);
   assert.deepEqual(ir.sentTimes('kept-a'), [], 'CONTROL: a notice time older than GIVE_UP_MS was kept');
   try { fs.rmSync(ir.sentFile(), { force: true }); } catch { /* none */ }

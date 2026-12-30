@@ -70,13 +70,15 @@ function policySection() {
   return `the section headed ${q[0]} (or ${tail})`;
 }
 function file() { return path.join(require('./store').ROOT, 'instruction-reread.json'); }
-/* When a re-read line was typed into each agent, the last day of them, plus each agent's newest one for up to
-   GIVE_UP_MS (kosmos#11982 review 6: the pass holds a quiet debt for days and must still know which turn its own
-   notice woke): the community turn treats the turn such a line woke as Kosmos's own, never as the agent's work
-   (communityturn.workedSince, which windows them itself), and so does turnSince. { session: [ms, ...] }. One writer:
-   the board's re-read pass, which never runs twice at once (server.js instructionRereadRunning). */
+/* When a re-read line was typed into each agent, for GIVE_UP_MS (kosmos#11982 reviews 6 and 7: it was a day, but the
+   pass holds a quiet debt for days and must still know which turns its own notices woke): turnSince and the community
+   turn (communityturn.workedSince, workedWithin, pauseEnded) treat the turn such a line woke as Kosmos's own, never as
+   the agent's work. pauseEnded reads only the last day; workedSince and workedWithin set aside a turn for every time
+   kept, so a notice turn that never ended (no idle after it) sets aside what follows it until the agent's next idle,
+   for up to GIVE_UP_MS now rather than a day. { session: [ms, ...] }, a few per agent per week. One writer: the board's
+   re-read pass, which never runs twice at once (server.js instructionRereadRunning). */
 function sentFile() { return path.join(require('./store').ROOT, 'instruction-reread-sent.json'); }
-const SENT_KEEP_MS = 24 * 60 * 60 * 1000;
+const SENT_KEEP_MS = GIVE_UP_MS;
 function readSent() {
   try {
     const d = JSON.parse(fs.readFileSync(sentFile(), 'utf8'));
@@ -91,12 +93,7 @@ function recordSent(session, now = Date.now()) {
   try {
     const all = readSent();
     const out = {};
-    for (const [k, v] of Object.entries(all)) {
-      let keep = v.filter((t) => now - t < SENT_KEEP_MS);
-      // kosmos#11982 review 6: the newest one is kept for as long as a debt can be (it is never in the future).
-      if (!keep.length && v.length) { const newest = Math.max(...v); if (now - newest < GIVE_UP_MS) keep = [newest]; }
-      if (keep.length) out[k] = keep;
-    }
+    for (const [k, v] of Object.entries(all)) { const keep = v.filter((t) => now - t < SENT_KEEP_MS); if (keep.length) out[k] = keep; }
     out[session] = [...(out[session] || []), now];
     fs.mkdirSync(path.dirname(sentFile()), { recursive: true });
     // #5434 slice 23: flushed before the rename
@@ -187,10 +184,12 @@ function startedSince(rows, at) {
    line normally carried the notice).
 
    Not a turn this pass's own notice woke (review 5). `sent` is when it typed each one (sentTimes). A notice's turn runs
-   from NOTICE_SLACK_MS before the send to the first idle after its first busy row (a person's clear too), or up to the
-   next start, stop or marked turn start, whichever comes first (review 6), so a real outside turn after it is never
-   inside it. A runner that reports no busy row (Codex reports only a turn's end) is given NOTICE_GRACE_MS instead: a
-   notice turn longer than that counts, and an outside turn ending inside it does not.
+   from NOTICE_SLACK_MS before the send to its end: when its first busy row is a marked turn start, the marked turn end
+   (an idle the agent reports itself mid-turn is not one, review 7); otherwise the first idle the hook wrote; a
+   person's clear either way; or up to the next start, stop or marked turn start, whichever comes first (review 6). So
+   a marked outside turn after it is never inside it; an unmarked one after a notice turn that ended in a provider
+   failure (a blocked, no idle) can be. A runner that reports no busy row (Codex reports only a turn's end) is given
+   NOTICE_GRACE_MS instead: a notice turn longer than that counts, and an outside turn ending inside it does not.
 
    Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start, so a relaunch with no work
    reads as a turn here and is still woken, as it was before. The fix is those launches reporting 'started', not a
@@ -211,7 +210,8 @@ function turnSince(rows, at, sent = []) {
     if (!woke) return [t - NOTICE_SLACK_MS, t + NOTICE_GRACE_MS];
     for (const r of valid) {
       if (!(r.at > woke.at)) continue;
-      if (r.state === 'idle') return [t - NOTICE_SLACK_MS, r.at];   // its end, inclusive (a person's clear ends it too)
+      // Its end, inclusive: a person's clear; for a marked turn its marked end; else an idle the hook (not the agent) wrote.
+      if (r.state === 'idle' && (r.by === 'operator' || (woke.turn === 'start' ? r.turn === 'end' : r.by !== 'agent'))) return [t - NOTICE_SLACK_MS, r.at];
       // Exclusive: a new session, or a new turn's start, is not the notice's turn.
       if (r.state === 'started' || r.state === 'stopped' || (r.state === 'working' && r.turn === 'start')) return [t - NOTICE_SLACK_MS, r.at - 1];
     }
