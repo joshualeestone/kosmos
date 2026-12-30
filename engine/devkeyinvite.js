@@ -117,14 +117,15 @@ async function membersRead({ signing, theirs, send, deps, all = false } = {}) {
   }
   // 2a round 13: Kosmos+ lists the oldest members first (relay db.rs org_member_accounts, joined_at ascending), and the
   // newest are the ones an admin is likeliest to invite, so the page keeps the newest 500. invite() still looks in all.
-  if (!all && list.length > MAX_MEMBERS) list = list.slice(-MAX_MEMBERS);
+  const capped = !all && list.length > MAX_MEMBERS;   // 2a round 17: said, so the page can tell a cut list from a whole one
+  if (capped) list = list.slice(-MAX_MEMBERS);
   // Kosmos+ listed members, none usable here: trying again cannot help. Round 31: invite() reads unclear here too.
   if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable, ...(all ? { unclear, unreadable: badEmail } : {}) };   // 2a round 15: unreadable too
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
   // 2a round 11: why, by count. An account listed once with a bad email and once with a good one is listed, not counted.
   const twins = [...unclear].filter((id) => !seen.has(id)).length;
   const bad = [...badEmail].filter((id) => !seen.has(id) && !unclear.has(id)).length;
-  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(twins > 0 ? { twins } : {}), ...(bad > 0 ? { badEmail: bad } : {}), ...(all ? { unclear, unreadable: badEmail } : {}) };
+  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(twins > 0 ? { twins } : {}), ...(bad > 0 ? { badEmail: bad } : {}), ...(capped ? { capped: true } : {}), ...(all ? { unclear, unreadable: badEmail } : {}) };
 }
 
 /**

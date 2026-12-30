@@ -284,12 +284,17 @@ function standIn() {
     await page.waitForFunction(() => /other accounts too/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
     say((await page.locator('#plus-org-dkinvite-msg').innerText()) === '2 members are not shown because Kosmos+ lists their emails for other accounts too. 1 member is not shown because this computer cannot read their email. 1 more member is not shown here.', `${tag} each reason a member is left out is said (2a round 11)`);
     // 2a round 16: a list with members left out keeps the shown invite even when its member is out of view.
-    await page.evaluate((l) => { window.__b.members = { ok: true, list: [{ member: 'acct_9', email: 'nine@meridian.example.gov' }], leftOut: 600 }; }, before36);
+    await page.evaluate((l) => { window.__b.members = { ok: true, list: [{ member: 'acct_9', email: 'nine@meridian.example.gov' }], leftOut: 600, capped: true }; }, before36);
     await page.evaluate(() => { document.getElementById('plus-org-dkinvite-out').hidden = false; document.getElementById('plus-org-dkinvite-text').value = 'KOSMOS-INVITE-y'; });
     await page.evaluate(() => { PLUS_DKI.madeFor = 'acct_1'; });
     await page.locator('#plus-org-dkinvite-start').click();
     await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 1 && document.getElementById('plus-org-dkinvite-who').options[0].value === 'acct_9');
     say((await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === 'KOSMOS-INVITE-y', `${tag} a member out of view in a cut list keeps the shown invite (2a round 16)`);
+    // 2a round 17: a whole list with members left out for other reasons (a twin) is still whole: the invite goes.
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_8', email: 'eight@meridian.example.gov' }], leftOut: 1, twins: 1 }; PLUS_DKI.madeFor = 'acct_1'; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 1 && document.getElementById('plus-org-dkinvite-who').options[0].value === 'acct_8');
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} a whole list without the invite's member takes it away (2a round 17)`);
     // 2a round 16: a lasting refusal at Make invite takes Make invite away.
     await page.evaluate((l) => { window.__b.members = l; window.__b.invite = { ok: false, because: 'Only an admin of your company can make invites.', final: true }; }, before36);
     await page.locator('#plus-org-dkinvite-start').click();
