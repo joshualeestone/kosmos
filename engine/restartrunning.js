@@ -7,7 +7,10 @@
  *
  * FROM THE BOARD'S OWN ROW, the reading `kosmos agent list` and "How is it going?" already use (engine/progress.js),
  * never a second reading of the window:
- *   - backgroundShells: background commands its footer says are running (status.backgroundShellsOf, kosmos#8846);
+ *   - backgroundShells: background commands (and Monitor watches, kosmos#11999) its footer says are running
+ *     (status.backgroundShellsOf, kosmos#8846);
+ *   - backgroundTasks: helper agents running in the background, from the task list drawn under its footer
+ *     (status.backgroundTasksOf, kosmos#11999), said once with stateBackgroundWait;
  *   - stateBackgroundWait: its turn has ended and it waits on a helper agent it started in the background (the
  *     "Waiting for N background agent(s) to finish" line, status.js #1889), the case progress.js says first;
  *   - oneStep: one tool call running for minutes, from its transcript (status.oneStepOf, kosmos#8286), which is how a
@@ -37,7 +40,9 @@ function runningLines(row, o = {}) {
     if (row.state === 'stopped') return null;
     const now = Number.isFinite(o.now) ? o.now : Date.now();
     const lines = [];
-    if (row.stateBackgroundWait === true) lines.push('a helper agent it started in the background');
+    const tasks = Number.isInteger(row.backgroundTasks) && row.backgroundTasks > 0 ? row.backgroundTasks : 0;
+    if (tasks > 1) lines.push(tasks + ' helper agents it started in the background');
+    else if (tasks === 1 || row.stateBackgroundWait === true) lines.push('a helper agent it started in the background');
     const step = row.oneStep && typeof row.oneStep === 'object' ? row.oneStep : null;
     const since = step ? Date.parse(step.since) : NaN;
     if (step && Number.isFinite(since)) lines.push(toolWords(step.tool) + ', running for ' + spokenDuration(now - since));

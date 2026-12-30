@@ -40,11 +40,11 @@ After the restart, the account move's pickup (#9010) waits for the new session t
 - The waits are kept in memory: after a board restart the next minute asks again (review 5).
 
 ## Files
-- engine/autorestart.js: the pure rules (noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, maybeRestartedNote, logLine).
+- engine/autorestart.js: the pure rules (noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, maybeRestartedNote, logLine). Lines to the agent: `notRestartingLine` (memory drop) and `autoSaveOffLine` (Auto-save off).
 - engine/autohandoff.js: handoffPrompt's `restarts` closing line.
 - engine/autohandoff-sweep.js: restartsAgent (Claude, ours, not switched off, and a launch job: create.hasJob), the `restarts` and `hasJob` options, nearFullNote's restart wording.
 - server.js: the ask recording in autohandoffTick, autorestartTick, autorestartRestart, the gave-up and maybe notes, and its wiring in the auto-handoff minute, moveHandoffDeps.remember.
-- engine/status.js: backgroundShellsIn counts Monitor watches and comma lists ("1 shell, 1 monitor"), measured on a real pane (review 4); the usage mover reads the same count.
+- engine/status.js: backgroundShellsIn counts Monitor watches and comma lists ("1 shell, 1 monitor"), measured on a real pane (review 4); the usage mover reads the same count. Also (review 12/13) a new `backgroundTasks` card field: helper agents from the task list drawn under the footer ("⏺ main" rows, measured on a real pane 12-30), counted apart from shells; read by restartrunning (one line, never doubled with the wait line) and by the usage mover.
 - web/index.html and ios/Kosmos/AutomationLogic.swift: the Auto-save hint's added sentence (the toggle's accessible name is unchanged: unscoped, it would promise a restart on Windows; review 7).
 - tests: engine/autorestart.test.js, server.autorestart-11999.test.js, two updated signature pins.
 

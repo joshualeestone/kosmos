@@ -507,3 +507,13 @@ test('review 11: a stopped card waits with its own reason', async () => {
 test('review 11: the Auto-save off line', () => {
   assert.equal(ar.autoSaveOffLine(), 'Auto-save was switched off, so Kosmos will not restart you for this handoff. Carry on with your work in this session.');
 });
+
+test('review 13: after a wait on an unread memory (how a Clear shows), a low reading drops without telling the agent', async () => {
+  const d = deps({ roster: [card({ context: { percent: null } })], startOf: async () => 1 });
+  ask(d.o.pending);
+  await ar.passOnce(d.o);
+  d.o.roster = [card({ context: { percent: 20 } })];
+  const out = await ar.passOnce(d.o);
+  assert.equal(out.acts[0].act, 'dropped');
+  assert.equal(out.acts[0].tellAgent, false, 'a cleared conversation was to be told about a handoff it never heard of');
+});

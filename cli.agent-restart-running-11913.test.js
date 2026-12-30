@@ -143,3 +143,10 @@ test('engine: runningLines reads the board row (long step, background commands),
   assert.equal(runningLines({ state: 'stopped', backgroundShells: 1 }), null, 'a stopped agent\'s last frame held up its restart');
   assert.deepEqual(runningLines({ state: 'idle', backgroundShells: 1 }), ['1 background command'], 'CONTROL: the same count on a live agent is listed');
 });
+
+test('kosmos#11999 review 13: helper agents from the task list are said once, never as background commands', () => {
+  assert.deepEqual(runningLines({ backgroundTasks: 1 }), ['a helper agent it started in the background']);
+  assert.deepEqual(runningLines({ backgroundTasks: 1, stateBackgroundWait: true }), ['a helper agent it started in the background'], 'one helper said twice');
+  assert.deepEqual(runningLines({ backgroundTasks: 3, backgroundShells: 1 }), ['3 helper agents it started in the background', '1 background command']);
+  assert.deepEqual(runningLines({ backgroundTasks: 0 }), []);
+});

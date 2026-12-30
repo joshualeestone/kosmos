@@ -367,7 +367,7 @@ function movableFor({ cards, records, readCommitment, assigner = require('./assi
        run, a watcher) would lose it to the move's restart, so it is not movable while it shows one. An agent at its
        limit still is (#8048 review 2: its model can serve nothing where it is), and the move's message says the restart
        ended what was running. */
-    if (!atLimit && Number(c.backgroundShells) > 0) return false;
+    if (!atLimit && (Number(c.backgroundShells) > 0 || Number(c.backgroundTasks) > 0)) return false;   // kosmos#11999: helper agents too
     /* Not from the card: a roster card carries no isGuide (only the status rows are marked); a test pins that. */
     try {
       if (isGuide(session) !== false) return false;

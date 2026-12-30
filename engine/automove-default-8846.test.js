@@ -65,6 +65,7 @@ test('kosmos#8846: an idle agent with a background shell job is not movable; at 
   assert.equal(m(base), true, 'CONTROL: the idle agent with no shell is movable');
   assert.equal(m({ ...base, backgroundShells: 0 }), true, 'CONTROL: a count of 0 is movable');
   assert.equal(m({ ...base, backgroundShells: 1 }), false, 'an idle agent running a background job was movable: the move would end the job (#7548)');
+  assert.equal(m({ ...base, backgroundTasks: 1 }), false, 'kosmos#11999 review 13: an idle agent with a helper agent running was movable');
   const weekly = "You've hit your weekly limit · resets Nov 27 at 4am (America/Chicago)";
   const limited = { ...base, state: 'rate_limited', stateEvidence: weekly, backgroundShells: 1 };
   assert.equal(m(limited), true, 'an agent at its weekly limit with a job running was held: its model can serve nothing where it is (#8048)');
