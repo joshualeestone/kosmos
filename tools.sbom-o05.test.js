@@ -17,8 +17,8 @@ const crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const SBOM_JS = path.join(__dirname, 'tools', 'lib', 'sbom.js');
-// kosmos#11997: removing a temp folder (most hold a git checkout) can race something still writing inside it, and a
-// bare recursive rmSync then throws ENOTEMPTY from the cleanup and turns a passing test red. removeTree retries that
+// kosmos#11997: removing a temp folder (most hold a git checkout) threw ENOTEMPTY from a bare recursive rmSync, most
+// likely because something was still writing inside it, and turned a passing test red. removeTree retries that
 // for about 7 s, says on stderr when it needed more than one try, and then throws naming the folder.
 const { removeTree } = require('./test-support/remove-tree');
 // kosmos#8378: readTmuxBundle reads the Mac tmux bundle with /usr/bin/tar, an absolute POSIX path Windows cannot run

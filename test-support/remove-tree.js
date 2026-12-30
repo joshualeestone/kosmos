@@ -19,8 +19,9 @@ const fs = require('node:fs');
    left behind must stay red.
    #5074: the win32 runner tests hit the same hold when they remove a tree holding an exe they just ran
    (grok.exe, codex.exe: copies of node.exe).
-   kosmos#11997: not only Windows. On a Mac, removing a temp git checkout raced something still writing inside it and
-   threw ENOTEMPTY (tools.sbom-o05.test.js), so keep ENOTEMPTY retried on every platform. */
+   kosmos#11997: not only Windows. On a Mac, removing a temp git checkout threw ENOTEMPTY (tools.sbom-o05.test.js), most
+   likely because something was still writing inside it, so keep ENOTEMPTY retried on every platform (tested in
+   test-support.remove-tree.test.js). */
 const REMOVE_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'ENOTEMPTY', 'EACCES']);
 function removeTree(dir, opts) {
   const o = opts || {};
