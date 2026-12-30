@@ -141,8 +141,9 @@ test('a turn only BEFORE the debt began, a person\'s clear, or a start/stop repo
   ]) {
     const r = readers({ ida: debt(['rules'], T) }, { history: () => rows });
     const p = passWith(r, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
-    await ir.passOnce(p.o);
+    const out = await ir.passOnce(p.o);
     assert.deepEqual(p.sent, [], 'woken on ' + JSON.stringify(rows));
+    assert.deepEqual(out.map((x) => x.act), ['quiet'], 'decided by something other than turnSince: ' + JSON.stringify(rows));
   }
 });
 
@@ -165,8 +166,9 @@ test('an unknown history types as before: no record (null), a throwing reader, o
   const old = Object.assign([{ state: 'idle', at: T - HOUR, by: 'auto' }], { truncated: true });
   const r = readers({ ida: debt(['rules'], T) }, { history: () => old });
   const p = passWith(r, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
-  await ir.passOnce(p.o);
+  const out = await ir.passOnce(p.o);
   assert.deepEqual(p.sent, [], 'a cut tail that starts before the debt still woke the agent');
+  assert.deepEqual(out.map((x) => x.act), ['quiet']);
 });
 
 test('reviews 1-2: a quiet debt is typed once it is within QUIET_LAST_CHANCE_MS of GIVE_UP_MS; CONTROL: just before that it holds', async () => {
