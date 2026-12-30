@@ -1,4 +1,18 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-autorestart-engine-11999-')));
+const mk = (n) => { const d = path.join(SANDBOX, n); fs.mkdirSync(d, { recursive: true }); return d; };
+process.env.AGENT_WORKFORCE_HOME = mk('home');
+process.env.AGENT_WORKFORCE_DATA = mk('data');
+process.env.AGENT_WORKFORCE_WORKERS = mk('workers');
+process.env.AGENT_WORKFORCE_PROJECTS = mk('projects');
+process.env.AGENT_WORKFORCE_LAUNCH = mk('launch');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, '..', 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 /**
  * kosmos#11999: engine/autorestart.js, the rules for when Auto-save restarts an agent after the handoff it asked for.
  * Pure: every read is a stub here; server.autorestart-11999.test.js runs the same pass on real board cards.
@@ -10,7 +24,15 @@ const ar = require('./autorestart');
 const RESTARTED = 'restarted';
 const OLD = { exists: true, mtimeMs: 1000 };
 const NEW = { exists: true, mtimeMs: 2000 };
-const card = (over = {}) => ({ sessionName: 'ada', runner: 'claude', state: 'idle', context: { percent: 92 }, ...over });
+/* Real cards from the status engine (fixture-discipline: no hand-built card), with the fields each test sets on top. */
+const fleet = require('../test-support/fleet');
+const BASE = (() => {
+  const b = fleet.install([fleet.agent('ada', { state: 'idle' }), fleet.agent('bea', { state: 'idle' })]);
+  try { return { ada: { ...b.card('ada') }, bea: { ...b.card('bea') } }; } finally { b.restore(); }
+})();
+const A = BASE.ada.sessionName;
+const B = BASE.bea.sessionName;
+const card = (over = {}, who = 'ada') => ({ ...BASE[who], runner: 'claude', state: 'idle', context: { percent: 92 }, ...over });
 
 function deps(over = {}) {
   const seen = { restarts: [], fresh: 0 };
@@ -30,7 +52,7 @@ function deps(over = {}) {
   };
   return { o, seen };
 }
-const ask = (pending, session = 'ada', before = OLD) => ar.noteAsked(pending, session, { before, path: '/h/' + session + '.md', at: 1, fill: 90 });
+const ask = (pending, session = A, before = OLD) => ar.noteAsked(pending, session, { before, path: '/h/' + session + '.md', at: 1, fill: 90 });
 
 test('restarts after two steady passes with the handoff written, idle and nothing running; once', async () => {
   const { o, seen } = deps();
@@ -39,12 +61,12 @@ test('restarts after two steady passes with the handoff written, idle and nothin
   assert.deepEqual(seen.restarts, [], 'restarted on the first idle pass');
   assert.equal(one.acts[0].act, 'wait');
   const two = await ar.passOnce(o);
-  assert.deepEqual(seen.restarts, ['ada']);
+  assert.deepEqual(seen.restarts, [A]);
   assert.equal(two.acts[0].act, 'restarted');
-  assert.equal(two.acts[0].path, '/h/ada.md');
-  assert.equal(o.pending.has('ada'), false, 'a restarted agent is still waited on');
+  assert.equal(two.acts[0].path, '/h/' + A + '.md');
+  assert.equal(o.pending.has(A), false, 'a restarted agent is still waited on');
   await ar.passOnce(o);
-  assert.deepEqual(seen.restarts, ['ada'], 'restarted twice for one handoff');
+  assert.deepEqual(seen.restarts, [A], 'restarted twice for one handoff');
 });
 
 test('CONTROL: the same agent with the handoff unwritten is never restarted', async () => {
@@ -52,7 +74,7 @@ test('CONTROL: the same agent with the handoff unwritten is never restarted', as
   ask(o.pending);
   for (let i = 0; i < 4; i++) await ar.passOnce(o);
   assert.deepEqual(seen.restarts, []);
-  assert.equal(o.pending.has('ada'), true, 'it stopped waiting for the handoff');
+  assert.equal(o.pending.has(A), true, 'it stopped waiting for the handoff');
 });
 
 test('never interrupts: working, something running, or a running list it cannot read, each resets the count', async () => {
@@ -79,7 +101,7 @@ test('a busy pass between two idle ones starts the count again', async () => {
   state = 'idle'; await pass();
   assert.deepEqual(seen.restarts, [], 'restarted on two idle passes that were not in a row');
   await pass();
-  assert.deepEqual(seen.restarts, ['ada']);
+  assert.deepEqual(seen.restarts, [A]);
 });
 
 test('a handoff still being written (its time moved between passes) waits for one more steady pass', async () => {
@@ -90,7 +112,7 @@ test('a handoff still being written (its time moved between passes) waits for on
   mt = 3000; await ar.passOnce(o);
   assert.deepEqual(seen.restarts, [], 'restarted while the handoff was still changing');
   await ar.passOnce(o);
-  assert.deepEqual(seen.restarts, ['ada']);
+  assert.deepEqual(seen.restarts, [A]);
 });
 
 test('the fresh reading just before the restart: busy then is left, and counted again', async () => {
@@ -100,7 +122,7 @@ test('the fresh reading just before the restart: busy then is left, and counted 
   const out = await ar.passOnce(o);
   assert.deepEqual(seen.restarts, []);
   assert.match(out.acts[0].why, /just before the restart/);
-  assert.equal(o.pending.get('ada').steady, 0);
+  assert.equal(o.pending.get(A).steady, 0);
   for (const fresh of [async () => null, async () => { throw new Error('tmux'); }, async () => [], async () => [card({ context: { percent: 10 } })]]) {
     const d = deps({ fresh });
     ask(d.o.pending);
@@ -115,13 +137,13 @@ test('stops waiting: fill under the threshold, card gone, or not a Claude agent'
     ask(o.pending);
     const out = await ar.passOnce(o);
     assert.equal(out.acts[0].act, 'dropped', why);
-    assert.equal(o.pending.has('ada'), false, why);
+    assert.equal(o.pending.has(A), false, why);
     assert.deepEqual(seen.restarts, []);
   }
   const { o } = deps({ roster: [card({ context: { percent: null } })] });
   ask(o.pending);
   await ar.passOnce(o);
-  assert.equal(o.pending.has('ada'), true, 'an unreadable fill dropped the wait');
+  assert.equal(o.pending.has(A), true, 'an unreadable fill dropped the wait');
 });
 
 test('quiet hours or the usage cap hold it; an account move holds it; one restart a pass', async () => {
@@ -134,12 +156,12 @@ test('quiet hours or the usage cap hold it; an account move holds it; one restar
   ask(m.o.pending);
   await ar.passOnce(m.o); await ar.passOnce(m.o);
   assert.deepEqual(m.seen.restarts, [], 'restarted an agent a move holds');
-  const two = deps({ roster: [card(), card({ sessionName: 'bea' })], fresh: async () => [card(), card({ sessionName: 'bea' })] });
-  ask(two.o.pending); ask(two.o.pending, 'bea');
+  const two = deps({ roster: [card(), card({}, 'bea')], fresh: async () => [card(), card({}, 'bea')] });
+  ask(two.o.pending); ask(two.o.pending, B);
   await ar.passOnce(two.o); await ar.passOnce(two.o);
-  assert.deepEqual(two.seen.restarts, ['ada'], 'more than one restart in a pass');
+  assert.deepEqual(two.seen.restarts, [A], 'more than one restart in a pass');
   await ar.passOnce(two.o);
-  assert.deepEqual(two.seen.restarts, ['ada', 'bea']);
+  assert.deepEqual(two.seen.restarts, [A, B]);
 });
 
 test('a restart that does not come back RESTARTED is tried again, then given up after MAX_TRIES', async () => {
@@ -149,16 +171,16 @@ test('a restart that does not come back RESTARTED is tried again, then given up 
   for (let i = 0; i < 2 * ar.MAX_TRIES + 2; i++) acts.push(...(await ar.passOnce(o)).acts);
   assert.equal(seen.restarts.length, ar.MAX_TRIES);
   assert.equal(acts.filter((a) => a.act === 'gave-up').length, 1);
-  assert.equal(o.pending.has('ada'), false);
-  assert.match(ar.logLine(acts.find((a) => a.act === 'gave-up')), /^autorestart: ada gave-up \(no launch job\)\n$/);
+  assert.equal(o.pending.has(A), false);
+  assert.equal(ar.logLine(acts.find((a) => a.act === 'gave-up')), 'autorestart: ' + A + ' gave-up (no launch job)\n');
 });
 
 test('noteAsked keeps the climb\'s first baseline', () => {
   const p = new Map();
-  assert.equal(ask(p, 'ada', OLD), true);
-  assert.equal(ask(p, 'ada', NEW), false);
-  assert.deepEqual(p.get('ada').before, OLD, 'a later band\'s ask moved the baseline past a handoff already written');
-  assert.equal(ar.noteAsked(p, 'bea', { path: 'x' }), false, 'an ask with no baseline was recorded');
+  assert.equal(ask(p, A, OLD), true);
+  assert.equal(ask(p, A, NEW), false);
+  assert.deepEqual(p.get(A).before, OLD, 'a later band\'s ask moved the baseline past a handoff already written');
+  assert.equal(ar.noteAsked(p, B, { path: 'x' }), false, 'an ask with no baseline was recorded');
 });
 
 test('the restarted note and log line', () => {
