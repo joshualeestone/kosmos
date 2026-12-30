@@ -779,7 +779,7 @@ const newLook = async (page) => {
   await page.waitForTimeout(900);
 };
 /* kosmos#10115: the My Agents rows screen, in either look. The rows are flat since Josh's 12-05 12:55 ruling. */
-async function myAgentsRow10115(page, data, look) {
+async function myAgentsRow10115(page, data, look, openIdle) {
     { const st = await page.evaluate(async (name) => (await fetch('/api/agent-stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, on: true }) })).status, data.chatAgent); if (st !== 200) throw new Error('#10115: the board refused to star ' + data.chatAgent + ' (' + st + ')'); }
     await page.route('**/api/status*', async (r) => {
       try {
@@ -789,7 +789,7 @@ async function myAgentsRow10115(page, data, look) {
         const j = await resp.json().catch(() => null);
         if (!j || !Array.isArray(j.agents)) return await r.fulfill({ response: resp });
         const others = j.agents.filter((a) => a && a.sessionName && a.sessionName !== data.chatAgent);
-        for (const a of j.agents) if (a && a.sessionName === data.chatAgent) a.state = 'working';
+        for (const a of j.agents) if (a && a.sessionName === data.chatAgent) a.state = openIdle ? 'idle' : 'working';   // kosmos#12015: idle shows the open row's fill without the working pulse over it
         if (others[0]) { others[0].state = 'working'; others[0].name = 'Alexandria Montgomery-Whitfield'; }
         if (others[1]) { others[1].state = 'working'; others[1].dmUnread = 3; }
         if (others[2]) { others[2].state = 'idle'; others[2].dmUnread = 0; }
@@ -800,6 +800,7 @@ async function myAgentsRow10115(page, data, look) {
     if (look === 'new') await newLook(page);
     await at(page, '?agent=' + data.chatAgent);
     await page.waitForSelector('#my-agents:not([hidden]) .lrow.working .lwork', { state: 'visible', timeout: 8000 });
+    if (openIdle) await page.waitForSelector('#my-agents .lrow.current:not(.working)', { state: 'visible', timeout: 8000 });
     await page.waitForSelector('#my-agents .lrow .astar.on', { state: 'visible', timeout: 8000 });
     await page.waitForTimeout(600);
 }
@@ -5037,6 +5038,9 @@ const SCREENS = [
      the control with no dots). data.chatAgent is starred through the board's own route, so a filled and an unfilled
      star sit side by side, and unstarred in `after`. My Agents is drawn only from 1160px, so this is desktop only. */
   { name: 'myagents-row-10115', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new'), after: myAgentsRow10115After },
+  /* kosmos#12015: the same rows with the open agent idle, so its row shows the bubble-colour fill with no working pulse over it. */
+  { name: 'myagents-open-12015', owner: 'Mona Lisa', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'new', true), after: myAgentsRow10115After },
+  { name: 'myagents-open-12015-classic', owner: 'Mona Lisa', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic', true), after: myAgentsRow10115After },
   { name: 'myagents-row-10115-classic', owner: 'PigeonPete', desktopOnly: true, noServiceWorker: true, go: (page, data) => myAgentsRow10115(page, data, 'classic'), after: myAgentsRow10115After },
   { name: 'myagents-rings-8628', owner: 'Ice Cream Kitty', desktopOnly: true, noServiceWorker: true, go: async (page, data) => {
     await myAgentsRings(page, data, false);

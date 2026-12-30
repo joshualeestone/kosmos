@@ -21,6 +21,12 @@ message bubble's colour, with no edge stroke or ring, in light and dark, seen on
   luminance against an unselected row, iOS #252529 on #17191c), now the old ring and bar are gone. The card asks for
   exactly this fill, so it is built as asked. The design shots decide it: if the mark is unreadable on screen, it
   goes back to Josh with the shots, not into a second colour of my choosing.
+- Review 2 NIT, the same question in light: an unselected row is about #f6f6f6 and the open row #fbf4e4, so they
+  differ mostly in hue (about 1.02:1). Also built as asked; the shots in both themes decide it, and Josh sees them.
+- The working pulse (a green layer up to 10% opacity) still runs over an open row that is working. It is state, not
+  selection, so it stays; the myagents-open-12015 screens show the open row idle so the fill reads on its own.
+- Review 2 NIT left as a PR follow-up: the iOS presence-dot halo is stroked in Palette.card, so on the open row it
+  draws a ring of the card colour round the dot. The old blue tint had the same mismatch.
 - Android has no list with a selected agent row, so it is unchanged.
 - The focus outline on a web row (keyboard) stays: it is focus, not selection.
 
