@@ -11,14 +11,15 @@ On a Mac or Linux that is a relative Unix-socket path: the socket file is in the
 
 ## Call
 The five test files that run main() (win32launch.chat-10589, win32presence-8415, win32supervisor.signals-9705,
-win32supervisor, win32usage-6570) chdir to their own temp folder at load and back in test.after, the pattern 24 test
-files already use (engine/win32anchor.test.js). New engine/win32-pipecwd-12018.test.js: every test file that runs
+win32supervisor, win32usage-6570) chdir to their own temp folder at load and back in test.after, the pattern 6 test
+files already use (win32anchor and its two siblings, win32board, win32boardwatch, win32job). New engine/win32-pipecwd-12018.test.js: every test file (engine/ and the repo root) that runs
 main() has a load-time chdir, plus a control that the listen really makes a file in the cwd.
 
 ## Rejected
 - Loosening boardwatch's check: it would also miss a real leak.
 - Faking the channel in each test: the channel is part of what main() is tested for.
-- A shared test-support helper: 24 files already inline the pattern; one more style would be a second copy of one fact.
+- A shared test-support helper: 11 files would use it after this; moving the 6 existing ones onto it is a separate
+  refactor, and a helper used by only the 5 new ones would leave two styles of one fact.
 
 ## Weakest premise
 That only main() callers open the pipe by name. The channel's own tests pass an explicit temp `pipe:` address
@@ -31,3 +32,7 @@ not be caught by the guard.
   indented chdir in test.after and stayed green under that mutation; it now requires the load-time form.
 
 ## Review log
+- Round 1 (opus): WARNING x2, FIXED: the guard missed a destructured main, a .js require, an argv variable, and
+  repo-root files (each measured green by the reviewer); it now matches those and scans the root. The plan and card said
+  24 files use the pattern; 24 call chdir, only 6 use it at load. NITs taken: <key> not <name>; "any new backslash
+  name"; assert.equal for a number.
