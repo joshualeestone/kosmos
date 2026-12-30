@@ -98,9 +98,11 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
   const seen = new Set();
   const list = [];
   const unclear = new Set();   // round 27: accounts left out only because their email is listed for another account too
+  const badEmail = new Set();   // 2a round 11: accounts whose email this computer cannot read as one, said apart on the page
   for (const r of rows) {
     if (!all && list.length >= MAX_MEMBERS) break;   // the page's list; invite() looks a member up in all of them
-    if (seen.has(r.accountId) || !EMAIL.test(r.email)) continue;
+    if (seen.has(r.accountId)) continue;
+    if (!EMAIL.test(r.email)) { badEmail.add(r.accountId); continue; }
     if (emails.get(r.email.toLowerCase()).size !== 1) { unclear.add(r.accountId); continue; }
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
@@ -108,7 +110,10 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
   // Kosmos+ listed members, none usable here: trying again cannot help. Round 31: invite() reads unclear here too.
   if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable, ...(all ? { unclear } : {}) };
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
-  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(all ? { unclear } : {}) };
+  // 2a round 11: why, by count. An account listed once with a bad email and once with a good one is listed, not counted.
+  const twins = [...unclear].filter((id) => !seen.has(id)).length;
+  const bad = [...badEmail].filter((id) => !seen.has(id) && !unclear.has(id)).length;
+  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(twins > 0 ? { twins } : {}), ...(bad > 0 ? { badEmail: bad } : {}), ...(all ? { unclear } : {}) };
 }
 
 /**
