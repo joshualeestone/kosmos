@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: schedmissed-ios-11974
-diff_hash: 42ca07a477031cf7dcfd0bf0b36ee6d9be63866354cfc496a30ba2ee76a63ce8
+diff_hash: a832c658272f2024d4516dd79e2ed49b7dc381d36b87517b22b215c78aee9dca
 validation: ios/LogicTests/run-tasks.sh VERDICT PASS 328/328; mutants (nobodyOn false: 2 red; row gate dropped: 5 red); yarn test:pre-pr before push
 subdir_audit: not run (no subdir CLAUDE.md in the diff)
 timestamp: 2026-12-30T00:24:05Z
