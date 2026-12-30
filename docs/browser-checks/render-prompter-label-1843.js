@@ -190,6 +190,9 @@ function chk(ok, label, extra) {
       // Assert both arms so a re-drift in either direction goes red.
       chk(/write a handoff document for its future self/.test(sec.autoSaveHint),
         `[${theme}] the Auto-save hint carries Josh's verbatim "handoff document for its future self"`, JSON.stringify(sec.autoSaveHint));
+      // kosmos#11999: Auto-save now restarts the agent with its handoff, and the hint says so, scoped to where it is true.
+      chk(/On a Mac or Linux computer, a Claude agent Kosmos started is then restarted with its handoff once it has finished what it is doing\./.test(sec.autoSaveHint),
+        `[${theme}] the Auto-save hint says Kosmos restarts the agent with its handoff (kosmos#11999)`, JSON.stringify(sec.autoSaveHint));
       chk(!/progress to a file/.test(sec.autoSaveHint),
         `[${theme}] the Auto-save hint does NOT use the rejected "progress to a file" wording`, JSON.stringify(sec.autoSaveHint));
       // #1843: the interval choices are exactly Josh's set, rendered as "N minutes",
