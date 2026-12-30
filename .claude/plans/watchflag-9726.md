@@ -7,15 +7,19 @@ was seen" (no mv:n@) while the report said moved 450, moves 0. The runner stalle
 the highest point, "below" and the mv: events only while CACurrentMediaTime() < debugPinsUntil.
 
 ## Call
-Count those four while the sample is open, from the ask until its report is sent: debugDragT0 > 0 (set at the ask,
+Count those four, and the pin count in pin(), while the sample is open, from the ask until its report is sent: debugDragT0 > 0 (set at the ask,
 cleared by finish() as it reports), OR'd with the old clock window so the other samples that set debugPinsUntil
 (focus, go-to) keep their behaviour. The report is queued at watch + 0.1 s, after every move's deadline, so on a
 stalled runner the moves still run before it.
 
+## Pins too (review round 2)
+The pin count had the same clock window, so testWithTheWindowByTheClockAStalledScrollIsPutBackAtTheEnd (pins > 0)
+could flake the same way on a stall over 4 s, and a report could show moves with pins 0 after pin() put the list
+back. Widening it adds only pins between the watch's end and the report: on a normal run 0.1 s; on a stalled one,
+the late pins. A late pin in a fix-on arm (pins 0) is a real pin-back, which moved and atEnd assert too.
+
 ## Rejected
 - A longer watch: a longer stall still beats it.
-- Extending pins to the same window: pins are what the fix-on arms assert (pins 0); changing their window changes
-  what those tests measure. Not needed for this failure.
 - A new flag: debugDragT0 already marks exactly this span (debugDrag() gates on it).
 
 ## Weakest premise
