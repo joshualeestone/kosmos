@@ -252,6 +252,7 @@ const answerOf = (r, doing, entry) => {
       : r && r.notSent ? 'this computer is not connected to Kosmos+' : 'Kosmos+ did not answer';
     const err = new Error('could not ' + doing + ': ' + why);
     if (r && r.refusal && typeof r.refusal.code === 'string') err.code = r.refusal.code;
+    if (r && r.notSent) err.notSent = true;   // kosmos#7116 slice 2: never left this computer
     // kosmos#7116 slice 2 round 25: own_lineage carries three sentences (coordinator macs.rs held_refusal); two are final
     // (refused, or no computer left to allow it). Which one is kept as a flag; the words stay hidden.
     if (err.code === 'own_lineage' && r && typeof r.because === 'string') {
@@ -301,7 +302,11 @@ async function startAndSign({ org, member, joinCode, inviterAdminId, deviceKey, 
   text(org, 'company'); text(member, 'member'); text(inviterAdminId, 'inviting admin');
   const dk = require('./devkeyenrol');
   const key = deviceKey || require('./backupdevicekey').deviceKey();
-  if (!key || key.ok !== true) throw new Error('this computer\'s device key could not be read');   // review 2: fixed
+  if (!key || key.ok !== true) {   // review 2: a fixed sentence
+    // kosmos#7116 slice 2: and whether the key was never made here (`missing`), so a screen tells that apart from a read
+    // that failed and can be tried again.
+    throw Object.assign(new Error('this computer\'s device key could not be read'), { missing: !!(key && key.missing === true) });
+  }
   const k = dk.rawPublic(key.publicKey);
   const go = sendOf(send);
   // The body never names the org (the coordinator uses the caller's own), but the join tag binds it, so a Mac that
@@ -321,8 +326,12 @@ async function startAndSign({ org, member, joinCode, inviterAdminId, deviceKey, 
   if (decoded.inviterAdminId !== inviterAdminId) throw new Error('the enrolment names a different inviting admin from the one asked');
   const { signature } = dk.deviceSign(bytes, { org, member, deviceKey: key, joinCode });
   const exp = (typeof started.expiresAt === 'string' && started.expiresAt.length <= 64) || Number.isFinite(started.expiresAt) ? started.expiresAt : null;
-  const answer = answerOf(await go('POST', ROUTE + '/sign', { id: started.id, keySig: b64(signature) }), 'send this computer\'s signature',
-    { id: started.id, expiresAt: exp });
+  const sent = await go('POST', ROUTE + '/sign', { id: started.id, keySig: b64(signature) });
+  let answer;
+  // kosmos#7116 slice 2 round 17: a refused signature carries the decoded bytes, so a refusal that keeps the entry open
+  // can show this computer's key.
+  try { answer = answerOf(sent, 'send this computer\'s signature', { id: started.id, expiresAt: exp }); }
+  catch (err) { err.decoded = decoded; throw err; }
   return { id: started.id, decoded, expiresAt: exp, answer, ended: endedOf(answer) };
 }
 
