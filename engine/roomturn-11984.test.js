@@ -1,4 +1,6 @@
 'use strict';
+// Sandbox the store BEFORE requiring anything: store.js resolves its root at module load.
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -32,8 +34,9 @@ test('the record keeps `carried` only on an automatic working row', () => {
   selfreport.record('carry3', { state: 'idle', because: '', auto: true, carried: true });
   const stored = fs.readFileSync(selfreport.fileFor('carry3'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).carried === true);
   assert.deepEqual(stored, [true, false, false]);
-  // The card still reads a carried row as it did (the mark changes no state and no sentence).
-  const got = selfreport.read('carry1');
+  // No regression: the card still reads a carried row as it did (the mark changes no state and no sentence).
+  selfreport.record('carry4', { state: 'working', because: START, auto: true, carried: true });
+  const got = selfreport.read('carry4');
   assert.equal(got.state, 'working');
   assert.equal(got.because, START);
 });

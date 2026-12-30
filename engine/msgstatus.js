@@ -213,8 +213,9 @@ function status(id, o) {
   /* A start counts only when the agent was between turns (the mark before it is an end, a session mark, or none in
      a history that is not cut). A second start with no end between is the same turn, not a new one: the room post's
      copy of a working row (server.js) was one before kosmos#11984 marked it carried, and such rows stay on disk. A
-     turn cancelled with Esc (a start, then another start) is read as one turn by this: that errs toward "may have read it", never toward "read". In a cut history the mark before
-     the first one kept is not known, so it is read as possibly mid-turn ('cut'), never as between turns.
+     turn cancelled with Esc (a start, then another start) is read as one turn by this: that errs toward "may have
+     read it", never toward "read". In a cut history the mark before the first one kept is not known, so it is read
+     as possibly mid-turn ('cut'), never as between turns.
 
      A deliberate needs_you or blocked (the agent's own, not the hook's) makes selfreport.record refuse the hook's
      automatic working and idle rows while it stands (#900), so turns then leave no marks. Any time one stood after
