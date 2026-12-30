@@ -18,8 +18,9 @@ That this is the only source of "No such file" in that test's Windows output; it
 Mona Lisa's #11989 checked: that PR changes only engine/shippedcreds-11964.test.js.
 
 ## Tests
-- New tools.run-tests-procread-12007.test.js: every /proc read in the loop is brace-wrapped (reads the source; runs on
-  every platform), and a bash CONTROL showing the trailing form leaks and the braced form does not (skipped on Windows).
+- New tools.windows-watchdog-procread-12007.test.js: every /proc read in the loop is brace-wrapped (reads the source; runs on
+  every platform), and a bash CONTROL showing the trailing form leaks and the braced form does not. The tools.windows- name
+  selects the file for the Windows PR job, so both run in Git Bash there.
 - Mutation: one read reverted to the old form turns the first test red (1 pass, 1 fail).
 - The loop itself runs only on Windows; CI's Windows jobs exercise it.
 
@@ -27,3 +28,6 @@ Mona Lisa's #11989 checked: that PR changes only engine/shippedcreds-11964.test.
 - Round 1 (opus): CONVENTION, FIXED: the control used /bin/bash and was skipped on Windows; now a bare bash (Git Bash
   there), no skip. NITs taken: the source check accepts 2>/dev/null before the <, counts every read on a line; the plan
   names the sibling form.
+- Round 2 (sonnet): WARNING x2, FIXED: the "runs on the Windows job" claim was false (the file was not selected) and the
+  plan still said "skipped on Windows". Renamed to tools.windows-watchdog-procread-12007.test.js, which windows-tests.js
+  selects by name. NIT taken: the check finds any read from a "$d"/"${d}" or /proc/ path, not only "$d/[a-z]+".
