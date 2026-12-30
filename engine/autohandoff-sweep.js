@@ -133,8 +133,8 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
 function restartsAgent(restarts, card, hasJob) {
   return restartBlocker(restarts, card, hasJob) === '';
 }
-/* kosmos#12016: why Kosmos cannot restart this agent itself, as a clause for the person ("Kosmos cannot restart Ada on its
-   own: <clause>."), or '' when it can. restartsAgent is this returning ''. `offWhy`: the caller's clause for a board that
+/* kosmos#12016: why Kosmos cannot restart this agent itself, as a clause for the person ("Kosmos cannot restart Ada by
+   itself: <clause>."), or '' when it can. restartsAgent is this returning ''. `offWhy`: the caller's clause for a board that
    restarts nobody (autorestartOn false), since only the server knows which of its reasons applies. */
 function restartBlocker(restarts, card, hasJob, offWhy) {
   if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
