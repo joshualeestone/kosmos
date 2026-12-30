@@ -40,6 +40,10 @@ const SAY = Object.freeze({
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
   adminNotAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then try again.',
   adminNotAllowedFinal: 'Kosmos+ will not allow this computer on your account, so it cannot make invites.',
+  // 2a round 9: a refusal of this kind in words this computer does not know; true whichever it is, and no instruction.
+  adminNotAllowedUnknown: 'Kosmos+ has not allowed this computer on your account, so it cannot make invites from here.',
+  // 2a round 9: the members read shares the relay's per-admin read limit with the waiting list (rosterroutes read_limit).
+  readLimit: 'Kosmos+ has been asked about your company many times in the last few minutes. Try again in a few minutes.',
 });
 
 const es = (deps) => (deps && deps.enrolsign) || require('./enrolsign');
@@ -80,7 +84,8 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
   catch (err) {
     const c = err && err.code;
     // Round 30: a computer not yet allowed on its account (macs.rs held_refusal) is told so, never "try again".
-    if (c === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.adminNotAllowedFinal : SAY.adminNotAllowed };
+    if (c === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.adminNotAllowedFinal : err.lineageWaiting === true ? SAY.adminNotAllowed : SAY.adminNotAllowedUnknown };
+    if (err && err.status === 429) return { ok: false, because: SAY.readLimit };
     return { ok: false, because: err && err.status === 404 ? SAY.notYet : c === 'org_not_admin' ? SAY.notAdmin : c === 'org_unpaid' ? SAY.unpaid : c === 'org_not_member' ? SAY.notInCompany : SAY.notRead };
   }
   // An email listed for two accounts is left out: the admin could not tell which one an invite is for.
