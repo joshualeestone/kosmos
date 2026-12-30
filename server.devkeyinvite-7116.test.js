@@ -83,6 +83,12 @@ test('#7116 slice 2: with the switch off, no member list and no invite, and Kosm
   assert.equal(seen[1][1], 'acct_1');
   assert.equal(seen[1][2].org, 'org_1');
   assert.equal(seen[1][2].signing.adminId, 'ada@example.com', 'the invite names this computer\'s admin key');
+  // 2a round 3: a code that could not be kept here is this computer's failure (500), not a refusal (409).
+  di.invite = async () => ({ ok: false, because: di.SAY.notSaved });
+  const notKept = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
+  assert.deepEqual([notKept.status, notKept.json.because], [500, di.SAY.notSaved]);
+  di.invite = async () => ({ ok: false, because: di.SAY.gone });
+  assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 409, 'CONTROL: a refusal is 409');
 });
 
 test('#7116 slice 2: an agent and another computer are refused; a malformed body is 400; no company is 409', async (t) => {
