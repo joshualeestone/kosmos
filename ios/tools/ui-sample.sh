@@ -361,7 +361,8 @@ if [ "$uikit" = 1 ]; then
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in the part with DesignShotsUITests (1/3 since kosmos#11896), since only that part exports shots.
   #   kosmos#11584: a team chosen after an import shows the person's own provider, not the file's.
-  classes="$classes MarketplaceUITests:2"
+  #   kosmos#11585: a scan the board never finishes ends in a sentence and Try again, not in Loading.
+  classes="$classes MarketplaceUITests:3"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. Three parts since kosmos#11896 (below), named in

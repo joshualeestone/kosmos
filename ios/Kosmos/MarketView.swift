@@ -468,6 +468,10 @@ struct MarketImportView: View {
     /// the same parsers, as there is no board on the simulator. Its provider is OpenAI, so a test can see the file's
     /// pick arrive on Set up and leave again when a team is chosen instead.
     static let sampleImport = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_IMPORT"] == "1"
+    /// kosmos#11585: KOSMOS_SAMPLE_IMPORT=scanning answers every ask with a scan still running and nothing found, through
+    /// the real search and its real waits, so a UI test can see the screen end in a sentence and Try again, not in Loading.
+    static let sampleStillScanning = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_IMPORT"] == "scanning"
+    static let sampleScanning = #"{"scanning":true,"importable":[]}"#
     static let sampleScan = #"{"ok":true,"importable":[{"file":"/s/agents/ledger-helper.md","name":"Ledger Helper"}]}"#
     static let sampleFile = #"{"ok":true,"name":"Ledger Helper","displayName":"Ledger Helper","provider":"openai","instructions":"You are **Ledger Helper**. You match each payment to its invoice and list what does not match."}"#
     #endif
@@ -477,6 +481,9 @@ struct MarketImportView: View {
         if Self.sampleImport { _ = scan.take(Data(Self.sampleScan.utf8)); return }
         #endif
         await Market.search(from: scan, ask: {
+            #if DEBUG
+            if Self.sampleStillScanning { return Data(Self.sampleScanning.utf8) }
+            #endif
             guard let got = await client.throughMac({ Market.scanRequest(mac: $0) }), (200...299).contains(got.1.statusCode) else { return nil }
             return got.0
         }, sleep: { try? await Task.sleep(nanoseconds: $0) }, show: { scan = $0 })
