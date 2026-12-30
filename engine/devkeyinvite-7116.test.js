@@ -146,6 +146,10 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   const mixed = [{ accountId: 'acct_a', email: 'not an email' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: mixed }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.badEmail });
   assert.deepEqual(await di.invite('acct_zz', { org: ORG, signing: SIGNING, send: coordinator({ members: mixed }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.gone }, 'CONTROL: someone not listed is gone');
+  // 2a round 19: someone in neither set, when nobody listed is usable, hears that nobody is (both true; this pins which).
+  assert.deepEqual(await di.invite('acct_zz', { org: ORG, signing: SIGNING, send: coordinator({ members: [{ accountId: 'acct_a', email: 'not an email' }] }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.noneUsable });
+  // 2a round 19: no company id at all blames nobody.
+  assert.deepEqual(await di.invite('acct_a', { org: '', signing: SIGNING, send: coordinator().send, dataRoot: fresh() }), { ok: false, because: di.SAY.cannotMake, final: true });
   // 2a round 15: the same when every listed email is unreadable (the list then reads as none usable).
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: [{ accountId: 'acct_a', email: 'not an email' }] }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.badEmail });
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: junk }).send }), { ok: false, because: di.SAY.noneUsable }, 'not "try again": it stays so (round 16)');

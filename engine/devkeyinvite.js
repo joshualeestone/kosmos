@@ -136,7 +136,8 @@ async function membersRead({ signing, theirs, send, deps, all = false } = {}) {
 async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {}) {
   if (theirs) return { ok: false, because: SAY.otherEmail, final: true };
   if (!signing) return { ok: false, because: SAY.noKey, final: true };
-  if (typeof org !== 'string' || !org || typeof member !== 'string' || !ID.test(member)) return { ok: false, because: SAY.gone };
+  if (typeof org !== 'string' || !org) return { ok: false, because: SAY.cannotMake, final: true };   // 2a round 19: no false cause
+  if (typeof member !== 'string' || !ID.test(member)) return { ok: false, because: SAY.gone };
   if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.cannotMake, final: true };   // decode's own bound
   if (!PLAIN.test(org)) return { ok: false, because: SAY.cannotMake, final: true };
   const now = await members({ signing, send, deps, all: true });

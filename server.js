@@ -7390,7 +7390,8 @@ function devkeyUnread() {
   try { org = devkeyOrg(); } catch { return 'This computer\'s company could not be read.'; }
   // 2a round 13: devkeyHere also reads the signed-in account; the key is named only when its own read is what failed.
   try { if (org) require('./engine/adminkey').signingOpts(org); } catch { return 'This computer\'s admin key could not be read.'; }
-  return 'This computer could not read which Kosmos+ account it is signed in to.';
+  // 2a round 19: both reads worked this time, so the first failure is not known; say what is true, no cause.
+  return 'This computer could not read what it needs for this. Try again in a moment.';
 }
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
