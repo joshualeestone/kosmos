@@ -2276,12 +2276,18 @@ function backgroundJobsInRow(row) {
   return n;
 }
 const shellsSeen = new Map();   // pane name -> the last count read
+/* kosmos#11999 review 14: the task list's head row. "⏺" is the macOS glyph and "●" the one drawn elsewhere (see the
+   glyph note near the transcript reader); "◯ main" is drawn while a person views a subagent, and "❯ " marks the row a
+   person has arrowed onto. Only the "⏺ main" form is measured; the others follow the shapes this file already reads. */
+const TASK_LIST_HEAD = /^(?:\u276f\s*)?[\u23fa\u25cf\u25ef]\s+main$/;
 /* The rows below the composer's lower rule (the footer and anything drawn under it), or null when there is no composer. */
 function rowsUnderComposer(text) {
   const rows = String(text == null ? '' : text).split('\n');
   const box = claudeBox(rows);   // kosmos#11311: a box taller than it shows has its own edges
   let at = -1;
   /* Review 1 (nit): an older Claude Code draws its prompt as `> `, as test-support/fleet.js's idle screen does. */
+  /* Review 14: a focused task-list row ("❯ ⏺ main") also starts with "❯ ", but under a drawn box claudeBox finds the
+     composer's own rules first, so it is never taken for the prompt (tested in status.unsenttext-11311). */
   for (let i = 0; i < rows.length; i += 1) if (/^(?:\u276f|>)(?:[\u00a0 ]|$)/.test(rows[i])) at = i;
   if (at < 0 && !box) return null;
   let rule = box ? box.low : -1;
@@ -2295,7 +2301,6 @@ function rowsUnderComposer(text) {
    so that hint is no signal). A workflow task is expected to draw the same list (inferred, not measured). Review 13: the
    list's rows are their own count (backgroundTasksIn), never read as footer items, so a description with a comma is
    not counted as shells and the restart confirm words a helper agent as one. */
-const TASK_LIST_HEAD = /^\u23fa\s+main$/;
 function backgroundShellsIn(text) {
   const rows = rowsUnderComposer(text);
   if (!rows) return 0;

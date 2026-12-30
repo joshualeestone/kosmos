@@ -291,3 +291,15 @@ test('kosmos#11999 review 12: a running background agent\'s task-list row counts
   assert.equal(status.backgroundTasksIn([...running, '', '  a later row that is not a task'].join('\n')), 1, 'rows after the list\'s end counted as tasks');
   assert.equal(status.backgroundTasksIn(base.join('\n')), 0, 'CONTROL: the list gone (finished), the persisting /tasks hint is not a job');
 });
+
+test('kosmos#11999 review 14: the task list in its other glyphs and focused forms still counts, and keeps the footer readable', () => {
+  const RULE = '\u2500'.repeat(80);
+  const base = ['\u23fa Done.', '', RULE, '\u276f\u00a0', RULE, '  ada \u00b7 Opus 5.5 \u00b7 ctx 35%', '  \u23f5\u23f5 bypass permissions on \u00b7 1 shell \u00b7 \u2193 to manage', ''];
+  const task = '  \u25ef general-purpose  probe  9s \u00b7 \u2193 1k tokens';
+  for (const head of ['  \u25cf main', '  \u276f \u23fa main', '\u276f \u23fa main', '  \u25ef main']) {
+    const text = [...base, head, task].join('\n');
+    assert.equal(status.backgroundTasksIn(text), 1, JSON.stringify(head) + ': a running helper read as none');
+    assert.equal(status.backgroundShellsIn(text), 1, JSON.stringify(head) + ': the footer above the list was lost');
+  }
+  assert.equal(status.backgroundTasksIn([...base, '\u276f \u25ef general-purpose  probe'].join('\n')), 0, 'CONTROL: no head, no list');
+});

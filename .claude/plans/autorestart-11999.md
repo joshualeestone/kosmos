@@ -38,6 +38,8 @@ After the restart, the account move's pickup (#9010) waits for the new session t
 ## Known limits (decided, not missed)
 - "Nothing running" is what the footer and transcript show: background shells, Monitor watches, helper agents, a long tool step. An in-session timer (a /loop, a scheduled wake-up) between firings shows nothing, so a restart ends it. The handoff is where an agent records one; Kosmos cannot see it (review 6).
 - The waits are kept in memory: after a board restart the next minute asks again (review 5).
+- Auto-save switched off and on within one climb: the sweep keeps its band map (autohandoff-sweep's own behaviour, unchanged here), so an agent already past its last band is not asked again, and not restarted, until its memory falls and climbs again.
+- Only the "⏺ main" task list is measured; the "●", "◯ main" and focused forms follow shapes this repo already reads.
 
 ## Files
 - engine/autorestart.js: the pure rules (noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, maybeRestartedNote, logLine). Lines to the agent: `notRestartingLine` (memory drop) and `autoSaveOffLine` (Auto-save off).

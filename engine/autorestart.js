@@ -129,7 +129,10 @@ async function passOnce(o) {
       if (a.act !== 'wait') continue;
       const e = o.pending.get(a.session);
       if (!e) continue;
-      if (e.lastWhy !== a.why) { a.changed = true; e.lastWhy = a.why; }
+      // Review 14: a long step's phrase carries its duration ("running for 6 minutes"), which is not a new reason.
+      const key = String(a.why || '').replace(/, running for [^,)]*/g, '');
+      if (e.lastWhyKey !== key) { a.changed = true; e.lastWhyKey = key; }
+      e.lastWhy = a.why;
     }
   } catch { /* best effort */ }
   return out;

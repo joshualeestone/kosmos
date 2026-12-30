@@ -85,7 +85,8 @@ function cleanName(row) {
 }
 
 function jobsSentence(row) {
-  const jobs = Number.isInteger(row.backgroundShells) ? row.backgroundShells : 0;
+  // kosmos#11999: helper agents from the task list under the footer are background work too.
+  const jobs = (Number.isInteger(row.backgroundShells) ? row.backgroundShells : 0) + (Number.isInteger(row.backgroundTasks) ? row.backgroundTasks : 0);
   if (jobs === 1) return ' One job is running in the background.';
   if (jobs > 1) return ' ' + jobs + ' jobs are running in the background.';
   return '';
