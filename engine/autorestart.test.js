@@ -409,3 +409,15 @@ test('review 6: a wait is logged when its reason changes, not every pass', async
   for (let i = 0; i < 3; i++) for (const a of (await ar.passOnce(o)).acts) lines.push(ar.logLine(a));
   assert.deepEqual(lines, ['autorestart: ' + A + ' waiting (its handoff is not written yet)\n', '', '']);
 });
+
+test('review 7: a handoff changed (or gone) in the seconds before the restart leaves it', async () => {
+  for (const late of [{ exists: true, mtimeMs: 9000 }, { exists: false, mtimeMs: null }]) {
+    let n = 0;
+    const { o, seen } = deps({ snap: () => (++n <= 2 ? NEW : late) });
+    ask(o.pending);
+    await ar.passOnce(o);
+    const out = await ar.passOnce(o);
+    assert.deepEqual(seen.restarts, [], 'restarted on a handoff that changed just before');
+    assert.match(out.acts[0].why, /handoff changed just before the restart/);
+  }
+});

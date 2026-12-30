@@ -363,3 +363,27 @@ test('review 6: the real reads autorestartTick defaults to exist under the names
     assert.ok(body.includes(call), 'autorestartTick no longer calls ' + call);
   }
 });
+
+test('review 7: the minute drops a wait for an agent under the threshold, and a removed agent\'s give-up mark', async () => {
+  const pending = new Map();
+  ask(pending, S.quiet);
+  const gaveUp = new Map([[S.quiet, true], ['gone-agent', true]]);
+  const row = () => [card('quiet', 30)];
+  await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), pending, true, gaveUp);
+  assert.equal(pending.has(S.quiet), false, 'a wait outlived its climb');
+  assert.equal(gaveUp.has('gone-agent'), false, 'a removed agent kept its give-up mark');
+  /* CONTROL: an agent still over the threshold keeps its wait. */
+  const p2 = new Map();
+  ask(p2, S.quiet);
+  const hi = () => [card('quiet', 90)];
+  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => hi(), () => hi(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), p2, true, new Map());
+  assert.equal(p2.has(S.quiet), true);
+});
+
+test('review 7: Auto-save switched off clears the give-up marks too', async () => {
+  const givenUp = new Map([[S.quiet, true]]);
+  const h = harness({ o: { settings: () => ({ autohandoff: { enabled: false, threshold: 85 } }), givenUp } });
+  ask(h.pending, S.quiet);
+  await tick(h.o);
+  assert.equal(givenUp.size, 0);
+});
