@@ -36,7 +36,7 @@ function standIn() {
   window.fetch = async (url, init) => {
     const answer = (j, status = 200) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(j)) });
     if (url !== '/api/org/devkeys') return { ok: false, status: 404, json: async () => ({}) };
-    if (!init || init.method !== 'POST') { b.gets += 1; return answer({ key: b.key, list: b.key ? b.list : [], ...(b.error ? { error: b.error } : {}) }); }
+    if (!init || init.method !== 'POST') { b.gets += 1; return answer(b.keyUnread ? { key: false, keyUnread: true, list: [] } : { key: b.key, list: b.key ? b.list : [], ...(b.error ? { error: b.error } : {}) }); }
     b.posts.push(JSON.parse(init.body));
     if (b.hold) await new Promise((r) => { b.release = r; });
     if (b.answer.ok) b.list = b.list.filter((e) => e.id !== b.posts[b.posts.length - 1].approve.id);
@@ -48,6 +48,8 @@ const FP = '3f9a2c71 0be4d855 91c07a3e 6d2f18b4';
 const CH = 'a'.repeat(64);
 const ROW = { id: 'dk-1', email: 'sam.lee@meridian.example.gov', fingerprint: FP, challenge: CH, inviterChecked: true, unusual: false, approvals: 1, refused: null };
 const ROW2 = { id: 'dk-2', invitedBy: 'kim.park@meridian.example.gov', email: null, fingerprint: '00aa11bb 22cc33dd 44ee55ff 66007788', challenge: 'b'.repeat(64), inviterChecked: false, unusual: false, approvals: 0, refused: null };
+// kosmos#7116 slice 2: a request its own computer has not signed yet: no Approve, and it says what it waits for.
+const UNSIGNED = { id: 'dk-4', email: 'lee@meridian.example.gov', fingerprint: '12345678 12345678 12345678 12345678', challenge: 'd'.repeat(64), inviterChecked: false, unusual: false, approvals: 0, refused: null, waitingForComputer: true };
 const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, inviterChecked: false, unusual: false, approvals: 0, refused: 'this request could not be read' };
 
 (async () => {
@@ -83,6 +85,11 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     await board({ key: true, list: [] });
     say(!(await box.isVisible()), `${tag} a key and nothing waiting shows nothing`);
 
+    await board({ key: true, list: [UNSIGNED] });
+    const un = await page.locator('#plus-org-devkeys-list li').allInnerTexts();
+    say(un.length === 1 && un[0].includes('Waiting for that computer to send its key.') && !un[0].includes('12345678') && (await page.locator('#plus-org-devkeys-list button').count()) === 0,
+      `${tag} a request its computer has not signed yet says so, shows no key yet (round 23) and offers no Approve`, JSON.stringify(un));
+    await page.evaluate(() => { PLUS_DK.seen = new Map(); });
     await board({ key: true, list: [ROW, ROW2, BAD] });
     say(await box.isVisible(), `${tag} waiting computers are shown`);
     say(await page.evaluate(() => getComputedStyle(document.getElementById('plus-org-devkeys')).borderTopStyle === 'solid'), `${tag} they sit in their own box`);
@@ -131,6 +138,13 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     say(after[0].includes('This request changed since it was first shown.') && !after[2].includes('changed since'), `${tag} a request that changed since it was first shown says so`, JSON.stringify(after[0]));
     await pic('changed');
 
+    // kosmos#7116 slice 2 round 33: one failed read of this computer's admin key is not "nothing waiting": the list stays.
+    await board({ key: true, list: [ROW], error: null });
+    const listed = await page.locator('#plus-org-devkeys-list li').count();
+    await board({ keyUnread: true });
+    say(listed === 1 && await box.isVisible() && (await page.locator('#plus-org-devkeys-list li').count()) === 1,
+      `${tag} one failed read of the admin key keeps the waiting list shown (round 33)`, String(listed));
+    await board({ keyUnread: false });
     await board({ error: 'Kosmos+ could not be asked which computers are waiting. Try again in a moment.', list: [] });
     say(await box.isVisible() && /could not be asked/.test(await msg.innerText()), `${tag} a failed read is said`);
     await board({ error: null });

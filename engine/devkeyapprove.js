@@ -55,6 +55,7 @@ const SAY = Object.freeze({
   reinvited: 'You sent a new invite for that computer since it was listed, so nothing was signed. Look at it again.',
   notSignedAsk: 'It was not signed. Press Approve again to try once more.',
   noHelper: 'This Kosmos cannot sign as an admin, because its admin key helper is not installed.',
+  notSignedYet: 'That computer has not sent its own key yet, so nothing was signed. Try again once it has.',
 });
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -95,6 +96,9 @@ function view(row) {
     unusual: row.unusual === true || !!(row.prepared && row.prepared.shown && typeof row.prepared.shown.inviterAdminId === 'string'
       && !EMAIL.test(row.prepared.shown.inviterAdminId)),
     approvals: Array.isArray(row.signedBy) ? row.signedBy.length : 0,
+    // kosmos#7116 slice 2: the member's computer has not signed its own request yet (the coordinator's word), so the
+    // page offers no Approve and says it waits for that computer.
+    waitingForComputer: row.keySigned !== true,
     refused: typeof row.refused === 'string' && row.refused ? plain(row.refused) : null,
   };
 }
@@ -132,6 +136,7 @@ async function approve(shown, { org, signing, send, dataRoot, appDir, deps } = {
   const row = now.rows.find((r) => r.id === shown.id);
   if (!row) return { ok: false, because: SAY.gone };
   if (!row.prepared || row.refused) return { ok: false, because: SAY.refused };
+  if (row.keySigned !== true) return { ok: false, because: SAY.notSignedYet };
   if (row.prepared.challenge !== shown.challenge || row.prepared.inviterChecked !== shown.inviterChecked) return { ok: false, because: SAY.changed };
   let answer;
   try {

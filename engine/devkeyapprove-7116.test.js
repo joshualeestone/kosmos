@@ -33,7 +33,8 @@ function bytesFor(org = ORG, member = MEMBER, inviter = INVITER) {
 }
 const pendingSend = (entries) => async (method, route) => {
   assert.equal(route, '/v1/org/devkey-enrol/pending');
-  return { ok: true, data: { pending: entries } };
+  // kosmos#7116 slice 2: an entry is approvable once the member's computer signed it, so rows default to keySigned.
+  return { ok: true, data: { pending: entries.map((e) => ({ keySigned: true, ...e })) } };
 };
 
 test('#7116: the page sees the fields shown and never the bytes or what is signed', async () => {
@@ -45,7 +46,7 @@ test('#7116: the page sees the fields shown and never the bytes or what is signe
   assert.equal(r.ok, true);
   assert.equal(r.list.length, 3);
   const [one, bad, other] = r.list;
-  assert.deepEqual(Object.keys(one).sort(), ['approvals', 'challenge', 'email', 'fingerprint', 'id', 'invitedBy', 'inviterChecked', 'refused', 'unusual']);
+  assert.deepEqual(Object.keys(one).sort(), ['approvals', 'challenge', 'email', 'fingerprint', 'id', 'invitedBy', 'inviterChecked', 'refused', 'unusual', 'waitingForComputer']);
   assert.equal(one.invitedBy, INVITER, 'the inviter comes from the signed bytes');
   assert.equal(one.challenge, crypto.createHash('sha256').update(b).digest('hex'), 'the challenge is the hash of exactly those bytes');
   assert.equal(one.email, 'sam@example.com');
@@ -93,7 +94,7 @@ test('#7116: through the real enrolsign, an app with no key helper is said so an
   const b = bytesFor().toString('base64url');
   let posted = 0;
   const send = async (m, route) => {
-    if (route === '/v1/org/devkey-enrol/pending') return { ok: true, data: { pending: [{ id: 'e1', bytes: b, signedBy: [] }] } };
+    if (route === '/v1/org/devkey-enrol/pending') return { ok: true, data: { pending: [{ id: 'e1', bytes: b, signedBy: [], keySigned: true }] } };
     posted += 1; return { ok: true, data: { ok: true } };
   };
   const listed = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send });
@@ -132,7 +133,7 @@ function fake(rows, answer) {
 const CH = 'c'.repeat(64);
 const prep = (over = {}) => ({ challenge: CH, inviterChecked: false, decoded: { org: ORG }, ...over });
 const P = prep();
-const ROW = { id: 'e1', prepared: P, fingerprint: '11111111 22222222 33333333 44444444', refused: null, signedBy: [] };
+const ROW = { id: 'e1', prepared: P, fingerprint: '11111111 22222222 33333333 44444444', refused: null, signedBy: [], keySigned: true };
 
 test('#7116: an approval signs only the entry shown: still listed, not refused, this company, the same bytes and invite flag', async () => {
   const shown = { id: 'e1', challenge: CH, inviterChecked: false };
@@ -248,4 +249,22 @@ test('#7116: dark unless KOSMOS_ORG_DEVKEY_ENROL=1', () => {
     process.env.KOSMOS_ORG_DEVKEY_ENROL = 'true'; assert.equal(da.on(), false);
     process.env.KOSMOS_ORG_DEVKEY_ENROL = '1'; assert.equal(da.on(), true);
   } finally { if (was === undefined) delete process.env.KOSMOS_ORG_DEVKEY_ENROL; else process.env.KOSMOS_ORG_DEVKEY_ENROL = was; }
+});
+
+test('#7116 slice 2: a request the member\'s computer has not signed yet offers no approval, and an approval is refused', async () => {
+  const b = bytesFor().toString('base64url');
+  let signed = 0;
+  const send = async (method, route) => {
+    if (route === '/v1/org/devkey-enrol/pending') return { ok: true, data: { pending: [{ id: 'e1', bytes: b, signedBy: [], keySigned: false }] } };
+    signed += 1;
+    return { ok: true, data: { ok: true, waiting: true } };
+  };
+  const r = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send });
+  assert.equal(r.list[0].waitingForComputer, true);
+  const shown = { id: 'e1', challenge: r.list[0].challenge, inviterChecked: r.list[0].inviterChecked };
+  assert.deepEqual(await da.approve(shown, { org: ORG, signing: SIGNING, dataRoot: root, send }), { ok: false, because: da.SAY.notSignedYet });
+  assert.equal(signed, 0, 'nothing was posted');
+  // CONTROL: the same entry once signed by its computer is not waiting.
+  const r2 = await da.pending({ org: ORG, signing: SIGNING, dataRoot: root, send: pendingSend([{ id: 'e1', bytes: b, signedBy: [] }]) });
+  assert.equal(r2.list[0].waitingForComputer, false);
 });
