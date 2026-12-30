@@ -1967,6 +1967,7 @@ async function instructionRereadPass() {
       seenIdle: INSTRUCTION_REREAD_IDLE_SEEN, seenMissing: INSTRUCTION_REREAD_MISSING_SEEN,
       allowed: () => require('./engine/agentnudge').nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env),
       recordSent: (session, at) => ir.recordSent(session, at),
+      sentTimes: (session) => ir.sentTimes(session),   // kosmos#11982 review 5: a notice's own turn is not a turn since
       deliver: (session, line, r) => chat.deliverAutomaticAsync(session, line, r, undefined, undefined),
       // kosmos#11717: a notice waits this long to ride on another line before the pass types it by itself.
       rideMs: ir.RIDE_WAIT_MS,

@@ -50,3 +50,10 @@ covers the last 7 hours, 0 unknown.
   here: a narrower turnSince rule would read every Codex turn as quiet (Codex writes only a turn-end idle). Filed
   kosmos#11983 (report started at launch, which also ends the debt as a restart). Comment, plan and a Codex arm say so.
   NIT standing-wait gap: one sentence in the weakest premise.
+- Review 5 (opus): WARNING the pass's own notice turn counted as a turn since (a section owed again during the send,
+  a held section switched on, an owe inside the notice turn). Fixed: turnSince(rows, at, sent) leaves out each notice
+  turn (from the send to the agent's next idle; 15 min grace with no wake row; a running one entirely), read as
+  communityturn.workedSince does; server.js passes sentTimes. Notice turns older than a day (sentTimes keeps one day)
+  still count. 4 tests (quiet + outside-turn control + no-reader control; spans table; server source pin). Mutations
+  red: ours ignored, sent not passed, span never ends, grace unbounded, running turn not excluded, wiring removed.
+  NIT not taken: history read more than once per owed agent.

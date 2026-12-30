@@ -174,18 +174,31 @@ function startedSince(rows, at) {
    outside turn after the wait runs on the old instructions, and the notice reaches it at the next pass after that turn;
    only a second outside turn is protected, as every turn was before. Any report after `at` that a turn wrote counts:
    working, needs_you, blocked, or an idle the hook or the agent wrote (a turn's end, so a turn that began before `at`
-   and ran past it counts too); a turn a Kosmos line started counts as well (it cannot be told apart, and such a line
-   normally carried the notice). Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start,
+   and ran past it counts too). A turn this pass's own notice woke does not count (review 5): `sent` is the times it
+   typed one (sentTimes, the last day of them), read as communityturn.workedSince reads them, so a section owed again
+   during that turn, or held and switched back on, is not typed by itself straight after it. A turn another Kosmos line
+   started counts (that line normally carried the notice); a notice turn older than a day counts too. Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start,
    so a relaunch with no work reads as a turn here and is still woken, as it was before; the fix is those launches
    reporting 'started', not a narrower rule here (Codex reports only an idle per turn). Not 'started'/'stopped' (not a turn; a start after the last owe ends the debt in
    gateDebt) and not a person's clear. Pure: true, false, or
    null when the history cannot say (no record at all, or a cut tail that may hide rows after `at`); the pass types on
    null, as before. A record that exists but holds no turn row (a runner that writes only starts, say) reads false, so
    such an agent is quiet and told only in the last QUIET_LAST_CHANCE_MS before give-up, or by its next line. */
-function turnSince(rows, at) {
+const NOTICE_SLACK_MS = 60 * 1000;          // as communityturn: a report can be stamped just before the send's own time
+const NOTICE_GRACE_MS = 15 * 60 * 1000;     // as communityturn: how long a notice turn with no report of waking may run
+function turnSince(rows, at, sent = []) {
   if (!Array.isArray(rows)) return null;
   const valid = rows.filter((r) => r && Number.isFinite(r.at));
-  const turn = (r) => r.at > at && r.by !== 'operator' && ['working', 'needs_you', 'blocked', 'idle'].includes(r.state);
+  const busy = (r) => ['working', 'needs_you', 'blocked'].includes(r.state) && r.by !== 'operator';
+  // The span of each turn a notice woke: from just before it to the agent's next idle (or the grace, if it never woke).
+  const spans = (Array.isArray(sent) ? sent : []).filter(Number.isFinite).map((t) => {
+    const woke = valid.find((r) => r.at >= t - NOTICE_SLACK_MS && r.at <= t + NOTICE_GRACE_MS && busy(r));
+    if (!woke) return [t - NOTICE_SLACK_MS, t + NOTICE_GRACE_MS];
+    const idle = valid.find((r) => r.state === 'idle' && r.by !== 'operator' && r.at > woke.at);
+    return [t - NOTICE_SLACK_MS, idle ? idle.at : Infinity];
+  });
+  const ours = (r) => spans.some(([from, to]) => r.at >= from && r.at <= to);
+  const turn = (r) => r.at > at && r.by !== 'operator' && ['working', 'needs_you', 'blocked', 'idle'].includes(r.state) && !ours(r);
   if (valid.some(turn)) return true;
   if (rows.truncated === true && (!valid.length || valid[0].at > at)) return null;
   return false;
@@ -1240,7 +1253,9 @@ function rideTold(o, ride, v) {
  *   history(s)    engine/selfreport.history
  *   allowed()     live execution
  *   deliver(s, line, roster)  chat.deliverAutomaticAsync; DELIVERY: chat.DELIVERY
- *   recordSent(s, ms)         recordSent below (optional)   seenMissing  a Set like seenIdle, for agents missing from the roster
+ *   recordSent(s, ms)         recordSent below (optional); sentTimes(s): its times, so a notice's own turn is not read as
+ *                             a turn since (kosmos#11982 review 5, optional)
+ *   seenMissing               a Set like seenIdle, for agents missing from the roster
  *   stoodDown(s)              replynudge.stoodDown over the projects (optional): true holds the debt
  *   sectionOn(section)        false holds that section (the line names only the others; it stays owed)
  *   trueSections(s, sections) kosmos#8416: the sections still worth naming (trueSectionsFor); none ends the debt with no line
@@ -1317,7 +1332,9 @@ async function passOnce(o) {
       if (Number.isFinite(o.rideMs) && now - lastOf(debt) < GIVE_UP_MS - QUIET_LAST_CHANCE_MS) {
         let rows = null;
         try { rows = o.history(session); } catch { rows = null; }
-        if (turnSince(rows, debt.at) === false) { out.push({ session, act: 'quiet' }); continue; }
+        let sent = [];
+        if (typeof o.sentTimes === 'function') { try { const v = o.sentTimes(session); sent = Array.isArray(v) ? v : []; } catch { sent = []; } }
+        if (turnSince(rows, debt.at, sent) === false) { out.push({ session, act: 'quiet' }); continue; }
       }
       if (!idleNow.has(session) || !seen.has(session)) { out.push({ session, act: 'not-idle' }); continue; }
       let ok = false;
