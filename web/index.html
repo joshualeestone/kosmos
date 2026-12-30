@@ -65606,7 +65606,8 @@ async function plusDkInviteStart() {
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
   const madeGone = !!PLUS_DKI.madeFor && !PLUS_DKI.members.some((m) => m.member === PLUS_DKI.madeFor);   // round 28
-  if (PLUS_DKI.members.length === 0 || !kept || madeGone) {   // round 22, 24 and 28: a gone member's invite goes with them
+  // Round 22, 24, 28 and 2a round 4: the shown invite goes only with its own member, not with the member chosen since.
+  if (PLUS_DKI.members.length === 0 || madeGone) {
     document.getElementById('plus-org-dkinvite-out').hidden = true;
     document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = '';
   }
@@ -65615,6 +65616,7 @@ async function plusDkInviteStart() {
     sel.selectedIndex = -1;
     msg.textContent = 'The member you chose is no longer listed. Choose again.';
   }   // Make invite then does nothing until a choice
+  else if (madeGone) msg.textContent = 'The member that invite was for is no longer listed, so it is not shown any more.';   // 2a round 4
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';
   (PLUS_DKI.members.length ? sel : msg).focus();   // round 18: the pressed button was off, so focus goes where to act next
 }
