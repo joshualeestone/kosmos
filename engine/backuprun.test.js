@@ -446,3 +446,30 @@ test('#7775: sealedInProcess rides the run\'s answer, so the personal panel can 
     assert.equal(r.sealedInProcess, how);
   }
 });
+
+test('kosmos#10544 slice (i): the pool block is kept only with the pool on, and its naming key goes to the snapshot', async () => {
+  const P = { org: 'org-pool-10544', member: 'acct1' };
+  const pname = crypto.randomBytes(32).toString('hex');
+  // Off (the default): no pool key goes to the snapshot and the state file holds no pool block.
+  const off = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1', poolNames: [pname] });
+  const r0 = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: off, pool: false }));
+  assert.equal(r0.ok, true, r0.because);
+  assert.equal('poolNamingKey' in off.calls[0].input, false);
+  assert.equal('pool' in backupstate.readState(P.org, P.member).state, false);
+  // On: the epoch's block is on disk before the snapshot, its key is the one handed over, and the names come back into it.
+  const on = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1', poolNames: [pname] });
+  const r1 = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: on, pool: true }));
+  assert.equal(r1.ok, true, r1.because);
+  const { input, onDisk } = on.calls[0];
+  assert.equal(onDisk.state.pool.epoch, '4');
+  assert.ok(onDisk.state.pool.namingKey.equals(input.poolNamingKey), 'the pool key was not on disk first');
+  assert.equal(input.poolNamingKey.equals(input.namingKey), false, 'the pool key is not the week\'s key');
+  const after = backupstate.readState(P.org, P.member).state;
+  assert.deepEqual([...after.pool.names], [pname]);
+  // A second run in the same epoch reuses the key; turned off again, the block is kept.
+  const again = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1' });
+  await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: again, pool: true }));
+  assert.ok(again.calls[0].input.poolNamingKey.equals(input.poolNamingKey));
+  await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: taker({ ok: true, bucket: 'b1' }), pool: false }));
+  assert.deepEqual([...backupstate.readState(P.org, P.member).state.pool.names], [pname], 'turning the pool off keeps its block');
+});
