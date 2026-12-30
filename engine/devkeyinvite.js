@@ -33,6 +33,7 @@ const SAY = Object.freeze({
   notAdmin: 'Kosmos+ says you are no longer an admin of this company, so you cannot invite a computer.',
   gone: 'That person is no longer a member of your company, so no invite was made.',
   unclear: 'Kosmos+ lists that person\'s email for another account too, so no invite was made.',
+  badEmail: 'This computer cannot read that person\'s email, so no invite was made.',   // 2a round 14
   notSaved: 'The invite could not be saved on this computer, so none was made. Try again in a moment.',
   made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and for an hour once you approve that computer. It replaces any invite for them made on this computer before.',
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
@@ -123,7 +124,7 @@ async function membersRead({ signing, theirs, send, deps, all = false } = {}) {
   // 2a round 11: why, by count. An account listed once with a bad email and once with a good one is listed, not counted.
   const twins = [...unclear].filter((id) => !seen.has(id)).length;
   const bad = [...badEmail].filter((id) => !seen.has(id) && !unclear.has(id)).length;
-  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(twins > 0 ? { twins } : {}), ...(bad > 0 ? { badEmail: bad } : {}), ...(all ? { unclear } : {}) };
+  return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(twins > 0 ? { twins } : {}), ...(bad > 0 ? { badEmail: bad } : {}), ...(all ? { unclear, unreadable: badEmail } : {}) };
 }
 
 /**
@@ -139,7 +140,7 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   const now = await members({ signing, send, deps, all: true });
   if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.because };
   const row = now.list.find((r) => r.member === member);
-  if (!row) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : SAY.gone };
+  if (!row) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.unreadable && now.unreadable.has(member) ? SAY.badEmail : SAY.gone };   // 2a round 14
   // Round 33: keepJoinCode is a synchronous read-modify-write, so two invites for two members never drop each
   // other's code; an async write there would need a lock.
   const code = require('./devkeyenrol').newJoinCode();
