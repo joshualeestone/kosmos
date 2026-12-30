@@ -146,6 +146,33 @@ const near = (a, b) => Math.abs(a - b) <= 0.5;
     chk(high.dashFirst !== null && near(high.dashFirst, 0.88 * C),
       'the 88% arc length tracks the reading', high.dashFirst + ' vs ' + (0.88 * C).toFixed(2));
 
+    // ── kosmos#12016: the Memory box at 88% says "Memory nearly full." only with Auto-save off. The sample board's
+    //    setting is read for real first (the default is on), then turned off and on in the page's own state. ──
+    async function memWords(on) {
+      await page.evaluate(async (v) => {
+        // undefined: the board's real setting; true/false: the settings read answers that (the page re-reads on open)
+        if (v !== undefined && !window.__realFetch) window.__realFetch = window.fetch;
+        window.fetch = v === undefined ? (window.__realFetch || window.fetch)
+          : (u, o) => (String(u).startsWith('/api/settings') && !(o && o.method === 'POST')
+            ? Promise.resolve(new Response(JSON.stringify({ autohandoff: { enabled: v, threshold: 85 } })))
+            : window.__realFetch(u, o));
+        const sn = CURRENT.sessionName;
+        const a = LAST.find((x) => x.sessionName === sn);
+        if (a) a.context = { percent: 88 };
+        openDetail(sn);
+      }, on);
+      await page.waitForTimeout(400);
+      return page.evaluate(() => ({ text: document.getElementById('d-memory').textContent,
+        bar: !!document.querySelector('#d-memory .bar i.high') }));
+    }
+    const memDefault = await memWords(undefined);
+    chk(memDefault.bar && !/nearly full/i.test(memDefault.text),
+      'with Auto-save on (the default) the 88% Memory box keeps its meter and shows no nearly-full words', memDefault.text);
+    const memOff = await memWords(false);
+    chk(memOff.bar && /Memory nearly full/.test(memOff.text), 'with Auto-save off the 88% Memory box still says so', memOff.text);
+    await memWords(true);
+    await page.evaluate(() => { if (window.__realFetch) window.fetch = window.__realFetch; });
+
     // ── An unknown reading draws NO ring (the honest unknown, matching the
     //    board rows and the MEMORY panel), not a zero-length arc. ─────────────
     const unk = await ringFor(null);

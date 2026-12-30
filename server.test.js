@@ -3902,11 +3902,60 @@ test('the detail memory box reads the same derivations as the board, and stays h
   assert.match(at80, /nearly full/i, 'a nearly-full agent is not told what happens next');
   assert.match(memoryBox({ name: 'leo', context: { percent: 79 } }), /Room to spare/,
     'below the threshold the sentence must not warn');
+  /* kosmos#12016: with Auto-save on the meter stays and the words go; off or unknown keeps them. */
+  const on80 = memoryBox({ name: 'leo', context: { percent: 80 } }, true);
+  assert.match(on80, /<i class="high" style="width:80%"/, 'Auto-save on dropped the meter too');
+  assert.doesNotMatch(on80, /nearly full/i, 'Auto-save on still showed the nearly-full words');
+  assert.match(memoryBox({ name: 'leo', context: { percent: 80 } }, false), /Memory nearly full/);
+  assert.match(memoryBox({ name: 'leo', context: { percent: 79 } }, true), /Room to spare/);
+  /* The note qualifying the figure is about the reading, not the warning: it stays with Auto-save on. */
+  const assumedOn = memoryBox({ name: 'leo', context: { percent: 85, ceilingAssumed: true, because: 'measured against an assumed limit' } }, true);
+  assert.match(assumedOn, /This reading is measured against an assumed limit\./);
+  assert.doesNotMatch(assumedOn, /nearly full/i);
+
   const unk = memoryBox({ name: 'leo', context: { percent: null } });
   assert.match(unk, /bar unknown/, 'an unknown percent must draw the dashed unknown, never a guessed bar');
   assert.match(unk, /not the same as it being empty/, 'the unknown sentence lost its honesty clause');
   assert.doesNotMatch(memoryBox({ name: '<img src=x>', context: { percent: null } }), /<img src=x/,
     'an agent name reached the memory box as a live tag');
+});
+
+test('kosmos#12016: the agent page reads Auto-save each open, and a read a Settings paint overtook is dropped', async () => {
+  let answer = true; let release;
+  const fetchStub = () => new Promise((res) => { release = () => res({ ok: true, json: async () => ({ autohandoff: { enabled: answer } }) }); });
+  const read = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null;
+    ${pageFnSource('readAutosave')}
+    return { read: readAutosave, bump: (v) => { AH_EPOCH++; AUTOSAVE_ON = v; }, get: () => AUTOSAVE_ON };`)(fetchStub);
+  let p = read.read(); release();
+  assert.equal(await p, true, 'the first read did not record Auto-save on');
+  answer = false; p = read.read(); release();
+  assert.equal(await p, false, 'a later open did not re-read, so another tab turning it off was never seen');
+  answer = true; p = read.read(); read.bump(false); release();
+  assert.equal(await p, false, 'an overtaken read wrote over the fresher Settings value');
+  assert.equal(read.get(), false);
+  /* A failed later read keeps the last known value, rejected or not ok. */
+  answer = true; p = read.read(); release(); assert.equal(await p, true);
+  const failing = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = true; let AUTOSAVE_READ = null;
+    ${pageFnSource('readAutosave')}
+    return readAutosave;`);
+  assert.equal(await failing(() => Promise.reject(new Error('down')))(), true, 'a rejected read dropped the last known value');
+  assert.equal(await failing(() => Promise.resolve({ ok: false }))(), true, 'a not-ok read dropped the last known value');
+  /* A failed FIRST read answers null, which the box paints as today's words. */
+  const firstFail = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null;
+    ${pageFnSource('readAutosave')}
+    return readAutosave;`);
+  assert.equal(await firstFail(() => Promise.reject(new Error('down')))(), null, 'a failed first read guessed a value');
+});
+
+test('kosmos#12016: the Auto-save state is wired to every place that paints the Memory box or learns the setting', () => {
+  const src = (n) => pageFnSource(n);
+  assert.match(src('openDetail'), /memoryBox\(a, AUTOSAVE_ON === null \? 'pending' : AUTOSAVE_ON\)/, 'the first paint does not hold the words while the read is out');
+  assert.match(src('openDetail'), /readAutosave\(\)\.then\(\(on\) => \{[\s\S]*?CURRENT\.sessionName === a\.sessionName\) el\.innerHTML = memoryBox\(a, on\)/, 'the repaint after the read is missing or not tied to the open agent');
+  assert.match(src('followRename'), /memoryBox\(CURRENT, typeof AUTOSAVE_ON === 'undefined' \? null : AUTOSAVE_ON === null && AUTOSAVE_READ \? 'pending' : AUTOSAVE_ON\)/);
+  assert.match(src('paintAutomation'), /AUTOSAVE_ON = a\.enabled === true; repaintMemoryBox\(\)/, 'the Settings paint does not record the setting');
+  assert.match(src('saveAutohandoff'), /AUTOSAVE_ON = a\.enabled === true; repaintMemoryBox\(\)/, 'a Settings save does not record the setting');
+  const box = pageFunction('memoryBox', pageFnSource('pctOf') + pageFnSource('memUnknown') + pageFnSource('memBand') + pageFnSource('memPrint') + pageFnSource('assumedCeilingNote') + pageFnSource('esc') + 'const NEARLY_FULL = 80;');
+  assert.doesNotMatch(box({ name: 'leo', context: { percent: 90 } }, 'pending'), /nearly full/i, 'the words flash while the first read is out');
 });
 
 test('the runs-on box says model and account in one line, and the Signed-in-as sentence stays gone', () => {
