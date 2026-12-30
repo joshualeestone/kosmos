@@ -15,9 +15,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-// kosmos#12018: main() opens the agent's channel, \\.\pipe\kosmos-agent-<name>. On a Mac or Linux that name is a
+// kosmos#12018: main() opens the agent's channel, \\.\pipe\kosmos-agent-<key>. On a Mac or Linux that name is a
 // relative socket path, so the socket file appears in the cwd for as long as it listens. A cwd of this file's own keeps
-// it out of the repo root, where win32boardwatch.test.js, run at the same time, reads any backslash name as a leak.
+// it out of the repo root, where win32boardwatch.test.js, run at the same time, reads any new backslash name as a leak.
 // The same pattern as engine/win32anchor.test.js.
 const ORIG_CWD_12018 = process.cwd();
 const PIPE_CWD_12018 = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-win32-pipecwd-'));
