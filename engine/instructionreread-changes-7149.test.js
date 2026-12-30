@@ -471,7 +471,8 @@ test('kosmos#8416: the board pass is handed trueSections (read as source)', () =
   assert.match(src, /markRead: \(session, sections, text\) => ir\.markRead\(session, sections, text\),/);
   assert.match(src, /forgetMarks: \(session, sections\) => ir\.forgetMarks\(session, sections\),/);
   // kosmos#8916: the unrecorded start now calls startedUnrecorded, which drops the marks (measured in the test below) and the changes file.
-  assert.match(src, /else if \(body\.state === 'started'\) \{ try \{ require\('\.\/engine\/instructionreread'\)\.startedUnrecorded\(who\);/, 'an unrecorded start keeps the old marks');
+  // kosmos#11983: a start is a `started` or a launch idle (sessionStart; launchstarted-11983.test.js pins its definition).
+  assert.match(src, /else if \(sessionStart\) \{ try \{ require\('\.\/engine\/instructionreread'\)\.startedUnrecorded\(who\);/, 'an unrecorded start keeps the old marks');
   assert.match(src, /readText: \(session\) => \{ const g = require\('\.\/engine\/instructions'\)\.read\(session\);/);
   assert.match(src, /\['sent', 'restarted', 'gone', 'expired', 'unchanged'\]\.includes\(d\.act\)/, 'a debt ended as unchanged leaves no log line');
 });
