@@ -3910,7 +3910,8 @@ const autorestartHeld = new Map();
    cannot, in cannotRestartNote's words. Failures of a restart Kosmos promised are told here too:
    - given up on this climb: the give-up words with what failed, for an agent on a project (its rooms got the line; one
      on no project already has it stored in this conversation, so nothing is added);
-   - promised and failing (autorestart.stuckFor: refused, or idle STUCK_MS after the ask on a failing wait): stuckNote;
+   - promised and failing (autorestart.stuckFor: refused, or STUCK_MS of an idle failing stretch): stuckNote, with the
+     box's words and step when the card holds unsent words (judge names an unwritten handoff first);
    - every ask of the climb held for STUCK_MS (autorestartHeld): heldNote.
    `o` holds seams for the test: restarts, hasJob, givenUp, pending, held, rooms (session -> project ids), now. */
 function autosaveMemoryText(card, enabled, o = {}) {
@@ -3930,7 +3931,7 @@ function autosaveMemoryText(card, enabled, o = {}) {
   try { e = typeof pending.get === 'function' ? pending.get(session) : null; } catch { e = null; }
   const now = typeof o.now === 'number' ? o.now : Date.now();
   const stuck = autorestart.stuckFor(e, card && card.state === 'idle', now);
-  if (stuck) return autorestart.stuckNote(name, stuck.minutes, stuck.why);
+  if (stuck) return autorestart.stuckNote(name, stuck.minutes, card && card.unsentInput && !stuck.fromRefusal ? 'it has words unsent in its box' : stuck.why);
   let h = null;
   try { h = (o.held || autorestartHeld).get(session) || null; } catch { h = null; }
   if ((!e || e.ended === true) && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000);

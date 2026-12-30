@@ -146,6 +146,7 @@ async function passOnce(o) {
          the last check, which a ready pass is expected to precede. */
       const disproved = NEUTRAL_WAITS.has(a.why) && !LAST_CHECK_WAITS.has(e.lastFailingWhy);
       if (busy || disproved || (!FAILING_WAITS.has(a.why) && !NEUTRAL_WAITS.has(a.why))) { e.lastFailingWhy = null; e.failingSince = null; }
+      if (busy) e.lastRefusal = null;   // working again after a refusal: the refusal is no longer what holds it
       else if (FAILING_WAITS.has(a.why)) {
         if (!e.lastFailingWhy) e.failingSince = Date.now();   // the wall clock, as autosaveMemoryText's `now`
         e.lastFailingWhy = a.why;
@@ -262,8 +263,8 @@ function pointerMissedNote(name) {
 
 /* kosmos#12016: a restart Kosmos promised is STUCK, and told in the agent's direct conversation, only when it is failing,
    never while it waits as designed (it is working, it has something running, quiet hours or the usage cap: "it never
-   interrupts"). Failing: a restart that was tried and refused (lastRefusal, before the give-up), or, STUCK_MS after the
-   ask with the agent idle, a wait on one of FAILING_WAITS (the handoff never written, words left in its box, what it
+   interrupts"). Failing: a restart that was tried and refused (lastRefusal, before the give-up), or a stretch of STUCK_MS
+   (from failingSince) with the agent idle and nothing running, on one of FAILING_WAITS (the handoff never written, words left in its box, what it
    runs unreadable). An unreadable memory is not one: a Clear gives it by design, and the direct conversation shows no
    line without a reading anyway. stuckFor says which, or null. */
 const STUCK_MS = 30 * 60 * 1000;
@@ -278,7 +279,7 @@ const LAST_CHECK_WAITS = new Set(['it held text in its box, or could not be read
 const NEUTRAL_WAITS = new Set(['ready; checking once more next minute', 'it was asked again just before the restart']);
 function stuckFor(entry, idle, now) {
   if (!entry || entry.ended === true) return null;
-  if (typeof entry.lastRefusal === 'string' && entry.lastRefusal) return { why: entry.lastRefusal, minutes: null };
+  if (typeof entry.lastRefusal === 'string' && entry.lastRefusal) return { why: entry.lastRefusal, minutes: null, fromRefusal: true };
   const why = typeof entry.lastFailingWhy === 'string' ? entry.lastFailingWhy : null;
   const since = entry.failingSince;
   if (idle !== true || !why || !Number.isFinite(since) || !Number.isFinite(now) || now - since < STUCK_MS) return null;
