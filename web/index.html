@@ -65721,7 +65721,7 @@ async function plusDkJson(url, opts) {
     const r = await fetch(url, { cache: 'no-store', ...(opts || {}) });
     const j = await r.json().catch(() => null);
     const stepUp = fedRemoteSays(j);   // a remote session asked to sign in again: its own sentence says what to do
-    if (stepUp) return { ok: false, because: stepUp };
+    if (stepUp) return { ok: false, because: stepUp, stepUp: true };   // 2a round 13: marked, so a sign-in prompt is not read as a refusal
     return j && typeof j === 'object' ? j : null;
   } catch { return null; }
 }
@@ -65743,7 +65743,7 @@ async function plusDkInviteStart() {
   // 2a round 11: so does no answer at all, or one that is not a list; an older chooser is never left up.
   if (!j || j.ok !== true || !Array.isArray(j.list)) document.getElementById('plus-org-dkinvite-pick').hidden = true;
   // 2a round 12: a read Kosmos+ refused (an admin no longer) also takes a shown invite and its join code away.
-  if (j && j.ok === false) { document.getElementById('plus-org-dkinvite-out').hidden = true; document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = ''; }
+  if (j && j.ok === false && j.stepUp !== true) { document.getElementById('plus-org-dkinvite-out').hidden = true; document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = ''; }
   if (!j || j.ok !== true || !Array.isArray(j.list)) { msg.textContent = j && typeof j.because === 'string' ? j.because : j && typeof j.error === 'string' ? asSentence(j.error) : 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.'; msg.focus(); return; }
   PLUS_DKI.members = j.list.filter((m) => m && typeof m.member === 'string' && typeof m.email === 'string');
   const sel = document.getElementById('plus-org-dkinvite-who');

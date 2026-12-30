@@ -248,6 +248,11 @@ function standIn() {
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && /that invite was for is no longer listed/.test(await page.locator('#plus-org-dkinvite-msg').innerText()),
       `${tag} the invite's own member leaving takes it away and says why (2a round 4)`);
     // 2a round 6: a refused member read says the board's sentence; a list cut short says how many are not shown.
+    // 2a round 13: a remote sign-in prompt is not a refusal, so a shown invite stays.
+    await page.evaluate(() => { document.getElementById('plus-org-dkinvite-out').hidden = false; document.getElementById('plus-org-dkinvite-text').value = 'KOSMOS-INVITE-x'; window.__b.members = { ok: false, code: 'remote_step_up_required', error: 'Sign in again to do this from here.' }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /Sign in again/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say((await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === 'KOSMOS-INVITE-x', `${tag} a remote sign-in prompt leaves a shown invite (2a round 13)`);
     // 2a round 12: an invite on screen when the read is refused goes too (set up directly: the step is about the clearing).
     await page.evaluate(() => { document.getElementById('plus-org-dkinvite-out').hidden = false; document.getElementById('plus-org-dkinvite-text').value = 'KOSMOS-INVITE-x'; });
     await page.evaluate(() => { window.__b.members = { ok: false, because: 'Only an admin of your company can see its members.' }; });
