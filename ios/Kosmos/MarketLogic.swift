@@ -225,7 +225,7 @@ enum Market {
             if Task.isCancelled { return }
             attempt += 1
         }
-        scan.gaveUp()
+        // RED CONTROL for #11981, reverted in the next commit: without gaveUp the screen stays on Loading (the bug).
         show(scan)
     }
     static func parseFound(_ data: Data) -> [Found]? {
