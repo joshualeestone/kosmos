@@ -65539,7 +65539,8 @@ function plusDevkeysMaybe(company, force = false) {
     if (!keep) PLUS_DK.key = j.key === true;
     if (!keep) PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
-    if (j.keyUnread !== true || j.join === true) PLUS_DK.join = j.join === true;   // kosmos#7116 slice 2; round 28: a failed read keeps it
+    // 2b round 14: as the key, one failed read keeps the paste box and a second in a row takes it away.
+    if (j.keyUnread !== true || j.join === true || !keep) PLUS_DK.join = j.join === true;   // kosmos#7116 slice 2; round 28: a failed read keeps it
     if (!force) PLUS_DK.said = '';
     plusDevkeysShow();
   }).catch(() => { /* the next minute tries again */ });

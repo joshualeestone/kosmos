@@ -149,8 +149,12 @@ function standIn() {
     await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-out').hidden);
     await board({ key: false, keyUnread: true, join: true });
     say((await page.locator('#plus-org-dkinvite-text').inputValue()) === 'kosmos-computer-invite-1.kept' && (await page.locator('#plus-org-dkinvite-out').isVisible()), `${tag} one failed read of the admin key keeps the invite shown`);
+    await board({ key: true, keyUnread: false, join: true });
     await board({ key: false, keyUnread: true, join: false });
     say(await page.locator('#plus-org-dkjoin').isVisible(), `${tag} a read that failed for the company too keeps the paste box (round 28)`);
+    // 2b round 14: as the key, a second failed read in a row takes the paste box away.
+    await board({ key: false, keyUnread: true, join: false });
+    say(!(await page.locator('#plus-org-dkjoin').isVisible()), `${tag} a second failed read in a row takes the paste box away (2b round 14)`);
     await board({ key: true, keyUnread: false, join: true });
     // Round 24: a list read again that comes back empty takes the shown invite with it too.
     const listWas = await page.evaluate(() => window.__b.members);
