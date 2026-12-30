@@ -84,7 +84,7 @@ test('a pool block that does not read is dropped and the periods still read; a b
   assert.throws(() => bs.writeState(org, member, bad), /pool block that would not read back/);
 });
 
-test('pool names are stable for one key and differ under another', () => {
+test('sanity: chunkName under the pool key is deterministic and keyed (the real check is the takeSnapshot test in backupsnapshot.test.js)', () => {
   const pool = bs.forEpoch({}, '9', { memberKeyId: MK });
   const piece = Buffer.from('the same chunk in week 41 and week 42');
   assert.equal(chunkName(pool.namingKey, piece), chunkName(pool.namingKey, Buffer.from(piece)));

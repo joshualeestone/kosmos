@@ -15,7 +15,12 @@
  *                member key is.
  *     bucket     the bucket path the period's chunks are under (takeSnapshot's `bucket`), or null before any chunk
  *     index      Map name -> { key, lockedUntilMs, memberKeyId }: the chunks stored this period (takeSnapshot's `index`)
+ *   pool    (optional, kosmos#10544 slice i, only while KOSMOS_BACKUP_POOL is on, kept after it is turned off)
+ *           { epoch, memberKeyId, namingKey }: the chunk pool's naming key for one member-key epoch. A SECRET, kept only
+ *           here (in no manifest yet: nothing is uploaded to a pool until slice ii). No names are kept.
  *
+ * forEpoch(state, epoch, { memberKeyId, newKey? }) -> the pool block for that epoch and member key (kept, or a new key)
+ * withPool(state, pool) -> the state with that pool block (kosmos#10544)
  * readState(org, member) -> { ok: true, state } | { ok: false, because }
  *   readStateAsync and writeStateAsync (kosmos#7746) give the same answers and the same errors (as rejections) as
  *   readState and writeState, giving the event loop a turn every 50,000 rows and between steps; JSON.parse and
