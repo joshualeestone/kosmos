@@ -163,6 +163,9 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 409 }).send, deviceKey: macKey() })).because, di.SAY.busy);
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 429 }).send, deviceKey: macKey() })).because, di.SAY.busy);
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 500 }).send, deviceKey: macKey() })).because, di.SAY.notSent);
+  // 2b round 10: the relay stores no entry for a replayed call (401) or a nonce it could not issue (503): not taken.
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 401, code: 'replayed' }).send, deviceKey: macKey() })).because, di.SAY.notSent, 'a start 401 was not taken');
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 503 }).send, deviceKey: macKey() })).because, di.SAY.notSent, 'a start 503 was not taken');
   // The sign post answered with escrowd's refusal that ends the entry, and with a key already enrolled.
   const ended = coordinator({ sign: { ok: false, code: 'devkey_bad_join', ended: true } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: ended.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
@@ -192,7 +195,8 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
     '2b round 9: a refusal with no words is said as unknown, never guessed as allow it or as final');
   assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, because: 'held for a reason we reworded', refusal: { status: 403, code: 'own_lineage' } } } }).send, deviceKey: macKey() })).because, di.SAY.notAllowedUnknown, 'words this computer does not know');
   // Round 25: the two final own_lineage sentences (macs.rs held_refusal) say retire and set up again.
-  const final = (said) => coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, because: said, refusal: { status: 403, code: 'own_lineage' } } } });
+  // 2b round 10: as the tunnel really sends it, wrapped (crates/tunnel coordinator.rs refusal_struct).
+  const final = (said) => coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, because: 'Kosmos+ refused this computer: ' + said + ' (HTTP 403 on /v1/org/devkey-enrol, code own_lineage)', refusal: { status: 403, code: 'own_lineage' } } } });
   for (const said of ['this computer was not allowed on your account; retire this computer and set it up again',
     'this computer is still waiting to be allowed, and no other computer on your account is left to allow it; retire this computer and set it up again'])
     assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: final(said).send, deviceKey: macKey() })).because, di.SAY.notAllowedFinal, said);
