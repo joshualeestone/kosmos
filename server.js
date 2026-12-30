@@ -17463,7 +17463,8 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { ok: false, because: 'Say which computer to approve.' }); return;
         }
         let h;
-        try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
+        // 2a round 5: the GET keeps the list through an admin key that cannot be read, so this says which read failed.
+        try { h = here(); } catch { sendJson(res, 500, { ok: false, because: devkeyUnread() + ' Nothing was signed.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a computer.' }); return; }
         if (h.theirs) { sendJson(res, 409, { ok: false, because: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot approve a computer.' }); return; }
         // One approval at a time on this computer, shared with hand-overs, so Touch ID never asks twice at once.

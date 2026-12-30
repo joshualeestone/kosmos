@@ -189,6 +189,24 @@ test('#7116: a computer whose admin key was made for another email lists nothing
   assert.equal(calls, 1);
 });
 
+test('#7116 slice 2a round 5: an admin key record that cannot be read is named as that when approving', async (t) => {
+  ON(t);
+  let calls = 0;
+  da.approve = async () => { calls += 1; return { ok: true, because: da.SAY.added }; };
+  t.after(() => { da.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); });
+  enroll();
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  const realSigning = ak.signingOpts;
+  ak.signingOpts = () => { throw new Error('damaged'); };
+  t.after(() => { ak.signingOpts = realSigning; });
+  const r = await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW });
+  assert.deepEqual([r.status, r.json.because], [500, 'This computer\'s admin key could not be read. Nothing was signed.']);
+  assert.equal(calls, 0);
+  // CONTROL: the same record, readable, approves.
+  ak.signingOpts = realSigning;
+  assert.equal((await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW })).status, 200);
+});
+
 test('#7116: a remote session signs in again before it approves a computer', () => {
   const t = Math.floor(Date.now() / 1000);
   const caps = new Set(['session-headers']);

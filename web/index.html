@@ -65440,7 +65440,7 @@ async function plusHandoversApprove(e) {
    entry still matches both. The email is Kosmos+'s word, and the line says so. */
 // seen: each id's challenge when first shown, and the order rows were first shown in (round 6 W1: a minute's read must
 // not slip a different request under the Approve button while a person is comparing keys).
-const PLUS_DK = { at: 0, list: [], key: false, company: '', org: '', left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map() };
+const PLUS_DK = { at: 0, list: [], key: false, company: '', org: '', left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map(), unread: 0 };
 /* Rows keep the order they were first shown in (new ones go last), and a row whose request changed since it was first
    shown says so. */
 function plusDevkeysOrder(list) {
@@ -65501,11 +65501,11 @@ function plusDevkeysMaybe(company, force = false) {
   const key = company ? String(company) : '';
   if (PLUS_DK.company && key !== PLUS_DK.company) {
     PLUS_DK.left += 1;
-    Object.assign(PLUS_DK, { list: [], key: false, org: '', at: 0, said: '', readErr: '', seen: new Map() });
+    Object.assign(PLUS_DK, { list: [], key: false, org: '', at: 0, said: '', readErr: '', seen: new Map(), unread: 0 });
     plusDkBoxes();   // now, not when the new company's list answers (round 12)
   }
   PLUS_DK.company = key;
-  if (!company) { Object.assign(PLUS_DK, { list: [], key: false, org: '', at: 0, said: '', readErr: '', seen: new Map() }); box.hidden = true; plusDkBoxes(); return Promise.resolve(); }
+  if (!company) { Object.assign(PLUS_DK, { list: [], key: false, org: '', at: 0, said: '', readErr: '', seen: new Map(), unread: 0 }); box.hidden = true; plusDkBoxes(); return Promise.resolve(); }
   if (PLUS_DK.busy || (!force && Date.now() - PLUS_DK.at < 60000)) { plusDevkeysShow(); return Promise.resolve(); }
   PLUS_DK.at = Date.now();
   const left = PLUS_DK.left, seq = ++PLUS_DK.seq;
@@ -65515,8 +65515,11 @@ function plusDevkeysMaybe(company, force = false) {
     const org = typeof j.org === 'string' ? j.org : '';
     if (org && PLUS_DK.org && org !== PLUS_DK.org) { PLUS_DK.left += 1; PLUS_DK.seen = new Map(); PLUS_DK.list = []; PLUS_DK.key = false; PLUS_DK.said = '';   /* round 35: never the old company's key */ plusDkBoxes(); }
     if (org) PLUS_DK.org = org;   // an answer naming none (a read that failed) is no change (round 14)
-    if (j.keyUnread !== true) PLUS_DK.key = j.key === true;   // round 24: one failed read keeps what was known
-    if (j.keyUnread !== true) PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
+    // Round 24 and 2a round 5: ONE failed read of the admin key keeps what was known; a second in a row is no key.
+    PLUS_DK.unread = j.keyUnread === true ? PLUS_DK.unread + 1 : 0;
+    const keep = PLUS_DK.unread === 1;
+    if (!keep) PLUS_DK.key = j.key === true;
+    if (!keep) PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
     if (!force) PLUS_DK.said = '';
     plusDevkeysShow();
