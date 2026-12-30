@@ -64,3 +64,12 @@ covers the last 7 hours, 0 unknown.
   Tests: span ends (isolated with an unmarked outside turn after my first arms were decided by the turn-start rule:
   three mutations stayed green until then), newest kept + control. 8 mutations red.
   Pattern, against my own work: rounds 5 and 6 each found a hole in the previous round's fix.
+- Review 7 (opus): WARNING the agent's own mid-turn idle ended a notice span (round 6's fix reopened round 5's failure
+  for that row): a marked notice turn now ends at its marked end, an unmarked one at the first hook idle, a person's
+  clear either way. Test gap (a hook idle ending the span was decided by no arm) closed. NITs: doc says "a marked
+  outside turn" and names the provider-failure case; sentFile comment now says what communityturn does with the
+  times; every time kept for GIVE_UP_MS (was newest only), so a second send inside one debt is known.
+  Accepted (NIT 6): turnSince counts from debt.at, not the last landed send, so for a debt that survives a send an
+  outside turn before that send still counts; matches the card ("since the debt began").
+  Mutations red: marked span ended by any idle, unmarked by the agent's idle, only a clear ends it, keep one day,
+  keep too long. 26 related files (communityturn's included): 1103 tests, 1102 pass, 1 Windows skip.
