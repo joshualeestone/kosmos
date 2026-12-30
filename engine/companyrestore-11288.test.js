@@ -237,8 +237,8 @@ test('a snapshot is opened only under escrowd\'s signed history, never under a m
     ['no history', {}, (w) => { w.history = null; }, /which computers made these backups/],
     ['a history changed on the way', {}, (w) => { w.history.entries = w.history.entries.map((e) => ({ ...e, key: stranger })); }, /history/],
     // #11288: the case the plain sentence is for, a computer put on the list only after the backup was recorded.
-    ['a key enrolled only after the backup', { onlyEntries: (key) => [{ kind: 'enrol', key, at: GRANTED + 3600, backfill: false }] }, () => {}, /the computer that made it was not on your company's list when the backup was made/],
-    ['a key revoked before the backup', { entries: (key) => [{ kind: 'revoke', key, at: GRANTED - 3600 }] }, () => {}, /the computer that made it was not on your company's list when the backup was made/],
+    ['a key enrolled only after the backup', { onlyEntries: (key) => [{ kind: 'enrol', key, at: GRANTED + 3600, backfill: false }] }, () => {}, /^Kosmos\ cannot\ restore\ this\ backup:\ the\ computer\ that\ made\ it\ was\ not\ on\ your\ company's\ list\ when\ the\ backup\ was\ saved\.\ To\ ask\ about\ it,\ write\ to\ hello@installkosmos\.com\.$/],
+    ['a key revoked before the backup', { entries: (key) => [{ kind: 'revoke', key, at: GRANTED - 3600 }] }, () => {}, /^Kosmos\ cannot\ restore\ this\ backup:\ the\ computer\ that\ made\ it\ was\ not\ on\ your\ company's\ list\ when\ the\ backup\ was\ saved\.\ To\ ask\ about\ it,\ write\ to\ hello@installkosmos\.com\.$/],
   ];
   for (const [name, over, change, says] of cases) {
     const w = await company({ proof: true, ...over });   // each one would open under its proof
