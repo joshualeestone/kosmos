@@ -183,9 +183,10 @@ function startedSince(rows, at) {
    that turn; only a second outside turn is protected, as every turn was before.
 
    A turn: a working, needs_you, blocked or idle row after `at` that the hook or the agent wrote (an idle is a turn's
-   end, so a turn that began before `at` and ran past it counts). Not a person's clear, and not 'started' or 'stopped'
-   (not a turn; a start after the last owe ends the debt in gateDebt). A turn another Kosmos line started counts (that
-   line normally carried the notice).
+   end, so a turn that began before `at` and ran past it counts). Not a person's clear, and not 'started', 'stopped' or
+   a launch idle (isLaunch, kosmos#11990: an Antigravity or Muse launch, a session start like 'started'; not a turn; a
+   start after the last owe ends the debt in gateDebt, so these matter between the first and the last owe). A turn
+   another Kosmos line started counts (that line normally carried the notice).
 
    Not a turn this pass's own notice woke (review 5). `sent` is when it typed each one (sentTimes). A notice's turn runs
    from the send to its end: when its first busy row is a marked turn start, the marked turn end
@@ -193,16 +194,15 @@ function startedSince(rows, at) {
    pressed); otherwise the first idle the agent did not report itself (that press included, review 8); either way a
    person's clear, or a provider failure's automatic blocked (a failed turn's end, with no idle after it, review 9;
    review 10: also when it is the turn's first report); or
-   up to the next start, stop or marked turn start, whichever comes first (review 6). It starts at the send and the turn
+   up to the next start, launch idle, stop or marked turn start, whichever comes first (review 6). It starts at the send and the turn
    it woke is the first busy row at or after it (review 9: the send time is taken before deliver, so a row before it is
    never the notice's).
    So an outside turn after a notice turn that ended is never inside it; one inside a notice turn that never reported
    its end (no idle, no blocked) can be. A runner that reports no busy row (Codex reports only a turn's end) is given
    NOTICE_GRACE_MS instead: a notice turn longer than that counts, and an outside turn ending inside it does not.
 
-   Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start, so a relaunch with no work
-   reads as a turn here and is still woken, as it was before. The fix is those launches reporting 'started', not a
-   narrower rule here: Codex reports only an idle per turn, so an idle must count.
+   Codex reports only an idle per turn, so an unmarked idle must count; only the launch mark (written only at a launch,
+   before any turn) sets one aside.
 
    Pure: true, false, or null when the history cannot say (no record at all, or a cut tail that may hide rows after
    `at`); the pass types on null, as before. A record that exists but holds no turn row (a runner that writes only
@@ -224,12 +224,12 @@ function turnSince(rows, at, sent = []) {
       // Review 9: a provider failure ends the turn with an automatic blocked and no idle.
       if (r.state === 'blocked' && r.by === 'auto') return [t, r.at];
       // Exclusive: a new session, or a new turn's start, is not the notice's turn.
-      if (r.state === 'started' || r.state === 'stopped' || (r.state === 'working' && r.turn === 'start')) return [t, r.at - 1];
+      if (r.state === 'started' || isLaunch(r) || r.state === 'stopped' || (r.state === 'working' && r.turn === 'start')) return [t, r.at - 1];
     }
     return [t, Infinity];   // no end reported yet: still running, or ended unreported (an interrupt)
   });
   const ours = (r) => spans.some(([from, to]) => r.at >= from && r.at <= to);
-  const turn = (r) => r.at > at && r.by !== 'operator' && ['working', 'needs_you', 'blocked', 'idle'].includes(r.state) && !ours(r);
+  const turn = (r) => r.at > at && r.by !== 'operator' && ['working', 'needs_you', 'blocked', 'idle'].includes(r.state) && !isLaunch(r) && !ours(r);
   if (valid.some(turn)) return true;
   if (rows.truncated === true && (!valid.length || valid[0].at > at)) return null;
   return false;
