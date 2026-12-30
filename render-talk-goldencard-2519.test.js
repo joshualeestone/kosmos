@@ -1022,6 +1022,11 @@ test('#2519: the non-string INVENTORY outside profile is fixed, so a new produce
       /* kosmos#8846: how many background shell jobs the agent's footer says are running. A small count read off the
          agent's own screen, nothing identifying (0 on a fleet card), passed through. */
       'backgroundShells',
+      /* kosmos#11999: how many helper agents the task list under the agent's footer shows running. A small count read
+         off the agent's own screen, nothing identifying, passed through. */
+      'backgroundTasks',
+      /* kosmos#11999: whether the agent's footer could be read at all. One boolean, nothing identifying. */
+      'footerRead',
       /* kosmos#8877: whether the card is blocked by Claude Code's own usage-limit report. One boolean, nothing identifying. */
       'limitReported',
       /* kosmos#8669 follow-up: whether the card is blocked by the agent's own report while its screen is at the prompt.
