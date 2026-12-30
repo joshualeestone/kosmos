@@ -20,11 +20,11 @@ Rejected: dropping the fallback (loses the outside-wake case it exists for); a l
 
 Accepted cost (review 1): an agent's FIRST outside turn after the wait now runs on the old instructions (before, the
 notice was typed at 6 hours, ahead of it); the notice reaches it at the next pass. Only later outside turns are
-protected. A quiet debt is held only until rideMs before GIVE_UP_MS, then typed as before, so it never expires untold:
-a quiet agent is woken at most once per 7 days.
+protected. A quiet debt is held only until QUIET_LAST_CHANCE_MS (2 days) before GIVE_UP_MS, counted from the last owe,
+then typed as before. A board off for that whole window still lets it expire, as any untyped debt always could.
 
 Weakest premise: every turn leaves a row. A runner whose turns write no busy or idle row reads as quiet and is told only
-by its next Kosmos line, a restart, or the typed notice near GIVE_UP_MS (within 7 days). Measured: 119 self-report files on this board, every tail
+by its next Kosmos line, a restart, or the typed notice in the last 2 days before GIVE_UP_MS. Measured: 119 self-report files on this board, every tail
 covers the last 7 hours, 0 unknown.
 
 ## As built
@@ -37,3 +37,7 @@ covers the last 7 hours, 0 unknown.
 - Review 1 (opus): no BLOCKER. W1 quiet debt could expire untold: held only until GIVE_UP_MS - rideMs, test + control,
   mutation (window removed) red. W2 first outside turn unprotected: accepted, stated in the comment and above. NITs taken:
   started wording, module header, WORKED comment. Not taken: history read twice per owed agent (64 KiB, small).
+- Review 2 (sonnet): no BLOCKER. W1 6-hour last chance too short (board asleep): fixed QUIET_LAST_CHANCE_MS = 2 days.
+  W2 turnSince comment overclaimed: rewritten (record with no turn rows reads quiet). NITs taken: test for last vs at,
+  started row not a turn, RIDE_WAIT_MS and server.js comments. Not taken: a turn spanning the change still counts
+  (documented; ignoring a bare turn-end idle would hide a turn that ran on the old file).
