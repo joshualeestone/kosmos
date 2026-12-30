@@ -156,7 +156,7 @@ const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', N
 /* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
    background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY
    when Kosmos cannot restart the agent itself, so the person learns what failed and how to restart it by hand. It claims
-   no ask: the room gets it whatever the prompt's delivery, and the direct conversation derives it from the fill alone. `why` is
+   no ask: the room gets it whatever the prompt's delivery, and the direct conversation shows it on a read, ask or not. `why` is
    restartBlocker's clause; '' (Kosmos restarts it) gives '' and nothing is posted. Kosmos's own words, never the
    agent's (messages.roomNote writes it as Kosmos). The manual steps are Mona Lisa's words from PR 11538: "Kosmos on
    your computer" covers the board and the desktop app; rst-handoff-go reads "Write a handoff, then restart". */

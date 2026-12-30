@@ -535,3 +535,31 @@ test('review 17: with no clock reading, no steady pass is added (the 45 s gap ca
   for (let i = 0; i < 4; i++) await ar.passOnce(d.o);
   assert.deepEqual(d.seen.restarts, [], 'restarted with no clock');
 });
+
+test('kosmos#12016: a refused restart keeps what failed on the entry, and stuckFor reports it, not the next wait reason', async () => {
+  const seen = [];
+  const { o } = deps({ restart: async (s) => { seen.push(s); return { outcome: 'refused', because: 'the window did not close' }; } });
+  ask(o.pending);
+  for (let i = 0; i < 4 && !seen.length; i++) await ar.passOnce(o);
+  assert.equal(seen.length, 1, 'fixture: the restart was not tried');
+  const e = o.pending.get(A);
+  assert.ok(e, 'a first refusal dropped the wait (it retries before giving up)');
+  assert.equal(e.lastRefusal, 'the window did not close');
+  await ar.passOnce(o);   // the next pass waits again ("ready; checking once more next minute")
+  assert.deepEqual(ar.stuckFor(o.pending.get(A), false, Date.now()), { why: 'the window did not close', minutes: null },
+    'the person was told the internal wait reason instead of what failed');
+});
+
+test('kosmos#12016: stuckFor tells only failing waits, idle and STUCK_MS after the ask', () => {
+  const at = 1_000_000;
+  const late = at + ar.STUCK_MS;
+  const e = (lastWhy, extra) => ({ at, lastWhy, ...extra });
+  for (const why of ar.FAILING_WAITS) assert.deepEqual(ar.stuckFor(e(why), true, late), { why, minutes: 30 }, why);
+  assert.equal(ar.stuckFor(e('its handoff is not written yet'), true, late - 1), null, 'told before STUCK_MS');
+  assert.equal(ar.stuckFor(e('its handoff is not written yet'), false, late), null, 'a working agent was told as stuck');
+  assert.equal(ar.stuckFor(e('its handoff is not written yet', { ended: true }), true, late), null, 'an ended climb was told');
+  for (const why of ['it is working', 'it has 1 background command running', 'not now: quiet hours', 'ready; checking once more next minute']) {
+    assert.equal(ar.stuckFor(e(why), true, late + 3600000), null, 'a designed wait was told: ' + why);
+  }
+  assert.equal(ar.stuckFor(null, true, late), null);
+});

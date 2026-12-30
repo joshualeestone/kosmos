@@ -223,6 +223,7 @@ async function passOnceInner(o) {
     }
     entry.tries += 1;
     entry.steady = 0;
+    entry.lastRefusal = why;   // kosmos#12016: what failed, for stuckNote (the next pass's wait reason is not this)
     /* Review 2: a restart that says it can never start this agent (cannotStart: no launch job, a window it cannot tie to
        the agent) is given up at once; trying twice more cannot help. */
     const never = !!(out && out.cannotStart === true);
@@ -241,19 +242,40 @@ function pointerMissedNote(name) {
     + ' Ask it to read its handoff before it carries on.';
 }
 
-/* kosmos#12016: to the person, in the agent's direct conversation, when Kosmos promised a restart and has not made it
-   STUCK_MS after asking (the handoff never written, never idle, words left in its box): the restart that should happen in
-   the background has not, so the person hears what it is waiting on and the manual way. `why`: the pass's last wait
-   reason (the entry's lastWhy). Not posted: derived on each read, gone once the restart happens or the climb ends. */
+/* kosmos#12016: a restart Kosmos promised is STUCK, and told in the agent's direct conversation, only when it is failing,
+   never while it waits as designed (it is working, it has something running, quiet hours or the usage cap: "it never
+   interrupts"). Failing: a restart that was tried and refused (lastRefusal, before the give-up), or, STUCK_MS after the
+   ask with the agent idle, a wait on one of FAILING_WAITS (the handoff never written, words left in its box, a reading
+   that keeps failing). stuckFor says which, or null. */
 const STUCK_MS = 30 * 60 * 1000;
+const FAILING_WAITS = new Set(['its handoff is not written yet', 'it has words unsent in its box',
+  'what it has running could not be read', 'its memory could not be read']);
+function stuckFor(entry, idle, now) {
+  if (!entry || entry.ended === true) return null;
+  if (typeof entry.lastRefusal === 'string' && entry.lastRefusal) return { why: entry.lastRefusal, minutes: null };
+  if (idle !== true || !Number.isFinite(entry.at) || !Number.isFinite(now) || now - entry.at < STUCK_MS) return null;
+  return FAILING_WAITS.has(entry.lastWhy) ? { why: entry.lastWhy, minutes: (now - entry.at) / 60000 } : null;
+}
+/* The words, Kosmos's own. Not posted: derived on each read, gone once the restart happens or the climb ends. */
 function stuckNote(name, minutes, why) {
   const named = String(name || '').trim() || 'this agent';
   const mins = Number.isFinite(minutes) && minutes >= 1 ? Math.floor(minutes) : null;
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   return 'Kosmos asked ' + named + ' for its Auto-save handoff' + (mins ? ' ' + mins + ' minutes ago' : '')
     + ' and has not been able to restart it yet' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.'
-    + ' If it does not restart, open its AI Settings in Kosmos on your computer, press Restart under Fresh start, then'
-    + ' choose \u201cWrite a handoff, then restart\u201d.';
+    + ' If it does not restart, open ' + (named === 'this agent' ? 'its' : named + '\u2019s') + ' AI Settings in Kosmos on your'
+    + ' computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
+}
+/* kosmos#12016: when no ask of the climb has reached the agent for STUCK_MS (each prompt held: words in its box, a busy
+   box), the restart cannot even begin, so that is told too. `because`: the last held prompt's reason. */
+function heldNote(name, minutes, because) {
+  const named = String(name || '').trim() || 'this agent';
+  const mins = Number.isFinite(minutes) && minutes >= 1 ? Math.floor(minutes) : null;
+  const said = String(because || '').replace(/\s+/g, ' ').trim().replace(/^held: /, '').replace(/[.]$/, '');
+  return 'Kosmos has not been able to ask ' + named + ' for its Auto-save handoff' + (mins ? ' for ' + mins + ' minutes' : '')
+    + (said ? ' (' + said.slice(0, 200) + ')' : '') + ', so it cannot restart it yet.'
+    + ' If nothing changes, open ' + (named === 'this agent' ? 'its' : named + '\u2019s') + ' AI Settings in Kosmos on your'
+    + ' computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
 }
 /* To the agent, when its restart was given up (refused MAX_TRIES times): it was told Kosmos would restart it, so it is
    told that will not happen and to carry on. */
@@ -306,4 +328,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, pointerMissedNote, stuckNote, STUCK_MS, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
+module.exports = { noteAsked, judge, passOnce, pointerMissedNote, stuckNote, stuckFor, heldNote, FAILING_WAITS, STUCK_MS, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
