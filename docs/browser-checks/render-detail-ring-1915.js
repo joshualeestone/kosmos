@@ -147,7 +147,7 @@ const near = (a, b) => Math.abs(a - b) <= 0.5;
       'the 88% arc length tracks the reading', high.dashFirst + ' vs ' + (0.88 * C).toFixed(2));
 
     // ── kosmos#12016: the Memory box at 88% says "Memory nearly full." only with Auto-save off. The sample board's
-    //    setting is read for real first (the default is on), then turned off and on in the page's own state. ──
+    //    setting is read for real first (the default is on), then the page's GET /api/settings is answered off, then on. ──
     async function memWords(on) {
       await page.evaluate(async (v) => {
         // undefined: the board's real setting; true/false: the settings read answers that (the page re-reads on open)

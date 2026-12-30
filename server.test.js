@@ -3940,6 +3940,13 @@ test('kosmos#12016: the agent page reads Auto-save each open, and a read a Setti
     return readAutosave;`);
   assert.equal(await failing(() => Promise.reject(new Error('down')))(), true, 'a rejected read dropped the last known value');
   assert.equal(await failing(() => Promise.resolve({ ok: false }))(), true, 'a not-ok read dropped the last known value');
+  /* An overtaken FIRST read (the newer paint stored nothing yet) still records its answer, never null. */
+  const firstOvertaken = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null;
+    ${pageFnSource('readAutosave')}
+    return { read: readAutosave, bump: () => { AH_EPOCH++; } };`);
+  let rel2; const ov = firstOvertaken(() => new Promise((res) => { rel2 = () => res({ ok: true, json: async () => ({ autohandoff: { enabled: true } }) }); }));
+  const pov = ov.read(); ov.bump(); rel2();
+  assert.equal(await pov, true, 'an overtaken first read answered null, so the words showed with Auto-save on');
   /* A failed FIRST read answers null, which the box paints as today's words. */
   const firstFail = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null;
     ${pageFnSource('readAutosave')}

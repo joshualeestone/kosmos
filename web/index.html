@@ -32419,13 +32419,14 @@ function repaintMemoryBox() {
 }
 // Read on every agent page open (the GET is local), so a change made in another tab is seen on the next open; a read
 // already in flight is shared. A read that a Settings paint or save overtook (AH_EPOCH moved) is dropped, never written
-// over the fresher value. A failed read keeps the last known value (null before the first answer).
+// over the fresher value; when the newer one stored nothing yet, the read's answer is still the best known. A failed
+// read keeps the last known value (null before the first answer).
 function readAutosave() {
   const mine = AH_EPOCH;
   if (!AUTOSAVE_READ) AUTOSAVE_READ = fetch('/api/settings', { cache: 'no-store' })
     .then((res) => (res.ok ? res.json() : null))
     .then((r) => {
-      if (mine !== AH_EPOCH) return AUTOSAVE_ON;
+      if (mine !== AH_EPOCH && AUTOSAVE_ON !== null) return AUTOSAVE_ON;   // overtaken by a paint or save that stored a value
       if (r && r.autohandoff && typeof r.autohandoff.enabled === 'boolean') AUTOSAVE_ON = r.autohandoff.enabled;
       return AUTOSAVE_ON;
     })
