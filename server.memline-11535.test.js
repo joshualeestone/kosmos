@@ -212,8 +212,8 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   for (const n of [ar.stuckNote('Dana', 31, 'x'), ar.heldNote('Dana', 31)]) assert.doesNotMatch(n, /nearly full|\u2014|~/);
   /* Words in the box with no handoff yet: judge names the handoff, but the person gets the box's step (the dialog is blocked). */
   const boxed = t({ ...idle, unsentInput: true }, true, { ...base, pending: asked(31) });
-  assert.match(boxed, /\(it has words unsent in its box\)\. If its box holds words, send or clear them/, boxed);
-  assert.doesNotMatch(boxed, /AI Settings/);
+  assert.match(boxed, /\(its handoff is not written yet, and its box holds words\)\. If its box holds words, send or clear them first\. If it does not restart, open Dana/, boxed);
+  assert.doesNotMatch(boxed, /restarts it by itself/, 'promised a restart while the handoff is still unwritten');
   /* A restart on track is not second-guessed by a fresh job read that fails for a moment. */
   const flaky = { ...base, hasJob: () => { throw new Error('EACCES'); } };
   assert.equal(t(idle, true, { ...flaky, pending: asked(1, { lastFailingWhy: null }) }), '', 'a restart on track was told as impossible');

@@ -635,3 +635,13 @@ test('kosmos#12016: a ready pass after a failing stretch clears a reason it disp
   assert.equal(o.pending.get(A).lastFailingWhy, null, 'a ready pass left "its handoff is not written yet" standing');
 });
 
+test('kosmos#12016: a refusal stops being told once the agent is working again', async () => {
+  const { o } = deps({ restart: async () => ({ outcome: 'refused', because: 'the window did not close' }) });
+  ask(o.pending);
+  for (let i = 0; i < 4 && !o.pending.get(A).lastRefusal; i++) await ar.passOnce(o);
+  assert.equal(o.pending.get(A).lastRefusal, 'the window did not close', 'fixture: no refusal');
+  o.isIdle = () => false;
+  await ar.passOnce(o);
+  assert.equal(o.pending.get(A).lastRefusal, null, 'a working agent kept its old refusal, so the person was told it was stuck');
+});
+

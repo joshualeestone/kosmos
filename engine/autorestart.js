@@ -146,7 +146,8 @@ async function passOnce(o) {
          the last check, which a ready pass is expected to precede. */
       const disproved = NEUTRAL_WAITS.has(a.why) && !LAST_CHECK_WAITS.has(e.lastFailingWhy);
       if (busy || disproved || (!FAILING_WAITS.has(a.why) && !NEUTRAL_WAITS.has(a.why))) { e.lastFailingWhy = null; e.failingSince = null; }
-      if (busy) e.lastRefusal = null;   // working again after a refusal: the refusal is no longer what holds it
+      // Working again (or any designed wait) after a refusal: the refusal is no longer what holds it.
+      if (busy || (!FAILING_WAITS.has(a.why) && !NEUTRAL_WAITS.has(a.why))) e.lastRefusal = null;
       else if (FAILING_WAITS.has(a.why)) {
         if (!e.lastFailingWhy) e.failingSince = Date.now();   // the wall clock, as autosaveMemoryText's `now`
         e.lastFailingWhy = a.why;
@@ -292,14 +293,17 @@ function stuckNote(name, minutes, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   return 'Kosmos asked ' + named + ' for its Auto-save handoff' + (mins ? ' ' + mins + ' minutes ago' : '')
     + ' and has not been able to restart it yet' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.'
-    + (BOX_WAITS.has(said) ? BOX_STEP : '')
+    + (said === 'it has words unsent in its box' ? BOX_STEP : BOX_WAITS.has(said) ? BOX_FIRST : '')
     + (said === 'it has words unsent in its box' ? '' : ' If it does not restart, open ' + (named === 'this agent' ? 'its' : named + '\u2019s')
       + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
 }
 /* kosmos#12016: words left in the agent's box hold the restart dialog's ask too (chat.deliverAsync refuses on them), so the
    step for a box is to send or clear them; Kosmos then restarts it by itself. */
-const BOX_WAITS = new Set(['it has words unsent in its box', 'it held text in its box, or could not be read, just before the restart']);
+const BOX_WAITS = new Set(['it has words unsent in its box', 'it held text in its box, or could not be read, just before the restart',
+  'its handoff is not written yet, and its box holds words']);
+// Only when the box is all that holds it (judge reaches that reason after the handoff is written) is the restart promised.
 const BOX_STEP = ' If its box holds words, send or clear them, and Kosmos restarts it by itself once the box is empty.';
+const BOX_FIRST = ' If its box holds words, send or clear them first.';
 /* kosmos#12016: when every ask of the climb has been held for STUCK_MS by words left in the agent's box, the restart cannot
    even begin, so that is told too, in fixed words (a delivery's own reason can carry internal detail). */
 function heldNote(name, minutes) {
