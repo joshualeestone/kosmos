@@ -248,6 +248,10 @@ test('review 6: a notice turn ends at a person\'s clear, a stop, a start or a ne
   const lateEnd = { state: 'idle', at: t + 3 * HOUR + 300000, by: 'auto', turn: 'end' };
   assert.equal(ir.turnSince([wake, failed, lateEnd], t + HOUR, [t]), true, 'an outside turn after a failed notice turn was swallowed');
   assert.equal(ir.turnSince([wake, lateEnd], t + HOUR, [t]), false, 'CONTROL: with no end reported, the late end is still the notice turn\'s');
+  // Review 10: a failed notice turn whose only report is the failure (its working row lost) ends there too.
+  assert.equal(ir.turnSince([{ state: 'blocked', at: t + 5000, by: 'auto' }, lateEnd], t + HOUR, [t]), true, 'a notice turn that failed first swallowed the outside turn');
+  // Review 10: the agent's own blocked mid-turn does not end it; the marked end after it is still the notice's.
+  assert.equal(ir.turnSince([wake, { state: 'blocked', at: t + 30000, by: 'agent' }, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], T, [t]), false, 'the agent\'s own blocked ended the notice span');
   // Review 9: a busy row before the send is never the notice's: an outside turn just before it keeps its own span.
   const before = [{ state: 'working', at: t - 30000, by: 'auto' }, { state: 'idle', at: t - 10000, by: 'auto' }];
   assert.equal(ir.turnSince([...before, wake, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], t - 60000 * 5, [t]), true, 'CONTROL: the outside turn before the send counts');
