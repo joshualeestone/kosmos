@@ -287,31 +287,36 @@ function stuckFor(entry, idle, now) {
   return { why, minutes: Number.isFinite(entry.at) ? (now - entry.at) / 60000 : null };
 }
 /* The words, Kosmos's own. Not posted: derived on each read, gone once the restart happens or the climb ends. */
-function stuckNote(name, minutes, why) {
+function stuckNote(name, minutes, why, boxHolds) {
   const named = String(name || '').trim() || 'this agent';
   const mins = Number.isFinite(minutes) && minutes >= 1 ? Math.floor(minutes) : null;
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   return 'Kosmos asked ' + named + ' for its Auto-save handoff' + (mins ? ' ' + mins + ' minutes ago' : '')
     + ' and has not been able to restart it yet' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.'
-    + (said === 'it has words unsent in its box' ? BOX_STEP : BOX_WAITS.has(said) ? BOX_FIRST : '')
+    + (said === 'it has words unsent in its box' ? BOX_STEP : boxHolds === true ? BOX_HOLDS : BOX_WAITS.has(said) ? BOX_FIRST : '')
     + (said === 'it has words unsent in its box' ? '' : ' If it does not restart, open ' + (named === 'this agent' ? 'its' : named + '\u2019s')
       + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
 }
 /* kosmos#12016: words left in the agent's box hold the restart dialog's ask too (chat.deliverAsync refuses on them), so the
    step for a box is to send or clear them; Kosmos then restarts it by itself. */
-const BOX_WAITS = new Set(['it has words unsent in its box', 'it held text in its box, or could not be read, just before the restart',
-  'its handoff is not written yet, and its box holds words']);
+const BOX_WAITS = new Set(['it has words unsent in its box', 'it held text in its box, or could not be read, just before the restart']);
 // Only when the box is all that holds it (judge reaches that reason after the handoff is written) is the restart promised.
-const BOX_STEP = ' If its box holds words, send or clear them, and Kosmos restarts it by itself once the box is empty.';
+const BOX_STEP = ' Send or clear the words in its box, and Kosmos restarts it by itself once the box is empty.';
+// boxHolds: the card shows unsent words whatever the reason (judge may name another reason first); they block the dialog too.
+const BOX_HOLDS = ' Its box holds words that were never sent: send or clear them first.';
 const BOX_FIRST = ' If its box holds words, send or clear them first.';
-/* kosmos#12016: when every ask of the climb has been held for STUCK_MS by words left in the agent's box, the restart cannot
-   even begin, so that is told too, in fixed words (a delivery's own reason can carry internal detail). */
-function heldNote(name, minutes) {
+/* kosmos#12016: when every ask of the climb has reached nothing for STUCK_MS (`input`: the last was held by words left in
+   its box), the restart cannot even begin, so that is told too, in fixed words (a delivery's own reason can carry
+   internal detail). */
+function heldNote(name, minutes, input) {
   const named = String(name || '').trim() || 'this agent';
   const mins = Number.isFinite(minutes) && minutes >= 1 ? Math.floor(minutes) : null;
-  return 'Kosmos has not been able to ask ' + named + ' for its Auto-save handoff' + (mins ? ' for ' + mins + ' minutes' : '')
-    + ', because its box holds words that were never sent, so it cannot restart it yet.'
+  const head = 'Kosmos has not been able to ask ' + named + ' for its Auto-save handoff' + (mins ? ' for ' + mins + ' minutes' : '');
+  if (input !== false) return head + ', because its box holds words that were never sent, so it cannot restart it yet.'
     + ' Send or clear them, and Kosmos asks for the handoff and restarts it by itself.';
+  // Any other failed ask (a scrolled window, a failed send): the restart dialog sends the same way, so it is not offered.
+  return head + ', so it cannot restart it yet. Kosmos keeps trying. If nothing changes, look at '
+    + (named === 'this agent' ? 'its' : named + '\u2019s') + ' window in Kosmos on your computer: it may be scrolled up or waiting on something.';
 }
 /* To the agent, when its restart was given up (refused MAX_TRIES times): it was told Kosmos would restart it, so it is
    told that will not happen and to carry on. */
