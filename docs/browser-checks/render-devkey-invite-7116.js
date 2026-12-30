@@ -400,6 +400,11 @@ function standIn() {
     await page.waitForFunction(() => /has not added it yet/.test(document.getElementById('plus-org-dkjoin-msg').textContent));
     say((await page.locator('#plus-org-dkjoin-key').innerText()) === 'This computer\'s key: 11112222 33334444 55556666 77778888' && (await page.locator('#plus-org-dkjoin-text').inputValue()) !== '',
       `${tag} a request kept open shows the key, and the invite stays pasted`);
+    // 2b round 4: the box hiding in the same company (the switch went off) clears the pasted invite, its key and sentence.
+    await board({ key: true, join: false });
+    await board({ key: true, join: true });
+    say((await page.locator('#plus-org-dkjoin-text').inputValue()) === '' && !(await page.locator('#plus-org-dkjoin-key').isVisible()) && (await page.locator('#plus-org-dkjoin-msg').innerText()) === '',
+      `${tag} the paste box hiding in the same company clears the invite, the key and the sentence (2b round 4)`);
     await page.evaluate((a) => { window.__b.joinAnswer = a; }, { code: 'remote_step_up', error: 'Sign in again on this device to make this change.' });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.abc');
     await page.locator('#plus-org-dkjoin-go').click();
