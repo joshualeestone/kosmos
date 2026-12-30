@@ -37330,7 +37330,8 @@ function start(port = PORT) {
         told: (session, items) => { movedRecs.recs = null; require('./engine/failovertell').markAll(session, items, tasks.markMoveTold); },
       });
       /* kosmos#11717: an owed "your instructions file has changed" notice rides in front of the next line Kosmos types
-         into the agent, so it costs no turn of its own; the re-read pass types it by itself only after RIDE_WAIT_MS. */
+         into the agent, so it costs no turn of its own; the re-read pass types it by itself only after RIDE_WAIT_MS, and
+         then only to an agent that took a turn since (kosmos#11982, instructionreread.turnSince). */
       /* Review 3: a room post can reach every owed agent at once (a board-start sweep owes them all), so the project
          records the pause check reads are read once per 5 seconds here, as the moved-part hook reads them. */
       const rideRecs = { recs: null, at: 0 };

@@ -176,8 +176,9 @@ function startedSince(rows, at) {
    and ran past it counts too); a turn a Kosmos line started counts as well (it cannot be told apart, and such a line
    normally carried the notice). Not 'started'/'stopped' (not a turn; a start after the last owe ends the debt in
    gateDebt) and not a person's clear. Pure: true, false, or
-   null when the history cannot say (no record, as a provider whose hook never writes, or a cut tail that may hide rows
-   after `at`); the pass types on null, so this can only remove a wake, never hide a needed one. */
+   null when the history cannot say (no record at all, or a cut tail that may hide rows after `at`); the pass types on
+   null, as before. A record that exists but holds no turn row (a runner that writes only starts, say) reads false, so
+   such an agent is quiet and told only in the last QUIET_LAST_CHANCE_MS before give-up, or by its next line. */
 function turnSince(rows, at) {
   if (!Array.isArray(rows)) return null;
   const valid = rows.filter((r) => r && Number.isFinite(r.at));
@@ -1097,8 +1098,14 @@ function markSending(session) { const mark = { at: Date.now() }; sending.set(ses
 // Only the mark this line set is cleared: a stale one may have been replaced by a newer line's since.
 function unmarkSending(session, mark) { if (sending.get(session) === mark) sending.delete(session); }
 /* kosmos#11717: how long a debt waits for a line to ride on before the pass types it by itself (server.js passes it as
-   rideMs). The worst case is then one notice of its own per agent per wait, naming every section owed since. */
+   rideMs). The worst case is then one notice of its own per agent per wait, naming every section owed since.
+   kosmos#11982: past it, only to an agent that took a turn since the debt began (turnSince); a quiet one waits until
+   QUIET_LAST_CHANCE_MS before GIVE_UP_MS. */
 const RIDE_WAIT_MS = 6 * 60 * 60 * 1000;
+/* kosmos#11982 review 2: how long before GIVE_UP_MS a quiet debt is typed as before. Days, not rideMs, so a board that
+   is off or asleep for a night still has passes left in it; a board off for the whole window still lets it expire, as
+   any debt not typed in time always could. */
+const QUIET_LAST_CHANCE_MS = 2 * 24 * 60 * 60 * 1000;
 
 /* The checks a debt passes before any notice, shared by the pass and a ride (kosmos#11717). { end } ends the debt with
    no line, { hold } keeps it for later, { on, off } is what a notice names now (off stays owed). Never throws. */
@@ -1301,10 +1308,10 @@ async function passOnce(o) {
          so the notice costs the agent no turn of its own; only one no line has carried by then is typed by itself. */
       if (Number.isFinite(o.rideMs) && now - debt.at < o.rideMs) { out.push({ session, act: 'riding' }); continue; }
       /* kosmos#11982: past rideMs, an agent that has taken no turn since the debt began is not woken for it: the debt stays
-         owed (it rides on the agent's next line, or a session start ends it). Unknown history types. Only until rideMs
-         before GIVE_UP_MS: then it is typed as before, so a quiet debt never expires untold (review 1); a quiet agent is
-         woken at most once per GIVE_UP_MS. */
-      if (Number.isFinite(o.rideMs) && now - lastOf(debt) < GIVE_UP_MS - o.rideMs) {
+         owed (it rides on the agent's next line, or a session start ends it). Unknown history types. Only until
+         QUIET_LAST_CHANCE_MS before GIVE_UP_MS (counted from the last owe, as the give-up is): then it is typed as
+         before, so a quiet debt is not left to expire (reviews 1 and 2). */
+      if (Number.isFinite(o.rideMs) && now - lastOf(debt) < GIVE_UP_MS - QUIET_LAST_CHANCE_MS) {
         let rows = null;
         try { rows = o.history(session); } catch { rows = null; }
         if (turnSince(rows, debt.at) === false) { out.push({ session, act: 'quiet' }); continue; }
@@ -1365,4 +1372,4 @@ async function passOnce(o) {
 // Tests only: forget every mark, so one failed test cannot leave an agent marked for the next.
 function resetSendingForTests() { sending.clear(); }
 
-module.exports = { RIDE_WAIT_MS, turnSince, rideNote, rideTold, resetSendingForTests, startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };
+module.exports = { RIDE_WAIT_MS, QUIET_LAST_CHANCE_MS, turnSince, rideNote, rideTold, resetSendingForTests, startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };

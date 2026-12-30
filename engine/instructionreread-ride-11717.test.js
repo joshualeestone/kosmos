@@ -146,6 +146,13 @@ test('a turn only BEFORE the debt began, a person\'s clear, or a start/stop repo
   }
 });
 
+test('review 2: a start between the first and the last owe (which does not end the debt) is not a turn', async () => {
+  // A start after the LAST owe ends the debt in gateDebt; one before it reaches turnSince, which must not count it.
+  const r = readers({ ida: { at: T, last: T + 2 * HOUR, n: 2, sections: ['rules'] } }, { history: () => [{ state: 'started', at: T + HOUR, by: 'auto' }] });
+  const out = await ir.passOnce(passWith(r, { rideMs: 6 * HOUR, now: T + 7 * HOUR }).o);
+  assert.deepEqual(out.map((x) => x.act), ['quiet']);
+});
+
 test('an unknown history types as before: no record (null), a throwing reader, or a cut tail that may hide a turn', async () => {
   const cut = Object.assign([{ state: 'idle', at: T + 3 * HOUR, by: 'operator' }], { truncated: true });
   for (const history of [() => null, () => { throw new Error('unreadable'); }, () => cut]) {
@@ -162,8 +169,9 @@ test('an unknown history types as before: no record (null), a throwing reader, o
   assert.deepEqual(p.sent, [], 'a cut tail that starts before the debt still woke the agent');
 });
 
-test('review 1: a quiet debt is typed once it is within rideMs of GIVE_UP_MS, so it never expires untold; CONTROL: just before that it holds', async () => {
-  const edge = T + ir.GIVE_UP_MS - 6 * HOUR;
+test('reviews 1-2: a quiet debt is typed once it is within QUIET_LAST_CHANCE_MS of GIVE_UP_MS; CONTROL: just before that it holds', async () => {
+  assert.ok(ir.QUIET_LAST_CHANCE_MS >= 24 * HOUR, 'the last chance is shorter than a night the board may be off');
+  const edge = T + ir.GIVE_UP_MS - ir.QUIET_LAST_CHANCE_MS;
   const late = readers({ ida: debt(['rules'], T) });
   const p = passWith(late, { rideMs: 6 * HOUR, now: edge + 1 });
   await ir.passOnce(p.o);
@@ -172,6 +180,11 @@ test('review 1: a quiet debt is typed once it is within rideMs of GIVE_UP_MS, so
   const p2 = passWith(early, { rideMs: 6 * HOUR, now: edge - 1 });
   const out = await ir.passOnce(p2.o);
   assert.deepEqual(out.map((x) => x.act), ['quiet'], 'CONTROL: a quiet debt short of the edge was typed');
+  // Review 2: the edge counts from the LAST owe (as GIVE_UP_MS does), so a section owed later moves it later.
+  const owedLater = readers({ ida: { at: T, last: T + 2 * 24 * HOUR, n: 2, sections: ['rules'] } });
+  const p3 = passWith(owedLater, { rideMs: 6 * HOUR, now: edge + 1 });
+  const out3 = await ir.passOnce(p3.o);
+  assert.deepEqual(out3.map((x) => x.act), ['quiet'], 'the last chance counted from the first owe, not the last');
 });
 
 test('turnSince: true on a working, needs_you, blocked or turn-end idle row after the time; false and null as documented', () => {
