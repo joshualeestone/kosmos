@@ -10,10 +10,11 @@
  *     admin's Mac leaves it, and it then expires). One invite enrols one computer;
  *   - review() decodes an enrolment and checks it with the kept code when this Mac holds one; approve() signs the
  *     reviewed bytes with this Mac's Enclave admin key;
- *   - talks to the coordinator's three routes (Renet Tilley's pinned interface, #7116 comment 7021733967): the member's
- *     Mac starts and signs (startAndSign), an admin lists (pending, adminQueue) and posts an approval (postAdminSig).
- * Not here: the screen (it waits on where invites are made, #7116 comment 7021307518); making the admin key (a person at
- * the screen, #7892 gate 6); shipping kosmos-se (sebundle-7116, with Baron). */
+ *   - talks to the coordinator's devkey routes (Renet Tilley's pinned interface, #7116 comment 7021733967): the member's
+ *     Mac starts and signs (startAndSign), an admin lists (pending, adminQueue), posts an approval (postAdminSig) and
+ *     reads the company's members to make an invite (members, slice 2).
+ * Not here: the screens (engine/devkeyapprove.js and engine/devkeyinvite.js, Settings > Kosmos+); making the admin key
+ * (a person at the screen, #7892 gate 6); shipping kosmos-se (sebundle-7116, with Baron). */
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -227,7 +228,7 @@ async function approveAndSend(id, prepared, opts = {}) {
 
 /* ---- the coordinator routes (Renet Tilley's pinned interface, #7116 comment 7021733967, as corrected 14:45) ----
    Every call is a signed Mac request (remote.macRequest); the org is always the calling Mac's own, never in a body.
-   All three are POST on fixed paths (a signed request signs its path, so the entry's id goes in the body).
+   All four are POST on fixed paths (a signed request signs its path, so the entry's id goes in the body).
    `send` is that function, injectable for tests. Bytes the coordinator returns are decoded here before anything uses
    them, and a signature leaves only for bytes that decode as an enrolment. */
 const ROUTE = '/v1/org/devkey-enrol';
@@ -251,6 +252,10 @@ const answerOf = (r, doing, entry) => {
       : r && r.notSent ? 'this computer is not connected to Kosmos+' : 'Kosmos+ did not answer';
     const err = new Error('could not ' + doing + ': ' + why);
     if (r && r.refusal && typeof r.refusal.code === 'string') err.code = r.refusal.code;
+    // kosmos#7116 slice 2 round 25: own_lineage carries three sentences (coordinator macs.rs held_refusal); two are final
+    // (refused, or no computer left to allow it). Which one is kept as a flag; the words stay hidden.
+    if (err.code === 'own_lineage' && r && typeof r.because === 'string')
+      err.lineageFinal = /was not allowed on your account|no other computer on your account is left/.test(r.because);
     // kosmos#7116 slice 1: the refusal's HTTP status, so a screen can read a 404 (the routes are off there) as nothing waiting.
     if (r && r.refusal && Number.isSafeInteger(r.refusal.status)) err.status = r.refusal.status;
     if (entry) {
@@ -330,6 +335,16 @@ async function pending({ send } = {}) {
     email: typeof e.email === 'string' && e.email.length > 0 && e.email.length <= 320 ? e.email : null }));
 }
 
+/** kosmos#7116 slice 2: an admin's list of the company's current members, [{ accountId, email }] (Kosmos+'s word), to
+ * make a computer's invite for one. Rows that are not a plain id and a bounded email are left out. */
+async function members({ send } = {}) {
+  const data = answerOf(await sendOf(send)('POST', ROUTE + '/members', {}), 'read the company\'s members');
+  const list = data && Array.isArray(data.members) ? data.members : null;
+  if (!list) throw new Error('the coordinator answered without a list');
+  return list.filter((m) => m && idOk(m.accountId) && typeof m.email === 'string' && m.email.length > 0 && m.email.length <= 320)
+    .map((m) => ({ accountId: m.accountId, email: m.email }));
+}
+
 /** Post one admin's signature (approve()'s { adminId, sig }) for entry `id`, as escrowd's Wire object. */
 async function postAdminSig(id, signed, { send } = {}) {
   if (!idOk(id)) throw new Error('not an enrolment id');
@@ -381,4 +396,4 @@ async function adminQueue({ adminId, send, dataRoot, now } = {}) {
 }
 
 module.exports = { CODE_MAX_AGE_MS, helperPath, keepJoinCode, joinCodeFor, forgetJoinCode, review, approve,
-  startAndSign, pending, postAdminSig, adminQueue, approveAndSend, endsEntry, endedOf };
+  startAndSign, pending, members, postAdminSig, adminQueue, approveAndSend, endsEntry, endedOf };
