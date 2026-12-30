@@ -21,7 +21,8 @@ box could be reached from outside after a restart, which is the second half of #
 - No page wording changes: the record is read from the file (absolute simplification; the card is answered by the file).
 
 ## As built
-- Tests: engine/restartnote-2958.test.js, 6 tests; with the existing restartnote tests 43/43.
+- Tests (first build): engine/restartnote-2958.test.js, 6 tests; with the existing restartnote tests 43/43. Later counts
+  are in each review section below.
 - Mutations, each red then restored: no start kept (5 fail), never settled (1), patches the oldest entry (1), note not
   patched (1), started-late dropped (1).
 
@@ -63,3 +64,9 @@ box could be reached from outside after a restart, which is the second half of #
   the restartnote tests. Now run: every test that names these records (restartnote x4, uninstall 1531, boot-adds 5584,
   storecheck 8863, restartnote-stop 5359, irreversiblehold 11627): 86/86.
 - engine/storecheck.js names board-starts.json for the damaged-file notice.
+
+## Review 4 (sonnet): no BLOCKER/WARNING/CONVENTION; 4 NITs, all taken
+- The damaged-file name says "whether each made a restart note" (some did). Tests: waiting-allow is not up (red when
+  treated as up); a negative or NaN uptime keeps no boot time (red without bootOk), with a real-uptime control. The
+  first-build count above is dated. Swept: no other list of the data-folder files needs board-starts.json (Windows
+  scripts name none; install/kosmos stop removes only board-alive.json, correctly). 88/88 across the nine files.

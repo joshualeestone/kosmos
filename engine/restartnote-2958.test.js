@@ -214,3 +214,22 @@ test('#2958: a damaged start record reads as none, keeps only well-formed entrie
     assert.equal(all[all.length - 1].at, at(0), 'this start is kept: ' + text);
   }
 });
+
+test('#2958: waiting for Allow is not up: the start keeps waiting inside the window', () => {
+  clean();
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(rn.noteRemote({ state: 'waiting-allow' }, NOW + 2 * MIN, 2 * MIN), null);
+  assert.equal(last().remoteUpAt, undefined);
+  assert.equal(rn.remotePending(), true);
+});
+
+test('#2958: an uptime that cannot be true keeps no boot time', () => {
+  for (const bad of [-5, NaN]) {
+    clean();
+    rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => bad, startedBy: 'supervisor' });
+    assert.equal(last().bootAt, null, String(bad));
+  }
+  clean();
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => 120, startedBy: 'supervisor' });
+  assert.equal(last().bootAt, new Date(NOW - 120000).toISOString(), 'control: a real uptime keeps the boot time');
+});
