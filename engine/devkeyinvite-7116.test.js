@@ -112,6 +112,7 @@ test('#7116 slice 2: an admin key made for another email says so, and the member
   const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: many }).send });
   assert.equal(r.list.length, 500);
+  assert.equal(r.capped, true, '2a round 17: a cut list says so');
   assert.equal(r.leftOut, 200, 'the page is told how many it does not show');
   // 2a round 13: Kosmos+ sends the oldest first, so the page keeps the newest: the one who joined last can be picked.
   assert.equal(r.list[r.list.length - 1].member, 'acct_699', 'the newest member is in the list');
@@ -134,7 +135,7 @@ test('#7116 slice 2: an admin id too long for an invite makes none, and a member
 test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a list with nothing usable is not "no members"', async () => {
   const twice = [{ accountId: 'acct_a', email: 'Sam@acme.test' }, { accountId: 'acct_b', email: 'sam@acme.test' }, { accountId: 'acct_c', email: 'lee@acme.test' }];
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: twice }).send });
-  assert.deepEqual(r, { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }], leftOut: 2, twins: 2 });   // 2a round 11: said why
+  assert.deepEqual(r, { ok: true, list: [{ member: 'acct_c', email: 'lee@acme.test' }], leftOut: 2, twins: 2 });   // 2a round 11: said why; not capped (2a round 17)
   // Round 27: that member is told why, not that they left; a member who really is gone still says gone.
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.unclear });
   assert.deepEqual(await di.invite('acct_zz', { org: ORG, signing: SIGNING, send: coordinator({ members: twice }).send, dataRoot: fresh() }), { ok: false, because: di.SAY.gone }, 'CONTROL');

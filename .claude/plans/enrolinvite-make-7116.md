@@ -35,6 +35,10 @@ computer has not signed yet. All of it off unless KOSMOS_ORG_DEVKEY_ENROL=1.
   attempt; if the request then fails, the old invite is not shown again (2a rounds 12 and 15, deliberate).
 
 ## Weakest premise
+
+- 2a round 17: the invite names this computer's enrolled company, while Kosmos+ lists the members of the company it has
+  the account in now; its members answer carries no company id, so a stale record here makes an invite that cannot work
+  (slice 1 and 2b refuse it, nothing wrong is enrolled). Closing it needs the relay to echo the company id.
 Which account id is which email is the coordinator's word. A breached coordinator that lies in both can have one
 member's computer key recorded under another member. Recorded for the switch-on decision; not fixed in this slice.
 A connector already installed on an admin computer, built before relay #1167, lacks devkey-enrol/members in
