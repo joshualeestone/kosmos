@@ -22,3 +22,7 @@ Card: kosmos#11990 (follow-up to #11982 / PR #11985 and #11983 / PR #11986, both
 - Related files: 194/194.
 
 ## Review log
+- Round 1 (opus): CLEAN at B/W/C. NIT 1 taken (comment: a resumed Muse start is unmarked and still counts). NIT 2 not
+  taken (selfreport.js turnOf comment lists readers; incomplete, not false; that file is in open PR #11987). Out of scope,
+  predates: a relaunch after a send and before any busy row can have its first busy row taken as the notice's wake (as
+  a 'started' row can); normally the launch ends the debt first.
