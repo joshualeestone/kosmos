@@ -42,7 +42,7 @@ const SAY = Object.freeze({
   otherCompany: 'That invite is for another company, not the one this computer is in.',
   notMine: 'That invite was made for another member. Ask your admin for one made for you.',
   // Round 40: an admin can change a member's email (kosmos#11812) while this computer is still signed in with the old one.
-  emailChanged: (theirs, ours) => 'That invite is for ' + theirs + ', and this computer is signed in to Kosmos+ as ' + ours + '. If your email was changed, this computer picks up the new one by itself within a few minutes while Kosmos+ remote access is on; paste the invite again then. If not, ask your admin for one made for you.',
+  emailChanged: (theirs, ours) => 'That invite is for ' + theirs + ', and this computer is signed in to Kosmos+ as ' + ours + '. Ask your admin for one made for you. If your email was just changed, this computer picks up the new one by itself within a few minutes while Kosmos+ remote access is on; paste the invite again then.',
   noDeviceKey: 'This computer has no device key yet. Turn on Kosmos+ remote access on this computer first.',
   keyUnread: 'This computer\'s device key could not be read just now. Try again in a moment.',
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
@@ -70,6 +70,8 @@ const SAY = Object.freeze({
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
   busy: 'Kosmos+ has too many requests like this one waiting right now. Try again in a few minutes.',   // round 29: 409 room, 429 nonce_wait or devkey_member_wait
   notSent: 'Kosmos+ did not take this computer\'s request. Try again in a moment.',
+  // 2b round 6: start stores the entry before it answers (devkeyroutes.rs start), so an answer that cannot be read was taken.
+  unreadStart: 'Kosmos+ took this computer\'s request, but this computer could not read its answer, so its key was not signed. Paste the invite again.',
 });
 
 const es = (deps) => (deps && deps.enrolsign) || require('./enrolsign');
@@ -232,6 +234,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     // calling computer and account (org.rs mac_caller, devkeyroutes.rs member_of), never from the invite. So none says
     // ask for a new invite. A computer not yet allowed on its account (macs.rs held_refusal) is told what to do.
     if (err && err.code === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.notAllowedFinal : SAY.notAllowed };
+    // 2b round 6: Kosmos+ answered the start, and what it sent could not be read or used.
+    if (err && err.started === true) return { ok: false, because: SAY.unreadStart };
     // 2b round 1: a start that never left this computer (not connected, or signing in) says paste again, as sign's does.
     if (err && err.notSent === true) return { ok: false, because: SAY.again };
     // Round 30: a start that got no answer at all may have arrived (unsigned), as the sign path's unsure says.
