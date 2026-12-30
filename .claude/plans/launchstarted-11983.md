@@ -69,3 +69,10 @@ startedSince only when it comes after the last owe).
 - Review 4 (sonnet): no BLOCKER, WARNING or CONVENTION. NITs taken: comments say "new conversation" (bridge, musefront,
   selfreport, server, test header, win32codexsup), plan lines, a control for the msgstatus equality arm, a wrapped
   line. Not taken: a redundant musefront assert (not present in this form).
+- Review 5 (opus, whole change): no BLOCKER, WARNING or CONVENTION: CONVERGED. NITs not taken (recorded): the guard
+  test's title says "keeping project and answer" but asserts only the state (main's guard keeps them; not this
+  change's code); turnmarks-9496's comment "no mark at all" now means no turn mark; the operator control in the
+  startedSince arm is a hand-built row history never returns (it pins isLaunch's `by` check only); and a premise named
+  here: the agy launch report goes out seconds after agy starts (after the session claim and the sign-in check), so an
+  instructions edit owed inside that window ends as 'restarted' and the copy taken is the newer file, though agy read
+  the older one. Claude's `started` has a like window. When agy reads AGENTS.md is not measured either.
