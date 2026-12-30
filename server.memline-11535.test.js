@@ -202,7 +202,16 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   const held = (agoMin) => only({ since: base.now - agoMin * 60000 });
   assert.equal(t(ours, true, { ...base, held: held(31) }), ar.heldNote('Dana', 31), 'a climb held for 30 minutes was not told');
   assert.equal(t(ours, true, { ...base, held: held(29) }), '', 'CONTROL: a hold under 30 minutes was told early');
-  assert.match(ar.heldNote('Dana', 31), /^Kosmos has not been able to ask Dana for its Auto-save handoff for 31 minutes, because its box holds words that were never sent, so it cannot restart it yet\. If nothing changes, open Dana\u2019s AI Settings/);
+  assert.equal(ar.heldNote('Dana', 31), 'Kosmos has not been able to ask Dana for its Auto-save handoff for 31 minutes, because its box holds words that were never sent, so it cannot restart it yet. Send or clear them, and Kosmos asks for the handoff and restarts it by itself.');
+  /* The restart dialog's ask is held by the same words, so a box reason never sends the person there alone. */
+  assert.doesNotMatch(ar.heldNote('Dana', 31), /AI Settings/, 'heldNote sent the person to a dialog the same words block');
+  assert.doesNotMatch(ar.stuckNote('Dana', 31, 'it has words unsent in its box'), /AI Settings/, 'stuckNote sent the person to a blocked dialog');
+  assert.match(ar.stuckNote('Dana', 31, 'it has words unsent in its box'), /send or clear them/);
+  assert.match(ar.stuckNote('Dana', 31, 'it held text in its box, or could not be read, just before the restart'), /send or clear them.*If it does not restart, open Dana\u2019s AI Settings/);
   assert.match(ar.stuckNote('Dana', 31.9, 'its handoff is not written yet.'), /^Kosmos asked Dana for its Auto-save handoff 31 minutes ago and has not been able to restart it yet \(its handoff is not written yet\)\. If it does not restart, open Dana\u2019s AI Settings/);
   for (const n of [ar.stuckNote('Dana', 31, 'x'), ar.heldNote('Dana', 31)]) assert.doesNotMatch(n, /nearly full|\u2014|~/);
+  /* A restart on track is not second-guessed by a fresh job read that fails for a moment. */
+  const flaky = { ...base, hasJob: () => { throw new Error('EACCES'); } };
+  assert.equal(t(idle, true, { ...flaky, pending: asked(1, { lastFailingWhy: null }) }), '', 'a restart on track was told as impossible');
+  assert.match(t(idle, true, flaky), /^Auto-save cannot restart Dana by itself: Kosmos cannot find how it was started\./, 'CONTROL: with nothing pending the same read is told');
 });
