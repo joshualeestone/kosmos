@@ -251,6 +251,7 @@ function standIn() {
     await page.locator('#plus-org-dkinvite-start').click();
     await page.waitForFunction(() => /Only an admin/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
     say((await page.locator('#plus-org-dkinvite-msg').innerText()) === 'Only an admin of your company can see its members.', `${tag} a refused member read says the board's sentence (2a round 6)`);
+    say(!(await page.locator('#plus-org-dkinvite-pick').isVisible()), `${tag} a refused member read takes the chooser and Make invite away (2a round 7)`);
     await page.evaluate((l) => { window.__b.members = { ...l, leftOut: 3 }; }, before36);
     await page.locator('#plus-org-dkinvite-start').click();
     await page.waitForFunction(() => /not shown here/.test(document.getElementById('plus-org-dkinvite-msg').textContent));

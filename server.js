@@ -17847,7 +17847,7 @@ const server = http.createServer(async (req, res) => {
       if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
       di.members({ signing: h.signing, theirs: h.theirs })
         .then((r) => sendJson(res, r.ok ? 200 : 409, r))
-        .catch(() => sendJson(res, 409, { ok: false, because: di.SAY.notRead }));
+        .catch(() => sendJson(res, 500, { ok: false, because: di.SAY.notRead }));   // 2a round 7: unexpected, as the header says
       return;
     }
     readBody(req, 4096)
