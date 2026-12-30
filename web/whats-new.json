@@ -1,10 +1,10 @@
 {
-  "version": "0.8.78",
+  "version": "0.8.81",
   "highlights": [
     {
-      "icon": "chat",
-      "title": "Memory warnings come in time",
-      "line": "After an agent's memory fills once in a session, Kosmos warns you it is nearly full before it fills again."
+      "icon": "tasks",
+      "title": "A stopped schedule reaches you",
+      "line": "A repeating task no agent is on now waits on you, and tells your phone, when the schedule that runs it stops."
     }
   ]
 }
