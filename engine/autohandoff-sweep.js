@@ -146,8 +146,12 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
   let ok = false;
   try { ok = has(card.sessionName) === true; } catch { ok = false; }
-  return ok ? '' : 'Kosmos has no way to start it again';
+  return ok ? '' : NO_JOB;   // also when the job could not be read: it says it cannot find it, not that there is none
 }
+const NO_JOB = 'Kosmos cannot find how it was started';
+/* The reasons where the restart dialog's "Write a handoff, then restart" cannot work either (it needs a window Kosmos
+   started and its launch job), so cannotRestartNote sends the person to start it again themselves. */
+const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', NO_JOB]);
 
 /* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
    background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY
@@ -160,8 +164,9 @@ function cannotRestartNote(name, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   if (!said) return '';
   const named = String(name || '').trim();
-  return 'Kosmos cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.'
-    + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
+  const head = 'Kosmos cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.';
+  if (NO_DIALOG.has(said)) return head + ' To start it fresh, start it again yourself the way it was first started.';
+  return head + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
     + ' \u201cWrite a handoff, then restart\u201d.';
 }

@@ -160,16 +160,35 @@ test('#11535 the route passes its own first-message verdict: an idle agent that 
 
 test('kosmos#12016: autosaveMemoryText: no line when Kosmos restarts the agent, why when it cannot, #11535 words with auto-save off', () => {
   const t = app._autosaveMemoryTextForTest;
-  const ours = { name: 'Dana', runner: 'claude', isNamedOurs: true };   // hasJob is injected, so no sessionName (fixture-discipline)
-  assert.equal(t(ours, true, true, () => true), '', 'a line for an agent Kosmos restarts by itself (Josh 12-30)');
-  assert.equal(t(ours, false, true, () => true), null, 'auto-save off did not fall back to #11535 words');
-  const why = t({ ...ours, isNamedOurs: false }, true, true, () => true);
-  assert.equal(why, require('./engine/autohandoff-sweep').cannotRestartNote('Dana', 'Kosmos did not start it'));
-  assert.match(t(ours, true, true, () => false), /by itself: Kosmos has no way to start it again\./);
-  assert.match(t(ours, true, false, () => true), /cannot restart Dana by itself: /);
-  /* A restart given up on this climb is a failure the person hears of here too, whatever restartBlocker says. */
-  // The give-up map is asked about the card's session; a stub answers for it (the card here is not a real one).
-  assert.equal(t(ours, true, true, () => true, { has: () => true }), require('./engine/autorestart').gaveUpNote('Dana'),
-    'a given-up agent got no line in its direct conversation');
-  assert.equal(t(ours, true, true, () => true, { has: () => false }), '', 'CONTROL: the same agent not given up gets no line');
+  const sweep = require('./engine/autohandoff-sweep');
+  const ar = require('./engine/autorestart');
+  const ours = { name: 'Dana', runner: 'claude', isNamedOurs: true };   // hasJob is injected, so no session name (fixture-discipline)
+  const can = { restarts: true, hasJob: () => true, givenUp: new Map(), pending: new Map() };
+  assert.equal(t(ours, true, can), '', 'a line for an agent Kosmos restarts by itself (Josh 12-30)');
+  assert.equal(t(ours, false, can), null, 'auto-save off did not fall back to #11535 words');
+  assert.equal(t({ ...ours, isNamedOurs: false }, true, can), sweep.cannotRestartNote('Dana', 'Kosmos did not start it'));
+  assert.match(t(ours, true, { ...can, hasJob: () => false }), /by itself: Kosmos cannot find how it was started\./);
+  assert.match(t(ours, true, { ...can, restarts: false }), /cannot restart Dana by itself: /);
+});
+
+test('kosmos#12016: a given-up or stuck automatic restart is told in the direct conversation, with what failed', () => {
+  const t = app._autosaveMemoryTextForTest;
+  const ar = require('./engine/autorestart');
+  const ours = { name: 'Dana', runner: 'claude', isNamedOurs: true };
+  // The maps are keyed by the card's session; stubs answer for any key (the card here is not a real one).
+  const only = (v) => ({ get: () => v, has: () => v != null });
+  const base = { restarts: true, hasJob: () => true, givenUp: only(null), pending: only(null), rooms: () => ['p1'], now: 10_000_000 };
+  const gave = { why: 'no launch job', cannotStart: true };
+  assert.equal(t(ours, true, { ...base, givenUp: only(gave) }), ar.gaveUpNote('Dana', 'no launch job', true),
+    'the give-up was told without what failed, or with the dialog steps that refuse when it cannot start');
+  assert.doesNotMatch(t(ours, true, { ...base, givenUp: only(gave) }), /Fresh start/);
+  assert.equal(t(ours, true, { ...base, givenUp: only(gave), rooms: () => [] }), '',
+    'an agent on no project got the give-up twice (its stored line is already in this conversation)');
+  const asked = (agoMin, extra) => only({ at: base.now - agoMin * 60000, lastWhy: 'it is still working', ...extra });
+  assert.equal(t(ours, true, { ...base, pending: asked(31) }), ar.stuckNote('Dana', 31, 'it is still working'),
+    'a promised restart still not made after 30 minutes was not told');
+  assert.equal(t(ours, true, { ...base, pending: asked(29) }), '', 'CONTROL: a restart under 30 minutes in is told early');
+  assert.equal(t(ours, true, { ...base, pending: asked(45, { ended: true }) }), '', 'an ended climb was told as stuck');
+  assert.match(ar.stuckNote('Dana', 31.9, 'it is still working.'), /^Kosmos asked Dana for its Auto-save handoff 31 minutes ago and has not been able to restart it yet \(it is still working\)\. If it does not restart, open its AI Settings/);
+  assert.doesNotMatch(ar.stuckNote('Dana', 31, 'x'), /nearly full|\u2014|~/);
 });
