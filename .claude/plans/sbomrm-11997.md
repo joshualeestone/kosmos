@@ -10,7 +10,8 @@ naming the folder after that.
 
 ## Rejected
 - `rmSync` with `maxRetries`/`retryDelay` (my first call): it does retry ENOTEMPTY (review 1 measured it), but the
-  budget is set per call and stays silent; removeTree is the suite's shared helper with a longer budget, a note on stderr
+  budget is set per call and stays silent; removeTree is the suite's shared helper with a longer budget than the 5 x 100 ms
+  the card proposed, a note on stderr
   when it needed a retry, and an error naming the folder. My first measurement was wrong (see review log).
 - Catching and dropping the cleanup error: a real leftover would go unseen.
 
@@ -31,3 +32,6 @@ rmSync failing 10/10 and removeTree removing it 10/10; its maxRetries arm was fl
 - Round 2 (sonnet): WARNING, FIXED: the first commit's message still carried the withdrawn maxRetries claim; the branch
   history was rewritten (same code) so no commit states it. NITs taken: the Tests line now describes the experiment;
   a double blank line removed.
+- Round 3 (opus): CLEAN at B/W/C. NITs taken: remove-tree.js's header names #11997 as a non-Windows reason to keep
+  ENOTEMPTY retried (so nobody narrows it to win32); the plan's "longer budget" names what it is longer than. Not taken:
+  six temp folders in the file have no cleanup at all (on main, outside this diff; tmpscope sweeps them at exit).

@@ -18,7 +18,9 @@ const fs = require('node:fs');
    assertion error from the test body (as the bare rmSync's did), unless the caller catches it: a folder
    left behind must stay red.
    #5074: the win32 runner tests hit the same hold when they remove a tree holding an exe they just ran
-   (grok.exe, codex.exe: copies of node.exe). */
+   (grok.exe, codex.exe: copies of node.exe).
+   kosmos#11997: not only Windows. On a Mac, removing a temp git checkout raced something still writing inside it and
+   threw ENOTEMPTY (tools.sbom-o05.test.js), so keep ENOTEMPTY retried on every platform. */
 const REMOVE_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'ENOTEMPTY', 'EACCES']);
 function removeTree(dir, opts) {
   const o = opts || {};
