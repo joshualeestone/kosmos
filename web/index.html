@@ -13577,6 +13577,10 @@ html.kapptabs #s-sec-plus #plus-org-dkinvite-who { background-color: var(--k-sur
 #s-sec-plus .plus-ho-list { list-style: none; margin: 6px 0; padding: 0; }
 #s-sec-plus .plus-ho-list li { border-top: 1px solid var(--k-line, rgba(127,127,127,.25)); padding: 10px 0; overflow-wrap: anywhere; }
 #s-sec-plus .plus-ho-list li:first-child { border-top: 0; }
+/* The shared select rule draws its arrow in --label-2, which the navy skin makes a pale blue: 2:1 on this white picker.
+   Here it takes a dark grey (6.4:1 on white); in the app it is the board's own, as its ground is (#9103). */
+#s-sec-plus #plus-org-dkinvite-who { --label-2: #5b6170; }
+html.kapptabs #s-sec-plus #plus-org-dkinvite-who { --label-2: var(--k-ink-2); }
 #s-sec-plus .plus-ho-list .plus-ho-when { color: var(--k-ink-2); }
 /* #5791: Join Corporate Account (kosmos#6380: Join Company or Family Account), an outlined button with a tiny building icon; X Cancel at the top right of the entry
    pane; Lost your phone? under the devices list. */
