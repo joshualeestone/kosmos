@@ -195,6 +195,9 @@ test('turnSince: true on a working, needs_you, blocked or turn-end idle row afte
   assert.equal(ir.turnSince([], T), false);
   assert.equal(ir.turnSince(null, T), null);
   assert.equal(ir.turnSince(Object.assign([], { truncated: true }), T), null);
+  // Codex reports only a turn-end idle (no working row), so a bare auto idle must count, or every Codex turn reads quiet.
+  // That is also why an Antigravity or Muse launch idle counts today (kosmos#11983: those launches should report started).
+  assert.equal(ir.turnSince([{ state: 'idle', at: T + 1, by: 'auto' }], T), true, 'a Codex turn read as no turn');
 });
 
 /* ---- rideNote and rideTold ---- */

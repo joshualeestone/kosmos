@@ -175,7 +175,9 @@ function startedSince(rows, at) {
    only a second outside turn is protected, as every turn was before. Any report after `at` that a turn wrote counts:
    working, needs_you, blocked, or an idle the hook or the agent wrote (a turn's end, so a turn that began before `at`
    and ran past it counts too); a turn a Kosmos line started counts as well (it cannot be told apart, and such a line
-   normally carried the notice). Not 'started'/'stopped' (not a turn; a start after the last owe ends the debt in
+   normally carried the notice). Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start,
+   so a relaunch with no work reads as a turn here and is still woken, as it was before; the fix is those launches
+   reporting 'started', not a narrower rule here (Codex reports only an idle per turn). Not 'started'/'stopped' (not a turn; a start after the last owe ends the debt in
    gateDebt) and not a person's clear. Pure: true, false, or
    null when the history cannot say (no record at all, or a cut tail that may hide rows after `at`); the pass types on
    null, as before. A record that exists but holds no turn row (a runner that writes only starts, say) reads false, so

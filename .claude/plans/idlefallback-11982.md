@@ -23,7 +23,10 @@ notice was typed at 6 hours, ahead of it); the notice reaches it at the next pas
 protected. A quiet debt is held only until QUIET_LAST_CHANCE_MS (2 days) before GIVE_UP_MS, counted from the last owe,
 then typed as before. A board off for that whole window still lets it expire, as any untyped debt always could.
 
-Weakest premise: every turn leaves a row. A runner whose turns write no busy or idle row reads as quiet and is told only
+Weakest premise: every turn leaves a row. Also not true while the agent has its own needs_you or blocked standing (selfreport refuses
+automatic rows then); the card is not idle then, and a person's clear is not counted, so those turns are found only at
+the agent's next turn or in the last 2 days. And an Antigravity or Muse launch reports idle, which reads as a turn, so a
+relaunch with no work is still woken (as before): filed as kosmos#11983 (those launches should report started). A runner whose turns write no busy or idle row reads as quiet and is told only
 by its next Kosmos line, a restart, or the typed notice in the last 2 days before GIVE_UP_MS. Measured: 119 self-report files on this board, every tail
 covers the last 7 hours, 0 unknown.
 
@@ -43,3 +46,7 @@ covers the last 7 hours, 0 unknown.
   (documented; ignoring a bare turn-end idle would hide a turn that ran on the old file).
 - Review 3 (opus): no BLOCKER, no WARNING. CONVENTION module header now names the last-chance limit. NIT taken: the
   no-turn arms assert act 'quiet'. Not taken: an arm exactly at the edge (strict <, edge types; edge+-1 pinned).
+- Review 4 (sonnet): WARNING launch idle (Antigravity, Muse) counts as a turn. Verified; not a regression. Not fixed
+  here: a narrower turnSince rule would read every Codex turn as quiet (Codex writes only a turn-end idle). Filed
+  kosmos#11983 (report started at launch, which also ends the debt as a restart). Comment, plan and a Codex arm say so.
+  NIT standing-wait gap: one sentence in the weakest premise.
