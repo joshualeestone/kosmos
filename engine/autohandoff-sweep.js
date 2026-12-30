@@ -141,7 +141,7 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
   if (!card) return 'Kosmos cannot read it';
   if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
   if (card.isNamedOurs !== true) return 'Kosmos did not start it';
-  if (card.swarm && card.swarm.active === false) return 'its swarm is stopped';
+  if (card.swarm && card.swarm.active === false) return SWARM_PAUSED;
   // Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows; one call per prompt, and prompts are once a band.
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
   let ok = false;
@@ -149,10 +149,12 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
   return ok ? '' : NO_JOB;   // also when the job could not be read: it says it cannot find it, not that there is none
 }
 const NO_JOB = 'Kosmos cannot find how it was started';
+/* A paused swarm (stopped by the person, or at its day's limit) is a wait by design, not a failed restart: Kosmos does not
+   restart it, and cannotRestartNote says nothing for it (its own swarm notices say how it resumes). */
+const SWARM_PAUSED = 'its swarm is paused';
 /* The reasons where the restart dialog's "Write a handoff, then restart" cannot work either (it needs a window Kosmos
-   started and its launch job, and a swarm the person stopped is theirs to start), so cannotRestartNote sends the person
-   to start it again themselves. */
-const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', NO_JOB, 'its swarm is stopped']);
+   started and its launch job), so cannotRestartNote sends the person to start it again themselves. */
+const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', NO_JOB]);
 
 /* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
    background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY
@@ -163,7 +165,7 @@ const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', N
    your computer" covers the board and the desktop app; rst-handoff-go reads "Write a handoff, then restart". */
 function cannotRestartNote(name, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
-  if (!said) return '';
+  if (!said || said === SWARM_PAUSED) return '';
   const named = String(name || '').trim();
   const head = 'Kosmos cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.';
   if (NO_DIALOG.has(said)) return head + ' To start it fresh, start it again yourself the way it was first started.';
