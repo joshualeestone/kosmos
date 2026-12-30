@@ -8,7 +8,9 @@ sentence with the project added. In a Claude turn's first moments that sentence 
 selfreport.history marked the copy turn 'start': a second turn start that never happened.
 
 Measured on main: msgstatus already reads a second start with no end between as the same turn, so its answers do
-not change (the card said they could; that part was wrong). The reader it hurts is #11982's turnSince (in PR #11985),
+not change (the card said they could; that part was wrong), except in a cut history whose cut falls between the real
+start and its copy: the copy used to supply the start before the message (in turn), and now the answer is unknown,
+the safe direction. The reader it hurts is #11982's turnSince (in PR #11985),
 where the copy ends a notice span early. toolloop.endsTurn is fed by the report route only, which the copy skips.
 
 ## Call
@@ -29,3 +31,9 @@ selfreport.record calls (5): the others are a person's clear, a prompt press (id
 - engine/msgstatus.js: its note on the copy says it is marked now.
 - engine/roomturn-11984.test.js: history with a carried copy and an unmarked control, the stored mark on three row
   kinds, a server source pin. Mutations red: history, record keeping it on any row, record dropping it, the server.
+
+## Review log
+- Review 1 (sonnet): no BLOCKER, WARNING or CONVENTION. NITs taken: the test reads a carried row (not an idle); the
+  msgstatus note says what still needs its rule (Esc, old unmarked copies); the cut-history edge in the plan; the room
+  post's field masker renamed `masked` (it sat beside `carried: true`). Not taken: a route test for the room post (the
+  source pin stands; no cheap harness for that path).
