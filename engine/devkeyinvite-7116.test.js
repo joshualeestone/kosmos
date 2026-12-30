@@ -188,8 +188,9 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
   const badJoin = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400, code: 'devkey_bad_join' } } } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent });
   const held = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 403, code: 'own_lineage' } } } });
-  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: held.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notAllowed },
-    'a computer not yet allowed is told to allow it, not to ask for a new invite');
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: held.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notAllowedUnknown },
+    '2b round 9: a refusal with no words is said as unknown, never guessed as allow it or as final');
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, because: 'held for a reason we reworded', refusal: { status: 403, code: 'own_lineage' } } } }).send, deviceKey: macKey() })).because, di.SAY.notAllowedUnknown, 'words this computer does not know');
   // Round 25: the two final own_lineage sentences (macs.rs held_refusal) say retire and set up again.
   const final = (said) => coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, because: said, refusal: { status: 403, code: 'own_lineage' } } } });
   for (const said of ['this computer was not allowed on your account; retire this computer and set it up again',
