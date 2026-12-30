@@ -40,3 +40,14 @@ box could be reached from outside after a restart, which is the second half of #
   file is saved, else "not-saved" (tests: a numeric last-alive; a folder where the note goes).
 - Mutations, each red then restored: the note guard, the per-start reset, a wall-clock window, "written" before saving,
   the old last-alive read, remotePending always true. 47/47 restartnote tests.
+
+## Review 2 (sonnet): 1 WARNING, NITs
+- A last-alive number no Date can hold (1e20) threw in atStart before the beat, so the damaged file was never replaced and
+  every start threw again (my review-1 change). Times now go through isoOf (null past the Date range), and the start
+  record has its own try so it can never stop the beat (test: 1e20 and -1e20, the alive file is rewritten).
+- Taken NITs: a test with a nonzero steady start; a damaged board-starts.json test; the tunnel's own reason kept when it
+  was not up (remoteBecause, a fixed sentence from engine/remote.js, cut at 200), so "switched off" and "failed" differ.
+- Not taken: a passing read failure replaces the 30 kept starts with one (they are a courtesy record); 30 starts can be
+  pushed out by a crash loop (the restart note itself, and its history, keep the reboot); indexOf vs lastIndexOf (only two
+  starts with the same millisecond).
+- Mutations red: no range guard, steady start ignored, no entry filter, no reason kept. 50/50 restartnote tests.
