@@ -35,6 +35,10 @@ After the restart, the account move's pickup (#9010) waits for the new session t
 
 **What would change my mind.** If the restart lands on agents mid-thought in practice (an agent idle between two steps of its own plan), the steady count should go from two minutes to more, or wait for an idle report from the agent's own hook rather than the screen.
 
+## Known limits (decided, not missed)
+- "Nothing running" is what the footer and transcript show: background shells, Monitor watches, helper agents, a long tool step. An in-session timer (a /loop, a scheduled wake-up) between firings shows nothing, so a restart ends it. The handoff is where an agent records one; Kosmos cannot see it (review 6).
+- The waits are kept in memory: after a board restart the next minute asks again (review 5).
+
 ## Files
 - engine/autorestart.js: the pure rules (noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, maybeRestartedNote, logLine).
 - engine/autohandoff.js: handoffPrompt's `restarts` closing line.

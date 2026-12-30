@@ -386,3 +386,26 @@ test('review 5: switched off or no longer ours since the ask drops the wait', as
   }
   assert.equal(BASE.ada.isNamedOurs, true, 'fixture: the fleet card is not ours');
 });
+
+test('review 6: a session started after the ask (restarted another way before the first pass) drops the wait', async () => {
+  const { o, seen } = deps({ startOf: async () => 5000 });
+  ar.noteAsked(o.pending, A, { before: OLD, path: '/h/a.md', at: 1000, fill: 90 });
+  const out = await ar.passOnce(o);
+  assert.equal(out.acts[0].act, 'dropped');
+  assert.deepEqual(seen.restarts, []);
+  /* CONTROL: a session up before the ask (or within the second of slack) is the baseline. */
+  for (const start of [500, 1900]) {
+    const d = deps({ startOf: async () => start });
+    ar.noteAsked(d.o.pending, A, { before: OLD, path: '/h/a.md', at: 1000, fill: 90 });
+    await ar.passOnce(d.o); await ar.passOnce(d.o);
+    assert.deepEqual(d.seen.restarts, [A], 'start ' + start + ' dropped a session that was up at the ask');
+  }
+});
+
+test('review 6: a wait is logged when its reason changes, not every pass', async () => {
+  const { o } = deps({ snap: () => OLD });
+  ask(o.pending);
+  const lines = [];
+  for (let i = 0; i < 3; i++) for (const a of (await ar.passOnce(o)).acts) lines.push(ar.logLine(a));
+  assert.deepEqual(lines, ['autorestart: ' + A + ' waiting (its handoff is not written yet)\n', '', '']);
+});

@@ -110,6 +110,20 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
  *   outcome }] }.
  */
 async function passOnce(o) {
+  const out = await passOnceInner(o);
+  /* Review 6: a wait is logged only when its reason changes (logLine reads `changed`), so an agent that is never restarted
+     still leaves a trace in the board log, without a line every minute. */
+  try {
+    for (const a of out.acts) {
+      if (a.act !== 'wait') continue;
+      const e = o.pending.get(a.session);
+      if (!e) continue;
+      if (e.lastWhy !== a.why) { a.changed = true; e.lastWhy = a.why; }
+    }
+  } catch { /* best effort */ }
+  return out;
+}
+async function passOnceInner(o) {
   const acts = [];
   try {
     if (!o || !(o.pending instanceof Map) || !Array.isArray(o.roster)) return { acts };
@@ -122,6 +136,9 @@ async function passOnce(o) {
         let start = null;
         try { start = await o.startOf(session); } catch { start = null; }
         if (Number.isFinite(start)) {
+          /* Review 6: the first start read is the baseline only if that session was already up at the ask (ms, with a
+             second of slack, as the pickup's own test); one started after it was restarted another way meanwhile. */
+          if (!Number.isFinite(entry.start) && Number.isFinite(entry.at) && start > entry.at + 1000) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: 'it was restarted another way since the ask' }); continue; }
           if (!Number.isFinite(entry.start)) entry.start = start;
           else if (start !== entry.start) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: 'it was restarted another way since the ask' }); continue; }
         }
@@ -235,6 +252,7 @@ function maybeRestartedLine(path) {
 /* The board log line for one act, or '' for one not worth a line (a wait, said only when its reason changes). */
 function logLine(a) {
   if (!a || !a.session) return '';
+  if (a.act === 'wait') return a.changed === true ? 'autorestart: ' + a.session + ' waiting (' + String(a.why || '').replace(/\s+/g, ' ').slice(0, 200) + ')\n' : '';
   if (a.act === 'restarted') return 'autorestart: ' + a.session + ' restarted with its handoff at ' + Math.round(Number(a.fill)) + '%\n';
   if (a.act === 'not-restarted' || a.act === 'gave-up' || a.act === 'dropped' || a.act === 'maybe-restarted') return 'autorestart: ' + a.session + ' ' + a.act + ' (' + String(a.why || '').replace(/\s+/g, ' ').slice(0, 200) + ')\n';
   return '';

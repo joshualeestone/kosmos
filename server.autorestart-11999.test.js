@@ -345,3 +345,21 @@ test('review 4: a prompt that reached nothing gets the old room note, never the 
     (s, n, f, r) => { told.push(r); return 1; }, new Map(), new Map(), true, new Map());
   assert.deepEqual(told, [false], 'the room was told Kosmos asked and restarts it, though nothing reached the agent');
 });
+
+test('review 6: the real reads autorestartTick defaults to exist under the names it calls', () => {
+  /* Each default swallows a fault (reads as open, or as not empty), so a renamed export would pass every harness test. */
+  assert.equal(typeof chat.inputBoxEmpty, 'function');
+  assert.equal(typeof require('./engine/orgpolicy').quietAllows, 'function');
+  assert.equal(typeof require('./engine/orgpolicy').inForce, 'function');
+  assert.equal(typeof require('./engine/usagecap').capAllows, 'function');
+  assert.equal(typeof removal.heldByMove, 'function');
+  assert.equal(typeof removal.restartAsync, 'function');
+  assert.equal(typeof require('./engine/assigner').idleCard, 'function');
+  assert.equal(typeof require('./engine/status').paneRosterAsync, 'function');
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('async function autorestartTick(');
+  const body = src.slice(at, src.indexOf('\nlet autohandoffBusy', at));
+  for (const call of ['chat.inputBoxEmpty(card)', 'op.quietAllows()', ".capAllows()", 'removal.heldByMove(session)', "require('./engine/assigner').idleCard(card)"]) {
+    assert.ok(body.includes(call), 'autorestartTick no longer calls ' + call);
+  }
+});
