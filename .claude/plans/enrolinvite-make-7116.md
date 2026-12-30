@@ -37,6 +37,12 @@ Relay needs a tunnel built with devkey-enrol/members in MAC_REQUEST_ROUTES on th
 read members; until then it says Kosmos+ could not be asked (dark anyway).
 Switch-on check (round 11): Approve needs keySigned: true on each pending row, so the relay's pending must always
 send it; a row without it reads as waiting for that computer and cannot be approved (fails closed).
+Switch-on check (2a round 1): whether an own_lineage refusal is final is read from the coordinator's sentence
+(macs.rs held_refusal), since the relay sends no code for it. All three sentences are tested here; a reworded relay
+sentence would make a final refusal read as "allow it". A code or flag from the relay is the fix; relay #1167 is in
+flight, so it is for the switch-on, not this slice.
+Switch-on check (2a round 1): a connector built without devkey-enrol/members never reaches the coordinator, so the
+invite form says Kosmos+ could not be asked, and trying again cannot help. Confirm the admin computers' connectors.
 Round 19: GET /api/org/devkeys/members (every member's email) needs a fresh sign-in from a remote session, as the
 POST does. Slice 1's GET /api/org/devkeys does not yet; decide that at the switch-on.
 

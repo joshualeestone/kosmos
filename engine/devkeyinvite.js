@@ -34,7 +34,7 @@ const SAY = Object.freeze({
   gone: 'That person is no longer a member of your company, so no invite was made.',
   unclear: 'Kosmos+ lists that person\'s email for another account too, so no invite was made.',
   notSaved: 'The invite could not be saved on this computer, so none was made. Try again in a moment.',
-  made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and replaces any invite you made for them before.',
+  made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and replaces any invite for them made on this computer before.',
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
   unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
@@ -101,9 +101,8 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
   }
+  // Kosmos+ listed members, none usable here: trying again cannot help. Round 31: invite() reads unclear here too.
   if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable, ...(all ? { unclear } : {}) };
-  // round 31: invite() reads unclear here too.
-  // Kosmos+ listed members, none usable here: trying again cannot help
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
   return { ok: true, list, ...(left > 0 ? { leftOut: left } : {}), ...(all ? { unclear } : {}) };
 }

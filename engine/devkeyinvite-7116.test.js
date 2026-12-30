@@ -143,6 +143,8 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   const held = (because) => coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, because, refusal: { status: 403, code: 'own_lineage' } } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer is not allowed yet; allow it from your other computer first').send }), { ok: false, because: di.SAY.adminNotAllowed });
   assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer was not allowed on your account; retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowedFinal });
+  // 2a round 1: the third sentence of macs.rs held_refusal, the other final one.
+  assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer is still waiting to be allowed, and no other computer on your account is left to allow it; retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowedFinal });
   // CONTROL: an empty list really is no members.
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: [] }).send }), { ok: true, list: [] });
 });
