@@ -164,6 +164,18 @@ jobs:
         working-directory: android
         run: ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
 
+      # kosmos#12019: Robolectric's Android jar (about 200 MB) comes from Maven Central on every cold runner. Gradle's own
+      # retries are seconds apart, so a 429 Too Many Requests failed the run before any test (main run 52853940993).
+      # Fetch it here, up to 3 tries 60 s then 120 s apart; the test step below then finds the copy in place.
+      - name: Fetch Robolectric's Android jar (retried)
+        working-directory: android
+        run: |
+          for n in 1 2 3; do
+            if ./gradlew :app:robolectricJars --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"; then exit 0; fi
+            if [ "$n" -lt 3 ]; then echo "::warning::Robolectric jar fetch failed (try $n of 3), waiting $((60 * n)) s"; sleep $((60 * n)); fi
+          done
+          echo "::error::Robolectric jar fetch failed 3 times (kosmos#12019)"; exit 1
+
       # #2854: the app's JVM unit tests. A test task that runs zero tests exits 0 and reads
       # green, so the step also reads every report and fails unless every suite named below is
       # among them (the security suites, the #4151 icon guard and the four #8046 text size suites, the one-chrome-client
