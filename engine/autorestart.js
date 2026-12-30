@@ -76,7 +76,7 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
   // Review 5: no longer one the idle test can pass (not ours, or switched off since the ask): it would wait with no end.
   if (card.isNamedOurs !== true || (card.swarm && card.swarm.active === false)) return { ready: false, why: 'it is no longer an agent Kosmos restarts (switched off, or not ours)', drop: true };
   const fill = card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
-  if (fill !== null && fill < threshold) return { ready: false, why: 'its memory is no longer over the threshold', drop: true };
+  if (fill !== null && fill < threshold) return { ready: false, why: 'its memory is no longer over the threshold', drop: true, tellAgent: true };
   const reset = (why) => { entry.steady = 0; return { ready: false, why }; };
   /* Review 8: no fill reading is never "full". A cleared session (Clear, or /clear) reads null until its first turn, with
      the same tmux start, so restarting on null would undo the clear and point it at the old handoff. It waits, without
@@ -152,7 +152,7 @@ async function passOnceInner(o) {
       let v;
       try { v = judge(entry, card, o.threshold, snapNow, (c) => { try { return o.running(c); } catch { return null; } }, (c) => { try { return o.isIdle(c) === true; } catch { return false; } }, o.roster.complete, nowMs); }
       catch { v = { ready: false, why: 'it could not be read' }; }
-      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why }); continue; }
+      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why, tellAgent: v.tellAgent === true }); continue; }
       if (!v.ready) { acts.push({ session, act: 'wait', why: v.why }); continue; }
       ready.push(session);
     }
@@ -174,7 +174,9 @@ async function passOnceInner(o) {
     const card = Array.isArray(now) ? now.find((c) => c && c.sessionName === session) || null : null;
     const r = card ? (() => { try { return o.running(card); } catch { return null; } })() : null;
     const fill = card && card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
-    const idleNow = !!card && (() => { try { return o.isIdle(card) === true; } catch { return false; } })();
+    // Review 9: the Claude-only premise read again too (isIdle already covers ours and switched off).
+    const claudeNow = !!card && (card.runner == null || String(card.runner) === 'claude');
+    const idleNow = claudeNow && (() => { try { return o.isIdle(card) === true; } catch { return false; } })();
     // The fresh read took time: an account move may have taken the agent meanwhile (restartAsync does not refuse a HELD one).
     const heldNow = (() => { try { return o.heldByMove(session) === true; } catch { return true; } })();
     const boxEmpty = !!card && !card.unsentInput && (() => { try { return o.boxEmpty(card) === true; } catch { return false; } })();
@@ -250,6 +252,11 @@ function maybeRestartedNote(name, cannotStart) {
   return head
     + ' If ' + named + ' does not answer, open its AI Settings in Kosmos on your computer and press Restart under Fresh start.';
 }
+/* To the agent whose wait was dropped because its memory fell under the threshold (it compacted): it was told Kosmos would
+   restart it, so it is told not to wait for that (review 9). */
+function notRestartingLine() {
+  return 'Your memory is no longer nearly full, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
+}
 /* To the agent after a PARTIAL restart: it reaches the old session or the new one, so it is true in both. */
 function maybeRestartedLine(path) {
   return 'Your restart after your handoff may not have finished. If you are still in the same session as before, carry on'
@@ -265,4 +272,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
+module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };

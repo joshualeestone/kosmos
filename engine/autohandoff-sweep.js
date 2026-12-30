@@ -133,6 +133,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
 function restartsAgent(restarts, card, hasJob) {
   if (!(restarts === true && !!card && (card.runner == null || String(card.runner) === 'claude')
     && card.isNamedOurs === true && !(card.swarm && card.swarm.active === false))) return false;
+  // Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows; one call per prompt, and prompts are once a band.
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
   try { return has(card.sessionName) === true; } catch { return false; }
 }

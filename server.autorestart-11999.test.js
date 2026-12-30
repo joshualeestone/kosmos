@@ -369,15 +369,19 @@ test('review 7: the minute drops a wait for an agent under the threshold, and a 
   ask(pending, S.quiet);
   const gaveUp = new Map([[S.quiet, true], ['gone-agent', true]]);
   const row = () => [card('quiet', 30)];
-  await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), pending, true, gaveUp);
+  const said = [];
+  await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), pending, true, gaveUp, (s, t) => said.push([s, t]));
   assert.equal(pending.has(S.quiet), false, 'a wait outlived its climb');
   assert.equal(gaveUp.has('gone-agent'), false, 'a removed agent kept its give-up mark');
+  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').notRestartingLine()]], 'review 9: the agent told Kosmos restarts it was not told it will not');
   /* CONTROL: an agent still over the threshold keeps its wait. */
   const p2 = new Map();
   ask(p2, S.quiet);
   const hi = () => [card('quiet', 90)];
-  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => hi(), () => hi(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), p2, true, new Map());
+  const said2 = [];
+  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => hi(), () => hi(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), p2, true, new Map(), (s, t) => said2.push(t));
   assert.equal(p2.has(S.quiet), true);
+  assert.deepEqual(said2, []);
 });
 
 test('review 7: Auto-save switched off clears the give-up marks too', async () => {
@@ -386,4 +390,31 @@ test('review 7: Auto-save switched off clears the give-up marks too', async () =
   ask(h.pending, S.quiet);
   await tick(h.o);
   assert.equal(givenUp.size, 0);
+});
+
+test('review 9: Auto-save off clears the give-up marks even with nothing waiting (a give-up empties the wait)', async () => {
+  const givenUp = new Map([[S.quiet, true]]);
+  const h = harness({ o: { settings: () => ({ autohandoff: { enabled: false, threshold: 85 } }), givenUp } });
+  assert.equal(h.pending.size, 0, 'fixture: something is waiting');
+  await tick(h.o);
+  assert.equal(givenUp.size, 0, 'a give-up survived Auto-save off');
+  /* CONTROL: Auto-save on keeps the mark. */
+  const kept = new Map([[S.quiet, true]]);
+  await tick(harness({ o: { givenUp: kept } }).o);
+  assert.equal(kept.size, 1);
+});
+
+test('review 9: a reading that could not account for every pane keeps the give-up marks', async () => {
+  const gaveUp = new Map([['gone-agent', true]]);
+  const row = () => { const r = [card('quiet', 90)]; r.complete = false; return r; };
+  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), new Map(), true, gaveUp, () => {});
+  assert.equal(gaveUp.has('gone-agent'), true, 'a partial reading cleared a give-up mark');
+});
+
+test('review 9: a wait the restart pass drops on a memory drop tells the agent not to wait', async () => {
+  const said = [];
+  const h = harness({ roster: [card('quiet', 30)], o: { say: (s, t) => said.push([s, t]) } });
+  ask(h.pending, S.quiet);
+  await tick(h.o);
+  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').notRestartingLine()]]);
 });
