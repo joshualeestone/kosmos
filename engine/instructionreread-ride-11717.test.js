@@ -242,6 +242,16 @@ test('review 6: a notice turn ends at a person\'s clear, a stop, a start or a ne
   // Review 8: nor does the board's unmarked idle when a permission prompt is pressed (server.js writes it with by auto):
   // only the marked end ends a marked notice turn.
   assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 30000, by: 'auto' }, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], T, [t]), false, 'a prompt press ended a marked notice span: its end read as a turn since');
+  // Review 9: a provider failure ends the notice turn (an automatic blocked, no idle): a marked outside turn whose
+  // working rows the block refused (only its end landed) counts. CONTROL: without the blocked row the span runs on.
+  const failed = { state: 'blocked', at: t + 120000, by: 'auto' };
+  const lateEnd = { state: 'idle', at: t + 3 * HOUR + 300000, by: 'auto', turn: 'end' };
+  assert.equal(ir.turnSince([wake, failed, lateEnd], t + HOUR, [t]), true, 'an outside turn after a failed notice turn was swallowed');
+  assert.equal(ir.turnSince([wake, lateEnd], t + HOUR, [t]), false, 'CONTROL: with no end reported, the late end is still the notice turn\'s');
+  // Review 9: a busy row before the send is never the notice's: an outside turn just before it keeps its own span.
+  const before = [{ state: 'working', at: t - 30000, by: 'auto' }, { state: 'idle', at: t - 10000, by: 'auto' }];
+  assert.equal(ir.turnSince([...before, wake, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], t - 60000 * 5, [t]), true, 'CONTROL: the outside turn before the send counts');
+  assert.equal(ir.turnSince([{ state: 'working', at: t - 30000, by: 'auto' }, wake, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], t - 20000, [t]), false, 'a row before the send was taken as the notice\'s wake: its own turn counted');
   // An unmarked notice turn (an older runner): its first hook idle ends it, and the agent's own idle still does not.
   const wakeU = { state: 'working', at: t + 1000, by: 'auto' };
   assert.equal(ir.turnSince([wakeU, { state: 'idle', at: t + 60000, by: 'auto' }, ...unmarked], T, [t]), true, 'an unmarked notice turn\'s hook idle did not end it');

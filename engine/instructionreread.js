@@ -184,12 +184,15 @@ function startedSince(rows, at) {
    line normally carried the notice).
 
    Not a turn this pass's own notice woke (review 5). `sent` is when it typed each one (sentTimes). A notice's turn runs
-   from NOTICE_SLACK_MS before the send to its end: when its first busy row is a marked turn start, the marked turn end
+   from the send to its end: when its first busy row is a marked turn start, the marked turn end
    (an idle the agent reports itself mid-turn is not one, review 7, nor the board's own idle when a permission prompt is
-   pressed); otherwise the first idle the agent did not report itself (that press included, review 8); a
-   person's clear either way; or up to the next start, stop or marked turn start, whichever comes first (review 6). So
-   a marked outside turn after it is never inside it; an unmarked one after a notice turn that ended in a provider
-   failure (a blocked, no idle) can be. A runner that reports no busy row (Codex reports only a turn's end) is given
+   pressed); otherwise the first idle the agent did not report itself (that press included, review 8); either way a
+   person's clear, or a provider failure's automatic blocked (a failed turn's end, with no idle after it, review 9); or
+   up to the next start, stop or marked turn start, whichever comes first (review 6). It starts at the send and the turn
+   it woke is the first busy row at or after it (review 9: the send time is taken before deliver, so a row before it is
+   never the notice's).
+   So an outside turn after a notice turn that ended is never inside it; one inside a notice turn that never reported
+   its end (no idle, no blocked) can be. A runner that reports no busy row (Codex reports only a turn's end) is given
    NOTICE_GRACE_MS instead: a notice turn longer than that counts, and an outside turn ending inside it does not.
 
    Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start, so a relaunch with no work
@@ -200,23 +203,24 @@ function startedSince(rows, at) {
    `at`); the pass types on null, as before. A record that exists but holds no turn row (a runner that writes only
    starts, say) reads false, so such an agent is quiet and told only in the last QUIET_LAST_CHANCE_MS before give-up,
    or by its next line. */
-const NOTICE_SLACK_MS = 60 * 1000;          // as communityturn: a report can be stamped just before the send's own time
 const NOTICE_GRACE_MS = 15 * 60 * 1000;     // as communityturn: how long a notice turn with no report of waking may run
 function turnSince(rows, at, sent = []) {
   if (!Array.isArray(rows)) return null;
   const valid = rows.filter((r) => r && Number.isFinite(r.at));
   const busy = (r) => ['working', 'needs_you', 'blocked'].includes(r.state) && r.by !== 'operator';
   const spans = (Array.isArray(sent) ? sent : []).filter(Number.isFinite).map((t) => {
-    const woke = valid.find((r) => r.at >= t - NOTICE_SLACK_MS && r.at <= t + NOTICE_GRACE_MS && busy(r));
-    if (!woke) return [t - NOTICE_SLACK_MS, t + NOTICE_GRACE_MS];
+    const woke = valid.find((r) => r.at >= t && r.at <= t + NOTICE_GRACE_MS && busy(r));
+    if (!woke) return [t, t + NOTICE_GRACE_MS];
     for (const r of valid) {
       if (!(r.at > woke.at)) continue;
-      // Its end, inclusive: a person's clear; for a marked turn its marked end; else an idle the hook (not the agent) wrote.
-      if (r.state === 'idle' && (r.by === 'operator' || (woke.turn === 'start' ? r.turn === 'end' : r.by !== 'agent'))) return [t - NOTICE_SLACK_MS, r.at];
+      // Its end, inclusive: a person's clear; for a marked turn its marked end; else an idle the agent did not report itself.
+      if (r.state === 'idle' && (r.by === 'operator' || (woke.turn === 'start' ? r.turn === 'end' : r.by !== 'agent'))) return [t, r.at];
+      // Review 9: a provider failure ends the turn with an automatic blocked and no idle.
+      if (r.state === 'blocked' && r.by === 'auto') return [t, r.at];
       // Exclusive: a new session, or a new turn's start, is not the notice's turn.
-      if (r.state === 'started' || r.state === 'stopped' || (r.state === 'working' && r.turn === 'start')) return [t - NOTICE_SLACK_MS, r.at - 1];
+      if (r.state === 'started' || r.state === 'stopped' || (r.state === 'working' && r.turn === 'start')) return [t, r.at - 1];
     }
-    return [t - NOTICE_SLACK_MS, Infinity];   // still running (the card is not idle, so the pass does not type)
+    return [t, Infinity];   // no end reported yet: still running, or ended unreported (an interrupt)
   });
   const ours = (r) => spans.some(([from, to]) => r.at >= from && r.at <= to);
   const turn = (r) => r.at > at && r.by !== 'operator' && ['working', 'needs_you', 'blocked', 'idle'].includes(r.state) && !ours(r);
