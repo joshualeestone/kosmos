@@ -340,9 +340,12 @@ function standIn() {
     // The member's computer.
     // Round 19: an empty press says what to do, and sends nothing.
     await page.evaluate(() => { window.__b.posts = []; });
+    // 2b round 16: an empty press shows no old key beside its sentence (set up directly: the step is about the hiding).
     await page.locator('#plus-org-dkjoin-text').fill('  ');
+    await page.evaluate(() => { document.getElementById('plus-org-dkjoin-key').hidden = false; });   // after the fill, as after a join
     await page.locator('#plus-org-dkjoin-go').click();
     say((await page.locator('#plus-org-dkjoin-msg').innerText()) === 'Paste the invite first.' && (await page.evaluate(() => window.__b.posts.length)) === 0, `${tag} an empty paste says so and sends nothing`);
+    say(await page.evaluate(() => document.getElementById('plus-org-dkjoin-key').hidden), `${tag} an empty press shows no old key (2b round 16)`);
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.\n  ab c\n');   // a mail program's line breaks
     await page.evaluate(() => { window.__b.hold = true; window.__b.posts = []; });
     await page.locator('#plus-org-dkjoin-go').click();
