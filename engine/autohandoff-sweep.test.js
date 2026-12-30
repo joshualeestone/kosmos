@@ -169,3 +169,17 @@ test('kosmos#11999 review 2: the restart note keeps the manual way as a second s
   assert.match(n, /If it does not restart on its own, open Dana\u2019s AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d\.$/);
   assert.doesNotMatch(n, /\u2014|~/);
 });
+
+test('kosmos#11999 review 3: a given-up climb is not promised a restart; the mark clears when the climb ends', () => {
+  const row = (percent) => ({ ...agentAt('gia', percent), runner: 'claude', isNamedOurs: true });
+  const key = 'gia';
+  const gaveUp = new Map([[key, true]]);
+  const run = (roster, lastBand) => sweepOnce({ setting: { enabled: true, threshold: 85 }, roster, lastBand, deliver: () => ({ state: DELIVERY.PLACED }),
+    pathFor: () => '/h.md', autohandoff, DELIVERY, restarts: true, hasJob: () => true, gaveUp });
+  const one = run([row(96)], new Map([[key, 90]]));
+  assert.equal(one.prompted[0].restarts, false, 'a given-up climb was promised a restart');
+  run([row(20)], new Map([[key, 95]]));
+  assert.equal(gaveUp.has(key), false, 'the give-up outlived its climb');
+  const two = run([row(90)], new Map());
+  assert.equal(two.prompted[0].restarts, true, 'a new climb was not promised a restart');
+});
