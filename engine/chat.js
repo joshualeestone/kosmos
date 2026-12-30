@@ -5456,9 +5456,10 @@ function withFirstLineRow(messages, agentName, opts) {
 const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
 /**
  * kosmos#11535: Kosmos's quiet line at the end of an agent's direct conversation while its memory (the context window)
- * is nearly full. Mona Lisa's design (the card, 12-19): every agent with a readable fill, at auto-save's own threshold whether auto-save is on
- * or off, so a person who reads the conversation and never opens a room is told too, and an agent on no project is not
- * left with only the ring. Like withAccountRow it is NOT stored: it is derived on every read from the agent's card, so
+ * is nearly full. Mona Lisa's design (the card, 12-19): every agent with a readable fill, at auto-save's own threshold, so a
+ * person who reads the conversation and never opens a room is told too, and an agent on no project is not left with only
+ * the ring. kosmos#12016: with Auto-save on, the route shows it only when Kosmos cannot restart the agent itself, in other
+ * words (withMemoryRow's `text`). Like withAccountRow it is NOT stored: it is derived on every read from the agent's card, so
  * there is one at most and it goes away by itself once a restart or the agent's own summarising drops the fill. Not a
  * push, not Needs attention: nothing breaks if it is ignored (the agent summarises and carries on).
  *
@@ -5469,7 +5470,7 @@ const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
  *   - nothing more urgent is in the conversation: a question (`asking`, read or not), an account problem, or an
  *     agent the route's firstLineNeverTaken says launched and never took a turn (`firstLine`), each with its own remedy.
  * The words name no percentage (it would change under the reader; the ring shows it) and say nothing about a handoff
- * having been asked for, so they are true with auto-save on or off. They send the person to the computer's page, because
+ * having been asked for. They send the person to the computer's page, because
  * the phone apps draw this line too and their Restart has no handoff choice (Mona Lisa, 12-19).
  */
 function memoryNearFullText(name) {
@@ -5487,13 +5488,14 @@ function memoryNearFull(card, threshold, o) {
   if (card.state !== 'working' && card.state !== 'idle') return false;
   return !opts.asking && !opts.accountProblem && !opts.firstLine;
 }
-function withMemoryRow(messages, agentName, show, name) {
+// kosmos#12016: `text`, when given, replaces the words (the route's Auto-save-on line, autohandoff-sweep.nearFullNote).
+function withMemoryRow(messages, agentName, show, name, text) {
   const list = Array.isArray(messages) ? messages : [];
   if (show !== true) return list;
   return list.concat([{
     id: MEMORY_ROW_ID_PREFIX + String(agentName),
     at: null,
-    text: memoryNearFullText(name),
+    text: typeof text === 'string' && text ? text : memoryNearFullText(name),
     from: null,
     delivery: null,
     kind: 'kosmos',

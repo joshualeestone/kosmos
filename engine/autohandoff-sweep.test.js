@@ -139,17 +139,38 @@ test('kosmos#11532: tell is true on the first prompt of a climb whatever its del
   assert.equal(none.tell, false, 'a caller with no told map was told to tell');
 });
 
-test('kosmos#11532: nearFullNote names the agent, the rounded fill and the page\u2019s labels', () => {
+test('kosmos#12016: nearFullNote says why Kosmos cannot restart the agent, and nothing when it can', () => {
   const { nearFullNote } = require('./autohandoff-sweep');
-  assert.equal(nearFullNote('Dana', 86.4), 'Dana\u2019s memory is 86% full. To start it fresh without losing its place, open'
-    + ' Dana\u2019s AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a'
-    + ' handoff, then restart\u201d.');
-  assert.equal(nearFullNote('', 86), 'An agent\u2019s memory is 86% full. To start it fresh without losing its place, open'
-    + ' its AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff,'
-    + ' then restart\u201d.');
-  assert.match(nearFullNote('', null), /^An agent\u2019s memory is nearly full\. /);
-  assert.match(nearFullNote('Dana', 140), /is 100% full/);
-  assert.doesNotMatch(nearFullNote('Dana', 86), /—/, 'an em dash in a note the person reads');
+  assert.equal(nearFullNote('Dana', 'it is not a Claude agent'), 'Kosmos asked Dana for an Auto-save handoff but cannot restart it'
+    + ' on its own: it is not a Claude agent. To start it fresh without losing its place, open Dana\u2019s AI Settings in Kosmos on'
+    + ' your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
+  assert.match(nearFullNote('', 'Kosmos did not start it.'), /^Kosmos asked an agent for an Auto-save handoff but cannot restart it on its own: Kosmos did not start it\. To start it fresh without losing its place, open its AI Settings /);
+  assert.equal(nearFullNote('Dana', ''), '', 'a note posted for an agent Kosmos restarts itself');
+  assert.equal(nearFullNote('Dana', '   '), '');
+  assert.equal(nearFullNote('Dana'), '');
+  // Josh 12-30: the person never reads "nearly full".
+  assert.doesNotMatch(nearFullNote('Dana', 'x'), /nearly full|\u2014|~/);
+});
+
+test('kosmos#12016: restartBlocker names each reason, and is empty exactly when restartsAgent is true', () => {
+  const { restartBlocker, restartsAgent } = require('./autohandoff-sweep');
+  const ours = { runner: 'claude', isNamedOurs: true };   // hasJob is injected, so it needs no session name (fixture-discipline)
+  const cases = [
+    [false, ours, () => true, 'Kosmos does not restart agents on Windows', 'Kosmos does not restart agents on Windows'],
+    [false, ours, () => true, undefined, 'automatic restarts are off on this computer'],
+    [true, null, () => true, undefined, 'Kosmos cannot read it'],
+    [true, { ...ours, runner: 'codex' }, () => true, undefined, 'it is not a Claude agent'],
+    [true, { ...ours, isNamedOurs: false }, () => true, undefined, 'Kosmos did not start it'],
+    [true, { ...ours, swarm: { active: false } }, () => true, undefined, 'its swarm is stopped'],
+    [true, ours, () => false, undefined, 'Kosmos has no way to start it again'],
+    [true, ours, () => { throw new Error('EACCES'); }, undefined, 'Kosmos has no way to start it again'],
+    [true, ours, () => true, undefined, ''],
+    [true, { ...ours, runner: null }, () => true, undefined, ''],
+  ];
+  for (const [restarts, card, has, off, want] of cases) {
+    assert.equal(restartBlocker(restarts, card, has, off), want, JSON.stringify([restarts, card, off]));
+    assert.equal(restartsAgent(restarts, card, has), want === '', JSON.stringify([restarts, card]));
+  }
 });
 
 test('kosmos#11999 review 2: restartsAgent needs a launch job; one that cannot be read counts as none', () => {
@@ -160,14 +181,6 @@ test('kosmos#11999 review 2: restartsAgent needs a launch job; one that cannot b
   assert.equal(restartsAgent(true, ours, () => { throw new Error('EACCES'); }), false, 'an unreadable job counted as one');
   assert.equal(restartsAgent(false, ours, () => true), false);
   assert.equal(restartsAgent(true, { ...ours, isNamedOurs: false }, () => true), false);
-});
-
-test('kosmos#11999 review 2: the restart note keeps the manual way as a second sentence', () => {
-  const { nearFullNote } = require('./autohandoff-sweep');
-  const n = nearFullNote('Dana', 90, true);
-  assert.match(n, /^Dana\u2019s memory is 90% full\. Kosmos has asked Dana for a handoff, and restarts it with that handoff once it has written it and finished what it is doing\. /);
-  assert.match(n, /If it does not restart on its own, open Dana\u2019s AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d\.$/);
-  assert.doesNotMatch(n, /\u2014|~/);
 });
 
 test('kosmos#11999 review 3: a given-up climb is not promised a restart; the mark clears when the climb ends', () => {

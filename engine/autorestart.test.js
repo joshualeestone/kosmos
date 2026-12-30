@@ -200,12 +200,13 @@ test('noteAsked keeps the climb\'s first baseline', () => {
   assert.equal(ar.noteAsked(p, B, { path: 'x' }), false, 'an ask with no baseline was recorded');
 });
 
-test('the restarted note and log line', () => {
-  assert.equal(ar.restartedNote('Splinter', 91.6, true), 'Splinter restarted with its handoff, because its memory was 92% full. Kosmos pointed its fresh session at the handoff.');
-  assert.match(ar.restartedNote('', null, false), /^An agent restarted after writing its handoff, because its memory was nearly full, but Kosmos could not point/);
+test('kosmos#12016: only a missed pointer is told; the log line still records every restart', () => {
+  assert.equal(ar.pointerMissedNote('Splinter'), 'Kosmos restarted Splinter after its Auto-save handoff, but could not point its fresh session at the handoff. Ask it to read its handoff before it carries on.');
+  assert.match(ar.pointerMissedNote(''), /^Kosmos restarted an agent after/);
+  assert.equal(ar.restartedNote, undefined, 'a line for a restart that went right is back');
   assert.equal(ar.logLine({ session: 'ada', act: 'restarted', fill: 91.6 }), 'autorestart: ada restarted with its handoff at 92%\n');
   assert.equal(ar.logLine({ session: 'ada', act: 'wait', why: 'x' }), '');
-  for (const s of [ar.restartedNote('A', 90, true), ar.restartedNote('A', 90, false)]) assert.equal(/\u2014|~/.test(s), false, s);
+  assert.equal(/\u2014|~|nearly full/.test(ar.pointerMissedNote('A')), false);
 });
 
 test('words unsent in its box hold the restart, on the card each minute and on the live box just before it', async () => {
