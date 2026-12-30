@@ -38,8 +38,8 @@ MAC_REQUEST_ROUTES; until it is updated the invite form says Kosmos+ could not b
 Switch-on check (round 11): Approve needs keySigned: true on each pending row, so the relay's pending must always
 send it; a row without it reads as waiting for that computer and cannot be approved (fails closed).
 Switch-on check (2a round 1): whether an own_lineage refusal is final is read from the coordinator's sentence
-(macs.rs held_refusal), since the relay sends no code for it. All three sentences are tested here; a reworded relay
-sentence would make a final refusal read as "allow it". A code or flag from the relay is the fix, a relay change
+(macs.rs held_refusal), since the relay sends no code for it. 2a round 9: the waiting sentence is now matched too (its first
+clause, which the relay keeps word for word), and any other sentence is said as unknown, never guessed. A code or flag from the relay is the fix, a relay change
 for the switch-on, not this slice.
 Switch-on check (2a round 1): a connector built without devkey-enrol/members never reaches the coordinator, so the
 invite form says Kosmos+ could not be asked, and trying again cannot help. Confirm the admin computers' connectors.
