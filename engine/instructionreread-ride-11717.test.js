@@ -154,6 +154,31 @@ test('review 2: a start between the first and the last owe (which does not end t
   assert.deepEqual(out.map((x) => x.act), ['quiet']);
 });
 
+test('kosmos#11990: a launch idle between the first and the last owe is a start, not a turn; CONTROL: an unmarked idle there is a turn', async () => {
+  const owed = () => ({ ida: { at: T, last: T + 2 * HOUR, n: 2, sections: ['rules'] } });
+  const launch = { state: 'idle', at: T + HOUR, by: 'auto', turn: 'launch' };
+  let p = passWith(readers(owed(), { history: () => [launch] }), { rideMs: 6 * HOUR, now: T + 7 * HOUR });
+  let out = await ir.passOnce(p.o);
+  assert.deepEqual(p.sent, [], 'a relaunch with no work woke the agent');
+  assert.deepEqual(out.map((x) => x.act), ['quiet']);
+  const { turn: _drop, ...bare } = launch;
+  p = passWith(readers(owed(), { history: () => [bare] }), { rideMs: 6 * HOUR, now: T + 7 * HOUR });
+  out = await ir.passOnce(p.o);
+  assert.notDeepEqual(out.map((x) => x.act), ['quiet'], 'CONTROL: an unmarked idle (a Codex turn) between the owes read as no turn');
+});
+
+test('kosmos#11990: turnSince leaves out a launch idle, and a launch ends a marked notice turn as a start does', () => {
+  const launch = (at) => ({ state: 'idle', at, by: 'auto', turn: 'launch' });
+  assert.equal(ir.turnSince([launch(T + HOUR)], T), false, 'a launch idle counted as a turn');
+  assert.equal(ir.turnSince([launch(T + HOUR), { state: 'idle', at: T + 2 * HOUR, by: 'auto' }], T), true, 'CONTROL: a real turn after a launch was dropped');
+  assert.equal(ir.turnSince([{ state: 'idle', at: T + HOUR, by: 'agent', turn: 'launch' }], T), true, 'CONTROL: only an automatic idle is a launch');
+  // A marked notice turn that never reported its end, then a relaunch, then an outside turn: the outside turn is not the notice's.
+  const t = T + HOUR;
+  const rows = [{ state: 'working', at: t + 1000, by: 'auto', turn: 'start' }, launch(t + 60000), { state: 'working', at: t + 120000, by: 'auto' }, { state: 'idle', at: t + 180000, by: 'auto' }];
+  assert.equal(ir.turnSince(rows, T, [t]), true, 'an outside turn after a relaunch was swallowed by the notice span');
+  assert.equal(ir.turnSince([rows[0], rows[2], rows[3]], T, [t]), false, 'CONTROL: with no relaunch the same rows are the notice turn\'s');
+});
+
 test('an unknown history types as before: no record (null), a throwing reader, or a cut tail that may hide a turn', async () => {
   const cut = Object.assign([{ state: 'idle', at: T + 3 * HOUR, by: 'operator' }], { truncated: true });
   for (const history of [() => null, () => { throw new Error('unreadable'); }, () => cut]) {
