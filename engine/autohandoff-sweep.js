@@ -137,11 +137,13 @@ function restartsAgent(restarts, card, hasJob) {
    itself: <clause>."), or '' when it can. restartsAgent is this returning ''. `offWhy`: the caller's clause for a board that
    restarts nobody (autorestartOn false), since only the server knows which of its reasons applies. */
 function restartBlocker(restarts, card, hasJob, offWhy) {
-  if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
+  /* The agent's own reasons come before the board's, so a paused swarm stays silent and an agent Kosmos did not start
+     gets the right steps on a board that restarts nobody too. The job check stays after: it is the costly one. */
   if (!card) return 'Kosmos cannot read it';
   if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
   if (card.isNamedOurs !== true) return 'Kosmos did not start it';
   if (card.swarm && card.swarm.active === false) return SWARM_PAUSED;
+  if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
   // Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows; one call per prompt, and prompts are once a band.
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
   let ok = false;

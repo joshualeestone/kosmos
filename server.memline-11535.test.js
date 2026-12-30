@@ -185,7 +185,7 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   assert.equal(t(ours, true, { ...base, givenUp: only(gave), rooms: () => [] }), '',
     'an agent on no project got the give-up twice (its stored line is already in this conversation)');
   const idle = { ...ours, state: 'idle' };
-  const asked = (agoMin, extra) => only({ at: base.now - agoMin * 60000, lastWhy: 'its handoff is not written yet', lastFailingWhy: 'its handoff is not written yet', ...extra });
+  const asked = (agoMin, extra) => only({ at: base.now - agoMin * 60000, lastWhy: 'its handoff is not written yet', lastFailingWhy: 'its handoff is not written yet', failingSince: base.now - agoMin * 60000, ...extra });
   assert.equal(t(idle, true, { ...base, pending: asked(31) }), ar.stuckNote('Dana', 31, 'its handoff is not written yet'),
     'an idle agent that never wrote its handoff 30 minutes after the ask was not told');
   assert.equal(t(idle, true, { ...base, pending: asked(29) }), '', 'CONTROL: under 30 minutes is told early');

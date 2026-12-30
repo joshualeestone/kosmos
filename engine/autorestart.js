@@ -134,8 +134,19 @@ async function passOnce(o) {
       const key = String(a.why || '').replace(/, running for [^,)]*/g, '');
       if (e.lastWhyKey !== key) { a.changed = true; e.lastWhyKey = key; }
       e.lastWhy = a.why;
-      if (FAILING_WAITS.has(a.why)) e.lastFailingWhy = a.why;   // kosmos#12016, for stuckFor
-      else if (!NEUTRAL_WAITS.has(a.why)) e.lastFailingWhy = null;
+      /* kosmos#12016, for stuckFor: a failing wait counts only while the agent is idle with nothing running (judge's
+         first reason can hide "it is working"), and failingSince is when that stretch began. */
+      let busy = false;
+      try {
+        const card = (o.roster || []).find((c) => c && c.sessionName === a.session);
+        const r = card ? o.running(card) : null;
+        busy = !!card && (!o.isIdle(card) || (Array.isArray(r) && r.length > 0));
+      } catch { busy = false; }
+      if (busy || (!FAILING_WAITS.has(a.why) && !NEUTRAL_WAITS.has(a.why))) { e.lastFailingWhy = null; e.failingSince = null; }
+      else if (FAILING_WAITS.has(a.why)) {
+        if (!e.lastFailingWhy) e.failingSince = Date.now();   // the wall clock, as autosaveMemoryText's `now`
+        e.lastFailingWhy = a.why;
+      }
     }
   } catch { /* best effort */ }
   return out;
@@ -260,9 +271,10 @@ const NEUTRAL_WAITS = new Set(['ready; checking once more next minute', 'it was 
 function stuckFor(entry, idle, now) {
   if (!entry || entry.ended === true) return null;
   if (typeof entry.lastRefusal === 'string' && entry.lastRefusal) return { why: entry.lastRefusal, minutes: null };
-  if (idle !== true || !Number.isFinite(entry.at) || !Number.isFinite(now) || now - entry.at < STUCK_MS) return null;
   const why = typeof entry.lastFailingWhy === 'string' ? entry.lastFailingWhy : null;
-  return why ? { why, minutes: (now - entry.at) / 60000 } : null;
+  const since = entry.failingSince;
+  if (idle !== true || !why || !Number.isFinite(since) || !Number.isFinite(now) || now - since < STUCK_MS) return null;
+  return { why, minutes: Number.isFinite(entry.at) ? (now - entry.at) / 60000 : null };
 }
 /* The words, Kosmos's own. Not posted: derived on each read, gone once the restart happens or the climb ends. */
 function stuckNote(name, minutes, why) {
