@@ -54,13 +54,14 @@ const VARS = Object.keys(ACCOUNT);
 
 /* Starts session <name> with <how> (a bash fragment that calls new-session with "$@") from an environment holding <env>,
    with PANE_ENV <paneEnv>; the pane writes its four account variables (each its value, or "unset"), one per line, to a
-   file, which is returned. */
+   file, which is returned. kosmos#12001: it writes a temp file and renames it, so the file only ever appears whole: a
+   shell's printf may write it in more than one piece, and a read between them returned two lines of four. */
 let n = 0;
 function start(how, env, paneEnv) {
   const name = `s${++n}`;
   const out = path.join(SANDBOX, `${name}.out`);
   const arr = paneEnv.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
-  const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(${arr})\n${how} -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} /bin/sh -c 'printf "%s\\n%s\\n%s\\n%s" "\${CLAUDE_CONFIG_DIR-unset}" "\${CODEX_HOME-unset}" "\${GEMINI_CLI_HOME-unset}" "\${GROK_HOME-unset}" > "$1"; sleep 30' x ${JSON.stringify(out)}\n`;
+  const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(${arr})\n${how} -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} /bin/sh -c 'printf "%s\\n%s\\n%s\\n%s" "\${CLAUDE_CONFIG_DIR-unset}" "\${CODEX_HOME-unset}" "\${GEMINI_CLI_HOME-unset}" "\${GROK_HOME-unset}" > "$1.tmp" && mv "$1.tmp" "$1"; sleep 30' x ${JSON.stringify(out)}\n`;
   execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...CLEAN, ...env } });
   const until = Date.now() + 5000;
   while (Date.now() < until) {
