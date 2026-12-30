@@ -1009,8 +1009,8 @@ struct OpenRowMark: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Palette.card
-            Palette.openRow.opacity(open ? 1 : 0)
-            Palette.plusBlue.frame(width: 4).opacity(open ? 1 : 0)
+            // kosmos#12015 (Josh 12-30): the agent's bubble colour, so the mark matches the conversation it opens; one fill, no edge stroke.
+            Palette.agentBubble.opacity(open ? 1 : 0)
         }
         .animation(.easeInOut(duration: 0.2), value: open)
     }
@@ -1163,8 +1163,6 @@ enum Palette {
     // `ground`. The bubbles on it are unchanged (agentBubble already matches the board's --agent-msg).
     static let chatGround = pair(0xffffff, 0x000000)
     static let card = pair(0xffffff, 0x17191c)
-    // kosmos#11800 item 2: the open agent's row in the list, a blue tint of the card (text on it stays above AA).
-    static let openRow = pair(0xe9eefb, 0x1f2738)
     static let primary = pair(0x14161a, 0xf5f5f4)
     static let secondary = pair(0x4a4f57, 0xa9adb3)
     // kosmos#7628 review 1: dark 0.49 (was 0.47), so small text straight on the chat's pure black stays AA (~4.6:1).

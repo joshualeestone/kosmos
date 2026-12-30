@@ -59,6 +59,19 @@ const read = () => {
       ok(t + ' it shows on the agent page, titled My Agents', on.hidden === false && on.title === 'My Agents', JSON.stringify(on));
       ok(t + ' every agent in one list, starred first, the guide left out', JSON.stringify(on.names) === JSON.stringify(['Mark', 'Dario', 'Jennika']) && on.groups === 0, JSON.stringify(on.names));
       ok(t + ' the open agent is marked', JSON.stringify(on.current) === JSON.stringify(['jen']), JSON.stringify(on.current));
+      // kosmos#12015 (Josh 12-30): the open agent's row is filled with the agent's bubble colour, the same --agent-msg the
+      // conversation's bubbles use, and carries no ring or edge stroke. The probe resolves the token on this page and theme.
+      const mark = await page.evaluate(() => {
+        const probe = document.createElement('div'); probe.style.background = 'var(--agent-msg)';
+        document.getElementById('my-agents-list').appendChild(probe);
+        const bubble = getComputedStyle(probe).backgroundColor; probe.remove();
+        const cur = document.querySelector('#my-agents-list .lrow.current');
+        const other = document.querySelector('#my-agents-list .lrow:not(.current)');
+        const cs = getComputedStyle(cur);
+        return { bubble, fill: cs.backgroundColor, ring: cs.boxShadow, edge: cs.borderLeftWidth + ' ' + cs.borderLeftStyle, other: getComputedStyle(other).backgroundColor };
+      });
+      ok(t + ' #12015 the open agent\'s row is the bubble colour with no ring or edge stroke', mark.bubble !== 'rgba(0, 0, 0, 0)' && mark.fill === mark.bubble && mark.ring === 'none' && !/solid/.test(mark.edge), JSON.stringify(mark));
+      ok(t + ' #12015 CONTROL: a row that is not open is not that colour', mark.other !== mark.bubble, JSON.stringify(mark));
       ok(t + ' each row has its role and its unread count, and its state only for a screen reader', on.roles[0] === 'Project Manager' && on.badge === '2' && on.state && on.state.display !== 'none' && on.state.width <= 1 && on.state.say.length > 0, JSON.stringify(on));
       ok(t + ' no "All agents" link beside it', /All agents/.test(on.backText) && on.back === 'none', JSON.stringify(on));
       ok(t + ' the page moved over and does not sit under it', on.pageLeft >= on.boxRight, on.pageLeft + ' vs ' + on.boxRight);
