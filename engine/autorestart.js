@@ -291,9 +291,14 @@ function stuckNote(name, minutes, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   return 'Kosmos asked ' + named + ' for its Auto-save handoff' + (mins ? ' ' + mins + ' minutes ago' : '')
     + ' and has not been able to restart it yet' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.'
-    + ' If it does not restart, open ' + (named === 'this agent' ? 'its' : named + '\u2019s') + ' AI Settings in Kosmos on your'
-    + ' computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
+    + (BOX_WAITS.has(said) ? BOX_STEP : '')
+    + (said === 'it has words unsent in its box' ? '' : ' If it does not restart, open ' + (named === 'this agent' ? 'its' : named + '\u2019s')
+      + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
 }
+/* kosmos#12016: words left in the agent's box hold the restart dialog's ask too (chat.deliverAsync refuses on them), so the
+   step for a box is to send or clear them; Kosmos then restarts it by itself. */
+const BOX_WAITS = new Set(['it has words unsent in its box', 'it held text in its box, or could not be read, just before the restart']);
+const BOX_STEP = ' If its box holds words, send or clear them, and Kosmos restarts it by itself once the box is empty.';
 /* kosmos#12016: when every ask of the climb has been held for STUCK_MS by words left in the agent's box, the restart cannot
    even begin, so that is told too, in fixed words (a delivery's own reason can carry internal detail). */
 function heldNote(name, minutes) {
@@ -301,8 +306,7 @@ function heldNote(name, minutes) {
   const mins = Number.isFinite(minutes) && minutes >= 1 ? Math.floor(minutes) : null;
   return 'Kosmos has not been able to ask ' + named + ' for its Auto-save handoff' + (mins ? ' for ' + mins + ' minutes' : '')
     + ', because its box holds words that were never sent, so it cannot restart it yet.'
-    + ' If nothing changes, open ' + (named === 'this agent' ? 'its' : named + '\u2019s') + ' AI Settings in Kosmos on your'
-    + ' computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
+    + ' Send or clear them, and Kosmos asks for the handoff and restarts it by itself.';
 }
 /* To the agent, when its restart was given up (refused MAX_TRIES times): it was told Kosmos would restart it, so it is
    told that will not happen and to carry on. */
@@ -321,8 +325,8 @@ function gaveUpNote(name, why, cannotStart) {
     + ' To start it fresh without losing its place, open its AI Settings in Kosmos on your computer, press Restart under'
     + ' Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
 }
-/* To the person after a PARTIAL restart (review 2: they were told Kosmos would restart it, and the agent's own line may
-   reach nothing if the window closed). True whichever way it went. */
+/* To the person after a PARTIAL restart (review 2: it may have failed, and the agent's own line may reach nothing if the
+   window closed). True whichever way it went. */
 function maybeRestartedNote(name, cannotStart) {
   const named = String(name || '').trim() || 'An agent';
   const head = 'Kosmos tried to restart ' + named + ' after it wrote its handoff, but could not confirm the restart finished.';

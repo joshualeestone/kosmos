@@ -3934,6 +3934,7 @@ function autosaveMemoryText(card, enabled, o = {}) {
   let h = null;
   try { h = (o.held || autorestartHeld).get(session) || null; } catch { h = null; }
   if ((!e || e.ended === true) && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000);
+  if (e && e.ended !== true) return '';   // a restart on track: its promise already passed restartsAgent, so no blocker is read again
   const restarts = 'restarts' in o ? o.restarts : autorestartOn();
   const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
@@ -4069,7 +4070,7 @@ async function autorestartTick(o = {}) {
     const say = o.say || autorestartSay;
     for (const a of out.acts) {
       try { const line = autorestart.logLine(a); if (line) write(line); } catch { /* best effort */ }
-      // Told it would be restarted, so told it was not (and its person how to do it); a maybe is said true either way.
+      // The agent was told it would be restarted, so it hears it was not, and its person hears what failed; a maybe is said true either way.
       if (a.act === 'gave-up') {
         // kosmos#12016: what failed, so the direct conversation's line can say it (autosaveMemoryText).
         try { givenUpOf(o).set(a.session, { why: a.why, cannotStart: a.cannotStart === true }); } catch { /* best effort */ }
@@ -4082,7 +4083,7 @@ async function autorestartTick(o = {}) {
       if (a.act === 'maybe-restarted') {
         // Review 16: with the credential-shaped-lines warning every other pickup line carries (kosmos#11911).
         say(a.session, autorestart.maybeRestartedLine(a.path) + (a.path ? (() => { try { return handoffScan.warningFor(a.path); } catch { return ''; } })() : ''));
-        // Review 2: the person too, who was told Kosmos would restart it; the agent's line may reach nothing.
+        // Review 2: the person too, since the restart may have failed (kosmos#12016) and the agent's line may reach nothing.
         try { (o.tellMaybe || autorestartMaybe)(a.session, a.cannotStart === true); } catch { /* furniture */ }
         continue;
       }
