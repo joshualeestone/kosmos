@@ -41,7 +41,7 @@ const SAY = Object.freeze({
   made: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and for an hour once you approve that computer. It replaces any invite for them made on this computer before.',
   badInvite: 'That is not a computer invite from Kosmos. Copy the whole invite and paste it again.',
   otherCompany: 'That invite is for another company, not the one this computer is in.',
-  notMine: 'That invite was made for another member. Ask your admin for one made for you.',
+  notMine: 'That invite was made for another member or another company. Ask your admin for one made for you.',
   // Round 40: an admin can change a member's email (kosmos#11812) while this computer is still signed in with the old one.
   emailChanged: (theirs, ours) => 'That invite is for ' + theirs + ', and this computer is signed in to Kosmos+ as ' + ours + '. Ask your admin for one made for you. If your email was just changed, this computer picks up the new one by itself within a few minutes while Kosmos+ remote access is on; paste the invite again then.',
   noDeviceKey: 'This computer has no device key yet. Turn on Kosmos+ remote access on this computer first.',
@@ -209,7 +209,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
   } catch (err) {
     const m = String(err && err.message);
     if (m === 'this computer\'s device key could not be read') return { ok: false, because: err.missing === true ? SAY.noDeviceKey : SAY.keyUnread };
-    // Only the member half can happen here: the invite's company was checked against this computer's above.
+    // 2b round 13: either half can happen. The company was checked against this computer's own record, but Kosmos+ builds
+    // the bytes from the account's company now (devkeyroutes.rs start), which a stale record here can differ from.
     if (m === 'these bytes enrol a key for a different company or member') return { ok: false, because: SAY.notMine };
     // Bytes that can never be right for this invite: the same invite fails the same way every time.
     if (m === 'the enrolment names a different inviting admin from the one asked' || m === 'these bytes are not for the invite this computer joined with'
