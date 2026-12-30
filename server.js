@@ -17877,7 +17877,8 @@ const server = http.createServer(async (req, res) => {
         }
         if (typeof body.invite !== 'string' || !body.invite || body.invite.length > 2048) { sendJson(res, 400, { ok: false, because: di.SAY.badInvite }); return; }
         const r = await di.join(body.invite, { org: h.org, email: signedInEmail() });
-        sendJson(res, r.ok ? 200 : 409, r);
+        // 2b round 6: this computer's own failures are 500, as /invite's are (2a round 3).
+        sendJson(res, r.ok ? 200 : r.because === di.SAY.noDeviceKey || r.because === di.SAY.keyUnread ? 500 : 409, r);
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'That could not be finished. Try again in a moment.' }));
     return;
