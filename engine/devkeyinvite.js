@@ -96,17 +96,19 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     emails.set(k, (emails.get(k) || new Set()).add(r.accountId));
   }
   const seen = new Set();
-  const list = [];
+  let list = [];
   const unclear = new Set();   // round 27: accounts left out only because their email is listed for another account too
   const badEmail = new Set();   // 2a round 11: accounts whose email this computer cannot read as one, said apart on the page
   for (const r of rows) {
-    if (!all && list.length >= MAX_MEMBERS) break;   // the page's list; invite() looks a member up in all of them
     if (seen.has(r.accountId)) continue;
     if (!EMAIL.test(r.email)) { badEmail.add(r.accountId); continue; }
     if (emails.get(r.email.toLowerCase()).size !== 1) { unclear.add(r.accountId); continue; }
     seen.add(r.accountId);
     list.push({ member: r.accountId, email: r.email });
   }
+  // 2a round 13: Kosmos+ lists the oldest members first (relay db.rs org_member_accounts, joined_at ascending), and the
+  // newest are the ones an admin is likeliest to invite, so the page keeps the newest 500. invite() still looks in all.
+  if (!all && list.length > MAX_MEMBERS) list = list.slice(-MAX_MEMBERS);
   // Kosmos+ listed members, none usable here: trying again cannot help. Round 31: invite() reads unclear here too.
   if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable, ...(all ? { unclear } : {}) };
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
