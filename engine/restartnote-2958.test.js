@@ -181,7 +181,27 @@ test('#2958: the window counts from this start on the steady clock, not from zer
   rn.atStart({ now: () => NOW, mono: () => 100 * MIN, uptime: () => up(2), startedBy: 'supervisor' });
   assert.equal(rn.noteRemote({ state: 'off' }, NOW + 2 * MIN, 102 * MIN), null, 'two steady minutes after the start: still waiting');
   rn.noteRemote({ state: 'off', because: 'the switch is off' }, NOW + 16 * MIN, 116 * MIN);
-  assert.deepEqual({ st: last().remoteState, why: last().remoteBecause }, { st: 'off', why: 'the switch is off' });
+  assert.deepEqual({ st: last().remoteState, why: last().remoteBecause }, { st: 'off', why: 'switch-off' });
+});
+
+test('#2958: the tunnel\'s reason is kept as a fixed word, never its sentence: no address or path reaches the files', () => {
+  const cases = [
+    ['waiting for the code sent to someone@example.com', 'awaiting-code'],
+    ['waiting for the sign-in in Settings', 'awaiting-signin'],
+    ['could not start the connection: spawn /Users/someone/Kosmos/bin/tunnel ENOENT', 'other'],
+  ];
+  for (const [because, word] of cases) {
+    clean();
+    alive(3 * MIN);
+    rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+    rn.noteRemote({ state: 'connecting', because }, NOW + 16 * MIN, 16 * MIN);
+    assert.equal(last().remoteBecause, word, because);
+    assert.equal(note().remoteBecause, word, 'the note too: ' + because);
+    for (const f of [rn._files.startsFile(), rn._files.noteFile()]) {
+      const text = fs.readFileSync(f, 'utf8');
+      assert.ok(!text.includes('@') && !text.includes('/Users/'), path.basename(f) + ' keeps no address or path: ' + because);
+    }
+  }
 });
 
 test('#2958: a damaged start record reads as none, keeps only well-formed entries, and is replaced', () => {

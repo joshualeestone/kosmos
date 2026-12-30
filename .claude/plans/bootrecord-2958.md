@@ -45,9 +45,21 @@ box could be reached from outside after a restart, which is the second half of #
 - A last-alive number no Date can hold (1e20) threw in atStart before the beat, so the damaged file was never replaced and
   every start threw again (my review-1 change). Times now go through isoOf (null past the Date range), and the start
   record has its own try so it can never stop the beat (test: 1e20 and -1e20, the alive file is rewritten).
-- Taken NITs: a test with a nonzero steady start; a damaged board-starts.json test; the tunnel's own reason kept when it
-  was not up (remoteBecause, a fixed sentence from engine/remote.js, cut at 200), so "switched off" and "failed" differ.
+- Taken NITs: a test with a nonzero steady start; a damaged board-starts.json test; the tunnel's reason kept when it
+  was not up (remoteBecause). As first built it kept remote.js's sentence, which review 3 showed is NOT fixed: see below.
 - Not taken: a passing read failure replaces the 30 kept starts with one (they are a courtesy record); 30 starts can be
   pushed out by a crash loop (the restart note itself, and its history, keep the reboot); indexOf vs lastIndexOf (only two
   starts with the same millisecond).
 - Mutations red: no range guard, steady start ignored, no entry filter, no reason kept. 50/50 restartnote tests.
+
+## Review 3 (opus): 2 BLOCKER, 1 WARNING, 1 CONVENTION, all taken
+- remoteBecause kept remote.js's sentence, and some carry the person's email ("waiting for the code sent to ..."), a
+  home-folder path or the tunnel's output, in files that last months. It is now one fixed word (switch-off,
+  awaiting-code, awaiting-signin, other), matched on the sentence's fixed start; a test feeds an email and a path and
+  finds neither in either file (red when the sentence is kept).
+- tools/test-install.sh EXPECTED_ADDS lists board-starts.json (a fresh board writes it at its first start).
+- Uninstall removes board-starts.json (setup.sh rm line, its "Nine tiny files" count and the not-swept note), and the
+  uninstall test's list derived from restartnote.js includes it. That test was already red on this branch: I had run only
+  the restartnote tests. Now run: every test that names these records (restartnote x4, uninstall 1531, boot-adds 5584,
+  storecheck 8863, restartnote-stop 5359, irreversiblehold 11627): 86/86.
+- engine/storecheck.js names board-starts.json for the damaged-file notice.

@@ -58,6 +58,10 @@ const noteFile = () => path.join(store.ROOT, 'board-restart-note.json');
 const startsFile = () => path.join(store.ROOT, 'board-starts.json');   // kosmos#2958
 const STARTS_MAX = 30;
 const REMOTE_STATES = new Set(['off', 'connecting', 'restarting', 'waiting-allow', 'up']);   // engine/remote.js status()
+/* engine/remote.js status() sentences that say the person has not finished turning it on, as fixed words; anything else is
+   'other'. Matched on the sentence's fixed start only, so the address in "waiting for the code sent to ..." is never kept. */
+const BECAUSE_WORDS = [[/^the switch is off$/, 'switch-off'], [/^waiting for the code sent to /, 'awaiting-code'],
+  [/^waiting for the sign-in in Settings$/, 'awaiting-signin']];
 
 function readJson(file) {
   try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
@@ -151,9 +155,13 @@ function noteRemote(st, now = Date.now(), mono = performance.now()) {
   let fields;
   if (state === 'up') fields = { remoteUpAt: new Date(now).toISOString() };
   else if (mono - startedMono > WINDOW_MS) {
-    // The tunnel's own reason (engine/remote.js writes a fixed sentence), so "switched off" and "failed" can be told apart.
+    // The tunnel's reason as one fixed word, never its sentence: some of engine/remote.js's sentences carry the person's
+    // email address, a home-folder path or the tunnel's own output, and this file outlives the session.
     fields = { remoteNotUpBy: new Date(now).toISOString(), remoteState: state };
-    if (st && typeof st.because === 'string' && st.because) fields.remoteBecause = st.because.slice(0, 200);
+    if (st && typeof st.because === 'string') {
+      const hit = BECAUSE_WORDS.find(([re]) => re.test(st.because));
+      fields.remoteBecause = hit ? hit[1] : 'other';
+    }
   }
   else return null;
   remoteSettled = true;
