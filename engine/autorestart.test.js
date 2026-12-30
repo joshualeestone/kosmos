@@ -621,3 +621,15 @@ test('kosmos#12016: a fresh read that fails at the last check stays a failing wa
   assert.equal(o.pending.get(A).lastFailingWhy, 'it held text in its box, or could not be read, just before the restart', [...seen].join(' | '));
 });
 
+test('kosmos#12016: a ready pass after a failing stretch clears a reason it disproves (the handoff is now written)', async () => {
+  let written = false;
+  const { o } = deps({ snap: () => (written ? NEW : OLD) });
+  ask(o.pending);
+  await ar.passOnce(o);
+  assert.equal(o.pending.get(A).lastFailingWhy, 'its handoff is not written yet', 'fixture: no failing stretch');
+  written = true;
+  const out = await ar.passOnce(o);
+  assert.equal(out.acts[0].why, 'ready; checking once more next minute', 'fixture: the next pass was not ready');
+  assert.equal(o.pending.get(A).lastFailingWhy, null, 'a ready pass left "its handoff is not written yet" standing');
+});
+

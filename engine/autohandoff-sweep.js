@@ -143,8 +143,8 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
   /* The agent's own reasons come before the board's, so a paused swarm stays silent and an agent Kosmos did not start
      gets the right steps on a board that restarts nobody too. The job check stays after: it is the costly one. */
   if (!card) return 'Kosmos cannot read it';
-  if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
   if (card.isNamedOurs !== true) return 'Kosmos did not start it';
+  if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
   if (card.swarm && card.swarm.active === false) return SWARM_PAUSED;
   if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
   /* Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows. Called per prompt, per room tell, and on each
