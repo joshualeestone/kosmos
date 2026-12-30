@@ -40,6 +40,8 @@ const SAY = Object.freeze({
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
   adminNotAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then try again.',
   adminNotAllowedFinal: 'Kosmos+ will not allow this computer on your account, so it cannot make invites.',
+  // 2a round 13: an id this computer cannot put in an invite (its company's, or its admin key's): true, and no false cause.
+  cannotMake: 'This computer cannot make an invite for this company.',
   // 2a round 9: a refusal of this kind in words this computer does not know; true whichever it is, and no instruction.
   adminNotAllowedUnknown: 'Kosmos+ has not allowed this computer on your account, so it cannot make invites from here.',
   // 2a round 9: the members read shares the relay's per-admin read limit with the waiting list (rosterroutes read_limit).
@@ -126,8 +128,8 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   if (theirs) return { ok: false, because: SAY.otherEmail };
   if (!signing) return { ok: false, because: SAY.noKey };
   if (typeof org !== 'string' || !org || typeof member !== 'string' || !ID.test(member)) return { ok: false, because: SAY.gone };
-  if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.noKey };   // decode's own bound
-  if (!PLAIN.test(org)) return { ok: false, because: SAY.gone };
+  if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.cannotMake };   // decode's own bound
+  if (!PLAIN.test(org)) return { ok: false, because: SAY.cannotMake };
   const now = await members({ signing, send, deps, all: true });
   if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.because };
   const row = now.list.find((r) => r.member === member);
