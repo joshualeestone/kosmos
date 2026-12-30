@@ -439,3 +439,13 @@ test('review 9: a wait the restart pass drops on a memory drop tells the agent n
   await tick(h.o);
   assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').notRestartingLine()]]);
 });
+
+test('review 11: Auto-save off tells each agent still waiting (the asked session) that the restart is off', async () => {
+  const said = [];
+  const h = harness({ o: { settings: () => ({ autohandoff: { enabled: false, threshold: 85 } }), say: (s, t) => said.push([s, t]) } });
+  h.pending.set(S.quiet, { before: OLD, path: '/h/q.md', at: 1, fill: 90, steady: 1, lastMtime: 2000, tries: 0, start: 1 });
+  h.pending.set(S.shell, { before: OLD, path: '/h/s.md', at: 1, fill: 90, steady: 0, lastMtime: null, tries: 0, start: null });
+  await tick(h.o);
+  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').autoSaveOffLine()]], 'told the wrong agents');
+  assert.equal(h.pending.size, 0);
+});

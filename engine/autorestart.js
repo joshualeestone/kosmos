@@ -89,6 +89,7 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
   if (fill === null) return reset('its memory could not be read');
   if (!handoffIsFresh(entry.before, snapNow)) return reset('its handoff is not written yet');
   if (!isIdle(card)) return reset('it is working');
+  if (card.state === 'stopped') return reset('it is stopped');   // review 11: runningLines answers null for a stopped card on purpose
   const r = running(card);
   if (!Array.isArray(r)) return reset('what it has running could not be read');
   if (r.length) return reset('it has ' + r.join(' and ') + ' running');
@@ -116,7 +117,8 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
  *   RESTARTED, PARTIAL,
  * }
  * Returns { acts: [{ session, act: 'wait'|'dropped'|'restarted'|'maybe-restarted'|'not-restarted'|'gave-up', why, fill, path,
- *   outcome }] }.
+ *   outcome, cannotStart?, tellAgent? (a dropped wait the asked session is to be told of), changed? (a wait whose reason
+ *   changed: logLine logs it) }] }.
  */
 async function passOnce(o) {
   const out = await passOnceInner(o);
@@ -157,7 +159,9 @@ async function passOnceInner(o) {
       let v;
       try { v = judge(entry, card, o.threshold, snapNow, (c) => { try { return o.running(c); } catch { return null; } }, (c) => { try { return o.isIdle(c) === true; } catch { return false; } }, o.roster.complete, nowMs); }
       catch { v = { ready: false, why: 'it could not be read' }; }
-      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why, tellAgent: v.tellAgent === true }); continue; }
+      /* Review 11: told only when the session is known to be the one asked (its start read and unchanged): an unreadable start
+         could be a fresh session that never heard of the restart. */
+      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why, tellAgent: v.tellAgent === true && Number.isFinite(entry.start) }); continue; }
       if (!v.ready) { acts.push({ session, act: 'wait', why: v.why }); continue; }
       ready.push(session);
     }
@@ -184,13 +188,16 @@ async function passOnceInner(o) {
     const idleNow = claudeNow && (() => { try { return o.isIdle(card) === true; } catch { return false; } })();
     // The fresh read took time: an account move may have taken the agent meanwhile (restartAsync does not refuse a HELD one).
     const heldNow = (() => { try { return o.heldByMove(session) === true; } catch { return true; } })();
+    /* Review 11: the fresh read awaited, and the minute's sweep may have run meanwhile (a slow callback): a later band's
+       placed prompt resets the count, and a new climb replaces the entry. Either means this judgement is stale. */
+    const sameWait = o.pending.get(session) === entry && entry.steady >= STEADY_PASSES;
     const boxEmpty = !!card && !card.unsentInput && (() => { try { return o.boxEmpty(card) === true; } catch { return false; } })();
     // Review 7: condition 1 is read again too: the handoff still fresh and unchanged since the last steady pass.
     const snapLast = (() => { try { return o.snap(session); } catch { return null; } })();
     const handoffSame = handoffIsFresh(entry.before, snapLast) && Number.isFinite(snapLast && snapLast.mtimeMs) && snapLast.mtimeMs === entry.lastMtime;
-    if (!idleNow || !Array.isArray(r) || r.length || fill === null || fill < o.threshold || heldNow || !boxEmpty || !handoffSame) {
-      entry.steady = 0;
-      acts.push({ session, act: 'wait', why: heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : 'it was busy, held text in its box, or could not be read, just before the restart' });
+    if (!idleNow || !Array.isArray(r) || r.length || fill === null || fill < o.threshold || heldNow || !boxEmpty || !handoffSame || !sameWait) {
+      if (o.pending.get(session) === entry) entry.steady = 0;
+      acts.push({ session, act: 'wait', why: !sameWait ? 'it was asked again just before the restart' : heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : 'it was busy, held text in its box, or could not be read, just before the restart' });
       return { acts };
     }
     let out = null;
@@ -259,6 +266,9 @@ function maybeRestartedNote(name, cannotStart) {
 }
 /* To the agent whose wait was dropped because its memory fell under the threshold (it compacted): it was told Kosmos would
    restart it, so it is told not to wait for that (review 9). */
+function autoSaveOffLine() {
+  return 'Auto-save was switched off, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
+}
 function notRestartingLine() {
   return 'Your memory is no longer nearly full, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
 }
@@ -277,4 +287,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
+module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
