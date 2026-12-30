@@ -73,3 +73,6 @@ covers the last 7 hours, 0 unknown.
   outside turn before that send still counts; matches the card ("since the debt began").
   Mutations red: marked span ended by any idle, unmarked by the agent's idle, only a clear ends it, keep one day,
   keep too long. 26 related files (communityturn's included): 1103 tests, 1102 pass, 1 Windows skip.
+- Review 8 (sonnet, the cap): no BLOCKER. WARNING test gap: the marked/unmarked split was decided by no arm (the board's
+  unmarked prompt-press idle, server.js, tells them apart): arm added, the split's removal now red. NIT: doc says an
+  unmarked notice turn ends at the first idle the agent did not report itself (a press included). NOT CONVERGED at 8.

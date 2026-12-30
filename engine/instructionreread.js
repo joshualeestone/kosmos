@@ -185,7 +185,8 @@ function startedSince(rows, at) {
 
    Not a turn this pass's own notice woke (review 5). `sent` is when it typed each one (sentTimes). A notice's turn runs
    from NOTICE_SLACK_MS before the send to its end: when its first busy row is a marked turn start, the marked turn end
-   (an idle the agent reports itself mid-turn is not one, review 7); otherwise the first idle the hook wrote; a
+   (an idle the agent reports itself mid-turn is not one, review 7, nor the board's own idle when a permission prompt is
+   pressed); otherwise the first idle the agent did not report itself (that press included, review 8); a
    person's clear either way; or up to the next start, stop or marked turn start, whichever comes first (review 6). So
    a marked outside turn after it is never inside it; an unmarked one after a notice turn that ended in a provider
    failure (a blocked, no idle) can be. A runner that reports no busy row (Codex reports only a turn's end) is given

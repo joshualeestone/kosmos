@@ -239,6 +239,9 @@ test('review 6: a notice turn ends at a person\'s clear, a stop, a start or a ne
   assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 60000, by: 'auto', turn: 'end' }, ...unmarked], T, [t]), true, 'an outside turn after the notice turn\'s own end was swallowed');
   // Review 7: an idle the agent reports itself mid-turn does not end it; the marked end after it is still the notice's.
   assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 30000, by: 'agent' }, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], T, [t]), false, 'the agent\'s own mid-turn idle ended the notice span: its end read as a turn since');
+  // Review 8: nor does the board's unmarked idle when a permission prompt is pressed (server.js writes it with by auto):
+  // only the marked end ends a marked notice turn.
+  assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 30000, by: 'auto' }, { state: 'idle', at: t + 40000, by: 'auto', turn: 'end' }], T, [t]), false, 'a prompt press ended a marked notice span: its end read as a turn since');
   // An unmarked notice turn (an older runner): its first hook idle ends it, and the agent's own idle still does not.
   const wakeU = { state: 'working', at: t + 1000, by: 'auto' };
   assert.equal(ir.turnSince([wakeU, { state: 'idle', at: t + 60000, by: 'auto' }, ...unmarked], T, [t]), true, 'an unmarked notice turn\'s hook idle did not end it');
