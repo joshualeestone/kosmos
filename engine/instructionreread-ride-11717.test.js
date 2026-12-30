@@ -189,6 +189,41 @@ test('reviews 1-2: a quiet debt is typed once it is within QUIET_LAST_CHANCE_MS 
   assert.deepEqual(out3.map((x) => x.act), ['quiet'], 'the last chance counted from the first owe, not the last');
 });
 
+test('review 5: the turn the pass\'s own notice woke is not a turn since; CONTROL: an outside turn after it still types', async () => {
+  // A section owed again while the notice was typed: the debt keeps its first `at`, the notice's turn is after it.
+  const sentAt = T + 6 * HOUR + 1000;
+  const own = [{ state: 'working', at: sentAt + 2000, by: 'auto', turn: 'start' }, { state: 'idle', at: sentAt + 60000, by: 'auto', turn: 'end' }];
+  const r = readers({ ida: { at: T, last: sentAt + 500, n: 2, sections: ['projects'] } }, { history: () => own, sentTimes: () => [sentAt] });
+  const out = await ir.passOnce(passWith(r, { rideMs: 6 * HOUR, now: sentAt + 10 * 60000 }).o);
+  assert.deepEqual(out.map((x) => x.act), ['quiet'], 'the notice\'s own turn read as a turn since: typed again by itself');
+  const outside = [...own, { state: 'working', at: sentAt + 3 * HOUR, by: 'auto', turn: 'start' }, { state: 'idle', at: sentAt + 3 * HOUR + 60000, by: 'auto', turn: 'end' }];
+  const r2 = readers({ ida: { at: T, last: sentAt + 500, n: 2, sections: ['projects'] } }, { history: () => outside, sentTimes: () => [sentAt] });
+  const p2 = passWith(r2, { rideMs: 6 * HOUR, now: sentAt + 4 * HOUR });
+  await ir.passOnce(p2.o);
+  assert.equal(p2.sent.length, 1, 'CONTROL: an outside turn after the notice\'s turn was not counted');
+  // CONTROL: with no sentTimes reader the same notice turn counts, as before this review.
+  const r3 = readers({ ida: { at: T, last: sentAt + 500, n: 2, sections: ['projects'] } }, { history: () => own });
+  const p3 = passWith(r3, { rideMs: 6 * HOUR, now: sentAt + 10 * 60000 });
+  await ir.passOnce(p3.o);
+  assert.equal(p3.sent.length, 1, 'CONTROL: the arm above is not decided by the sent times');
+});
+
+test('review 5: the board hands the pass its sent times and the ride wait (SOURCE pin on server.js instructionRereadPass)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const start = src.indexOf('async function instructionRereadPass(');
+  assert.ok(start > 0, 'instructionRereadPass not found');
+  const body = src.slice(start, src.indexOf('\n}\n', start));
+  assert.ok(body.includes('sentTimes: (session) => ir.sentTimes(session)'), 'the pass is not given the notice times: its own turns read as turns');
+  assert.ok(body.includes('rideMs: ir.RIDE_WAIT_MS'), 'the pass is not given the ride wait');
+});
+
+test('review 5: turnSince leaves out a notice turn that never reported waking only within the grace, and a still-running one entirely', () => {
+  const t = T + HOUR;
+  assert.equal(ir.turnSince([{ state: 'idle', at: t + 5 * 60000, by: 'auto' }], T, [t]), false, 'an idle within the grace of a send with no wake row counted');
+  assert.equal(ir.turnSince([{ state: 'idle', at: t + 20 * 60000, by: 'auto' }], T, [t]), true, 'an idle past the grace of a send with no wake row was dropped');
+  assert.equal(ir.turnSince([{ state: 'working', at: t + 1000, by: 'auto' }, { state: 'working', at: t + 30 * 60000, by: 'auto' }], T, [t]), false, 'rows of a notice turn still running counted');
+});
+
 test('turnSince: true on a working, needs_you, blocked or turn-end idle row after the time; false and null as documented', () => {
   for (const state of ['working', 'needs_you', 'blocked', 'idle']) assert.equal(ir.turnSince([{ state, at: T + 1, by: 'auto' }], T), true, state);
   assert.equal(ir.turnSince([{ state: 'working', at: T, by: 'auto' }], T), false, 'a row AT the time is not after it');
