@@ -40,6 +40,7 @@ After the restart, the account move's pickup (#9010) waits for the new session t
 - engine/autohandoff.js: handoffPrompt's `restarts` closing line.
 - engine/autohandoff-sweep.js: restartsAgent (Claude, ours, not switched off, and a launch job: create.hasJob), the `restarts` and `hasJob` options, nearFullNote's restart wording.
 - server.js: the ask recording in autohandoffTick, autorestartTick, autorestartRestart, the gave-up and maybe notes, and its wiring in the auto-handoff minute, moveHandoffDeps.remember.
+- engine/status.js: backgroundShellsIn counts Monitor watches and comma lists ("1 shell, 1 monitor"), measured on a real pane (review 4); the usage mover reads the same count.
 - web/index.html and ios/Kosmos/AutomationLogic.swift: the Auto-save hint's added sentence, and the toggle's accessible name.
 - tests: engine/autorestart.test.js, server.autorestart-11999.test.js, two updated signature pins.
 
