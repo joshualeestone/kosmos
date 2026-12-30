@@ -2092,6 +2092,14 @@ test('kosmos#10544 slice (i): with a pool key, the same files get the same pool 
     const weekly1 = [...a.added.keys()], weekly2 = new Set(b.added.keys());
     assert.equal(weekly1.some((n) => weekly2.has(n)), false, 'control: the weekly names differ between the weeks');
     assert.equal(weekly1.some((n) => a.poolNames.includes(n)), false, 'a pool name is not the weekly name');
+    // A second run in week 2 that reuses every chunk still names each one in the pool (review 2: a reused chunk is named too).
+    const st2 = store();
+    const b1 = await take(week2, w.root, st2, { input: { poolNamingKey: poolKey } });
+    const b2 = await take(Object.assign({}, week2, { ctx: Object.assign({}, week2.ctx, { snapshot: 's-again' }) }), w.root, st2, { input: { poolNamingKey: poolKey, index: b1.added, bucket: b1.bucket } });
+    assert.equal(b2.ok, true, b2.because);
+    assert.ok(b2.reused >= 5, 'control: the chunks were reused, not uploaded again');
+    assert.equal(b2.uploaded, 0);
+    assert.deepEqual([...b2.poolNames].sort(), [...a.poolNames].sort());
     // A one-chunk file's pool name is the HMAC of its bytes under the pool key.
     assert.ok(a.poolNames.includes(chunkName(poolKey, w.files['agents/a/notes.md'])));
     // Without a pool key there are no pool names; a pool key that is not 32 bytes is refused before anything is spent.

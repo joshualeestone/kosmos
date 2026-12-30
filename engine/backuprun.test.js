@@ -456,10 +456,11 @@ test('kosmos#10544 slice (i): the pool block is kept only with the pool on, and 
   assert.equal(r0.ok, true, r0.because);
   assert.equal('poolNamingKey' in off.calls[0].input, false);
   assert.equal('pool' in backupstate.readState(P.org, P.member).state, false);
-  // On: the epoch's block is on disk before the snapshot, its key is the one handed over, and the names come back into it.
+  // On: the epoch's block is on disk before the snapshot, its key is the one handed over, and no names are kept in it.
   const on = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1', poolNames: [pname] });
   const r1 = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: on, pool: true }));
   assert.equal(r1.ok, true, r1.because);
+  assert.equal('poolNames' in r1, false, 'the pool names are not handed to the caller');
   const { input, onDisk } = on.calls[0];
   assert.equal(onDisk.state.pool.epoch, '4');
   assert.ok(onDisk.state.pool.namingKey.equals(input.poolNamingKey), 'the pool key was not on disk first');
@@ -479,4 +480,21 @@ test('kosmos#10544 slice (i): the pool block is kept only with the pool on, and 
   assert.equal(rf.ok, false);
   assert.ok(failed.calls[0].input.poolNamingKey.equals(input.poolNamingKey));
   assert.ok(backupstate.readState(P.org, P.member).state.pool.namingKey.equals(input.poolNamingKey));
+});
+
+test('kosmos#10544 slice (i): KOSMOS_BACKUP_POOL turns the pool on only when it is "1" (trimmed), and is off by default', async () => {
+  const saved = process.env.KOSMOS_BACKUP_POOL;
+  try {
+    for (const [value, on] of [[undefined, false], ['0', false], ['', false], ['true', false], ['1', true], [' 1 ', true]]) {
+      if (value === undefined) delete process.env.KOSMOS_BACKUP_POOL; else process.env.KOSMOS_BACKUP_POOL = value;
+      const P = { org: `org-pool-env-${String(value).trim() || 'unset'}-${on}`, member: 'acct1' };
+      const t = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1' });
+      const r = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 2)), takeSnapshot: t }));
+      assert.equal(r.ok, true, r.because);
+      assert.equal('poolNamingKey' in t.calls[0].input, on, `KOSMOS_BACKUP_POOL=${JSON.stringify(value)}`);
+      assert.equal('pool' in backupstate.readState(P.org, P.member).state, on, `KOSMOS_BACKUP_POOL=${JSON.stringify(value)}`);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.KOSMOS_BACKUP_POOL; else process.env.KOSMOS_BACKUP_POOL = saved;
+  }
 });
