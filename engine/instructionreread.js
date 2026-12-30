@@ -19,7 +19,8 @@
  * Atomic tmp + rename; an unreadable or odd file reads as empty. A debt ends without a line when the agent has started a
  * session since it was last owed (startedSince: it read the new file at that start), when the agent is missing from the
  * roster at two passes running (gone), or after GIVE_UP_MS. It is held, not ended, while the agent is stood down (every
- * project it is in paused or switched off for it: the person's control, as for the other automatic lines).
+ * project it is in paused or switched off for it: the person's control, as for the other automatic lines), while it
+ * waits to ride on another line (kosmos#11717), and while the agent takes no turn (kosmos#11982, turnSince).
  *
  * passOnce delivers. It types only into an IDLE card of ours that was idle at the previous pass too (the rule the
  * community turn and the reply nudge use): a line typed into a permission prompt or a question menu would be submitted
@@ -167,10 +168,14 @@ function startedSince(rows, at) {
 }
 
 /* kosmos#11982: has the agent taken a turn since `at`? The 6-hour fallback exists for an agent woken by something that is
-   not a Kosmos line (a scheduled tick, a message from outside Kosmos), which may act on old instructions; an agent that
-   took no turn cannot, so it is not woken for the notice alone. Any report after `at` that a turn wrote counts: working,
-   needs_you, blocked, or an idle the hook or the agent wrote (a turn's end, so a turn that began before `at` and ran past
-   it counts too). Not 'started'/'stopped' (a start ends the debt anyway) and not a person's clear. Pure: true, false, or
+   not a Kosmos line (a scheduled tick, a message from outside Kosmos), which may act on old instructions. An agent that
+   has taken no turn has not acted on them YET, so it is not woken for the notice alone. The cost, accepted: its FIRST
+   outside turn after the wait runs on the old instructions, and the notice reaches it at the next pass after that turn;
+   only a second outside turn is protected, as every turn was before. Any report after `at` that a turn wrote counts:
+   working, needs_you, blocked, or an idle the hook or the agent wrote (a turn's end, so a turn that began before `at`
+   and ran past it counts too); a turn a Kosmos line started counts as well (it cannot be told apart, and such a line
+   normally carried the notice). Not 'started'/'stopped' (not a turn; a start after the last owe ends the debt in
+   gateDebt) and not a person's clear. Pure: true, false, or
    null when the history cannot say (no record, as a provider whose hook never writes, or a cut tail that may hide rows
    after `at`); the pass types on null, so this can only remove a wake, never hide a needed one. */
 function turnSince(rows, at) {
@@ -1296,8 +1301,10 @@ async function passOnce(o) {
          so the notice costs the agent no turn of its own; only one no line has carried by then is typed by itself. */
       if (Number.isFinite(o.rideMs) && now - debt.at < o.rideMs) { out.push({ session, act: 'riding' }); continue; }
       /* kosmos#11982: past rideMs, an agent that has taken no turn since the debt began is not woken for it: the debt stays
-         owed (it rides on the agent's next line, or a session start ends it) until GIVE_UP_MS. Unknown history types. */
-      if (Number.isFinite(o.rideMs)) {
+         owed (it rides on the agent's next line, or a session start ends it). Unknown history types. Only until rideMs
+         before GIVE_UP_MS: then it is typed as before, so a quiet debt never expires untold (review 1); a quiet agent is
+         woken at most once per GIVE_UP_MS. */
+      if (Number.isFinite(o.rideMs) && now - lastOf(debt) < GIVE_UP_MS - o.rideMs) {
         let rows = null;
         try { rows = o.history(session); } catch { rows = null; }
         if (turnSince(rows, debt.at) === false) { out.push({ session, act: 'quiet' }); continue; }
