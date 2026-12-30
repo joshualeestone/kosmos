@@ -3899,6 +3899,9 @@ const autorestartPending = new Map();   // session -> the climb's first ask (aut
    happened, and the next band may ask and restart again. Neither map is cleared when the pass is off (autorestartOn): the
    brake and the platform are fixed for the life of the process, and an off pass never fills them. */
 const autorestartGivenUp = new Map();
+/* kosmos#12016: session -> { since, because }: the first held (COULD_NOT) prompt of a climb that promised a restart, while
+   no ask of it has landed. Cleared by a prompt that may have landed and by the climb ending (the minute's sweep). */
+const autorestartHeld = new Map();
 /* Review 5: both maps are memory only, accepted: after a board restart the bands map is empty too, so the next minute asks
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
 /* kosmos#12016: the words of Kosmos's memory line in a direct conversation (chat.withMemoryRow's `text`): null with
@@ -3906,8 +3909,9 @@ const autorestartGivenUp = new Map();
    cannot, in cannotRestartNote's words. Two failures of a restart Kosmos promised are told here too:
    - given up on this climb: the give-up words with what failed, for an agent on a project (its rooms got the line; one
      on no project already has it stored in this conversation, so nothing is added);
-   - promised and still not made STUCK_MS after the ask: autorestart.stuckNote, with what the restart waits on.
-   `o` holds seams for the test: restarts, hasJob, givenUp, pending, rooms (session -> project ids), now. */
+   - promised and failing (autorestart.stuckFor: refused, or idle STUCK_MS after the ask on a failing wait): stuckNote;
+   - every ask of the climb held for STUCK_MS (autorestartHeld): heldNote.
+   `o` holds seams for the test: restarts, hasJob, givenUp, pending, held, rooms (session -> project ids), now. */
 function autosaveMemoryText(card, enabled, o = {}) {
   if (enabled !== true) return null;
   const name = card && typeof card.name === 'string' ? card.name.trim() : '';
@@ -3924,9 +3928,11 @@ function autosaveMemoryText(card, enabled, o = {}) {
   let e = null;
   try { e = typeof pending.get === 'function' ? pending.get(session) : null; } catch { e = null; }
   const now = typeof o.now === 'number' ? o.now : Date.now();
-  if (e && e.ended !== true && Number.isFinite(e.at) && now - e.at >= autorestart.STUCK_MS) {
-    return autorestart.stuckNote(name, (now - e.at) / 60000, e.lastWhy);
-  }
+  const stuck = autorestart.stuckFor(e, card && card.state === 'idle', now);
+  if (stuck) return autorestart.stuckNote(name, stuck.minutes, stuck.why);
+  let h = null;
+  try { h = (o.held || autorestartHeld).get(session) || null; } catch { h = null; }
+  if (!e && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000, h.because);
   const restarts = 'restarts' in o ? o.restarts : autorestartOn();
   const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
@@ -4096,7 +4102,7 @@ let autohandoffBusy = false;
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp) {
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp, held = autorestartHeld) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -4146,6 +4152,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
            is the session that was asked. A new climb's first ask replaces an ended wait (autorestart.noteAsked). */
         const e = row && f !== null && f < setting.threshold ? pending.get(row.sessionName) : null;
         if (e) e.ended = true;
+        if (row && f !== null && f < setting.threshold && held) held.delete(row.sessionName);   // kosmos#12016: the climb ended
       }
       // Review 9: only a reading that accounts for every pane (rosterOf's `complete`) says an agent is gone.
       if (gaveUp && typeof gaveUp.keys === 'function' && roster.complete !== false) {
@@ -4154,6 +4161,14 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       }
     } catch { /* best effort */ }
     for (const p of (swept && swept.prompted) || []) {
+      /* kosmos#12016: a climb whose every ask is held (COULD_NOT) never starts a restart; autorestartHeld keeps when the
+         first was held, so the direct conversation can say so after STUCK_MS. Any ask that may have landed clears it. */
+      try {
+        if (held && p.restarts === true && p.verdict === chat.DELIVERY.COULD_NOT) {
+          const h = held.get(p.session);
+          held.set(p.session, { since: h && Number.isFinite(h.since) ? h.since : Date.now(), because: p.because || (h && h.because) || null });
+        } else if (held) held.delete(p.session);
+      } catch { /* best effort */ }
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
       /* kosmos#11999: a prompt that may have landed (anything but COULD_NOT) is an ask the restart waits on, for a Claude
          agent the prompt promised a restart to (p.restarts: the very answer its wording used, review 3). */
@@ -26860,8 +26875,8 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#11535: Kosmos's line while the agent's memory is over auto-save's own threshold, never beside a question, an
        account problem or a first message not picked up (chat.memoryNearFull). */
     /* kosmos#12016 (Josh 12-30: a person never sees "nearly full" while Auto-save is on; it happens in the background):
-       with Auto-save on the line shows only when Kosmos cannot restart the agent itself, in cannotRestartNote's words (why it
-       cannot, and how to restart it by hand). With Auto-save off it is #11535's line, unchanged. */
+       with Auto-save on the line shows only for a failure of the automatic restart, in autosaveMemoryText's words. With
+       Auto-save off it is #11535's line, unchanged. */
     let memoryNearFull = false;
     let memoryText = null;
     try {

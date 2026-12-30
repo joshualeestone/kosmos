@@ -510,3 +510,24 @@ test('review 16: the pickup reads a roster copy refreshed off the board thread, 
   assert.ok(reads.length >= 1 && reads[0].after === true, 'the copy was not read off the thread');
   assert.deepEqual(seen, copy, 'the pickup did not read the off-thread copy');
 });
+
+test('kosmos#12016: a climb whose asks are all held is remembered from its first hold, and any ask that lands clears it', async () => {
+  const held = new Map();
+  const row = () => [card('quiet', 90)];
+  const run = (state, because) => ahTick(new Map(), new Map(), async () => row(), () => row(), ON,
+    () => ({ state, because }), () => 1, new Map(), new Map(), true, new Map(), held);
+  await run(chat.DELIVERY.COULD_NOT, 'held: words in its box');
+  const first = held.get(S.quiet);
+  assert.ok(first && Number.isFinite(first.since), 'a held ask of a promised restart was not remembered');
+  assert.equal(first.because, 'held: words in its box');
+  await run(chat.DELIVERY.COULD_NOT, 'held: words in its box');
+  assert.equal(held.get(S.quiet).since, first.since, 'a later hold moved the start of the wait');
+  await run(chat.DELIVERY.PLACED);
+  assert.equal(held.has(S.quiet), false, 'an ask that landed left the climb counted as held');
+  /* The climb ending clears it too. */
+  held.set(S.quiet, { since: 1, because: 'x' });
+  const low = () => [card('quiet', 30)];
+  await ahTick(new Map(), new Map(), async () => low(), () => low(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), new Map(), true, new Map(), held);
+  assert.equal(held.has(S.quiet), false, 'a climb under the threshold kept its hold');
+});
+

@@ -5458,8 +5458,8 @@ const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
  * kosmos#11535: Kosmos's quiet line at the end of an agent's direct conversation while its memory (the context window)
  * is nearly full. Mona Lisa's design (the card, 12-19): every agent with a readable fill, at auto-save's own threshold, so a
  * person who reads the conversation and never opens a room is told too, and an agent on no project is not left with only
- * the ring. kosmos#12016: with Auto-save on, the route shows it only when Kosmos cannot restart the agent itself, in other
- * words (withMemoryRow's `text`). Like withAccountRow it is NOT stored: it is derived on every read from the agent's card, so
+ * the ring. kosmos#12016: with Auto-save on, the route shows it only for a failure of the automatic restart, in other
+ * words (withMemoryRow's `text`, from the server's autosaveMemoryText). Like withAccountRow it is NOT stored: it is derived on every read from the agent's card, so
  * there is one at most and it goes away by itself once a restart or the agent's own summarising drops the fill. Not a
  * push, not Needs attention: nothing breaks if it is ignored (the agent summarises and carries on).
  *

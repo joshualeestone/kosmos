@@ -184,11 +184,25 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   assert.doesNotMatch(t(ours, true, { ...base, givenUp: only(gave) }), /Fresh start/);
   assert.equal(t(ours, true, { ...base, givenUp: only(gave), rooms: () => [] }), '',
     'an agent on no project got the give-up twice (its stored line is already in this conversation)');
-  const asked = (agoMin, extra) => only({ at: base.now - agoMin * 60000, lastWhy: 'it is still working', ...extra });
-  assert.equal(t(ours, true, { ...base, pending: asked(31) }), ar.stuckNote('Dana', 31, 'it is still working'),
-    'a promised restart still not made after 30 minutes was not told');
-  assert.equal(t(ours, true, { ...base, pending: asked(29) }), '', 'CONTROL: a restart under 30 minutes in is told early');
-  assert.equal(t(ours, true, { ...base, pending: asked(45, { ended: true }) }), '', 'an ended climb was told as stuck');
-  assert.match(ar.stuckNote('Dana', 31.9, 'it is still working.'), /^Kosmos asked Dana for its Auto-save handoff 31 minutes ago and has not been able to restart it yet \(it is still working\)\. If it does not restart, open its AI Settings/);
-  assert.doesNotMatch(ar.stuckNote('Dana', 31, 'x'), /nearly full|\u2014|~/);
+  const idle = { ...ours, state: 'idle' };
+  const asked = (agoMin, extra) => only({ at: base.now - agoMin * 60000, lastWhy: 'its handoff is not written yet', ...extra });
+  assert.equal(t(idle, true, { ...base, pending: asked(31) }), ar.stuckNote('Dana', 31, 'its handoff is not written yet'),
+    'an idle agent that never wrote its handoff 30 minutes after the ask was not told');
+  assert.equal(t(idle, true, { ...base, pending: asked(29) }), '', 'CONTROL: under 30 minutes is told early');
+  assert.equal(t(idle, true, { ...base, pending: asked(45, { ended: true }) }), '', 'an ended climb was told as stuck');
+  /* Waits the restart makes by design are never told (Josh 12-30: in the background; "it never interrupts"). */
+  for (const why of ['it is working', 'it has 1 background command running', 'not now: quiet hours', 'ready; checking once more next minute']) {
+    assert.equal(t(idle, true, { ...base, pending: asked(90, { lastWhy: why }) }), '', 'a designed wait was told as a failure: ' + why);
+  }
+  assert.equal(t({ ...ours, state: 'working' }, true, { ...base, pending: asked(90) }), '', 'a working agent was told as stuck');
+  /* A refused restart is told at once with the refusal, whatever the wait reason after it. */
+  assert.equal(t(ours, true, { ...base, pending: asked(1, { lastWhy: 'ready; checking once more next minute', lastRefusal: 'the window did not close' }) }),
+    ar.stuckNote('Dana', null, 'the window did not close'));
+  /* Every ask held: told after 30 minutes, with the hold's reason; an ask that landed (a pending entry) is the stuck rule's. */
+  const held = (agoMin) => only({ since: base.now - agoMin * 60000, because: 'held: words in its box' });
+  assert.equal(t(ours, true, { ...base, held: held(31) }), ar.heldNote('Dana', 31, 'held: words in its box'), 'a climb held for 30 minutes was not told');
+  assert.equal(t(ours, true, { ...base, held: held(29) }), '', 'CONTROL: a hold under 30 minutes was told early');
+  assert.match(ar.heldNote('Dana', 31, 'held: words in its box'), /^Kosmos has not been able to ask Dana for its Auto-save handoff for 31 minutes \(words in its box\), so it cannot restart it yet\. If nothing changes, open Dana\u2019s AI Settings/);
+  assert.match(ar.stuckNote('Dana', 31.9, 'its handoff is not written yet.'), /^Kosmos asked Dana for its Auto-save handoff 31 minutes ago and has not been able to restart it yet \(its handoff is not written yet\)\. If it does not restart, open Dana\u2019s AI Settings/);
+  for (const n of [ar.stuckNote('Dana', 31, 'x'), ar.heldNote('Dana', 31, 'x')]) assert.doesNotMatch(n, /nearly full|\u2014|~/);
 });
