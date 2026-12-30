@@ -38,7 +38,8 @@
  *   flags stand beside them (a snapshot taken is still taken; its chunks are uploaded again next run).
  * A first run (no pointer) whose key step refuses keeps that answer's job state in the named pair's file (when the file
  * holds none of its own) and stops; one whose key step names no pair keeps nothing (there is no file to keep it in).
- * deps: ensureMemberKey, pointerName, requireProof and planGb (a personal backup's); for tests, takeSnapshot, deviceKey, macRequest, now, snapshotId.
+ * deps: ensureMemberKey, pointerName, requireProof and planGb (a personal backup's); for tests, takeSnapshot, deviceKey, macRequest, now, snapshotId,
+ *   and pool (true or false: overrides KOSMOS_BACKUP_POOL, kosmos#10544).
  */
 const fs = require('fs');
 const path = require('path');
@@ -150,16 +151,16 @@ async function runPaired(input, deps, seen) {
       // The snapshot step could not write the state, so no snapshot was taken: its own answer says why, and writing
       // again would only fail again under a sentence claiming the backup ran.
       // A second pass in a granted week can fail its write after the first pass's checkpoints: their count rides along.
-      if (ref.unwritable) return Object.assign(stripState(r.result), ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, ref.poolSkipped ? { poolSkipped: true } : {});
+      if (ref.unwritable) return Object.assign(stripState(r.result), ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {});
       ref.state = Object.assign({}, ref.state, { job: r.state });
       try { await backupstate.writeStateAsync(known.org, known.member, ref.state); } catch (err) {
         // The run's own answer stands, flags and all; the write failure rides beside it (review 1). "Ran" only when a
         // snapshot was taken.
-        return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, ref.poolSkipped ? { poolSkipped: true } : {}, { stateNotKept: true,
+        return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, { stateNotKept: true,
           stateBecause: (ref.took ? 'the backup ran, but this computer could not keep what it needs for the next one' : 'this computer could not keep the backup state') + fixed(err) },
           err && err.retry ? { stateRetry: true } : {}, err && err.code === 'refused' && !err.retry ? { refusedState: true } : {});
       }
-      return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, ref.poolSkipped ? { poolSkipped: true } : {});
+      return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {});
     }
     return { ok: false, pairChanged: true, because: 'Kosmos+ named another company or member twice in one run; this computer tries again next time' };
   } catch (err) {
@@ -217,8 +218,8 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     let pool = null;
     if (poolOn(deps)) {
       // Defensive: backupjob refuses an epoch below 1 and every safe integer fits forEpoch's form, so no run reaches the
-      // catch today; if one did, the pool is left out of that run and the answer says so (poolSkipped).
-      try { pool = backupstate.forEpoch(ref.state, String(k.epoch), { memberKeyId }); } catch { pool = null; ref.poolSkipped = true; }
+      // catch today; if one did, the pool is only left out of that run (review 3: no flag for a path nothing reaches).
+      try { pool = backupstate.forEpoch(ref.state, String(k.epoch), { memberKeyId }); } catch { pool = null; }
       if (pool) ref.state = backupstate.withPool(ref.state, pool);
     }
     try { await backupstate.writeStateAsync(pair.org, pair.member, ref.state); } catch (err) {

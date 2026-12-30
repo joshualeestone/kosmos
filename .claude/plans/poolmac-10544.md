@@ -34,6 +34,10 @@ a key that has already survived real reads and writes, and with the switch off n
 
 ## Not in this slice
 Grant `pool` field and uploads (ii); /extend and /manifest-pool (iii); restore reads of pool chunks (iv); company backup.
+Company runs: the switch is one check in runBackup, so with it on a company run also keeps a pool key and computes pool
+names (nothing is sent, so no harm). Slice (ii) must decide, before any upload, whether company backups use the pool
+(KOSMOS_BACKUP_POOL is one global switch while company backup is per company). The computed names are for slice (ii)
+to consume; until then they cost one extra HMAC per chunk with the switch on.
 
 ## Checks
 - New tests: forEpoch resume / new-key arms; sync and async read and write keep `pool` (a key, no names); switch off
