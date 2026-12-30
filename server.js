@@ -3933,12 +3933,12 @@ function autosaveMemoryText(card, enabled, o = {}) {
   if (stuck) return autorestart.stuckNote(name, stuck.minutes, stuck.why);
   let h = null;
   try { h = (o.held || autorestartHeld).get(session) || null; } catch { h = null; }
-  if (!e && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000);
+  if ((!e || e.ended === true) && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000);
   const restarts = 'restarts' in o ? o.restarts : autorestartOn();
   const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
 }
-/* kosmos#12016: the clause for the person when autorestartOn is false ("Kosmos cannot restart Ada by itself: ..."). */
+/* kosmos#12016: the clause for the person when autorestartOn is false ("Auto-save cannot restart Ada by itself: ..."). */
 function autorestartOffWhy() {
   if (process.platform === 'win32') return 'Kosmos does not restart agents on Windows';
   if (process.env.AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF === '1') return 'automatic restarts are switched off on this computer';
@@ -4193,11 +4193,12 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
            a restart (p.restarts, review 3) posts nothing. If it reached nothing (COULD_NOT) the climb stays untold, so a
            later prompt of it decides again. */
         if (p.restarts === true) { if (p.verdict === chat.DELIVERY.COULD_NOT) told.delete(p.session); continue; }
-        /* Otherwise the room hears why Kosmos cannot restart it. An agent Kosmos could restart that got no promise was given
-           up on this climb, and the give-up line already said what failed. */
+        /* Otherwise the room hears why Kosmos cannot restart it. This fresh row can answer differently from the sweep's
+           read that made the promise: if it now finds nothing in the way, the climb is left untold so a later prompt
+           decides again, unless it was given up (the give-up line already said what failed). */
         let why = '';
         try { why = autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()); } catch { why = ''; }
-        if (!why) continue;
+        if (!why) { if (!(gaveUp && gaveUp.has(p.session))) told.delete(p.session); continue; }
         let wrote = 0;
         // No name: '' gives cannotRestartNote's nameless words ("its AI Settings"), never a tmux session id.
         try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', why); } catch { wrote = 0; }

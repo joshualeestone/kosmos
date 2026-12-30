@@ -553,7 +553,8 @@ test('kosmos#12016: a refused restart keeps what failed on the entry, and stuckF
 test('kosmos#12016: stuckFor tells only failing waits, idle and STUCK_MS after the ask', () => {
   const at = 1_000_000;
   const late = at + ar.STUCK_MS;
-  const e = (lastWhy, extra) => ({ at, lastWhy, ...extra });
+  // passOnce's bookkeeping: lastFailingWhy holds the last failing wait (see the test below for it from real passes).
+  const e = (lastWhy, extra) => ({ at, lastWhy, lastFailingWhy: ar.FAILING_WAITS.has(lastWhy) ? lastWhy : null, ...extra });
   for (const why of ar.FAILING_WAITS) assert.deepEqual(ar.stuckFor(e(why), true, late), { why, minutes: 30 }, why);
   assert.equal(ar.stuckFor(e('its handoff is not written yet'), true, late - 1), null, 'told before STUCK_MS');
   assert.equal(ar.stuckFor(e('its handoff is not written yet'), false, late), null, 'a working agent was told as stuck');
@@ -563,3 +564,24 @@ test('kosmos#12016: stuckFor tells only failing waits, idle and STUCK_MS after t
   }
   assert.equal(ar.stuckFor(null, true, late), null);
 });
+
+test('kosmos#12016: a restart that keeps falling back at its last check is failing, between fallbacks too; a designed wait clears it', async () => {
+  let box = false;
+  const { o } = deps({ boxEmpty: () => box });
+  ask(o.pending);
+  const seen = new Set();
+  for (let i = 0; i < 6; i++) { const out = await ar.passOnce(o); for (const a of out.acts) seen.add(a.why); }
+  const e = o.pending.get(A);
+  assert.ok(seen.has('it was busy, held text in its box, or could not be read, just before the restart'), 'fixture: never fell back');
+  assert.ok(seen.has('ready; checking once more next minute'), 'fixture: never had a ready pass between fallbacks');
+  assert.equal(e.lastFailingWhy, 'it was busy, held text in its box, or could not be read, just before the restart',
+    'a neutral ready pass between fallbacks cleared the failure');
+  const later = e.at + ar.STUCK_MS;
+  assert.equal(ar.stuckFor(e, true, later).why, e.lastFailingWhy, 'a restart stuck at its last check was not told');
+  /* A designed wait (it is working) clears it. */
+  o.isIdle = () => false;
+  await ar.passOnce(o);
+  assert.equal(o.pending.get(A).lastFailingWhy, null, 'a designed wait left the failure standing');
+  void box;
+});
+

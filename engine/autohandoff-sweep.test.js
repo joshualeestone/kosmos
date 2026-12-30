@@ -141,14 +141,14 @@ test('kosmos#11532: tell is true on the first prompt of a climb whatever its del
 
 test('kosmos#12016: cannotRestartNote says why Kosmos cannot restart the agent, and nothing when it can', () => {
   const { cannotRestartNote } = require('./autohandoff-sweep');
-  assert.equal(cannotRestartNote('Dana', 'it is not a Claude agent'), 'Kosmos cannot restart Dana by itself:'
+  assert.equal(cannotRestartNote('Dana', 'it is not a Claude agent'), 'Auto-save cannot restart Dana by itself:'
     + ' it is not a Claude agent. To start it fresh without losing its place, open Dana\u2019s AI Settings in Kosmos on'
     + ' your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
   /* The restart dialog needs a window Kosmos started and its launch job, so those reasons are not sent to it. */
   assert.equal(cannotRestartNote('Ada', 'its swarm is paused'), '', 'a paused swarm (a wait by design) was told as a failed restart');
   for (const why of ['Kosmos did not start it.', 'Kosmos cannot find how it was started', 'Kosmos cannot read it']) {
     const n = cannotRestartNote('', why);
-    assert.match(n, /^Kosmos cannot restart this agent by itself: (Kosmos did not start it|Kosmos cannot find how it was started|Kosmos cannot read it)\. To start it fresh, start it again yourself the way it was first started\.$/, n);
+    assert.match(n, /^Auto-save cannot restart this agent by itself: (Kosmos did not start it|Kosmos cannot find how it was started|Kosmos cannot read it)\. To start it fresh, start it again yourself the way it was first started\.$/, n);
     assert.doesNotMatch(n, /AI Settings|Write a handoff/, 'a reason the dialog refuses too was sent to it');
   }
   assert.match(cannotRestartNote('Dana', 'Kosmos does not restart agents on Windows'), /open Dana\u2019s AI Settings/, 'CONTROL: a reason the dialog can handle keeps its steps');
