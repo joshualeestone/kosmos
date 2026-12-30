@@ -546,7 +546,7 @@ test('kosmos#12016: a refused restart keeps what failed on the entry, and stuckF
   assert.ok(e, 'a first refusal dropped the wait (it retries before giving up)');
   assert.equal(e.lastRefusal, 'the window did not close');
   await ar.passOnce(o);   // the next pass waits again ("ready; checking once more next minute")
-  assert.deepEqual(ar.stuckFor(o.pending.get(A), false, Date.now()), { why: 'the window did not close', minutes: null },
+  assert.deepEqual(ar.stuckFor(o.pending.get(A), false, Date.now()), { why: 'the window did not close', minutes: null, fromRefusal: true },
     'the person was told the internal wait reason instead of what failed');
 });
 
@@ -608,8 +608,10 @@ test('kosmos#12016: an agent found working at the last check is a designed wait,
 
 test('kosmos#12016: each failing wait judge and the last check give is in FAILING_WAITS (a reworded reason fails here)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, 'autorestart.js'), 'utf8');
-  for (const why of ar.FAILING_WAITS) assert.ok(src.split("'" + why + "'").length >= 3, 'FAILING_WAITS names a reason nothing gives: ' + why);
-  for (const why of ar.NEUTRAL_WAITS) assert.ok(src.split("'" + why + "'").length >= 3, 'NEUTRAL_WAITS names a reason nothing gives: ' + why);
+  // The emitter forms only (judge's reset('...'), the last check's ternary, a why: field), never the sets that name them.
+  const emitted = (why) => ["reset('", "? '", ": '", "why: '"].some((pre) => src.includes(pre + why + "'"));
+  for (const why of ar.FAILING_WAITS) assert.ok(emitted(why), 'FAILING_WAITS names a reason nothing gives: ' + why);
+  for (const why of ar.NEUTRAL_WAITS) assert.ok(emitted(why), 'NEUTRAL_WAITS names a reason nothing gives: ' + why);
 });
 
 test('kosmos#12016: a fresh read that fails at the last check stays a failing wait, not "working"', async () => {
