@@ -517,3 +517,12 @@ test('review 13: after a wait on an unread memory (how a Clear shows), a low rea
   assert.equal(out.acts[0].act, 'dropped');
   assert.equal(out.acts[0].tellAgent, false, 'a cleared conversation was to be told about a handoff it never heard of');
 });
+
+test('review 14: a long step whose duration grows logs its wait once', async () => {
+  let m = 5;
+  const d = deps({ running: () => ['a helper agent, running for ' + (m++) + ' minutes'] });
+  ask(d.o.pending);
+  const lines = [];
+  for (let i = 0; i < 3; i++) for (const a of (await ar.passOnce(d.o)).acts) { const l = ar.logLine(a); if (l) lines.push(l); }
+  assert.equal(lines.length, 1, 'logged every minute: ' + lines.join(''));
+});

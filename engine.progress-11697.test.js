@@ -74,6 +74,7 @@ test('background jobs and a background wait are said, on working and idle cards'
   const working = cardOf(t, 'mara', { state: 'working' });
   assert.equal(progress.sentenceFor({ ...working, backgroundShells: 1 }, { now: NOW }), 'mara is working. One job is running in the background.');
   assert.equal(progress.sentenceFor({ ...working, backgroundShells: 3 }, { now: NOW }), 'mara is working. 3 jobs are running in the background.');
+  assert.equal(progress.sentenceFor({ ...working, backgroundShells: 1, backgroundTasks: 1 }, { now: NOW }), 'mara is working. 2 jobs are running in the background.', 'kosmos#11999: a helper agent from the task list was not counted');
   assert.equal(progress.sentenceFor({ ...working, stateBackgroundWait: true }, { now: NOW }), 'mara is waiting on background work it started.');
   const idle = cardOf(t, 'leo', { state: 'idle' });
   assert.equal(idle.cardWord, 'Idle', 'the control');

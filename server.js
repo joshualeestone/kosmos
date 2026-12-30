@@ -3926,7 +3926,8 @@ function autorestartMaybe(session, cannotStart) { return autorestartNote(session
 function autorestartSay(session, text) {
   /* Review 13: a line that did not land (quiet hours, the usage cap, a held box) leaves the agent waiting; the board log
      keeps a trace of it. */
-  return Promise.resolve().then(() => chat.deliverAsync(session, text, safeRoster(), undefined, undefined, { movedNote: false }))
+  // Review 14: the roster read off the board's thread (#9486), as the minute's sweep reads it.
+  return Promise.resolve().then(async () => chat.deliverAsync(session, text, (await safeRosterUnheld()) || [], undefined, undefined, { movedNote: false }))
     .then((d) => {
       if (!d || d.state !== chat.DELIVERY.PLACED) {
         try { process.stdout.write('autorestart: ' + session + ' line not placed (' + String(d && d.state) + ')\n'); } catch { /* best effort */ }
