@@ -1228,6 +1228,7 @@ function emitStagingRevertWarning(write = (s) => process.stderr.write(s)) {
 const autohandoff = require('./engine/autohandoff'); // #1724: auto-handoff on context fill
 const autohandoffSweep = require('./engine/autohandoff-sweep'); // #1724: the consume half (the sweep)
 const handoffRestart = require('./engine/handoff-restart'); // #3492: "write a handoff, then restart" prompts + freshness gate
+const autorestart = require('./engine/autorestart'); // kosmos#11999: Auto-save restarts the agent once its handoff is written
 const handoffScan = require('./engine/handoffscan'); // kosmos#11911: a pickup line names credential-shaped lines in the handoff
 const boardauth = require('./engine/boardauth'); // #1946: token-gate the loopback bind so another macOS account cannot reach it
 const boardproof = require('./engine/boardproof'); // #1765: prove this board holds a client's token before the client sends it
@@ -3880,8 +3881,8 @@ async function sweepRosterWait({ person = false } = {}) {
    Returns how many rooms took the note: an agent on no project, or whose writes all failed, gets 0, and the tick then
    leaves its climb untold. A direct-conversation notice is the card's follow-up. */
 const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
-function autohandoffTellRooms(session, name, fill) {
-  const text = autohandoffSweep.nearFullNote(name, fill);
+function autohandoffTellRooms(session, name, fill, restarts) {
+  const text = autohandoffSweep.nearFullNote(name, fill, restarts);   // kosmos#11999: says Kosmos restarts it, when it will
   let wrote = 0;
   for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* the note is furniture */ } }
   return wrote;
@@ -3891,8 +3892,81 @@ function autohandoffTellRooms(session, name, fill) {
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
+/* kosmos#11999: Auto-save restarts an agent once the handoff it asked for is written and the agent is idle with nothing
+   running (engine/autorestart.js says when; it never interrupts). Part of Auto-save, no switch of its own. Only where
+   the board really starts agents (live execution: inert under tests), never on Windows (its rows give no reading of what
+   runs), and AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF=1 is the operator's brake (and the card's control). */
+const autorestartPending = new Map();   // session -> the climb's first ask (autorestart.noteAsked)
+function autorestartOn() {
+  try {
+    return process.platform !== 'win32' && process.env.AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF !== '1'
+      && liveExecution.liveExecutionAllowed() === true;
+  } catch { return false; }
+}
+/* The pickup after the restart: the account move's (#9010), which waits for the NEW session to come up idle and types
+   the handoff pointer (handoffRestart.pickupPrompt), here with its own words for a pointer that did not land. */
+const autorestartPickup = moveHandoffDeps({ tell: (n) => { try { keepAgentReply(n, autorestart.restartedNote(autorestartShown(n), null, false), undefined, { kosmos: true }); } catch { /* best effort */ } } });
+function autorestartShown(session) { try { return status.readIdentity(session).displayName || session; } catch { return session; } }
+/* The line that it restarted: in each room it is on, or in its own conversation when it is on none. */
+function autorestartTell(session, fill, picked) {
+  const text = autorestart.restartedNote(autorestartShown(session), fill, picked);
+  let wrote = 0;
+  for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* furniture */ } }
+  if (!wrote && picked) { try { keepAgentReply(session, text, undefined, { kosmos: true }); } catch { /* best effort */ } }
+  return wrote;
+}
+let autorestartBusy = false;
+async function autorestartTick(o = {}) {
+  if (autorestartBusy) return null;
+  const on = typeof o.on === 'function' ? o.on : autorestartOn;
+  if (!on()) return null;
+  autorestartBusy = true;
+  try {
+    const pending = o.pending || autorestartPending;
+    if (!pending.size) return null;
+    const setting = autohandoff.settingFrom((o.settings || (() => store.readSettings()))());
+    if (!setting.enabled) { pending.clear(); return null; }   // Auto-save switched off: nothing it asked for is acted on
+    const roster = await (o.read || sweepRosterWait)();
+    if (!Array.isArray(roster)) return null;
+    const out = await autorestart.passOnce({
+      pending,
+      roster,
+      threshold: setting.threshold,
+      snap: o.snap || ((session) => handoffFileSnap(session)),
+      running: o.running || ((card) => restartrunning.runningLines(card)),
+      isIdle: o.isIdle || ((card) => require('./engine/assigner').idleCard(card)),
+      allowedNow: o.allowedNow || (() => {
+        try { const op = require('./engine/orgpolicy'); op.inForce(); const q = op.quietAllows(); if (q && q.ok !== true) return q; } catch { /* a fault reads as open */ }
+        try { const c = require('./engine/usagecap').capAllows(); if (c && c.ok !== true) return c; } catch { /* a fault reads as open */ }
+        return { ok: true };
+      }),
+      heldByMove: o.heldByMove || ((session) => removal.heldByMove(session)),
+      fresh: o.fresh || (() => safeRosterUnheld({ after: true })),
+      restart: o.restart || (async (session) => {
+        let start = null;
+        try { start = await sessionStartForAsync(session); } catch { start = null; }
+        (o.pickupDeps || autorestartPickup).remember(session, { start, at: Date.now() });
+        // 'restart': the card's word for a plain restart (engine/disruption.js CAUSES); the log line says why.
+        return removal.restartAsync(session, 'restart');
+      }),
+      RESTARTED: removal.OUTCOME.RESTARTED,
+    });
+    const write = o.write || ((line) => process.stdout.write(line));
+    for (const a of out.acts) {
+      try { const line = autorestart.logLine(a); if (line) write(line); } catch { /* best effort */ }
+      if (a.act !== 'restarted') continue;
+      // The pickup waits minutes for the new session: off this tick, so the next minute is not held by it.
+      const pick = o.pickupDeps || autorestartPickup;
+      const tell = o.tell || autorestartTell;
+      Promise.resolve().then(() => pick.pickup(a.session, a.path, { automatic: true }))
+        .then((r) => !!(r && r.ok), () => false)
+        .then((picked) => { try { tell(a.session, a.fill, picked); } catch { /* furniture */ } });
+    }
+    return out;
+  } finally { autorestartBusy = false; }
+}
 let autohandoffBusy = false;
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold) {
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn()) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -3902,6 +3976,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
     if (!Array.isArray(roster)) return null;
     let freshRead = false;
     let freshRoster = null;
+    const asks = new Map();   // kosmos#11999: each agent's handoff file as it was just before its prompt was sent
     const swept = autohandoffSweep.sweepOnce({
       setting,
       roster,
@@ -3916,6 +3991,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         const now = freshRoster.find((c) => c && c.sessionName === session);
         const fill = now && now.context && Number.isFinite(now.context.percent) ? now.context.percent : null;
         if (fill === null || fill < setting.threshold) return { state: chat.DELIVERY.COULD_NOT, because: 'its context fill was no longer over the threshold just before sending' };
+        try { const ask = { snap: handoffFileSnap(session), at: Date.now(), fill }; asks.set(session, ask); } catch { /* no baseline: not restarted on this ask */ }
         try { return send(session, textToSend, freshRoster, undefined, undefined); }
         catch { return { state: chat.DELIVERY.COULD_NOT }; }
       },
@@ -3925,10 +4001,20 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       community: (session) => autohandoffSweep.communityFor(session),   // #5307
       postAsked,
       told,
+      restarts,   // kosmos#11999
     });
     // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
     for (const p of (swept && swept.prompted) || []) {
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
+      /* kosmos#11999: a prompt that may have landed (anything but COULD_NOT) is an ask the restart waits on, for a Claude
+         agent only (autohandoffSweep.restartsAgent, the same test its prompt's wording used). */
+      if (restarts && p.verdict !== chat.DELIVERY.COULD_NOT && asks.has(p.session)) {
+        const row = roster.find((c) => c && c.sessionName === p.session);
+        if (autohandoffSweep.restartsAgent(true, row)) {
+          const k = asks.get(p.session);
+          try { autorestart.noteAsked(pending, p.session, { before: { exists: k.snap.exists, mtimeMs: k.snap.mtimeMs }, path: k.snap.path, at: k.at, fill: k.fill }); } catch { /* best effort */ }
+        }
+      }
       // kosmos#11532: sweepOnce marks the climb's first prompt (p.tell); the later bands and retries of that climb do not.
       if (p.tell) {
         /* The note follows the prompt's own rule: only a fresh reading at or over the threshold. A fresh read that failed,
@@ -3940,7 +4026,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         if (now === null || now < setting.threshold) { told.delete(p.session); continue; }
         let wrote = 0;
         // No name: '' gives nearFullNote's nameless words ("its AI Settings"), never a tmux session id.
-        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now); } catch { wrote = 0; }
+        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now, autohandoffSweep.restartsAgent(restarts, row)); } catch { wrote = 0; }
         if (!(wrote > 0)) told.delete(p.session);
       }
     }
@@ -4579,6 +4665,9 @@ function moveHandoffDeps(o = {}) {
       if (!ok) told(name);
       return { ok };
     },
+    /* kosmos#11999: Auto-save's restart (autorestartTick) asks for the handoff through its own prompt, not ask() above, so it
+       records the session it is about to restart here; pickup() then waits for a session other than that one. */
+    remember: (rawName, was) => { before.set(clean(rawName), { start: was && Number.isFinite(was.start) ? was.start : null, at: was && Number.isFinite(was.at) ? was.at : Date.now() }); },
     carryOn: (rawName) => chat.deliverAsync(clean(rawName), handoffRestart.carryOnPrompt(), rosterNow(), undefined, undefined, { movedNote: false }),
     maybeRestarted: (rawName, p) => chat.deliverAsync(clean(rawName), handoffRestart.maybeRestartedPrompt(p, p ? handoffScan.warningFor(p) : ''), rosterNow(), undefined, undefined, { movedNote: false }),
   };
@@ -36695,6 +36784,7 @@ function start(port = PORT) {
       const autohandoffPostAsked = new Map();   // #5307: one community post asked per climb
       const ahSweep = setInterval(async () => {
         try { await autohandoffTick(autohandoffBands, autohandoffPostAsked); } catch { /* best-effort, like the nudge sweep */ }
+        try { await autorestartTick(); } catch { /* kosmos#11999: best-effort, the same minute */ }
       }, Number(process.env.AGENT_WORKFORCE_AUTOHANDOFF_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AUTOHANDOFF_MS) : 60 * 1000); // the env is the test seam only
       if (ahSweep && typeof ahSweep.unref === 'function') ahSweep.unref();
       /* #2808 class-1 (c): the INVISIBLE auto-handle sweep. Josh LOCKED 2026-09-14
@@ -38868,6 +38958,7 @@ module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosm
   _askAnsweredForTest: askAnswered, _askHeldForTest: askHeld, _askDropLinesForTest: askDropLines,   // kosmos#11899
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
+  _autorestartTickForTest: autorestartTick,   // kosmos#11999
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
   _promptCommunityOnTaskDoneForTest: promptCommunityOnTaskDone,   // kosmos#7649: the task-done chain, for its test
