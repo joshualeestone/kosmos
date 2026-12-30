@@ -334,3 +334,13 @@ test('#7116 slice 2 round 7: a computer with no signed-in email asks Kosmos+ not
   const bare = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false } }).send, deviceKey: macKey() });
   assert.deepEqual(bare, { ok: false, because: di.SAY.notSent });
 });
+
+test('#7116 slice 2: an invite whose code could not be kept is never handed out (round 36)', async () => {
+  const blocked = require('path').join(require('os').tmpdir(), 'devkeyinvite-notsaved-' + process.pid);
+  require('fs').writeFileSync(blocked, 'a file where the data folder should be');
+  try {
+    assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot: blocked }), { ok: false, because: di.SAY.notSaved });
+    // CONTROL: the same call with a usable data folder makes the invite.
+    assert.equal((await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot: fresh() })).ok, true);
+  } finally { require('fs').rmSync(blocked, { force: true }); }
+});
