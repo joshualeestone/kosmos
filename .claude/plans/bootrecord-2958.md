@@ -1,0 +1,31 @@
+# bootrecord-2958: every board start says why it made no restart note, and when remote access came back
+
+Addresses kosmos#2958 (non-closing). Branch `bootrecord-2958`, off origin/main b8a0252ce1. Owner: Renet Tilley.
+Design posted on the card 12-29 (comment 8204632584).
+
+## Why
+The 12-22 restart of this computer left no restart note (engine/restartnote.js, #5359/#8287), and nothing records which
+of its tests failed: the last-alive file is rewritten every minute, so the reason is lost. And nothing records whether the
+box could be reached from outside after a restart, which is the second half of #2958.
+
+## What (all in engine/restartnote.js; one wiring line in server.js)
+- `whyNoNote(args)`: null exactly when noteFor makes a note, else the first failed test as one word (no-clock,
+  no-last-alive, started-by-person, no-restart, not-running-at-boot, started-late). noteFor is now built on it, so the two
+  cannot disagree (a test asserts they agree on every case).
+- `board-starts.json` (the last 30 starts, oldest first, written 0600 like the other records): at, bootAt, startedBy
+  (supervisor, person or unknown), lastAliveAt, note ('written' or the reason). A bounded JSON file like
+  board-restart-history.json, not the jsonl the card comment named: same writer, same damage handling.
+- `noteRemote(status)`, called from the minute tick with engine/remote.js status(): once per start, the first time the
+  tunnel is up (remoteUpAt), or past WINDOW_MS the state it was in (remoteNotUpBy, remoteState; an unknown word is kept as
+  'unknown'). Written to this start's entry only, and to the note when this start made one.
+- No page wording changes: the record is read from the file (absolute simplification; the card is answered by the file).
+
+## As built
+- Tests: engine/restartnote-2958.test.js, 6 tests; with the existing restartnote tests 43/43.
+- Mutations, each red then restored: no start kept (5 fail), never settled (1), patches the oldest entry (1), note not
+  patched (1), started-late dropped (1).
+
+## Known gaps
+- No test reaches the server.js wiring line (the minute tick calling noteRemote). A string match would only show the
+  text is there, not that it runs; left to review and to the next real restart.
+- "up" means the way in from outside is open, not that a message reached an agent (the card's weakest premise).

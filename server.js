@@ -38039,6 +38039,7 @@ function start(port = PORT) {
           let roster = null;
           try { roster = await sweepRosterWait(); } catch { /* a snapshot can fail; the stuck sweep skips this tick. #7693: these only tell, never type. kosmos#9486: awaited */ }
           try { require('./engine/restartnote').noteRunning(roster); } catch { /* kosmos#8287: a courtesy */ }
+          try { require('./engine/restartnote').noteRemote(remote.status()); } catch { /* kosmos#2958: a courtesy */ }
           const names = new Map();
           for (const a of (roster || [])) if (a && a.sessionName) names.set(store.safeKey(a.sessionName), a.name || a.sessionName);
           crashloop.tellLoops({

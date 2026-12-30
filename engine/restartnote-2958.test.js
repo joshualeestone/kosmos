@@ -1,0 +1,121 @@
+'use strict';
+/**
+ * kosmos#2958: every board start is kept with why it made no restart note, and the first minute the remote tunnel was up
+ * after it. engine/restartnote.js.
+ *
+ *   node --test engine/restartnote-2958.test.js
+ */
+require('../test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-restartnote-2958-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167
+const rn = require('./restartnote');
+
+const MIN = 60 * 1000;
+const NOW = Date.parse('2026-12-22T21:56:00Z');
+const at = (msAgo) => new Date(NOW - msAgo).toISOString();
+const up = (minutes) => minutes * 60;
+
+function clean() {
+  fs.rmSync(path.dirname(rn._files.aliveFile()), { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(rn._files.aliveFile()), { recursive: true });
+  rn.resetForTests();
+}
+const alive = (msAgo) => fs.writeFileSync(rn._files.aliveFile(), JSON.stringify({ at: at(msAgo) }));
+const note = () => { try { return JSON.parse(fs.readFileSync(rn._files.noteFile(), 'utf8')); } catch { return null; } };
+const last = () => rn.startsOf().slice(-1)[0];
+
+test('#2958: whyNoNote names the first failed test, and is null exactly when noteFor makes a note', () => {
+  const base = { now: NOW, uptimeSec: up(2), lastAliveAt: at(3 * MIN), startedBy: 'supervisor' };
+  const cases = [
+    [{}, null],
+    [{ uptimeSec: -1 }, 'no-clock'],
+    [{ now: NaN }, 'no-clock'],
+    [{ lastAliveAt: null }, 'no-last-alive'],
+    [{ startedBy: 'person' }, 'started-by-person'],
+    [{ lastAliveAt: at(1 * MIN) }, 'no-restart'],
+    [{ lastAliveAt: at(40 * MIN) }, 'not-running-at-boot'],
+    [{ uptimeSec: up(30), lastAliveAt: at(31 * MIN), startedBy: undefined }, 'started-late'],
+    [{ uptimeSec: up(30), lastAliveAt: at(31 * MIN) }, null],   // the supervisor's word: late is still a note
+  ];
+  for (const [change, want] of cases) {
+    const args = { ...base, ...change };
+    assert.equal(rn.whyNoNote(args), want, JSON.stringify(change));
+    assert.equal(rn.noteFor(args) === null, want !== null, 'noteFor agrees for ' + JSON.stringify(change));
+  }
+});
+
+test('#2958: a start that makes a note is kept as written; one that makes none is kept with why', () => {
+  clean();
+  alive(3 * MIN);
+  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.ok(note(), 'control: this start made a note');
+  assert.deepEqual(last(), { at: at(0), bootAt: at(2 * MIN), startedBy: 'supervisor', lastAliveAt: at(3 * MIN), note: 'written' });
+
+  // The shape of the unrecorded restart: the board's last beat was long before the boot, so no note, and now a reason.
+  clean();
+  alive(40 * MIN);
+  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(note(), null, 'no note for a board that was not running at the boot');
+  assert.equal(last().note, 'not-running-at-boot');
+  assert.equal(last().lastAliveAt, at(40 * MIN));
+
+  clean();
+  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'whoever' });
+  assert.deepEqual({ by: last().startedBy, alive: last().lastAliveAt, why: last().note }, { by: 'unknown', alive: null, why: 'no-last-alive' });
+});
+
+test('#2958: the starts kept are the last STARTS_MAX, oldest first', () => {
+  clean();
+  for (let i = 0; i < rn.STARTS_MAX + 5; i++) rn.atStart({ now: () => NOW + i * MIN, uptime: () => up(60 + i), startedBy: 'person' });
+  const all = rn.startsOf();
+  assert.equal(all.length, rn.STARTS_MAX);
+  assert.equal(all[0].at, new Date(NOW + 5 * MIN).toISOString());
+  assert.equal(all[all.length - 1].at, new Date(NOW + (rn.STARTS_MAX + 4) * MIN).toISOString());
+});
+
+test('#2958: the first minute the tunnel is up is kept on the start and on its note, once', () => {
+  clean();
+  assert.equal(rn.noteRemote({ state: 'up' }, NOW), null, 'before any start: nothing to keep');
+  alive(3 * MIN);
+  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(rn.noteRemote({ state: 'connecting' }, NOW + 1 * MIN), null, 'not up yet, inside the window: wait');
+  assert.equal(last().remoteUpAt, undefined);
+  assert.deepEqual(rn.noteRemote({ state: 'up' }, NOW + 2 * MIN), { remoteUpAt: new Date(NOW + 2 * MIN).toISOString() });
+  assert.equal(last().remoteUpAt, new Date(NOW + 2 * MIN).toISOString());
+  assert.equal(note().remoteUpAt, new Date(NOW + 2 * MIN).toISOString());
+  assert.equal(rn.noteRemote({ state: 'up' }, NOW + 3 * MIN), null, 'kept once');
+  assert.equal(last().remoteUpAt, new Date(NOW + 2 * MIN).toISOString());
+});
+
+test('#2958: a tunnel not up within the window keeps the state it was in; an unknown word is kept as unknown', () => {
+  clean();
+  alive(40 * MIN);
+  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(rn.noteRemote({ state: 'off' }, NOW + rn.WINDOW_MS), null, 'at the window edge: still waiting');
+  rn.noteRemote({ state: 'off' }, NOW + rn.WINDOW_MS + MIN);
+  assert.deepEqual({ by: last().remoteNotUpBy, st: last().remoteState, up: last().remoteUpAt },
+    { by: new Date(NOW + rn.WINDOW_MS + MIN).toISOString(), st: 'off', up: undefined });
+  assert.equal(note(), null, 'no note is made by the remote line');
+
+  clean();
+  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
+  rn.noteRemote({ state: 'nonsense<b>' }, NOW + rn.WINDOW_MS + MIN);
+  assert.equal(last().remoteState, 'unknown');
+});
+
+test('#2958: only this start\'s entry is changed, never an older one', () => {
+  clean();
+  rn.atStart({ now: () => NOW - 60 * MIN, uptime: () => up(200), startedBy: 'person' });
+  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'person' });
+  rn.noteRemote({ state: 'up' }, NOW + MIN);
+  const [older, mine] = rn.startsOf();
+  assert.equal(older.remoteUpAt, undefined);
+  assert.equal(mine.remoteUpAt, new Date(NOW + MIN).toISOString());
+});
