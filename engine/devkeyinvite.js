@@ -57,6 +57,8 @@ const SAY = Object.freeze({
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',
   notAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then paste the invite again.',
   notAllowedFinal: 'Kosmos+ will not allow this computer on your account. Retire it from your account page and set it up again, then paste the invite again.',
+  // 2b round 9: a refusal of this kind in words this computer does not know (or none); true whichever it is, no instruction.
+  notAllowedUnknown: 'Kosmos+ has not allowed this computer on your account yet, so it cannot join your company from here.',
   adminNotAllowed: 'This computer is not allowed on your account yet. Allow it from your other computer, then try again.',
   adminNotAllowedFinal: 'Kosmos+ will not allow this computer on your account, so it cannot make invites.',
   // 2a round 13: an id this computer cannot put in an invite (its company's, or its admin key's): true, and no false cause.
@@ -239,7 +241,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     // Round 24, measured in the relay: start's own refusals carry no code, and a coded 4xx comes from the checks on the
     // calling computer and account (org.rs mac_caller, devkeyroutes.rs member_of), never from the invite. So none says
     // ask for a new invite. A computer not yet allowed on its account (macs.rs held_refusal) is told what to do.
-    if (err && err.code === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.notAllowedFinal : SAY.notAllowed };
+    if (err && err.code === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.notAllowedFinal : err.lineageWaiting === true ? SAY.notAllowed : SAY.notAllowedUnknown };   // 2a/2b round 9
     // 2b round 6: Kosmos+ answered the start, and what it sent could not be read or used.
     if (err && err.started === true) return { ok: false, because: SAY.unreadStart };
     // 2b round 1: a start that never left this computer (not connected, or signing in) says paste again, as sign's does.
