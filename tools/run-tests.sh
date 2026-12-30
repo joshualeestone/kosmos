@@ -500,11 +500,13 @@ rt_wd_loop_win() {
   while [ "$stop" = 0 ] && kill -0 "$parent" 2>/dev/null; do
     if [ -z "$nodew" ]; then
       for d in /proc/[0-9]*; do
-        pp=""; read -r pp < "$d/ppid" 2>/dev/null
+        # kosmos#12007: a process can exit between the glob and the read; bash opens "< file" before a trailing
+        # 2>/dev/null takes effect, so the braces keep that open's error off stderr.
+        pp=""; { read -r pp < "$d/ppid"; } 2>/dev/null
         [ "$pp" = "$parent" ] || continue
-        cmd="$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)"
+        cmd="$( { tr '\0' ' ' < "$d/cmdline"; } 2>/dev/null)"
         case "$cmd" in "node --test "*|*/node" --test "*|*/node.exe" --test "*|*\\node.exe" --test "*)
-          read -r nodew < "$d/winpid" 2>/dev/null; node="${d#/proc/}" ;; esac
+          { read -r nodew < "$d/winpid"; } 2>/dev/null; node="${d#/proc/}" ;; esac
       done
       [ -n "$nodew" ] && { : > "$flag.node"; seen=1; }
       looks=$((looks + 1))
