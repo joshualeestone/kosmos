@@ -3,8 +3,8 @@
   "highlights": [
     {
       "icon": "tasks",
-      "title": "A stopped schedule reaches you",
-      "line": "A repeating task no agent is on now waits on you, and tells your phone, when the schedule that runs it stops."
+      "title": "Missed runs reach you",
+      "line": "If a repeating task no agent is on stops reporting its runs, it now waits on you and can tell your phone."
     }
   ]
 }
