@@ -31,7 +31,8 @@
  *
  * kosmos#2958: every start is also kept in board-starts.json (the last STARTS_MAX), with whether it made a note and, when
  * it did not, which test failed (whyNoNote), so a restart that made no note still says why afterwards. Each start also
- * keeps the first minute the remote tunnel (engine/remote.js) said it was up, or, if it was not up within WINDOW_MS, the
+ * keeps the first minute the remote tunnel (engine/remote.js) said it was up, or, if it was not up within WINDOW_MS (timed
+ * on performance.now(), so a clock corrected at boot does not end it early), the
  * state it was in then. "up" says the way in from outside is open, not that a message reached an agent.
  */
 const fs = require('node:fs');
@@ -134,17 +135,20 @@ function patchStart(atIso, fields) {
   return writeJson(startsFile(), { starts: all.slice(-STARTS_MAX) });
 }
 let startedAt = null;      // this run's start (ms), set by atStart
+let startedMono = 0;       // the same moment on a clock a clock change cannot move (performance.now())
 let remoteSettled = false; // the remote outcome for this start is kept, so later ticks do nothing
+/** kosmos#2958: true while this start's remote outcome is not kept yet, so the tick asks remote.status() only then. */
+function remotePending() { return startedAt != null && !remoteSettled; }
 /**
  * kosmos#2958: called once a minute with engine/remote.js status(). Keeps, once per start, the first time the tunnel was
  * up, or past WINDOW_MS the state it was in instead. A note made by this start carries the same fields.
  */
-function noteRemote(st, now = Date.now()) {
+function noteRemote(st, now = Date.now(), mono = performance.now()) {
   if (remoteSettled || startedAt == null) return null;
   const state = st && typeof st.state === 'string' && REMOTE_STATES.has(st.state) ? st.state : 'unknown';
   let fields;
   if (state === 'up') fields = { remoteUpAt: new Date(now).toISOString() };
-  else if (now - startedAt > WINDOW_MS) fields = { remoteNotUpBy: new Date(now).toISOString(), remoteState: state };
+  else if (mono - startedMono > WINDOW_MS) fields = { remoteNotUpBy: new Date(now).toISOString(), remoteState: state };
   else return null;
   remoteSettled = true;
   const atIso = new Date(startedAt).toISOString();
@@ -166,18 +170,12 @@ function atStart(deps = {}) {
   const startedBy = deps.startedBy;
   const prev = readJson(aliveFile());
   const note = noteFor({ now, uptimeSec, lastAliveAt: prev && prev.at, startedBy });
-  // kosmos#2958: every start is kept, with why it made no note when it made none.
+  // kosmos#2958: this start, for the start record (kept below, once the note is saved or not) and the remote line.
   startedAt = now;
+  startedMono = deps.mono ? deps.mono() : performance.now();
   remoteSettled = false;
   const why = whyNoNote({ now, uptimeSec, lastAliveAt: prev && prev.at, startedBy });
-  const bootOk = Number.isFinite(now) && Number.isFinite(uptimeSec) && uptimeSec >= 0;
-  keepStart({
-    at: new Date(now).toISOString(),
-    bootAt: bootOk ? new Date(now - uptimeSec * 1000).toISOString() : null,
-    startedBy: startedBy === 'person' || startedBy === 'supervisor' ? startedBy : 'unknown',
-    lastAliveAt: prev && ms(prev.at) != null ? new Date(ms(prev.at)).toISOString() : null,
-    note: why === null ? 'written' : why,
-  });
+  let saved = false;
   // A list only counts if it describes the run just ended, not a board last open days ago.
   const lastAt = prev ? ms(prev.at) : null;
   carried = note || (lastAt != null && now - lastAt <= WINDOW_MS) ? cleanRunning(prev && prev.running) : null;
@@ -193,8 +191,20 @@ function atStart(deps = {}) {
     const hist = historyWith(note.bootAt, note.lastAliveAt, now);   // kosmos#8866: kept only once the note itself is written (below)
     const pattern = hist ? patternOf(hist, now) : null;
     if (pattern) note.pattern = pattern;
-    if (writeJson(noteFile(), { ...note, dismissed: false }) && hist) writeJson(historyFile(), { at: hist.map((t) => new Date(t).toISOString()) });
+    saved = writeJson(noteFile(), { ...note, dismissed: false });
+    if (saved && hist) writeJson(historyFile(), { at: hist.map((t) => new Date(t).toISOString()) });
   }
+  // kosmos#2958: the start record. The last-alive time is read the way whyNoNote reads it (an ISO string or a number), so
+  // the entry never says "written" beside no time; "written" only once the note file is saved.
+  const lastMs = prev ? (typeof prev.at === 'number' ? prev.at : ms(prev.at)) : null;
+  const bootOk = Number.isFinite(now) && Number.isFinite(uptimeSec) && uptimeSec >= 0;
+  keepStart({
+    at: new Date(now).toISOString(),
+    bootAt: bootOk ? new Date(now - uptimeSec * 1000).toISOString() : null,
+    startedBy: startedBy === 'person' || startedBy === 'supervisor' ? startedBy : 'unknown',
+    lastAliveAt: Number.isFinite(lastMs) ? new Date(lastMs).toISOString() : null,
+    note: why !== null ? why : (saved ? 'written' : 'not-saved'),
+  });
   beat(now);
   // The person's mark is consumed only now that it has been used, so a board that died before this point was
   // relaunched still knowing a person started it (review 1). Review 9: and only AFTER the beat: a board killed between
@@ -352,6 +362,6 @@ function dismiss() {
 }
 
 function lastRoster(now = Date.now()) { const age = now - lastCardsAt; return lastCards && age >= 0 && age <= ROSTER_STALE_MS ? lastCards : null; }
-function resetForTests() { running = null; lastCards = null; lastCardsAt = 0; carried = null; carriedUntil = 0; startedAt = null; remoteSettled = false; }
+function resetForTests() { running = null; lastCards = null; lastCardsAt = 0; carried = null; carriedUntil = 0; startedAt = null; startedMono = 0; remoteSettled = false; }
 
-module.exports = { whyNoNote, noteRemote, startsOf, STARTS_MAX, patternOf, PATTERN_COUNT, PATTERN_MS, resetForTests, noteFor, atStart, beat, startBeating, current, dismiss, noteRunning, lastRoster, runningOf, checksFor, publicNote, BEAT_MS, WINDOW_MS, SHOW_MS, _files: { aliveFile, noteFile, historyFile, startsFile } };
+module.exports = { whyNoNote, noteRemote, remotePending, startsOf, STARTS_MAX, patternOf, PATTERN_COUNT, PATTERN_MS, resetForTests, noteFor, atStart, beat, startBeating, current, dismiss, noteRunning, lastRoster, runningOf, checksFor, publicNote, BEAT_MS, WINDOW_MS, SHOW_MS, _files: { aliveFile, noteFile, historyFile, startsFile } };

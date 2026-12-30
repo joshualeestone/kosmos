@@ -54,20 +54,20 @@ test('#2958: whyNoNote names the first failed test, and is null exactly when not
 test('#2958: a start that makes a note is kept as written; one that makes none is kept with why', () => {
   clean();
   alive(3 * MIN);
-  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
   assert.ok(note(), 'control: this start made a note');
   assert.deepEqual(last(), { at: at(0), bootAt: at(2 * MIN), startedBy: 'supervisor', lastAliveAt: at(3 * MIN), note: 'written' });
 
   // The shape of the unrecorded restart: the board's last beat was long before the boot, so no note, and now a reason.
   clean();
   alive(40 * MIN);
-  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
   assert.equal(note(), null, 'no note for a board that was not running at the boot');
   assert.equal(last().note, 'not-running-at-boot');
   assert.equal(last().lastAliveAt, at(40 * MIN));
 
   clean();
-  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'whoever' });
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'whoever' });
   assert.deepEqual({ by: last().startedBy, alive: last().lastAliveAt, why: last().note }, { by: 'unknown', alive: null, why: 'no-last-alive' });
 });
 
@@ -84,38 +84,83 @@ test('#2958: the first minute the tunnel is up is kept on the start and on its n
   clean();
   assert.equal(rn.noteRemote({ state: 'up' }, NOW), null, 'before any start: nothing to keep');
   alive(3 * MIN);
-  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
-  assert.equal(rn.noteRemote({ state: 'connecting' }, NOW + 1 * MIN), null, 'not up yet, inside the window: wait');
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(rn.noteRemote({ state: 'connecting' }, NOW + 1 * MIN, 1 * MIN), null, 'not up yet, inside the window: wait');
   assert.equal(last().remoteUpAt, undefined);
-  assert.deepEqual(rn.noteRemote({ state: 'up' }, NOW + 2 * MIN), { remoteUpAt: new Date(NOW + 2 * MIN).toISOString() });
+  assert.deepEqual(rn.noteRemote({ state: 'up' }, NOW + 2 * MIN, 2 * MIN), { remoteUpAt: new Date(NOW + 2 * MIN).toISOString() });
   assert.equal(last().remoteUpAt, new Date(NOW + 2 * MIN).toISOString());
   assert.equal(note().remoteUpAt, new Date(NOW + 2 * MIN).toISOString());
-  assert.equal(rn.noteRemote({ state: 'up' }, NOW + 3 * MIN), null, 'kept once');
+  assert.equal(rn.noteRemote({ state: 'up' }, NOW + 3 * MIN, 3 * MIN), null, 'kept once');
   assert.equal(last().remoteUpAt, new Date(NOW + 2 * MIN).toISOString());
 });
 
 test('#2958: a tunnel not up within the window keeps the state it was in; an unknown word is kept as unknown', () => {
   clean();
   alive(40 * MIN);
-  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
-  assert.equal(rn.noteRemote({ state: 'off' }, NOW + rn.WINDOW_MS), null, 'at the window edge: still waiting');
-  rn.noteRemote({ state: 'off' }, NOW + rn.WINDOW_MS + MIN);
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(rn.noteRemote({ state: 'off' }, NOW + rn.WINDOW_MS, rn.WINDOW_MS), null, 'at the window edge: still waiting');
+  rn.noteRemote({ state: 'off' }, NOW + rn.WINDOW_MS + MIN, rn.WINDOW_MS + MIN);
   assert.deepEqual({ by: last().remoteNotUpBy, st: last().remoteState, up: last().remoteUpAt },
     { by: new Date(NOW + rn.WINDOW_MS + MIN).toISOString(), st: 'off', up: undefined });
   assert.equal(note(), null, 'no note is made by the remote line');
 
   clean();
-  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'supervisor' });
-  rn.noteRemote({ state: 'nonsense<b>' }, NOW + rn.WINDOW_MS + MIN);
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  rn.noteRemote({ state: 'nonsense<b>' }, NOW + rn.WINDOW_MS + MIN, rn.WINDOW_MS + MIN);
   assert.equal(last().remoteState, 'unknown');
 });
 
 test('#2958: only this start\'s entry is changed, never an older one', () => {
   clean();
   rn.atStart({ now: () => NOW - 60 * MIN, uptime: () => up(200), startedBy: 'person' });
-  rn.atStart({ now: () => NOW, uptime: () => up(2), startedBy: 'person' });
-  rn.noteRemote({ state: 'up' }, NOW + MIN);
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'person' });
+  rn.noteRemote({ state: 'up' }, NOW + MIN, MIN);
   const [older, mine] = rn.startsOf();
   assert.equal(older.remoteUpAt, undefined);
   assert.equal(mine.remoteUpAt, new Date(NOW + MIN).toISOString());
+});
+
+test('#2958: a later start never writes its remote line onto an earlier start\'s note', () => {
+  clean();
+  alive(3 * MIN);
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.ok(note(), 'control: the first start made a note');
+  // Kosmos restarts by itself five minutes later: the computer did not, so no note, and the first note stays.
+  rn.atStart({ now: () => NOW + 5 * MIN, mono: () => 0, uptime: () => up(30), startedBy: 'supervisor' });
+  assert.equal(last().note, 'no-restart');
+  rn.noteRemote({ state: 'up' }, NOW + 6 * MIN, 1 * MIN);
+  assert.equal(last().remoteUpAt, new Date(NOW + 6 * MIN).toISOString(), 'the second start keeps its own line');
+  assert.equal(note().remoteUpAt, undefined, 'the first start\'s note is left alone');
+});
+
+test('#2958: each start opens its own remote line, after an earlier start has settled', () => {
+  clean();
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(200), startedBy: 'person' });
+  rn.noteRemote({ state: 'up' }, NOW + MIN, MIN);
+  assert.equal(rn.remotePending(), false, 'the first start is settled');
+  rn.atStart({ now: () => NOW + 10 * MIN, mono: () => 0, uptime: () => up(2), startedBy: 'person' });
+  assert.equal(rn.remotePending(), true, 'a new start is open again');
+  rn.noteRemote({ state: 'up' }, NOW + 11 * MIN, MIN);
+  assert.equal(last().remoteUpAt, new Date(NOW + 11 * MIN).toISOString());
+});
+
+test('#2958: the window is timed on the steady clock, so a wall clock moved forward does not end it', () => {
+  clean();
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  // The wall clock jumps an hour (corrected at boot) while only two steady minutes pass: still waiting.
+  assert.equal(rn.noteRemote({ state: 'connecting' }, NOW + 60 * MIN, 2 * MIN), null);
+  assert.equal(rn.remotePending(), true);
+});
+
+test('#2958: a last-alive time kept as a number is recorded as a time, and a note that could not be saved is not "written"', () => {
+  clean();
+  fs.writeFileSync(rn._files.aliveFile(), JSON.stringify({ at: NOW - 3 * MIN }));
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.deepEqual({ alive: last().lastAliveAt, why: last().note }, { alive: at(3 * MIN), why: 'written' });
+
+  clean();
+  alive(3 * MIN);
+  fs.mkdirSync(rn._files.noteFile());   // a folder where the note goes, so saving it fails
+  rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(last().note, 'not-saved');
 });

@@ -29,3 +29,14 @@ box could be reached from outside after a restart, which is the second half of #
 - No test reaches the server.js wiring line (the minute tick calling noteRemote). A string match would only show the
   text is there, not that it runs; left to review and to the next real restart.
 - "up" means the way in from outside is open, not that a message reached an agent (the card's weakest premise).
+
+## Review 1 (opus): 2 WARNING, 1 CONVENTION, 3 NIT, all taken
+- remote.status() is not read-only (it can end a stray tunnel, resets the backoff), so the tick asks it only while this
+  start's remote outcome is open (`remotePending()`): about 16 minutes after a start, then never from this line.
+- A later start never writes its remote line onto an earlier start's note (test; red with the upAt guard removed).
+- Each start reopens the remote line (test settles one start before the next; red without the reset).
+- The 15-minute window is timed on performance.now(), so a wall clock corrected at boot does not end it early (test).
+- The start record reads the last-alive time the way whyNoNote does (a number too), and says "written" only once the note
+  file is saved, else "not-saved" (tests: a numeric last-alive; a folder where the note goes).
+- Mutations, each red then restored: the note guard, the per-start reset, a wall-clock window, "written" before saving,
+  the old last-alive read, remotePending always true. 47/47 restartnote tests.
