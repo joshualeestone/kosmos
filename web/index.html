@@ -32406,6 +32406,33 @@ async function paintYouTz() {
    newer paint or save cannot repaint over the fresher state -- which is the exact
    "a moved setting keeps its stored value" acceptance under tab churn. */
 let AH_EPOCH = 0;
+/* kosmos#12016: whether Auto-save is on, as the server last said (null until read). With it on, the agent page's
+   Memory box keeps its meter and shows no "nearly full" hint: Auto-save handles it, and a failure is told in the
+   agent's conversation. */
+let AUTOSAVE_ON = null;
+let AUTOSAVE_READ = null;
+// A Settings paint or save that stores the value repaints the open agent's Memory box, so an earlier read it overtook
+// never leaves the box on a stale state.
+function repaintMemoryBox() {
+  const el = typeof document !== 'undefined' && document.getElementById('d-memory');
+  if (el && CURRENT && CURRENT.context !== undefined) el.innerHTML = memoryBox(CURRENT, AUTOSAVE_ON);
+}
+// Read on every agent page open (the GET is local), so a change made in another tab is seen on the next open; a read
+// already in flight is shared. A read that a Settings paint or save overtook (AH_EPOCH moved) is dropped, never written
+// over the fresher value. A failed read keeps the last known value (null before the first answer).
+function readAutosave() {
+  const mine = AH_EPOCH;
+  if (!AUTOSAVE_READ) AUTOSAVE_READ = fetch('/api/settings', { cache: 'no-store' })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((r) => {
+      if (mine !== AH_EPOCH) return AUTOSAVE_ON;
+      if (r && r.autohandoff && typeof r.autohandoff.enabled === 'boolean') AUTOSAVE_ON = r.autohandoff.enabled;
+      return AUTOSAVE_ON;
+    })
+    .catch(() => AUTOSAVE_ON)
+    .finally(() => { AUTOSAVE_READ = null; });
+  return AUTOSAVE_READ;
+}
 /* #4025: the App icon switch. Painted only from what the board holds (a read that fails leaves it
    hidden, never a guessed Off), and a click saves and repaints from the board's answer. */
 let WB_EPOCH = 0;
@@ -32719,6 +32746,7 @@ async function paintAutomation() {
     const r = await res.json();
     if (mine !== AH_EPOCH) return;
     const a = (r && r.autohandoff) || { enabled: true, threshold: 85 };
+    if (r && r.autohandoff) { AUTOSAVE_ON = a.enabled === true; repaintMemoryBox(); }
     /* #1724: the sweep (engine/autohandoff-sweep.js, wired in server.js) acts on this
        setting, so the control is live. */
     paintSwitch('ah-toggle', a.enabled === true);
@@ -32761,6 +32789,7 @@ async function saveAutohandoff(enabled, threshold) {
        this error line. Symmetric with saveHeartbeat's non-ok path. */
     if (!res.ok) { msg.textContent = out.because || 'We could not save that setting.'; return; }
     const a = out.autohandoff || { enabled, threshold };
+    if (out.autohandoff) { AUTOSAVE_ON = a.enabled === true; repaintMemoryBox(); }
     paintSwitch('ah-toggle', a.enabled === true);
     th.value = String(a.threshold || 85);
     row.hidden = a.enabled !== true;
@@ -48605,7 +48634,8 @@ function followRename(fresh) {
     /* CURRENT, not fresh: only the name changes here. The reading stays CURRENT's, the one the ring and badge beside
        the box were last painted from (open, or an avatar refresh), rather than a newer one they do not show. */
     const mem = document.getElementById('d-memory');
-    if (mem) mem.innerHTML = memoryBox(CURRENT);
+    // typeof: web.rename-4421.test.js lifts this function without the page's globals.
+    if (mem) mem.innerHTML = memoryBox(CURRENT, typeof AUTOSAVE_ON === 'undefined' ? null : AUTOSAVE_ON === null && AUTOSAVE_READ ? 'pending' : AUTOSAVE_ON);
   }
   /* 🛑 THE RENAME BOX, and this one is not cosmetic: before Save sent a name only when edited, a box still holding
      the old name renamed the agent BACK on the next Save of its role. It is moved only while untouched (it still
@@ -48795,7 +48825,7 @@ function refreshStartAffordance(a) {
    📌 It is drawn where it is USEFUL rather than here: on the stale-instructions
    notice, which is the one place a person has a reason to want it. A restart
    button on a memory reading would be a control looking for an occasion. */
-function memoryBox(a) {
+function memoryBox(a, autosaveOn) {
   const pct = pctOf(a.context);
   if (pct === null) {
     /* ⚠️ THE WORD, matching the card and the list row. This kept a bare `?`
@@ -48827,6 +48857,7 @@ function memoryBox(a) {
       + u.note + '</p>';
   }
   const band = memBand(pct);
+  const figureNote = assumedCeilingNote(a.context).trim();
   /* 🛑 A MEMORY SURFACE THAT WAS LEFT BEHIND ONCE: this box printed the capped
      figure directly while the other memory surfaces had moved to `memPrint`.
      The bar's WIDTH keeps the capped number, which is correct: a bar cannot draw
@@ -48834,7 +48865,11 @@ function memoryBox(a) {
      word. */
   return '<div class="memrow"><span class="bar"><i class="' + band + '" style="width:' + pct + '%"></i></span>'
     + '<span class="pct">' + memPrint(a.context, pct) + '</span></div>'
-    + (pct >= NEARLY_FULL
+    + (pct >= NEARLY_FULL && (autosaveOn === true || autosaveOn === 'pending')
+      // kosmos#12016: no words about being full ('pending': the first read is still out, and the box is painted
+      // again when it answers); the note qualifying the figure itself stays
+      ? (figureNote ? '<p class="dhint" style="margin:12px 0 0;">' + figureNote + '</p>' : '')
+      : pct >= NEARLY_FULL
       ? '<p class="dhint" style="margin:12px 0 0;"><b>Memory nearly full.</b> ' + esc(a.name)
         + ' will soon summarise its older context to keep working, and fine detail from earlier in the session may be compressed.'
         + assumedCeilingNote(a.context) + '</p>'
@@ -53707,7 +53742,11 @@ function openDetail(sessionName, section, fromProject) {
   dbadge.textContent = memPrint(a.context, dpct);
   dbadge.hidden = !(dpct >= NEARLY_FULL);
   document.getElementById('d-ring').innerHTML = detailRing(a);
-  document.getElementById('d-memory').innerHTML = memoryBox(a);
+  document.getElementById('d-memory').innerHTML = memoryBox(a, AUTOSAVE_ON === null ? 'pending' : AUTOSAVE_ON);
+  readAutosave().then((on) => {
+    const el = document.getElementById('d-memory');
+    if (el && CURRENT && CURRENT.sessionName === a.sessionName) el.innerHTML = memoryBox(a, on);   // null: a failed first read shows the words
+  });
   const drun = document.getElementById('d-runson');
   /* The design's one line: model and account together, "Claude Opus 5
      (other@example.com)". The email rides here since #491 put it in the
