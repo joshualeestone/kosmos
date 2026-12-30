@@ -179,7 +179,7 @@ test('#7116 slice 2 round 13: a computer in no company is told so by the member 
   assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).status, 200, 'CONTROL: in a company, the list is read');
 });
 
-test('#7116 slice 2 round 12: a family is not a company here: no paste box, no invite, no join', async (t) => {
+test('#7116 slice 2 round 12: a family is not a company here: no paste box, no member list, no invite, no join', async (t) => {
   const seen = stub(t);
   ON(t);
   enroll('family');
@@ -187,6 +187,7 @@ test('#7116 slice 2 round 12: a family is not a company here: no paste box, no i
   assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [] });
   assert.equal((await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE })).status, 409);
   assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 409);
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).status, 409);
   assert.equal(seen.length, 0);
 });
 

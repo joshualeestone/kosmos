@@ -339,6 +339,16 @@ test('#7116 slice 2 round 3: bytes that can never be right for this invite say a
   assert.equal(await say('the coordinator did not name the enrolment'), di.SAY.notSent);
 });
 
+test('#7116 slice 2b round 1: through the real enrolsign, a start with no answer may have arrived, and one never sent says paste again', async () => {
+  const inv = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code: Buffer.alloc(16, 1), email: 'mia@acme.test' });
+  const join = (answer) => di.join(inv, { org: ORG, email: 'mia@acme.test', send: coordinator({ refuse: { '/v1/org/devkey-enrol': answer } }).send, deviceKey: macKey() });
+  // enrolsign's own wording for no answer, so a reworded answerOf cannot quietly turn this into "did not take".
+  assert.equal((await join({ ok: false })).because, di.SAY.unsure);
+  assert.equal((await join({ ok: false, notSent: true, because: 'not connected' })).because, di.SAY.again);
+  // CONTROL: a refusal with a status says not taken.
+  assert.equal((await join({ ok: false, refusal: { status: 500 } })).because, di.SAY.notSent);
+});
+
 test('#7116 slice 2 round 21: every sentence join() matches is still thrown where it comes from', () => {
   const fs = require('node:fs');
   const src = (f) => fs.readFileSync(require('node:path').join(__dirname, f), 'utf8');

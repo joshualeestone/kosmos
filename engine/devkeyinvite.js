@@ -231,6 +231,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     // calling computer and account (org.rs mac_caller, devkeyroutes.rs member_of), never from the invite. So none says
     // ask for a new invite. A computer not yet allowed on its account (macs.rs held_refusal) is told what to do.
     if (err && err.code === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.notAllowedFinal : SAY.notAllowed };
+    // 2b round 1: a start that never left this computer (not connected, or signing in) says paste again, as sign's does.
+    if (err && err.notSent === true) return { ok: false, because: SAY.again };
     // Round 30: a start that got no answer at all may have arrived (unsigned), as the sign path's unsure says.
     if (st === null && !(err && err.code) && !(err && err.notSent) && /: Kosmos\+ did not answer$/.test(m)) return { ok: false, because: SAY.unsure };
     // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls here too.
