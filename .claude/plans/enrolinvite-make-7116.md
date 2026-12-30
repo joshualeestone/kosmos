@@ -52,3 +52,7 @@ on the whole slice are in the reference tag's history. Deferred:
 - Two tabs making an invite for the same member keep only the last code; the first tab's invite then fails closed at
   the inviter's review (round 7). Not serialised, as nothing is lost and nothing wrong is enrolled.
 - The page's fallback sentences repeat the engine's (round 5): the page cannot import them, as elsewhere in this file.
+
+## Copy Josh has not seen
+Mona Lisa's copy: SAY.made (30 days, and an hour once approved, per enrolsign CODE_MAX_AGE_MS and BOUND_MAX_AGE_MS),
+the own_lineage sentences, and the page's "The member that invite was for is no longer listed" line.

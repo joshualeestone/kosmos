@@ -133,6 +133,23 @@ test('#7116 slice 2 round 12: an admin key record that cannot be read is said, k
   assert.equal(seen.length, 0, 'nothing reached the engine');
 });
 
+test('#7116 slice 2a round 4: an admin key made for another email reaches the engine as that, for the list and the invite', async (t) => {
+  stub(t);
+  Object.assign(di, { invite: real.invite, members: real.members });
+  ON(t);
+  enroll();
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  const realOther = ak.otherAccount;
+  ak.otherAccount = () => true;
+  t.after(() => { ak.otherAccount = realOther; });
+  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: di.SAY.otherEmail });
+  const r = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
+  assert.deepEqual([r.status, r.json.because], [409, di.SAY.otherEmail]);
+  // CONTROL: the same key made for this email is not refused for that reason.
+  ak.otherAccount = () => false;
+  assert.notEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json.because, di.SAY.otherEmail);
+});
+
 test('#7116 slice 2 round 13: a computer in no company is told so by the member list, and Kosmos+ is not asked', async (t) => {
   const seen = stub(t);
   ON(t);
