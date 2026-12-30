@@ -48,7 +48,8 @@ const SAY = Object.freeze({
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
   added: 'Added. This computer\'s key is now in your company\'s list.',
   again: 'That request did not go through. Paste the invite again.',
-  noEmail: 'This computer is not signed in to Kosmos+ with an email, so it cannot tell whom this invite is for. Sign in to Kosmos+ first.',
+  // 2b round 5: no sign-in to send them to; turning on remote access saves the account's email (remote.js saveAccountEmail).
+  noEmail: 'This computer does not know its Kosmos+ email yet, so it cannot tell whom this invite is for. Turn on Kosmos+ remote access on this computer, then paste the invite again.',
   stillOpen: 'Kosmos+ has this computer\'s key but has not added it yet. Ask your admins to compare the key shown here and approve it again.',
   unsure: 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.',
   unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
