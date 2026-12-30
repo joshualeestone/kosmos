@@ -133,7 +133,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
 function restartsAgent(restarts, card, hasJob) {
   return restartBlocker(restarts, card, hasJob) === '';
 }
-/* kosmos#12016: why Kosmos cannot restart this agent itself, as a clause for the person ("Kosmos cannot restart Ada by
+/* kosmos#12016: why Kosmos cannot restart this agent itself, as a clause for the person ("Auto-save cannot restart Ada by
    itself: <clause>."), or '' when it can. restartsAgent is this returning ''. `offWhy`: the caller's clause for a board that
    restarts nobody (autorestartOn false), since only the server knows which of its reasons applies. */
 function restartBlocker(restarts, card, hasJob, offWhy) {
@@ -167,7 +167,7 @@ function cannotRestartNote(name, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   if (!said || said === SWARM_PAUSED) return '';
   const named = String(name || '').trim();
-  const head = 'Kosmos cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.';
+  const head = 'Auto-save cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.';
   if (NO_DIALOG.has(said)) return head + ' To start it fresh, start it again yourself the way it was first started.';
   return head + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'

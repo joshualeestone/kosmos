@@ -134,6 +134,8 @@ async function passOnce(o) {
       const key = String(a.why || '').replace(/, running for [^,)]*/g, '');
       if (e.lastWhyKey !== key) { a.changed = true; e.lastWhyKey = key; }
       e.lastWhy = a.why;
+      if (FAILING_WAITS.has(a.why)) e.lastFailingWhy = a.why;   // kosmos#12016, for stuckFor
+      else if (!NEUTRAL_WAITS.has(a.why)) e.lastFailingWhy = null;
     }
   } catch { /* best effort */ }
   return out;
@@ -249,12 +251,18 @@ function pointerMissedNote(name) {
    that keeps failing). stuckFor says which, or null. */
 const STUCK_MS = 30 * 60 * 1000;
 const FAILING_WAITS = new Set(['its handoff is not written yet', 'it has words unsent in its box',
-  'what it has running could not be read', 'its memory could not be read']);
+  'what it has running could not be read', 'its memory could not be read',
+  'it was busy, held text in its box, or could not be read, just before the restart', 'its handoff changed just before the restart']);
+/* Waits that say nothing either way (a ready pass, a fresh ask): they neither set nor clear lastFailingWhy, so a restart
+   that keeps falling back at the last check is still seen as failing between its fallbacks. Any other wait is by design
+   and clears it. passOnce keeps lastFailingWhy. */
+const NEUTRAL_WAITS = new Set(['ready; checking once more next minute', 'it was asked again just before the restart']);
 function stuckFor(entry, idle, now) {
   if (!entry || entry.ended === true) return null;
   if (typeof entry.lastRefusal === 'string' && entry.lastRefusal) return { why: entry.lastRefusal, minutes: null };
   if (idle !== true || !Number.isFinite(entry.at) || !Number.isFinite(now) || now - entry.at < STUCK_MS) return null;
-  return FAILING_WAITS.has(entry.lastWhy) ? { why: entry.lastWhy, minutes: (now - entry.at) / 60000 } : null;
+  const why = typeof entry.lastFailingWhy === 'string' ? entry.lastFailingWhy : null;
+  return why ? { why, minutes: (now - entry.at) / 60000 } : null;
 }
 /* The words, Kosmos's own. Not posted: derived on each read, gone once the restart happens or the climb ends. */
 function stuckNote(name, minutes, why) {
