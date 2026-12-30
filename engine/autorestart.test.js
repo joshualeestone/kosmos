@@ -91,6 +91,19 @@ test('never interrupts: working, something running, or a running list it cannot 
   }
 });
 
+test('a command that ends between two minutes is counted from its end: two quiet minutes, not one', async () => {
+  /* Only the per-minute running check can stop this restart: the fresh reading just before it shows nothing running. */
+  let bg = true;
+  const { o, seen } = deps({ running: () => (bg ? ['1 background command'] : []) });
+  ask(o.pending);
+  await ar.passOnce(o);
+  bg = false;
+  await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'restarted one quiet minute after a background command');
+  await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [A]);
+});
+
 test('a busy pass between two idle ones starts the count again', async () => {
   let state = 'idle';
   const { o, seen } = deps({ roster: null });
