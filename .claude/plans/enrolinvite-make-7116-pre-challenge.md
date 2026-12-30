@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: enrolinvite-make-7116
-diff_hash: 103cba2357b0e9791749342feca9654ccd632c8da2a52d57f0d40190685393d1
-validation: pre-pr full run on 85f94b1a3d PASSED (615 test files and the gates, validation_log hash 103cba2357b0); page sweep 6406 tests, 6363 pass, 0 fail; browser-check surface gate rc=0
+diff_hash: 1cd94a08790844d4b63ed6e7500d2531320fe86214fbfd7e2fc35d27488e4646
+validation: pre-pr full run on 0e998ec60c PASSED (615 test files and the gates, validation_log hash 1cd94a087908); render-fields, render-plus-blue-1615 and render-devkey-invite-7116 PASS through tools/browser-checks.sh on 0e998ec60c (earlier: page sweep 6406 tests, 0 fail, and surface gate rc=0 on 85f94b1a3d)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-30T03:29:39Z
+timestamp: 2026-12-30T04:20:35Z
 iterations: 21
 converged: true
 ---
@@ -14,6 +14,14 @@ converged: true
 
 **Iterations:** 21, alternating opus and sonnet, each blind and reading the whole branch.
 **Converged:** Yes. No BLOCKER, WARNING or CONVENTION since round 14; rounds 15 to 21 returned NITs only, which do not affect convergence (skill line 491). Round 21's three NITs are open follow-ups, listed in its section below.
+
+
+### After convergence: the CI browser-check reds (no new review round)
+CI on #11978 (run 52671452499) failed render-plus-blue-1615 and render-fields on 85f94b1a3d. Fixed at 2d285e88b0 and 0e998ec60c:
+- [WARNING] the member picker rule used the background shorthand, which cleared the shared select arrow. FIXED: background-color only. Red: the CI run.
+- [WARNING] #plus-org-dkinvite-text is the dark #plus-org field but neither check listed it with the admin key entry. FIXED: listed in both; render-plus-blue asserts it stays the dark field. Red: the CI run.
+- [NIT] the restored arrow drew in the navy skin's pale --label-2 (about 2:1 on the white picker). FIXED: #5b6170 there (6.4:1), the board's --k-ink-2 in the app. Measured by computed background-image.
+No review round was run on these three commits: CSS colour properties and two checks' exempt lists. Disclosed here.
 
 ### Per-Iteration Breakdown
 #### Iteration 1
