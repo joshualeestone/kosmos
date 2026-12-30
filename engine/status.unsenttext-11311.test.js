@@ -286,5 +286,6 @@ test('kosmos#11999 review 12: a running background agent\'s task-list row counts
   assert.equal(status.backgroundShellsIn(running.join('\n')), 1, 'a running background agent read as nothing running');
   const two = [...running, '  \u25ef Explore  another one  3s \u00b7 \u2193 1k tokens'];
   assert.equal(status.backgroundShellsIn(two.join('\n')), 2);
+  assert.equal(status.backgroundShellsIn([...running, '', '  a later row that is not a task'].join('\n')), 1, 'rows after the list\'s end counted as tasks');
   assert.equal(status.backgroundShellsIn(base.join('\n')), 0, 'CONTROL: the list gone (finished), the persisting /tasks hint is not a job');
 });
