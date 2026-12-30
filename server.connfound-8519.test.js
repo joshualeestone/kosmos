@@ -69,7 +69,8 @@ test('the error line is only sorted, never kept: nothing it says (a token, a pat
   await call('POST', '/api/toolfail', { tool: 'mcp__crm__export', sig: 'b'.repeat(64), error: 'MCP error -32601: Unknown tool: export', from_pane: '' }, { 'x-kosmos-agent-token': tok });
   const raw = fs.readFileSync(path.join(store.ROOT, 'connfound.json'), 'utf8');
   assert.ok(raw.includes('"export"') && raw.includes('not-offered'), 'CONTROL: the finding was written');
-  for (const piece of ['Unknown tool', '32601', tok]) assert.ok(!raw.includes(piece), piece + ' is not in the store');
+  // kosmos#11995: '-32601', not '32601': the store keeps a millisecond time (at), whose digits can hold 32601.
+  for (const piece of ['Unknown tool', '-32601', tok]) assert.ok(!raw.includes(piece), piece + ' is not in the store');
   // A refusal the hook does not record (a 403 carrying a token and a path) leaves the store exactly as it was.
   await call('POST', '/api/toolfail', { tool: 'mcp__crm__delete', sig: 'c'.repeat(64), error: 'HTTP 403 Forbidden for token ' + tok + ' at /Users/someone/x', from_pane: '' }, { 'x-kosmos-agent-token': tok });
   assert.equal(fs.readFileSync(path.join(store.ROOT, 'connfound.json'), 'utf8'), raw);
