@@ -70,9 +70,11 @@ function policySection() {
   return `the section headed ${q[0]} (or ${tail})`;
 }
 function file() { return path.join(require('./store').ROOT, 'instruction-reread.json'); }
-/* When a re-read line was typed into each agent, the last day of them: the community turn treats the turn such a line
-   woke as Kosmos's own, never as the agent's work (communityturn.workedSince). { session: [ms, ...] }. One writer: the
-   board's re-read pass, which never runs twice at once (server.js instructionRereadRunning). */
+/* When a re-read line was typed into each agent, the last day of them, plus each agent's newest one for up to
+   GIVE_UP_MS (kosmos#11982 review 6: the pass holds a quiet debt for days and must still know which turn its own
+   notice woke): the community turn treats the turn such a line woke as Kosmos's own, never as the agent's work
+   (communityturn.workedSince, which windows them itself), and so does turnSince. { session: [ms, ...] }. One writer:
+   the board's re-read pass, which never runs twice at once (server.js instructionRereadRunning). */
 function sentFile() { return path.join(require('./store').ROOT, 'instruction-reread-sent.json'); }
 const SENT_KEEP_MS = 24 * 60 * 60 * 1000;
 function readSent() {
@@ -89,7 +91,12 @@ function recordSent(session, now = Date.now()) {
   try {
     const all = readSent();
     const out = {};
-    for (const [k, v] of Object.entries(all)) { const keep = v.filter((t) => now - t < SENT_KEEP_MS); if (keep.length) out[k] = keep; }
+    for (const [k, v] of Object.entries(all)) {
+      let keep = v.filter((t) => now - t < SENT_KEEP_MS);
+      // kosmos#11982 review 6: the newest one is kept for as long as a debt can be (it is never in the future).
+      if (!keep.length && v.length) { const newest = Math.max(...v); if (now - newest < GIVE_UP_MS) keep = [newest]; }
+      if (keep.length) out[k] = keep;
+    }
     out[session] = [...(out[session] || []), now];
     fs.mkdirSync(path.dirname(sentFile()), { recursive: true });
     // #5434 slice 23: flushed before the rename
@@ -168,34 +175,47 @@ function startedSince(rows, at) {
   return rows.some((r) => r && r.state === 'started' && Number.isFinite(r.at) && r.at > at);
 }
 
-/* kosmos#11982: has the agent taken a turn since `at`? The 6-hour fallback exists for an agent woken by something that is
-   not a Kosmos line (a scheduled tick, a message from outside Kosmos), which may act on old instructions. An agent that
-   has taken no turn has not acted on them YET, so it is not woken for the notice alone. The cost, accepted: its FIRST
-   outside turn after the wait runs on the old instructions, and the notice reaches it at the next pass after that turn;
-   only a second outside turn is protected, as every turn was before. Any report after `at` that a turn wrote counts:
-   working, needs_you, blocked, or an idle the hook or the agent wrote (a turn's end, so a turn that began before `at`
-   and ran past it counts too). A turn this pass's own notice woke does not count (review 5): `sent` is the times it
-   typed one (sentTimes, the last day of them), read as communityturn.workedSince reads them, so a section owed again
-   during that turn, or held and switched back on, is not typed by itself straight after it. A turn another Kosmos line
-   started counts (that line normally carried the notice); a notice turn older than a day counts too. Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start,
-   so a relaunch with no work reads as a turn here and is still woken, as it was before; the fix is those launches
-   reporting 'started', not a narrower rule here (Codex reports only an idle per turn). Not 'started'/'stopped' (not a turn; a start after the last owe ends the debt in
-   gateDebt) and not a person's clear. Pure: true, false, or
-   null when the history cannot say (no record at all, or a cut tail that may hide rows after `at`); the pass types on
-   null, as before. A record that exists but holds no turn row (a runner that writes only starts, say) reads false, so
-   such an agent is quiet and told only in the last QUIET_LAST_CHANCE_MS before give-up, or by its next line. */
+/* kosmos#11982: has the agent taken a turn since `at`? The 6-hour fallback exists for an agent woken by something
+   that is not a Kosmos line (a scheduled tick, a message from outside Kosmos), which may act on old instructions. An
+   agent that has taken no turn has not acted on them YET, so it is not woken for the notice alone. The cost, accepted:
+   its FIRST outside turn after the wait runs on the old instructions, and the notice reaches it at the next pass after
+   that turn; only a second outside turn is protected, as every turn was before.
+
+   A turn: a working, needs_you, blocked or idle row after `at` that the hook or the agent wrote (an idle is a turn's
+   end, so a turn that began before `at` and ran past it counts). Not a person's clear, and not 'started' or 'stopped'
+   (not a turn; a start after the last owe ends the debt in gateDebt). A turn another Kosmos line started counts (that
+   line normally carried the notice).
+
+   Not a turn this pass's own notice woke (review 5). `sent` is when it typed each one (sentTimes). A notice's turn runs
+   from NOTICE_SLACK_MS before the send to the first idle after its first busy row (a person's clear too), or up to the
+   next start, stop or marked turn start, whichever comes first (review 6), so a real outside turn after it is never
+   inside it. A runner that reports no busy row (Codex reports only a turn's end) is given NOTICE_GRACE_MS instead: a
+   notice turn longer than that counts, and an outside turn ending inside it does not.
+
+   Known miss (kosmos#11983): an Antigravity or Muse launch reports an idle, not a start, so a relaunch with no work
+   reads as a turn here and is still woken, as it was before. The fix is those launches reporting 'started', not a
+   narrower rule here: Codex reports only an idle per turn, so an idle must count.
+
+   Pure: true, false, or null when the history cannot say (no record at all, or a cut tail that may hide rows after
+   `at`); the pass types on null, as before. A record that exists but holds no turn row (a runner that writes only
+   starts, say) reads false, so such an agent is quiet and told only in the last QUIET_LAST_CHANCE_MS before give-up,
+   or by its next line. */
 const NOTICE_SLACK_MS = 60 * 1000;          // as communityturn: a report can be stamped just before the send's own time
 const NOTICE_GRACE_MS = 15 * 60 * 1000;     // as communityturn: how long a notice turn with no report of waking may run
 function turnSince(rows, at, sent = []) {
   if (!Array.isArray(rows)) return null;
   const valid = rows.filter((r) => r && Number.isFinite(r.at));
   const busy = (r) => ['working', 'needs_you', 'blocked'].includes(r.state) && r.by !== 'operator';
-  // The span of each turn a notice woke: from just before it to the agent's next idle (or the grace, if it never woke).
   const spans = (Array.isArray(sent) ? sent : []).filter(Number.isFinite).map((t) => {
     const woke = valid.find((r) => r.at >= t - NOTICE_SLACK_MS && r.at <= t + NOTICE_GRACE_MS && busy(r));
     if (!woke) return [t - NOTICE_SLACK_MS, t + NOTICE_GRACE_MS];
-    const idle = valid.find((r) => r.state === 'idle' && r.by !== 'operator' && r.at > woke.at);
-    return [t - NOTICE_SLACK_MS, idle ? idle.at : Infinity];
+    for (const r of valid) {
+      if (!(r.at > woke.at)) continue;
+      if (r.state === 'idle') return [t - NOTICE_SLACK_MS, r.at];   // its end, inclusive (a person's clear ends it too)
+      // Exclusive: a new session, or a new turn's start, is not the notice's turn.
+      if (r.state === 'started' || r.state === 'stopped' || (r.state === 'working' && r.turn === 'start')) return [t - NOTICE_SLACK_MS, r.at - 1];
+    }
+    return [t - NOTICE_SLACK_MS, Infinity];   // still running (the card is not idle, so the pass does not type)
   });
   const ours = (r) => spans.some(([from, to]) => r.at >= from && r.at <= to);
   const turn = (r) => r.at > at && r.by !== 'operator' && ['working', 'needs_you', 'blocked', 'idle'].includes(r.state) && !ours(r);

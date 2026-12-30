@@ -224,6 +224,34 @@ test('review 5: turnSince leaves out a notice turn that never reported waking on
   assert.equal(ir.turnSince([{ state: 'working', at: t + 1000, by: 'auto' }, { state: 'working', at: t + 30 * 60000, by: 'auto' }], T, [t]), false, 'rows of a notice turn still running counted');
 });
 
+test('review 6: a notice turn ends at a person\'s clear, a stop, a start or a new marked turn start, so an outside turn after it counts', () => {
+  const t = T + HOUR;
+  const wake = { state: 'working', at: t + 1000, by: 'auto', turn: 'start' };
+  const outside = [{ state: 'working', at: t + 7 * HOUR, by: 'auto', turn: 'start' }, { state: 'idle', at: t + 7 * HOUR + 60000, by: 'auto', turn: 'end' }];
+  // An outside turn with no marks (an older runner's), so only the row under test can end the notice span.
+  const unmarked = [{ state: 'working', at: t + 7 * HOUR, by: 'auto' }, { state: 'idle', at: t + 7 * HOUR + 60000, by: 'auto' }];
+  for (const end of [
+    { state: 'idle', at: t + 60000, by: 'operator' },
+    { state: 'stopped', at: t + 60000, by: 'auto' },
+    { state: 'started', at: t + 60000, by: 'auto' },
+  ]) assert.equal(ir.turnSince([wake, end, ...unmarked], T, [t]), true, 'an outside turn after ' + JSON.stringify(end) + ' was swallowed by the notice span');
+  // An interrupted notice turn (no idle at all): the outside turn's own marked start ends the span.
+  assert.equal(ir.turnSince([wake, ...outside], T, [t]), true, 'an outside turn after an interrupted notice turn was swallowed');
+  // CONTROL: the notice turn alone, ended by a person's clear, is still left out.
+  assert.equal(ir.turnSince([wake, { state: 'idle', at: t + 60000, by: 'operator' }], T, [t]), false);
+});
+
+test('review 6: each agent\'s newest notice time is kept for GIVE_UP_MS, older ones for a day; CONTROL: past GIVE_UP_MS it goes', () => {
+  try { fs.rmSync(ir.sentFile(), { force: true }); } catch { /* none */ }
+  ir.recordSent('kept-a', T);
+  ir.recordSent('kept-a', T + HOUR);
+  ir.recordSent('kept-b', T + 3 * 24 * HOUR);   // a later write prunes kept-a
+  assert.deepEqual(ir.sentTimes('kept-a'), [T + HOUR], 'the newest notice time was dropped after a day: its turn would read as a turn since');
+  ir.recordSent('kept-b', T + ir.GIVE_UP_MS + HOUR);
+  assert.deepEqual(ir.sentTimes('kept-a'), [], 'CONTROL: a notice time older than GIVE_UP_MS was kept');
+  try { fs.rmSync(ir.sentFile(), { force: true }); } catch { /* none */ }
+});
+
 test('turnSince: true on a working, needs_you, blocked or turn-end idle row after the time; false and null as documented', () => {
   for (const state of ['working', 'needs_you', 'blocked', 'idle']) assert.equal(ir.turnSince([{ state, at: T + 1, by: 'auto' }], T), true, state);
   assert.equal(ir.turnSince([{ state: 'working', at: T, by: 'auto' }], T), false, 'a row AT the time is not after it');
