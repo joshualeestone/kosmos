@@ -70,7 +70,8 @@ const SAY = Object.freeze({
   newKeySig: 'Kosmos+ did not take this computer\'s signature. Paste the invite again to send a new one.',
   sent: 'Sent. Your admins check this key against the one shown here, then approve it. It waits up to 30 minutes; if it is not approved by then, paste the invite again.',
   already: 'This computer\'s key is already in your company\'s list.',
-  ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
+  // 2b round 10: an ended entry can leave the invite good (an expired nonce, say), so pasting again comes first.
+  ended: 'Kosmos+ ended this computer\'s request. Paste the invite again; if it is refused again, ask your admin for a new one.',
   // 2b round 8: this computer refused the bytes start sent back; the request start stored lapses unsigned (plan, round 13).
   cannotUse: 'This computer could not use that invite, and the request it started will lapse. Ask your admin for a new one.',
   busy: 'Kosmos+ has too many requests like this one waiting right now. Try again later; it can take up to half an hour.',   // round 29; 2b round 7 and 8: the relay allows 4 starts per account per 30 minutes, and 30 calls per 10 minutes (call_limit, also a codeless 429): 409 room, 429 nonce_wait or devkey_member_wait
