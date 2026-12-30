@@ -117,7 +117,7 @@ test('#7116 slice 2: without an admin key here the invite and the member list ar
   enroll();
   const r = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
   assert.deepEqual([r.status, r.json.because], [409, di.SAY.noKey]);
-  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: di.SAY.noKey });
+  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: di.SAY.noKey, final: true });
 });
 
 test('#7116 slice 2 round 12: an admin key record that cannot be read is said, keeps the company, and makes no invite', async (t) => {
@@ -142,7 +142,7 @@ test('#7116 slice 2a round 4: an admin key made for another email reaches the en
   const realOther = ak.otherAccount;
   ak.otherAccount = () => true;
   t.after(() => { ak.otherAccount = realOther; });
-  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: di.SAY.otherEmail });
+  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: di.SAY.otherEmail, final: true });
   const r = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
   assert.deepEqual([r.status, r.json.because], [409, di.SAY.otherEmail]);
   // CONTROL: the same key made for this email is not refused for that reason.

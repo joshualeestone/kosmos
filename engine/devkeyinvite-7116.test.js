@@ -101,13 +101,13 @@ test('#7116 slice 2: the member list keeps only plain rows, once each, and says 
   const off = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 404 } } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: off.send }), { ok: false, because: di.SAY.notYet });
   const demoted = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 403, code: 'org_not_admin' } } } });
-  assert.deepEqual(await di.members({ signing: SIGNING, send: demoted.send }), { ok: false, because: di.SAY.notAdmin });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: demoted.send }), { ok: false, because: di.SAY.notAdmin, final: true });
   const down = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, notSent: true, because: 'tunnel said something' } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: down.send }), { ok: false, because: di.SAY.notRead });
 });
 
 test('#7116 slice 2: an admin key made for another email says so, and the member list is bounded', async () => {
-  assert.deepEqual(await di.members({ signing: null, theirs: true, send: coordinator().send }), { ok: false, because: di.SAY.otherEmail });
+  assert.deepEqual(await di.members({ signing: null, theirs: true, send: coordinator().send }), { ok: false, because: di.SAY.otherEmail, final: true });
   assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: null, theirs: true, send: coordinator().send, dataRoot: fresh() }), { ok: false, because: di.SAY.otherEmail });
   const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: many }).send });
@@ -128,7 +128,7 @@ test('#7116 slice 2: an admin id too long for an invite makes none, and a member
   const r = await di.invite('acct_650', { org: ORG, signing: SIGNING, send: coordinator({ members: many }).send, dataRoot });
   assert.equal(r.ok, true, r.because);
   const unpaid = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, refusal: { status: 403, code: 'org_unpaid' } } } });
-  assert.deepEqual(await di.members({ signing: SIGNING, send: unpaid.send }), { ok: false, because: di.SAY.unpaid });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: unpaid.send }), { ok: false, because: di.SAY.unpaid, final: true });
 });
 
 test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a list with nothing usable is not "no members"', async () => {
@@ -153,9 +153,9 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer is not allowed yet; allow it from your other computer first. If that computer is gone, retire it from your account page once it has been off for a day, then retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowed });
   // 2a round 9: words this computer does not know are said as unknown, never as allow it or as final.
   assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer is on hold for a reason we have reworded').send }), { ok: false, because: di.SAY.adminNotAllowedUnknown });
-  assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer was not allowed on your account; retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowedFinal });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer was not allowed on your account; retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowedFinal, final: true });
   // 2a round 1: the third sentence of macs.rs held_refusal, the other final one.
-  assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer is still waiting to be allowed, and no other computer on your account is left to allow it; retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowedFinal });
+  assert.deepEqual(await di.members({ signing: SIGNING, send: held('this computer is still waiting to be allowed, and no other computer on your account is left to allow it; retire this computer and set it up again').send }), { ok: false, because: di.SAY.adminNotAllowedFinal, final: true });
   // 2a round 9: a 429 is the relay's read limit, shared with the waiting list, for the list and for Make invite alike.
   const limited = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, because: 'too many reads', refusal: { status: 429 } } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: limited.send }), { ok: false, because: di.SAY.readLimit });
