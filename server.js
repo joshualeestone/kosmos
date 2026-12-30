@@ -17859,7 +17859,8 @@ const server = http.createServer(async (req, res) => {
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company.' }); return; }
         if (typeof body.member !== 'string' || !di.ID.test(body.member)) { sendJson(res, 400, { ok: false, because: 'Say who the invite is for.' }); return; }
         const r = await di.invite(body.member, { org: h.org, signing: h.signing, theirs: h.theirs });
-        sendJson(res, r.ok ? 200 : 409, r);
+        // 2a round 3: a code this computer could not keep is its own failure, not a refusal from Kosmos+.
+        sendJson(res, r.ok ? 200 : r.because === di.SAY.notSaved ? 500 : 409, r);
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'That could not be finished. Try again in a moment.' }));
     return;
