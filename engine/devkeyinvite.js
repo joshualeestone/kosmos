@@ -191,7 +191,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
       if (st === 404 || st === 409) return { ok: false, because: SAY.again };
       // Round 22, measured in the relay (devkeyroutes.rs sign): escrowd's verdict on the entry comes back in a 2xx with
       // `ended` (read below the catch). Every non-2xx is the coordinator refusing the call (a 429, a 403 org_not_admin), so
-      // only a code with no status, from a tunnel that drops it, is read as the entry's.
+      // only a code with no status is read as the entry's. No tunnel sends that today (remote.js reads a refusal only
+      // with a status; the relay always sends one): these branches are kept so a changed tunnel fails closed.
       const aboutEntry = st === null;
       if (aboutEntry && err.ended === true) return { ok: false, because: SAY.ended };
       if (aboutEntry && err.code === 'roster_new_key_signature') return { ok: false, because: SAY.newKeySig };   // round 25
