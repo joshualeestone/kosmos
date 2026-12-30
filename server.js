@@ -33815,8 +33815,6 @@ const server = http.createServer(async (req, res) => {
             // Review 8: no such project, no such task, a task that does not repeat or is closed: recordRun below gives
             // that reason (404/400/409), so the file is not judged first and cannot hide it.
             const tReal = projF ? tasks.byNumber(projF, taskRepeat[2]) : null;
-            // kosmos#12002: a check of a task that does not repeat takes no file (recordRun refuses a reading the same way).
-            if (tReal && !tReal.repeat && !tasks.progressOf(tReal).closed && body.unchanged === true) throw new Error('a reading or a file goes with a repeating task\'s run, so this check of a task that does not repeat was not recorded; record it with --unchanged and what it checked');
             if (projF && tReal && tReal.repeat && !tasks.progressOf(tReal).closed) {
             if (typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
             // Review 6: a retry carrying the run id of a command already recorded (both CLIs send one on every attempt) is
@@ -33848,7 +33846,7 @@ const server = http.createServer(async (req, res) => {
             }
             }
           }
-          task = tasks.recordRun(id, taskRepeat[2], viaScreen ? null : by, typeof body.note === 'string' ? guideMasked(viaScreen ? null : by, body.note) : undefined, Date.now(), { person: viaScreen, unchanged: body.unchanged === true, ...(runFile ? { file: runFile } : {}), runId: typeof body.run_id === 'string' ? body.run_id : null, value: typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined });
+          task = tasks.recordRun(id, taskRepeat[2], viaScreen ? null : by, typeof body.note === 'string' ? guideMasked(viaScreen ? null : by, body.note) : undefined, Date.now(), { person: viaScreen, unchanged: body.unchanged === true, ...(runFile ? { file: runFile } : {}), ...(body.file !== undefined ? { fileSent: true } : {}), runId: typeof body.run_id === 'string' ? body.run_id : null, value: typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined });
         } else if (taskRepeat[3] === 'told') {
           if (body.value !== undefined && typeof body.value !== 'string') throw new Error('what the person was told has to be text');
           /* kosmos#11853: an agent's for-you hold on a task that does not repeat (setTold keeps a reading only for a repeating

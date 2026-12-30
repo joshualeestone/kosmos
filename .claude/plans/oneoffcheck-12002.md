@@ -16,6 +16,8 @@ repeat, and the task's history shows the check. Nothing that reads a schedule se
 - Refused, nothing recorded: no `--unchanged` (a one-off that found something is changed or closed), `--value` or
   `--file` (both compare against the run before), a closed task. Without `--unchanged` a closed task keeps its old
   sentence word for word; an open one is also told `--unchanged` records a check.
+- A file is refused inside the write: the route passes `fileSent` when a file was named (it reads one only for a
+  repeating task), so a rule cleared between the route's read and the write cannot drop a file silently.
 - The answer carries `checked: true` (on the task object and beside it), never stored. Both CLIs say
   "Recorded a check of task N on P that found nothing new. ..." and "That check ... was already recorded ...".
 - The server's room line is skipped for a check. Defensive only: a one-off keeps no run fields, so the line would be
