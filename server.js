@@ -4013,7 +4013,7 @@ let autohandoffBusy = false;
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp, say = autorestartSay) {
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -4058,8 +4058,11 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
     try {
       for (const row of roster) {
         const f = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
-        // Review 9: it was told Kosmos restarts it, so it is told not to wait for that.
-        if (row && f !== null && f < setting.threshold && pending.delete(row.sessionName)) { try { say(row.sessionName, autorestart.notRestartingLine()); } catch { /* furniture */ } }
+        /* Review 10: the climb is marked ended, not dropped here: this minute cannot tell the agent's session from a fresh one
+           (only the restart pass compares session starts), so the pass drops it, and tells the agent not to wait only when it
+           is the session that was asked. A new climb's first ask replaces an ended wait (autorestart.noteAsked). */
+        const e = row && f !== null && f < setting.threshold ? pending.get(row.sessionName) : null;
+        if (e) e.ended = true;
       }
       // Review 9: only a reading that accounts for every pane (rosterOf's `complete`) says an agent is gone.
       if (gaveUp && typeof gaveUp.keys === 'function' && roster.complete !== false) {
@@ -4073,7 +4076,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
          agent the prompt promised a restart to (p.restarts: the very answer its wording used, review 3). */
       if (p.restarts === true && p.verdict !== chat.DELIVERY.COULD_NOT && asks.has(p.session)) {
         const k = asks.get(p.session);
-        try { autorestart.noteAsked(pending, p.session, { before: { exists: k.snap.exists, mtimeMs: k.snap.mtimeMs }, path: k.snap.path, at: k.at, fill: k.fill }); } catch { /* best effort */ }
+        try { autorestart.noteAsked(pending, p.session, { before: { exists: k.snap.exists, mtimeMs: k.snap.mtimeMs }, path: k.snap.path, at: k.at, fill: k.fill, placed: p.verdict === chat.DELIVERY.PLACED }); } catch { /* best effort */ }
       }
       // kosmos#11532: sweepOnce marks the climb's first prompt (p.tell); the later bands and retries of that climb do not.
       if (p.tell) {

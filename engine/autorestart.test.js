@@ -459,3 +459,18 @@ test('review 9: the not-restarting line, and only a memory drop asks for it', as
   ask(gone.o.pending);
   assert.equal((await ar.passOnce(gone.o)).acts[0].tellAgent, false, 'a removed card was to be told');
 });
+
+test('review 10: an unconfirmed re-ask keeps the steady count; a placed one resets it', async () => {
+  const { o, seen } = deps();
+  ask(o.pending);
+  await ar.passOnce(o);
+  ar.noteAsked(o.pending, A, { before: NEW, path: '/h/x.md', at: 2, fill: 96, placed: false });
+  assert.equal(o.pending.get(A).steady, 1, 'an unconfirmed re-ask reset the count');
+  await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [A], 'an agent re-asked unconfirmed every minute was never restarted');
+  const d = deps();
+  ask(d.o.pending);
+  await ar.passOnce(d.o);
+  ar.noteAsked(d.o.pending, A, { before: NEW, path: '/h/x.md', at: 2, fill: 96, placed: true });
+  assert.equal(d.o.pending.get(A).steady, 0);
+});

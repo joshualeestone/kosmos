@@ -364,24 +364,45 @@ test('review 6: the real reads autorestartTick defaults to exist under the names
   }
 });
 
-test('review 7: the minute drops a wait for an agent under the threshold, and a removed agent\'s give-up mark', async () => {
+test('review 7/10: the minute marks the climb ended for an agent under the threshold, and drops a removed agent\'s give-up mark', async () => {
   const pending = new Map();
   ask(pending, S.quiet);
   const gaveUp = new Map([[S.quiet, true], ['gone-agent', true]]);
   const row = () => [card('quiet', 30)];
-  const said = [];
-  await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), pending, true, gaveUp, (s, t) => said.push([s, t]));
-  assert.equal(pending.has(S.quiet), false, 'a wait outlived its climb');
+  await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), pending, true, gaveUp);
+  assert.equal(pending.get(S.quiet).ended, true, 'a climb under the threshold was not marked ended');
   assert.equal(gaveUp.has('gone-agent'), false, 'a removed agent kept its give-up mark');
-  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').notRestartingLine()]], 'review 9: the agent told Kosmos restarts it was not told it will not');
-  /* CONTROL: an agent still over the threshold keeps its wait. */
+  /* The restart pass then drops it and, the same session, tells it not to wait. */
+  const said = [];
+  const h = harness({ roster: [card('quiet', 90)], o: { pending, say: (s, t) => said.push([s, t]) } });
+  await tick(h.o);
+  assert.equal(pending.has(S.quiet), false);
+  assert.deepEqual(h.seen.restarts, [], 'restarted on the ended climb\'s handoff');
+  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').notRestartingLine()]]);
+  /* CONTROL: an agent still over the threshold is not marked. */
   const p2 = new Map();
   ask(p2, S.quiet);
   const hi = () => [card('quiet', 90)];
-  const said2 = [];
-  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => hi(), () => hi(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), p2, true, new Map(), (s, t) => said2.push(t));
-  assert.equal(p2.has(S.quiet), true);
-  assert.deepEqual(said2, []);
+  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => hi(), () => hi(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), p2, true, new Map());
+  assert.equal(p2.get(S.quiet).ended, undefined);
+});
+
+test('review 10: a fresh session (started after the ask) is never told the restart is off', async () => {
+  const pending = new Map();
+  pending.set(S.quiet, { before: OLD, path: '/h/q.md', at: 1000, fill: 90, steady: 0, lastMtime: null, tries: 0, start: null, ended: true });
+  const said = [];
+  const h = harness({ roster: [card('quiet', 20)], o: { pending, startOf: async () => 999999, say: (s, t) => said.push(t) } });
+  await tick(h.o);
+  assert.equal(pending.has(S.quiet), false);
+  assert.deepEqual(said, [], 'a session that was never asked was typed the not-restarting line');
+});
+
+test('review 10: a new climb\'s ask replaces an ended wait with a new baseline', () => {
+  const ar = require('./engine/autorestart');
+  const pending = new Map([[S.quiet, { before: OLD, path: '/h/q.md', at: 1, fill: 90, steady: 1, ended: true }]]);
+  assert.equal(ar.noteAsked(pending, S.quiet, { before: NEW, path: '/h/q.md', at: 2, fill: 88 }), true);
+  assert.deepEqual(pending.get(S.quiet).before, NEW);
+  assert.equal(pending.get(S.quiet).ended, undefined);
 });
 
 test('review 7: Auto-save switched off clears the give-up marks too', async () => {

@@ -46,12 +46,15 @@ const MIN_GAP_MS = 45 * 1000;   // two steady passes are at least this far apart
  */
 function noteAsked(pending, session, ask) {
   if (!(pending instanceof Map) || !session || !ask || !ask.before) return false;
-  if (pending.has(session)) {
+  if (pending.has(session) && pending.get(session).ended !== true) {
     const e = pending.get(session);
     if (Number.isFinite(ask.fill)) e.fill = ask.fill;
     /* Review 5: a later band's prompt asks it to refresh the handoff and starts a turn; the minute's restart pass can read
-       the same cached, pre-prompt idle row seconds later. So the steady count starts again from this ask. */
-    e.steady = 0;
+       the same cached, pre-prompt idle row seconds later. So the steady count starts again from this ask. Review 10: only a
+       prompt known to have landed (`placed`): an unconfirmed one is sent again every minute (its band does not advance),
+       and resetting on each would never let the count reach STEADY_PASSES; the idle, box and handoff checks still see any
+       turn it started. */
+    if (ask.placed !== false) e.steady = 0;
     return false;
   }
   // start: the session's start, read on the first pass (the ask's send cannot wait for it); a different one later is a new session.
@@ -77,6 +80,8 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
   if (card.isNamedOurs !== true || (card.swarm && card.swarm.active === false)) return { ready: false, why: 'it is no longer an agent Kosmos restarts (switched off, or not ours)', drop: true };
   const fill = card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
   if (fill !== null && fill < threshold) return { ready: false, why: 'its memory is no longer over the threshold', drop: true, tellAgent: true };
+  // Review 10: the minute's sweep saw its memory fall since the ask (its climb ended), so this ask's handoff is not this climb's.
+  if (entry.ended === true) return { ready: false, why: 'its memory fell under the threshold since the ask', drop: true, tellAgent: true };
   const reset = (why) => { entry.steady = 0; return { ready: false, why }; };
   /* Review 8: no fill reading is never "full". A cleared session (Clear, or /clear) reads null until its first turn, with
      the same tmux start, so restarting on null would undo the clear and point it at the old handoff. It waits, without
