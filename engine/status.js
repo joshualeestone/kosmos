@@ -2255,7 +2255,8 @@ function oneStepOf(pane, status, tied, now = Date.now(), find = transcriptFor, s
    and a shell beside one reads "· 1 shell, 1 monitor ·" (a comma, not a dot, inside one segment). The old pattern wanted
    a dot after "shell", so that row read 0 shells, and a monitor alone read 0 as well. Auto-save's restart (and the usage
    mover) end every one of these, so each named item in the segment is counted and summed: shells, background tasks and
-   monitors. A cut last item ("1 shell, 1 mon…") counts too, as before. */
+   monitors. A cut last item ("1 shell, 1 mon…") counts too, as before; a cut that short ("2 m…") counts whatever the word
+   was, which fails toward not restarting and not moving, on purpose. */
 const BG_JOB_ITEM = /^(\d+)\s+(?:shells?|background tasks?|monitors?)$/;
 /* Review 1 (nit, kosmos#8846): a narrow pane cuts the row with an ellipsis ("· 1 sh…"). A cut count is still counted,
    so an agent whose footer may be saying it has a job is not moved. */

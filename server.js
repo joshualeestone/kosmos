@@ -3945,9 +3945,12 @@ async function autorestartTick(o = {}) {
   autorestartBusy = true;
   try {
     const pending = o.pending || autorestartPending;
-    if (!pending.size) return null;
+    /* Review 9: a give-up leaves pending empty, so the switch is read whenever either map holds something; Auto-save off
+       clears both (nothing it asked for is acted on, and a later climb starts with no give-up). */
+    if (!pending.size && !givenUpOf(o).size) return null;
     const setting = autohandoff.settingFrom((o.settings || (() => store.readSettings()))());
-    if (!setting.enabled) { pending.clear(); givenUpOf(o).clear(); return null; }   // Auto-save switched off: nothing it asked for is acted on
+    if (!setting.enabled) { pending.clear(); givenUpOf(o).clear(); return null; }
+    if (!pending.size) return null;
     const roster = await (o.read || sweepRosterWait)();
     // Review 4: a minute with no reading breaks "passes in a row", so every wait counts again from the next one.
     if (!Array.isArray(roster)) { for (const e of pending.values()) { if (e) e.steady = 0; } return null; }
@@ -3985,6 +3988,8 @@ async function autorestartTick(o = {}) {
         try { (o.tellGaveUp || autorestartGaveUp)(a.session, a.why, a.cannotStart === true); } catch { /* furniture */ }
         continue;
       }
+      // Review 9: a wait dropped because its memory fell (a compaction) leaves an agent told Kosmos restarts it: tell it not to wait.
+      if (a.act === 'dropped' && a.tellAgent === true) { say(a.session, autorestart.notRestartingLine()); continue; }
       if (a.act === 'maybe-restarted') {
         say(a.session, autorestart.maybeRestartedLine(a.path));
         // Review 2: the person too, who was told Kosmos would restart it; the agent's line may reach nothing.
@@ -4008,7 +4013,7 @@ let autohandoffBusy = false;
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp) {
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp, say = autorestartSay) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -4053,9 +4058,11 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
     try {
       for (const row of roster) {
         const f = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
-        if (row && f !== null && f < setting.threshold) pending.delete(row.sessionName);
+        // Review 9: it was told Kosmos restarts it, so it is told not to wait for that.
+        if (row && f !== null && f < setting.threshold && pending.delete(row.sessionName)) { try { say(row.sessionName, autorestart.notRestartingLine()); } catch { /* furniture */ } }
       }
-      if (gaveUp && typeof gaveUp.keys === 'function') {
+      // Review 9: only a reading that accounts for every pane (rosterOf's `complete`) says an agent is gone.
+      if (gaveUp && typeof gaveUp.keys === 'function' && roster.complete !== false) {
         const here = new Set(roster.map((c) => c && c.sessionName));
         for (const s of [...gaveUp.keys()]) if (!here.has(s)) gaveUp.delete(s);
       }

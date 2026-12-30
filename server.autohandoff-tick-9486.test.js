@@ -209,7 +209,7 @@ test('kosmos#11532: a card with no name is told namelessly, and a tell that thro
 
 test('kosmos#11532: the tick defaults to the real tell and its own told map', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /send = chat\.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn\(\), gaveUp = autorestartGivenUp\)/);   // kosmos#11999
+  assert.match(src, /send = chat\.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn\(\), gaveUp = autorestartGivenUp, say = autorestartSay\)/);   // kosmos#11999
 });
 
 /* kosmos#11532: the real tell, end to end through projects and messages: one Kosmos note in each active room the agent

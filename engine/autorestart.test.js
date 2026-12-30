@@ -441,3 +441,21 @@ test('review 8: a null reading on the minute pass is not counted, even when the 
   for (let i = 0; i < 4; i++) await ar.passOnce(o);
   assert.deepEqual(seen.restarts, [], 'two null-fill passes counted as steady');
 });
+
+test('review 9: a non-Claude card on the fresh reading is not restarted', async () => {
+  const { o, seen } = deps({ fresh: async () => [card({ runner: 'codex' })] });
+  ask(o.pending);
+  await ar.passOnce(o); await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, []);
+});
+
+test('review 9: the not-restarting line, and only a memory drop asks for it', async () => {
+  assert.equal(ar.notRestartingLine(), 'Your memory is no longer nearly full, so Kosmos will not restart you for this handoff. Carry on with your work in this session.');
+  assert.equal(/\u2014|~/.test(ar.notRestartingLine()), false);
+  const low = deps({ roster: [card({ context: { percent: 30 } })] });
+  ask(low.o.pending);
+  assert.equal((await ar.passOnce(low.o)).acts[0].tellAgent, true);
+  const gone = deps({ roster: [] });
+  ask(gone.o.pending);
+  assert.equal((await ar.passOnce(gone.o)).acts[0].tellAgent, false, 'a removed card was to be told');
+});
