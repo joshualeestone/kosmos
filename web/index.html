@@ -65600,7 +65600,8 @@ async function plusDkInviteStart() {
   plusDkInviteBusy(false);
   if (left !== PLUS_DK.left || document.getElementById('plus-org-dkinvite').hidden) return;   // round 18: as Make invite
   // 2a round 7: a read Kosmos+ refused (an admin no longer) takes the chooser away, so Make invite is not offered.
-  if (j && j.ok === false) document.getElementById('plus-org-dkinvite-pick').hidden = true;
+  // 2a round 11: so does no answer at all, or one that is not a list; an older chooser is never left up.
+  if (!j || j.ok !== true || !Array.isArray(j.list)) document.getElementById('plus-org-dkinvite-pick').hidden = true;
   if (!j || j.ok !== true || !Array.isArray(j.list)) { msg.textContent = j && typeof j.because === 'string' ? j.because : j && typeof j.error === 'string' ? asSentence(j.error) : 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.'; msg.focus(); return; }
   PLUS_DKI.members = j.list.filter((m) => m && typeof m.member === 'string' && typeof m.email === 'string');
   const sel = document.getElementById('plus-org-dkinvite-who');
@@ -65623,7 +65624,16 @@ async function plusDkInviteStart() {
     msg.textContent = 'The member you chose is no longer listed. Choose again.';
   }   // Make invite then does nothing until a choice
   else if (madeGone) msg.textContent = 'The member that invite was for is no longer listed, so it is not shown any more.';   // 2a round 4
-  else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) msg.textContent = j.leftOut === 1 ? '1 member is not shown here.' : j.leftOut + ' members are not shown here.';
+  else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) {
+    // 2a round 11: each reason is said, so a member left out is never left out with no way to find why.
+    const n = (k) => (Number.isSafeInteger(j[k]) && j[k] > 0 ? Math.min(j[k], j.leftOut) : 0);
+    const twins = n('twins'), bad = Math.min(n('badEmail'), j.leftOut - twins), rest = j.leftOut - twins - bad;
+    const says = [];
+    if (twins) says.push(twins === 1 ? '1 member is not shown because Kosmos+ lists their email for another account too.' : twins + ' members are not shown because Kosmos+ lists their emails for other accounts too.');
+    if (bad) says.push(bad === 1 ? '1 member is not shown because this computer cannot read their email.' : bad + ' members are not shown because this computer cannot read their emails.');
+    if (rest) says.push(says.length ? (rest === 1 ? '1 more member is not shown here.' : rest + ' more members are not shown here.') : (rest === 1 ? '1 member is not shown here.' : rest + ' members are not shown here.'));
+    msg.textContent = says.join(' ');
+  }
   (PLUS_DKI.members.length ? sel : msg).focus();   // round 18: the pressed button was off, so focus goes where to act next
 }
 async function plusDkInviteMake() {

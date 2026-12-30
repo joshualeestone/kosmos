@@ -40,6 +40,7 @@ function standIn() {
     if (url === '/api/org/devkeys/members') {
       b.memberReads += 1;
       if (b.holdMembers) await new Promise((r) => { b.releaseMembers = r; });
+      if (b.members === 'no-json') return { ok: false, status: 500, json: async () => { throw new Error('not json'); } };   // 2a round 11
       return answer(b.members, b.members.ok ? 200 : 409);
     }
     if (url === '/api/org/devkeys/invite') {
@@ -252,10 +253,23 @@ function standIn() {
     await page.waitForFunction(() => /Only an admin/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
     say((await page.locator('#plus-org-dkinvite-msg').innerText()) === 'Only an admin of your company can see its members.', `${tag} a refused member read says the board's sentence (2a round 6)`);
     say(!(await page.locator('#plus-org-dkinvite-pick').isVisible()), `${tag} a refused member read takes the chooser and Make invite away (2a round 7)`);
+    // 2a round 11: so does an answer that is not JSON, after a list was shown.
+    await page.evaluate((l) => { window.__b.members = l; }, before36);
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.locator('#plus-org-dkinvite-pick').waitFor({ state: 'visible' });
+    await page.evaluate(() => { window.__b.members = 'no-json'; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-pick').hidden);
+    say(!(await page.locator('#plus-org-dkinvite-pick').isVisible()), `${tag} a member read with no answer takes an older chooser away (2a round 11)`);
     await page.evaluate((l) => { window.__b.members = { ...l, leftOut: 3 }; }, before36);
     await page.locator('#plus-org-dkinvite-start').click();
     await page.waitForFunction(() => /not shown here/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
     say((await page.locator('#plus-org-dkinvite-msg').innerText()) === '3 members are not shown here.', `${tag} a list cut short says how many are not shown (2a round 6)`);
+    // 2a round 11: each reason a member is left out is said, so none is left out with no way to find why.
+    await page.evaluate((l) => { window.__b.members = { ...l, leftOut: 4, twins: 2, badEmail: 1 }; }, before36);
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /other accounts too/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say((await page.locator('#plus-org-dkinvite-msg').innerText()) === '2 members are not shown because Kosmos+ lists their emails for other accounts too. 1 member is not shown because this computer cannot read their email. 1 more member is not shown here.', `${tag} each reason a member is left out is said (2a round 11)`);
     // 2a round 6: an invite answer that is not JSON says the invite could not be made, and shows none.
     await page.locator('#plus-org-dkinvite-who').selectOption('acct_1');
     await page.evaluate(() => { window.__b.invite = 'no-json'; });
