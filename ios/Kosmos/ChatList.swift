@@ -349,8 +349,7 @@ struct ChatList: UIViewRepresentable {
             debugWindowOpened = false
             debugGraced = false
             debugPinAfterGrace = false
-            // kosmos#9726: the fix-off controls (see finish() below) count until their report is sent, and so do the moves,
-            // the highest point and the mv: events, which read the same clock.
+            // kosmos#9726: the fix-off controls (see finish() below) count pins until their report is sent.
             let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
             debugPinsUntil = control ? .greatestFiniteMagnitude : CACurrentMediaTime() + watch
             debugBelow = 0
@@ -676,7 +675,7 @@ struct ChatList: UIViewRepresentable {
             // point it reached: a move up that something other than pin() then undid leaves "moved 0" and "pins 0".
             // Watched from the ask until the report is sent (debugDragT0), not only until the clock's watch ends: a runner
             // stalled past the watch (CI run 52645729409, the ask let go at 5655 ms) runs every queued move after it, and
-            // those moves are still the sample's. The report block is queued after them, so it sees them.
+            // those moves are still the sample's.
             let watched = debugDragT0 > 0 || CACurrentMediaTime() < debugPinsUntil
             if watched { debugMoves += 1; debugLowY = min(debugLowY, sv.contentOffset.y) }
             if watched, !own { debugBelow = max(debugBelow, maxY(sv) - sv.contentOffset.y) }
