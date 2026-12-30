@@ -20,6 +20,7 @@ minus sign. 'Unknown tool' and the token stay in the list.
 - Real clock: 4 of 4 pass.
 
 ## Weakest premise
-That nothing else the store writes can contain "-32601". The store holds service and action names, outcomes, agent
-names, notes and times; a note is the only free text, and the classifier does not copy the error line into it (the
-test's own 403 arm checks the store is unchanged for a refusal carrying a token).
+That nothing else the store writes can contain "-32601". In this test it cannot: engine/connfound.js noteToolFailure passes
+record only service and action (from the tool name), a fixed outcome, the session name, how and now, so note is empty and
+nothing from the error line is stored. On the hand-record route service and action are caller-chosen strings, which this
+test does not use.
