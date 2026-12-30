@@ -124,6 +124,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
       heldBy: verdict && typeof verdict.heldBy === 'string' ? verdict.heldBy : null,
       /* kosmos#12016: a hold by design (quiet hours, a cap, a paused swarm, a limit or menu on its screen), which the
          server never tells; any other COULD_NOT is a failure it tells after a while. */
+      boardRefused: !!(verdict && verdict.boardRefused === true),   // kosmos#12016: the server's own wrapper refused, the agent was not reached
       designedHold: !!(verdict && (verdict.quiet === true || verdict.capped === true || verdict.pausedSwarm === true
         || ['limit', 'menu', 'cap', 'quota'].includes(verdict.heldBy))),
       because: verdict && typeof verdict.because === 'string' ? verdict.because : null });
