@@ -113,7 +113,7 @@ async function runBridge(event, env, run = runOnce, wait = (ms) => new Promise((
 const stderrOf = (t) => (t.length <= 1600 ? t : t.slice(0, 300) + ' [...] ' + t.slice(-1200));
 const howItEnded = (r) => JSON.stringify((r.tries || [r]).map((x) => ({ code: x.code, signal: x.signal, error: x.error, stderr: stderrOf(String(x.err || '')) })));
 
-test('#4417: the launch event reports (kosmos#11983: a start marked launch, it was idle) from the new pane, with its launch token', async (t) => {
+test('#4417: the launch event reports a start marked launch (kosmos#11983; it was an idle) from the new pane, with its launch token', async (t) => {
   /* An empty store root, so the child finds no board token of this Mac's to send to the stand-in (review 1). */
   const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aw-agyseed-data-'));
   let launchToken = '';   // #1765: the token the try under way carries, which the board it stands in for minted
@@ -139,7 +139,7 @@ test('#4417: the launch event reports (kosmos#11983: a start marked launch, it w
     const body = JSON.parse(reports[0].body);
     assert.equal(body.state, 'started');   // kosmos#11983: a launch is a session start (it was an idle)
     assert.equal(body.turn, 'launch', 'the launch start is not marked: the message reader would count it as a session');
-    assert.equal(body.auto, true, 'a launch report without auto could erase a blocked the agent filed');
+    assert.equal(body.auto, true, 'a launch report without auto is no launch start: the guard that keeps a wait on a person would not apply');
     assert.equal(body.from_pane, pane, 'the report is not identified as the new pane');
     assert.equal(reports[0].headers['x-kosmos-agent-token'], token, 'the launch token did not travel, so an enforcing board refuses it');
     assert.equal(reports[0].headers['x-kosmos-board-token'], undefined, 'the test sent this Mac\'s real board token');
