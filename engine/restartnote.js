@@ -71,6 +71,8 @@ function writeJson(file, data) {
   } catch { return false; }
 }
 const ms = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? t : null; };
+/* kosmos#2958: an ISO time, or null for anything a Date cannot hold (toISOString throws past 8.64e15 ms either way). */
+const isoOf = (t) => (Number.isFinite(t) && Math.abs(t) <= 8.64e15 ? new Date(t).toISOString() : null);
 
 /* kosmos#8287: a list of {session, name}, or null when it is not one: null means nobody recorded who was running. */
 function cleanRunning(list) {
@@ -126,7 +128,7 @@ function startsOf() {
 function keepStart(entry) {
   return writeJson(startsFile(), { starts: [...startsOf(), entry].slice(-STARTS_MAX) });
 }
-/* This start's entry, changed by `fn`; only the entry whose `at` is this start's, so an older one is never rewritten. */
+/* This start's entry, with `fields` added; only the entry whose `at` is this start's, so an older one is never rewritten. */
 function patchStart(atIso, fields) {
   const all = startsOf();
   const i = all.map((s) => s.at).lastIndexOf(atIso);
@@ -148,7 +150,11 @@ function noteRemote(st, now = Date.now(), mono = performance.now()) {
   const state = st && typeof st.state === 'string' && REMOTE_STATES.has(st.state) ? st.state : 'unknown';
   let fields;
   if (state === 'up') fields = { remoteUpAt: new Date(now).toISOString() };
-  else if (mono - startedMono > WINDOW_MS) fields = { remoteNotUpBy: new Date(now).toISOString(), remoteState: state };
+  else if (mono - startedMono > WINDOW_MS) {
+    // The tunnel's own reason (engine/remote.js writes a fixed sentence), so "switched off" and "failed" can be told apart.
+    fields = { remoteNotUpBy: new Date(now).toISOString(), remoteState: state };
+    if (st && typeof st.because === 'string' && st.because) fields.remoteBecause = st.because.slice(0, 200);
+  }
   else return null;
   remoteSettled = true;
   const atIso = new Date(startedAt).toISOString();
@@ -196,15 +202,18 @@ function atStart(deps = {}) {
   }
   // kosmos#2958: the start record. The last-alive time is read the way whyNoNote reads it (an ISO string or a number), so
   // the entry never says "written" beside no time; "written" only once the note file is saved.
-  const lastMs = prev ? (typeof prev.at === 'number' ? prev.at : ms(prev.at)) : null;
-  const bootOk = Number.isFinite(now) && Number.isFinite(uptimeSec) && uptimeSec >= 0;
-  keepStart({
-    at: new Date(now).toISOString(),
-    bootAt: bootOk ? new Date(now - uptimeSec * 1000).toISOString() : null,
-    startedBy: startedBy === 'person' || startedBy === 'supervisor' ? startedBy : 'unknown',
-    lastAliveAt: Number.isFinite(lastMs) ? new Date(lastMs).toISOString() : null,
-    note: why !== null ? why : (saved ? 'written' : 'not-saved'),
-  });
+  // Its own try: a value no Date can hold must never stop the beat below (the beat is what replaces a damaged alive file).
+  try {
+    const lastMs = prev ? (typeof prev.at === 'number' ? prev.at : ms(prev.at)) : null;
+    const bootOk = Number.isFinite(now) && Number.isFinite(uptimeSec) && uptimeSec >= 0;
+    keepStart({
+      at: isoOf(now),
+      bootAt: bootOk ? isoOf(now - uptimeSec * 1000) : null,
+      startedBy: startedBy === 'person' || startedBy === 'supervisor' ? startedBy : 'unknown',
+      lastAliveAt: isoOf(lastMs),
+      note: why !== null ? why : (saved ? 'written' : 'not-saved'),
+    });
+  } catch { /* a courtesy */ }
   beat(now);
   // The person's mark is consumed only now that it has been used, so a board that died before this point was
   // relaunched still knowing a person started it (review 1). Review 9: and only AFTER the beat: a board killed between

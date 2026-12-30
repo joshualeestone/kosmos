@@ -164,3 +164,33 @@ test('#2958: a last-alive time kept as a number is recorded as a time, and a not
   rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
   assert.equal(last().note, 'not-saved');
 });
+
+test('#2958: a last-alive time no Date can hold makes no note and stops nothing: the beat still replaces the file', () => {
+  for (const bad of [1e20, -1e20]) {
+    clean();
+    fs.writeFileSync(rn._files.aliveFile(), JSON.stringify({ at: bad }));
+    rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'supervisor' });
+    assert.equal(note(), null, bad + ': no note');
+    assert.equal(last().lastAliveAt, null, bad + ': kept as no time');
+    assert.equal(JSON.parse(fs.readFileSync(rn._files.aliveFile(), 'utf8')).at, at(0), bad + ': the beat rewrote the alive file');
+  }
+});
+
+test('#2958: the window counts from this start on the steady clock, not from zero', () => {
+  clean();
+  rn.atStart({ now: () => NOW, mono: () => 100 * MIN, uptime: () => up(2), startedBy: 'supervisor' });
+  assert.equal(rn.noteRemote({ state: 'off' }, NOW + 2 * MIN, 102 * MIN), null, 'two steady minutes after the start: still waiting');
+  rn.noteRemote({ state: 'off', because: 'the switch is off' }, NOW + 16 * MIN, 116 * MIN);
+  assert.deepEqual({ st: last().remoteState, why: last().remoteBecause }, { st: 'off', why: 'the switch is off' });
+});
+
+test('#2958: a damaged start record reads as none, keeps only well-formed entries, and is replaced', () => {
+  for (const text of ['x', '[]', JSON.stringify({ starts: [null, 5, {}, { at: 7 }, { at: '2026-12-01T00:00:00.000Z' }] })]) {
+    clean();
+    fs.writeFileSync(rn._files.startsFile(), text);
+    rn.atStart({ now: () => NOW, mono: () => 0, uptime: () => up(2), startedBy: 'person' });
+    const all = rn.startsOf();
+    assert.ok(all.every((e) => e && typeof e.at === 'string'), 'only entries with a time: ' + text);
+    assert.equal(all[all.length - 1].at, at(0), 'this start is kept: ' + text);
+  }
+});
