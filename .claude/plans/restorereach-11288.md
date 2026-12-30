@@ -8,7 +8,7 @@ A person who chooses a company backup that no listed device key covers reads a s
 ask, not the engine's internal line. Both refusal tests pin the new words, and the old words fail them.
 
 ## Change
-- `engine/restorerun.js`, two refusals on the history path (exported, pinned whole in the tests):
+- `engine/restorerun.js`, two refusals on the history path (exported for callers; the tests pin each as a literal whole sentence on purpose, so a change to the constant also fails them):
   - NOT_LISTED, no key of the member was valid when Kosmos+ recorded the backup (granted_at): "Kosmos cannot restore this
     backup: the computer that made it was not on your company's list when the backup was saved. To ask about it, write to
     hello@installkosmos.com." Replaces "no device key of this member was valid when this backup was recorded".
@@ -18,7 +18,7 @@ ask, not the engine's internal line. Both refusal tests pin the new words, and t
     round 2): it is true for every cause that reaches it. Replaces "the backup's manifest does not open under this member's
     device key for that time".
 - Not "ask your admin" (review round 1): an enrolment is dated when it happens (devkeyhist keyAt), so no admin can make an
-  older backup restorable. "Your company's list" is the #7116 screens' own word for it. "Saved", not "made" (review round 2):
+  older backup restorable. "Your company's list" is the wording of the #7116 enrolment screens, which are still in open PRs (#11978, #11979: "join your company's list"), not on main yet. "Saved", not "made" (review round 2):
   the check is at granted_at, up to 8 days after the snapshot.
 - Tests: `engine/restorerun-5536.test.js`, `engine/companyrestore-11288.test.js` pin both sentences whole; the 11288 table
   gains the case NOT_LISTED is for, a key enrolled only after the backup.
@@ -46,3 +46,5 @@ sentence would blame the list wrongly. The history check that decides it is devk
   first backup could be refused with this sentence. Behaviour predates this branch.
 - personalrestore.js restoreRow appends ". An empty Kosmos ..." to a reason; NOT_LISTED ends in a full stop. Unreachable:
   prove() runs the same check before any Kosmos is made.
+- NOT_MATCHED is pinned at the restorerun level only; a row in the 11288 table through cr.restoreFiles would pin it where
+  the person reads it (review round 3).
