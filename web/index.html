@@ -65616,7 +65616,9 @@ async function plusDkInviteStart() {
   else if (!was) sel.selectedIndex = -1;   // round 23: the first read chooses nobody, so an invite is always for someone chosen
   document.getElementById('plus-org-dkinvite-pick').hidden = PLUS_DKI.members.length === 0;
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
-  const madeGone = !!PLUS_DKI.madeFor && !PLUS_DKI.members.some((m) => m.member === PLUS_DKI.madeFor);   // round 28
+  // round 28; 2a round 16: with members left out (past the newest 500, say) the one it was for may only be out of view, so
+  // a shown invite is taken away only when the list is whole.
+  const madeGone = !!PLUS_DKI.madeFor && !(Number.isSafeInteger(j.leftOut) && j.leftOut > 0) && !PLUS_DKI.members.some((m) => m.member === PLUS_DKI.madeFor);
   // Round 22, 24, 28 and 2a round 4: the shown invite goes only with its own member, not with the member chosen since.
   if (PLUS_DKI.members.length === 0 || madeGone) {
     document.getElementById('plus-org-dkinvite-out').hidden = true;
@@ -65662,6 +65664,7 @@ async function plusDkInviteMake() {
     PLUS_DKI.madeFor = who;   // round 28: whom the shown invite is for
   }
   msg.textContent = j && typeof j.because === 'string' ? j.because : j && typeof j.error === 'string' ? asSentence(j.error) : 'The invite could not be made. Try again in a moment.';
+  if (j && j.final === true) document.getElementById('plus-org-dkinvite-pick').hidden = true;   // 2a round 16: a lasting refusal takes Make invite away
   msg.focus();
 }
 async function plusDkInviteCopy() {

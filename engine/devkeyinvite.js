@@ -138,7 +138,7 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.cannotMake };   // decode's own bound
   if (!PLAIN.test(org)) return { ok: false, because: SAY.cannotMake };
   const now = await members({ signing, send, deps, all: true });
-  if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.unreadable && now.unreadable.has(member) ? SAY.badEmail : now.because };
+  if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.unreadable && now.unreadable.has(member) ? SAY.badEmail : now.because, ...(now.final ? { final: true } : {}) };   // 2a round 16
   const row = now.list.find((r) => r.member === member);
   if (!row) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.unreadable && now.unreadable.has(member) ? SAY.badEmail : SAY.gone };   // 2a round 14
   // Round 33: keepJoinCode is a synchronous read-modify-write, so two invites for two members never drop each

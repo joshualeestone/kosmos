@@ -166,6 +166,10 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   const limited = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, because: 'too many reads', refusal: { status: 429 } } } });
   assert.deepEqual(await di.members({ signing: SIGNING, send: limited.send }), { ok: false, because: di.SAY.readLimit });
   assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: limited.send, dataRoot: fresh() }), { ok: false, because: di.SAY.readLimit });
+  // 2a round 16: a lasting refusal at Make invite says final too, so the page takes Make invite away; a passing one does not.
+  const notAdmin = coordinator({ refuse: { '/v1/org/devkey-enrol/members': { ok: false, because: 'x', refusal: { status: 403, code: 'org_not_admin' } } } });
+  assert.deepEqual(await di.invite('acct_a', { org: ORG, signing: SIGNING, send: notAdmin.send, dataRoot: fresh() }), { ok: false, because: di.SAY.notAdmin, final: true });
+  assert.equal((await di.invite('acct_a', { org: ORG, signing: SIGNING, send: limited.send, dataRoot: fresh() })).final, undefined, 'CONTROL: the read limit is not final');
   // CONTROL: an empty list really is no members.
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: [] }).send }), { ok: true, list: [] });
 });
