@@ -10,6 +10,8 @@ a missing file already meant "not ours"; only the message is gone.
 ## Rejected
 - Loosening the 4929 test's "No such file" match: it would also stop catching a real missing lib.
 - Testing the file exists first: still a race between the test and the read.
+- Moving 2>/dev/null before the < (as rt_stop_own_node_win already does at its /proc reads, so that function is not a
+  source of the message): equally correct; braces chosen because they also cover the read inside $(...). The test accepts both.
 
 ## Weakest premise
 That this is the only source of "No such file" in that test's Windows output; it is the one in this run. Overlap with
@@ -22,3 +24,6 @@ Mona Lisa's #11989 checked: that PR changes only engine/shippedcreds-11964.test.
 - The loop itself runs only on Windows; CI's Windows jobs exercise it.
 
 ## Review log
+- Round 1 (opus): CONVENTION, FIXED: the control used /bin/bash and was skipped on Windows; now a bare bash (Git Bash
+  there), no skip. NITs taken: the source check accepts 2>/dev/null before the <, counts every read on a line; the plan
+  names the sibling form.
