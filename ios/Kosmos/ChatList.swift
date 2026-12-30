@@ -674,8 +674,12 @@ struct ChatList: UIViewRepresentable {
             #if DEBUG
             // kosmos#9726: every move while the a11y scroll sample is watched, the list's own included, and the highest
             // point it reached: a move up that something other than pin() then undid leaves "moved 0" and "pins 0".
-            if CACurrentMediaTime() < debugPinsUntil { debugMoves += 1; debugLowY = min(debugLowY, sv.contentOffset.y) }
-            if CACurrentMediaTime() < debugPinsUntil, !own { debugBelow = max(debugBelow, maxY(sv) - sv.contentOffset.y) }
+            // Watched from the ask until the report is sent (debugDragT0), not only until the clock's watch ends: a runner
+            // stalled past the watch (CI run 52645729409, the ask let go at 5655 ms) runs every queued move after it, and
+            // those moves are still the sample's. The report block is queued after them, so it sees them.
+            let watched = debugDragT0 > 0 || CACurrentMediaTime() < debugPinsUntil
+            if watched { debugMoves += 1; debugLowY = min(debugLowY, sv.contentOffset.y) }
+            if watched, !own { debugBelow = max(debugBelow, maxY(sv) - sv.contentOffset.y) }
             #endif
             // kosmos#8221 slice 11: the first move of a scroll the person asked for without a finger opens its window, and
             // each later move keeps it open a little longer, so it closes only once the moves stop, however long they take.
@@ -685,7 +689,7 @@ struct ChatList: UIViewRepresentable {
             // kosmos#9726 step 2: the list's own write, o:p pinning, o:a applying rows, o:l laying out (the first 4); then for
             // the first 6 moves that are not its own: f a finger's (tracking, dragging or decelerating), w a window already
             // open, a an ask still waiting (this move opens the window), n no ask, or one already let go.
-            if CACurrentMediaTime() < debugPinsUntil {
+            if watched {
                 if own {
                     if debugDragOwnMoves < 4 { debugDragOwnMoves += 1; debugDrag("mv:o:" + (pinning ? "p" : applying ? "a" : "l")) }
                 } else if debugDragMoves < 6 {
