@@ -13,8 +13,9 @@
  *     starts and signs its request with its own device key (enrolsign.startAndSign) and shows its key's fingerprint,
  *     the one the admins compare before approving.
  *
- * An invite pasted on another member's computer: the coordinator builds bytes for the calling account, and
- * devkeyenrol.deviceSign refuses bytes naming a member other than the invite's (engine/devkeyinvite-7116.test.js).
+ * An invite pasted on another member's computer: join() refuses it first, by the invite's email against this computer's,
+ * before Kosmos+ is asked. When the emails match but the account ids do not, the coordinator builds bytes for the
+ * calling account and devkeyenrol.deviceSign refuses bytes naming another member (engine/devkeyinvite-7116.test.js).
  * Which account id belongs to which email is Kosmos+'s word, as the member in the bytes is.
  *
  * Off unless KOSMOS_ORG_DEVKEY_ENROL=1 (devkeyapprove.on): escrowd's confirms are off and restore is dark.
@@ -229,6 +230,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
       if (aboutEntry && err.ended === false && err.decoded) return { ok: false, fingerprint: fingerprintOf(err.decoded), because: SAY.stillOpen };
       // 2b round 7: a 5xx on sign can follow escrowd acting (devkeyroutes.rs sign drops the entry and answers 503), so it may have arrived.
       if (st !== null && st >= 500) return { ok: false, because: SAY.unsure };
+      if (st === 429) return { ok: false, because: SAY.busy };   // 2b round 9: sign's call_limit, up to 10 minutes
       if (st !== null) return { ok: false, because: SAY.notSent };
       return { ok: false, because: err.code ? SAY.notSent : SAY.unsure };   // no answer at all: it may have arrived
     }
