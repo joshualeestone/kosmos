@@ -86,7 +86,9 @@ function cleanName(row) {
 
 function jobsSentence(row) {
   // kosmos#11999: helper agents from the task list under the footer are background work too.
-  const jobs = (Number.isInteger(row.backgroundShells) ? row.backgroundShells : 0) + (Number.isInteger(row.backgroundTasks) ? row.backgroundTasks : 0);
+  // Review 15: not when the wait line already says it (one helper said once, as restartrunning does).
+  const tasks = row.stateBackgroundWait === true ? 0 : (Number.isInteger(row.backgroundTasks) ? row.backgroundTasks : 0);
+  const jobs = (Number.isInteger(row.backgroundShells) ? row.backgroundShells : 0) + tasks;
   if (jobs === 1) return ' One job is running in the background.';
   if (jobs > 1) return ' ' + jobs + ' jobs are running in the background.';
   return '';

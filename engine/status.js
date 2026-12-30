@@ -2280,6 +2280,7 @@ const shellsSeen = new Map();   // pane name -> the last count read
    glyph note near the transcript reader); "◯ main" is drawn while a person views a subagent, and "❯ " marks the row a
    person has arrowed onto. Only the "⏺ main" form is measured; the others follow the shapes this file already reads. */
 const TASK_LIST_HEAD = /^(?:\u276f\s*)?[\u23fa\u25cf\u25ef]\s+main$/;
+const TASK_ROW = /^(?:\u276f\s*)?[\u23fa\u25cf\u25ef]\s+\S/;
 /* The rows below the composer's lower rule (the footer and anything drawn under it), or null when there is no composer. */
 function rowsUnderComposer(text) {
   const rows = String(text == null ? '' : text).split('\n');
@@ -2295,12 +2296,7 @@ function rowsUnderComposer(text) {
   if (rule < 0) return null;
   return rows.slice(rule + 1).map((r) => r.replace(/\u00a0/g, ' ').trim());
 }
-/* kosmos#11999 review 12, measured on Claude Code 2.1 2026-12-30 on a real pane: while a background helper agent runs,
-   the pane draws a task list under the footer, "⏺ main" then one row per running task ("◯ general-purpose <its
-   description> 9s · ↓ 103.8k tokens"). When it finishes the list is gone (the footer's "/tasks to see subagents" stays,
-   so that hint is no signal). A workflow task is expected to draw the same list (inferred, not measured). Review 13: the
-   list's rows are their own count (backgroundTasksIn), never read as footer items, so a description with a comma is
-   not counted as shells and the restart confirm words a helper agent as one. */
+/* The footer's own count (shells, background tasks, Monitor watches); the task list's rows are skipped (backgroundTasksIn). */
 function backgroundShellsIn(text) {
   const rows = rowsUnderComposer(text);
   if (!rows) return 0;
@@ -2313,6 +2309,15 @@ function backgroundShellsIn(text) {
   }
   return n;
 }
+/* kosmos#11999 review 12, measured on Claude Code 2.1 2026-12-30 on a real pane: while a background helper agent runs,
+   the pane draws a task list under the footer, "⏺ main" then one row per running task ("◯ general-purpose <its
+   description> 9s · ↓ 103.8k tokens"). When it finishes the list is gone (the footer's "/tasks to see subagents" stays,
+   so that hint is no signal). A workflow task is expected to draw the same list (inferred, not measured). Review 13: the
+   list's rows are their own count (backgroundTasksIn), never read as footer items, so a description with a comma is
+   not counted as shells and the restart confirm words a helper agent as one. Review 15: only rows that start with a task
+   glyph count, so a wrapped description or a hint row is not another task. A custom statusline drawing only "● main"
+   (a branch) would read as an empty list: no task, and the rows below it skipped as footer items; it fails toward not
+   restarting. */
 function backgroundTasksIn(text) {
   const rows = rowsUnderComposer(text);
   if (!rows) return 0;
@@ -2320,10 +2325,13 @@ function backgroundTasksIn(text) {
   let inList = false;
   for (const row of rows) {
     if (TASK_LIST_HEAD.test(row)) { inList = true; continue; }
-    if (inList) { if (row === '') inList = false; else n += 1; }
+    if (inList) { if (row === '') inList = false; else if (TASK_ROW.test(row)) n += 1; }
   }
   return n;
 }
+/* Review 15: whether the footer could be read at all (a composer with a rule under it); null when there was no capture.
+   The restart reads "nothing running" only from a footer it read (server.js autorestartTick's running seam). */
+function footerReadIn(text) { return text == null ? null : rowsUnderComposer(text) !== null; }
 const tasksSeen = new Map();
 function backgroundTasksOf(pane, text) {
   try {
@@ -12589,6 +12597,7 @@ function snapshot() {
       backgroundShells: backgroundShellsOf(pane, text),
       /* kosmos#11999 review 13: helper agents running in the background, from the task list under its footer. */
       backgroundTasks: backgroundTasksOf(pane, text),
+      footerRead: footerReadIn(text),   // kosmos#11999 review 15
       /* #7212 slice 2: no message has been seen to reach it for half an hour, whatever the cause ({ since, count,
          lastWhy }), else null. A run of usage-limit holds alone is not said while the card shows the limit itself. */
       deliveryStall: deliveryStallOf(pane, status),
@@ -13111,7 +13120,7 @@ function channelCardFor(name, runner) {
 }
 
 module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, olderCodeFields /* kosmos#10375 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
-  backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, backgroundTasksIn, backgroundTasksOf /* kosmos#11999 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
+  backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, backgroundTasksIn, backgroundTasksOf, footerReadIn /* kosmos#11999 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   BACKGROUND_AGENT_WAIT,   // kosmos#10775: its test checks it matches what the old two-run form matched
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
   autoCompactSeenForTests: () => autoCompactSeen,   // kosmos#11873
