@@ -57,3 +57,10 @@ covers the last 7 hours, 0 unknown.
   still count. 4 tests (quiet + outside-turn control + no-reader control; spans table; server source pin). Mutations
   red: ours ignored, sent not passed, span never ends, grace unbounded, running turn not excluded, wiring removed.
   NIT not taken: history read more than once per owed agent.
+- Review 6 (sonnet): W1 sentTimes kept one day while a quiet debt lasts days: recordSent keeps each agent's newest
+  time for GIVE_UP_MS (communityturn windows its own reads, so more history only drops turns a notice did wake).
+  W2 a notice span with no idle swallowed a later outside turn: it now ends at the first idle (a person's clear too)
+  or, exclusive, a start, stop or marked turn start. NITs: Codex grace stated in the doc; doc block rewrapped.
+  Tests: span ends (isolated with an unmarked outside turn after my first arms were decided by the turn-start rule:
+  three mutations stayed green until then), newest kept + control. 8 mutations red.
+  Pattern, against my own work: rounds 5 and 6 each found a hole in the previous round's fix.
