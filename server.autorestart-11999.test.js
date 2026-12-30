@@ -477,3 +477,31 @@ test('review 15: an idle agent whose footer could not be read is never restarted
   for (let i = 0; i < 4; i++) await tick(h.o);
   assert.deepEqual(h.seen.restarts, [], 'restarted on an unread footer');
 });
+
+test('review 16: the PARTIAL line carries the handoff\'s credential warning', async () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ar16-'));
+  const p = path.join(dir, 'h.md');
+  fs.writeFileSync(p, 'notes\nANTHROPIC_API_KEY=sk-ant-api03-' + 'x'.repeat(90) + '\n');
+  try {
+    const said = [];
+    const h = harness({ o: { say: (s, t) => said.push(t), restart: async () => ({ outcome: removal.OUTCOME.PARTIAL, because: 'x' }) } });
+    ask(h.pending, S.quiet);
+    h.pending.get(S.quiet).path = p;
+    for (let i = 0; i < 4; i++) await tick(h.o);
+    await settle();
+    const line = said.find((t) => /may not have finished/.test(t));
+    assert.ok(line, 'no PARTIAL line: ' + JSON.stringify(said));
+    assert.match(line, /shaped like a key, password or token/, 'the PARTIAL line left out the credential warning');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('review 16: the pickup reads a roster copy refreshed off the board thread, never the synchronous snapshot', async () => {
+  const srv = require('./server');
+  const reads = [];
+  const copy = ['the off-thread copy'];   // a marker, not a card: only its identity is checked
+  let seen = null;
+  await srv._autorestartWithRosterForTest(async () => { seen = await srv._autorestartPickupForTest().rosterForTest(); }, async (o) => { reads.push(o); return copy; });
+  assert.ok(reads.length >= 1 && reads[0].after === true, 'the copy was not read off the thread');
+  assert.deepEqual(seen, copy, 'the pickup did not read the off-thread copy');
+});
