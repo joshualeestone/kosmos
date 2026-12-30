@@ -69,7 +69,6 @@ function decode(text) {
   return { org: o, member: m, inviter: i, code: Buffer.from(c, 'hex'), email: e };
 }
 
-const quiet = (err) => err && (err.status === 404);
 const MAX_MEMBERS = 500;   // a bound on what a coordinator can put in the page's list
 
 /** The company's members an invite can be made for: `{ ok: true, list: [{ member, email }] }` or `{ ok: false, because }`. */
@@ -82,7 +81,7 @@ async function members({ signing, theirs, send, deps, all = false } = {}) {
     const c = err && err.code;
     // Round 30: a computer not yet allowed on its account (macs.rs held_refusal) is told so, never "try again".
     if (c === 'own_lineage') return { ok: false, because: err.lineageFinal === true ? SAY.adminNotAllowedFinal : SAY.adminNotAllowed };
-    return { ok: false, because: quiet(err) ? SAY.notYet : c === 'org_not_admin' ? SAY.notAdmin : c === 'org_unpaid' ? SAY.unpaid : c === 'org_not_member' ? SAY.notInCompany : SAY.notRead };
+    return { ok: false, because: err && err.status === 404 ? SAY.notYet : c === 'org_not_admin' ? SAY.notAdmin : c === 'org_unpaid' ? SAY.unpaid : c === 'org_not_member' ? SAY.notInCompany : SAY.notRead };
   }
   // An email listed for two accounts is left out: the admin could not tell which one an invite is for.
   const emails = new Map();   // email -> the distinct accounts listed with it
