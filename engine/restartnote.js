@@ -28,6 +28,11 @@
  * could not be checked is left out of the sentence, never reported as fine.
  *
  * Kept for SHOW_MS or until dismissed. Every read and write is best effort: this is a courtesy, never a gate.
+ *
+ * kosmos#2958: every start is also kept in board-starts.json (the last STARTS_MAX), with whether it made a note and, when
+ * it did not, which test failed (whyNoNote), so a restart that made no note still says why afterwards. Each start also
+ * keeps the first minute the remote tunnel (engine/remote.js) said it was up, or, if it was not up within WINDOW_MS, the
+ * state it was in then. "up" says the way in from outside is open, not that a message reached an agent.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,6 +54,9 @@ const HISTORY_MAX = 20;
 const historyFile = () => path.join(store.ROOT, 'board-restart-history.json');
 const aliveFile = () => path.join(store.ROOT, 'board-alive.json');
 const noteFile = () => path.join(store.ROOT, 'board-restart-note.json');
+const startsFile = () => path.join(store.ROOT, 'board-starts.json');   // kosmos#2958
+const STARTS_MAX = 30;
+const REMOTE_STATES = new Set(['off', 'connecting', 'restarting', 'waiting-allow', 'up']);   // engine/remote.js status()
 
 function readJson(file) {
   try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
@@ -86,18 +94,64 @@ function runningOf(roster) {
  * The note for a start at `now`, given when the board was last alive and how long the computer has been up, or null.
  * Pure, so the rule is tested without a clock or a disk.
  */
-function noteFor({ now, uptimeSec, lastAliveAt, startedBy }) {
+function noteFor(args) {
+  if (whyNoNote(args) !== null) return null;
+  const { now, uptimeSec, lastAliveAt } = args;
   const last = typeof lastAliveAt === 'number' ? lastAliveAt : ms(lastAliveAt);
-  if (!Number.isFinite(now) || !Number.isFinite(uptimeSec) || uptimeSec < 0 || last == null) return null;
-  // #5450: who started this board, when the launcher said: a person never makes "it came back by itself".
-  if (startedBy === 'person') return null;
   const bootAt = now - uptimeSec * 1000;
-  if (!(last < bootAt)) return null;                      // alive since this boot: Kosmos restarted, the computer did not
-  if (bootAt - last > WINDOW_MS) return null;             // last alive long before the boot: it was not running then
+  return { lastAliveAt: new Date(last).toISOString(), bootAt: new Date(bootAt).toISOString(), upAt: new Date(now).toISOString() };
+}
+/** kosmos#2958: null when noteFor makes a note, else the first of its tests that failed, as one word. Pure. */
+function whyNoNote({ now, uptimeSec, lastAliveAt, startedBy }) {
+  const last = typeof lastAliveAt === 'number' ? lastAliveAt : ms(lastAliveAt);
+  if (!Number.isFinite(now) || !Number.isFinite(uptimeSec) || uptimeSec < 0) return 'no-clock';
+  if (last == null) return 'no-last-alive';
+  // #5450: who started this board, when the launcher said: a person never makes "it came back by itself".
+  if (startedBy === 'person') return 'started-by-person';
+  const bootAt = now - uptimeSec * 1000;
+  if (!(last < bootAt)) return 'no-restart';                     // alive since this boot: Kosmos restarted, the computer did not
+  if (bootAt - last > WINDOW_MS) return 'not-running-at-boot';  // last alive long before the boot: it was not running then
   // Started long after the boot: a person opened it. #5450: only a guess when nothing says who started it (Windows
   // today); the supervisor's word replaces it, so a machine left at a login screen still gets its note.
-  if (startedBy !== 'supervisor' && now - bootAt > WINDOW_MS) return null;
-  return { lastAliveAt: new Date(last).toISOString(), bootAt: new Date(bootAt).toISOString(), upAt: new Date(now).toISOString() };
+  if (startedBy !== 'supervisor' && now - bootAt > WINDOW_MS) return 'started-late';
+  return null;
+}
+
+/* kosmos#2958: the kept starts, oldest first; a damaged file reads as none (the next start writes a fresh one). */
+function startsOf() {
+  const f = readJson(startsFile());
+  return f && Array.isArray(f.starts) ? f.starts.filter((s) => s && typeof s === 'object' && typeof s.at === 'string') : [];
+}
+function keepStart(entry) {
+  return writeJson(startsFile(), { starts: [...startsOf(), entry].slice(-STARTS_MAX) });
+}
+/* This start's entry, changed by `fn`; only the entry whose `at` is this start's, so an older one is never rewritten. */
+function patchStart(atIso, fields) {
+  const all = startsOf();
+  const i = all.map((s) => s.at).lastIndexOf(atIso);
+  if (i < 0) return false;
+  all[i] = { ...all[i], ...fields };
+  return writeJson(startsFile(), { starts: all.slice(-STARTS_MAX) });
+}
+let startedAt = null;      // this run's start (ms), set by atStart
+let remoteSettled = false; // the remote outcome for this start is kept, so later ticks do nothing
+/**
+ * kosmos#2958: called once a minute with engine/remote.js status(). Keeps, once per start, the first time the tunnel was
+ * up, or past WINDOW_MS the state it was in instead. A note made by this start carries the same fields.
+ */
+function noteRemote(st, now = Date.now()) {
+  if (remoteSettled || startedAt == null) return null;
+  const state = st && typeof st.state === 'string' && REMOTE_STATES.has(st.state) ? st.state : 'unknown';
+  let fields;
+  if (state === 'up') fields = { remoteUpAt: new Date(now).toISOString() };
+  else if (now - startedAt > WINDOW_MS) fields = { remoteNotUpBy: new Date(now).toISOString(), remoteState: state };
+  else return null;
+  remoteSettled = true;
+  const atIso = new Date(startedAt).toISOString();
+  patchStart(atIso, fields);
+  const n = readJson(noteFile());
+  if (n && n.upAt === atIso) writeJson(noteFile(), { ...n, ...fields });
+  return fields;
 }
 
 /**
@@ -112,6 +166,18 @@ function atStart(deps = {}) {
   const startedBy = deps.startedBy;
   const prev = readJson(aliveFile());
   const note = noteFor({ now, uptimeSec, lastAliveAt: prev && prev.at, startedBy });
+  // kosmos#2958: every start is kept, with why it made no note when it made none.
+  startedAt = now;
+  remoteSettled = false;
+  const why = whyNoNote({ now, uptimeSec, lastAliveAt: prev && prev.at, startedBy });
+  const bootOk = Number.isFinite(now) && Number.isFinite(uptimeSec) && uptimeSec >= 0;
+  keepStart({
+    at: new Date(now).toISOString(),
+    bootAt: bootOk ? new Date(now - uptimeSec * 1000).toISOString() : null,
+    startedBy: startedBy === 'person' || startedBy === 'supervisor' ? startedBy : 'unknown',
+    lastAliveAt: prev && ms(prev.at) != null ? new Date(ms(prev.at)).toISOString() : null,
+    note: why === null ? 'written' : why,
+  });
   // A list only counts if it describes the run just ended, not a board last open days ago.
   const lastAt = prev ? ms(prev.at) : null;
   carried = note || (lastAt != null && now - lastAt <= WINDOW_MS) ? cleanRunning(prev && prev.running) : null;
@@ -286,6 +352,6 @@ function dismiss() {
 }
 
 function lastRoster(now = Date.now()) { const age = now - lastCardsAt; return lastCards && age >= 0 && age <= ROSTER_STALE_MS ? lastCards : null; }
-function resetForTests() { running = null; lastCards = null; lastCardsAt = 0; carried = null; carriedUntil = 0; }
+function resetForTests() { running = null; lastCards = null; lastCardsAt = 0; carried = null; carriedUntil = 0; startedAt = null; remoteSettled = false; }
 
-module.exports = { patternOf, PATTERN_COUNT, PATTERN_MS, resetForTests, noteFor, atStart, beat, startBeating, current, dismiss, noteRunning, lastRoster, runningOf, checksFor, publicNote, BEAT_MS, WINDOW_MS, SHOW_MS, _files: { aliveFile, noteFile, historyFile } };
+module.exports = { whyNoNote, noteRemote, startsOf, STARTS_MAX, patternOf, PATTERN_COUNT, PATTERN_MS, resetForTests, noteFor, atStart, beat, startBeating, current, dismiss, noteRunning, lastRoster, runningOf, checksFor, publicNote, BEAT_MS, WINDOW_MS, SHOW_MS, _files: { aliveFile, noteFile, historyFile, startsFile } };
