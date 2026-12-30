@@ -17,6 +17,10 @@ message bubble's colour, with no edge stroke or ring, in light and dark, seen on
 - Dark mode takes the bubble's own dark colour (#252529 on iOS and the web; navy world #1b2a4b on the web). The card
   asks for the colour of the agent's bubbles, and in dark that is the grey. Weakest premise: if Josh wants gold in
   dark too, it is one token on each platform.
+- Review 1 WARNING, kept as a design question: in dark mode the selected row is close to the others (web about 1.1:1
+  luminance against an unselected row, iOS #252529 on #17191c), now the old ring and bar are gone. The card asks for
+  exactly this fill, so it is built as asked. The design shots decide it: if the mark is unreadable on screen, it
+  goes back to Josh with the shots, not into a second colour of my choosing.
 - Android has no list with a selected agent row, so it is unchanged.
 - The focus outline on a web row (keyboard) stays: it is focus, not selection.
 

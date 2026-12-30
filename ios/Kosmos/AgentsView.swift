@@ -1002,12 +1002,12 @@ struct AgentRow: View {
     }
 }
 
-// kosmos#11800 item 2: a row's background in the agent list: the card, or for the open agent's row a blue tint with a
-// 4 pt bar of plusBlue at the leading edge, so the mark does not rest on the tint alone. It fades in and out.
+// kosmos#11800 item 2, kosmos#12015: a row's background in the agent list: the card, or for the open agent's row the
+// agent bubble colour, one fill with no edge stroke. It fades in and out.
 struct OpenRowMark: View {
     let open: Bool
     var body: some View {
-        ZStack(alignment: .leading) {
+        ZStack {
             Palette.card
             // kosmos#12015 (Josh 12-30): the agent's bubble colour, so the mark matches the conversation it opens; one fill, no edge stroke.
             Palette.agentBubble.opacity(open ? 1 : 0)
