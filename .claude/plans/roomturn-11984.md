@@ -1,0 +1,31 @@
+# roomturn-11984
+
+Card: kosmos#11984 (found by review 9 of #11982).
+
+## Problem
+When a working agent posts to a room, server.js writes an automatic working row that copies the standing row's
+sentence with the project added. In a Claude turn's first moments that sentence is the hook's turn-start sentence, so
+selfreport.history marked the copy turn 'start': a second turn start that never happened.
+
+Measured on main: msgstatus already reads a second start with no end between as the same turn, so its answers do
+not change (the card said they could; that part was wrong). The reader it hurts is #11982's turnSince (in PR #11985),
+where the copy ends a notice span early. toolloop.endsTurn is fed by the report route only, which the copy skips.
+
+## Call
+Mark the copy at its source: the room post passes `carried: true`; selfreport.record keeps it only on an automatic
+working row; history never derives a turn start from a carried row. The card's state, sentence and project are
+unchanged.
+
+Rejected: dropping the sentence from the copy (the card would lose its "answering a prompt" text, a visible change);
+inferring a copy from "automatic working with a project" (no hook sends a project today, but nothing stops one);
+narrowing turnSince instead (it is not on main, and the fix belongs where the mark is made).
+
+Weakest premise: the room post is the only place the board copies a working row. Searched server.js's
+selfreport.record calls (5): the others are a person's clear, a prompt press (idle), the report route and a leave.
+
+## As built
+- server.js: the room post's copy passes carried: true.
+- engine/selfreport.js: record keeps `carried` on an automatic working row; history reads no start from it.
+- engine/msgstatus.js: its note on the copy says it is marked now.
+- engine/roomturn-11984.test.js: history with a carried copy and an unmarked control, the stored mark on three row
+  kinds, a server source pin. Mutations red: history, record keeping it on any row, record dropping it, the server.

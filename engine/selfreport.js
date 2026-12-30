@@ -563,6 +563,9 @@ function record(sessionName, entry) {
        instance and leaves it null, which is the honest answer rather than a
        manufactured one. */
     instance: capped(entry.instance, CAPS.instance),
+    /* kosmos#11984: Kosmos's own copy of the standing working row when a working agent posts to a room (server.js, the
+       room post's project stamp): it repeats the row's sentence, so history never reads it as a turn's start. */
+    carried: entry.carried === true && entry.auto === true && state === 'working' ? true : undefined,
     /* #1453: WHO WROTE THIS LINE. The comment on #900's rule above says the
        necessary thing -- marking the writer is the only way to tell an
        automatic report from a deliberate one, BECAUSE THE TWO PRODUCE AN
@@ -888,7 +891,8 @@ function history(sessionName, tailBytes, opts) {
     /* kosmos#8961: the report hook's turn marks, by the same rule toolloop.endsTurn reads them (its prompt sentence
        starts a turn, its idle ends one), so engine/msgstatus.js can tell a turn's start and end from other reports. */
     /* kosmos#9496: or the mark the hook itself put on the row (turnOf: a Gemini, Grok or Antigravity bridge's, whose words differ). */
-    const turn = by !== 'auto' ? null : (row.state === 'working' && (row.because === TURN_START_TEXT || row.turn === 'start') ? 'start'
+    // kosmos#11984: never a carried copy (see record's `carried`), whose sentence is the standing row's, not a new prompt's.
+    const turn = by !== 'auto' ? null : (row.state === 'working' && row.carried !== true && (row.because === TURN_START_TEXT || row.turn === 'start') ? 'start'
       : row.state === 'idle' && (row.because === TURN_END_TEXT || row.turn === 'end') ? 'end'
       : row.state === 'idle' && row.turn === 'launch' ? 'launch' : null);   // kosmos#11983
     const fields = !withFields ? {} : Object.fromEntries(['because', 'on', 'owner', 'until', 'project']

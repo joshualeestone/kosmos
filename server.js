@@ -25932,6 +25932,7 @@ const server = http.createServer(async (req, res) => {
                     because: carried(current.because), on: carried(current.on),
                     owner: carried(current.owner), until: carried(current.until),
                     instance: poster.instance, auto: true,
+                    carried: true,   // kosmos#11984: a copy, so history never reads its sentence as a turn's start
                   });
                 }
               }
