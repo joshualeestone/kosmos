@@ -98,7 +98,8 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
   /* Review 2: a pass counts as a new steady one only MIN_GAP_MS after the last counted one, so two passes run seconds
      apart (a slow minute's tick catching up) do not count as two minutes. `now` is the pass's clock. */
   if (entry.steady === 0 || mt !== entry.lastMtime) { entry.steady = 1; entry.lastMtime = mt; entry.countedAt = now; }
-  else if (!Number.isFinite(now) || !Number.isFinite(entry.countedAt) || now - entry.countedAt >= MIN_GAP_MS) { entry.steady += 1; entry.countedAt = now; }
+  // Review 17: with no clock reading the gap cannot be shown, so no new steady pass is counted (it waits).
+  else if (Number.isFinite(now) && Number.isFinite(entry.countedAt) && now - entry.countedAt >= MIN_GAP_MS) { entry.steady += 1; entry.countedAt = now; }
   if (entry.steady < STEADY_PASSES) return { ready: false, why: 'ready; checking once more next minute' };
   return { ready: true };
 }
