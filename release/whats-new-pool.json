@@ -6389,6 +6389,14 @@
         "mac": "0.8.78",
         "windows": "0.8.78"
       }
+    },
+    {
+      "title": "A stopped schedule reaches you",
+      "line": "A repeating task no agent is on now waits on you, and tells your phone, when the schedule that runs it stops.",
+      "icon": "tasks",
+      "rank": 1,
+      "since": "0.8.81",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.79",
