@@ -529,7 +529,7 @@ test('kosmos#12016: a climb whose asks are all held is remembered from its first
   await run(chat.DELIVERY.PLACED);
   assert.equal(held.has(S.quiet), false, 'an ask that landed left the climb counted as held');
   /* The climb ending clears it too. */
-  held.set(S.quiet, { since: 1, because: 'x' });
+  held.set(S.quiet, { since: 1 });
   const low = () => [card('quiet', 30)];
   await ahTick(new Map(), new Map(), async () => low(), () => low(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), new Map(), true, new Map(), held);
   assert.equal(held.has(S.quiet), false, 'a climb under the threshold kept its hold');

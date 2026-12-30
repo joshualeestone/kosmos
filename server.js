@@ -3907,7 +3907,7 @@ const autorestartHeld = new Map();
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
 /* kosmos#12016: the words of Kosmos's memory line in a direct conversation (chat.withMemoryRow's `text`): null with
    Auto-save off (#11535's own words), '' with it on and Kosmos able to restart the agent (no line), otherwise why it
-   cannot, in cannotRestartNote's words. Two failures of a restart Kosmos promised are told here too:
+   cannot, in cannotRestartNote's words. Failures of a restart Kosmos promised are told here too:
    - given up on this climb: the give-up words with what failed, for an agent on a project (its rooms got the line; one
      on no project already has it stored in this conversation, so nothing is added);
    - promised and failing (autorestart.stuckFor: refused, or idle STUCK_MS after the ask on a failing wait): stuckNote;
@@ -3938,7 +3938,7 @@ function autosaveMemoryText(card, enabled, o = {}) {
   const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
 }
-/* kosmos#12016: the clause for the person when autorestartOn is false ("Kosmos cannot restart Ada on its own: ..."). */
+/* kosmos#12016: the clause for the person when autorestartOn is false ("Kosmos cannot restart Ada by itself: ..."). */
 function autorestartOffWhy() {
   if (process.platform === 'win32') return 'Kosmos does not restart agents on Windows';
   if (process.env.AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF === '1') return 'automatic restarts are switched off on this computer';

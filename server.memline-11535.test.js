@@ -198,7 +198,7 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   /* A refused restart is told at once with the refusal, whatever the wait reason after it. */
   assert.equal(t(ours, true, { ...base, pending: asked(1, { lastWhy: 'ready; checking once more next minute', lastRefusal: 'the window did not close' }) }),
     ar.stuckNote('Dana', null, 'the window did not close'));
-  /* Every ask held: told after 30 minutes, with the hold's reason; an ask that landed (a pending entry) is the stuck rule's. */
+  /* Every ask held: told after 30 minutes, in fixed words; an ask that landed (a pending entry) is the stuck rule's. */
   const held = (agoMin) => only({ since: base.now - agoMin * 60000 });
   assert.equal(t(ours, true, { ...base, held: held(31) }), ar.heldNote('Dana', 31), 'a climb held for 30 minutes was not told');
   assert.equal(t(ours, true, { ...base, held: held(29) }), '', 'CONTROL: a hold under 30 minutes was told early');

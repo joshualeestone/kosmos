@@ -5459,7 +5459,8 @@ const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
  * is nearly full. Mona Lisa's design (the card, 12-19): every agent with a readable fill, at auto-save's own threshold, so a
  * person who reads the conversation and never opens a room is told too, and an agent on no project is not left with only
  * the ring. kosmos#12016: with Auto-save on, the route shows it only for a failure of the automatic restart, in other
- * words (withMemoryRow's `text`, from the server's autosaveMemoryText). Like withAccountRow it is NOT stored: it is derived on every read from the agent's card, so
+ * words (withMemoryRow's `text`, from the server's autosaveMemoryText). Like withAccountRow it is NOT stored: it is
+ * derived on every read from the agent's card, so
  * there is one at most and it goes away by itself once a restart or the agent's own summarising drops the fill. Not a
  * push, not Needs attention: nothing breaks if it is ignored (the agent summarises and carries on).
  *
@@ -5469,8 +5470,8 @@ const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
  *     it fresh" is not the remedy there;
  *   - nothing more urgent is in the conversation: a question (`asking`, read or not), an account problem, or an
  *     agent the route's firstLineNeverTaken says launched and never took a turn (`firstLine`), each with its own remedy.
- * The words name no percentage (it would change under the reader; the ring shows it) and say nothing about a handoff
- * having been asked for. They send the person to the computer's page, because
+ * memoryNearFullText's words (the line with Auto-save off) name no percentage (it would change under the reader; the
+ * ring shows it) and say nothing about a handoff having been asked for. They send the person to the computer's page, because
  * the phone apps draw this line too and their Restart has no handoff choice (Mona Lisa, 12-19).
  */
 function memoryNearFullText(name) {
