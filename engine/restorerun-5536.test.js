@@ -103,11 +103,11 @@ test('#5536: the device key is the one valid when Kosmos+ RECORDED the grant, ne
     // The signing key was revoked BEFORE the grant (it was valid at the id's claimed time only): refused, by the grant time.
     const k = rawPub(s.dev.publicKey);
     let r = await run(history('o1', 'm1', [{ kind: 'enrol', key: k, at: GRANTED - 86400, backfill: false }, { kind: 'revoke', key: k, at: GRANTED - 60 }], GRANTED + 60));
-    assert.equal(r.ok, false); assert.match(r.because, /the computer that made it was not on your company's list when the backup was made/);
+    assert.equal(r.ok, false); assert.match(r.because, /^Kosmos\ cannot\ restore\ this\ backup:\ the\ computer\ that\ made\ it\ was\ not\ on\ your\ company's\ list\ when\ the\ backup\ was\ saved\.\ To\ ask\ about\ it,\ write\ to\ hello@installkosmos\.com\.$/);
     // Another key valid at the grant, not the one that signed: the manifest does not open.
     const other = crypto.generateKeyPairSync('ed25519');
     r = await run(history('o1', 'm1', enrolled(other), GRANTED + 60));
-    assert.equal(r.ok, false); assert.match(r.because, /does not open under this member's device key/);
+    assert.equal(r.ok, false); assert.match(r.because, /^Kosmos\ cannot\ restore\ this\ backup:\ it\ could\ not\ check\ that\ a\ computer\ on\ your\ company's\ list\ saved\ it\.\ To\ ask\ about\ it,\ write\ to\ hello@installkosmos\.com\.$/);
     // A history for another member, or one escrowd did not sign: refused before anything is fetched.
     let fetched = 0;
     r = await run(history('o1', 'm2', enrolled(s.dev), GRANTED + 60), { fetchObject: async (key) => { fetched++; return s.objects.get(key); } });
@@ -131,7 +131,7 @@ test('#5536: the snapshot\'s own time must agree with the recorded grant, inside
       [{ granted_at: GRANTED - 300 - rr.CLOCK_SKEW_SECS - 1 }, /taken after Kosmos\+ recorded it/],
       [{ granted_at: GRANTED + rr.SNAPSHOT_TO_GRANT_SECS + 600 }, /long before/],
       // A wrong week is refused by the device-signed context itself, not by a week rule (review 1: that rule refused genuine runs).
-      [{ period: '2026-W40' }, /does not open/],
+      [{ period: '2026-W40' }, /^Kosmos\ cannot\ restore\ this\ backup:\ it\ could\ not\ check\ that\ a\ computer\ on\ your\ company's\ list\ saved\ it\.\ To\ ask\ about\ it,\ write\ to\ hello@installkosmos\.com\.$/],
       [{ sha256: 'ab'.repeat(32) }, /not the one Kosmos\+ recorded/],
     ];
     for (const [change, why] of cases) {

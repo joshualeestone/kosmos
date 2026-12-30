@@ -161,7 +161,13 @@ async function fetchBounded(fetchObject, key, o, ms) {
    none restored: then it is { ok: false, because, result, fetchProblems }.
    Never throws on what a store, a coordinator or a history hands it; a caller's own mistake (no sink) still throws
    from restoreSnapshot, as there. */
-const NOT_LISTED = 'Kosmos cannot restore this backup: the computer that made it was not on your company\'s list when the backup was made. To ask about it, write to hello@installkosmos.com.';
+/* kosmos#11288: two refusals said to the person who chose a company backup (companyrestore opens() returns them as-is).
+   Judged at granted_at, when Kosmos+ recorded the backup, so they say "saved". They name Kosmos, not the company admin:
+   an enrolment is dated when it happens (devkeyhist keyAt), so no admin can reach back to an older backup. */
+const NOT_LISTED = 'Kosmos cannot restore this backup: the computer that made it was not on your company\'s list when the backup was saved. To ask about it, write to hello@installkosmos.com.';
+// Hedged, true for every cause that lands here: a computer off the list while another of theirs was on it, a wrong member
+// key, or a manifest whose signed context was changed (a wrong week).
+const NOT_MATCHED = 'Kosmos cannot restore this backup: it could not check that a computer on your company\'s list saved it. To ask about it, write to hello@installkosmos.com.';
 
 async function runRestore(opts) {
   const { org, member, manifest } = opts;
@@ -181,10 +187,7 @@ async function runRestore(opts) {
   if (h && !h.ok) return { ok: false, because: h.because };
   // Every key valid when Kosmos+ recorded the grant (normally one; two only across a re-registration).
   const candidates = byProof ? [] : h.keys.filter((k) => devkeyhist.keyAt(h.keys, k.key, manifest.granted_at));
-  /* kosmos#11288: said to the person who chose the backup (company restore returns it as-is, engine/companyrestore.js opens()).
-     It covers both ways here: a key not on the list yet and one revoked before the backup. No admin can change it: an enrolment
-     is dated when it happens (devkeyhist keyAt), so only Kosmos's operator backfill can cover an older backup, and a
-     revoked key is never listed again. So it names Kosmos, not the admin. */
+  // No key of this member was valid then: never listed by then, or revoked before (NOT_LISTED, above).
   if (!byProof && !candidates.length) return { ok: false, because: NOT_LISTED };
   if (!keyOk(manifest.key, org, member)) return { ok: false, because: 'the backup\'s manifest is not filed under this member' };
   const bytes = await fetchBounded(opts.fetchObject, manifest.key, { maxBytes: MAX_MANIFEST_OBJECT }, pos(opts.manifestTimeoutMs, ms));
@@ -216,7 +219,7 @@ async function runRestore(opts) {
       if (m) { opened = m; used = { k, pub }; break; }
     }
   }
-  if (!opened) return { ok: false, because: 'the backup\'s manifest does not open under this member\'s device key for that time' };
+  if (!opened) return { ok: false, because: NOT_MATCHED };   // the member-proof path refuses above, before this
   const objects = opened.objects && typeof opened.objects === 'object' ? opened.objects : {};
   // slice 2: a read-grant fetcher (engine/restorefetch.js) is told every chunk key before the first chunk, in the order
   // backuprestore will ask for them (file by file, review 1: the opened objects map is ordered by chunk name), so it
@@ -284,4 +287,4 @@ async function runRestore(opts) {
   return { ok: true, deviceKey: used.k.key, backfill: used.k.backfill === true, takenAt, result, fetchProblems };
 }
 
-module.exports = { newDestination, destinationOf, listSnapshots, runRestore, snapshotTimeOf, MAX_MANIFEST_OBJECT, SNAPSHOT_TO_GRANT_SECS, CLOCK_SKEW_SECS };
+module.exports = { NOT_LISTED, NOT_MATCHED, newDestination, destinationOf, listSnapshots, runRestore, snapshotTimeOf, MAX_MANIFEST_OBJECT, SNAPSHOT_TO_GRANT_SECS, CLOCK_SKEW_SECS };
