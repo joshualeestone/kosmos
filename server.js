@@ -24759,7 +24759,7 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#7149: a session start is when the agent reads its whole instructions file, so the copy that the next
            re-read notice diffs against is taken here. Never fails the report. */
         // Review 7: only a RECORDED start, the same row startedSince ends a debt on, so the copy never runs ahead of it.
-        // kosmos#11983: an Antigravity or Muse launch reports an idle marked 'launch' (the bridge's KosmosLaunch): a start here.
+        // kosmos#11983: an Antigravity launch, or a Muse front's new conversation, reports an idle marked 'launch' (the bridge's KosmosLaunch): a start here.
         const sessionStart = body.state === 'started' || (body.state === 'idle' && body.auto === true && body.turn === 'launch');
         if (sessionStart && kept && kept.recorded === true) { try { require('./engine/instructionreread').rememberRead(who); } catch { /* the next notice is as before */ } }
         // kosmos#8416: a start that was not recorded still read the whole file, so its old marks no longer say what it read.

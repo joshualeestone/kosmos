@@ -65,8 +65,8 @@ const STATE_FOR_EVENT = Object.freeze({
    STATE_FOR_EVENT on purpose: that map is what agy's hooks fire, and agy never fires this. kosmos#11983: the idle
    carries turn 'launch', so the board knows a session began (the instructions copy is taken, an owed re-read notice
    ends: instructionreread.startedSince, server.js /api/report) while every reader of the idle itself sees what it saw
-   before; to the readers of turn marks it is no mark, as it was. The Muse front sends this event at its start too
-   (engine/musefront.js). */
+   before; to the readers of turn marks it is no mark, as it was. The Muse front sends this event when it starts a new
+   conversation too (engine/musefront.js main; a resumed one still sends Stop). */
 const LAUNCH_EVENT = 'KosmosLaunch';
 
 /* kosmos#9817: NOT an agy hook either. The Muse front (engine/musefront.js) runs this bridge with this event when two

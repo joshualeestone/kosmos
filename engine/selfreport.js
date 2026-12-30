@@ -277,7 +277,7 @@ function turnOf(state, turn, auto) {
   if (auto !== true) return undefined;
   if (state === 'working' && turn === 'start') return 'start';
   if (state === 'idle' && turn === 'end') return 'end';
-  /* kosmos#11983: a launch report's idle (the Antigravity supervisor's, the Muse front's): the session began, and no
+  /* kosmos#11983: a launch report's idle (the Antigravity supervisor's, a Muse front's new conversation): the session began, and no
      turn. A reader of turn marks reads it as no mark (msgstatus.turnMark, answercheck.marksEndsNow); a reader of session
      starts reads it as one (instructionreread.startedSince, server.js /api/report). */
   if (state === 'idle' && turn === 'launch') return 'launch';

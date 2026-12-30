@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-launchstarted-11983-'));
 /**
- * kosmos#11983: an Antigravity or Muse launch reports an idle marked 'launch', so the board knows a session began (an
+ * kosmos#11983: an Antigravity launch, or a Muse front's new conversation, reports an idle marked 'launch', so the board knows a session began (an
  * owed re-read notice ends, the instructions copy is taken), while every reader of the idle itself, and every reader
  * of turn marks, sees what it saw before (review 2: a dozen readers key on a literal idle, so it stays one).
  *
@@ -38,6 +38,7 @@ test('the record keeps the launch mark only on an automatic idle', () => {
 test('the readers of turn marks read a launch idle as the unmarked launch idle it was; CONTROL: a turn end is a mark', () => {
   const after = { state: 'working', at: T + 120000, by: 'auto' };
   assert.deepEqual(read([launchIdle, after]), read([bareIdle, after]), 'the message reader reads the launch mark');
+  assert.notDeepEqual(read([{ ...bareIdle, turn: 'end' }, after]), read([bareIdle, after]), 'CONTROL: these rows cannot tell a mark from none');
   assert.equal(ac.marksEndsNow([launchIdle]), false, 'a launch idle read as a turn end');
   assert.equal(ac.marksEndsNow([{ ...bareIdle, turn: 'end' }]), true, 'CONTROL: a marked turn end');
 });

@@ -14,7 +14,8 @@ history returns it. The two readers that need a session start read it as one: in
 automatic idle marked 'launch' after the last owe ends the debt) and server.js /api/report (a recorded one takes the
 instructions copy, an unrecorded one drops the old marks, as a `started` does). Every other reader sees the idle it saw
 before; to the readers of turn marks (msgstatus.turnMark, answercheck.marksEndsNow) 'launch' is no mark, as the
-unmarked launch idle was. Muse's start goes through the bridge's KosmosLaunch instead of Stop.
+unmarked launch idle was. A Muse front's start of a new conversation goes through the bridge's KosmosLaunch instead
+of Stop (a resumed one still sends Stop, review 3).
 
 Rejected:
 - Reporting `started` with turn 'launch' (rounds 0 to 1). Review 1 found selfreport.record and read treat an automatic
@@ -42,7 +43,8 @@ startedSince only when it comes after the last owe).
 
 ## As built
 - bin/agy-report-bridge.js: LAUNCH_EVENT -> { state: 'idle', turn: 'launch' }; buildBody passes 'launch'.
-- engine/musefront.js: reporter `launch` -> KosmosLaunch; main reports launch at start.
+- engine/musefront.js: reporter `launch` -> KosmosLaunch; main reports launch at a new conversation's start only
+  (loadSession's `fresh`), idle otherwise.
 - engine/selfreport.js: turnOf keeps 'launch' on an automatic idle; history returns it.
 - engine/instructionreread.js: startedSince counts isLaunch rows.
 - server.js: sessionStart (a `started`, or an automatic idle marked 'launch') for rememberRead / startedUnrecorded.
@@ -64,3 +66,6 @@ startedSince only when it comes after the last owe).
   instructions, so marking it could clear a notice unread: only a new conversation is marked now (loadSession says
   fresh), a resumed one reports the plain idle. NITs: the bridge's Muse comment; turnTakenOf, launchedAtOf and a
   self-marked idle named under Not covered.
+- Review 4 (sonnet): no BLOCKER, WARNING or CONVENTION. NITs taken: comments say "new conversation" (bridge, musefront,
+  selfreport, server, test header, win32codexsup), plan lines, a control for the msgstatus equality arm, a wrapped
+  line. Not taken: a redundant musefront assert (not present in this form).
