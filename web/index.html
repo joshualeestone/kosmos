@@ -65873,6 +65873,7 @@ async function plusDkJoin() {
     if (j.ok === true) t.value = '';
   }
   // Round 26: no readable answer may still have reached Kosmos+, so say that, as the engine's unsure does.
+  // The fallback is engine/devkeyinvite.js SAY.unsure word for word; change both together.
   msg.textContent = j && typeof j.because === 'string' ? j.because : j && typeof j.error === 'string' ? asSentence(j.error) : 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.';
   msg.focus();
 }

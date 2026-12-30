@@ -320,9 +320,12 @@ async function startAndSign({ org, member, joinCode, inviterAdminId, deviceKey, 
     err.ended = true;
     throw err;
   }
-  if (!started || !idOk(started.id)) throw new Error('the coordinator did not name the enrolment');
-  const bytes = unb64(started.bytes, 'enrolment bytes');
-  const decoded = se.decodeDevkeyEnrol(bytes);
+  let bytes, decoded;
+  try {   // kosmos#7116 2b round 6: Kosmos+ answered the start, so the entry may be stored; the caller is told that apart.
+    if (!started || !idOk(started.id)) throw new Error('the coordinator did not name the enrolment');
+    bytes = unb64(started.bytes, 'enrolment bytes');
+    decoded = se.decodeDevkeyEnrol(bytes);
+  } catch (err) { err.started = true; throw err; }
   if (decoded.inviterAdminId !== inviterAdminId) throw new Error('the enrolment names a different inviting admin from the one asked');
   const { signature } = dk.deviceSign(bytes, { org, member, deviceKey: key, joinCode });
   const exp = (typeof started.expiresAt === 'string' && started.expiresAt.length <= 64) || Number.isFinite(started.expiresAt) ? started.expiresAt : null;

@@ -94,6 +94,11 @@ test('#7116 slice 2: with the switch off, no member list, no invite and no join,
   assert.equal(seen[2][1], INVITE);
   assert.equal(seen[2][2].org, 'org_1', 'join is for this computer\'s own company, never one a body names');
   assert.equal(seen[2][2].email, 'mia@example.com', 'join is given this computer\'s signed-in email to check the invite against');
+  // 2b round 6: this computer's own failure on join is 500; a refusal is 409.
+  di.join = async () => ({ ok: false, because: di.SAY.keyUnread });
+  assert.equal((await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE })).status, 500);
+  di.join = async () => ({ ok: false, because: di.SAY.ended });
+  assert.equal((await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE })).status, 409, 'CONTROL: a refusal is 409');
   // 2a round 3: a code that could not be kept here is this computer's failure (500), not a refusal (409).
   di.invite = async () => ({ ok: false, because: di.SAY.notSaved });
   const notKept = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
@@ -135,7 +140,7 @@ test('#7116 slice 2: without an admin key here the invite is refused by the engi
   assert.equal((await call('POST', '/api/org/devkeys/join', SCREEN, { invite: INVITE })).status, 200);
 });
 
-test('#7116 slice 2 round 12: an admin key record that cannot be read still lets this computer join', async (t) => {
+test('#7116 slice 2 round 12: an admin key record that cannot be read still routes the paste to join (stubbed engine)', async (t) => {
   const seen = stub(t);
   ON(t);
   enroll();

@@ -226,6 +226,8 @@ test('#7116 slice 2: the invite names the member\'s email, and a computer signed
   // 2b round 3: there is no sign-in-again on an enrolled computer; the standing refresh brings a changed email (remote.js saveAccountEmail).
   assert.match(other.because, /picks up the new one by itself within a few minutes while Kosmos\+ remote access is on; paste the invite again then/);
   assert.doesNotMatch(other.because, /sign in/i);
+  // 2b round 6: the plain mismatch (an admin pasting their own invite, a colleague's) comes first.
+  assert.match(other.because, /as yan@acme\.test\. Ask your admin for one made for you\. If your email was just changed/);
   assert.equal(typeof di.SAY.otherEmail, 'string', 'the admin key\'s sentence is not replaced');
   assert.equal(c.calls.length, 0, 'not started, so the other member\'s own request is not replaced');
   // CONTROL: the same email, any case, goes on.
@@ -348,6 +350,10 @@ test('#7116 slice 2b round 1: through the real enrolsign, a start with no answer
   assert.equal((await join({ ok: false, notSent: true, because: 'not connected' })).because, di.SAY.again);
   // CONTROL: a refusal with a status says not taken.
   assert.equal((await join({ ok: false, refusal: { status: 500 } })).because, di.SAY.notSent);
+  // 2b round 6: an answered start that names no entry, or sends bytes that cannot be read or decoded, was taken.
+  assert.equal((await join({ ok: true, data: { bytes: 'AAAA' } })).because, di.SAY.unreadStart);
+  assert.equal((await join({ ok: true, data: { id: 'e1', bytes: '!!' } })).because, di.SAY.unreadStart);
+  assert.equal((await join({ ok: true, data: { id: 'e1', bytes: 'AAAA' } })).because, di.SAY.unreadStart);
 });
 
 test('#7116 slice 2 round 21: every sentence join() matches is still thrown where it comes from', () => {
