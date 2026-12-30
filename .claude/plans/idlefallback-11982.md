@@ -85,3 +85,9 @@ covers the last 7 hours, 0 unknown.
 - Review 10 (sonnet): WARNING a notice turn whose first report is the automatic blocked (its
   working row lost) did not end there: fixed, arm added. NIT: an arm decides the by-auto half
   (the agent's own blocked does not end it). Mutations red. Send-time and slack checks clean.
+- Review 11 (opus, whole change): no BLOCKER, WARNING or CONVENTION: CONVERGED. NITs not taken:
+  the doc's "the hook or the agent wrote" leaves out rows the board writes for the agent (a
+  prompt press, a room post), whose behaviour is right; an UNCONFIRMED notice that never landed
+  can set aside an outside turn starting within NOTICE_GRACE_MS (one protected turn lost, the
+  quiet direction); a corrupt sent file loses everyone's times (predates this; the loud
+  direction: one extra notice each).
