@@ -4495,7 +4495,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
-  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pj-join-code, #fr-conn-code, #acct-gemini-sub-paste, #fr-gemini-sub-paste, #fedinv-whole, .fr-scanpreview, #plus-restore-code, #plus-org-dkinvite-text, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
+  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pj-join-code, #fr-conn-code, #acct-gemini-sub-paste, #fr-gemini-sub-paste, #fedinv-whole, .fr-scanpreview, #plus-restore-code, #plus-org-dkinvite-text, #plus-org-dkjoin-text, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
   #plus-org-dkinvite-who, #plus-org-dkinvite-for,
   input[id$="-key"], input[type="password"], input[type="email"], input[autocomplete="one-time-code"]) {
   -webkit-text-security: disc; filter: blur(6px); }
@@ -13595,12 +13595,12 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus .plus-ho-box #plus-org-handovers-msg:empty { display: none; }
 #s-sec-plus .plus-ho-box #plus-org-devkeys-msg:empty { display: none; }
 #s-sec-plus .plus-dk-code { font-family: var(--k-mono, ui-monospace, Menlo, monospace); letter-spacing: .04em; }
-#s-sec-plus #plus-org-dkinvite-msg:empty { display: none; }
+#s-sec-plus #plus-org-dkinvite-msg:empty, #s-sec-plus #plus-org-dkjoin-msg:empty { display: none; }
 /* Round 32: the member choice is a select, which .tk-inp leaves alone; on the navy skin it read white on white. */
 /* background-COLOR, not the shorthand: the shorthand also cleared the shared select rule's arrow (render-fields). */
 #s-sec-plus #plus-org-dkinvite-who { max-width: 100%; background-color: #ffffff; color: #14161a; -webkit-text-fill-color: #14161a; border-color: rgba(20, 22, 26, .28); }
 html.kapptabs #s-sec-plus #plus-org-dkinvite-who { background-color: var(--k-surface); color: var(--k-ink); -webkit-text-fill-color: var(--k-ink); border-color: var(--k-rule); }   /* #9103: in the app, the board's own ground */
-#s-sec-plus #plus-org-dkinvite textarea { width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+#s-sec-plus #plus-org-dkinvite textarea, #s-sec-plus #plus-org-dkjoin textarea { width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 #s-sec-plus .plus-ho-list { list-style: none; margin: 6px 0; padding: 0; }
 #s-sec-plus .plus-ho-list li { border-top: 1px solid var(--k-line, rgba(127,127,127,.25)); padding: 10px 0; overflow-wrap: anywhere; }
 #s-sec-plus .plus-ho-list li:first-child { border-top: 0; }
@@ -22632,6 +22632,15 @@ window.kosmosMeasureScrollbarWidth();
               <div class="frow"><button class="btn" type="button" id="plus-org-dkinvite-copy">Copy invite</button></div>
             </div>
             <p class="fhint" id="plus-org-dkinvite-msg" role="status" tabindex="-1"></p>
+          </div>
+          <!-- kosmos#7116 slice 2: this computer asks to join its company's list from a pasted invite (/api/org/devkeys/join). -->
+          <div id="plus-org-dkjoin" class="plus-ho-box" role="group" aria-labelledby="plus-org-dkjoin-head" hidden>
+            <p class="fhint" id="plus-org-dkjoin-head"><strong>Add this computer to your company's list</strong></p>
+            <label class="fhint" for="plus-org-dkjoin-text">Paste the invite your admin sent you.</label>
+            <textarea id="plus-org-dkjoin-text" class="tk-inp plus-dk-code" rows="3" spellcheck="false" autocomplete="off"></textarea>
+            <div class="frow"><button class="btn uprime" type="button" id="plus-org-dkjoin-go">Add this computer</button></div>
+            <p class="fhint plus-dk-code" id="plus-org-dkjoin-key" hidden></p>
+            <p class="fhint" id="plus-org-dkjoin-msg" role="status" tabindex="-1"></p>
           </div>
           <!-- kosmos#6239: a family's words not accepted on this computer wait for a parent; this opens them (plusOrgFamilyReview). -->
           <div class="frow" id="plus-org-words-row" hidden><button class="btn uprime" type="button" id="plus-org-words">Read the family's words</button></div>
@@ -65586,7 +65595,7 @@ async function plusHandoversApprove(e) {
    entry still matches both. The email is Kosmos+'s word, and the line says so. */
 // seen: each id's challenge when first shown, and the order rows were first shown in (round 6 W1: a minute's read must
 // not slip a different request under the Approve button while a person is comparing keys).
-const PLUS_DK = { at: 0, list: [], key: false, company: '', org: '', left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map(), unread: 0 };
+const PLUS_DK = { at: 0, list: [], key: false, join: false, company: '', org: '', left: 0, busy: '', said: '', readErr: '', seq: 0, seen: new Map(), unread: 0 };
 /* Rows keep the order they were first shown in (new ones go last), and a row whose request changed since it was first
    shown says so. */
 function plusDevkeysOrder(list) {
@@ -65647,11 +65656,11 @@ function plusDevkeysMaybe(company, force = false) {
   const key = company ? String(company) : '';
   if (PLUS_DK.company && key !== PLUS_DK.company) {
     PLUS_DK.left += 1;
-    Object.assign(PLUS_DK, { list: [], key: false, org: '', at: 0, said: '', readErr: '', seen: new Map(), unread: 0 });
+    Object.assign(PLUS_DK, { list: [], key: false, join: false, org: '', at: 0, said: '', readErr: '', seen: new Map(), unread: 0 });
     plusDkBoxes();   // now, not when the new company's list answers (round 12)
   }
   PLUS_DK.company = key;
-  if (!company) { Object.assign(PLUS_DK, { list: [], key: false, org: '', at: 0, said: '', readErr: '', seen: new Map(), unread: 0 }); box.hidden = true; plusDkBoxes(); return Promise.resolve(); }
+  if (!company) { Object.assign(PLUS_DK, { list: [], key: false, join: false, org: '', at: 0, said: '', readErr: '', seen: new Map(), unread: 0 }); box.hidden = true; plusDkBoxes(); return Promise.resolve(); }
   if (PLUS_DK.busy || (!force && Date.now() - PLUS_DK.at < 60000)) { plusDevkeysShow(); return Promise.resolve(); }
   PLUS_DK.at = Date.now();
   const left = PLUS_DK.left, seq = ++PLUS_DK.seq;
@@ -65670,6 +65679,7 @@ function plusDevkeysMaybe(company, force = false) {
     if (!keep) PLUS_DK.key = j.key === true;
     if (!keep) PLUS_DK.list = plusDevkeysOrder(Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && e.id && (e.fingerprint === null || typeof e.fingerprint === 'string') && (e.challenge === null || typeof e.challenge === 'string')) : []);
     PLUS_DK.readErr = typeof j.error === 'string' ? j.error : '';
+    if (j.keyUnread !== true || j.join === true) PLUS_DK.join = j.join === true;   // kosmos#7116 slice 2; round 28: a failed read keeps it
     if (!force) PLUS_DK.said = '';
     plusDevkeysShow();
   }).catch(() => { /* the next minute tries again */ });
@@ -65696,13 +65706,13 @@ async function plusDevkeysApprove(e) {
   const msg = document.getElementById('plus-org-devkeys-msg');
   if (msg && !document.getElementById('plus-org-devkeys').hidden) msg.focus();
 }
-/* kosmos#7116 slice 2: an admin makes a computer's invite for a member. Shown only when /api/org/devkeys says this
-   computer holds the company's admin key. Everything shown is set as text. The member list is read from Kosmos+ only
-   when asked. */
-const PLUS_DKI = { busy: false, members: [], left: -1, madeFor: '' };
+/* kosmos#7116 slice 2: an admin makes a computer's invite for a member, and a member's computer pastes one in. Shown only
+   when /api/org/devkeys says so (key: this computer holds the company's admin key; join: the switch is on and this
+   computer is in a company). Everything shown is set as text. The member list is read from Kosmos+ only when asked. */
+const PLUS_DKI = { busy: false, joining: false, members: [], left: -1, madeFor: '' };   // busy: the invite box; joining: the paste box
 function plusDkBoxes() {
-  const inv = document.getElementById('plus-org-dkinvite');
-  if (!inv) return;
+  const inv = document.getElementById('plus-org-dkinvite'), join = document.getElementById('plus-org-dkjoin');
+  if (!inv || !join) return;
   if (PLUS_DKI.left !== PLUS_DK.left) {   // another company, or none: nothing from before is kept on screen
     PLUS_DKI.left = PLUS_DK.left;
     PLUS_DKI.members = [];
@@ -65712,6 +65722,9 @@ function plusDkBoxes() {
     document.getElementById('plus-org-dkinvite-start').textContent = 'Choose a member';
     document.getElementById('plus-org-dkinvite-text').value = ''; PLUS_DKI.madeFor = '';
     document.getElementById('plus-org-dkinvite-msg').textContent = '';
+    document.getElementById('plus-org-dkjoin-key').hidden = true;
+    document.getElementById('plus-org-dkjoin-msg').textContent = '';
+    document.getElementById('plus-org-dkjoin-text').value = '';
   }
   inv.hidden = !(PLUS_DK.company && PLUS_DK.key);
   if (inv.hidden) {   // no admin key here now: a made invite (it holds a join code) does not wait behind the hidden box
@@ -65723,6 +65736,7 @@ function plusDkBoxes() {
     document.getElementById('plus-org-dkinvite-msg').textContent = '';   // round 16
     PLUS_DKI.members = [];
   }
+  join.hidden = !(PLUS_DK.company && PLUS_DK.join);
 }
 async function plusDkJson(url, opts) {
   try {
@@ -65822,9 +65836,45 @@ async function plusDkInviteCopy() {
   try { await navigator.clipboard.writeText(t.value); msg.textContent = 'Copied. Send it to them.'; }
   catch { t.select(); msg.textContent = 'Select the invite and copy it.'; }
 }
+async function plusDkJoin() {
+  const t = document.getElementById('plus-org-dkjoin-text');
+  if (PLUS_DKI.joining) return;
+  if (!t.value.trim()) { document.getElementById('plus-org-dkjoin-msg').textContent = 'Paste the invite first.'; return; }   // round 19
+  const invite = t.value.replace(/\s+/g, '');   // sent as measured: the board's bound reads the text it is given
+  if (invite.length > 2048) {   // engine decode's own bound; a larger body never reaches the board
+    document.getElementById('plus-org-dkjoin-key').hidden = true;
+    document.getElementById('plus-org-dkjoin-msg').textContent = 'That is longer than an invite. Copy only the invite and paste it again.';
+    return;
+  }
+  PLUS_DKI.joining = true;
+  t.readOnly = true;   // round 28: a paste made during the wait would be cleared by a success
+  const btn = document.getElementById('plus-org-dkjoin-go');
+  btn.disabled = true;
+  btn.textContent = 'Adding...';
+  const key = document.getElementById('plus-org-dkjoin-key');
+  const msg = document.getElementById('plus-org-dkjoin-msg');
+  key.hidden = true;
+  msg.textContent = '';
+  const left = PLUS_DK.left;
+  const j = await plusDkJson('/api/org/devkeys/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite }) });
+  PLUS_DKI.joining = false;
+  t.readOnly = false;
+  btn.disabled = false;
+  btn.textContent = 'Add this computer';
+  if (left !== PLUS_DK.left || document.getElementById('plus-org-dkjoin').hidden) return;   // round 25
+  if (j && typeof j.fingerprint === 'string') {   // also on a refusal that keeps the request open (round 7)
+    key.textContent = 'This computer\'s key: ' + j.fingerprint;
+    key.hidden = false;
+    if (j.ok === true) t.value = '';
+  }
+  // Round 26: no readable answer may still have reached Kosmos+, so say that, as the engine's unsure does.
+  msg.textContent = j && typeof j.because === 'string' ? j.because : j && typeof j.error === 'string' ? asSentence(j.error) : 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.';
+  msg.focus();
+}
 document.getElementById('plus-org-dkinvite-start').addEventListener('click', plusDkInviteStart);
 document.getElementById('plus-org-dkinvite-make').addEventListener('click', plusDkInviteMake);
 document.getElementById('plus-org-dkinvite-copy').addEventListener('click', plusDkInviteCopy);
+document.getElementById('plus-org-dkjoin-go').addEventListener('click', plusDkJoin);
 /* kosmos#11288 slice 2: this computer's code for receiving a company's restore. Read from /api/org/restorekey at most once
    a minute while this view is painted, and at once after a press. Everything shown is set as text. */
 // where: the company this view is for ('' for none). presses: a count that moves with every press and every change of
