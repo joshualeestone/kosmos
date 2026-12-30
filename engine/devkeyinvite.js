@@ -78,7 +78,13 @@ function decode(text) {
 const MAX_MEMBERS = 500;   // a bound on what a coordinator can put in the page's list
 
 /** The company's members an invite can be made for: `{ ok: true, list: [{ member, email }] }` or `{ ok: false, because }`. */
-async function members({ signing, theirs, send, deps, all = false } = {}) {
+// 2a round 14: refusals that stay true however often the list is read again; only these take a shown invite away.
+const FINAL_READ = () => new Set([SAY.otherEmail, SAY.noKey, SAY.notAdmin, SAY.unpaid, SAY.notInCompany, SAY.adminNotAllowedFinal]);
+async function members(opts) {
+  const r = await membersRead(opts);
+  return r.ok === false && FINAL_READ().has(r.because) ? { ...r, final: true } : r;
+}
+async function membersRead({ signing, theirs, send, deps, all = false } = {}) {
   if (theirs) return { ok: false, because: SAY.otherEmail };
   if (!signing) return { ok: false, because: SAY.noKey };
   let rows;
