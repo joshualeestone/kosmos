@@ -37,3 +37,5 @@ selfreport.record calls (5): the others are a person's clear, a prompt press (id
   msgstatus note says what still needs its rule (Esc, old unmarked copies); the cut-history edge in the plan; the room
   post's field masker renamed `masked` (it sat beside `carried: true`). Not taken: a route test for the room post (the
   source pin stands; no cheap harness for that path).
+- Review 2 (opus): CONVENTION the test did not load test-support/tmpscope first (#9104): fixed. NITs taken: the
+  no-regression read uses its own row; the msgstatus paragraph re-wrapped. Not taken: a looser source-pin regex.
