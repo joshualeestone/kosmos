@@ -3903,7 +3903,7 @@ const autorestartGivenUp = new Map();
    in the agent's box, in a row. Cleared by any other verdict, by the climb ending, by the agent leaving the roster and by
    Auto-save off (autohandoffTick). Shown only while no ask is pending (autosaveMemoryText). */
 const autorestartHeld = new Map();
-/* Review 5: both maps are memory only, accepted: after a board restart the bands map is empty too, so the next minute asks
+/* Review 5: these maps are memory only, accepted: after a board restart the bands map is empty too, so the next minute asks
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
 /* kosmos#12016: the words of Kosmos's memory line in a direct conversation (chat.withMemoryRow's `text`): null with
    Auto-save off (#11535's own words), '' with it on and Kosmos able to restart the agent (no line), otherwise why it

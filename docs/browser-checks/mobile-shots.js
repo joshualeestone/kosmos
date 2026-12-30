@@ -2509,7 +2509,8 @@ const SCREENS = [
   } },
   /* kosmos#11535 (Mona Lisa's design): the quiet Kosmos line at the end of an agent's direct conversation while its
      memory is nearly full. The board here has no transcript to read a fill from, so the thread the board serves gets
-     the line the route adds, made by the engine's own withMemoryRow (the same words and shape), on the way to the page;
+     the line the route adds with Auto-save off (kosmos#12016: with it on, only a failed restart is told), made by the
+     engine's own withMemoryRow (the same words and shape), on the way to the page;
      nothing is written to the board. The name in it is the served card's, so it fits every data set. */
   { name: 'agent-chat-memline-11535', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => {
     const chatEng = require(path.join(REPO, 'engine', 'chat'));

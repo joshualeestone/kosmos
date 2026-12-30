@@ -566,8 +566,7 @@ test('kosmos#12016: stuckFor tells only failing waits, idle and STUCK_MS after t
 });
 
 test('kosmos#12016: a restart that keeps falling back at its last check is failing, between fallbacks too; a designed wait clears it', async () => {
-  let box = false;
-  const { o } = deps({ boxEmpty: () => box });
+  const { o } = deps({ boxEmpty: () => false });
   ask(o.pending);
   const seen = new Set();
   for (let i = 0; i < 6; i++) { const out = await ar.passOnce(o); for (const a of out.acts) seen.add(a.why); }
@@ -583,7 +582,6 @@ test('kosmos#12016: a restart that keeps falling back at its last check is faili
   o.isIdle = () => false;
   await ar.passOnce(o);
   assert.equal(o.pending.get(A).lastFailingWhy, null, 'a designed wait left the failure standing');
-  void box;
 });
 
 test('kosmos#12016: an unwritten handoff while the agent has something running is a designed wait, never a failing one', async () => {
