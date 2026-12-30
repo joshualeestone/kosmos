@@ -206,13 +206,18 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   /* The restart dialog's ask is held by the same words, so a box reason never sends the person there alone. */
   assert.doesNotMatch(ar.heldNote('Dana', 31), /AI Settings/, 'heldNote sent the person to a dialog the same words block');
   assert.doesNotMatch(ar.stuckNote('Dana', 31, 'it has words unsent in its box'), /AI Settings/, 'stuckNote sent the person to a blocked dialog');
-  assert.match(ar.stuckNote('Dana', 31, 'it has words unsent in its box'), /send or clear them/);
+  assert.match(ar.stuckNote('Dana', 31, 'it has words unsent in its box'), /Send or clear the words in its box, and Kosmos restarts it by itself/);
+  /* Any failed ask other than the box: told too, with no dialog step (the dialog sends the same way). */
+  const other = ar.heldNote('Dana', 31, false);
+  assert.match(other, /^Kosmos has not been able to ask Dana for its Auto-save handoff for 31 minutes, so it cannot restart it yet\. Kosmos keeps trying\./);
+  assert.doesNotMatch(other, /AI Settings|box/);
+  assert.equal(t(ours, true, { ...base, held: only({ since: base.now - 31 * 60000, input: false }) }), ar.heldNote('Dana', 31, false));
   assert.match(ar.stuckNote('Dana', 31, 'it held text in its box, or could not be read, just before the restart'), /send or clear them.*If it does not restart, open Dana\u2019s AI Settings/);
   assert.match(ar.stuckNote('Dana', 31.9, 'its handoff is not written yet.'), /^Kosmos asked Dana for its Auto-save handoff 31 minutes ago and has not been able to restart it yet \(its handoff is not written yet\)\. If it does not restart, open Dana\u2019s AI Settings/);
   for (const n of [ar.stuckNote('Dana', 31, 'x'), ar.heldNote('Dana', 31)]) assert.doesNotMatch(n, /nearly full|\u2014|~/);
   /* Words in the box with no handoff yet: judge names the handoff, but the person gets the box's step (the dialog is blocked). */
   const boxed = t({ ...idle, unsentInput: true }, true, { ...base, pending: asked(31) });
-  assert.match(boxed, /\(its handoff is not written yet, and its box holds words\)\. If its box holds words, send or clear them first\. If it does not restart, open Dana/, boxed);
+  assert.match(boxed, /\(its handoff is not written yet\)\. Its box holds words that were never sent: send or clear them first\. If it does not restart, open Dana/, boxed);
   assert.doesNotMatch(boxed, /restarts it by itself/, 'promised a restart while the handoff is still unwritten');
   /* A restart on track is not second-guessed by a fresh job read that fails for a moment. */
   const flaky = { ...base, hasJob: () => { throw new Error('EACCES'); } };

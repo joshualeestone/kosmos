@@ -514,13 +514,17 @@ test('review 16: the pickup reads a roster copy refreshed off the board thread, 
 test('kosmos#12016: a climb whose asks are all held is remembered from its first hold, and any ask that lands clears it', async () => {
   const held = new Map();
   const row = () => [card('quiet', 90)];
-  const run = (state, heldBy) => ahTick(new Map(), new Map(), async () => row(), () => row(), ON,
-    () => ({ state, heldBy, because: 'held' }), () => 1, new Map(), new Map(), true, new Map(), held);
+  const run = (state, heldBy, extra) => ahTick(new Map(), new Map(), async () => row(), () => row(), ON,
+    () => ({ state, heldBy, because: 'held', ...extra }), () => 1, new Map(), new Map(), true, new Map(), held);
   /* Holds by design are never remembered (Josh 12-30: designed waits are not failures). */
-  for (const by of ['limit', 'menu', undefined]) {
-    await run(chat.DELIVERY.COULD_NOT, by);
-    assert.equal(held.has(S.quiet), false, 'a designed hold was remembered as a failure: ' + String(by));
+  for (const [by, extra] of [['limit'], ['menu'], [undefined, { quiet: true }], [undefined, { capped: true }], [undefined, { pausedSwarm: true }]]) {
+    await run(chat.DELIVERY.COULD_NOT, by, extra);
+    assert.equal(held.has(S.quiet), false, 'a designed hold was remembered as a failure: ' + JSON.stringify([by, extra]));
   }
+  /* Any other failed ask is remembered (a scrolled window, a failed send), marked not an input hold. */
+  await run(chat.DELIVERY.COULD_NOT, undefined, { scrolled: true });
+  assert.equal(held.get(S.quiet) && held.get(S.quiet).input, false, 'a failed ask that is not a box hold was not remembered');
+  held.delete(S.quiet);
   await run(chat.DELIVERY.COULD_NOT, 'input');
   const first = held.get(S.quiet);
   assert.ok(first && Number.isFinite(first.since), 'an ask held by words in its box was not remembered');

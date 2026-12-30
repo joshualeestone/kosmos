@@ -3931,11 +3931,10 @@ function autosaveMemoryText(card, enabled, o = {}) {
   try { e = typeof pending.get === 'function' ? pending.get(session) : null; } catch { e = null; }
   const now = typeof o.now === 'number' ? o.now : Date.now();
   const stuck = autorestart.stuckFor(e, card && card.state === 'idle', now);
-  const boxToo = card && card.unsentInput && !stuck?.fromRefusal && stuck?.why === 'its handoff is not written yet';
-  if (stuck) return autorestart.stuckNote(name, stuck.minutes, boxToo ? 'its handoff is not written yet, and its box holds words' : stuck.why);
+  if (stuck) return autorestart.stuckNote(name, stuck.minutes, stuck.why, !!(card && card.unsentInput));
   let h = null;
   try { h = (o.held || autorestartHeld).get(session) || null; } catch { h = null; }
-  if ((!e || e.ended === true) && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000);
+  if ((!e || e.ended === true) && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000, h.input !== false);
   if (e && e.ended !== true) return '';   // a restart on track: its promise already passed restartsAgent, so no blocker is read again
   const restarts = 'restarts' in o ? o.restarts : autorestartOn();
   const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
@@ -4166,14 +4165,14 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       }
     } catch { /* best effort */ }
     for (const p of (swept && swept.prompted) || []) {
-      /* kosmos#12016: a climb whose asks are held by words left in the agent's box never starts a restart, so
-         autorestartHeld keeps when that began, and the direct conversation says so after STUCK_MS. Only that hold: the
-         others are waits by design (quiet hours, the caps, a paused swarm, a limit or menu on its screen) and are never
-         told. Any other verdict clears it. */
+      /* kosmos#12016: a climb that promised a restart and whose asks keep reaching nothing (COULD_NOT: words in the box, a
+         scrolled pane, a failed send) never starts one, so autorestartHeld keeps when that began, and the direct
+         conversation says so after STUCK_MS. Holds by design (designedHold) are never told and clear it, as does an ask
+         that may have landed. */
       try {
-        if (held && p.restarts === true && p.verdict === chat.DELIVERY.COULD_NOT && p.heldByInput === true) {
+        if (held && p.restarts === true && p.verdict === chat.DELIVERY.COULD_NOT && p.designedHold !== true) {
           const h = held.get(p.session);
-          held.set(p.session, { since: h && Number.isFinite(h.since) ? h.since : Date.now() });
+          held.set(p.session, { since: h && Number.isFinite(h.since) ? h.since : Date.now(), input: p.heldByInput === true });
         } else if (held) held.delete(p.session);
       } catch { /* best effort */ }
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }

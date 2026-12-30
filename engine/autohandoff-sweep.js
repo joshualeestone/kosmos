@@ -122,6 +122,10 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
       confirm: verdict && typeof verdict.confirm === 'string' ? verdict.confirm : null,   // chat.js confirmedVerdict
       heldByInput: !!(verdict && (verdict.inputHeld === true || verdict.heldBy === 'input')),
       heldBy: verdict && typeof verdict.heldBy === 'string' ? verdict.heldBy : null,
+      /* kosmos#12016: a hold by design (quiet hours, a cap, a paused swarm, a limit or menu on its screen), which the
+         server never tells; any other COULD_NOT is a failure it tells after a while. */
+      designedHold: !!(verdict && (verdict.quiet === true || verdict.capped === true || verdict.pausedSwarm === true
+        || ['limit', 'menu', 'cap', 'quota'].includes(verdict.heldBy))),
       because: verdict && typeof verdict.because === 'string' ? verdict.because : null });
   }
   return { prompted, lastBand: bands };
