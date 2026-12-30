@@ -164,7 +164,7 @@ test('kosmos#11990: a launch idle between the first and the last owe is a start,
   const { turn: _drop, ...bare } = launch;
   p = passWith(readers(owed(), { history: () => [bare] }), { rideMs: 6 * HOUR, now: T + 7 * HOUR });
   out = await ir.passOnce(p.o);
-  assert.notDeepEqual(out.map((x) => x.act), ['quiet'], 'CONTROL: an unmarked idle (a Codex turn) between the owes read as no turn');
+  assert.equal(p.sent.length, 1, 'CONTROL: an unmarked idle (a Codex turn) between the owes did not type the notice: ' + JSON.stringify(out));
 });
 
 test('kosmos#11990: turnSince leaves out a launch idle, and a launch ends a marked notice turn as a start does', () => {

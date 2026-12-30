@@ -26,3 +26,5 @@ Card: kosmos#11990 (follow-up to #11982 / PR #11985 and #11983 / PR #11986, both
   taken (selfreport.js turnOf comment lists readers; incomplete, not false; that file is in open PR #11987). Out of scope,
   predates: a relaunch after a send and before any busy row can have its first busy row taken as the notice's wake (as
   a 'started' row can); normally the launch ends the debt first.
+- Round 2 (sonnet): CLEAN at B/W/C. NIT taken: the pass-level control now asserts the notice was typed (sent.length 1),
+  not only "not quiet"; proven red with isLaunch widened to every automatic idle.
