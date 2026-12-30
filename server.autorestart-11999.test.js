@@ -37,11 +37,14 @@ const BASE = (() => {
     fleet.agent('quiet', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on (shift+tab to cycle)') }),
     fleet.agent('shell', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on \u00b7 1 shell \u00b7 \u2193 to manage') }),
     fleet.agent('busy', { state: 'working' }),
+    /* Review 4, footers read off a real Claude Code 2.1 pane 2026-12-30: a Monitor watch, and one beside a shell. */
+    fleet.agent('watch', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on \u00b7 1 monitor \u00b7 \u2193 to manage') }),
+    fleet.agent('both', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on \u00b7 1 shell, 1 monitor \u00b7 \u2193 to manage') }),
   ]);
-  try { return { quiet: { ...b.card('quiet') }, shell: { ...b.card('shell') }, busy: { ...b.card('busy') } }; } finally { b.restore(); }
+  try { return { quiet: { ...b.card('quiet') }, shell: { ...b.card('shell') }, busy: { ...b.card('busy') }, watch: { ...b.card('watch') }, both: { ...b.card('both') } }; } finally { b.restore(); }
 })();
 const card = (name, percent = 92) => ({ ...BASE[name], context: { percent } });
-const S = { quiet: BASE.quiet.sessionName, shell: BASE.shell.sessionName, busy: BASE.busy.sessionName };
+const S = { quiet: BASE.quiet.sessionName, shell: BASE.shell.sessionName, busy: BASE.busy.sessionName, watch: BASE.watch.sessionName, both: BASE.both.sessionName };
 /* Review 2: Kosmos promises a restart only to an agent it has a launch job for (autohandoff-sweep.restartsAgent reads
    create.hasJob), so each test agent gets its job as this platform keeps it. Ask for the path each time (jobfixture). */
 const jobfix = require('./test-support/jobfixture');
@@ -70,7 +73,8 @@ function harness(over = {}) {
     boxEmpty: () => true,
     startOf: async () => 1,
     say: () => {},
-    gaveUp: () => {},
+    tellGaveUp: () => {},
+    tellMaybe: () => {},
     restart: async (s) => { seen.restarts.push(s); o.pickupDeps.remember(s, { start: 1, at: 2 }); return { outcome: removal.OUTCOME.RESTARTED }; },
     pickupDeps: {
       remember: (s, w) => seen.remembered.push([s, w]),
@@ -194,7 +198,7 @@ test('given up after MAX_TRIES refusals: the agent is told to carry on, its pers
   const h = harness({ o: {
     restart: async (s) => { h.seen.restarts.push(s); return { outcome: removal.OUTCOME.REFUSED, because: 'no launch job' }; },
     say: (s, text) => said.push([s, text]),
-    gaveUp: (s, why) => gave.push([s, why]),
+    tellGaveUp: (s, why) => gave.push([s, why]),
   } });
   ask(h.pending, S.quiet);
   for (let i = 0; i < 2 * require('./engine/autorestart').MAX_TRIES + 2; i++) await tick(h.o);
@@ -252,7 +256,7 @@ test('a restart that can never start the agent gives up at once and does not sen
   const gave = [];
   const h = harness({ o: {
     restart: async (s) => { h.seen.restarts.push(s); return { outcome: removal.OUTCOME.REFUSED, because: 'not started by Kosmos', cannotStart: true }; },
-    gaveUp: (s, why, never) => gave.push([s, why, never]),
+    tellGaveUp: (s, why, never) => gave.push([s, why, never]),
   } });
   ask(h.pending, S.quiet);
   for (let i = 0; i < 6; i++) await tick(h.o);
@@ -264,7 +268,7 @@ test('a PARTIAL restart tells the person too', async () => {
   const maybe = [];
   const h = harness({ o: {
     restart: async () => ({ outcome: removal.OUTCOME.PARTIAL, because: 'x' }),
-    maybe: (s) => maybe.push(s),
+    tellMaybe: (s) => maybe.push(s),
   } });
   ask(h.pending, S.quiet);
   for (let i = 0; i < 3; i++) await tick(h.o);
@@ -320,4 +324,24 @@ test('review 3: once a restart is given up, the climb\'s later bands ask for a p
     (s, text) => { s2.push(text); return { state: chat.DELIVERY.PLACED }; }, () => 1, new Map(), p2, true, new Map());
   assert.match(s2[0], /Kosmos restarts you/);
   assert.equal(p2.size, 1);
+});
+
+test('review 4: a Monitor watch, alone or beside a shell, is running: never restarted', async () => {
+  const rl = require('./engine/restartrunning').runningLines;
+  assert.deepEqual(rl(card('watch')), ['1 background command'], 'a monitor read as nothing running');
+  assert.deepEqual(rl(card('both')), ['2 background commands'], 'a shell beside a monitor read as nothing running');
+  for (const who of ['watch', 'both']) {
+    const h = harness({ roster: [card(who)] });
+    ask(h.pending, S[who]);
+    for (let i = 0; i < 4; i++) await tick(h.o);
+    assert.deepEqual(h.seen.restarts, [], who + ': restarted with a watch running');
+  }
+});
+
+test('review 4: a prompt that reached nothing gets the old room note, never the restart one', async () => {
+  const told = [];
+  const row = () => [card('quiet', 90)];
+  await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.COULD_NOT }),
+    (s, n, f, r) => { told.push(r); return 1; }, new Map(), new Map(), true, new Map());
+  assert.deepEqual(told, [false], 'the room was told Kosmos asked and restarts it, though nothing reached the agent');
 });
