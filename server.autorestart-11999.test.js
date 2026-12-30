@@ -514,13 +514,17 @@ test('review 16: the pickup reads a roster copy refreshed off the board thread, 
 test('kosmos#12016: a climb whose asks are all held is remembered from its first hold, and any ask that lands clears it', async () => {
   const held = new Map();
   const row = () => [card('quiet', 90)];
-  const run = (state, because) => ahTick(new Map(), new Map(), async () => row(), () => row(), ON,
-    () => ({ state, because }), () => 1, new Map(), new Map(), true, new Map(), held);
-  await run(chat.DELIVERY.COULD_NOT, 'held: words in its box');
+  const run = (state, heldBy) => ahTick(new Map(), new Map(), async () => row(), () => row(), ON,
+    () => ({ state, heldBy, because: 'held' }), () => 1, new Map(), new Map(), true, new Map(), held);
+  /* Holds by design are never remembered (Josh 12-30: designed waits are not failures). */
+  for (const by of ['limit', 'menu', undefined]) {
+    await run(chat.DELIVERY.COULD_NOT, by);
+    assert.equal(held.has(S.quiet), false, 'a designed hold was remembered as a failure: ' + String(by));
+  }
+  await run(chat.DELIVERY.COULD_NOT, 'input');
   const first = held.get(S.quiet);
-  assert.ok(first && Number.isFinite(first.since), 'a held ask of a promised restart was not remembered');
-  assert.equal(first.because, 'held: words in its box');
-  await run(chat.DELIVERY.COULD_NOT, 'held: words in its box');
+  assert.ok(first && Number.isFinite(first.since), 'an ask held by words in its box was not remembered');
+  await run(chat.DELIVERY.COULD_NOT, 'input');
   assert.equal(held.get(S.quiet).since, first.since, 'a later hold moved the start of the wait');
   await run(chat.DELIVERY.PLACED);
   assert.equal(held.has(S.quiet), false, 'an ask that landed left the climb counted as held');
@@ -529,5 +533,12 @@ test('kosmos#12016: a climb whose asks are all held is remembered from its first
   const low = () => [card('quiet', 30)];
   await ahTick(new Map(), new Map(), async () => low(), () => low(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), new Map(), true, new Map(), held);
   assert.equal(held.has(S.quiet), false, 'a climb under the threshold kept its hold');
+  /* Auto-save off clears every hold; an agent no longer on a complete roster loses its own. */
+  held.set(S.quiet, { since: 1 });
+  await ahTick(new Map(), new Map(), async () => row(), () => row(), () => ({ autohandoff: { enabled: false, threshold: 85 } }), () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), new Map(), true, new Map(), held);
+  assert.equal(held.size, 0, 'Auto-save off kept a hold, so turning it on again would count hours it was not trying');
+  held.set('gone-agent', { since: 1 });
+  await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }), () => 1, new Map(), new Map(), true, new Map(), held);
+  assert.equal(held.has('gone-agent'), false, 'an agent gone from the roster kept its hold');
 });
 

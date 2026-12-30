@@ -3899,8 +3899,9 @@ const autorestartPending = new Map();   // session -> the climb's first ask (aut
    happened, and the next band may ask and restart again. Neither map is cleared when the pass is off (autorestartOn): the
    brake and the platform are fixed for the life of the process, and an off pass never fills them. */
 const autorestartGivenUp = new Map();
-/* kosmos#12016: session -> { since, because }: the first held (COULD_NOT) prompt of a climb that promised a restart, while
-   no ask of it has landed. Cleared by a prompt that may have landed and by the climb ending (the minute's sweep). */
+/* kosmos#12016: session -> { since }: when the prompts of a climb that promised a restart began to be held by words left
+   in the agent's box, in a row. Cleared by any other verdict, by the climb ending, by the agent leaving the roster and by
+   Auto-save off (autohandoffTick). Shown only while no ask is pending (autosaveMemoryText). */
 const autorestartHeld = new Map();
 /* Review 5: both maps are memory only, accepted: after a board restart the bands map is empty too, so the next minute asks
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
@@ -3932,7 +3933,7 @@ function autosaveMemoryText(card, enabled, o = {}) {
   if (stuck) return autorestart.stuckNote(name, stuck.minutes, stuck.why);
   let h = null;
   try { h = (o.held || autorestartHeld).get(session) || null; } catch { h = null; }
-  if (!e && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000, h.because);
+  if (!e && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000);
   const restarts = 'restarts' in o ? o.restarts : autorestartOn();
   const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
@@ -4107,7 +4108,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
   autohandoffBusy = true;
   try {
     const setting = autohandoff.settingFrom(settings());
-    if (!setting.enabled) return null;
+    if (!setting.enabled) { try { if (held) held.clear(); } catch { /* best effort */ } return null; }   // kosmos#12016: no stale hold
     const roster = await read();
     if (!Array.isArray(roster)) return null;
     let freshRead = false;
@@ -4158,15 +4159,18 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       if (gaveUp && typeof gaveUp.keys === 'function' && roster.complete !== false) {
         const here = new Set(roster.map((c) => c && c.sessionName));
         for (const s of [...gaveUp.keys()]) if (!here.has(s)) gaveUp.delete(s);
+        if (held && typeof held.keys === 'function') for (const s of [...held.keys()]) if (!here.has(s)) held.delete(s);   // kosmos#12016
       }
     } catch { /* best effort */ }
     for (const p of (swept && swept.prompted) || []) {
-      /* kosmos#12016: a climb whose every ask is held (COULD_NOT) never starts a restart; autorestartHeld keeps when the
-         first was held, so the direct conversation can say so after STUCK_MS. Any ask that may have landed clears it. */
+      /* kosmos#12016: a climb whose asks are held by words left in the agent's box never starts a restart, so
+         autorestartHeld keeps when that began, and the direct conversation says so after STUCK_MS. Only that hold: the
+         others are waits by design (quiet hours, the caps, a paused swarm, a limit or menu on its screen) and are never
+         told. Any other verdict clears it. */
       try {
-        if (held && p.restarts === true && p.verdict === chat.DELIVERY.COULD_NOT) {
+        if (held && p.restarts === true && p.verdict === chat.DELIVERY.COULD_NOT && p.heldByInput === true) {
           const h = held.get(p.session);
-          held.set(p.session, { since: h && Number.isFinite(h.since) ? h.since : Date.now(), because: p.because || (h && h.because) || null });
+          held.set(p.session, { since: h && Number.isFinite(h.since) ? h.since : Date.now() });
         } else if (held) held.delete(p.session);
       } catch { /* best effort */ }
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }

@@ -199,10 +199,10 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   assert.equal(t(ours, true, { ...base, pending: asked(1, { lastWhy: 'ready; checking once more next minute', lastRefusal: 'the window did not close' }) }),
     ar.stuckNote('Dana', null, 'the window did not close'));
   /* Every ask held: told after 30 minutes, with the hold's reason; an ask that landed (a pending entry) is the stuck rule's. */
-  const held = (agoMin) => only({ since: base.now - agoMin * 60000, because: 'held: words in its box' });
-  assert.equal(t(ours, true, { ...base, held: held(31) }), ar.heldNote('Dana', 31, 'held: words in its box'), 'a climb held for 30 minutes was not told');
+  const held = (agoMin) => only({ since: base.now - agoMin * 60000 });
+  assert.equal(t(ours, true, { ...base, held: held(31) }), ar.heldNote('Dana', 31), 'a climb held for 30 minutes was not told');
   assert.equal(t(ours, true, { ...base, held: held(29) }), '', 'CONTROL: a hold under 30 minutes was told early');
-  assert.match(ar.heldNote('Dana', 31, 'held: words in its box'), /^Kosmos has not been able to ask Dana for its Auto-save handoff for 31 minutes \(words in its box\), so it cannot restart it yet\. If nothing changes, open Dana\u2019s AI Settings/);
+  assert.match(ar.heldNote('Dana', 31), /^Kosmos has not been able to ask Dana for its Auto-save handoff for 31 minutes, because its box holds words that were never sent, so it cannot restart it yet\. If nothing changes, open Dana\u2019s AI Settings/);
   assert.match(ar.stuckNote('Dana', 31.9, 'its handoff is not written yet.'), /^Kosmos asked Dana for its Auto-save handoff 31 minutes ago and has not been able to restart it yet \(its handoff is not written yet\)\. If it does not restart, open Dana\u2019s AI Settings/);
-  for (const n of [ar.stuckNote('Dana', 31, 'x'), ar.heldNote('Dana', 31, 'x')]) assert.doesNotMatch(n, /nearly full|\u2014|~/);
+  for (const n of [ar.stuckNote('Dana', 31, 'x'), ar.heldNote('Dana', 31)]) assert.doesNotMatch(n, /nearly full|\u2014|~/);
 });
