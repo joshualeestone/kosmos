@@ -349,7 +349,7 @@ struct ChatList: UIViewRepresentable {
             debugWindowOpened = false
             debugGraced = false
             debugPinAfterGrace = false
-            // kosmos#9726: the fix-off controls (see finish() below) count pins until their report is sent.
+            // kosmos#9726: the fix-off controls (see finish() below) keep this open until their report is sent.
             let control = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPERSONSCROLL"] == "1" && mode != "still"
             debugPinsUntil = control ? .greatestFiniteMagnitude : CACurrentMediaTime() + watch
             debugBelow = 0
@@ -1329,7 +1329,7 @@ struct ChatList: UIViewRepresentable {
             let y = maxY(list)
             guard abs(list.contentOffset.y - y) > 0.5 else { return }
             #if DEBUG
-            if CACurrentMediaTime() < debugPinsUntil {
+            if debugDragT0 > 0 || CACurrentMediaTime() < debugPinsUntil {   // kosmos#9726: as the moves in scrollViewDidScroll
                 debugPins += 1
                 if debugDragT0 > 0 { debugLastPinMs = Int(((CACurrentMediaTime() - debugDragT0) * 1000).rounded()) }
             }
