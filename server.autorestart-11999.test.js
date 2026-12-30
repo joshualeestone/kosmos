@@ -525,6 +525,9 @@ test('kosmos#12016: a climb whose asks are all held is remembered from its first
   await run(chat.DELIVERY.COULD_NOT, undefined, { scrolled: true });
   assert.equal(held.get(S.quiet) && held.get(S.quiet).input, false, 'a failed ask that is not a box hold was not remembered');
   held.delete(S.quiet);
+  /* The board's own refusal (its fresh read failed) never says the agent's window is at fault. */
+  await run(chat.DELIVERY.COULD_NOT, undefined, { boardRefused: true });
+  assert.equal(held.has(S.quiet), false, 'a board-side refusal was told as a problem in the agent window');
   await run(chat.DELIVERY.COULD_NOT, 'input');
   const first = held.get(S.quiet);
   assert.ok(first && Number.isFinite(first.since), 'an ask held by words in its box was not remembered');

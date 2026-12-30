@@ -3899,9 +3899,11 @@ const autorestartPending = new Map();   // session -> the climb's first ask (aut
    happened, and the next band may ask and restart again. Neither map is cleared when the pass is off (autorestartOn): the
    brake and the platform are fixed for the life of the process, and an off pass never fills them. */
 const autorestartGivenUp = new Map();
-/* kosmos#12016: session -> { since }: when the prompts of a climb that promised a restart began to be held by words left
-   in the agent's box, in a row. Cleared by any other verdict, by the climb ending, by the agent leaving the roster and by
-   Auto-save off (autohandoffTick). Shown only while no ask is pending (autosaveMemoryText). */
+/* kosmos#12016: session -> { since, input }: when the asks of a climb that promised a restart began to reach nothing, in a
+   row (COULD_NOT from the agent's side, not a hold by design); `input`: the last was held by words in its box. Cleared by
+   a hold by design, by an ask that may have landed, by a prompt that promised no restart, by the climb ending, by the
+   agent leaving the roster and by Auto-save off (autohandoffTick); the board's own refusals leave it as it is. Shown only
+   while no ask is pending (autosaveMemoryText). */
 const autorestartHeld = new Map();
 /* Review 5: these maps are memory only, accepted: after a board restart the bands map is empty too, so the next minute asks
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
@@ -4122,17 +4124,17 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       lastBand: bands,
       deliver: (session, textToSend) => {
         if (!freshRead) { freshRead = true; try { freshRoster = fresh(); } catch { freshRoster = null; } }
-        if (!Array.isArray(freshRoster)) return { state: chat.DELIVERY.COULD_NOT, because: 'the agents could not be read just before sending' };
+        if (!Array.isArray(freshRoster)) return { state: chat.DELIVERY.COULD_NOT, because: 'the agents could not be read just before sending', boardRefused: true };
         /* Review 1: the decision's fill is up to 20 s old; an agent that handed off or cleared since reads low now, and
            its new session must not be asked for a handoff. Only a fresh fill at or over the threshold is sent. The prompt's
            text and the band sweepOnce records still use the decision's fill (review 2): one that climbed a band in those
            seconds is asked once more next minute, as a climb is anyway. */
         const now = freshRoster.find((c) => c && c.sessionName === session);
         const fill = now && now.context && Number.isFinite(now.context.percent) ? now.context.percent : null;
-        if (fill === null || fill < setting.threshold) return { state: chat.DELIVERY.COULD_NOT, because: 'its context fill was no longer over the threshold just before sending' };
+        if (fill === null || fill < setting.threshold) return { state: chat.DELIVERY.COULD_NOT, because: 'its context fill was no longer over the threshold just before sending', boardRefused: true };
         try { const ask = { snap: handoffFileSnap(session), at: Date.now(), fill }; asks.set(session, ask); } catch { /* no baseline: not restarted on this ask */ }
         try { return send(session, textToSend, freshRoster, undefined, undefined); }
-        catch { return { state: chat.DELIVERY.COULD_NOT }; }
+        catch { return { state: chat.DELIVERY.COULD_NOT, boardRefused: true }; }
       },
       pathFor: (session) => autohandoffSweep.handoffPathFor(store, session),
       autohandoff,
@@ -4170,7 +4172,8 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
          conversation says so after STUCK_MS. Holds by design (designedHold) are never told and clear it, as does an ask
          that may have landed. */
       try {
-        if (held && p.restarts === true && p.verdict === chat.DELIVERY.COULD_NOT && p.designedHold !== true) {
+        if (held && p.boardRefused === true) { /* the board's own refusal says nothing about the agent's window: leave it */ }
+        else if (held && p.restarts === true && p.verdict === chat.DELIVERY.COULD_NOT && p.designedHold !== true) {
           const h = held.get(p.session);
           held.set(p.session, { since: h && Number.isFinite(h.since) ? h.since : Date.now(), input: p.heldByInput === true });
         } else if (held) held.delete(p.session);
