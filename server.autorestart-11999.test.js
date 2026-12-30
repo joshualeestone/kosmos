@@ -197,7 +197,7 @@ test('kosmos#12016: the room hears nothing when Kosmos will restart the agent, a
   assert.equal(told.length, 1, 'the room was told on a climb Kosmos restarts by itself (Josh 12-30), or not told when it cannot: ' + JSON.stringify(told));
   assert.match(told[0], /^(automatic restarts are (off|switched off) on this computer|Kosmos does not restart agents on Windows)$/);
   /* The words reach the room as a reason, never as "nearly full". */
-  assert.doesNotMatch(require('./engine/autohandoff-sweep').nearFullNote('Quiet', told[0]), /nearly full/);
+  assert.doesNotMatch(require('./engine/autohandoff-sweep').cannotRestartNote('Quiet', told[0]), /nearly full/);
 });
 
 test('given up after MAX_TRIES refusals: the agent is told to carry on, its person how to restart it', async () => {

@@ -117,7 +117,7 @@ test('kosmos#9486: the minute timer runs autohandoffTick, and its decision readi
 });
 
 /* kosmos#11532: the tick tells the rooms once per climb, on its first prompt whatever its delivery, with the card's
-   display name and the fill; not on a retry or a higher band; and not at all for an agent whose fresh fill is under the
+   display name and (kosmos#12016) why Kosmos cannot restart it; not on a retry or a higher band; and not at all for an agent whose fresh fill is under the
    threshold (it handed off since the reading), whose next climb is then told. */
 test('kosmos#11532: tell runs once per climb on the first prompt, delivered or not, with the name and (kosmos#12016) why Kosmos cannot restart it', async () => {
   const told = [];
@@ -217,7 +217,7 @@ test('kosmos#11532: the tick defaults to the real tell and its own told map', ()
 });
 
 /* kosmos#11532: the real tell, end to end through projects and messages: one Kosmos note in each active room the agent
-   is on, with nearFullNote's words; none in a room it is not on, and none in an archived one. */
+   is on, with cannotRestartNote's words; none in a room it is not on, and none in an archived one. */
 test('kosmos#11532: autohandoffTellRooms writes the note as Kosmos into each active room the agent is on', () => {
   const projects = require('./engine/projects');
   const messages = require('./engine/messages');
@@ -229,10 +229,10 @@ test('kosmos#11532: autohandoffTellRooms writes the note as Kosmos into each act
   projects.edit(old.id, { archived: true });
   const why = 'it is not a Claude agent';
   assert.equal(tellRooms(S.a, 'Dana', why), 1, 'it did not count the one room it wrote');
-  const notes = (messages.record().rows || []).filter((r) => r && r.kind === 'note' && /cannot restart it on its own: it is not a Claude agent/.test(String(r.text)));
+  const notes = (messages.record().rows || []).filter((r) => r && r.kind === 'note' && /cannot restart Dana by itself: it is not a Claude agent/.test(String(r.text)));
   assert.deepEqual(notes.map((r) => r.project), [on.id], 'the note went to the wrong rooms');
   assert.equal(notes[0].from, 'kosmos');
-  assert.equal(notes[0].text, require('./engine/autohandoff-sweep').nearFullNote('Dana', why));
+  assert.equal(notes[0].text, require('./engine/autohandoff-sweep').cannotRestartNote('Dana', why));
   /* kosmos#12016: no reason (Kosmos restarts it itself) writes nothing anywhere. */
   const before = (messages.record().rows || []).length;
   assert.equal(tellRooms(S.a, 'Dana', ''), 0, 'a note was counted for an agent Kosmos restarts itself');
