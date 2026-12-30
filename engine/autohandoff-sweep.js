@@ -151,15 +151,16 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
 
 /* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
    background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY
-   when Kosmos cannot restart the agent itself, so the person learns what failed and how to restart it by hand. `why` is
+   when Kosmos cannot restart the agent itself, so the person learns what failed and how to restart it by hand. It claims
+   no ask: the room gets it whatever the prompt's delivery, and the direct conversation derives it from the fill alone. `why` is
    restartBlocker's clause; '' (Kosmos restarts it) gives '' and nothing is posted. Kosmos's own words, never the
    agent's (messages.roomNote writes it as Kosmos). The manual steps are Mona Lisa's words from PR 11538: "Kosmos on
    your computer" covers the board and the desktop app; rst-handoff-go reads "Write a handoff, then restart". */
-function nearFullNote(name, why) {
+function cannotRestartNote(name, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   if (!said) return '';
   const named = String(name || '').trim();
-  return 'Kosmos asked ' + (named || 'an agent') + ' for an Auto-save handoff but cannot restart it on its own: ' + said.slice(0, 200) + '.'
+  return 'Kosmos cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.'
     + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
     + ' \u201cWrite a handoff, then restart\u201d.';
@@ -231,4 +232,4 @@ function promptLogLine(p) {
     + (p.advanced ? '' : '; asked again on the next sweep while it stays over the threshold') + '\n';
 }
 
-module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, nearFullNote, restartsAgent, restartBlocker };
+module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, cannotRestartNote, restartsAgent, restartBlocker };

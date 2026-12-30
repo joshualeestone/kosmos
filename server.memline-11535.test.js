@@ -100,7 +100,7 @@ test('#11535 an agent at or over the threshold ends its conversation with one Ko
   assert.equal(line[0].at, null);
   assert.equal(line[0].from, null);
   /* Auto-save is on by default, and under tests the board restarts nobody (no live execution), so the line says that. */
-  assert.match(line[0].text, /^Kosmos asked \S+ for an Auto-save handoff but cannot restart it on its own: (automatic restarts are (off|switched off) on this computer|Kosmos does not restart agents on Windows)\. .*press Restart under Fresh start, then choose “Write a handoff, then restart”\.$/);
+  assert.match(line[0].text, /^Kosmos cannot restart \S+ by itself: (automatic restarts are (off|switched off) on this computer|Kosmos does not restart agents on Windows)\. .*press Restart under Fresh start, then choose “Write a handoff, then restart”\.$/);
   assert.doesNotMatch(line[0].text, /nearly full/, 'Josh 12-30: with auto-save on the person never reads "nearly full"');
   // Read twice: derived, so still one, and never stored.
   assert.equal(memLines(await thread('dana')).length, 1);
@@ -164,7 +164,12 @@ test('kosmos#12016: autosaveMemoryText: no line when Kosmos restarts the agent, 
   assert.equal(t(ours, true, true, () => true), '', 'a line for an agent Kosmos restarts by itself (Josh 12-30)');
   assert.equal(t(ours, false, true, () => true), null, 'auto-save off did not fall back to #11535 words');
   const why = t({ ...ours, isNamedOurs: false }, true, true, () => true);
-  assert.equal(why, require('./engine/autohandoff-sweep').nearFullNote('Dana', 'Kosmos did not start it'));
-  assert.match(t(ours, true, true, () => false), /cannot restart it on its own: Kosmos has no way to start it again\./);
-  assert.match(t(ours, true, false, () => true), /cannot restart it on its own: /);
+  assert.equal(why, require('./engine/autohandoff-sweep').cannotRestartNote('Dana', 'Kosmos did not start it'));
+  assert.match(t(ours, true, true, () => false), /by itself: Kosmos has no way to start it again\./);
+  assert.match(t(ours, true, false, () => true), /cannot restart Dana by itself: /);
+  /* A restart given up on this climb is a failure the person hears of here too, whatever restartBlocker says. */
+  // The give-up map is asked about the card's session; a stub answers for it (the card here is not a real one).
+  assert.equal(t(ours, true, true, () => true, { has: () => true }), require('./engine/autorestart').gaveUpNote('Dana'),
+    'a given-up agent got no line in its direct conversation');
+  assert.equal(t(ours, true, true, () => true, { has: () => false }), '', 'CONTROL: the same agent not given up gets no line');
 });

@@ -5488,14 +5488,15 @@ function memoryNearFull(card, threshold, o) {
   if (card.state !== 'working' && card.state !== 'idle') return false;
   return !opts.asking && !opts.accountProblem && !opts.firstLine;
 }
-// kosmos#12016: `text`, when given, replaces the words (the route's Auto-save-on line, autohandoff-sweep.nearFullNote).
+// kosmos#12016: `text`, a string, replaces the words (the route's Auto-save-on line); '' means no line at all, never
+// a fall back to the words above. Anything else keeps them.
 function withMemoryRow(messages, agentName, show, name, text) {
   const list = Array.isArray(messages) ? messages : [];
-  if (show !== true) return list;
+  if (show !== true || text === '') return list;
   return list.concat([{
     id: MEMORY_ROW_ID_PREFIX + String(agentName),
     at: null,
-    text: typeof text === 'string' && text ? text : memoryNearFullText(name),
+    text: typeof text === 'string' ? text : memoryNearFullText(name),
     from: null,
     delivery: null,
     kind: 'kosmos',

@@ -139,17 +139,18 @@ test('kosmos#11532: tell is true on the first prompt of a climb whatever its del
   assert.equal(none.tell, false, 'a caller with no told map was told to tell');
 });
 
-test('kosmos#12016: nearFullNote says why Kosmos cannot restart the agent, and nothing when it can', () => {
-  const { nearFullNote } = require('./autohandoff-sweep');
-  assert.equal(nearFullNote('Dana', 'it is not a Claude agent'), 'Kosmos asked Dana for an Auto-save handoff but cannot restart it'
-    + ' on its own: it is not a Claude agent. To start it fresh without losing its place, open Dana\u2019s AI Settings in Kosmos on'
+test('kosmos#12016: cannotRestartNote says why Kosmos cannot restart the agent, and nothing when it can', () => {
+  const { cannotRestartNote } = require('./autohandoff-sweep');
+  assert.equal(cannotRestartNote('Dana', 'it is not a Claude agent'), 'Kosmos cannot restart Dana by itself:'
+    + ' it is not a Claude agent. To start it fresh without losing its place, open Dana\u2019s AI Settings in Kosmos on'
     + ' your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
-  assert.match(nearFullNote('', 'Kosmos did not start it.'), /^Kosmos asked an agent for an Auto-save handoff but cannot restart it on its own: Kosmos did not start it\. To start it fresh without losing its place, open its AI Settings /);
-  assert.equal(nearFullNote('Dana', ''), '', 'a note posted for an agent Kosmos restarts itself');
-  assert.equal(nearFullNote('Dana', '   '), '');
-  assert.equal(nearFullNote('Dana'), '');
+  assert.match(cannotRestartNote('', 'Kosmos did not start it.'), /^Kosmos cannot restart this agent by itself: Kosmos did not start it\. To start it fresh without losing its place, open its AI Settings /);
+  assert.equal(cannotRestartNote('Dana', ''), '', 'a note posted for an agent Kosmos restarts itself');
+  assert.equal(cannotRestartNote('Dana', '   '), '');
+  assert.equal(cannotRestartNote('Dana'), '');
   // Josh 12-30: the person never reads "nearly full".
-  assert.doesNotMatch(nearFullNote('Dana', 'x'), /nearly full|\u2014|~/);
+  // It claims no ask: the room gets it whatever the prompt's delivery.
+  assert.doesNotMatch(cannotRestartNote('Dana', 'x'), /nearly full|asked|\u2014|~/);
 });
 
 test('kosmos#12016: restartBlocker names each reason, and is empty exactly when restartsAgent is true', () => {

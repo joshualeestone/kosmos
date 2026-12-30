@@ -3878,11 +3878,11 @@ async function sweepRosterWait({ person = false } = {}) {
 }
 
 /* kosmos#11532, kosmos#12016: tell the rooms an agent is on that Kosmos cannot restart it after its Auto-save handoff,
-   and why (`why`: autohandoff-sweep.restartBlocker's clause; the words are nearFullNote's). Returns how many rooms took
+   and why (`why`: autohandoff-sweep.restartBlocker's clause; the words are cannotRestartNote's). Returns how many rooms took
    the note: an agent on no project, or whose writes all failed, gets 0, and the tick then leaves its climb untold. */
 const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
 function autohandoffTellRooms(session, name, why) {
-  const text = autohandoffSweep.nearFullNote(name, why);
+  const text = autohandoffSweep.cannotRestartNote(name, why);
   if (!text) return 0;
   let wrote = 0;
   for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* the note is furniture */ } }
@@ -3903,11 +3903,17 @@ const autorestartGivenUp = new Map();
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
 /* kosmos#12016: the words of Kosmos's memory line in a direct conversation (chat.withMemoryRow's `text`): null with
    Auto-save off (#11535's own words), '' with it on and Kosmos able to restart the agent (no line), otherwise why it
-   cannot, in nearFullNote's words. `restarts` and `hasJob` are seams for the test. */
-function autosaveMemoryText(card, enabled, restarts = autorestartOn(), hasJob) {
+   cannot, in cannotRestartNote's words. An agent whose restart was given up on this climb gets the give-up words: the
+   give-up line itself goes to its rooms, and a person who reads only this conversation must hear of it too.
+   `restarts`, `hasJob` and `givenUp` are seams for the test. */
+function autosaveMemoryText(card, enabled, restarts = autorestartOn(), hasJob, givenUp = autorestartGivenUp) {
   if (enabled !== true) return null;
+  const name = card && typeof card.name === 'string' ? card.name.trim() : '';
+  let gave = false;
+  try { gave = !!(card && givenUp && typeof givenUp.has === 'function' && givenUp.has(card.sessionName)); } catch { gave = false; }
+  if (gave) return autorestart.gaveUpNote(name || 'this agent');
   const why = autohandoffSweep.restartBlocker(restarts, card, hasJob, autorestartOffWhy());
-  return why ? autohandoffSweep.nearFullNote(card && typeof card.name === 'string' ? card.name.trim() : '', why) : '';
+  return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
 }
 /* kosmos#12016: the clause for the person when autorestartOn is false ("Kosmos cannot restart Ada on its own: ..."). */
 function autorestartOffWhy() {
@@ -3923,7 +3929,7 @@ function autorestartOn() {
 }
 /* The pickup after the restart: the account move's (#9010), which waits for the NEW session to come up idle and types
    the handoff pointer (handoffRestart.pickupPrompt), here with its own words for a pointer that did not land. */
-// Its own missed-pickup words come from autorestartTell below (with the fill), so the move's tell is silenced here.
+// Its own missed-pickup words come from autorestartTell below, so the move's tell is silenced here.
 /* Review 16: the pickup polls the roster every 2 s for minutes after each automatic restart. It reads a copy refreshed off
    the board's thread (safeRosterUnheld, #9486) while any pickup runs, never the synchronous snapshot the account move's
    occasional pickup uses. */
@@ -3959,8 +3965,8 @@ function autorestartNote(session, text) {
   if (!wrote) { try { keepAgentReply(session, text, undefined, { kosmos: true }); } catch { /* best effort */ } }
   return wrote;
 }
-/* The line that it restarted (`picked`: its fresh session was pointed at the handoff), or that it was not (gave-up). */
-// kosmos#12016: only for a restart whose pointer did not land; a restart that went right is not announced.
+/* kosmos#12016: the person's lines about an automatic restart, each only for one that went wrong: a pointer that did not
+   land, a give-up, a PARTIAL. A restart that went right is not announced. */
 function autorestartTell(session) { return autorestartNote(session, autorestart.pointerMissedNote(autorestartShown(session))); }
 function autorestartGaveUp(session, why, cannotStart) { return autorestartNote(session, autorestart.gaveUpNote(autorestartShown(session), why, cannotStart)); }
 function autorestartMaybe(session, cannotStart) { return autorestartNote(session, autorestart.maybeRestartedNote(autorestartShown(session), cannotStart)); }
@@ -4157,7 +4163,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         try { why = autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()); } catch { why = ''; }
         if (!why) continue;
         let wrote = 0;
-        // No name: '' gives nearFullNote's nameless words ("its AI Settings"), never a tmux session id.
+        // No name: '' gives cannotRestartNote's nameless words ("its AI Settings"), never a tmux session id.
         try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', why); } catch { wrote = 0; }
         if (!(wrote > 0)) told.delete(p.session);
       }
@@ -26837,7 +26843,7 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#11535: Kosmos's line while the agent's memory is over auto-save's own threshold, never beside a question, an
        account problem or a first message not picked up (chat.memoryNearFull). */
     /* kosmos#12016 (Josh 12-30: a person never sees "nearly full" while Auto-save is on; it happens in the background):
-       with Auto-save on the line shows only when Kosmos cannot restart the agent itself, in nearFullNote's words (why it
+       with Auto-save on the line shows only when Kosmos cannot restart the agent itself, in cannotRestartNote's words (why it
        cannot, and how to restart it by hand). With Auto-save off it is #11535's line, unchanged. */
     let memoryNearFull = false;
     let memoryText = null;

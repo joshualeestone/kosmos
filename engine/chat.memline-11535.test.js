@@ -64,3 +64,11 @@ test('#11535 the words: Mona Lisa\'s sentence, no percentage, no em dash, and th
   assert.doesNotMatch(chat.memoryNearFullText('Dana'), /\d|%/, 'a number in a line whose fill changes under the reader');
   assert.doesNotMatch(chat.memoryNearFullText('Dana'), /\u2014/, 'an em dash in a line the person reads');
 });
+
+test('kosmos#12016: withMemoryRow takes the route\u2019s words, and an empty text means no line, never the nearly-full words', () => {
+  const list = [{ id: 'm1' }];
+  assert.deepEqual(chat.withMemoryRow(list, 'dana', true, 'Dana', ''), list, 'an empty text fell back to the nearly-full line');
+  assert.equal(chat.withMemoryRow(list, 'dana', true, 'Dana', 'X').at(-1).text, 'X');
+  assert.equal(chat.withMemoryRow(list, 'dana', true, 'Dana').at(-1).text, chat.memoryNearFullText('Dana'), 'CONTROL: no text keeps #11535 words');
+  assert.equal(chat.withMemoryRow(list, 'dana', true, 'Dana', null).at(-1).text, chat.memoryNearFullText('Dana'));
+});
