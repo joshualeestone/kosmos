@@ -80,6 +80,13 @@ test('a pool block that does not read is dropped and the periods still read; a b
   assert.equal(r.ok, true, r.because);
   assert.equal('pool' in r.state, false, 'a naming key that does not match its id: the block is dropped');
   assert.equal(r.state.periods.length, 1, 'the periods still read');
+  // A member key id that is not 32 hex is the same: dropped (review 4).
+  raw.pool.namingKeyId = backupkeys.namingKeyId(pool.namingKey);
+  fs.writeFileSync(f, JSON.stringify(raw), { mode: 0o600 });
+  assert.ok(bs.readState(org, member).state.pool, 'control: the repaired block reads');
+  raw.pool.memberKeyId = 'zz';
+  fs.writeFileSync(f, JSON.stringify(raw), { mode: 0o600 });
+  assert.equal('pool' in bs.readState(org, member).state, false);
   const bad = bs.withPool({ job: {}, periods: [] }, Object.assign({}, pool, { epoch: '0' }));
   assert.throws(() => bs.writeState(org, member, bad), /pool block that would not read back/);
 });
