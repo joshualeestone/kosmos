@@ -13597,8 +13597,9 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus .plus-dk-code { font-family: var(--k-mono, ui-monospace, Menlo, monospace); letter-spacing: .04em; }
 #s-sec-plus #plus-org-dkinvite-msg:empty { display: none; }
 /* Round 32: the member choice is a select, which .tk-inp leaves alone; on the navy skin it read white on white. */
-#s-sec-plus #plus-org-dkinvite-who { max-width: 100%; background: #ffffff; color: #14161a; -webkit-text-fill-color: #14161a; border-color: rgba(20, 22, 26, .28); }
-html.kapptabs #s-sec-plus #plus-org-dkinvite-who { background: var(--k-surface); color: var(--k-ink); -webkit-text-fill-color: var(--k-ink); border-color: var(--k-rule); }   /* #9103: in the app, the board's own ground */
+/* background-COLOR, not the shorthand: the shorthand also cleared the shared select rule's arrow (render-fields). */
+#s-sec-plus #plus-org-dkinvite-who { max-width: 100%; background-color: #ffffff; color: #14161a; -webkit-text-fill-color: #14161a; border-color: rgba(20, 22, 26, .28); }
+html.kapptabs #s-sec-plus #plus-org-dkinvite-who { background-color: var(--k-surface); color: var(--k-ink); -webkit-text-fill-color: var(--k-ink); border-color: var(--k-rule); }   /* #9103: in the app, the board's own ground */
 #s-sec-plus #plus-org-dkinvite textarea { width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 #s-sec-plus .plus-ho-list { list-style: none; margin: 6px 0; padding: 0; }
 #s-sec-plus .plus-ho-list li { border-top: 1px solid var(--k-line, rgba(127,127,127,.25)); padding: 10px 0; overflow-wrap: anywhere; }
