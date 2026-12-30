@@ -799,8 +799,8 @@ function makeReporter(o = {}) {
   // The supervisor passes the bridge beside itself (in an install that is not beside the engine).
   const env = o.env || process.env;
   const bridge = o.bridge || env.KOSMOS_MUSE_BRIDGE || path.join(__dirname, '..', 'bin', 'agy-report-bridge.js');
-  // failing: kosmos#9817. launch: kosmos#11983, the front's own start, reported as a session start (the bridge's
-  // KosmosLaunch), not as a turn's end (Stop), so the board does not read it as a turn and an owed re-read notice ends.
+  // failing: kosmos#9817. launch: kosmos#11983, the front's own start, reported through the bridge's KosmosLaunch (an
+  // idle marked 'launch'), not as a turn's end (Stop), so the board knows a session began and an owed re-read notice ends.
   const EVENT = { working: 'PreInvocation', idle: 'Stop', failing: 'KosmosTurnsFailing', launch: 'KosmosLaunch' };
   return (state, waitingNow, final, failed, kind) => {
     const ev = EVENT[state];
@@ -892,7 +892,7 @@ function main(argv = process.argv) {
   process.stdout.on('error', leave);
   // The board hears from a new agent before its first message; kosmos#9817: never Idle over a conversation Meta refused.
   if (refused) { write('(' + refused + ')\n'); report('failing', null, null, refused, 'sealed'); }
-  else report('launch');   // kosmos#11983: a start, not a turn's end
+  else report('launch');   // kosmos#11983: a launch, not a turn's end
   write(PROMPT);
 }
 

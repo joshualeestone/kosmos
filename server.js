@@ -24719,7 +24719,7 @@ const server = http.createServer(async (req, res) => {
           held: body.held === true,   // #7915
           clear: body.clear === true,   // kosmos#9011: `kosmos report clear`, kept on the line as `cleared`
           missed: body.missed,   // kosmos#9539: a lost report's time; selfreport keeps it only on a sane automatic working
-          turn: body.turn,   // kosmos#9496: a turn's start or end, from a hook; selfreport keeps it only on an automatic working or idle (and kosmos#11983: 'launch' on an automatic start)
+          turn: body.turn,   // kosmos#9496: a turn's start or end, from a hook; selfreport keeps it only on an automatic working or idle (kosmos#11983: or an idle's 'launch')
           /* #570: which RUN said it, when the sender came from a launch token.
              The pane arm resolves no instance and leaves this undefined. */
           instance: sender.instance,
@@ -24759,9 +24759,11 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#7149: a session start is when the agent reads its whole instructions file, so the copy that the next
            re-read notice diffs against is taken here. Never fails the report. */
         // Review 7: only a RECORDED start, the same row startedSince ends a debt on, so the copy never runs ahead of it.
-        if (body.state === 'started' && kept && kept.recorded === true) { try { require('./engine/instructionreread').rememberRead(who); } catch { /* the next notice is as before */ } }
+        // kosmos#11983: an Antigravity or Muse launch reports an idle marked 'launch' (the bridge's KosmosLaunch): a start here.
+        const sessionStart = body.state === 'started' || (body.state === 'idle' && body.auto === true && body.turn === 'launch');
+        if (sessionStart && kept && kept.recorded === true) { try { require('./engine/instructionreread').rememberRead(who); } catch { /* the next notice is as before */ } }
         // kosmos#8416: a start that was not recorded still read the whole file, so its old marks no longer say what it read.
-        else if (body.state === 'started') { try { require('./engine/instructionreread').startedUnrecorded(who); } catch { /* the next notice names more */ } }
+        else if (sessionStart) { try { require('./engine/instructionreread').startedUnrecorded(who); } catch { /* the next notice names more */ } }
         /* #2146 WORK-ACTIVITY MARKER (Renet Tilley). A separate, WORK-SPECIFIC
            signal, distinct from the liveness beat below. It records that the
            agent was ACTIVELY WORKING at a moment, so #2146's activeWhileWaiting

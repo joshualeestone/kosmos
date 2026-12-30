@@ -58,9 +58,6 @@ function turnMark(row) {
   if (!row || row.by !== 'auto') return null;
   if (row.state === 'working' && row.turn === 'start') return 'start';
   if (row.state === 'idle' && row.turn === 'end') return 'end';
-  /* kosmos#11983: a launch report's start (turn 'launch') is no mark, as the launch idle it replaces was not: with no
-     turn marks after it, a runner that marks none still reads "cannot tell", never "not read yet". */
-  if (row.state === 'started' && row.turn === 'launch') return null;
   if (row.state === 'stopped' || row.state === 'started') return 'session';
   return null;
 }

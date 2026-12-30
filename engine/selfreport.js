@@ -277,10 +277,10 @@ function turnOf(state, turn, auto) {
   if (auto !== true) return undefined;
   if (state === 'working' && turn === 'start') return 'start';
   if (state === 'idle' && turn === 'end') return 'end';
-  /* kosmos#11983: a start that a launch report wrote (the Antigravity supervisor's, the Muse front's), not a session
-     start the provider's own hook saw. Readers that place messages by turn marks read it as they read the launch idle
-     it replaces (engine/msgstatus.js turnMark, engine/answercheck.js marksEndsNow); everything else reads a start. */
-  if (state === 'started' && turn === 'launch') return 'launch';
+  /* kosmos#11983: a launch report's idle (the Antigravity supervisor's, the Muse front's): the session began, and no
+     turn. A reader of turn marks reads it as no mark (msgstatus.turnMark, answercheck.marksEndsNow); a reader of session
+     starts reads it as one (instructionreread.startedSince, server.js /api/report). */
+  if (state === 'idle' && turn === 'launch') return 'launch';
   return undefined;
 }
 function missedOf(state, missed, auto, nowMs) {
@@ -461,27 +461,22 @@ function record(sessionName, entry) {
      permission prompt fired when nothing is waiting still shows, because there is
      no standing wait to protect. An INCOMING auto `blocked` is left unguarded, as
      today -- a provider outage should surface even over a standing wait. */
-  /* kosmos#11983: a launch report's start (turn 'launch', the Antigravity supervisor's and the Muse front's) passes this
-     guard as the automatic idle it replaces did: refused over a wait on a person, and ending a provider block only as
-     that idle would. A relaunch never erases a question the agent asked, and those runners have no reminder at start
-     (Claude's hook asks `kosmos away`); a refused launch start is a start not recorded (server.js startedUnrecorded). */
-  const launchStart = entry.auto === true && state === 'started' && entry.turn === 'launch';
-  if (entry.auto === true && (state === 'idle' || state === 'working' || state === 'needs_you' || launchStart)) {
+  if (entry.auto === true && (state === 'idle' || state === 'working' || state === 'needs_you')) {
     const standing = read(sessionName);
     /* #6209: a turn that ended normally after a provider failure. The provider answered again, so its automatic block
        is over and an automatic idle clears it, unless the block had replaced a wait on a person (anything but an
        automatic permission prompt) or what it replaced is unknown (an unreadable record, a run of blocks past the tail
        read): then the block stays, as before #6209. */
     const endsHere = isAutoProviderBlock(standing) || isClaudeSignInBlock(standing, entry.runner);   // kosmos#11433
-    const fromGoneRun = (state === 'idle' || launchStart) && !isAutoProviderBlock(standing)
+    const fromGoneRun = state === 'idle' && !isAutoProviderBlock(standing)
       && isAutoProviderBlockFromAGoneRun(sessionName, standing, entry);   // kosmos#8782: no token read for a transient kind; a sign-in block (kosmos#11433) still needs its wider walk
-    const providerBlockEnds = (state === 'idle' || launchStart) && (endsHere || fromGoneRun);
+    const providerBlockEnds = state === 'idle' && (endsHere || fromGoneRun);
     if (providerBlockEnds) {
       /* kosmos#8782: the gone run's walk only for a kind #6209 keeps; a transient block keeps #6209's walk, so a gone
          run never makes a block harder to clear than main does. */
       /* kosmos#9817 review 1: the Muse front's two kinds end at its idle whatever lay under them. That idle is sent only
-         after a turn that completed, and a front that has just started (a new conversation, after "Start a new
-         conversation") sends its launch start, which this guard reads as that idle (kosmos#11983), and a block kept over an earlier wait left the card blocked, and the button up, over a conversation
+         by a front that has just started (a new conversation, after "Start a new conversation") or after a turn that
+         completed, and a block kept over an earlier wait left the card blocked, and the button up, over a conversation
          that works. The wait it covered is not put back (the #6209 review 7 residual, unchanged). */
       const under = isMuseFrontBlock(standing) ? { unknown: false, wait: null } : lineUnderProviderBlock(sessionName, fromGoneRun, entry.runner);
       if (under.unknown) {
@@ -733,9 +728,7 @@ function latestOf(rows, cut) {
        until the agent names a project again; a compaction or resume reports
        nothing (#1058, and #9048 for the gemini and grok bridges). A missed light,
        never a wrong one (the direction ruled 2026-08-24 23:05). */
-    /* kosmos#11983: not at a launch report's start (turn 'launch'): the launch idle it replaces kept both, and a Muse
-       answer the person can see must not turn back into "Nothing back yet" when the front restarts. */
-    if (row.state === 'stopped' || (row.state === 'started' && !(row.by === 'auto' && row.turn === 'launch'))) { project = null; final = null; }
+    if (row.state === 'stopped' || row.state === 'started') { project = null; final = null; }
     { const f = finalOf(row.state, row.final); if (f) final = f; }
     // read AFTER the clear, so `started --project X` starts the run on X.
     /* #5034: a line saying the agent left the carried project ends the carry (before this line's own project). Only
@@ -897,7 +890,7 @@ function history(sessionName, tailBytes, opts) {
     /* kosmos#9496: or the mark the hook itself put on the row (turnOf: a Gemini, Grok or Antigravity bridge's, whose words differ). */
     const turn = by !== 'auto' ? null : (row.state === 'working' && (row.because === TURN_START_TEXT || row.turn === 'start') ? 'start'
       : row.state === 'idle' && (row.because === TURN_END_TEXT || row.turn === 'end') ? 'end'
-      : row.state === 'started' && row.turn === 'launch' ? 'launch' : null);   // kosmos#11983
+      : row.state === 'idle' && row.turn === 'launch' ? 'launch' : null);   // kosmos#11983
     const fields = !withFields ? {} : Object.fromEntries(['because', 'on', 'owner', 'until', 'project']
       .filter((k) => typeof row[k] === 'string' && row[k] !== '').map((k) => [k, row[k]]));
     // kosmos#9539: a lost report's time, as the record kept it (missedOf), for lostReportsOf.

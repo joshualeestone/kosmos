@@ -46,10 +46,9 @@ const EVENTS = {
   grok: { bridge: grok, start: { hook_event_name: 'UserPromptSubmit', prompt: 'x' }, end: { hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'Nothing to add.' }, born: { hook_event_name: 'SessionStart', source: 'new' } },
   // The measured shapes (agy 1.5.25, card comment 7459923261), cut to the fields the bridge reads and the prompt.
   antigravity: { bridge: agy, start: { name: 'PreInvocation', payload: AGY_PRE }, end: { name: 'Stop', payload: AGY_STOP }, born: { name: agy.LAUNCH_EVENT, payload: {} },
-    /* The supervisor's launch report is a start marked 'launch' (kosmos#11983; it was an idle before), which the
-       message reader does not count as a mark, so with the bridge as it was there is no mark at all in the record, and
-       the reader says it cannot tell rather than "not read yet". */
-    bornState: 'started', bornTurn: 'launch', controlStatus: STATUS.UNKNOWN,
+    /* The supervisor's launch report is an idle, not a session's start, so with the bridge as it was there is no mark
+       at all in the record, and the reader says it cannot tell rather than "not read yet". */
+    bornState: 'idle', bornTurn: 'launch', controlStatus: STATUS.UNKNOWN,   // kosmos#11983: marked, and still no turn mark
     /* And an Antigravity agent whose newest turn end on record was not marked is not read from marks at all (an
        older agy sends none): "cannot tell", exit 4, as before this change, where a Gemini or Grok one is a missing answer. */
     controlCode: 4 },
