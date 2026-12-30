@@ -70,6 +70,9 @@ test('#7116 slice 2: the admin\'s invite carries the code kept on this computer,
   assert.equal(made.ok, true, made.because);
   assert.equal(made.email, 'mia@acme.test');
   assert.equal(made.because, di.SAY.made);
+  // 2a round 4: once the inviter approves, the code is tied to that computer for an hour (enrolsign BOUND_MAX_AGE_MS).
+  assert.match(di.SAY.made, /for 30 days, and for an hour once you approve that computer/);
+  assert.equal(require('./enrolsign').CODE_MAX_AGE_MS, 30 * 24 * 60 * 60 * 1000, 'the 30 days the sentence names');
   const kept = es.joinCodeFor(ORG, MEMBER, { dataRoot });
   assert.ok(kept, 'the code is kept on the admin\'s computer, by company and member account id');
   assert.ok(di.decode(made.invite).code.equals(kept), 'and the invite carries that same code');

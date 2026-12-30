@@ -28,7 +28,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
 
 function standIn() {
   const b = window.__b = { key: true, members: { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }, { member: 'acct_2', email: 'kim.park@meridian.example.gov' }] },
-    invite: { ok: true, because: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and replaces any invite for them made on this computer before.', invite: 'kosmos-computer-invite-1.' + 'eyJvIjoib3JnXzEiLCJtIjoiYWNjdF8yIn0'.repeat(4), email: 'kim.park@meridian.example.gov' },
+    invite: { ok: true, because: 'Send this invite to them. They paste it in Kosmos on their own computer, in Settings, Kosmos+. It works for one computer for 30 days, and for an hour once you approve that computer. It replaces any invite for them made on this computer before.', invite: 'kosmos-computer-invite-1.' + 'eyJvIjoib3JnXzEiLCJtIjoiYWNjdF8yIn0'.repeat(4), email: 'kim.park@meridian.example.gov' },
     posts: [], memberReads: 0, hold: false, release: null };
   window.setInterval = () => 0;
   window.fetch = async (url, init) => {
@@ -222,6 +222,30 @@ function standIn() {
     await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 1);
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === '',
       `${tag} that member leaving takes the invite away, though the choice moved on while it was out (round 36)`);
+    await page.evaluate((l) => { window.__b.members = l; }, before36);
+    // 2a round 4: the shown invite stays while its own member is listed, even when the member chosen since leaves; and
+    // when its own member leaves, the page says why it went.
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 2);
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_2');
+    await page.evaluate(() => { window.__b.invite = { ok: true, because: 'Send this invite to them.', invite: 'kosmos-computer-invite-1.kimstays', email: 'kim.park@meridian.example.gov' }; });
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => !document.getElementById('plus-org-dkinvite-out').hidden);
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_1');
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_2', email: 'kim.park@meridian.example.gov' }] }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /no longer listed/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say((await page.locator('#plus-org-dkinvite-text').inputValue()) === 'kosmos-computer-invite-1.kimstays' && (await page.locator('#plus-org-dkinvite-out').isVisible()),
+      `${tag} the member chosen since leaving keeps the invite of a member still listed (2a round 4)`);
+    await page.evaluate((l) => { window.__b.members = l; }, before36);
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 2);
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_1');
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_1', email: 'sam.lee@meridian.example.gov' }] }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 1);
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && /that invite was for is no longer listed/.test(await page.locator('#plus-org-dkinvite-msg').innerText()),
+      `${tag} the invite's own member leaving takes it away and says why (2a round 4)`);
     await page.evaluate((l) => { window.__b.members = l; }, before36);
 
     await board({}, false);
