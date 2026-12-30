@@ -30,6 +30,11 @@ server.js for `.turn` reads: every one compares to 'start' or 'end' (msgstatus, 
 communityturn, #11982's turnSince), so 'launch' reads as no mark.
 
 Not covered, stated: the Windows Muse start path (engine/win32*) sends no launch report, as before; Mac front only.
+A Muse front restart that resumes its kept conversation reports the plain idle (review 3): whether a resumed Muse
+conversation reads a changed AGENTS.md is unmeasured, so only a new conversation is marked; an owed notice is then
+typed (at worst one extra). selfreport.turnTakenOf still counts a launch idle as a turn and launchedAtOf counts only
+`started` (both as before, not regressions). A sender that may report for an agent can mark its own idle 'launch'
+and so end its own owed notice (auto was already trusted for record decisions; the effect stays in its own notices).
 A refused launch idle (over a wait on a person) is an unrecorded start: the old marks go and the debt stays (as for a
 `started` that is refused). For #11982 (turnSince, not on main yet): a launch idle still counts as a turn there; once
 both are on main, the second to merge makes turnSince skip an idle marked 'launch' (it ends the debt through
@@ -54,3 +59,8 @@ startedSince only when it comes after the last owe).
   idleSince, no test of a launch start ending a provider block). Redesigned: the launch stays an idle, so all four go.
   NITs: stale comments (gone with the revert; the Muse note in selfreport is main's again and true); the plan now
   says Mac front only; chat.js sent-watch and noteTurnEndRefusal are unchanged by an idle.
+  127 files r2: 3352 tests, 1 fail (old #8416 source pin on the start line) -> pin updated, 69/69.
+- Review 3 (opus): WARNING a Muse restart resumes its conversation, and nothing shows a resumed one re-reads its
+  instructions, so marking it could clear a notice unread: only a new conversation is marked now (loadSession says
+  fresh), a resumed one reports the plain idle. NITs: the bridge's Muse comment; turnTakenOf, launchedAtOf and a
+  self-marked idle named under Not covered.

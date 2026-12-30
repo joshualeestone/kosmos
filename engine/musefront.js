@@ -177,8 +177,9 @@ function startup(workspace, o) {
 }
 
 /**
- * This agent's session id: the one kept in its folder, or a new one written there. { id, note } where
- * note says, in words, when a new one had to be made over an unreadable one. Never throws: if the id
+ * This agent's session id: the one kept in its folder, or a new one written there. { id, note, fresh } where
+ * note says, in words, when a new one had to be made over an unreadable one, and fresh (kosmos#11983) says a new
+ * conversation starts here (no kept id was read). Never throws: if the id
  * cannot be written the agent still runs, on a session that lasts until the front restarts.
  */
 function loadSession(workspace, o = {}) {
@@ -187,7 +188,7 @@ function loadSession(workspace, o = {}) {
   let note = null;
   try {
     const kept = fs.readFileSync(file, 'utf8').trim();
-    if (UUID_RE.test(kept)) return { id: kept, note: null };
+    if (UUID_RE.test(kept)) return { id: kept, note: null, fresh: false };
     note = 'The saved Muse session could not be read, so this agent starts a new one.';
   } catch (e) {
     if (e && e.code !== 'ENOENT') note = 'The saved Muse session could not be read, so this agent starts a new one.';
@@ -200,7 +201,7 @@ function loadSession(workspace, o = {}) {
   } catch {
     note = 'Kosmos could not save this agent\'s Muse session, so a restart will start a new one.';
   }
-  return { id, note };
+  return { id, note, fresh: true };
 }
 
 /**
@@ -871,7 +872,7 @@ function main(argv = process.argv) {
      only, as server.js does (engine/live-execution.js). Without it every turn was refused as "live
      execution is off". Never at module load: tests require this file and must stay fail-closed. */
   require('./live-execution').allowLiveExecution();
-  const { id, note } = startup(workspace);
+  const { id, note, fresh } = startup(workspace);
   write(HELLO + '\n');
   if (note) write(note + '\n');
   const report = makeReporter();
@@ -892,7 +893,11 @@ function main(argv = process.argv) {
   process.stdout.on('error', leave);
   // The board hears from a new agent before its first message; kosmos#9817: never Idle over a conversation Meta refused.
   if (refused) { write('(' + refused + ')\n'); report('failing', null, null, refused, 'sealed'); }
-  else report('launch');   // kosmos#11983: a launch, not a turn's end
+  /* kosmos#11983: a launch report (an idle marked 'launch', read by the board as a session start that read the
+     instructions file) only for a NEW conversation. A restart resumes the kept one (every turn is muse exec
+     --session-id), and whether a resumed conversation reads a changed AGENTS.md again is not measured, so that start
+     reports the plain idle it always did: an owed notice is then typed, at worst one extra, never one lost. */
+  else report(fresh ? 'launch' : 'idle');
   write(PROMPT);
 }
 
