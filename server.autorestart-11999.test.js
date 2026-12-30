@@ -42,12 +42,13 @@ const BASE = (() => {
     fleet.agent('both', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on \u00b7 1 shell, 1 monitor \u00b7 \u2193 to manage') }),
     /* Review 14, the task list read off a real pane 2026-12-30 while a background helper agent ran (and its "●" form). */
     fleet.agent('helper', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on \u00b7 /tasks to see subagents \u00b7 \u2193 to manage') + '\n  \u23fa main\n  \u25ef general-purpose  Footer probe: sleep 60s              9s \u00b7 \u2193 103.8k tokens\n' }),
+    fleet.agent('nofoot', { state: 'idle', screen: 'Worked for 1m 02s\n\nsome output, no composer drawn\n' }),
     fleet.agent('helperl', { state: 'idle', screen: idleScreen('  \u23f5\u23f5 bypass permissions on \u00b7 /tasks to see subagents \u00b7 \u2193 to manage') + '\n  \u25cf main\n  \u25ef general-purpose  Footer probe: sleep 60s              9s \u00b7 \u2193 103.8k tokens\n' }),
   ]);
-  try { return { quiet: { ...b.card('quiet') }, shell: { ...b.card('shell') }, busy: { ...b.card('busy') }, watch: { ...b.card('watch') }, both: { ...b.card('both') }, helper: { ...b.card('helper') }, helperl: { ...b.card('helperl') } }; } finally { b.restore(); }
+  try { return { quiet: { ...b.card('quiet') }, shell: { ...b.card('shell') }, busy: { ...b.card('busy') }, watch: { ...b.card('watch') }, both: { ...b.card('both') }, helper: { ...b.card('helper') }, nofoot: { ...b.card('nofoot') }, helperl: { ...b.card('helperl') } }; } finally { b.restore(); }
 })();
 const card = (name, percent = 92) => ({ ...BASE[name], context: { percent } });
-const S = { quiet: BASE.quiet.sessionName, shell: BASE.shell.sessionName, busy: BASE.busy.sessionName, watch: BASE.watch.sessionName, both: BASE.both.sessionName, helper: BASE.helper.sessionName, helperl: BASE.helperl.sessionName };
+const S = { quiet: BASE.quiet.sessionName, shell: BASE.shell.sessionName, busy: BASE.busy.sessionName, watch: BASE.watch.sessionName, both: BASE.both.sessionName, helper: BASE.helper.sessionName, nofoot: BASE.nofoot.sessionName, helperl: BASE.helperl.sessionName };
 /* Review 2: Kosmos promises a restart only to an agent it has a launch job for (autohandoff-sweep.restartsAgent reads
    create.hasJob), so each test agent gets its job as this platform keeps it. Ask for the path each time (jobfixture). */
 const jobfix = require('./test-support/jobfixture');
@@ -466,4 +467,13 @@ test('review 14: a background helper agent on the board card (task list under th
   }
   /* CONTROL: the same footer with the list gone (the helper finished) is restarted. */
   assert.equal(card('quiet').backgroundTasks, 0);
+});
+
+test('review 15: an idle agent whose footer could not be read is never restarted (no reading is not nothing running)', async () => {
+  assert.equal(card('nofoot').footerRead, false, 'fixture: the footer read');
+  assert.equal(card('quiet').footerRead, true, 'CONTROL: a drawn composer reads');
+  const h = harness({ roster: [card('nofoot')] });
+  ask(h.pending, S.nofoot);
+  for (let i = 0; i < 4; i++) await tick(h.o);
+  assert.deepEqual(h.seen.restarts, [], 'restarted on an unread footer');
 });

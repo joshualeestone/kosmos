@@ -303,3 +303,12 @@ test('kosmos#11999 review 14: the task list in its other glyphs and focused form
   }
   assert.equal(status.backgroundTasksIn([...base, '\u276f \u25ef general-purpose  probe'].join('\n')), 0, 'CONTROL: no head, no list');
 });
+
+test('kosmos#11999 review 15: a wrapped task description is not another task', () => {
+  const RULE = '\u2500'.repeat(80);
+  const text = ['x', '', RULE, '\u276f\u00a0', RULE, '  ada', '  \u23f5\u23f5 bypass permissions on', '', '  \u23fa main', '  \u25ef general-purpose  a long description that', '    wraps onto a second row  9s', '  \u25ef Explore  b'].join('\n');
+  assert.equal(status.backgroundTasksIn(text), 2);
+  assert.equal(status.footerReadIn(text), true);
+  assert.equal(status.footerReadIn('no composer here'), false);
+  assert.equal(status.footerReadIn(null), null);
+});

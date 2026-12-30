@@ -3975,7 +3975,9 @@ async function autorestartTick(o = {}) {
       roster,
       threshold: setting.threshold,
       snap: o.snap || ((session) => handoffFileSnap(session)),
-      running: o.running || ((card) => restartrunning.runningLines(card)),
+      /* Review 15: a footer that could not be read (no composer drawn, footer off screen) reads 0 jobs, which is not
+         "nothing running": no reading, so never restarted on it (condition 3). */
+      running: o.running || ((card) => (card && card.footerRead !== true ? null : restartrunning.runningLines(card))),
       isIdle: o.isIdle || ((card) => require('./engine/assigner').idleCard(card)),
       allowedNow: o.allowedNow || (() => {
         try { const op = require('./engine/orgpolicy'); op.inForce(); const q = op.quietAllows(); if (q && q.ok !== true) return q; } catch { /* a fault reads as open */ }
