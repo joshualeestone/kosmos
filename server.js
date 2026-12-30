@@ -3931,7 +3931,8 @@ function autosaveMemoryText(card, enabled, o = {}) {
   try { e = typeof pending.get === 'function' ? pending.get(session) : null; } catch { e = null; }
   const now = typeof o.now === 'number' ? o.now : Date.now();
   const stuck = autorestart.stuckFor(e, card && card.state === 'idle', now);
-  if (stuck) return autorestart.stuckNote(name, stuck.minutes, card && card.unsentInput && !stuck.fromRefusal ? 'it has words unsent in its box' : stuck.why);
+  const boxToo = card && card.unsentInput && !stuck?.fromRefusal && stuck?.why === 'its handoff is not written yet';
+  if (stuck) return autorestart.stuckNote(name, stuck.minutes, boxToo ? 'its handoff is not written yet, and its box holds words' : stuck.why);
   let h = null;
   try { h = (o.held || autorestartHeld).get(session) || null; } catch { h = null; }
   if ((!e || e.ended === true) && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000);
