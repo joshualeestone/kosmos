@@ -59,3 +59,5 @@ the own_lineage sentences, and the page's "The member that invite was for is no 
 Decided (2a round 5): one failed read of the admin key keeps the waiting list and the invite box (round 24/33); a
 second in a row is read as no admin key, so a record that stays damaged no longer shows a stale list with Approve.
 Approving through an unreadable admin key now says the admin key, not the company, could not be read.
+Switch-on check (2a round 6): SAY.made names the paste field in Settings, Kosmos+, which is slice 2b. The switch
+stays off until 2b is merged too.
