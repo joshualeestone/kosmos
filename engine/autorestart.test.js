@@ -572,9 +572,9 @@ test('kosmos#12016: a restart that keeps falling back at its last check is faili
   const seen = new Set();
   for (let i = 0; i < 6; i++) { const out = await ar.passOnce(o); for (const a of out.acts) seen.add(a.why); }
   const e = o.pending.get(A);
-  assert.ok(seen.has('it was busy, held text in its box, or could not be read, just before the restart'), 'fixture: never fell back');
+  assert.ok(seen.has('it held text in its box, or could not be read, just before the restart'), 'fixture: never fell back');
   assert.ok(seen.has('ready; checking once more next minute'), 'fixture: never had a ready pass between fallbacks');
-  assert.equal(e.lastFailingWhy, 'it was busy, held text in its box, or could not be read, just before the restart',
+  assert.equal(e.lastFailingWhy, 'it held text in its box, or could not be read, just before the restart',
     'a neutral ready pass between fallbacks cleared the failure');
   assert.ok(Number.isFinite(e.failingSince), 'the failing stretch has no start');
   assert.equal(ar.stuckFor(e, true, e.failingSince + ar.STUCK_MS - 1), null, 'told before 30 minutes of failing');
@@ -596,5 +596,21 @@ test('kosmos#12016: an unwritten handoff while the agent has something running i
   o.running = () => [];
   await ar.passOnce(o);
   assert.equal(o.pending.get(A).lastFailingWhy, 'its handoff is not written yet', 'CONTROL: idle with nothing running is failing');
+});
+
+test('kosmos#12016: an agent found working at the last check is a designed wait, cleared, never failing', async () => {
+  let n = 0;
+  const { o } = deps({ isIdle: (c) => { n += 1; return c.state === 'idle' && n % 2 === 1; } });   // idle on the pass, working at the fresh check
+  ask(o.pending);
+  const seen = new Set();
+  for (let i = 0; i < 6; i++) { const out = await ar.passOnce(o); for (const a of out.acts) seen.add(a.why); }
+  assert.ok(seen.has('it was working just before the restart'), 'fixture: never found working at the last check: ' + [...seen].join(' | '));
+  assert.equal(o.pending.get(A).lastFailingWhy == null, true, 'a working agent at the last check was counted as failing');
+});
+
+test('kosmos#12016: each failing wait judge and the last check give is in FAILING_WAITS (a reworded reason fails here)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, 'autorestart.js'), 'utf8');
+  for (const why of ar.FAILING_WAITS) assert.ok(src.split("'" + why + "'").length >= 3, 'FAILING_WAITS names a reason nothing gives: ' + why);
+  for (const why of ar.NEUTRAL_WAITS) assert.ok(src.split("'" + why + "'").length >= 3, 'NEUTRAL_WAITS names a reason nothing gives: ' + why);
 });
 

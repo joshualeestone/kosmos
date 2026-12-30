@@ -137,7 +137,7 @@ async function passOnce(o) {
       /* kosmos#12016, for stuckFor: a failing wait counts only while the agent is idle with nothing running (judge's
          first reason can hide "it is working"), and failingSince is when that stretch began. */
       let busy = false;
-      try {
+      if (FAILING_WAITS.has(a.why) || NEUTRAL_WAITS.has(a.why)) try {
         const card = (o.roster || []).find((c) => c && c.sessionName === a.session);
         const r = card ? o.running(card) : null;
         busy = !!card && (!o.isIdle(card) || (Array.isArray(r) && r.length > 0));
@@ -215,7 +215,8 @@ async function passOnceInner(o) {
     const handoffSame = handoffIsFresh(entry.before, snapLast) && Number.isFinite(snapLast && snapLast.mtimeMs) && snapLast.mtimeMs === entry.lastMtime;
     if (!idleNow || !Array.isArray(r) || r.length || fill === null || fill < o.threshold || heldNow || !boxEmpty || !handoffSame || !sameWait) {
       if (o.pending.get(session) === entry) entry.steady = 0;
-      acts.push({ session, act: 'wait', why: !sameWait ? 'it was asked again just before the restart' : heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : 'it was busy, held text in its box, or could not be read, just before the restart' });
+      const workingNow = !idleNow || (Array.isArray(r) && r.length > 0);   // kosmos#12016: a designed wait, apart from a failing one
+      acts.push({ session, act: 'wait', why: !sameWait ? 'it was asked again just before the restart' : heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : workingNow ? 'it was working just before the restart' : 'it held text in its box, or could not be read, just before the restart' });
       return { acts };
     }
     let out = null;
@@ -263,7 +264,7 @@ function pointerMissedNote(name) {
 const STUCK_MS = 30 * 60 * 1000;
 const FAILING_WAITS = new Set(['its handoff is not written yet', 'it has words unsent in its box',
   'what it has running could not be read', 'its memory could not be read',
-  'it was busy, held text in its box, or could not be read, just before the restart', 'its handoff changed just before the restart']);
+  'it held text in its box, or could not be read, just before the restart', 'its handoff changed just before the restart']);
 /* Waits that say nothing either way (a ready pass, a fresh ask): they neither set nor clear lastFailingWhy, so a restart
    that keeps falling back at the last check is still seen as failing between its fallbacks. Any other wait is by design
    and clears it. passOnce keeps lastFailingWhy. */
@@ -347,4 +348,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, pointerMissedNote, stuckNote, stuckFor, heldNote, FAILING_WAITS, STUCK_MS, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
+module.exports = { noteAsked, judge, passOnce, pointerMissedNote, stuckNote, stuckFor, heldNote, FAILING_WAITS, NEUTRAL_WAITS, STUCK_MS, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };

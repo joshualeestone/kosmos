@@ -3880,7 +3880,7 @@ async function sweepRosterWait({ person = false } = {}) {
 /* kosmos#11532, kosmos#12016: tell the rooms an agent is on that Kosmos cannot restart it after its Auto-save handoff,
    and why (`why`: autohandoff-sweep.restartBlocker's clause; the words are cannotRestartNote's). Returns how many rooms took
    the note: an agent on no project, or whose writes all failed, gets 0, and the tick then leaves its climb untold. */
-const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
+const autohandoffTold = new Map();   // kosmos#11532: climbs already decided for the rooms (autohandoff-sweep's told); kosmos#12016: decided includes left silent
 function autohandoffTellRooms(session, name, why) {
   const text = autohandoffSweep.cannotRestartNote(name, why);
   if (!text) return 0;

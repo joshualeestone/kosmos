@@ -55,8 +55,9 @@ const path = require('path');
  * @param {Map<string,boolean>} [o.postAsked]  #5307: agents already asked for the post on this climb (mutated). Asked
  *   ONCE per climb: not again on the next 5-point band or on a retry, and cleared with the band when fill drops
  * @param {Map<string,boolean>} [o.told]  kosmos#11532: agents whose rooms were already told on this climb (mutated). Set
- *   here on the climb's first prompt whatever its delivery and cleared here with the band when fill drops; the server's
- *   tick also clears it when no note went out. Absent, nobody is told
+ *   here on the climb's first prompt whatever its delivery and cleared here with the band when fill drops. The server's
+ *   tick decides each such climb once (kosmos#12016: a promised restart posts nothing and stays decided) and clears it
+ *   when it must decide again (a held promise, a note that did not go out). Absent, nobody is told
  * @param {boolean} [o.restarts]  kosmos#11999: Kosmos restarts an agent once its handoff is written (engine/autorestart.js),
  *   so a Claude agent's prompt says so (autohandoff.handoffPrompt's `restarts`). Other runners keep the old closing line.
  * @param {Function} [o.hasJob]  kosmos#11999: restartsAgent's launch-job check (tests inject it; default create.hasJob).
@@ -64,7 +65,8 @@ const path = require('path');
  *   restart again until the climb ends (cleared here with the band); each prompt says in `restarts` whether it promised one.
  * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,tell:boolean,unsubmitted:boolean,
  *   remembered:boolean,confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six:
- *   kosmos#8021, for promptLogLine; tell: kosmos#11532, this is the climb's first prompt and the rooms are to be told)
+ *   kosmos#8021, for promptLogLine; tell: kosmos#11532, this is the climb's first prompt, for the server to decide whether the
+ *   rooms hear of it)
  */
 function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told, restarts, hasJob, gaveUp }) {
   const bands = lastBand instanceof Map ? lastBand : new Map();
@@ -104,8 +106,8 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
     // Advance the band ONLY on confirmed delivery. See the docblock.
     const advanced = state === DELIVERY.PLACED;
     if (advanced) bands.set(key, autohandoff.fillBand(fill));
-    /* kosmos#11532: the rooms are told once per climb, on its first prompt whatever the delivery said: an agent whose box
-       is busy can climb to the wall with every prompt held, and that is when the person most needs to know. */
+    /* kosmos#11532: a climb is decided once, on its first prompt whatever the delivery said; the server's tick says what
+       the rooms hear (kosmos#12016: only a restart Kosmos cannot make). */
     const tell = toldOn !== null && !toldOn.has(key);
     if (tell) toldOn.set(key, true);
     /* kosmos#8021: what the delivery said beyond its state, so the board log can say it (promptLogLine). `unsubmitted`:
@@ -144,7 +146,8 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
   if (card.isNamedOurs !== true) return 'Kosmos did not start it';
   if (card.swarm && card.swarm.active === false) return SWARM_PAUSED;
   if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
-  // Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows; one call per prompt, and prompts are once a band.
+  /* Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows. Called per prompt, per room tell, and on each
+     read of an over-threshold agent's direct conversation (kosmos#12016). */
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
   let ok = false;
   try { ok = has(card.sessionName) === true; } catch { ok = false; }
