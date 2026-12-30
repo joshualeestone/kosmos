@@ -89,6 +89,9 @@ function handoffPrompt(fillPct, path, community, restarts) {
     restarts === true
       ? 'Then finish the step you are on and end your turn. Once you are idle with nothing running, Kosmos restarts you'
         + ' and points your fresh session at this handoff. If you keep working first, refresh the handoff before you stop.'
+        /* kosmos#11999 review 12: a standing watch or background command keeps it "running" for ever, so it is asked to
+           stop the ones it no longer needs (and to note in the handoff any it must start again). */
+        + ' Stop any background command or watch you no longer need, and write in the handoff any you must start again.'
       : 'Keep working after this, and refresh the handoff as the work moves.',
   ].join('\n');
 }

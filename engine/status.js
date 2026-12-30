@@ -2287,11 +2287,20 @@ function backgroundShellsIn(text) {
   for (let i = at + 1; !box && i < rows.length; i += 1) if (COMPOSER_RULE.test(rows[i])) { rule = i; break; }
   if (rule < 0) return 0;
   let n = 0;
+  let agents = 0;
+  let inList = false;
   for (let i = rule + 1; i < rows.length; i += 1) {
     const row = rows[i].replace(/\u00a0/g, ' ').trim();
     n = Math.max(n, backgroundJobsInRow(row));
+    /* kosmos#11999 review 12, measured on Claude Code 2.1 2026-12-30 on a real pane: while a background helper agent
+       runs, the pane draws a task list under the footer, "⏺ main" then one row per running task ("◯ general-purpose
+       <its description> 9s · ↓ 103.8k tokens"). When it finishes the list is gone (the footer's "/tasks to see
+       subagents" stays, so that hint is no signal). Each row under "⏺ main" is a job a restart would end. A workflow
+       task is expected to draw the same list (inferred, not measured). */
+    if (/^\u23fa\s+main$/.test(row)) { inList = true; continue; }
+    if (inList) { if (row === '') inList = false; else agents += 1; }
   }
-  return n;
+  return n + agents;
 }
 function backgroundShellsOf(pane, text) {
   try {
