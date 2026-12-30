@@ -251,6 +251,9 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     if (err && err.notSent === true) return { ok: false, because: SAY.again };
     // Round 30: a start that got no answer at all may have arrived (unsigned), as the sign path's unsure says.
     if (st === null && !(err && err.code) && !(err && err.notSent) && /: Kosmos\+ did not answer$/.test(m)) return { ok: false, because: SAY.unsure };
+    // 2b round 16: a start 400 is the relay unable to read this enrolment (devkeyroutes.rs start), which fails the same way
+    // every time: ask for a new invite, never try again.
+    if (st === 400) return { ok: false, because: SAY.cannotUse };
     // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls here too.
     return { ok: false, because: SAY.notSent };
   }
