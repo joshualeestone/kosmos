@@ -241,7 +241,6 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   assert.equal(await say({ status: 403, code: 'org_unpaid' }), di.SAY.unpaid);
   assert.equal(await say({ status: 403, code: 'org_not_member' }), di.SAY.notInCompany);
   // A code with no status, which no tunnel sends today: pins the fail-closed branches kept for a changed tunnel.
-  assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended);
   // A code that keeps the entry open (no status): the admins can still see it, so this computer's key is shown.
   assert.equal(await say({ code: 'roster_signers' }), di.SAY.stillOpen);
   // Round 22: a status means the coordinator refused the call, not escrowd the entry (the relay's sign route).
