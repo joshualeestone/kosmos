@@ -2278,8 +2278,9 @@ fi
 # set only in its launch arm). AFTER the claim above, on purpose: the board ties a report to an agent only once its session carries
 # @kosmos_agent (launchidentity.paneSessionIsOurs), so a report sent before the claim is not recorded.
 # agy has no session-start hook (only PreInvocation and Stop), so an agent that was just (re)started and
-# has not been spoken to read "Can't tell" until its first turn (#4414). Tell the board, once, that it is idle, but
-# ONLY when all three hold, because an idle report never decays; each gate removes one known way that idle would be
+# has not been spoken to read "Can't tell" until its first turn (#4414). Tell the board, once, that it is up (an idle
+# until kosmos#11983, now a start marked 'launch', which the card shows as idle), but ONLY when all three hold,
+# because that report never decays; each gate removes one known way that idle would be
 # wrong. Not removed: a sign-out after the last confirmed check (lastKnown keeps a confirmed sign-in), and any other
 # agy start-up screen nobody has measured. See .claude/plans/agyseed-4417.md.
 #   - the hook is in place and on (_AGY_HOOKED, from agyhooks in the launch arm);
@@ -2289,7 +2290,8 @@ fi
 # AGENT_WORKFORCE_* or HOME are added (among them the port, world and store root the bridge reads).
 # The launch token is inherited from this supervisor shell, not rebuilt as an
 # `env NAME=value` argv entry.
-# `auto`, so it never erases a deliberate blocked. Best-effort: `|| true`, and its output goes nowhere.
+# `auto`, so it never erases a deliberate wait (selfreport.record guards a launch start as it guarded the launch
+# idle, kosmos#11983). Best-effort: `|| true`, and its output goes nowhere.
 if [ "$RUNNER" = antigravity ] && [ -n "${NODE_BIN:-}" ] && [ -n "${_eng:-}" ] && [ -f "${_AGY_BRIDGE:-}" ] \
   && [ "${_AGY_HOOKED:-}" = hooked ] && [ "${_AGY_TRUSTED:-}" = trusted ] && [ -n "${_AGY_PANE:-}" ]; then
   _AGY_SIGNED="$("$NODE_BIN" -e 'try { const r = require(process.argv[1] + "/agystatus").lastKnown(); if (r && r.signedIn === true) process.stdout.write("signed-in"); } catch (e) { /* unknown is not signed in */ }' "$_eng" 2>/dev/null || true)"
