@@ -174,9 +174,12 @@ async function passOnceInner(o) {
     // The fresh read took time: an account move may have taken the agent meanwhile (restartAsync does not refuse a HELD one).
     const heldNow = (() => { try { return o.heldByMove(session) === true; } catch { return true; } })();
     const boxEmpty = !!card && !card.unsentInput && (() => { try { return o.boxEmpty(card) === true; } catch { return false; } })();
-    if (!idleNow || !Array.isArray(r) || r.length || (fill !== null && fill < o.threshold) || heldNow || !boxEmpty) {
+    // Review 7: condition 1 is read again too: the handoff still fresh and unchanged since the last steady pass.
+    const snapLast = (() => { try { return o.snap(session); } catch { return null; } })();
+    const handoffSame = handoffIsFresh(entry.before, snapLast) && Number.isFinite(snapLast && snapLast.mtimeMs) && snapLast.mtimeMs === entry.lastMtime;
+    if (!idleNow || !Array.isArray(r) || r.length || (fill !== null && fill < o.threshold) || heldNow || !boxEmpty || !handoffSame) {
       entry.steady = 0;
-      acts.push({ session, act: 'wait', why: heldNow ? 'an account move took it just before the restart' : 'it was busy, held text in its box, or could not be read, just before the restart' });
+      acts.push({ session, act: 'wait', why: heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : 'it was busy, held text in its box, or could not be read, just before the restart' });
       return { acts };
     }
     let out = null;

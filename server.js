@@ -3894,7 +3894,7 @@ function autohandoffTellRooms(session, name, fill, restarts) {
 const autorestartPending = new Map();   // session -> the climb's first ask (autorestart.noteAsked)
 /* Review 3: agents whose restart was given up on this climb (refused MAX_TRIES times, or it can never start them). They were
    told to carry on, so the climb's later bands ask for a plain handoff and wait on nothing; the sweep clears an agent here
-   when its fill drops under the threshold. A PARTIAL is NOT marked: if the old session is still up, the restart never
+   when its fill drops under the threshold, autohandoffTick when it is no longer on the roster, and Auto-save off clears all. A PARTIAL is NOT marked: if the old session is still up, the restart never
    happened, and the next band may ask and restart again. Neither map is cleared when the pass is off (autorestartOn): the
    brake and the platform are fixed for the life of the process, and an off pass never fills them. */
 const autorestartGivenUp = new Map();
@@ -3937,6 +3937,7 @@ async function autorestartRestart(session, start, d = {}) {
   return (d.restart || ((n, cause) => removal.restartAsync(n, cause)))(session, 'restart');
 }
 let autorestartBusy = false;
+const givenUpOf = (o) => o.givenUp || autorestartGivenUp;
 async function autorestartTick(o = {}) {
   if (autorestartBusy) return null;
   const on = typeof o.on === 'function' ? o.on : autorestartOn;
@@ -3946,7 +3947,7 @@ async function autorestartTick(o = {}) {
     const pending = o.pending || autorestartPending;
     if (!pending.size) return null;
     const setting = autohandoff.settingFrom((o.settings || (() => store.readSettings()))());
-    if (!setting.enabled) { pending.clear(); return null; }   // Auto-save switched off: nothing it asked for is acted on
+    if (!setting.enabled) { pending.clear(); givenUpOf(o).clear(); return null; }   // Auto-save switched off: nothing it asked for is acted on
     const roster = await (o.read || sweepRosterWait)();
     // Review 4: a minute with no reading breaks "passes in a row", so every wait counts again from the next one.
     if (!Array.isArray(roster)) { for (const e of pending.values()) { if (e) e.steady = 0; } return null; }
@@ -3979,7 +3980,7 @@ async function autorestartTick(o = {}) {
       try { const line = autorestart.logLine(a); if (line) write(line); } catch { /* best effort */ }
       // Told it would be restarted, so told it was not (and its person how to do it); a maybe is said true either way.
       if (a.act === 'gave-up') {
-        try { (o.givenUp || autorestartGivenUp).set(a.session, true); } catch { /* best effort */ }
+        try { givenUpOf(o).set(a.session, true); } catch { /* best effort */ }
         say(a.session, autorestart.carryOnLine());
         try { (o.tellGaveUp || autorestartGaveUp)(a.session, a.why, a.cannotStart === true); } catch { /* furniture */ }
         continue;
@@ -4046,6 +4047,19 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       gaveUp,     // kosmos#11999 review 3: not promised again on a climb whose restart was given up
     });
     // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
+    /* Review 7: an agent under the threshold on this reading has ended its climb: its wait goes now, with its band, so a
+       compaction and a new climb inside a busy restart pass cannot keep the old climb's baseline. A removed agent's
+       give-up mark goes too. */
+    try {
+      for (const row of roster) {
+        const f = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
+        if (row && f !== null && f < setting.threshold) pending.delete(row.sessionName);
+      }
+      if (gaveUp && typeof gaveUp.keys === 'function') {
+        const here = new Set(roster.map((c) => c && c.sessionName));
+        for (const s of [...gaveUp.keys()]) if (!here.has(s)) gaveUp.delete(s);
+      }
+    } catch { /* best effort */ }
     for (const p of (swept && swept.prompted) || []) {
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
       /* kosmos#11999: a prompt that may have landed (anything but COULD_NOT) is an ask the restart waits on, for a Claude
