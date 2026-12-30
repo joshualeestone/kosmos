@@ -450,7 +450,7 @@ test('review 9: a non-Claude card on the fresh reading is not restarted', async 
 });
 
 test('review 9: the not-restarting line, and only a memory drop asks for it', async () => {
-  assert.equal(ar.notRestartingLine(), 'Your memory is no longer nearly full, so Kosmos will not restart you for this handoff. Carry on with your work in this session.');
+  assert.equal(ar.notRestartingLine(), 'Your memory is under the Auto-save level now, so Kosmos will not restart you for this handoff. Carry on with your work in this session.');
   assert.equal(/\u2014|~/.test(ar.notRestartingLine()), false);
   const low = deps({ roster: [card({ context: { percent: 30 } })], startOf: async () => 1 });
   ask(low.o.pending);

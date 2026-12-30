@@ -272,10 +272,10 @@ function maybeRestartedNote(name, cannotStart) {
 function autoSaveOffLine() {
   return 'Auto-save was switched off, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
 }
-/* To the agent whose wait was dropped because its memory fell under the threshold (it compacted): it was told Kosmos would
-   restart it, so it is told not to wait for that (review 9). */
+/* To the agent whose wait was dropped because its memory fell under the threshold (it compacted, or review 16: the person
+   raised the level): it was told Kosmos would restart it, so it is told not to wait for that (review 9). */
 function notRestartingLine() {
-  return 'Your memory is no longer nearly full, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
+  return 'Your memory is under the Auto-save level now, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
 }
 /* To the agent after a PARTIAL restart: it reaches the old session or the new one, so it is true in both. */
 function maybeRestartedLine(path) {

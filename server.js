@@ -3909,7 +3909,33 @@ function autorestartOn() {
 /* The pickup after the restart: the account move's (#9010), which waits for the NEW session to come up idle and types
    the handoff pointer (handoffRestart.pickupPrompt), here with its own words for a pointer that did not land. */
 // Its own missed-pickup words come from autorestartTell below (with the fill), so the move's tell is silenced here.
-const autorestartPickup = moveHandoffDeps({ tell: () => {} });
+/* Review 16: the pickup polls the roster every 2 s for minutes after each automatic restart. It reads a copy refreshed off
+   the board's thread (safeRosterUnheld, #9486) while any pickup runs, never the synchronous snapshot the account move's
+   occasional pickup uses. */
+let autorestartRosterCopy = [];
+let autorestartPickups = 0;
+let autorestartRefreshing = null;
+function autorestartRefreshRoster(read) {
+  if (autorestartRefreshing) return autorestartRefreshing;
+  autorestartRefreshing = (async () => {
+    try {
+      while (autorestartPickups > 0) {
+        try { const r = await read({ after: true }); if (Array.isArray(r)) autorestartRosterCopy = r; } catch { /* keep the last copy */ }
+        await new Promise((res) => { const t = setTimeout(res, 2000); if (t.unref) t.unref(); });
+      }
+    } finally { autorestartRefreshing = null; }
+  })();
+  return autorestartRefreshing;
+}
+async function autorestartWithRoster(fn, read = safeRosterUnheld) {
+  autorestartPickups += 1;
+  try {
+    try { const r = await read({ after: true }); if (Array.isArray(r)) autorestartRosterCopy = r; } catch { /* keep the last copy */ }
+    autorestartRefreshRoster(read);
+    return await fn();
+  } finally { autorestartPickups -= 1; }
+}
+const autorestartPickup = moveHandoffDeps({ tell: () => {}, roster: () => autorestartRosterCopy });
 function autorestartShown(session) { try { return status.readIdentity(session).displayName || session; } catch { return session; } }
 /* A Kosmos line in each room the agent is on, or in its own conversation when it is on none. */
 function autorestartNote(session, text) {
@@ -4008,7 +4034,8 @@ async function autorestartTick(o = {}) {
       // Review 9: a wait dropped because its memory fell (a compaction) leaves an agent told Kosmos restarts it: tell it not to wait.
       if (a.act === 'dropped' && a.tellAgent === true) { say(a.session, autorestart.notRestartingLine()); continue; }
       if (a.act === 'maybe-restarted') {
-        say(a.session, autorestart.maybeRestartedLine(a.path));
+        // Review 16: with the credential-shaped-lines warning every other pickup line carries (kosmos#11911).
+        say(a.session, autorestart.maybeRestartedLine(a.path) + (a.path ? (() => { try { return handoffScan.warningFor(a.path); } catch { return ''; } })() : ''));
         // Review 2: the person too, who was told Kosmos would restart it; the agent's line may reach nothing.
         try { (o.tellMaybe || autorestartMaybe)(a.session, a.cannotStart === true); } catch { /* furniture */ }
         continue;
@@ -4017,7 +4044,7 @@ async function autorestartTick(o = {}) {
       // The pickup waits minutes for the new session: off this tick, so the next minute is not held by it.
       const pick = o.pickupDeps || autorestartPickup;
       const tell = o.tell || autorestartTell;
-      Promise.resolve().then(() => pick.pickup(a.session, a.path, { automatic: true }))
+      Promise.resolve().then(() => (o.pickupDeps ? pick.pickup(a.session, a.path, { automatic: true }) : autorestartWithRoster(() => pick.pickup(a.session, a.path, { automatic: true }))))
         .then((r) => !!(r && r.ok), () => false)
         .then((picked) => { try { tell(a.session, a.fill, picked); } catch { /* furniture */ } });
     }
@@ -4664,6 +4691,7 @@ function moveHandoffDeps(o = {}) {
     return r === false;
   };
   return {
+    rosterForTest: async () => rosterAfter(),   // kosmos#11999 review 16: what the pickup reads
     ask: async (rawName) => {
       const name = clean(rawName);
       const session = sessionOf(name);
@@ -39042,6 +39070,7 @@ module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosm
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
   _autorestartTickForTest: autorestartTick,   // kosmos#11999
   _autorestartRestartForTest: autorestartRestart,   // kosmos#11999 review 2
+  _autorestartWithRosterForTest: autorestartWithRoster, _autorestartPickupForTest: () => autorestartPickup,   // kosmos#11999 review 16
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
   _promptCommunityOnTaskDoneForTest: promptCommunityOnTaskDone,   // kosmos#7649: the task-done chain, for its test
