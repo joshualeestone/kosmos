@@ -59,7 +59,11 @@ function noteAsked(pending, session, ask) {
 function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) {
   /* Review 2: a card missing from a read that could not account for every pane (the roster's `complete`, kosmos#9217)
      is not gone: it waits. Only a complete read that lacks it drops the wait. */
-  if (!card) return complete === false ? { ready: false, why: 'it was not in this reading' } : { ready: false, why: 'its card is gone', drop: true };
+  if (!card) {
+    if (complete !== false) return { ready: false, why: 'its card is gone', drop: true };
+    entry.steady = 0;   // review 4: a pass it was missing from breaks "in a row"
+    return { ready: false, why: 'it was not in this reading' };
+  }
   const runner = card.runner == null ? 'claude' : String(card.runner);
   if (runner !== 'claude') return { ready: false, why: 'only a Claude agent is restarted on its own', drop: true };
   const fill = card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
@@ -162,7 +166,7 @@ async function passOnce(o) {
        may restart it again (review 3): if it is still over the threshold, the restart never happened. */
     if (out && out.outcome === o.PARTIAL) {
       o.pending.delete(session);
-      acts.push({ session, act: 'maybe-restarted', why, path: entry.path, outcome: out.outcome });
+      acts.push({ session, act: 'maybe-restarted', why, path: entry.path, outcome: out.outcome, cannotStart: out.cannotStart === true });
       return { acts };
     }
     entry.tries += 1;
@@ -205,9 +209,12 @@ function gaveUpNote(name, why, cannotStart) {
 }
 /* To the person after a PARTIAL restart (review 2: they were told Kosmos would restart it, and the agent's own line may
    reach nothing if the window closed). True whichever way it went. */
-function maybeRestartedNote(name) {
+function maybeRestartedNote(name, cannotStart) {
   const named = String(name || '').trim() || 'An agent';
-  return 'Kosmos tried to restart ' + named + ' after it wrote its handoff, but could not confirm the restart finished.'
+  const head = 'Kosmos tried to restart ' + named + ' after it wrote its handoff, but could not confirm the restart finished.';
+  // Review 4: a PARTIAL that cannot start it again (its launch file gone) is not sent to a restart that would refuse too.
+  if (cannotStart === true) return head;
+  return head
     + ' If ' + named + ' does not answer, open its AI Settings in Kosmos on your computer and press Restart under Fresh start.';
 }
 /* To the agent after a PARTIAL restart: it reaches the old session or the new one, so it is true in both. */

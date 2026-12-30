@@ -3919,7 +3919,7 @@ function autorestartNote(session, text) {
 /* The line that it restarted (`picked`: its fresh session was pointed at the handoff), or that it was not (gave-up). */
 function autorestartTell(session, fill, picked) { return autorestartNote(session, autorestart.restartedNote(autorestartShown(session), fill, picked)); }
 function autorestartGaveUp(session, why, cannotStart) { return autorestartNote(session, autorestart.gaveUpNote(autorestartShown(session), why, cannotStart)); }
-function autorestartMaybe(session) { return autorestartNote(session, autorestart.maybeRestartedNote(autorestartShown(session))); }
+function autorestartMaybe(session, cannotStart) { return autorestartNote(session, autorestart.maybeRestartedNote(autorestartShown(session), cannotStart)); }
 /* A line typed to the agent itself (the carry-on after a give-up, the either-way line after a PARTIAL). */
 function autorestartSay(session, text) {
   return Promise.resolve().then(() => chat.deliverAsync(session, text, safeRoster(), undefined, undefined, { movedNote: false })).catch(() => null);
@@ -3946,7 +3946,8 @@ async function autorestartTick(o = {}) {
     const setting = autohandoff.settingFrom((o.settings || (() => store.readSettings()))());
     if (!setting.enabled) { pending.clear(); return null; }   // Auto-save switched off: nothing it asked for is acted on
     const roster = await (o.read || sweepRosterWait)();
-    if (!Array.isArray(roster)) return null;
+    // Review 4: a minute with no reading breaks "passes in a row", so every wait counts again from the next one.
+    if (!Array.isArray(roster)) { for (const e of pending.values()) { if (e) e.steady = 0; } return null; }
     let panes = null;
     const out = await autorestart.passOnce({
       pending,
@@ -3978,13 +3979,13 @@ async function autorestartTick(o = {}) {
       if (a.act === 'gave-up') {
         try { (o.givenUp || autorestartGivenUp).set(a.session, true); } catch { /* best effort */ }
         say(a.session, autorestart.carryOnLine());
-        try { (o.gaveUp || autorestartGaveUp)(a.session, a.why, a.cannotStart === true); } catch { /* furniture */ }
+        try { (o.tellGaveUp || autorestartGaveUp)(a.session, a.why, a.cannotStart === true); } catch { /* furniture */ }
         continue;
       }
       if (a.act === 'maybe-restarted') {
         say(a.session, autorestart.maybeRestartedLine(a.path));
         // Review 2: the person too, who was told Kosmos would restart it; the agent's line may reach nothing.
-        try { (o.maybe || autorestartMaybe)(a.session); } catch { /* furniture */ }
+        try { (o.tellMaybe || autorestartMaybe)(a.session, a.cannotStart === true); } catch { /* furniture */ }
         continue;
       }
       if (a.act !== 'restarted') continue;
@@ -4062,7 +4063,10 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         if (now === null || now < setting.threshold) { told.delete(p.session); continue; }
         let wrote = 0;
         // No name: '' gives nearFullNote's nameless words ("its AI Settings"), never a tmux session id.
-        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now, p.restarts === true); } catch { wrote = 0; }   // review 3: the prompt's own answer
+        /* kosmos#11999: the restart wording ("Kosmos has asked it for a handoff, and restarts it") only when the prompt
+           promised one (p.restarts, review 3) AND may have reached it (review 4): on COULD_NOT nothing was asked and no
+           restart is waited on, so the room gets the old note, true whatever the delivery. */
+        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now, p.restarts === true && p.verdict !== chat.DELIVERY.COULD_NOT); } catch { wrote = 0; }
         if (!(wrote > 0)) told.delete(p.session);
       }
     }

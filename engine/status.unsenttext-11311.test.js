@@ -264,3 +264,15 @@ test('#11311: no recorded dialog is taken for the box', () => {
     assert.equal(status.withoutUnsentText(screen), screen, f);
   }
 });
+
+test('kosmos#11999 review 4: the footer counts monitors and every item of a comma list (measured wordings)', () => {
+  const RULE = '\u2500'.repeat(80);
+  const at = (footer) => status.backgroundShellsIn(['\u23fa Done.', '', RULE, '\u276f\u00a0', RULE, '  ada \u00b7 Opus 5.5 \u00b7 ctx 24%', footer].join('\n'));
+  assert.equal(at('  \u23f5\u23f5 bypass permissions on \u00b7 1 monitor \u00b7 esc to interrupt \u00b7 \u2193 to manage'), 1);
+  assert.equal(at('  \u23f5\u23f5 bypass permissions on \u00b7 1 shell, 1 monitor \u00b7 esc to interrupt \u00b7 \u2193 to man\u2026'), 2);
+  assert.equal(at('  \u23f5\u23f5 bypass permissions on \u00b7 2 shells, 3 monitors \u00b7 \u2193 to manage'), 5);
+  assert.equal(at('  \u23f5\u23f5 bypass permissions on \u00b7 1 shell, 1 mon\u2026'), 2, 'a cut last item');
+  assert.equal(at('  \u23f5\u23f5 bypass permissions on \u00b7 1 shell \u00b7 \u2193 to manage'), 1, 'CONTROL: the #8846 wording');
+  assert.equal(at('  \u23f5\u23f5 bypass permissions on (shift+tab to cycle)'), 0, 'CONTROL: nothing running');
+  assert.equal(at('  \u23f5\u23f5 bypass permissions on \u00b7 1 monitoring tip \u00b7 \u2193 to manage'), 0, 'a word that starts like one is not one');
+});

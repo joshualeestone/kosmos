@@ -2249,11 +2249,31 @@ function oneStepOf(pane, status, tied, now = Date.now(), find = transcriptFor, s
    one (autobalance.movableFor), because its restart would end the job: #7548's weakest premise. Only rows BELOW the rule
    under the live box are read, so a transcript line quoting the words is never counted. "N background task(s)" (an
    older wording) counts too. ⚠️ A pane whose footer is off screen, or a wording not here, reads 0, which fails toward
-   moving, as before this card. A gather with no text keeps the last count (as unsentInputOf). */
-const BG_SHELLS = /(?:^|·)\s*(\d+)\s+(?:shells?|background tasks?)\s*(?=·|$)/;
-/* Review 1 (nit): a narrow pane cuts the row with an ellipsis ("· 1 sh…"). A cut count is still counted, so an agent
-   whose footer may be saying it has a job is not moved. */
-const BG_SHELLS_CUT = /(?:^|·)\s*(\d+)\s+(?:s|sh|she|shel|shell|b|ba|bac|back\w*(?:\s+t\w*)?)?\s*…$/;
+   moving, as before this card. A gather with no text keeps the last count (as unsentInputOf). Since kosmos#11999 the
+   count includes Monitor watches (see below): the name stays, the meaning is "jobs a restart would end". */
+/* kosmos#11999 review 4, measured on Claude Code 2.1 2026-12-30 on a real pane: a Monitor watch reads "· 1 monitor ·",
+   and a shell beside one reads "· 1 shell, 1 monitor ·" (a comma, not a dot, inside one segment). The old pattern wanted
+   a dot after "shell", so that row read 0 shells, and a monitor alone read 0 as well. Auto-save's restart (and the usage
+   mover) end every one of these, so each named item in the segment is counted and summed: shells, background tasks and
+   monitors. A cut last item ("1 shell, 1 mon…") counts too, as before. */
+const BG_JOB_ITEM = /^(\d+)\s+(?:shells?|background tasks?|monitors?)$/;
+/* Review 1 (nit, kosmos#8846): a narrow pane cuts the row with an ellipsis ("· 1 sh…"). A cut count is still counted,
+   so an agent whose footer may be saying it has a job is not moved. */
+const BG_JOB_CUT = /^(\d+)\s+(?:s|sh|she|shel|shell|shells|b|ba|bac|back\w*(?:\s+t\w*)?|m|mo|mon|moni|monit|monito|monitor|monitors)?\s*…$/;
+function backgroundJobsInRow(row) {
+  const segs = String(row).split('\u00b7');
+  let n = 0;
+  segs.forEach((seg, i) => {
+    const parts = seg.split(',');
+    parts.forEach((part, j) => {
+      const t = part.trim();
+      const last = i === segs.length - 1 && j === parts.length - 1;
+      const m = BG_JOB_ITEM.exec(t) || (last ? BG_JOB_CUT.exec(t) : null);
+      if (m) n += Number(m[1]) || 0;
+    });
+  });
+  return n;
+}
 const shellsSeen = new Map();   // pane name -> the last count read
 function backgroundShellsIn(text) {
   const rows = String(text == null ? '' : text).split('\n');
@@ -2268,8 +2288,7 @@ function backgroundShellsIn(text) {
   let n = 0;
   for (let i = rule + 1; i < rows.length; i += 1) {
     const row = rows[i].replace(/\u00a0/g, ' ').trim();
-    const m = BG_SHELLS.exec(row) || BG_SHELLS_CUT.exec(row);
-    if (m) n = Math.max(n, Number(m[1]) || 0);
+    n = Math.max(n, backgroundJobsInRow(row));
   }
   return n;
 }

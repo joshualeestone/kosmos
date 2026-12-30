@@ -337,3 +337,28 @@ test('the gave-up note leaves out the restart dialog when the restart cannot sta
   assert.match(ar.maybeRestartedNote(''), /^Kosmos tried to restart An agent /);
   assert.equal(/\u2014|~/.test(m), false, m);
 });
+
+test('review 4: a PARTIAL that cannot start it again keeps the restart dialog out of the person\'s note', async () => {
+  assert.equal(ar.maybeRestartedNote('Ada', true), 'Kosmos tried to restart Ada after it wrote its handoff, but could not confirm the restart finished.');
+  assert.match(ar.maybeRestartedNote('Ada', false), /press Restart under Fresh start/);
+  const { o } = deps({ restart: async () => ({ outcome: 'partial', because: 'x', cannotStart: true }) });
+  ask(o.pending);
+  await ar.passOnce(o);
+  const out = await ar.passOnce(o);
+  assert.equal(out.acts[0].cannotStart, true);
+});
+
+test('review 4: a pass it is missing from breaks the steady count', async () => {
+  const { o, seen } = deps();
+  ask(o.pending);
+  await ar.passOnce(o);
+  const part = [];
+  part.complete = false;
+  o.roster = part;
+  await ar.passOnce(o);
+  o.roster = [card()];
+  await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'two idle passes with a missing one between counted as in a row');
+  await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [A]);
+});
