@@ -188,26 +188,17 @@ function* periodSteps(p) {
 
 /* kosmos#10544 slice (i): the chunk pool's block, kept only while KOSMOS_BACKUP_POOL is on (backuprun) and kept through
    every read and write after it is turned off. One RANDOM naming key per member-key EPOCH (a member key never changes
-   inside one, backupmemberkey), so a chunk's pool name is the same every week of the epoch; `names` holds the pool
-   names this Mac has computed. Stored as { epoch, memberKeyId, namingKey, namingKeyId, names: [sorted names] }; in
-   memory namingKey is a Buffer and names a Set. Answers the block, null for none, or undefined when it is not one this
-   module writes. */
+   inside one, backupmemberkey), so a chunk's pool name is the same every week of the epoch. Stored as { epoch,
+   memberKeyId, namingKey, namingKeyId }; in memory namingKey is a Buffer. No names are kept yet: nothing is uploaded to
+   a pool until slice (ii), and a kept name would read as "already in the pool" there (review 1). Answers the block, null
+   for none, or undefined when it is not one this module writes. */
 const POOL_EPOCH_RE = /^[1-9][0-9]{0,15}$/;
-const MAX_POOL_NAMES = MAX_INDEX;   // past it a name is left out: costs only dedup, never a backup
-function* poolSteps(x) {
+function poolOf(x) {
   if (x === undefined || x === null) return null;
   if (!x || typeof x !== 'object' || typeof x.epoch !== 'string' || !POOL_EPOCH_RE.test(x.epoch) || !HEX32_RE.test(x.memberKeyId)) return undefined;
   const namingKey = unb64(x.namingKey);
   if (!namingKey || x.namingKeyId !== backupkeys.namingKeyId(namingKey)) return undefined;
-  if (!Array.isArray(x.names) || x.names.length > MAX_POOL_NAMES) return undefined;
-  const names = new Set();
-  let n = 0;
-  for (const name of x.names) {
-    if (++n % ROWS_PER_PAUSE === 0) yield;
-    if (typeof name !== 'string' || !NAME_RE.test(name) || names.has(name)) return undefined;
-    names.add(name);
-  }
-  return { epoch: x.epoch, memberKeyId: x.memberKeyId, namingKey, names };
+  return { epoch: x.epoch, memberKeyId: x.memberKeyId, namingKey };
 }
 
 /* kosmos#7746: the file this process last read or wrote as ours, per path: device, inode, size, and mtime and ctime (ns;
@@ -275,7 +266,7 @@ function* readFileSteps(org, member) {
   if (known.get(f) === knownAtStart) { if (before && before === after && !loose) known.set(f, before); else known.delete(f); }
   const stop = cleanStop(got.stop);
   // A pool block that does not read is dropped, not refused: it costs only dedup (the periods are what restore needs).
-  const pool = yield* poolSteps(got.pool);
+  const pool = poolOf(got.pool);
   return { ok: true, state: Object.assign({ job: cleanJob(got.job), periods }, stop ? { stop } : {}, pool ? { pool } : {}) };
 }
 
@@ -331,10 +322,8 @@ function* writeSteps(org, member, state) {
   let pool = null;
   if (state && state.pool) {
     const sp = state.pool;
-    const names = [];
-    for (const name of [...sp.names].sort()) if (names.push(name) % ROWS_PER_PAUSE === 0) yield;
-    pool = { epoch: sp.epoch, memberKeyId: sp.memberKeyId, namingKey: b64(sp.namingKey), namingKeyId: backupkeys.namingKeyId(sp.namingKey), names };
-    if ((yield* poolSteps(pool)) === undefined) throw new Error('backupstate: refusing to write a pool block that would not read back');
+    pool = { epoch: sp.epoch, memberKeyId: sp.memberKeyId, namingKey: b64(sp.namingKey), namingKeyId: backupkeys.namingKeyId(sp.namingKey) };
+    if (poolOf(pool) === undefined) throw new Error('backupstate: refusing to write a pool block that would not read back');
   }
   const body = JSON.stringify(Object.assign({ v: 1, org, member, job: cleanJob(state && state.job), periods }, stop ? { stop } : {}, pool ? { pool } : {}));
   yield;
@@ -368,21 +357,18 @@ function forPeriod(state, label, opts = {}) {
 }
 
 /* kosmos#10544 slice (i): the pool block for `epoch` (a decimal string, as the manifest's ctx carries it) under this
-   member key: the kept one when both match, else a new random naming key and no names (another epoch, or a member key
-   that changed). */
+   member key: the kept one when both match, else a new random naming key (another epoch, or a member key that changed). */
 function forEpoch(state, epoch, opts = {}) {
   if (typeof epoch !== 'string' || !POOL_EPOCH_RE.test(epoch)) throw new Error('backupstate: an epoch is a decimal number, such as "3"');
   if (!HEX32_RE.test(opts.memberKeyId)) throw new Error('backupstate: forEpoch needs the member key id');
   const p = state && state.pool;
-  if (p && p.epoch === epoch && p.memberKeyId === opts.memberKeyId) return { epoch, memberKeyId: p.memberKeyId, namingKey: p.namingKey, names: new Set(p.names) };
-  return { epoch, memberKeyId: opts.memberKeyId, namingKey: opts.newKey ? opts.newKey() : backupkeys.newNamingKey(), names: new Set() };
+  if (p && p.epoch === epoch && p.memberKeyId === opts.memberKeyId) return { epoch, memberKeyId: p.memberKeyId, namingKey: p.namingKey };
+  return { epoch, memberKeyId: opts.memberKeyId, namingKey: opts.newKey ? opts.newKey() : backupkeys.newNamingKey() };
 }
 
-/* The state with `pool` as its pool block, `added` pool names merged in (at most MAX_POOL_NAMES kept). */
-function withPool(state, pool, added) {
-  const names = new Set(pool.names);
-  if (added) for (const name of added) { if (names.size >= MAX_POOL_NAMES) break; if (NAME_RE.test(name)) names.add(name); }
-  return Object.assign({}, state, { pool: { epoch: pool.epoch, memberKeyId: pool.memberKeyId, namingKey: pool.namingKey, names } });
+/* The state with `pool` as its pool block. */
+function withPool(state, pool) {
+  return Object.assign({}, state, { pool: { epoch: pool.epoch, memberKeyId: pool.memberKeyId, namingKey: pool.namingKey } });
 }
 
 function withRun(state, period, result, opts = {}) {
