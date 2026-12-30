@@ -34,7 +34,9 @@ async function hook(who, bridge, event, drop) {
   const body = bridge === grok ? bridge.buildBody(r.state, r.text, {}, r.on, r.owner, r.turn)
     : bridge === agy ? bridge.buildBody(r.state, r.text, {}, r.waiting, r.final, r.until, r.on, r.owner, r.turn)
       : bridge.buildBody(r.state, r.text, {}, r.turn);
-  if (drop) delete body.turn;   // the bridge as it was before this change
+  // The bridge as it was before this change (an agy that sends no turn marks). kosmos#11983: the launch mark is the
+  // supervisor's, sent whatever agy's version, so it is kept.
+  if (drop && body.turn !== 'launch') delete body.turn;
   return selfreport.record(who, { state: body.state, because: body.text, on: body.on, owner: body.owner, auto: body.auto === true, turn: body.turn });
 }
 const AGY_PRE = Object.freeze({ invocationNum: 0, initialNumSteps: 1, lastUserInput: 'ok', hookEventName: 'PreInvocation' });
@@ -44,9 +46,10 @@ const EVENTS = {
   grok: { bridge: grok, start: { hook_event_name: 'UserPromptSubmit', prompt: 'x' }, end: { hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'Nothing to add.' }, born: { hook_event_name: 'SessionStart', source: 'new' } },
   // The measured shapes (agy 1.5.25, card comment 7459923261), cut to the fields the bridge reads and the prompt.
   antigravity: { bridge: agy, start: { name: 'PreInvocation', payload: AGY_PRE }, end: { name: 'Stop', payload: AGY_STOP }, born: { name: agy.LAUNCH_EVENT, payload: {} },
-    /* The supervisor's launch report is an idle, not a session's start, so with the bridge as it was there is no mark
-       at all in the record, and the reader says it cannot tell rather than "not read yet". */
-    bornState: 'idle', controlStatus: STATUS.UNKNOWN,
+    /* The supervisor's launch report is a start marked 'launch' (kosmos#11983; it was an idle before), which the
+       message reader does not count as a mark, so with the bridge as it was there is no mark at all in the record, and
+       the reader says it cannot tell rather than "not read yet". */
+    bornState: 'started', bornTurn: 'launch', controlStatus: STATUS.UNKNOWN,
     /* And an Antigravity agent whose newest turn end on record was not marked is not read from marks at all (an
        older agy sends none): "cannot tell", exit 4, as before this change, where a Gemini or Grok one is a missing answer. */
     controlCode: 4 },
@@ -86,13 +89,14 @@ for (const runner of ['gemini', 'grok', 'antigravity']) {
     await hook(who, e.bridge, e.end);
     const hist = selfreport.history(who);
     const born = e.bornState || 'started';
-    assert.deepEqual(hist.map((r) => [r.state, r.turn || null]), [[born, null], ['working', 'start'], ['idle', 'end']]);
+    const bornTurn = e.bornTurn || null;
+    assert.deepEqual(hist.map((r) => [r.state, r.turn || null]), [[born, bornTurn], ['working', 'start'], ['idle', 'end']]);
     // The control: the same three events from the bridge as it was (no mark) leave no turn in the history.
     const old = runner + '-nomarks';
     await hook(old, e.bridge, e.born, true);
     await hook(old, e.bridge, e.start, true);
     await hook(old, e.bridge, e.end, true);
-    assert.deepEqual(selfreport.history(old).map((r) => [r.state, r.turn || null]), [[born, null], ['working', null], ['idle', null]]);
+    assert.deepEqual(selfreport.history(old).map((r) => [r.state, r.turn || null]), [[born, bornTurn], ['working', null], ['idle', null]]);
   });
 
   test('#9496 a ' + runner + ' agent that takes the message in and finishes its turn reads as read, and the check calls it answered', async () => {

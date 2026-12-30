@@ -277,6 +277,10 @@ function turnOf(state, turn, auto) {
   if (auto !== true) return undefined;
   if (state === 'working' && turn === 'start') return 'start';
   if (state === 'idle' && turn === 'end') return 'end';
+  /* kosmos#11983: a start that a launch report wrote (the Antigravity supervisor's, the Muse front's), not a session
+     start the provider's own hook saw. Readers that place messages by turn marks read it as they read the launch idle
+     it replaces (engine/msgstatus.js turnMark, engine/answercheck.js marksEndsNow); everything else reads a start. */
+  if (state === 'started' && turn === 'launch') return 'launch';
   return undefined;
 }
 function missedOf(state, missed, auto, nowMs) {
@@ -885,7 +889,8 @@ function history(sessionName, tailBytes, opts) {
        starts a turn, its idle ends one), so engine/msgstatus.js can tell a turn's start and end from other reports. */
     /* kosmos#9496: or the mark the hook itself put on the row (turnOf: a Gemini, Grok or Antigravity bridge's, whose words differ). */
     const turn = by !== 'auto' ? null : (row.state === 'working' && (row.because === TURN_START_TEXT || row.turn === 'start') ? 'start'
-      : row.state === 'idle' && (row.because === TURN_END_TEXT || row.turn === 'end') ? 'end' : null);
+      : row.state === 'idle' && (row.because === TURN_END_TEXT || row.turn === 'end') ? 'end'
+      : row.state === 'started' && row.turn === 'launch' ? 'launch' : null);   // kosmos#11983
     const fields = !withFields ? {} : Object.fromEntries(['because', 'on', 'owner', 'until', 'project']
       .filter((k) => typeof row[k] === 'string' && row[k] !== '').map((k) => [k, row[k]]));
     // kosmos#9539: a lost report's time, as the record kept it (missedOf), for lostReportsOf.
