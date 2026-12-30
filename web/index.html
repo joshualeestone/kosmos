@@ -65630,7 +65630,8 @@ async function plusDkInviteStart() {
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
   else if (!kept) {
     sel.selectedIndex = -1;
-    msg.textContent = 'The member you chose is no longer listed. Choose again.' + (madeGone ? ' The invite shown for them is not shown any more.' : '');   // 2a round 17
+    // 2a round 20: in a cut list they may only be out of view, so that is all it says then.
+    msg.textContent = (j.capped === true ? 'The member you chose is not among the members shown now. Choose again.' : 'The member you chose is no longer listed. Choose again.') + (madeGone ? ' The invite shown for them is not shown any more.' : '');   // 2a round 17
   }   // Make invite then does nothing until a choice
   else if (madeGone) msg.textContent = 'The member that invite was for is no longer listed, so it is not shown any more.';   // 2a round 4
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) {
