@@ -22,8 +22,8 @@ The reviewer (sonnet, blind) re-ran `tools/whats-new-pool.js build 0.8.82` with 
 folder: byte-identical to the committed file; lastProdWin stays 0.8.79; web/whats-new.json correctly unchanged (the build exits 3,
 no 0.8.82 highlights) and still passes whats-new-check.js 0.8.81 --platform=mac.
 
-- NIT (fixed, 300060ceb6): the plan cited #5713 in docs/releasing.md; the post-promote build is the #7349 note.
-- NIT (kept): the Browser-check trailer says "What's New text only" though only the pool record changes; the trailer is the
+- [NIT] .claude/plans/wnprod-0881-20261230.md:4 (fixed, 300060ceb6): the plan cited #5713 in docs/releasing.md; the post-promote build is the #7349 note.
+- [NIT] commit 8757b9ab21 trailer (kept): the Browser-check trailer says "What's New text only" though only the pool record changes; the trailer is the
   required form for What's New commits, and no window text changes either way.
 
 Validation: yarn test:pre-pr PASSED (80 test files and the gates), log wnprod-0881-prepr.log, 11:04 CST.
