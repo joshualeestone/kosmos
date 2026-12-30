@@ -65597,6 +65597,11 @@ function plusDkBoxes() {
     PLUS_DKI.members = [];
   }
   join.hidden = !(PLUS_DK.company && PLUS_DK.join);
+  if (join.hidden) {   // 2b round 4: a pasted invite holds a join code too, and its key and sentence may be stale by the time the box is back
+    document.getElementById('plus-org-dkjoin-text').value = '';
+    document.getElementById('plus-org-dkjoin-key').hidden = true;
+    document.getElementById('plus-org-dkjoin-msg').textContent = '';
+  }
 }
 async function plusDkJson(url, opts) {
   try {
