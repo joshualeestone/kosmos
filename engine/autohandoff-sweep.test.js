@@ -144,7 +144,13 @@ test('kosmos#12016: cannotRestartNote says why Kosmos cannot restart the agent, 
   assert.equal(cannotRestartNote('Dana', 'it is not a Claude agent'), 'Kosmos cannot restart Dana by itself:'
     + ' it is not a Claude agent. To start it fresh without losing its place, open Dana\u2019s AI Settings in Kosmos on'
     + ' your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
-  assert.match(cannotRestartNote('', 'Kosmos did not start it.'), /^Kosmos cannot restart this agent by itself: Kosmos did not start it\. To start it fresh without losing its place, open its AI Settings /);
+  /* The restart dialog needs a window Kosmos started and its launch job, so those reasons are not sent to it. */
+  for (const why of ['Kosmos did not start it.', 'Kosmos cannot find how it was started', 'Kosmos cannot read it']) {
+    const n = cannotRestartNote('', why);
+    assert.match(n, /^Kosmos cannot restart this agent by itself: Kosmos (did not start it|cannot find how it was started|cannot read it)\. To start it fresh, start it again yourself the way it was first started\.$/, n);
+    assert.doesNotMatch(n, /AI Settings|Write a handoff/, 'a reason the dialog refuses too was sent to it');
+  }
+  assert.match(cannotRestartNote('Dana', 'Kosmos does not restart agents on Windows'), /open Dana\u2019s AI Settings/, 'CONTROL: a reason the dialog can handle keeps its steps');
   assert.equal(cannotRestartNote('Dana', ''), '', 'a note posted for an agent Kosmos restarts itself');
   assert.equal(cannotRestartNote('Dana', '   '), '');
   assert.equal(cannotRestartNote('Dana'), '');
@@ -163,8 +169,8 @@ test('kosmos#12016: restartBlocker names each reason, and is empty exactly when 
     [true, { ...ours, runner: 'codex' }, () => true, undefined, 'it is not a Claude agent'],
     [true, { ...ours, isNamedOurs: false }, () => true, undefined, 'Kosmos did not start it'],
     [true, { ...ours, swarm: { active: false } }, () => true, undefined, 'its swarm is stopped'],
-    [true, ours, () => false, undefined, 'Kosmos has no way to start it again'],
-    [true, ours, () => { throw new Error('EACCES'); }, undefined, 'Kosmos has no way to start it again'],
+    [true, ours, () => false, undefined, 'Kosmos cannot find how it was started'],
+    [true, ours, () => { throw new Error('EACCES'); }, undefined, 'Kosmos cannot find how it was started'],
     [true, ours, () => true, undefined, ''],
     [true, { ...ours, runner: null }, () => true, undefined, ''],
   ];

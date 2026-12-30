@@ -241,13 +241,27 @@ function pointerMissedNote(name) {
     + ' Ask it to read its handoff before it carries on.';
 }
 
+/* kosmos#12016: to the person, in the agent's direct conversation, when Kosmos promised a restart and has not made it
+   STUCK_MS after asking (the handoff never written, never idle, words left in its box): the restart that should happen in
+   the background has not, so the person hears what it is waiting on and the manual way. `why`: the pass's last wait
+   reason (the entry's lastWhy). Not posted: derived on each read, gone once the restart happens or the climb ends. */
+const STUCK_MS = 30 * 60 * 1000;
+function stuckNote(name, minutes, why) {
+  const named = String(name || '').trim() || 'this agent';
+  const mins = Number.isFinite(minutes) && minutes >= 1 ? Math.floor(minutes) : null;
+  const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
+  return 'Kosmos asked ' + named + ' for its Auto-save handoff' + (mins ? ' ' + mins + ' minutes ago' : '')
+    + ' and has not been able to restart it yet' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.'
+    + ' If it does not restart, open its AI Settings in Kosmos on your computer, press Restart under Fresh start, then'
+    + ' choose \u201cWrite a handoff, then restart\u201d.';
+}
 /* To the agent, when its restart was given up (refused MAX_TRIES times): it was told Kosmos would restart it, so it is
    told that will not happen and to carry on. */
 function carryOnLine() {
   return 'Kosmos could not restart you after your handoff, so carry on with your work in this session.'
     + ' Your handoff stays where you wrote it; refresh it as the work moves.';
 }
-/* To the person, in the same places as the restarted note: what to do instead. */
+/* To the person, in each room the agent is on (or its direct conversation when it is on none): what to do instead. */
 function gaveUpNote(name, why, cannotStart) {
   const named = String(name || '').trim() || 'An agent';
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
@@ -292,4 +306,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, pointerMissedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
+module.exports = { noteAsked, judge, passOnce, pointerMissedNote, stuckNote, STUCK_MS, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };

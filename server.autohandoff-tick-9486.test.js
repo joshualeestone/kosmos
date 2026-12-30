@@ -119,7 +119,7 @@ test('kosmos#9486: the minute timer runs autohandoffTick, and its decision readi
 /* kosmos#11532: the tick tells the rooms once per climb, on its first prompt whatever its delivery, with the card's
    display name and (kosmos#12016) why Kosmos cannot restart it; not on a retry or a higher band; and not at all for an agent whose fresh fill is under the
    threshold (it handed off since the reading), whose next climb is then told. */
-test('kosmos#11532: tell runs once per climb on the first prompt, delivered or not, with the name and (kosmos#12016) why Kosmos cannot restart it', async () => {
+test('kosmos#11532: for an agent Kosmos cannot restart (kosmos#12016), tell runs once per climb on the first prompt, delivered or not, with the name and why', async () => {
   const told = [];
   const tell = (session, name, why) => { told.push({ session, name, why }); return 1; };   // 1: one room took it
   const bands = new Map();

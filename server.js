@@ -3903,16 +3903,32 @@ const autorestartGivenUp = new Map();
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
 /* kosmos#12016: the words of Kosmos's memory line in a direct conversation (chat.withMemoryRow's `text`): null with
    Auto-save off (#11535's own words), '' with it on and Kosmos able to restart the agent (no line), otherwise why it
-   cannot, in cannotRestartNote's words. An agent whose restart was given up on this climb gets the give-up words: the
-   give-up line itself goes to its rooms, and a person who reads only this conversation must hear of it too.
-   `restarts`, `hasJob` and `givenUp` are seams for the test. */
-function autosaveMemoryText(card, enabled, restarts = autorestartOn(), hasJob, givenUp = autorestartGivenUp) {
+   cannot, in cannotRestartNote's words. Two failures of a restart Kosmos promised are told here too:
+   - given up on this climb: the give-up words with what failed, for an agent on a project (its rooms got the line; one
+     on no project already has it stored in this conversation, so nothing is added);
+   - promised and still not made STUCK_MS after the ask: autorestart.stuckNote, with what the restart waits on.
+   `o` holds seams for the test: restarts, hasJob, givenUp, pending, rooms (session -> project ids), now. */
+function autosaveMemoryText(card, enabled, o = {}) {
   if (enabled !== true) return null;
   const name = card && typeof card.name === 'string' ? card.name.trim() : '';
-  let gave = false;
-  try { gave = !!(card && givenUp && typeof givenUp.has === 'function' && givenUp.has(card.sessionName)); } catch { gave = false; }
-  if (gave) return autorestart.gaveUpNote(name || 'this agent');
-  const why = autohandoffSweep.restartBlocker(restarts, card, hasJob, autorestartOffWhy());
+  const session = card && card.sessionName;
+  const givenUp = o.givenUp || autorestartGivenUp;
+  const pending = o.pending || autorestartPending;
+  let gave = null;
+  try { gave = typeof givenUp.get === 'function' ? givenUp.get(session) : null; } catch { gave = null; }
+  if (gave) {
+    let rooms = [];
+    try { rooms = (o.rooms || ((s) => projects.idsFor(s)))(session) || []; } catch { rooms = []; }
+    return rooms.length ? autorestart.gaveUpNote(name || 'this agent', gave.why, gave.cannotStart === true) : '';
+  }
+  let e = null;
+  try { e = typeof pending.get === 'function' ? pending.get(session) : null; } catch { e = null; }
+  const now = typeof o.now === 'number' ? o.now : Date.now();
+  if (e && e.ended !== true && Number.isFinite(e.at) && now - e.at >= autorestart.STUCK_MS) {
+    return autorestart.stuckNote(name, (now - e.at) / 60000, e.lastWhy);
+  }
+  const restarts = 'restarts' in o ? o.restarts : autorestartOn();
+  const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
 }
 /* kosmos#12016: the clause for the person when autorestartOn is false ("Kosmos cannot restart Ada on its own: ..."). */
@@ -4048,7 +4064,8 @@ async function autorestartTick(o = {}) {
       try { const line = autorestart.logLine(a); if (line) write(line); } catch { /* best effort */ }
       // Told it would be restarted, so told it was not (and its person how to do it); a maybe is said true either way.
       if (a.act === 'gave-up') {
-        try { givenUpOf(o).set(a.session, true); } catch { /* best effort */ }
+        // kosmos#12016: what failed, so the direct conversation's line can say it (autosaveMemoryText).
+        try { givenUpOf(o).set(a.session, { why: a.why, cannotStart: a.cannotStart === true }); } catch { /* best effort */ }
         say(a.session, autorestart.carryOnLine());
         try { (o.tellGaveUp || autorestartGaveUp)(a.session, a.why, a.cannotStart === true); } catch { /* furniture */ }
         continue;
