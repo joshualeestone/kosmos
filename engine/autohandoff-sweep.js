@@ -57,11 +57,13 @@ const path = require('path');
  * @param {Map<string,boolean>} [o.told]  kosmos#11532: agents whose rooms were already told on this climb (mutated). Set
  *   here on the climb's first prompt whatever its delivery and cleared here with the band when fill drops; the server's
  *   tick also clears it when no note went out. Absent, nobody is told
+ * @param {boolean} [o.restarts]  kosmos#11999: Kosmos restarts an agent once its handoff is written (engine/autorestart.js),
+ *   so a Claude agent's prompt says so (autohandoff.handoffPrompt's `restarts`). Other runners keep the old closing line.
  * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,tell:boolean,unsubmitted:boolean,
  *   remembered:boolean,confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six:
  *   kosmos#8021, for promptLogLine; tell: kosmos#11532, this is the climb's first prompt and the rooms are to be told)
  */
-function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told }) {
+function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told, restarts }) {
   const bands = lastBand instanceof Map ? lastBand : new Map();
   const asked = postAsked instanceof Map ? postAsked : new Map();
   const toldOn = told instanceof Map ? told : null;
@@ -86,7 +88,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
     // Once per climb: an agent already asked on this climb gets the plain handoff.
     let c = null;
     if (typeof community === 'function' && !asked.has(key)) { try { c = community(key); } catch { c = null; } }
-    const text = autohandoff.handoffPrompt(fill, pathFor(key), c);
+    const text = autohandoff.handoffPrompt(fill, pathFor(key), c, restartsAgent(restarts, a));
     const verdict = deliver(key, text);
     const state = verdict && verdict.state;
     /* The ask counts as made on anything that may have landed (PLACED, and UNCONFIRMED, which can have arrived), so a
@@ -115,6 +117,12 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
   return { prompted, lastBand: bands };
 }
 
+/* kosmos#11999: whether Kosmos restarts this agent once its handoff is written: the pass is on (`restarts`) and it is a
+   Claude agent (engine/autorestart.js restarts only those). One test for the prompt and the room note. */
+function restartsAgent(restarts, card) {
+  return restarts === true && !!card && (card.runner == null || String(card.runner) === 'claude');
+}
+
 /* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, so
    the person (and any agent that reads the room; a note wakes nobody) learns the agent is nearly full and how to
    restart it with a handoff. It says nothing about the prompt's delivery, so it is true whatever the delivery was. Its
@@ -122,11 +130,17 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
    11538, matching the direct-conversation line of kosmos#11535: "Kosmos on your computer" covers the board and the
    desktop app; the restart dialog's rst-handoff-go reads "Write a handoff, then restart" (the iPhone gets the same
    choice in kosmos#11536). */
-function nearFullNote(name, fill) {
+/* kosmos#11999: with `restarts`, Kosmos restarts it itself once the handoff is written and it has finished what it is
+   doing, so the note says that instead of sending the person to the restart dialog. */
+function nearFullNote(name, fill, restarts) {
   const named = String(name || '').trim();
   const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) : null;
-  return (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%')
-    + ' full. To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
+  const head = (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%') + ' full.';
+  if (restarts === true) {
+    return head + ' Kosmos has asked ' + (named || 'it') + ' for a handoff, and restarts it with that handoff once it has'
+      + ' written it and finished what it is doing.';
+  }
+  return head + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
     + ' \u201cWrite a handoff, then restart\u201d.';
 }
@@ -197,4 +211,4 @@ function promptLogLine(p) {
     + (p.advanced ? '' : '; asked again on the next sweep while it stays over the threshold') + '\n';
 }
 
-module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, nearFullNote };
+module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, nearFullNote, restartsAgent };

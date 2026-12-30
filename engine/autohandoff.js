@@ -76,7 +76,9 @@ const HANDOFF_CONTENTS = [
  * so the agent receives one line; the newline layout below is for source
  * readability, not the delivered shape.)
  */
-function handoffPrompt(fillPct, path, community) {
+/* kosmos#11999: `restarts` is true when Kosmos will restart this agent once the handoff is written and it is idle with
+   nothing running (engine/autorestart.js). The closing line then says so, instead of telling it to keep working. */
+function handoffPrompt(fillPct, path, community, restarts) {
   const post = communityAsk(community);
   return [
     'Your context window is ' + Math.round(fillPct) + '% full. Write a handoff now to ' + path
@@ -84,7 +86,10 @@ function handoffPrompt(fillPct, path, community) {
     ...HANDOFF_CONTENTS,
     'Write to the path, not into a message (messages truncate).',
     ...(post ? [post] : []),
-    'Keep working after this, and refresh the handoff as the work moves.',
+    restarts === true
+      ? 'Then finish the step you are on and end your turn. Once you are idle with nothing running, Kosmos restarts you'
+        + ' and points your fresh session at this handoff. If you keep working first, refresh the handoff before you stop.'
+      : 'Keep working after this, and refresh the handoff as the work moves.',
   ].join('\n');
 }
 
