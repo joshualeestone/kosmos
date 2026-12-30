@@ -7386,8 +7386,11 @@ function devkeyHere(signedInEmail) {
 }
 // For a 500 from devkeyHere: which read failed, the company's or this computer's admin key record (round 14).
 function devkeyUnread() {
-  try { devkeyOrg(); } catch { return 'This computer\'s company could not be read.'; }
-  return 'This computer\'s admin key could not be read.';
+  let org;
+  try { org = devkeyOrg(); } catch { return 'This computer\'s company could not be read.'; }
+  // 2a round 13: devkeyHere also reads the signed-in account; the key is named only when its own read is what failed.
+  try { if (org) require('./engine/adminkey').signingOpts(org); } catch { return 'This computer\'s admin key could not be read.'; }
+  return 'This computer could not read which Kosmos+ account it is signed in to.';
 }
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
