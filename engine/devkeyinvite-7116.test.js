@@ -113,6 +113,9 @@ test('#7116 slice 2: an admin key made for another email says so, and the member
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: many }).send });
   assert.equal(r.list.length, 500);
   assert.equal(r.leftOut, 200, 'the page is told how many it does not show');
+  // 2a round 13: Kosmos+ sends the oldest first, so the page keeps the newest: the one who joined last can be picked.
+  assert.equal(r.list[r.list.length - 1].member, 'acct_699', 'the newest member is in the list');
+  assert.equal(r.list[0].member, 'acct_200', 'the oldest 200 are the ones left out');
 });
 
 test('#7116 slice 2: an admin id too long for an invite makes none, and a member past the page\'s 500 can still be invited', async () => {
