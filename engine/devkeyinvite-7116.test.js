@@ -398,9 +398,9 @@ test('#7116 slice 2 round 7: a computer with no signed-in email asks Kosmos+ not
   for (const email of ['', '   ', undefined]) {
     const c = coordinator();
     assert.deepEqual(await di.join(made.invite, { org: ORG, email, send: c.send, deviceKey: macKey() }), { ok: false, because: di.SAY.noEmail });
-  assert.doesNotMatch(di.SAY.noEmail, /sign in/i, '2b round 5: an enrolled computer has no sign-in to send them to');
     assert.equal(c.calls.length, 0, 'nothing started, so no waiting request is replaced');
   }
+  assert.doesNotMatch(di.SAY.noEmail, /sign in/i, '2b round 5: an enrolled computer has no sign-in to send them to');
   const kept = coordinator({ sign: { ok: false, code: 'roster_signers', ended: false } });
   const r = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: kept.send, deviceKey: macKey() });
   assert.equal(r.because, di.SAY.stillOpen);

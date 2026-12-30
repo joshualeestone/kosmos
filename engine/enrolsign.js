@@ -296,7 +296,8 @@ const idOk = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
  * The member's Mac starts its enrolment: K (this Mac's key), and the code hash and join tag from the join code it was
  * invited with. The coordinator answers the exact bytes to sign; they are decoded, and must enrol THIS key with the
  * inviter and code asked for. Then this Mac signs them (devkeyenrol.deviceSign) and posts keySig.
- * Returns { id, decoded, expiresAt, answer, ended } (answer: the sign route's, waiting or escrowd's; ended: endedOf). A refused sign throws an error carrying code, ended, id and expiresAt (answerOf).
+ * Returns { id, decoded, expiresAt, answer, ended } (answer: the sign route's, waiting or escrowd's; ended: endedOf). A refused sign throws an error carrying code, ended, id, expiresAt and decoded (answerOf); a start that was never sent
+ * carries notSent, one answered but unreadable carries started, and a missing device key carries missing (2b round 11).
  */
 async function startAndSign({ org, member, joinCode, inviterAdminId, deviceKey, send } = {}) {
   text(org, 'company'); text(member, 'member'); text(inviterAdminId, 'inviting admin');

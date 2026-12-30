@@ -65668,8 +65668,8 @@ function plusDevkeysMaybe(company, force = false) {
     if (!j || left !== PLUS_DK.left || seq !== PLUS_DK.seq || PLUS_DK.busy) return;
     // Round 13: the board's company id, so two companies with the same words here are still told apart.
     const org = typeof j.org === 'string' ? j.org : '';
-    if (org && PLUS_DK.org && org !== PLUS_DK.org) {   // round 35: never the old company's key
-      PLUS_DK.left += 1; PLUS_DK.seen = new Map(); PLUS_DK.list = []; PLUS_DK.key = false; PLUS_DK.said = '';
+    if (org && PLUS_DK.org && org !== PLUS_DK.org) {   // round 35: never the old company's key; 2b round 12: nor its paste box
+      PLUS_DK.left += 1; PLUS_DK.seen = new Map(); PLUS_DK.list = []; PLUS_DK.key = false; PLUS_DK.join = false; PLUS_DK.said = '';
       plusDkBoxes();
     }
     if (org) PLUS_DK.org = org;   // an answer naming none (a read that failed) is no change (round 14)
