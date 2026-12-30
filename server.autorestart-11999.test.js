@@ -179,3 +179,49 @@ test('the room note says Kosmos restarts it only when it will', async () => {
   }
   assert.deepEqual(told, [true, false]);
 });
+
+test('given up after MAX_TRIES refusals: the agent is told to carry on, its person how to restart it', async () => {
+  const said = [];
+  const gave = [];
+  const h = harness({ o: {
+    restart: async (s) => { h.seen.restarts.push(s); return { outcome: removal.OUTCOME.REFUSED, because: 'no launch job' }; },
+    say: (s, text) => said.push([s, text]),
+    gaveUp: (s, why) => gave.push([s, why]),
+  } });
+  ask(h.pending, S.quiet);
+  for (let i = 0; i < 2 * require('./engine/autorestart').MAX_TRIES + 2; i++) await tick(h.o);
+  assert.equal(h.seen.restarts.length, require('./engine/autorestart').MAX_TRIES);
+  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').carryOnLine()]]);
+  assert.deepEqual(gave, [[S.quiet, 'no launch job']]);
+  assert.deepEqual(h.seen.pickups, [], 'a refused restart was picked up');
+  assert.deepEqual(h.seen.told, [], 'a refused restart was told as restarted');
+});
+
+test('a PARTIAL restart says the maybe line to the agent and is not picked up or told as restarted', async () => {
+  const said = [];
+  const h = harness({ o: {
+    restart: async (s) => { h.seen.restarts.push(s); return { outcome: removal.OUTCOME.PARTIAL, because: 'the start did not confirm' }; },
+    say: (s, text) => said.push([s, text]),
+  } });
+  ask(h.pending, S.quiet);
+  for (let i = 0; i < 4; i++) await tick(h.o);
+  await settle(); await settle();
+  assert.deepEqual(h.seen.restarts, [S.quiet]);
+  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').maybeRestartedLine('/h/' + S.quiet + '.md')]]);
+  assert.deepEqual(h.seen.pickups, []);
+  assert.deepEqual(h.seen.told, []);
+});
+
+test('a card not ours (or switched off) is asked with the old closing line and no restart is waited on', async () => {
+  for (const [why, over] of [['not ours', { isNamedOurs: false }], ['switched off', { swarm: { active: false } }]]) {
+    const sent = [];
+    const row = () => [{ ...card('quiet', 90), ...over }];
+    const pending = new Map();
+    await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, () => 1, new Map(), pending, true);
+    assert.equal(sent.length, 1, why + ': the prompt was not sent');
+    assert.equal(pending.size, 0, why + ': a restart was waited on');
+    assert.match(sent[0], /Keep working after this/, why + ': the prompt promised a restart');
+  }
+  /* CONTROL: the same card as ours is waited on. */
+  assert.equal(require('./engine/autohandoff-sweep').restartsAgent(true, card('quiet', 90)), true, 'fixture: the fleet card is not ours');
+});

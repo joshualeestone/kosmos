@@ -205,3 +205,87 @@ test('the restarted note and log line', () => {
   assert.equal(ar.logLine({ session: 'ada', act: 'wait', why: 'x' }), '');
   for (const s of [ar.restartedNote('A', 90, true), ar.restartedNote('A', 90, false)]) assert.equal(/\u2014|~/.test(s), false, s);
 });
+
+test('words unsent in its box hold the restart, on the card each minute and on the live box just before it', async () => {
+  const u = deps({ roster: [card({ unsentInput: true })] });
+  ask(u.o.pending);
+  for (let i = 0; i < 4; i++) await ar.passOnce(u.o);
+  assert.deepEqual(u.seen.restarts, [], 'restarted with words unsent on its card');
+  assert.equal(u.o.pending.has(A), true, 'stopped waiting for an empty box');
+  const b = deps({ boxEmpty: () => false });
+  ask(b.o.pending);
+  await ar.passOnce(b.o);
+  const out = await ar.passOnce(b.o);
+  assert.deepEqual(b.seen.restarts, [], 'restarted with text in the live box');
+  assert.match(out.acts[0].why, /held text in its box/);
+  for (const boxEmpty of [() => { throw new Error('tmux'); }, () => null, undefined]) {
+    const d = deps({ boxEmpty });
+    ask(d.o.pending);
+    await ar.passOnce(d.o); await ar.passOnce(d.o);
+    assert.deepEqual(d.seen.restarts, [], 'restarted on a box that could not be read');
+  }
+  const f = deps({ fresh: async () => [card({ unsentInput: true })] });
+  ask(f.o.pending);
+  await ar.passOnce(f.o); await ar.passOnce(f.o);
+  assert.deepEqual(f.seen.restarts, [], 'restarted when the fresh card showed words unsent');
+});
+
+test('a changed session start drops the wait: that session is not restarted for the old one\'s handoff', async () => {
+  let start = 100;
+  const { o, seen } = deps({ startOf: async () => start });
+  ask(o.pending);
+  await ar.passOnce(o);
+  assert.equal(o.pending.get(A).start, 100, 'the first pass did not record the start');
+  start = 200;
+  const out = await ar.passOnce(o);
+  assert.equal(out.acts[0].act, 'dropped');
+  assert.match(out.acts[0].why, /restarted another way/);
+  assert.equal(o.pending.has(A), false);
+  assert.deepEqual(seen.restarts, []);
+  /* CONTROL: an unreadable start (null, or a reader that throws) is not a change. */
+  for (const startOf of [async () => null, async () => { throw new Error('x'); }]) {
+    const d = deps({ startOf });
+    ask(d.o.pending);
+    await ar.passOnce(d.o); await ar.passOnce(d.o);
+    assert.deepEqual(d.seen.restarts, [A], 'an unreadable start stopped the restart');
+  }
+});
+
+test('PARTIAL: maybe restarted, the wait dropped, never tried again', async () => {
+  const { o, seen } = deps({ restart: async (s) => { seen.restarts.push(s); return { outcome: 'partial', because: 'the start did not confirm' }; } });
+  ask(o.pending);
+  await ar.passOnce(o);
+  const out = await ar.passOnce(o);
+  assert.equal(out.acts[0].act, 'maybe-restarted');
+  assert.equal(out.acts[0].path, '/h/' + A + '.md');
+  assert.equal(o.pending.has(A), false);
+  for (let i = 0; i < 4; i++) await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [A], 'a maybe was restarted again');
+  assert.equal(ar.logLine(out.acts[0]), 'autorestart: ' + A + ' maybe-restarted (the start did not confirm)\n');
+});
+
+test('an account move that takes it during the fresh reading holds it', async () => {
+  let afterFresh = false;
+  const { o, seen } = deps({
+    heldByMove: () => afterFresh,
+    fresh: async () => { afterFresh = true; return [card()]; },
+  });
+  ask(o.pending);
+  await ar.passOnce(o);
+  const out = await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'restarted an agent a move took during the fresh reading');
+  assert.match(out.acts[0].why, /account move took it just before the restart/);
+  assert.equal(o.pending.get(A).steady, 0);
+});
+
+test('the gave-up and maybe lines: plain words, no em dash or tilde, the path only when known', () => {
+  assert.match(ar.carryOnLine(), /^Kosmos could not restart you after your handoff, so carry on/);
+  const g = ar.gaveUpNote('Splinter', 'no launch job.');
+  assert.match(g, /^Kosmos could not restart Splinter after it wrote its handoff \(no launch job\)\. /);
+  assert.match(g, /Write a handoff, then restart/);
+  assert.match(ar.gaveUpNote('', ''), /^Kosmos could not restart An agent after it wrote its handoff\. /);
+  assert.equal(ar.gaveUpNote('A', 'x'.repeat(500)).includes('x'.repeat(201)), false, 'the reason was not cut at 200');
+  assert.match(ar.maybeRestartedLine('/h/a.md'), /read your handoff at \/h\/a\.md first/);
+  assert.equal(/read your handoff/.test(ar.maybeRestartedLine('')), false, 'a path-less line named a handoff path');
+  for (const s of [ar.carryOnLine(), g, ar.maybeRestartedLine('/h/a.md')]) assert.equal(/\u2014|~/.test(s), false, s);
+});
