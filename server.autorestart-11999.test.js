@@ -19,6 +19,7 @@ process.env.AGENT_WORKFORCE_DATA = mk('data');
 process.env.AGENT_WORKFORCE_WORKERS = mk('workers');
 process.env.AGENT_WORKFORCE_PROJECTS = mk('projects');
 process.env.AGENT_WORKFORCE_LAUNCH = mk('launch');
+process.env.AGENT_WORKFORCE_SYSTEMD_DIR = mk('systemd');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
@@ -41,6 +42,11 @@ const BASE = (() => {
 })();
 const card = (name, percent = 92) => ({ ...BASE[name], context: { percent } });
 const S = { quiet: BASE.quiet.sessionName, shell: BASE.shell.sessionName, busy: BASE.busy.sessionName };
+/* Review 2: Kosmos promises a restart only to an agent it has a launch job for (autohandoff-sweep.restartsAgent reads
+   create.hasJob), so each test agent gets its job as this platform keeps it. Ask for the path each time (jobfixture). */
+const jobfix = require('./test-support/jobfixture');
+const seedJob = (name) => fs.writeFileSync(jobfix.jobPath(name), jobfix.jobFor(name, '/bin/claude', '/bin/tmux', 'opus', mk('acct-' + name), 'claude'));
+for (const s of Object.values(S)) seedJob(s);
 const { _autorestartTickForTest: tick, _autohandoffTickForTest: ahTick } = require('./server');
 const ON = () => ({ autohandoff: { enabled: true, threshold: 85 } });
 const OLD = { exists: true, mtimeMs: 1000 };
@@ -50,7 +56,9 @@ function harness(over = {}) {
   const seen = { restarts: [], pickups: [], told: [], remembered: [], lines: [] };
   const pending = new Map();
   const roster = over.roster || [card('quiet')];
+  let t = 0;
   const o = {
+    now: () => (t += 60 * 1000),   // one tick a minute
     on: () => true,
     pending,
     settings: ON,
@@ -224,4 +232,64 @@ test('a card not ours (or switched off) is asked with the old closing line and n
   }
   /* CONTROL: the same card as ours is waited on. */
   assert.equal(require('./engine/autohandoff-sweep').restartsAgent(true, card('quiet', 90)), true, 'fixture: the fleet card is not ours');
+});
+
+test('an agent Kosmos has no launch job for is never promised a restart (the restart would refuse it)', async () => {
+  const sent = [];
+  const pending = new Map();
+  const row = () => [card('quiet', 90)];
+  fs.rmSync(jobfix.jobPath(S.quiet), { force: true });
+  try {
+    assert.equal(require('./engine/create').hasJob(S.quiet), false, 'fixture: the job is still there');
+    await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, () => 1, new Map(), pending, true);
+    assert.equal(pending.size, 0, 'a restart was waited on for an agent with no job');
+    assert.match(sent[0], /Keep working after this/, 'the prompt promised a restart Kosmos cannot make');
+  } finally { seedJob(S.quiet); }
+  assert.equal(require('./engine/create').hasJob(S.quiet), true, 'the job was not put back');
+});
+
+test('a restart that can never start the agent gives up at once and does not send the person to the restart dialog', async () => {
+  const gave = [];
+  const h = harness({ o: {
+    restart: async (s) => { h.seen.restarts.push(s); return { outcome: removal.OUTCOME.REFUSED, because: 'not started by Kosmos', cannotStart: true }; },
+    gaveUp: (s, why, never) => gave.push([s, why, never]),
+  } });
+  ask(h.pending, S.quiet);
+  for (let i = 0; i < 6; i++) await tick(h.o);
+  assert.deepEqual(h.seen.restarts, [S.quiet], 'tried again after the restart said it cannot start it');
+  assert.deepEqual(gave, [[S.quiet, 'not started by Kosmos', true]]);
+});
+
+test('a PARTIAL restart tells the person too', async () => {
+  const maybe = [];
+  const h = harness({ o: {
+    restart: async () => ({ outcome: removal.OUTCOME.PARTIAL, because: 'x' }),
+    maybe: (s) => maybe.push(s),
+  } });
+  ask(h.pending, S.quiet);
+  for (let i = 0; i < 3; i++) await tick(h.o);
+  assert.deepEqual(maybe, [S.quiet]);
+});
+
+test('the restart remembers the old session\'s start before it restarts, from the pass when it has one', async () => {
+  const restartOf = require('./server')._autorestartRestartForTest;
+  const order = [];
+  const d = {
+    remember: (s, w) => order.push(['remember', s, w.start]),
+    restart: async (s, cause) => { order.push(['restart', s, cause]); return { outcome: removal.OUTCOME.RESTARTED }; },
+    startOf: async () => { order.push(['startOf']); return 77; },
+  };
+  await restartOf(S.quiet, 42, d);
+  assert.deepEqual(order, [['remember', S.quiet, 42], ['restart', S.quiet, 'restart']], 'the start was read again, or remembered after the restart');
+  order.length = 0;
+  await restartOf(S.quiet, null, d);
+  assert.deepEqual(order, [['startOf'], ['remember', S.quiet, 77], ['restart', S.quiet, 'restart']]);
+});
+
+test('the pass hands the restart the start it read', async () => {
+  const starts = [];
+  const h = harness({ o: { startOf: async () => 555, restart: async (s, start) => { starts.push(start); return { outcome: removal.OUTCOME.RESTARTED }; } } });
+  ask(h.pending, S.quiet);
+  await tick(h.o); await tick(h.o);
+  assert.deepEqual(starts, [555]);
 });

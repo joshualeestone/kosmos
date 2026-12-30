@@ -53,7 +53,7 @@ enum Automation {
 
     enum Words {
         static let autoSaveLabel = "Save your agents' progress"
-        static let autoSaveHint = "When an agent's context is nearly full, it will automatically be asked to write a handoff document for its future self. On by default."
+        static let autoSaveHint = "When an agent's context is nearly full, it will automatically be asked to write a handoff document for its future self. On by default. On a Mac or Linux computer, a Claude agent Kosmos started is then restarted with its handoff once it has finished what it is doing."
         static let autoSaveLevel = "Save when context reaches"
         static let prompterLabel = "Check on your agents"
         // The page's line whole: since slice D1d1 the check-ins it points to are below the box on the phone too.

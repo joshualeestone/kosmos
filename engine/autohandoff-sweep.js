@@ -59,11 +59,12 @@ const path = require('path');
  *   tick also clears it when no note went out. Absent, nobody is told
  * @param {boolean} [o.restarts]  kosmos#11999: Kosmos restarts an agent once its handoff is written (engine/autorestart.js),
  *   so a Claude agent's prompt says so (autohandoff.handoffPrompt's `restarts`). Other runners keep the old closing line.
+ * @param {Function} [o.hasJob]  kosmos#11999: restartsAgent's launch-job check (tests inject it; default create.hasJob).
  * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,tell:boolean,unsubmitted:boolean,
  *   remembered:boolean,confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six:
  *   kosmos#8021, for promptLogLine; tell: kosmos#11532, this is the climb's first prompt and the rooms are to be told)
  */
-function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told, restarts }) {
+function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told, restarts, hasJob }) {
   const bands = lastBand instanceof Map ? lastBand : new Map();
   const asked = postAsked instanceof Map ? postAsked : new Map();
   const toldOn = told instanceof Map ? told : null;
@@ -88,7 +89,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
     // Once per climb: an agent already asked on this climb gets the plain handoff.
     let c = null;
     if (typeof community === 'function' && !asked.has(key)) { try { c = community(key); } catch { c = null; } }
-    const text = autohandoff.handoffPrompt(fill, pathFor(key), c, restartsAgent(restarts, a));
+    const text = autohandoff.handoffPrompt(fill, pathFor(key), c, restartsAgent(restarts, a, hasJob));
     const verdict = deliver(key, text);
     const state = verdict && verdict.state;
     /* The ask counts as made on anything that may have landed (PLACED, and UNCONFIRMED, which can have arrived), so a
@@ -119,11 +120,15 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
 
 /* kosmos#11999: whether Kosmos restarts this agent once its handoff is written: the pass is on (`restarts`), it is a
    Claude agent, and it is one the restart's idle test can ever pass (assigner.idleCard: a card of ours, not switched
-   off). One test for the prompt, the room note and the ask the restart waits on, so none promises a restart that
-   engine/autorestart.js could never make. */
-function restartsAgent(restarts, card) {
-  return restarts === true && !!card && (card.runner == null || String(card.runner) === 'claude')
-    && card.isNamedOurs === true && !(card.swarm && card.swarm.active === false);
+   off), and one Kosmos has a launch job for (create.hasJob: the restart refuses an agent "not started by Kosmos", so
+   one without a job is never promised one; a job that could not be read counts as none). One test for the prompt, the
+   room note and the ask the restart waits on, so none promises a restart that engine/autorestart.js could never make.
+   `hasJob` is injectable for tests; it defaults to the real job check. */
+function restartsAgent(restarts, card, hasJob) {
+  if (!(restarts === true && !!card && (card.runner == null || String(card.runner) === 'claude')
+    && card.isNamedOurs === true && !(card.swarm && card.swarm.active === false))) return false;
+  const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
+  try { return has(card.sessionName) === true; } catch { return false; }
 }
 
 /* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, so
@@ -140,8 +145,12 @@ function nearFullNote(name, fill, restarts) {
   const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) : null;
   const head = (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%') + ' full.';
   if (restarts === true) {
+    /* Review 2: the manual way stays as a second sentence, for an agent that never writes the handoff (at 100% it may not
+       manage another turn), so the person is never left with nothing to do while Kosmos waits. */
     return head + ' Kosmos has asked ' + (named || 'it') + ' for a handoff, and restarts it with that handoff once it has'
-      + ' written it and finished what it is doing.';
+      + ' written it and finished what it is doing. If it does not restart on its own, open ' + (named ? named + '\u2019s' : 'its')
+      + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
+      + ' \u201cWrite a handoff, then restart\u201d.';
   }
   return head + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
