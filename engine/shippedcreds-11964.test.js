@@ -68,7 +68,7 @@ test('every file the build copies from the repo is swept', () => {
   const sources = [...new Set(cpLines.flatMap((l) => [...l.matchAll(/"?\$\{?REPO\}?"?\/([^"\s;]+)"?/g)].map((m) => m[1])))];
   for (const k of Object.keys(NOT_SWEPT)) assert.ok(sources.includes(k), 'NOT_SWEPT names ' + k + ', which the build no longer copies');
   for (const s of ['server.js', 'package.json']) assert.ok(sources.includes(s), 'the build cp-line reader missed ' + s);
-  const files = shippedFiles().map((f) => path.relative(ROOT, f));
+  const files = shippedFiles().map((f) => path.relative(ROOT, f).split(path.sep).join('/'));   // #11988: Windows gives back-slashes
   const covered = (s) => files.some((f) => f === s || f.startsWith(s.replace(/\/$/, '') + '/'));
   const missing = sources.filter((s) => !NOT_SWEPT[s] && !covered(s));
   assert.deepEqual(missing, []);
