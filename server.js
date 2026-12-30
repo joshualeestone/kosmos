@@ -3924,7 +3924,16 @@ function autorestartGaveUp(session, why, cannotStart) { return autorestartNote(s
 function autorestartMaybe(session, cannotStart) { return autorestartNote(session, autorestart.maybeRestartedNote(autorestartShown(session), cannotStart)); }
 /* A line typed to the agent itself (the carry-on after a give-up, the either-way line after a PARTIAL). */
 function autorestartSay(session, text) {
-  return Promise.resolve().then(() => chat.deliverAsync(session, text, safeRoster(), undefined, undefined, { movedNote: false })).catch(() => null);
+  /* Review 13: a line that did not land (quiet hours, the usage cap, a held box) leaves the agent waiting; the board log
+     keeps a trace of it. */
+  return Promise.resolve().then(() => chat.deliverAsync(session, text, safeRoster(), undefined, undefined, { movedNote: false }))
+    .then((d) => {
+      if (!d || d.state !== chat.DELIVERY.PLACED) {
+        try { process.stdout.write('autorestart: ' + session + ' line not placed (' + String(d && d.state) + ')\n'); } catch { /* best effort */ }
+      }
+      return d;
+    })
+    .catch(() => null);
 }
 /* The restart itself. Review 2: the start comes from the pass (read before its last checks), so no await sits between
    those checks and the restart; it is read here only when the pass had none. The pickup remembers the old session's start

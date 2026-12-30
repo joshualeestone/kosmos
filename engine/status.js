@@ -2276,31 +2276,60 @@ function backgroundJobsInRow(row) {
   return n;
 }
 const shellsSeen = new Map();   // pane name -> the last count read
-function backgroundShellsIn(text) {
+/* The rows below the composer's lower rule (the footer and anything drawn under it), or null when there is no composer. */
+function rowsUnderComposer(text) {
   const rows = String(text == null ? '' : text).split('\n');
   const box = claudeBox(rows);   // kosmos#11311: a box taller than it shows has its own edges
   let at = -1;
   /* Review 1 (nit): an older Claude Code draws its prompt as `> `, as test-support/fleet.js's idle screen does. */
   for (let i = 0; i < rows.length; i += 1) if (/^(?:\u276f|>)(?:[\u00a0 ]|$)/.test(rows[i])) at = i;
-  if (at < 0 && !box) return 0;
+  if (at < 0 && !box) return null;
   let rule = box ? box.low : -1;
   for (let i = at + 1; !box && i < rows.length; i += 1) if (COMPOSER_RULE.test(rows[i])) { rule = i; break; }
-  if (rule < 0) return 0;
+  if (rule < 0) return null;
+  return rows.slice(rule + 1).map((r) => r.replace(/\u00a0/g, ' ').trim());
+}
+/* kosmos#11999 review 12, measured on Claude Code 2.1 2026-12-30 on a real pane: while a background helper agent runs,
+   the pane draws a task list under the footer, "⏺ main" then one row per running task ("◯ general-purpose <its
+   description> 9s · ↓ 103.8k tokens"). When it finishes the list is gone (the footer's "/tasks to see subagents" stays,
+   so that hint is no signal). A workflow task is expected to draw the same list (inferred, not measured). Review 13: the
+   list's rows are their own count (backgroundTasksIn), never read as footer items, so a description with a comma is
+   not counted as shells and the restart confirm words a helper agent as one. */
+const TASK_LIST_HEAD = /^\u23fa\s+main$/;
+function backgroundShellsIn(text) {
+  const rows = rowsUnderComposer(text);
+  if (!rows) return 0;
   let n = 0;
-  let agents = 0;
   let inList = false;
-  for (let i = rule + 1; i < rows.length; i += 1) {
-    const row = rows[i].replace(/\u00a0/g, ' ').trim();
+  for (const row of rows) {
+    if (TASK_LIST_HEAD.test(row)) { inList = true; continue; }
+    if (inList) { if (row === '') inList = false; continue; }
     n = Math.max(n, backgroundJobsInRow(row));
-    /* kosmos#11999 review 12, measured on Claude Code 2.1 2026-12-30 on a real pane: while a background helper agent
-       runs, the pane draws a task list under the footer, "⏺ main" then one row per running task ("◯ general-purpose
-       <its description> 9s · ↓ 103.8k tokens"). When it finishes the list is gone (the footer's "/tasks to see
-       subagents" stays, so that hint is no signal). Each row under "⏺ main" is a job a restart would end. A workflow
-       task is expected to draw the same list (inferred, not measured). */
-    if (/^\u23fa\s+main$/.test(row)) { inList = true; continue; }
-    if (inList) { if (row === '') inList = false; else agents += 1; }
   }
-  return n + agents;
+  return n;
+}
+function backgroundTasksIn(text) {
+  const rows = rowsUnderComposer(text);
+  if (!rows) return 0;
+  let n = 0;
+  let inList = false;
+  for (const row of rows) {
+    if (TASK_LIST_HEAD.test(row)) { inList = true; continue; }
+    if (inList) { if (row === '') inList = false; else n += 1; }
+  }
+  return n;
+}
+const tasksSeen = new Map();
+function backgroundTasksOf(pane, text) {
+  try {
+    const name = pane && pane.name;
+    if (text === null && pane && gatheredNote(pane.target)) return tasksSeen.get(name) || 0;
+    const claude = !!pane && (!pane.runner || pane.runner === 'claude')
+      && !isCodexCommand(pane.command) && !isGrokCommand(pane.command) && !isAntigravityCommand(pane.command);
+    const n = claude ? backgroundTasksIn(text) : 0;
+    if (name) { if (n > 0) tasksSeen.set(name, n); else tasksSeen.delete(name); }
+    return n;
+  } catch { return 0; }
 }
 function backgroundShellsOf(pane, text) {
   try {
@@ -12553,6 +12582,8 @@ function snapshot() {
       unsentInput: unsentInputOf(pane, text),
       /* kosmos#8846: background shell jobs its footer says are running (0 when none or unread); see backgroundShellsOf. */
       backgroundShells: backgroundShellsOf(pane, text),
+      /* kosmos#11999 review 13: helper agents running in the background, from the task list under its footer. */
+      backgroundTasks: backgroundTasksOf(pane, text),
       /* #7212 slice 2: no message has been seen to reach it for half an hour, whatever the cause ({ since, count,
          lastWhy }), else null. A run of usage-limit holds alone is not said while the card shows the limit itself. */
       deliveryStall: deliveryStallOf(pane, status),
@@ -13075,7 +13106,7 @@ function channelCardFor(name, runner) {
 }
 
 module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, olderCodeFields /* kosmos#10375 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
-  backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
+  backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, backgroundTasksIn, backgroundTasksOf /* kosmos#11999 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   BACKGROUND_AGENT_WAIT,   // kosmos#10775: its test checks it matches what the old two-run form matched
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
   autoCompactSeenForTests: () => autoCompactSeen,   // kosmos#11873

@@ -283,9 +283,11 @@ test('kosmos#11999 review 12: a running background agent\'s task-list row counts
   const footer = '  \u23f5\u23f5 bypass permissions on \u00b7 /tasks to see subagents \u00b7 esc to interrupt \u00b7 \u2193 t\u2026';
   const base = ['\u23fa Done.', '', RULE, '\u276f\u00a0', RULE, '  ada \u00b7 Opus 5.5 \u00b7 ctx 35%', footer];
   const running = [...base, '', '  \u23fa main', '  \u25ef general-purpose  Footer probe: sleep 60s              9s \u00b7 \u2193 103.8k tokens'];
-  assert.equal(status.backgroundShellsIn(running.join('\n')), 1, 'a running background agent read as nothing running');
-  const two = [...running, '  \u25ef Explore  another one  3s \u00b7 \u2193 1k tokens'];
-  assert.equal(status.backgroundShellsIn(two.join('\n')), 2);
-  assert.equal(status.backgroundShellsIn([...running, '', '  a later row that is not a task'].join('\n')), 1, 'rows after the list\'s end counted as tasks');
-  assert.equal(status.backgroundShellsIn(base.join('\n')), 0, 'CONTROL: the list gone (finished), the persisting /tasks hint is not a job');
+  assert.equal(status.backgroundTasksIn(running.join('\n')), 1, 'a running background agent read as nothing running');
+  assert.equal(status.backgroundShellsIn(running.join('\n')), 0, 'review 13: a helper agent counted as a background command');
+  const two = [...running, '  \u25ef Explore  read files, 2 s\u2026'];
+  assert.equal(status.backgroundTasksIn(two.join('\n')), 2);
+  assert.equal(status.backgroundShellsIn(two.join('\n')), 0, 'review 13: a task description with a comma counted as shells');
+  assert.equal(status.backgroundTasksIn([...running, '', '  a later row that is not a task'].join('\n')), 1, 'rows after the list\'s end counted as tasks');
+  assert.equal(status.backgroundTasksIn(base.join('\n')), 0, 'CONTROL: the list gone (finished), the persisting /tasks hint is not a job');
 });

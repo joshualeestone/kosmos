@@ -160,8 +160,9 @@ async function passOnceInner(o) {
       try { v = judge(entry, card, o.threshold, snapNow, (c) => { try { return o.running(c); } catch { return null; } }, (c) => { try { return o.isIdle(c) === true; } catch { return false; } }, o.roster.complete, nowMs); }
       catch { v = { ready: false, why: 'it could not be read' }; }
       /* Review 11: told only when the session is known to be the one asked (its start read and unchanged): an unreadable start
-         could be a fresh session that never heard of the restart. */
-      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why, tellAgent: v.tellAgent === true && Number.isFinite(entry.start) }); continue; }
+         could be a fresh session that never heard of the restart. Review 13: nor after a wait on an unread memory, which is
+         how a Clear (same session, new conversation) shows before its low reading. */
+      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why, tellAgent: v.tellAgent === true && Number.isFinite(entry.start) && entry.lastWhy !== 'its memory could not be read' }); continue; }
       if (!v.ready) { acts.push({ session, act: 'wait', why: v.why }); continue; }
       ready.push(session);
     }
