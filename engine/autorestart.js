@@ -78,6 +78,10 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
   const fill = card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
   if (fill !== null && fill < threshold) return { ready: false, why: 'its memory is no longer over the threshold', drop: true };
   const reset = (why) => { entry.steady = 0; return { ready: false, why }; };
+  /* Review 8: no fill reading is never "full". A cleared session (Clear, or /clear) reads null until its first turn, with
+     the same tmux start, so restarting on null would undo the clear and point it at the old handoff. It waits, without
+     dropping: an agent whose reading is merely late keeps its place. */
+  if (fill === null) return reset('its memory could not be read');
   if (!handoffIsFresh(entry.before, snapNow)) return reset('its handoff is not written yet');
   if (!isIdle(card)) return reset('it is working');
   const r = running(card);
@@ -177,7 +181,7 @@ async function passOnceInner(o) {
     // Review 7: condition 1 is read again too: the handoff still fresh and unchanged since the last steady pass.
     const snapLast = (() => { try { return o.snap(session); } catch { return null; } })();
     const handoffSame = handoffIsFresh(entry.before, snapLast) && Number.isFinite(snapLast && snapLast.mtimeMs) && snapLast.mtimeMs === entry.lastMtime;
-    if (!idleNow || !Array.isArray(r) || r.length || (fill !== null && fill < o.threshold) || heldNow || !boxEmpty || !handoffSame) {
+    if (!idleNow || !Array.isArray(r) || r.length || fill === null || fill < o.threshold || heldNow || !boxEmpty || !handoffSame) {
       entry.steady = 0;
       acts.push({ session, act: 'wait', why: heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : 'it was busy, held text in its box, or could not be read, just before the restart' });
       return { acts };

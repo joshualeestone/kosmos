@@ -421,3 +421,23 @@ test('review 7: a handoff changed (or gone) in the seconds before the restart le
     assert.match(out.acts[0].why, /handoff changed just before the restart/);
   }
 });
+
+test('review 8: an agent with no memory reading (just cleared) is never restarted, and keeps its wait', async () => {
+  const { o, seen } = deps({ roster: [card({ context: { percent: null } })], fresh: async () => [card({ context: { percent: null } })] });
+  ask(o.pending);
+  for (let i = 0; i < 4; i++) await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'restarted an agent whose memory could not be read');
+  assert.equal(o.pending.has(A), true);
+  /* The fresh reading too: steady on full rows, then a null fill just before the restart. */
+  const f = deps({ fresh: async () => [card({ context: { percent: null } })] });
+  ask(f.o.pending);
+  await ar.passOnce(f.o); await ar.passOnce(f.o);
+  assert.deepEqual(f.seen.restarts, [], 'restarted on a fresh reading with no memory figure');
+});
+
+test('review 8: a null reading on the minute pass is not counted, even when the fresh reading shows a figure', async () => {
+  const { o, seen } = deps({ roster: [card({ context: { percent: null } })] });   // fresh (deps default) reads 92%
+  ask(o.pending);
+  for (let i = 0; i < 4; i++) await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'two null-fill passes counted as steady');
+});
