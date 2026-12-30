@@ -76,3 +76,9 @@ covers the last 7 hours, 0 unknown.
 - Review 8 (sonnet, the cap): no BLOCKER. WARNING test gap: the marked/unmarked split was decided by no arm (the board's
   unmarked prompt-press idle, server.js, tells them apart): arm added, the split's removal now red. NIT: doc says an
   unmarked notice turn ends at the first idle the agent did not report itself (a press included). NOT CONVERGED at 8.
+- Review 9 (opus): WARNING a notice turn ending in a provider failure (automatic blocked, no
+  idle) left its span open, so a later outside turn was swallowed: an automatic blocked now ends
+  it. NIT: a row before the send was taken as the notice's wake (the send time is taken before
+  deliver), and the span began 60s before the send: both start at the send now (NOTICE_SLACK_MS
+  gone). NIT filed as #11984 (a room post copies the turn-start sentence; history-wide, msgstatus
+  too). Mutations red: no blocked end, wake slack, span slack. 26 files: 1103, 1102 pass.
