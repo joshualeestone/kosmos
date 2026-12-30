@@ -68,7 +68,9 @@ const SAY = Object.freeze({
   sent: 'Sent. Your admins check this key against the one shown here, then approve it. It waits up to 30 minutes; if it is not approved by then, paste the invite again.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
-  busy: 'Kosmos+ has too many requests like this one waiting right now. Try again in half an hour.',   // round 29; 2b round 7: the relay allows 4 starts per account per 30 minutes: 409 room, 429 nonce_wait or devkey_member_wait
+  // 2b round 8: this computer refused the bytes start sent back; the request start stored lapses unsigned (plan, round 13).
+  cannotUse: 'This computer could not use that invite, and the request it started will lapse. Ask your admin for a new one.',
+  busy: 'Kosmos+ has too many requests like this one waiting right now. Try again later; it can take up to half an hour.',   // round 29; 2b round 7 and 8: the relay allows 4 starts per account per 30 minutes, and 30 calls per 10 minutes (call_limit, also a codeless 429): 409 room, 429 nonce_wait or devkey_member_wait
   notSent: 'Kosmos+ did not take this computer\'s request. Try again in a moment.',
   // 2b round 6: start stores the entry before it answers (devkeyroutes.rs start), so an answer that cannot be read was taken.
   unreadStart: 'Kosmos+ took this computer\'s request, but this computer could not read its answer, so its key was not signed. Paste the invite again.',
@@ -207,7 +209,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     if (m === 'these bytes enrol a key for a different company or member') return { ok: false, because: SAY.notMine };
     // Bytes that can never be right for this invite: the same invite fails the same way every time.
     if (m === 'the enrolment names a different inviting admin from the one asked' || m === 'these bytes are not for the invite this computer joined with'
-      || m === 'these bytes enrol a different key from this computer\'s' || m.startsWith('these bytes carry a nonce escrowd did not issue')) return { ok: false, because: SAY.ended };
+      || m === 'these bytes enrol a different key from this computer\'s' || m.startsWith('these bytes carry a nonce escrowd did not issue')) return { ok: false, because: SAY.cannotUse };   // 2b round 8: refused here, not by Kosmos+
     if (err && err.code === 'devkey_already_enrolled') return { ok: false, because: SAY.already };
     if (err && err.code === 'org_unpaid') return { ok: false, because: SAY.unpaid };
     if (err && err.code === 'org_not_member') return { ok: false, because: SAY.notInCompany };

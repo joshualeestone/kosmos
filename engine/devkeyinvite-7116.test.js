@@ -335,9 +335,12 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
 test('#7116 slice 2 round 3: bytes that can never be right for this invite say ask for a new one, not try again', async () => {
   const inv = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code: Buffer.alloc(16, 1), email: 'mia@acme.test' });
   const say = async (message) => (await di.join(inv, { org: ORG, email: 'mia@acme.test', send: async () => ({}), deps: { enrolsign: { startAndSign: async () => { throw new Error(message); } } } })).because;
-  assert.equal(await say('the enrolment names a different inviting admin from the one asked'), di.SAY.ended);
-  assert.equal(await say('these bytes are not for the invite this computer joined with'), di.SAY.ended);
-  assert.equal(await say('these bytes carry a nonce escrowd did not issue (not 32 bytes)'), di.SAY.ended);
+  assert.equal(await say('the enrolment names a different inviting admin from the one asked'), di.SAY.cannotUse);
+  assert.equal(await say('these bytes are not for the invite this computer joined with'), di.SAY.cannotUse);
+  assert.equal(await say('these bytes carry a nonce escrowd did not issue (not 32 bytes)'), di.SAY.cannotUse);
+  assert.equal(await say('these bytes enrol a different key from this computer\'s'), di.SAY.cannotUse);
+  // 2b round 8: refused by this computer, so the sentence does not blame Kosmos+.
+  assert.doesNotMatch(di.SAY.cannotUse, /Kosmos\+ refused/);
   // Round 30: a start that got no answer may have arrived.
   assert.equal(await say('could not start the enrolment: Kosmos+ did not answer'), di.SAY.unsure);
   // CONTROL: a coordinator that named no enrolment is worth trying again.
