@@ -46,7 +46,14 @@ const MIN_GAP_MS = 45 * 1000;   // two steady passes are at least this far apart
  */
 function noteAsked(pending, session, ask) {
   if (!(pending instanceof Map) || !session || !ask || !ask.before) return false;
-  if (pending.has(session)) { const e = pending.get(session); if (Number.isFinite(ask.fill)) e.fill = ask.fill; return false; }
+  if (pending.has(session)) {
+    const e = pending.get(session);
+    if (Number.isFinite(ask.fill)) e.fill = ask.fill;
+    /* Review 5: a later band's prompt asks it to refresh the handoff and starts a turn; the minute's restart pass can read
+       the same cached, pre-prompt idle row seconds later. So the steady count starts again from this ask. */
+    e.steady = 0;
+    return false;
+  }
   // start: the session's start, read on the first pass (the ask's send cannot wait for it); a different one later is a new session.
   pending.set(session, { before: ask.before, path: ask.path, at: ask.at, fill: ask.fill, steady: 0, lastMtime: null, tries: 0, start: null });
   return true;
@@ -66,6 +73,8 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
   }
   const runner = card.runner == null ? 'claude' : String(card.runner);
   if (runner !== 'claude') return { ready: false, why: 'only a Claude agent is restarted on its own', drop: true };
+  // Review 5: no longer one the idle test can pass (not ours, or switched off since the ask): it would wait with no end.
+  if (card.isNamedOurs !== true || (card.swarm && card.swarm.active === false)) return { ready: false, why: 'it is no longer an agent Kosmos restarts (switched off, or not ours)', drop: true };
   const fill = card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
   if (fill !== null && fill < threshold) return { ready: false, why: 'its memory is no longer over the threshold', drop: true };
   const reset = (why) => { entry.steady = 0; return { ready: false, why }; };

@@ -3898,6 +3898,8 @@ const autorestartPending = new Map();   // session -> the climb's first ask (aut
    happened, and the next band may ask and restart again. Neither map is cleared when the pass is off (autorestartOn): the
    brake and the platform are fixed for the life of the process, and an off pass never fills them. */
 const autorestartGivenUp = new Map();
+/* Review 5: both maps are memory only, accepted: after a board restart the bands map is empty too, so the next minute asks
+   again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
 function autorestartOn() {
   try {
     return process.platform !== 'win32' && process.env.AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF !== '1'

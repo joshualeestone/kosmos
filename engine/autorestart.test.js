@@ -362,3 +362,27 @@ test('review 4: a pass it is missing from breaks the steady count', async () => 
   await ar.passOnce(o);
   assert.deepEqual(seen.restarts, [A]);
 });
+
+test('review 5: a later band\'s ask starts the steady count again', async () => {
+  const { o, seen } = deps();
+  ask(o.pending);
+  await ar.passOnce(o);
+  assert.equal(o.pending.get(A).steady, 1);
+  ar.noteAsked(o.pending, A, { before: NEW, path: '/h/x.md', at: 2, fill: 96 });
+  assert.equal(o.pending.get(A).steady, 0, 'a band prompt kept the count from before it');
+  await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'restarted on the pass right after a band prompt');
+  await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [A]);
+});
+
+test('review 5: switched off or no longer ours since the ask drops the wait', async () => {
+  for (const over of [{ swarm: { active: false } }, { isNamedOurs: false }]) {
+    const { o, seen } = deps({ roster: [card(over)] });
+    ask(o.pending);
+    const out = await ar.passOnce(o);
+    assert.equal(out.acts[0].act, 'dropped', JSON.stringify(over));
+    assert.deepEqual(seen.restarts, []);
+  }
+  assert.equal(BASE.ada.isNamedOurs, true, 'fixture: the fleet card is not ours');
+});
