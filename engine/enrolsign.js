@@ -258,7 +258,9 @@ const answerOf = (r, doing, entry) => {
       err.lineageFinal = /was not allowed on your account|no other computer on your account is left/.test(r.because);
       // 2a round 9: the waiting sentence is matched too, by the first clause the relay keeps word for word for
       // engine/allowwait.js (macs.rs, kosmos#11930). A sentence that is neither is said as unknown, never guessed.
-      err.lineageWaiting = !err.lineageFinal && /^this computer is not allowed yet\b/.test(r.because);
+      // 2a round 10: the tunnel wraps the sentence ("Kosmos+ refused this computer: <sentence> (HTTP 403 ...)"), so the
+      // clause is found inside the line, with allowwait.js's own constant, never anchored.
+      err.lineageWaiting = !err.lineageFinal && r.because.includes(require('./allowwait').ALLOW_WAIT_SENTENCE);
     }
     // kosmos#7116 slice 1: the refusal's HTTP status, so a screen can read a 404 (the routes are off there) as nothing waiting.
     if (r && r.refusal && Number.isSafeInteger(r.refusal.status)) err.status = r.refusal.status;
