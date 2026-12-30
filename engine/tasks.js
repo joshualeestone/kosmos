@@ -2945,18 +2945,12 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
   let inferred = false;   // kosmos#5643 review 2: set in the write, read by the transcript row after it
   let skipped = null;   // kosmos#5920: the runs this one comes after with none of them run, set in the write
   let prior = null;   // kosmos#6894 (review 2: not `before`, which a block below also names)
+  let checked = false;   // kosmos#12002: a check of a task that does not repeat, set in the write
   projects.mutate(projectId, (p) => {
     const t = byNumber(p, n);
     if (!t) throw new Error('there is no task by that number on this project');
     prior = { verified: t.verified && typeof t.verified.value === 'string' ? t.verified.value : '',
       changeNote: typeof t.lastChangeNote === 'string' ? t.lastChangeNote : '' };
-    if (!t.repeat) throw new Error('that task does not repeat; set how often with kosmos task repeat, or close it when it is done');
-    if (progressOf(t).closed) throw new Error('that task is closed, so it no longer repeats');
-    /* #4787 review 1: the same run reported twice (a retried command, a duplicated job: the 10-03 report) within a minute
-       counts once: the first stays, nothing new is recorded. */
-    // review 2: only the SAME runner's repeat, and only a recorded run not in the future (a clock stepped back).
-    const prev = Date.parse(t.lastRunAt || '');
-    const sameRunner = (t.lastRunByPerson === true) === isPerson && (isPerson || (t.lastRunBy || null) === runner);
     /* kosmos#5643 retry reviews 1 and 3: the same command's id from the same runner is the same run however late it
        lands (a board that stalls past the minute below on a retried command). The CLIs send one id per command, on every
        attempt. The last RUN_IDS_KEPT ids are kept, an id the minute absorbed included, so neither a later run nor a
@@ -2964,8 +2958,34 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
     const runId = typeof opts.runId === 'string' && /^[0-9a-f]{8,64}$/.test(opts.runId) ? opts.runId : null;
     const idKey = runId ? (isPerson ? 'person' : runner) + ':' + runId : null;
     const seenIds = Array.isArray(t.recentRunIds) ? t.recentRunIds.filter((k) => typeof k === 'string') : [];
-    if (idKey && seenIds.includes(idKey)) { duplicate = true; changed = t; return p; }
     const keptIds = idKey ? [...seenIds, idKey].slice(-RUN_IDS_KEPT) : seenIds;
+    /* kosmos#12002: a CHECK of an open task that does not repeat, which found nothing new (--unchanged only). It is one
+       line in the task's history and nothing else: none of the run fields above or below (lastRunAt, unchangedRuns,
+       lastChangeAt...), which the board and both phones read as a schedule's. A check that found something is not a run
+       of a one-off (update the task or close it), and a reading or a file compares with a run before, which a one-off
+       has none of. The run id still makes one command's retries count once. */
+    if (!t.repeat) {
+      /* Without --unchanged, refused as before #12002. A closed task (closing clears its rule) keeps that sentence word for
+         word; an open one is also told --unchanged records a check. */
+      if (opts.unchanged !== true) {
+        throw new Error(progressOf(t).closed ? 'that task does not repeat; set how often with kosmos task repeat, or close it when it is done'
+          : 'that task does not repeat; record a check that found nothing new with --unchanged, set how often with kosmos task repeat, or close it when it is done');
+      }
+      if (progressOf(t).closed) throw new Error('that task is closed, so a check of it is not recorded');
+      if (reading || fileIn) throw new Error('a reading or a file goes with a repeating task\'s run, so this check of a task that does not repeat was not recorded; record it with --unchanged and what it checked');
+      checked = true;
+      if (idKey && seenIds.includes(idKey)) { duplicate = true; changed = t; return p; }
+      changed = { ...t };
+      if (keptIds.length) changed.recentRunIds = keptIds;
+      return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
+    }
+    if (progressOf(t).closed) throw new Error('that task is closed, so it no longer repeats');
+    if (idKey && seenIds.includes(idKey)) { duplicate = true; changed = t; return p; }
+    /* #4787 review 1: the same run reported twice (a retried command, a duplicated job: the 10-03 report) within a minute
+       counts once: the first stays, nothing new is recorded. */
+    // review 2: only the SAME runner's repeat, and only a recorded run not in the future (a clock stepped back).
+    const prev = Date.parse(t.lastRunAt || '');
+    const sameRunner = (t.lastRunByPerson === true) === isPerson && (isPerson || (t.lastRunBy || null) === runner);
     if (Number.isFinite(prev) && sameRunner && prev <= at && at - prev < RUN_DEDUP_MS) {
       duplicate = true;
       if (idKey) t.recentRunIds = keptIds;   // remembered, so a late attempt of this command is absorbed too
@@ -3044,6 +3064,13 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
     } else delete changed.lastRunRecovered;
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
   });
+  /* kosmos#12002: the check's history line is the `run` line an unchanged run gets, so every app already words it
+     ("ran it, nothing new") and the board's page folds it as a quiet run. `checked` rides on the answer, never stored. */
+  if (checked) {
+    if (duplicate) return Object.assign({}, changed, { duplicate: true, checked: true });
+    taskchat.record(projectId, changed.number, { kind: 'run', ...(isPerson ? { person: true } : { by: runner }), ...(said ? { note: said } : {}), unchanged: true });
+    return Object.assign({}, changed, { checked: true });
+  }
   if (duplicate) { const out = Object.assign({}, changed, { duplicate: true }); if (prior) RUN_BEFORE.set(out, prior); return out; }
   if (prior) RUN_BEFORE.set(changed, prior);
   taskchat.record(projectId, changed.number, { kind: 'run', ...(isPerson ? { person: true } : { by: runner }), ...(said ? { note: said } : {}), ...(changed.lastRunLate ? { late: true } : {}), ...(skipped ? { missedBefore: skipped.count, ...(skipped.more ? { missedMore: true } : {}) } : {}), ...(changed.lastRunUnchanged ? { unchanged: true, ...(inferred ? { inferred: true } : {}) } : {}), ...(runFile ? { file: runFile.name, fileAt: runFile.at, ...(typeof runFile.inRun === 'boolean' ? { fileInRun: runFile.inRun } : {}), ...(runFile.since ? { fileSince: runFile.since } : {}) } : {}) });   // flat: taskchat keeps text, numbers and booleans

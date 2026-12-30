@@ -198,6 +198,7 @@ const USAGE = {
     '      --at <HH:MM>  (several a day: --at 09:00,21:00; hourly: --at :MM)   --on <mon|tue|...> (weekly)   --clear  stop it repeating',
     '  kosmos task repeat <project-id> <task-number> --reviewer <agent|none>  who is told when a run is missed',
     '  kosmos task ran <project-id> <task-number> ["what this run found"]  record that a repeating task\'s job just ran',
+    '      on a task that does not repeat, only with --unchanged: a check that found nothing new, as a line in its history',
     '      --unchanged                                              it found nothing new (the task\'s page rolls such runs up)',
     '      --value "<reading>"                                      what it found, checked against what the person was last told',
     '      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed since the run before',
@@ -3919,7 +3920,7 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
   }
   if (r.json && r.json.task) {
     if (which === 'told') { ctx.out('Recorded what the person was told about task ' + num + ' on ' + project + ". The next run's --value is checked against it."); return 0; }
-    ctx.out(which === 'ran' ? (r.json.duplicate === true ? 'That run of task ' + num + ' on ' + project + ' was already recorded, so it was not recorded twice.' : 'Recorded a run of task ' + num + ' on ' + project + (r.json.task && r.json.task.lastRunUnchanged === true ? (body && body.unchanged === true ? ' that found nothing new.' : ". It repeats the note before it.") : '.'))   // kosmos#5643 review 1/2: the board's answer, and who said it
+    ctx.out(which === 'ran' ? (r.json.checked === true ? (r.json.duplicate === true ? 'That check of task ' + num + ' on ' + project + ' was already recorded, so it was not recorded twice.' : 'Recorded a check of task ' + num + ' on ' + project + ' that found nothing new. It does not repeat, so this adds a line to its history and nothing else.') : r.json.duplicate === true ? 'That run of task ' + num + ' on ' + project + ' was already recorded, so it was not recorded twice.' : 'Recorded a run of task ' + num + ' on ' + project + (r.json.task && r.json.task.lastRunUnchanged === true ? (body && body.unchanged === true ? ' that found nothing new.' : ". It repeats the note before it.") : '.'))   // kosmos#5643 review 1/2: the board's answer, and who said it; kosmos#12002: a check of a task that does not repeat
       : clear ? 'Task ' + num + ' on ' + project + ' no longer repeats.'
         : reviewerOnly === 'none' ? 'Nobody is told now when task ' + num + ' on ' + project + ' misses a run.'
         : reviewerOnly ? reviewerOnly + ' will be told when task ' + num + ' on ' + project + ' misses a run.'
