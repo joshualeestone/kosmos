@@ -1,0 +1,169 @@
+'use strict';
+/**
+ * kosmos#7116 step 2, slice 2: /api/org/devkeys/members and /invite, real requests against the board: the switch,
+ * who may ask, what a body must name, and that each reaches engine/devkeyinvite.js with THIS computer's company.
+ *   node --test server.devkeyinvite-7116.test.js
+ */
+require('./test-support/tmpscope');   // first, so every temp dir this file makes is contained and removed
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-devkeyinvite-7116-'));
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-devkeyinvite-7116-home-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-devkeyinvite-7116-work-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-devkeyinvite-7116-proj-'));
+process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-devkeyinvite-7116-launch-'));
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const { start, server, remoteStepUpRefusal } = require('./server');
+const fleet = require('./test-support/fleet');
+const sendertoken = require('./engine/sendertoken');
+const store = require('./engine/store');
+const oe = require('./engine/orgenroll');
+const ak = require('./engine/adminkey');
+
+test.before(async () => { await start(0); });
+test.after(() => {
+  server.closeAllConnections(); server.close();
+  for (const d of [SANDBOX, process.env.HOME, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS, process.env.AGENT_WORKFORCE_LAUNCH]) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* gone */ }
+  }
+});
+
+async function call(method, p, headers, body) {
+  const res = await fetch(`http://127.0.0.1:${server.address().port}${p}`, { method, headers: { 'content-type': 'application/json', ...(headers || {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  let json = null; try { json = await res.json(); } catch { /* no body */ }
+  return { status: res.status, json };
+}
+const SCREEN = { 'sec-fetch-site': 'same-origin' };
+const enrollmentFile = () => path.join(store.ROOT, oe.ENROLLMENT_FILE);
+const recordFile = () => path.join(store.ROOT, 'admin-key.json');
+const enroll = (kind) => fs.writeFileSync(enrollmentFile(), JSON.stringify({ org: { id: 'org_1', name: 'Acme', slug: 'acme', ...(kind ? { kind } : {}) },
+  role: 'admin', world: oe.worldId(), enrolledAt: '2026-10-07T00:00:00.000Z' }));
+const REC = { v: 1, org: 'org_1', adminId: 'ada@example.com', personId: 'ada@example.com', keyType: 'se-p256',
+  key: '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
+  keyFile: 'admin-0123456789abcdef.key', createdAt: 1 };
+
+
+const di = require('./engine/devkeyinvite');
+const real = { members: di.members, invite: di.invite };
+const ON = (t) => { const was = process.env.KOSMOS_ORG_DEVKEY_ENROL; process.env.KOSMOS_ORG_DEVKEY_ENROL = '1';
+  t.after(() => { if (was === undefined) delete process.env.KOSMOS_ORG_DEVKEY_ENROL; else process.env.KOSMOS_ORG_DEVKEY_ENROL = was; }); };
+function stub(t) {
+  const seen = [];
+  di.members = async (o) => { seen.push(['members', o]); return { ok: true, list: [{ member: 'acct_1', email: 'mia@example.com' }] }; };
+  di.invite = async (m, o) => { seen.push(['invite', m, o]); return { ok: true, because: di.SAY.made, invite: 'x', email: 'mia@example.com' }; };
+  t.after(() => { Object.assign(di, real); fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); });
+  return seen;
+}
+
+test('#7116 slice 2: with the switch off, no member list and no invite, and Kosmos+ is not asked', async (t) => {
+  const seen = stub(t);
+  delete process.env.KOSMOS_ORG_DEVKEY_ENROL;
+  enroll();
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).status, 409);
+  assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 409);
+  assert.equal(seen.length, 0);
+  // CONTROL: on, the same two reach the engine, each with this computer's company.
+  ON(t);
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).status, 200);
+  const inv = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
+  assert.equal(inv.status, 200);
+  assert.equal(inv.json.invite, 'x');
+  assert.deepEqual(seen.map((s) => s[0]), ['members', 'invite']);
+  assert.equal(seen[1][1], 'acct_1');
+  assert.equal(seen[1][2].org, 'org_1');
+  assert.equal(seen[1][2].signing.adminId, 'ada@example.com', 'the invite names this computer\'s admin key');
+});
+
+test('#7116 slice 2: an agent and another computer are refused; a malformed body is 400; no company is 409', async (t) => {
+  const seen = stub(t);
+  ON(t);
+  enroll();
+  const b = fleet.install([fleet.agent('leo', { state: 'idle' })]);
+  t.after(() => b.restore && b.restore());
+  const token = { 'x-kosmos-agent-token': sendertoken.mint('leo').token };
+  const sibling = { 'sec-fetch-site': 'same-site' };
+  for (const h of [token, sibling]) {
+    assert.equal((await call('GET', '/api/org/devkeys/members', { ...SCREEN, ...h })).status, 403);
+    assert.equal((await call('POST', '/api/org/devkeys/invite', { ...SCREEN, ...h }, { member: 'acct_1' })).status, 403);
+  }
+  for (const body of [{}, { member: '../x' }, { member: 7 }]) assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, body)).status, 400, JSON.stringify(body));
+  assert.equal(seen.length, 0);
+  fs.rmSync(enrollmentFile(), { force: true });
+  assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 409);
+  assert.equal(seen.length, 0, 'not in a company: nothing reached the engine');
+});
+
+test('#7116 slice 2: without an admin key here the invite and the member list are refused by the engine', async (t) => {
+  stub(t);
+  Object.assign(di, { invite: real.invite, members: real.members });
+  ON(t);
+  enroll();
+  const r = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
+  assert.deepEqual([r.status, r.json.because], [409, di.SAY.noKey]);
+  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: di.SAY.noKey });
+});
+
+test('#7116 slice 2 round 12: an admin key record that cannot be read is said, keeps the company, and makes no invite', async (t) => {
+  const seen = stub(t);
+  ON(t);
+  enroll();
+  fs.writeFileSync(recordFile(), '{ damaged');   // adminkey.read throws on it
+  assert.throws(() => ak.signingOpts('org_1'), 'CONTROL: the record here cannot be read');
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, keyUnread: true, list: [], org: 'org_1' }, 'a failed read says so: not the key gone');
+  const iv = await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' });
+  assert.deepEqual([iv.status, iv.json.because], [500, 'This computer\'s admin key could not be read.'], 'an invite needs the key: said, not made');
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).json.because, 'This computer\'s admin key could not be read.', 'the key, not the company (round 14)');
+  assert.equal(seen.length, 0, 'nothing reached the engine');
+});
+
+test('#7116 slice 2 round 13: a computer in no company is told so by the member list, and Kosmos+ is not asked', async (t) => {
+  const seen = stub(t);
+  ON(t);
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  assert.deepEqual((await call('GET', '/api/org/devkeys/members', SCREEN)).json, { ok: false, because: 'This computer is not in a company.' });
+  assert.equal(seen.length, 0);
+  enroll();
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).status, 200, 'CONTROL: in a company, the list is read');
+});
+
+test('#7116 slice 2 round 12: a family is not a company here: no member list and no invite', async (t) => {
+  const seen = stub(t);
+  ON(t);
+  enroll('family');
+  fs.writeFileSync(recordFile(), JSON.stringify(REC));
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [] });
+  assert.equal((await call('POST', '/api/org/devkeys/invite', SCREEN, { member: 'acct_1' })).status, 409);
+  assert.equal((await call('GET', '/api/org/devkeys/members', SCREEN)).status, 409);
+  assert.equal(seen.length, 0);
+});
+
+test('#7116 slice 2: a remote session signs in again before it makes an invite', () => {
+  const t = Math.floor(Date.now() / 1000);
+  const caps = new Set(['session-headers']);
+  const remote = (second) => ({ method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid',
+    'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - 60), 'x-kosmos-session-second': second ? '1' : '0' } });
+  for (const p of ['/api/org/devkeys/invite']) {
+    assert.notEqual(remoteStepUpRefusal(remote(false), p, t, caps), null, p + ' went through without signing in again');
+    assert.equal(remoteStepUpRefusal(remote(true), p, t, caps), null, 'CONTROL: a fresh full sign-in, ' + p);
+  }
+});
+
+test('#7116 slice 2 round 19: a remote session signs in again before it reads the member list (every member\'s email)', () => {
+  const t = Math.floor(Date.now() / 1000);
+  const caps = new Set(['session-headers']);
+  const remote = (second) => ({ method: 'GET', headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid',
+    'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - 60), 'x-kosmos-session-second': second ? '1' : '0' } });
+  assert.notEqual(remoteStepUpRefusal(remote(false), '/api/org/devkeys/members', t, caps), null, 'read without signing in again');
+  assert.equal(remoteStepUpRefusal(remote(true), '/api/org/devkeys/members', t, caps), null, 'CONTROL: a fresh full sign-in');
+});

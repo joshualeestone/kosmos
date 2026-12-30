@@ -79,7 +79,7 @@ test('#7116: with the switch off nothing is listed, Kosmos+ is not asked, and no
   assert.equal(calls, 0, 'an approval reached the signer with the switch off');
   // CONTROL: with the switch on the same GET asks and lists, and the same POST reaches the signer.
   ON(t);
-  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: true, list: [{ id: 'dk-1' }] });
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: true, org: 'org_1', list: [{ id: 'dk-1' }] });
   assert.equal(asked, 1);
   assert.equal((await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW })).status, 200);
   assert.equal(calls, 1);
@@ -98,7 +98,8 @@ test('#7116: an agent and another computer are refused both ways; no admin key h
   assert.equal((await call('POST', '/api/org/devkeys', sibling, { approve: ROW })).status, 403, 'another computer approved');
   const got = await call('GET', '/api/org/devkeys', SCREEN);
   assert.equal(got.status, 200);
-  assert.deepEqual(got.json, { key: false, list: [] });
+  // kosmos#7116 slice 2: no admin key, but in a company, so the page is told which company (round 13).
+  assert.deepEqual(got.json, { key: false, list: [], org: 'org_1' });
 });
 
 test('#7116: an approval names an id the list could hold and a code; only that reaches the signer', async (t) => {
@@ -177,7 +178,7 @@ test('#7116: a computer whose admin key was made for another email lists nothing
   const realOther = ak2.otherAccount;
   ak2.otherAccount = () => true;
   t.after(() => { ak2.otherAccount = realOther; });
-  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [] });
+  assert.deepEqual((await call('GET', '/api/org/devkeys', SCREEN)).json, { key: false, list: [], org: 'org_1' });
   const r = await call('POST', '/api/org/devkeys', SCREEN, { approve: ROW });
   assert.equal(r.status, 409);
   assert.match(r.json.because, /another Kosmos\+ email/);
