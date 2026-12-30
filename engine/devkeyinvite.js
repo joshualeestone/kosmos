@@ -80,10 +80,10 @@ const MAX_MEMBERS = 500;   // a bound on what a coordinator can put in the page'
 
 /** The company's members an invite can be made for: `{ ok: true, list: [{ member, email }] }` or `{ ok: false, because }`. */
 // 2a round 14: refusals that stay true however often the list is read again; only these take a shown invite away.
-const FINAL_READ = () => new Set([SAY.otherEmail, SAY.noKey, SAY.notAdmin, SAY.unpaid, SAY.notInCompany, SAY.adminNotAllowedFinal]);
+const FINAL_READ = new Set([SAY.otherEmail, SAY.noKey, SAY.notAdmin, SAY.unpaid, SAY.notInCompany, SAY.adminNotAllowedFinal]);
 async function members(opts) {
   const r = await membersRead(opts);
-  return r.ok === false && FINAL_READ().has(r.because) ? { ...r, final: true } : r;
+  return r.ok === false && FINAL_READ.has(r.because) ? { ...r, final: true } : r;
 }
 async function membersRead({ signing, theirs, send, deps, all = false } = {}) {
   if (theirs) return { ok: false, because: SAY.otherEmail };
@@ -119,7 +119,7 @@ async function membersRead({ signing, theirs, send, deps, all = false } = {}) {
   // newest are the ones an admin is likeliest to invite, so the page keeps the newest 500. invite() still looks in all.
   if (!all && list.length > MAX_MEMBERS) list = list.slice(-MAX_MEMBERS);
   // Kosmos+ listed members, none usable here: trying again cannot help. Round 31: invite() reads unclear here too.
-  if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable, ...(all ? { unclear } : {}) };
+  if (rows.length && !list.length) return { ok: false, because: SAY.noneUsable, ...(all ? { unclear, unreadable: badEmail } : {}) };   // 2a round 15: unreadable too
   const left = new Set(rows.map((r) => r.accountId)).size - list.length;   // accounts past the page's 500, or not usable here
   // 2a round 11: why, by count. An account listed once with a bad email and once with a good one is listed, not counted.
   const twins = [...unclear].filter((id) => !seen.has(id)).length;
@@ -138,7 +138,7 @@ async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {
   if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.cannotMake };   // decode's own bound
   if (!PLAIN.test(org)) return { ok: false, because: SAY.cannotMake };
   const now = await members({ signing, send, deps, all: true });
-  if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.because };
+  if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.unreadable && now.unreadable.has(member) ? SAY.badEmail : now.because };
   const row = now.list.find((r) => r.member === member);
   if (!row) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.unreadable && now.unreadable.has(member) ? SAY.badEmail : SAY.gone };   // 2a round 14
   // Round 33: keepJoinCode is a synchronous read-modify-write, so two invites for two members never drop each

@@ -31,6 +31,9 @@ computer has not signed yet. All of it off unless KOSMOS_ORG_DEVKEY_ENROL=1.
 - An email listed for two accounts (case ignored), or one this computer cannot read, is left out of the list, and the page
   says how many for each reason (2a round 11). Make invite says unclear only if the email became a twin after the list was read.
 
+- Make invite clears the invite on screen before it asks (round 21), so an old join code is never shown beside a new
+  attempt; if the request then fails, the old invite is not shown again (2a rounds 12 and 15, deliberate).
+
 ## Weakest premise
 Which account id is which email is the coordinator's word. A breached coordinator that lies in both can have one
 member's computer key recorded under another member. Recorded for the switch-on decision; not fixed in this slice.
