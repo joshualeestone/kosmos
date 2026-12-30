@@ -229,7 +229,7 @@ test('a session that cannot be saved still runs, and says a restart will start a
   assert.match(r.note, /could not save/);
 });
 
-test('kosmos#11983: the reporter sends the front\'s own start as KosmosLaunch, and main reports that at start, not Stop', () => {
+test('kosmos#11983: the reporter sends the front\'s own start as KosmosLaunch, and main reports that at a new conversation\'s start only', () => {
   const spawned = [];
   const spawn = (bin, args) => { const child = new EventEmitter(); child.stdin = Object.assign(new EventEmitter(), { end: () => {} }); child.unref = () => {}; spawned.push(args); return child; };
   front.makeReporter({ spawn, node: '/n/node', env: { KOSMOS_MUSE_BRIDGE: '/b.js' } })('launch');
@@ -237,7 +237,14 @@ test('kosmos#11983: the reporter sends the front\'s own start as KosmosLaunch, a
   // main is not callable in a test (it takes the terminal); its start line is read from the source instead.
   const src = fs.readFileSync(path.join(__dirname, 'musefront.js'), 'utf8');
   const tail = src.slice(src.indexOf('function main('));
-  assert.ok(/else report\('launch'\);/.test(tail), 'main no longer reports its start as a launch');
+  assert.ok(/else report\(fresh \? 'launch' : 'idle'\);/.test(tail), 'main no longer reports a new conversation\'s start as a launch, or a resumed one as a plain idle');
+  assert.ok(/const \{ id, note, fresh \} = startup\(workspace\);/.test(tail), 'main does not read whether the conversation is new');
+  // loadSession says whether it made the id: new the first time, kept after (CONTROL: an unreadable one is new again).
+  const ws = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'muse-fresh-11983-'));
+  assert.equal(front.loadSession(ws).fresh, true, 'a first start read as a resumed conversation');
+  assert.equal(front.loadSession(ws).fresh, false, 'a restart read as a new conversation: its notice would be cleared unread');
+  fs.writeFileSync(front.sessionFile(ws), 'not-an-id\n');
+  assert.equal(front.loadSession(ws).fresh, true, 'CONTROL: an unreadable kept id makes a new conversation');
   assert.ok(!/else report\('idle'\);/.test(tail), 'main reports its start as a turn end (Stop) again');
 });
 

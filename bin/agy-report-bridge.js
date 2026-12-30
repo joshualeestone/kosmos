@@ -359,7 +359,8 @@ function reportFor(eventName, payload, nowMs) {
    This bridge runs for agy's own hooks on a Mac or Linux only (engine/agyrefresh.js); wired for a per-turn Windows
    agent it would have to stand down for KOSMOS_PER_TURN=1 as the Gemini and Grok bridges do.
    The Muse front (engine/musefront.js) sends its own PreInvocation and Stop through this bridge with neither field,
-   so a Muse agent gets no mark and stays "cannot tell", as before. No payload carries the reply's words, so unlike
+   so a Muse agent gets no turn mark and stays "cannot tell", as before (its start of a new conversation goes as
+   KosmosLaunch, kosmos#11983, which is no turn mark either). No payload carries the reply's words, so unlike
    Grok an end does not need them; that a NO_TOOL_CALL with no error is a reply is the measured premise. */
 function turnOf(eventName, payload) {
   if (!payload || typeof payload !== 'object') return undefined;

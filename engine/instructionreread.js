@@ -166,8 +166,9 @@ function settle(owed, session, verdict, DELIVERY, now = Date.now()) {
 }
 
 /* Pure: has the agent started a session since the debt began? `rows` is engine/selfreport.history (oldest first); a
-   'started' report is written at every session start, and (kosmos#11983) an Antigravity or Muse launch writes an idle
-   marked 'launch' (isLaunch). true, false, or null when the history is unknown (keep the debt). */
+   'started' report is written at every session start, and (kosmos#11983) an Antigravity launch, or a Muse front's start
+   of a NEW conversation, writes an idle marked 'launch' (isLaunch): each reads the whole instructions file then (agy is
+   started fresh by the supervisor; a resumed Muse conversation is not marked, since whether it re-reads is unmeasured). true, false, or null when the history is unknown (keep the debt). */
 const isLaunch = (r) => !!r && r.state === 'idle' && r.by === 'auto' && r.turn === 'launch';
 function startedSince(rows, at) {
   if (!Array.isArray(rows)) return null;   // a cut history (rows.truncated) can only miss a start: one extra line, never a lost one
