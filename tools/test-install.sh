@@ -224,6 +224,9 @@ DATA_PATHS_BEFORE="$(data_paths)"
 #   engine/restartnote.js atStart() reads the previous beat, then writes store.ROOT/board-alive.json ({ at }) and
 #   rewrites it once a minute, so it lands on first boot like the boot markers above. It holds only a timestamp.
 #   #5497 added the boot-time write without updating this list, so the 0.7.28 cut red-flagged it here; blessed now.
+# ⇒ board-starts.json (kosmos#2958): engine/restartnote.js atStart() keeps each board start (its time, who started it,
+#   whether it made a restart note and, if not, why), so it lands on first boot like board-alive.json. Only times and
+#   fixed words. 'board-s' sorts after 'board-a' and before 'board-u'.
 # ⇒ board-up.json (kosmos#9655): engine/boardup.js atStart() writes store.ROOT/board-up.json ({ lastBeatAt, downs })
 #   at board start and rewrites it once a minute, so a repeating task's missed run can say Kosmos was not running
 #   then. Only timestamps. 'board-u' sorts after 'board-a'.
@@ -244,7 +247,7 @@ DATA_PATHS_BEFORE="$(data_paths)"
 # (engine/irreversiblehold-setting.js settleDefault); this sandbox board settles it off. ('i') sorts after community.
 # kosmos#7411: the board records the version it starts on and when (engine/restartline.js atStart), so the
 # restart line can name the agents started before an update. version-start.json ('v') sorts last.
-EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/board-up.json ./Kosmos/community.json ./Kosmos/irreversible-hold.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
+EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/board-starts.json ./Kosmos/board-up.json ./Kosmos/community.json ./Kosmos/irreversible-hold.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
 
 # ⚠️ THE PRODUCT'S DEFAULT PORT, RECORDED BEFORE ANYTHING RUNS, and checked
 # again at the end. Found by Splinter, 2026-08-21: a test run left a board
