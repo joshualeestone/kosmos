@@ -146,6 +146,10 @@ function guideText() {
   '',
   '`kosmos task ran <project-id> <task-number> --unchanged "what it checked"`',
   '',
+  'A task that does not repeat, which you check now and then until it is done, takes the same command with',
+  '`--unchanged` only: its history then shows you checked and found nothing new. When a check of it',
+  'finds something, change the task or close it instead.',
+  '',
   'A repeating task with a one-off part can be marked built when that part is done: it waits for the person to check',
   'it, and its runs go on (record each with `kosmos task ran`). It stops repeating only when someone closes it.',
   ].join('\n');

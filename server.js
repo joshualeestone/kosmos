@@ -33815,6 +33815,8 @@ const server = http.createServer(async (req, res) => {
             // Review 8: no such project, no such task, a task that does not repeat or is closed: recordRun below gives
             // that reason (404/400/409), so the file is not judged first and cannot hide it.
             const tReal = projF ? tasks.byNumber(projF, taskRepeat[2]) : null;
+            // kosmos#12002: a check of a task that does not repeat takes no file (recordRun refuses a reading the same way).
+            if (tReal && !tReal.repeat && !tasks.progressOf(tReal).closed && body.unchanged === true) throw new Error('a reading or a file goes with a repeating task\'s run, so this check of a task that does not repeat was not recorded; record it with --unchanged and what it checked');
             if (projF && tReal && tReal.repeat && !tasks.progressOf(tReal).closed) {
             if (typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
             // Review 6: a retry carrying the run id of a command already recorded (both CLIs send one on every attempt) is
@@ -33901,7 +33903,7 @@ const server = http.createServer(async (req, res) => {
       }
       /* kosmos#6894: a run that changed something is said in the project room (taskrepeat.roomRunLine), so the room does not
          look idle while the job runs. Unchanged runs and duplicates say nothing there. Best effort, as every room note. */
-      if (taskRepeat[3] === 'ran' && task) {
+      if (taskRepeat[3] === 'ran' && task && task.checked !== true) {   // kosmos#12002: a check found nothing new, so the room hears nothing (defensive: its line is empty anyway, as a one-off keeps no run fields)
         const key = id + '#' + task.number;
         let said = ROOM_RUN_SAID.get(key) || null;
         /* Review 3: what the room heard belongs to one rule. A changed or cleared rule (closing a task clears it) starts
@@ -33936,7 +33938,7 @@ const server = http.createServer(async (req, res) => {
       // Review 1: the reading SENT (masked as stored), never only the stored one, so a run absorbed as a duplicate still
       // answers for what it found.
       const vsTold = taskRepeat[3] === 'ran' && typeof body.value === 'string' && task ? tasks.versusTold(task, guideMasked(viaScreen ? null : by, body.value)) : null;
-      sendJson(res, 200, { task: taskForCaller(req, body, task), ...(vsTold ? { vs_told: vsTold } : {}), ...(task.duplicate ? { duplicate: true } : {}), ...(task.repeat ? { words: taskrepeat.describe(task.repeat), next_at: taskrepeat.nextAfter(task.repeat, Date.now()) } : {}), ...(taskRepeat[3] === 'repeat' && body && body.every !== undefined && task.repeat && taskrepeat.titleDayClash(task.sentence, task.repeat) ? { title_clash: taskrepeat.titleDayClash(task.sentence, task.repeat), ...titleFixOf(id, task) } : {}) });   // kosmos#10696 part 2: said once, when a rule is saved (review 1: not for a reviewer-only change)
+      sendJson(res, 200, { task: taskForCaller(req, body, task), ...(vsTold ? { vs_told: vsTold } : {}), ...(task.duplicate ? { duplicate: true } : {}), ...(task.checked ? { checked: true } : {}), ...(task.repeat ? { words: taskrepeat.describe(task.repeat), next_at: taskrepeat.nextAfter(task.repeat, Date.now()) } : {}), ...(taskRepeat[3] === 'repeat' && body && body.every !== undefined && task.repeat && taskrepeat.titleDayClash(task.sentence, task.repeat) ? { title_clash: taskrepeat.titleDayClash(task.sentence, task.repeat), ...titleFixOf(id, task) } : {}) });   // kosmos#10696 part 2: said once, when a rule is saved (review 1: not for a reviewer-only change)
     }).catch((err) => {
       sendJson(res, 400, { error: String((err && err.message) || 'we could not read that request') });
     });
