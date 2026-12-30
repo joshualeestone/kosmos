@@ -259,11 +259,12 @@ function pointerMissedNote(name) {
 /* kosmos#12016: a restart Kosmos promised is STUCK, and told in the agent's direct conversation, only when it is failing,
    never while it waits as designed (it is working, it has something running, quiet hours or the usage cap: "it never
    interrupts"). Failing: a restart that was tried and refused (lastRefusal, before the give-up), or, STUCK_MS after the
-   ask with the agent idle, a wait on one of FAILING_WAITS (the handoff never written, words left in its box, a reading
-   that keeps failing). stuckFor says which, or null. */
+   ask with the agent idle, a wait on one of FAILING_WAITS (the handoff never written, words left in its box, what it
+   runs unreadable). An unreadable memory is not one: a Clear gives it by design, and the direct conversation shows no
+   line without a reading anyway. stuckFor says which, or null. */
 const STUCK_MS = 30 * 60 * 1000;
 const FAILING_WAITS = new Set(['its handoff is not written yet', 'it has words unsent in its box',
-  'what it has running could not be read', 'its memory could not be read',
+  'what it has running could not be read',
   'it held text in its box, or could not be read, just before the restart', 'its handoff changed just before the restart']);
 /* Waits that say nothing either way (a ready pass, a fresh ask): they neither set nor clear lastFailingWhy, so a restart
    that keeps falling back at the last check is still seen as failing between its fallbacks. Any other wait is by design
