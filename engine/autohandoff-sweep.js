@@ -117,10 +117,13 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
   return { prompted, lastBand: bands };
 }
 
-/* kosmos#11999: whether Kosmos restarts this agent once its handoff is written: the pass is on (`restarts`) and it is a
-   Claude agent (engine/autorestart.js restarts only those). One test for the prompt and the room note. */
+/* kosmos#11999: whether Kosmos restarts this agent once its handoff is written: the pass is on (`restarts`), it is a
+   Claude agent, and it is one the restart's idle test can ever pass (assigner.idleCard: a card of ours, not switched
+   off). One test for the prompt, the room note and the ask the restart waits on, so none promises a restart that
+   engine/autorestart.js could never make. */
 function restartsAgent(restarts, card) {
-  return restarts === true && !!card && (card.runner == null || String(card.runner) === 'claude');
+  return restarts === true && !!card && (card.runner == null || String(card.runner) === 'claude')
+    && card.isNamedOurs === true && !(card.swarm && card.swarm.active === false);
 }
 
 /* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, so
