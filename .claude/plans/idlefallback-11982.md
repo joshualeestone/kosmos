@@ -82,3 +82,6 @@ covers the last 7 hours, 0 unknown.
   deliver), and the span began 60s before the send: both start at the send now (NOTICE_SLACK_MS
   gone). NIT filed as #11984 (a room post copies the turn-start sentence; history-wide, msgstatus
   too). Mutations red: no blocked end, wake slack, span slack. 26 files: 1103, 1102 pass.
+- Review 10 (sonnet): WARNING a notice turn whose first report is the automatic blocked (its
+  working row lost) did not end there: fixed, arm added. NIT: an arm decides the by-auto half
+  (the agent's own blocked does not end it). Mutations red. Send-time and slack checks clean.

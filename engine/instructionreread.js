@@ -187,7 +187,8 @@ function startedSince(rows, at) {
    from the send to its end: when its first busy row is a marked turn start, the marked turn end
    (an idle the agent reports itself mid-turn is not one, review 7, nor the board's own idle when a permission prompt is
    pressed); otherwise the first idle the agent did not report itself (that press included, review 8); either way a
-   person's clear, or a provider failure's automatic blocked (a failed turn's end, with no idle after it, review 9); or
+   person's clear, or a provider failure's automatic blocked (a failed turn's end, with no idle after it, review 9;
+   review 10: also when it is the turn's first report); or
    up to the next start, stop or marked turn start, whichever comes first (review 6). It starts at the send and the turn
    it woke is the first busy row at or after it (review 9: the send time is taken before deliver, so a row before it is
    never the notice's).
@@ -211,6 +212,7 @@ function turnSince(rows, at, sent = []) {
   const spans = (Array.isArray(sent) ? sent : []).filter(Number.isFinite).map((t) => {
     const woke = valid.find((r) => r.at >= t && r.at <= t + NOTICE_GRACE_MS && busy(r));
     if (!woke) return [t, t + NOTICE_GRACE_MS];
+    if (woke.state === 'blocked' && woke.by === 'auto') return [t, woke.at];   // review 10: it failed before any other report
     for (const r of valid) {
       if (!(r.at > woke.at)) continue;
       // Its end, inclusive: a person's clear; for a marked turn its marked end; else an idle the agent did not report itself.
