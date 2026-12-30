@@ -157,8 +157,9 @@ async function passOnce(o) {
       return { acts };
     }
     const why = (out && out.because) || 'the restart did not answer';
-    /* PARTIAL: it may have happened (the window closed and the start did not confirm, or it ran out of time). Never tried
-       again on a maybe: the caller tells the agent in words true in either session. */
+    /* PARTIAL: it may have happened (the window closed and the start did not confirm, or it ran out of time). Not tried
+       again on this ask: the caller tells the agent in words true in either session. A later band's ask on the same climb
+       may restart it again (review 3): if it is still over the threshold, the restart never happened. */
     if (out && out.outcome === o.PARTIAL) {
       o.pending.delete(session);
       acts.push({ session, act: 'maybe-restarted', why, path: entry.path, outcome: out.outcome });

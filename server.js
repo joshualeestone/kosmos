@@ -3887,16 +3887,17 @@ function autohandoffTellRooms(session, name, fill, restarts) {
   for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* the note is furniture */ } }
   return wrote;
 }
-/* kosmos#9486 slice 9: one minute of the auto-handoff sweep (#1724), off the board's thread. It decides on the shared
-   reading (sweepRosterWait, up to 20 s old: a context fill that old only moves a prompt by seconds, and the band
-   advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
-   minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
-   nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
 /* kosmos#11999: Auto-save restarts an agent once the handoff it asked for is written and the agent is idle with nothing
    running (engine/autorestart.js says when; it never interrupts). Part of Auto-save, no switch of its own. Only where
    the board really starts agents (live execution: inert under tests), never on Windows (its rows give no reading of what
    runs), and AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF=1 is the operator's brake (and the card's control). */
 const autorestartPending = new Map();   // session -> the climb's first ask (autorestart.noteAsked)
+/* Review 3: agents whose restart was given up on this climb (refused MAX_TRIES times, or it can never start them). They were
+   told to carry on, so the climb's later bands ask for a plain handoff and wait on nothing; the sweep clears an agent here
+   when its fill drops under the threshold. A PARTIAL is NOT marked: if the old session is still up, the restart never
+   happened, and the next band may ask and restart again. Neither map is cleared when the pass is off (autorestartOn): the
+   brake and the platform are fixed for the life of the process, and an off pass never fills them. */
+const autorestartGivenUp = new Map();
 function autorestartOn() {
   try {
     return process.platform !== 'win32' && process.env.AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF !== '1'
@@ -3946,6 +3947,7 @@ async function autorestartTick(o = {}) {
     if (!setting.enabled) { pending.clear(); return null; }   // Auto-save switched off: nothing it asked for is acted on
     const roster = await (o.read || sweepRosterWait)();
     if (!Array.isArray(roster)) return null;
+    let panes = null;
     const out = await autorestart.passOnce({
       pending,
       roster,
@@ -3960,7 +3962,8 @@ async function autorestartTick(o = {}) {
       }),
       heldByMove: o.heldByMove || ((session) => removal.heldByMove(session)),
       fresh: o.fresh || (() => safeRosterUnheld({ after: true })),
-      startOf: o.startOf || ((session) => sessionStartForAsync(session)),
+      // Review 3: one pane listing a tick for every waiting agent's start, read the first time one is asked for.
+      startOf: o.startOf || ((session) => { if (!panes) panes = require('./engine/status').paneRosterAsync().catch(() => null); return panes.then((roster) => (Array.isArray(roster) ? sessionStartForAsync(session, { roster }) : null)); }),
       boxEmpty: o.boxEmpty || ((card) => chat.inputBoxEmpty(card)),   // the live box: unread or holding text is not empty
       restart: o.restart || ((session, start) => autorestartRestart(session, start, { remember: (o.pickupDeps || autorestartPickup).remember })),
       RESTARTED: removal.OUTCOME.RESTARTED,
@@ -3973,6 +3976,7 @@ async function autorestartTick(o = {}) {
       try { const line = autorestart.logLine(a); if (line) write(line); } catch { /* best effort */ }
       // Told it would be restarted, so told it was not (and its person how to do it); a maybe is said true either way.
       if (a.act === 'gave-up') {
+        try { (o.givenUp || autorestartGivenUp).set(a.session, true); } catch { /* best effort */ }
         say(a.session, autorestart.carryOnLine());
         try { (o.gaveUp || autorestartGaveUp)(a.session, a.why, a.cannotStart === true); } catch { /* furniture */ }
         continue;
@@ -3995,7 +3999,12 @@ async function autorestartTick(o = {}) {
   } finally { autorestartBusy = false; }
 }
 let autohandoffBusy = false;
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn()) {
+/* kosmos#9486 slice 9: one minute of the auto-handoff sweep (#1724), off the board's thread. It decides on the shared
+   reading (sweepRosterWait, up to 20 s old: a context fill that old only moves a prompt by seconds, and the band
+   advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
+   minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
+   nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -4031,18 +4040,16 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       postAsked,
       told,
       restarts,   // kosmos#11999
+      gaveUp,     // kosmos#11999 review 3: not promised again on a climb whose restart was given up
     });
     // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
     for (const p of (swept && swept.prompted) || []) {
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
       /* kosmos#11999: a prompt that may have landed (anything but COULD_NOT) is an ask the restart waits on, for a Claude
-         agent only (autohandoffSweep.restartsAgent, the same test its prompt's wording used). */
-      if (restarts && p.verdict !== chat.DELIVERY.COULD_NOT && asks.has(p.session)) {
-        const row = roster.find((c) => c && c.sessionName === p.session);
-        if (autohandoffSweep.restartsAgent(true, row)) {
-          const k = asks.get(p.session);
-          try { autorestart.noteAsked(pending, p.session, { before: { exists: k.snap.exists, mtimeMs: k.snap.mtimeMs }, path: k.snap.path, at: k.at, fill: k.fill }); } catch { /* best effort */ }
-        }
+         agent the prompt promised a restart to (p.restarts: the very answer its wording used, review 3). */
+      if (p.restarts === true && p.verdict !== chat.DELIVERY.COULD_NOT && asks.has(p.session)) {
+        const k = asks.get(p.session);
+        try { autorestart.noteAsked(pending, p.session, { before: { exists: k.snap.exists, mtimeMs: k.snap.mtimeMs }, path: k.snap.path, at: k.at, fill: k.fill }); } catch { /* best effort */ }
       }
       // kosmos#11532: sweepOnce marks the climb's first prompt (p.tell); the later bands and retries of that climb do not.
       if (p.tell) {
@@ -4055,7 +4062,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         if (now === null || now < setting.threshold) { told.delete(p.session); continue; }
         let wrote = 0;
         // No name: '' gives nearFullNote's nameless words ("its AI Settings"), never a tmux session id.
-        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now, autohandoffSweep.restartsAgent(restarts, row)); } catch { wrote = 0; }
+        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now, p.restarts === true); } catch { wrote = 0; }   // review 3: the prompt's own answer
         if (!(wrote > 0)) told.delete(p.session);
       }
     }

@@ -60,11 +60,13 @@ const path = require('path');
  * @param {boolean} [o.restarts]  kosmos#11999: Kosmos restarts an agent once its handoff is written (engine/autorestart.js),
  *   so a Claude agent's prompt says so (autohandoff.handoffPrompt's `restarts`). Other runners keep the old closing line.
  * @param {Function} [o.hasJob]  kosmos#11999: restartsAgent's launch-job check (tests inject it; default create.hasJob).
+ * @param {Map} [o.gaveUp]  kosmos#11999 review 3: agents whose restart was given up on this climb. They are not promised a
+ *   restart again until the climb ends (cleared here with the band); each prompt says in `restarts` whether it promised one.
  * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,tell:boolean,unsubmitted:boolean,
  *   remembered:boolean,confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six:
  *   kosmos#8021, for promptLogLine; tell: kosmos#11532, this is the climb's first prompt and the rooms are to be told)
  */
-function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told, restarts, hasJob }) {
+function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told, restarts, hasJob, gaveUp }) {
   const bands = lastBand instanceof Map ? lastBand : new Map();
   const asked = postAsked instanceof Map ? postAsked : new Map();
   const toldOn = told instanceof Map ? told : null;
@@ -79,6 +81,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
     if (fill < setting.threshold) {
       // Below the trigger: clear any stale band so a fresh climb re-prompts.
       bands.delete(key);
+      if (gaveUp) gaveUp.delete(key);   // kosmos#11999 review 3: a new climb may be restarted again
       asked.delete(key);   // #5307: a fresh climb may ask for its post again
       if (toldOn) toldOn.delete(key);   // kosmos#11532: and its rooms are told again
       continue;
@@ -89,7 +92,10 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
     // Once per climb: an agent already asked on this climb gets the plain handoff.
     let c = null;
     if (typeof community === 'function' && !asked.has(key)) { try { c = community(key); } catch { c = null; } }
-    const text = autohandoff.handoffPrompt(fill, pathFor(key), c, restartsAgent(restarts, a, hasJob));
+    /* kosmos#11999: one answer for this prompt's wording, the ask the restart waits on and the room note (the caller reads
+       `restarts` off the prompt). Not after a give-up on this climb: the agent was just told to carry on. */
+    const promise = restartsAgent(restarts, a, hasJob) && !(gaveUp && typeof gaveUp.has === 'function' && gaveUp.has(key));
+    const text = autohandoff.handoffPrompt(fill, pathFor(key), c, promise);
     const verdict = deliver(key, text);
     const state = verdict && verdict.state;
     /* The ask counts as made on anything that may have landed (PLACED, and UNCONFIRMED, which can have arrived), so a
@@ -106,7 +112,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
        the line was pasted and its Enter did not take; `remembered`: chat kept it as an unsent line of its own (its
        unsentSeq), which is what lets a retry, the next delivery or the stuck-input sweep press it later; `keptMixed`:
        it was kept beside other text in the box, so it is pressed only once the whole line shows alone (#6249). */
-    prompted.push({ session: key, fill, verdict: state || null, advanced, tell,
+    prompted.push({ session: key, fill, verdict: state || null, advanced, tell, restarts: promise,
       unsubmitted: !!(verdict && verdict.unsubmitted === true),
       remembered: !!(verdict && Number.isInteger(verdict.unsentSeq)),
       keptMixed: !!(verdict && verdict.keptMixed === true),

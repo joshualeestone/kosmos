@@ -293,3 +293,31 @@ test('the pass hands the restart the start it read', async () => {
   await tick(h.o); await tick(h.o);
   assert.deepEqual(starts, [555]);
 });
+
+test('review 3: once a restart is given up, the climb\'s later bands ask for a plain handoff and wait on nothing', async () => {
+  const givenUp = new Map();
+  const h = harness({ o: {
+    restart: async () => ({ outcome: removal.OUTCOME.REFUSED, because: 'x', cannotStart: true }),
+    givenUp,
+  } });
+  ask(h.pending, S.quiet);
+  await tick(h.o); await tick(h.o);
+  assert.equal(givenUp.has(S.quiet), true, 'a give-up was not marked for the climb');
+  const sent = [];
+  const told = [];
+  const pending = new Map();
+  const row = () => [card('quiet', 96)];
+  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => row(), () => row(), ON,
+    (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, (s, n, f, r) => { told.push(r); return 1; }, new Map(), pending, true, givenUp);
+  assert.equal(sent.length, 1, 'fixture: the 95% band was not asked');
+  assert.match(sent[0], /Keep working after this/, 'the agent was promised a restart right after being told to carry on');
+  assert.equal(pending.size, 0, 'a given-up climb was waited on again');
+  assert.deepEqual(told, [false], 'the room was told Kosmos restarts it');
+  /* CONTROL: the same band with no give-up promises the restart. */
+  const s2 = [];
+  const p2 = new Map();
+  await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => row(), () => row(), ON,
+    (s, text) => { s2.push(text); return { state: chat.DELIVERY.PLACED }; }, () => 1, new Map(), p2, true, new Map());
+  assert.match(s2[0], /Kosmos restarts you/);
+  assert.equal(p2.size, 1);
+});
