@@ -312,3 +312,19 @@ test('kosmos#11999 review 15: a wrapped task description is not another task', (
   assert.equal(status.footerReadIn('no composer here'), false);
   assert.equal(status.footerReadIn(null), null);
 });
+
+test('kosmos#11999 review 17: a statusline reading "● main" does not hide the footer; an empty rule is not a read; five tasks still read', () => {
+  const RULE = '\u2500'.repeat(80);
+  const top = ['x', '', RULE, '\u276f\u00a0', RULE];
+  const branch = [...top, '  \u25cf main', '  \u23f5\u23f5 bypass permissions on \u00b7 1 shell \u00b7 \u2193 to manage'].join('\n');
+  assert.equal(status.backgroundShellsIn(branch), 1, 'a "● main" statusline hid the shell in the footer');
+  assert.equal(status.backgroundTasksIn(branch), 0);
+  assert.equal(status.backgroundTasksIn([...top, '  \u25cf main', '  \u25cf 2 files changed', '  \u23f5\u23f5 bypass permissions on'].join('\n')), 0, 'statusline rows read as tasks');
+  assert.equal(status.footerReadIn(top.join('\n')), false, 'a rule with nothing under it read as a footer');
+  const many = [...top, '  ada', '  \u23f5\u23f5 bypass permissions on \u00b7 1 shell', '', '\u276f \u23fa main'];
+  for (let i = 0; i < 6; i++) many.push('  \u25ef general-purpose  task ' + i);
+  const t = many.join('\n');
+  assert.equal(status.backgroundTasksIn(t), 6, 'a long list with a focused head read as none');
+  assert.equal(status.backgroundShellsIn(t), 1);
+  assert.equal(status.footerReadIn(t), true);
+});

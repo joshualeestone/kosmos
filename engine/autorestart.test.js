@@ -526,3 +526,11 @@ test('review 14: a long step whose duration grows logs its wait once', async () 
   for (let i = 0; i < 3; i++) for (const a of (await ar.passOnce(d.o)).acts) { const l = ar.logLine(a); if (l) lines.push(l); }
   assert.equal(lines.length, 1, 'logged every minute: ' + lines.join(''));
 });
+
+test('review 17: with no clock reading, no steady pass is added (the 45 s gap cannot be shown)', async () => {
+  const d = deps();
+  d.o.now = () => { throw new Error('no clock'); };
+  ask(d.o.pending);
+  for (let i = 0; i < 4; i++) await ar.passOnce(d.o);
+  assert.deepEqual(d.seen.restarts, [], 'restarted with no clock');
+});

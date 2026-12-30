@@ -2287,9 +2287,10 @@ function rowsUnderComposer(text) {
   const box = claudeBox(rows);   // kosmos#11311: a box taller than it shows has its own edges
   let at = -1;
   /* Review 1 (nit): an older Claude Code draws its prompt as `> `, as test-support/fleet.js's idle screen does. */
-  /* Review 14: a focused task-list row ("❯ ⏺ main") also starts with "❯ ", but under a drawn box claudeBox finds the
-     composer's own rules first, so it is never taken for the prompt (tested in status.unsenttext-11311). */
-  for (let i = 0; i < rows.length; i += 1) if (/^(?:\u276f|>)(?:[\u00a0 ]|$)/.test(rows[i])) at = i;
+  for (let i = 0; i < rows.length; i += 1) {
+    // Review 17: a long task list pushes the rule past claudeBox's window; a focused task row is still not the prompt.
+    if (/^(?:\u276f|>)(?:[\u00a0 ]|$)/.test(rows[i]) && !/^\u276f\s*[\u23fa\u25cf\u25ef]\s/.test(rows[i].replace(/\u00a0/g, ' '))) at = i;
+  }
   if (at < 0 && !box) return null;
   let rule = box ? box.low : -1;
   for (let i = at + 1; !box && i < rows.length; i += 1) if (COMPOSER_RULE.test(rows[i])) { rule = i; break; }
@@ -2302,9 +2303,12 @@ function backgroundShellsIn(text) {
   if (!rows) return 0;
   let n = 0;
   let inList = false;
+  let prev = null;   // the row right under the rule has no blank row above it
   for (const row of rows) {
-    if (TASK_LIST_HEAD.test(row)) { inList = true; continue; }
-    if (inList) { if (row === '') inList = false; continue; }
+    const was = prev; prev = row;
+    if (was === '' && TASK_LIST_HEAD.test(row)) { inList = true; continue; }
+    if (inList) { if (row === '') { inList = false; continue; } if (TASK_ROW.test(row)) continue; }
+    // Review 17: any other row is still read as a footer item, so a list head mistaken for one cannot hide the footer.
     n = Math.max(n, backgroundJobsInRow(row));
   }
   return n;
@@ -2316,22 +2320,25 @@ function backgroundShellsIn(text) {
    list's rows are their own count (backgroundTasksIn), never read as footer items, so a description with a comma is
    not counted as shells and the restart confirm words a helper agent as one. Review 15: only rows that start with a task
    glyph count, so a wrapped description or a hint row is not another task. A custom statusline drawing only "● main"
-   (a branch) would read as an empty list: no task, and the rows below it skipped as footer items; it fails toward not
-   restarting. */
+   (a branch) sits right under the rule with no blank row above it, so it never opens the list (review 17). */
 function backgroundTasksIn(text) {
   const rows = rowsUnderComposer(text);
   if (!rows) return 0;
   let n = 0;
   let inList = false;
+  let prev = null;   // the row right under the rule has no blank row above it
   for (const row of rows) {
-    if (TASK_LIST_HEAD.test(row)) { inList = true; continue; }
+    const was = prev; prev = row;
+    // Review 17: the list is drawn after a blank row (measured), so a statusline row reading "● main" is not its head.
+    if (was === '' && TASK_LIST_HEAD.test(row)) { inList = true; continue; }
     if (inList) { if (row === '') inList = false; else if (TASK_ROW.test(row)) n += 1; }
   }
   return n;
 }
 /* Review 15: whether the footer could be read at all (a composer with a rule under it); null when there was no capture.
    The restart reads "nothing running" only from a footer it read (server.js autorestartTick's running seam). */
-function footerReadIn(text) { return text == null ? null : rowsUnderComposer(text) !== null; }
+// Review 17: a rule with nothing drawn under it is not a footer read.
+function footerReadIn(text) { if (text == null) return null; const r = rowsUnderComposer(text); return !!r && r.some((x) => x !== ''); }
 const tasksSeen = new Map();
 function backgroundTasksOf(pane, text) {
   try {
