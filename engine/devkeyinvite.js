@@ -132,12 +132,13 @@ async function membersRead({ signing, theirs, send, deps, all = false } = {}) {
  * Make an invite for `member` (an account id the page was shown): read the members again, make and keep a new code
  * (replacing an earlier one for that member), and answer `{ ok: true, invite, email, because }` or `{ ok: false, because }`.
  */
+// 2a round 18: invite()'s own lasting refusals say final too, as members() does.
 async function invite(member, { org, signing, theirs, send, dataRoot, deps } = {}) {
-  if (theirs) return { ok: false, because: SAY.otherEmail };
-  if (!signing) return { ok: false, because: SAY.noKey };
+  if (theirs) return { ok: false, because: SAY.otherEmail, final: true };
+  if (!signing) return { ok: false, because: SAY.noKey, final: true };
   if (typeof org !== 'string' || !org || typeof member !== 'string' || !ID.test(member)) return { ok: false, because: SAY.gone };
-  if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.cannotMake };   // decode's own bound
-  if (!PLAIN.test(org)) return { ok: false, because: SAY.cannotMake };
+  if (typeof signing.adminId !== 'string' || !PLAIN.test(signing.adminId)) return { ok: false, because: SAY.cannotMake, final: true };   // decode's own bound
+  if (!PLAIN.test(org)) return { ok: false, because: SAY.cannotMake, final: true };
   const now = await members({ signing, send, deps, all: true });
   if (!now.ok) return { ok: false, because: now.unclear && now.unclear.has(member) ? SAY.unclear : now.unreadable && now.unreadable.has(member) ? SAY.badEmail : now.because, ...(now.final ? { final: true } : {}) };   // 2a round 16
   const row = now.list.find((r) => r.member === member);
