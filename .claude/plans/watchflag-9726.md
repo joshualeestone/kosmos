@@ -20,7 +20,9 @@ stalled runner the moves still run before it.
 
 ## Weakest premise
 That the stalled run's moves ran before finish(). GCD main-queue asyncAfter blocks with earlier deadlines run first
-once the thread frees, which is what the run's own report (moved 450 at report time) shows.
+once the thread frees; the only evidence is the run's own report (moved 450 at report time), and nothing in the
+change asserts the order. It holds for the modes that queue their moves (stepped, stalled, heldAsk); the animated
+modes' frames come from the display.
 
 ## Test
 iOS only, DEBUG only. No simulator on the fleet Mac: proven on hosted iPhone CI (ui-ready label). The failing test is
