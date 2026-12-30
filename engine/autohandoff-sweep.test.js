@@ -174,6 +174,10 @@ test('kosmos#12016: restartBlocker names each reason, and is empty exactly when 
     [true, ours, () => { throw new Error('EACCES'); }, undefined, 'Kosmos cannot find how it was started'],
     [true, ours, () => true, undefined, ''],
     [true, { ...ours, runner: null }, () => true, undefined, ''],
+    /* The agent's own reasons win on a board that restarts nobody too: a paused swarm stays silent, and the steps match. */
+    [false, { ...ours, swarm: { active: false } }, () => true, 'Kosmos does not restart agents on Windows', 'its swarm is paused'],
+    [false, { ...ours, isNamedOurs: false }, () => true, 'Kosmos does not restart agents on Windows', 'Kosmos did not start it'],
+    [false, null, () => true, undefined, 'Kosmos cannot read it'],
   ];
   for (const [restarts, card, has, off, want] of cases) {
     assert.equal(restartBlocker(restarts, card, has, off), want, JSON.stringify([restarts, card, off]));
