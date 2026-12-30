@@ -146,7 +146,14 @@ function chk(ok, label, extra) {
 
     // A control inside the row keeps its own action: the project name opens the project, not the task.
     await page.locator('#tsk-groups .tsk-row', { hasText: S }).first().locator('[data-open-project]').click();
-    await page.waitForTimeout(800);
+    // Wait for EITHER view to show, not a fixed 800 ms: on webkit the project view can take longer, and a
+    // read before it shows reads {task:false, project:false} (the 12-30 nightly, #12012). Waiting for either
+    // keeps the check able to fail: the task opening still fails it, and so does nothing opening in 5 s.
+    await page.waitForFunction(() => {
+      const shown = (v) => !!v && !v.hidden && v.getClientRects().length > 0;
+      const tv = document.getElementById('pj-task-view'), pv = document.getElementById('pj-one-view');
+      return shown(tv) || (shown(pv) && pv.innerText.includes('Spring launch'));
+    }, null, { timeout: 5000 }).catch(() => {});
     const projOpen = await page.evaluate(() => {
       const tv = document.getElementById('pj-task-view'), pv = document.getElementById('pj-one-view');
       return { task: !!tv && !tv.hidden && tv.getClientRects().length > 0, project: !!pv && !pv.hidden && pv.getClientRects().length > 0 && pv.innerText.includes('Spring launch') };
