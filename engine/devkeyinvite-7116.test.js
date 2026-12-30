@@ -250,7 +250,7 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   // Round 22: a status means the coordinator refused the call, not escrowd the entry (the relay's sign route).
   assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended, 'no status: the entry ended, a new invite');
   assert.equal(await say({ status: 400, code: 'devkey_bad_join' }), di.SAY.notSent, 'a 400 refused the call');
-  assert.equal(await say({ status: 429, code: 'rate_limited' }), di.SAY.notSent, 'a rate limit is not a dead invite');
+  assert.equal(await say({ status: 429, code: 'rate_limited' }), di.SAY.busy, 'a rate limit is not a dead invite');
   const mk = macKey();
   const kept = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: signRefused({ code: 'roster_signers' }).send, deviceKey: mk });
   assert.equal(kept.because, di.SAY.stillOpen);
@@ -260,6 +260,7 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   // 2b round 7: a 5xx on sign may follow escrowd acting, so it may have arrived; a 4xx refusal was not taken.
   assert.equal(await say({ status: 503, code: 'devkey_bad_join' }), di.SAY.unsure, 'a 5xx on sign: it may have arrived');
   assert.equal(await say({ status: 403, code: 'org_not_admin' }), di.SAY.notSent, 'CONTROL: a 4xx refusal was not taken');
+  assert.equal(await say({ status: 429 }), di.SAY.busy, '2b round 9: sign\'s call limit says wait, not try again in a moment');
   // Round 25: a refused key signature is cleared at the coordinator, so this computer sends a new one by pasting again.
   assert.equal(await say({ code: 'roster_new_key_signature' }), di.SAY.newKeySig);
   const ks = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false, code: 'roster_new_key_signature' } }).send, deviceKey: macKey() });
@@ -364,7 +365,10 @@ test('#7116 slice 2b round 1: through the real enrolsign, a start with no answer
 test('#7116 slice 2b round 7: the page\'s fallback for an unreadable join answer is SAY.unsure word for word', () => {
   const page = require('fs').readFileSync(require('path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
   assert.ok(page.includes("'" + di.SAY.unsure.replace(/'/g, "\\'") + "'"), 'the page copy drifted from SAY.unsure');
-  assert.ok(!page.includes("'" + di.SAY.unsure.replace(/'/g, "\\'") + "x'"), 'CONTROL: a sentence the page does not hold is not found');
+  // CONTROL (2b round 9): the same check on a page whose copy drifted by one word finds nothing.
+  const drifted = page.replace(di.SAY.unsure.replace(/'/g, "\\'"), di.SAY.unsure.replace(/'/g, "\\'").replace('to be sure', 'to check'));
+  assert.notEqual(drifted, page, 'the control changed the page');
+  assert.ok(!drifted.includes("'" + di.SAY.unsure.replace(/'/g, "\\'") + "'"), 'CONTROL: a drifted page copy is caught');
 });
 
 test('#7116 slice 2 round 21: every sentence join() matches is still thrown where it comes from', () => {
