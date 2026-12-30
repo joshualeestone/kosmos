@@ -57,7 +57,8 @@ const path = require('path');
  * @param {Map<string,boolean>} [o.told]  kosmos#11532: agents whose rooms were already told on this climb (mutated). Set
  *   here on the climb's first prompt whatever its delivery and cleared here with the band when fill drops. The server's
  *   tick decides each such climb once (kosmos#12016: a promised restart posts nothing and stays decided) and clears it
- *   when it must decide again (a held promise, a note that did not go out). Absent, nobody is told
+ *   when it must decide again (a held promise, a note that did not go out, a fresh row that finds nothing in the way of a
+ *   restart the prompt did not promise). Absent, nobody is told
  * @param {boolean} [o.restarts]  kosmos#11999: Kosmos restarts an agent once its handoff is written (engine/autorestart.js),
  *   so a Claude agent's prompt says so (autohandoff.handoffPrompt's `restarts`). Other runners keep the old closing line.
  * @param {Function} [o.hasJob]  kosmos#11999: restartsAgent's launch-job check (tests inject it; default create.hasJob).
