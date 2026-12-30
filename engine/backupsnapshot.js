@@ -737,6 +737,10 @@ async function takeSnapshot(input, deps) {
 
 async function snapshotInner(input, deps, added, state, fail) {
   const { memberPk, namingKey, namingKeyId, deviceKey, ctx, proofKey } = input;
+  // kosmos#10544 slice (i): with the chunk pool on, each chunk's pool name (the epoch's naming key) is computed beside its
+  // weekly name and returned as poolNames. Nothing else reads it yet: the manifest and the grant are unchanged.
+  const poolNamingKey = input.poolNamingKey;
+  const poolNames = poolNamingKey ? new Set() : null;
   const now = deps.now || Date.now;
   const fs = deps.fs || nodeFs;
   const putChunks = deps.uploadChunks || uploadChunks;
@@ -757,6 +761,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   const roots = rootsOf(input);
   if (typeof roots === 'string') return fail(roots);
   if (!isKey32(memberPk) || !isKey32(namingKey)) return fail('the member key and the naming key must be 32-byte Buffers');
+  if (poolNamingKey !== undefined && !isKey32(poolNamingKey)) return fail('the pool naming key must be a 32-byte Buffer');
   // The id the manifest records must be THIS naming key's: restore matches it against the naming key it
   // unwraps, so a stale id (last period's) would lock in a manifest that can never be opened.
   if (typeof namingKeyId !== 'string' || namingKeyId !== namingKeyIdOf(namingKey)) return fail('the naming key id is not this naming key\'s (backupkeys namingKeyId)');
@@ -1039,6 +1044,7 @@ async function snapshotInner(input, deps, added, state, fail) {
       await pause();
       const name = chunkName(namingKey, piece);
       names.push(name);
+      if (poolNames) poolNames.add(chunkName(poolNamingKey, piece));
       if (objects[name] || pending.has(name)) continue;
       const known = index.get(name);
       // Every name this snapshot references gets one objects entry: its JSON is counted once, here.
@@ -1137,7 +1143,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   if (mk) return fail(`the manifest was stored under a key that is not this snapshot's (${mk})`, { grantSpent: true });
   // sealedInProcess: the seal worker could not be used, so the board waited for the seal (kosmos#7746); its value says
   // which way ('not-sent', 'no-worker', 'worker-ended', 'no-answer').
-  return Object.assign({ ok: true, manifestKey: m.key, files: files.length, skipped: skipped.length + skippedExtra, skippedList: skipped.slice(-SKIPS_REPORTED).reverse(), uploaded, reused, added, bucket: state.bucket }, sealedHere ? { sealedInProcess: sealedHere } : {});
+  return Object.assign({ ok: true, manifestKey: m.key, files: files.length, skipped: skipped.length + skippedExtra, skippedList: skipped.slice(-SKIPS_REPORTED).reverse(), uploaded, reused, added, bucket: state.bucket }, poolNames ? { poolNames: [...poolNames] } : {}, sealedHere ? { sealedInProcess: sealedHere } : {});
 }
 
 /* kosmos#7746: the manifest sealed in a worker thread (engine/backupseal-worker.js), so the board is not frozen for the

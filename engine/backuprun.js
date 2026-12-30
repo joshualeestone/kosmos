@@ -210,6 +210,14 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
       throw new Error('backuprun: periodOf gave a period backupstate does not read');
     }
     ref.state = backupstate.withPeriod(ref.state, p);
+    // kosmos#10544 slice (i): with the chunk pool on, the epoch's pool block is kept (written with the period, before the
+    // snapshot) and its naming key handed to the snapshot, which returns the pool names it computed. Off, nothing changes.
+    let pool = null;
+    if (poolOn(deps)) {
+      // An epoch forEpoch does not take (none is malformed today) only leaves the pool out of this run.
+      try { pool = backupstate.forEpoch(ref.state, String(k.epoch), { memberKeyId }); } catch { pool = null; }
+      if (pool) ref.state = backupstate.withPool(ref.state, pool);
+    }
     try { await backupstate.writeStateAsync(pair.org, pair.member, ref.state); } catch (err) {
       ref.unwritable = true;
       return Object.assign({ ok: false, because: 'this computer could not keep the backup state, so no backup was taken' + fixed(err) }, err && err.retry ? { retry: true } : {}, err && err.code === 'refused' && !err.retry ? { refusedState: true } : {});
@@ -221,6 +229,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     result = await take({
       roots: input.roots, memberPk: k.memberPk, namingKey: p.namingKey, namingKeyId: backupkeys.namingKeyId(p.namingKey),
       deviceKey: dk.privateKey, index: p.index, bucket: p.bucket, ...(k.proofKey ? { proofKey: k.proofKey } : {}),
+      ...(pool ? { poolNamingKey: pool.namingKey } : {}),
       // kosmos#7746 item 3: a kept stop is handed on for STOP_KEPT_MS from its `at` (refreshed while it is measured again
       // within its week; an early stop does not refresh it), and every later-week run no smaller is stopped meanwhile;
       // then one real attempt measures again. So a stop that was wrong (a borderline estimate) holds backups for up to
@@ -241,6 +250,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.
     if (result.measuredStop) ref.state = Object.assign({}, ref.state, { stop: result.measuredStop });
     else if (result.ok === true && ref.state.stop) { const { stop, ...rest } = ref.state; ref.state = rest; }
+    if (pool && Array.isArray(result.poolNames)) ref.state = backupstate.withPool(ref.state, ref.state.pool || pool, result.poolNames);
     const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb) });
     ref.leftOut += after.leftOut || 0;
     const { leftOut, ...kept } = after;
@@ -253,5 +263,8 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
   }
   return result;
 }
+
+/* kosmos#10544: the chunk pool is off unless KOSMOS_BACKUP_POOL is "1" (trimmed, as the relay reads it; tests pass deps.pool). */
+function poolOn(deps) { return deps && typeof deps.pool === 'boolean' ? deps.pool : String(process.env.KOSMOS_BACKUP_POOL || '').trim() === '1'; }
 
 module.exports = { runBackup };
