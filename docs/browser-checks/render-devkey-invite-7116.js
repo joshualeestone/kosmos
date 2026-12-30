@@ -246,6 +246,21 @@ function standIn() {
     await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 1);
     say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && /that invite was for is no longer listed/.test(await page.locator('#plus-org-dkinvite-msg').innerText()),
       `${tag} the invite's own member leaving takes it away and says why (2a round 4)`);
+    // 2a round 6: a refused member read says the board's sentence; a list cut short says how many are not shown.
+    await page.evaluate(() => { window.__b.members = { ok: false, because: 'Only an admin of your company can see its members.' }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /Only an admin/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say((await page.locator('#plus-org-dkinvite-msg').innerText()) === 'Only an admin of your company can see its members.', `${tag} a refused member read says the board's sentence (2a round 6)`);
+    await page.evaluate((l) => { window.__b.members = { ...l, leftOut: 3 }; }, before36);
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /not shown here/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say((await page.locator('#plus-org-dkinvite-msg').innerText()) === '3 members are not shown here.', `${tag} a list cut short says how many are not shown (2a round 6)`);
+    // 2a round 6: an invite answer that is not JSON says the invite could not be made, and shows none.
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_1');
+    await page.evaluate(() => { window.__b.invite = 'no-json'; });
+    await page.locator('#plus-org-dkinvite-make').click();
+    await page.waitForFunction(() => /could not be made/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say(!(await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-msg').innerText()) === 'The invite could not be made. Try again in a moment.', `${tag} an answer that is not JSON makes no invite and says so (2a round 6)`);
     await page.evaluate((l) => { window.__b.members = l; }, before36);
 
     await board({}, false);

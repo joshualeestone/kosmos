@@ -17832,7 +17832,8 @@ const server = http.createServer(async (req, res) => {
      GET /api/org/devkeys/members, on a computer holding this company's admin key: { ok, list: [{ member, email }] } or
      { ok: false, because }. POST /api/org/devkeys/invite { member }: keeps a new join code here and answers
      { ok, because, invite, email }. 409 when not done, 400 for a malformed body, 403 off this computer's own screen,
-     500 when this computer's company or admin key record cannot be read. */
+     500 when this computer's company or admin key record cannot be read, when a made invite's join code cannot be
+     kept here (2a round 6), or on an unexpected failure. */
   if ((pathname === '/api/org/devkeys/members' && req.method === 'GET') || (pathname === '/api/org/devkeys/invite' && req.method === 'POST')) {
     const da = require('./engine/devkeyapprove');
     const di = require('./engine/devkeyinvite');
