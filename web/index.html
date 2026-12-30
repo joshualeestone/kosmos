@@ -65758,7 +65758,7 @@ async function plusDkInviteStart() {
   document.getElementById('plus-org-dkinvite-start').textContent = 'Read the list again';
   // round 28; 2a round 16: with members left out (past the newest 500, say) the one it was for may only be out of view, so
   // a shown invite is taken away only when the list is whole.
-  const madeGone = !!PLUS_DKI.madeFor && !(Number.isSafeInteger(j.leftOut) && j.leftOut > 0) && !PLUS_DKI.members.some((m) => m.member === PLUS_DKI.madeFor);
+  const madeGone = !!PLUS_DKI.madeFor && j.capped !== true && !PLUS_DKI.members.some((m) => m.member === PLUS_DKI.madeFor);
   // Round 22, 24, 28 and 2a round 4: the shown invite goes only with its own member, not with the member chosen since.
   if (PLUS_DKI.members.length === 0 || madeGone) {
     document.getElementById('plus-org-dkinvite-out').hidden = true;
@@ -65767,7 +65767,7 @@ async function plusDkInviteStart() {
   if (PLUS_DKI.members.length === 0) msg.textContent = 'Kosmos+ lists no members in your company yet.';
   else if (!kept) {
     sel.selectedIndex = -1;
-    msg.textContent = 'The member you chose is no longer listed. Choose again.';
+    msg.textContent = 'The member you chose is no longer listed. Choose again.' + (madeGone ? ' The invite shown for them is not shown any more.' : '');   // 2a round 17
   }   // Make invite then does nothing until a choice
   else if (madeGone) msg.textContent = 'The member that invite was for is no longer listed, so it is not shown any more.';   // 2a round 4
   else if (Number.isSafeInteger(j.leftOut) && j.leftOut > 0) {
