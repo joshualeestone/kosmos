@@ -77,7 +77,7 @@ async function company(over = {}) {
   const bytes = objects.get(mkey);
   const row = { key: mkey, period: PERIOD, sha256: sha(bytes), size: bytes.length, granted_at: GRANTED, snapshot: SNAP_ID, readable: true };
   const devHex = raw(dev.publicKey).toString('hex');
-  const entries = [{ kind: 'enrol', key: devHex, at: GRANTED - 86400, backfill: false }, ...(over.entries ? over.entries(devHex) : [])];
+  const entries = over.onlyEntries ? over.onlyEntries(devHex) : [{ kind: 'enrol', key: devHex, at: GRANTED - 86400, backfill: false }, ...(over.entries ? over.entries(devHex) : [])];
   const issuedAt = Math.floor(Date.now() / 1000);
   const history = { ...pair, entries, issuedAt, signature: b64(crypto.sign(null, devkeyhist.encodeHead(pair.org, pair.member, entries, issuedAt), histKey.privateKey)) };
   const id = sha('request ' + seq);
@@ -236,7 +236,9 @@ test('a snapshot is opened only under escrowd\'s signed history, never under a m
   const cases = [
     ['no history', {}, (w) => { w.history = null; }, /which computers made these backups/],
     ['a history changed on the way', {}, (w) => { w.history.entries = w.history.entries.map((e) => ({ ...e, key: stranger })); }, /history/],
-    ['a key revoked before the backup', { entries: (key) => [{ kind: 'revoke', key, at: GRANTED - 3600 }] }, () => {}, /the computer that backed it up was not on your company's list of computers at the time/],
+    // #11288: the case the plain sentence is for, a computer put on the list only after the backup was recorded.
+    ['a key enrolled only after the backup', { onlyEntries: (key) => [{ kind: 'enrol', key, at: GRANTED + 3600, backfill: false }] }, () => {}, /the computer that made it was not on your company's list when the backup was made/],
+    ['a key revoked before the backup', { entries: (key) => [{ kind: 'revoke', key, at: GRANTED - 3600 }] }, () => {}, /the computer that made it was not on your company's list when the backup was made/],
   ];
   for (const [name, over, change, says] of cases) {
     const w = await company({ proof: true, ...over });   // each one would open under its proof
