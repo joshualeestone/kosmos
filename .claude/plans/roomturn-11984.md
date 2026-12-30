@@ -43,3 +43,11 @@ selfreport.record calls (5): the others are a person's clear, a prompt press (id
   read is a smoke check (passes with or without the change); the test's "before requiring anything" comment (it
   means before selfreport); selfreport's older "same rule as toolloop.endsTurn" comment (a carried copy never reaches
   toolloop); a msgstatus-8961 test title now about unmarked copies and Esc.
+
+### After the rebase onto 251f0d9081 (12-30 05:3x CST)
+Conflict in engine/selfreport.js history()'s turn line, resolved by hand: kept this branch's `carried !== true` on the
+start arm and #11986's launch arm.
+- Round 4 (sonnet, the resolution and the whole change on current main): CLEAN at B/W/C. NITs: the proof predated the
+  rebase (refreshed after validation); a narrow edge where a notice sent mid-turn with a carried copy as its first busy
+  row is read as an unmarked notice turn, so a prompt press can end its span early: at worst one extra notice, not
+  taken.
