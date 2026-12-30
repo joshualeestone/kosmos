@@ -189,8 +189,8 @@ test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed
   const noNonce = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: true, data: { ok: false, code: 'roster_nonce_unavailable', ended: true } } } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: noNonce.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent }, 'no nonce turns on nothing in the invite: try again, not a new invite');
   const badJoin = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400, code: 'devkey_bad_join' } } } });
-  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.cannotUse }, '2b round 16: a start 400 fails the same way every time');
-  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400 } } } }).send, deviceKey: macKey() })).because, di.SAY.cannotUse, 'with no code too');
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.unreadable }, '2b round 16/19: a start 400 fails the same way every time, and started nothing');
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400 } } } }).send, deviceKey: macKey() })).because, di.SAY.unreadable, 'with no code too');
   const held = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 403, code: 'own_lineage' } } } });
   assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: held.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notAllowedUnknown },
     '2b round 9: a refusal with no words is said as unknown, never guessed as allow it or as final');
