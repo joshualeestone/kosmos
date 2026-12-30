@@ -151,7 +151,7 @@ test('#4417: the launch event reports idle from the new pane, with its launch to
 test('#4417: agy\'s own hook map is unchanged: the launch event is Kosmos\'s, and agy never fires it', () => {
   assert.equal(bridge.LAUNCH_EVENT, 'KosmosLaunch');
   assert.deepEqual(Object.keys(bridge.STATE_FOR_EVENT).sort(), ['PostToolUse', 'PreInvocation', 'PreToolUse', 'Stop']);
-  assert.deepEqual(bridge.reportFor('KosmosLaunch', null), { state: 'idle', text: '' });
+  assert.deepEqual(bridge.reportFor('KosmosLaunch', null), { state: 'started', text: '' });   // kosmos#11983
   assert.equal(bridge.reportFor('SessionStart', null), null, 'control: an event nobody wired is still ignored, not guessed at');
 });
 
