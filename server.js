@@ -25926,11 +25926,11 @@ const server = http.createServer(async (req, res) => {
                      omitting them here would silently drop a `working --on/--owner`
                      note the agent had set. Unchanged, except (#4733) that the setup guide's are
                      masked, so a report it made before the mask is not written again as it was. */
-                  const carried = reportFieldMasker(who);
+                  const masked = reportFieldMasker(who);
                   selfreport.record(who, {
                     state: 'working', project: projectId,
-                    because: carried(current.because), on: carried(current.on),
-                    owner: carried(current.owner), until: carried(current.until),
+                    because: masked(current.because), on: masked(current.on),
+                    owner: masked(current.owner), until: masked(current.until),
                     instance: poster.instance, auto: true,
                     carried: true,   // kosmos#11984: a copy, so history never reads its sentence as a turn's start
                   });

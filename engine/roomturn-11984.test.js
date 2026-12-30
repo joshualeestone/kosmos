@@ -32,8 +32,10 @@ test('the record keeps `carried` only on an automatic working row', () => {
   selfreport.record('carry3', { state: 'idle', because: '', auto: true, carried: true });
   const stored = fs.readFileSync(selfreport.fileFor('carry3'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).carried === true);
   assert.deepEqual(stored, [true, false, false]);
-  // The card still reads the carried row as it did (the mark changes no state).
-  assert.equal(selfreport.read('carry3').state, 'idle');
+  // The card still reads a carried row as it did (the mark changes no state and no sentence).
+  const got = selfreport.read('carry1');
+  assert.equal(got.state, 'working');
+  assert.equal(got.because, START);
 });
 
 test('server.js: the room post\'s copy is marked carried (SOURCE pin)', () => {
