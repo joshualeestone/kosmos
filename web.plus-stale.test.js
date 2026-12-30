@@ -41,6 +41,8 @@ function world(remote) {
     attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
     // kosmos#7404 plan screen: its list keeps the rows' signature in dataset, as a real element has.
     dataset: {}, children: [], appendChild(c) { this.children.push(c); return c; }, querySelectorAll() { return []; },
+    // kosmos#7116 slice 2a: the invite box empties its member list with replaceChildren, as a real element allows.
+    replaceChildren(...c) { this.children = c; this.innerHTML = ''; },
   });
   const ctx = {
     document: { getElementById: el },
