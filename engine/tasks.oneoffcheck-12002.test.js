@@ -72,6 +72,9 @@ test('#12002: refused, recording nothing, without --unchanged, with a reading or
     'a one-off that found something is updated or closed, not run');
   assert.throws(() => tasks.recordRun(id, n, 'ada', 'x', Date.now(), { unchanged: true, value: '42' }), /a reading or a file goes with a repeating task/);
   assert.throws(() => tasks.recordRun(id, n, 'ada', 'x', Date.now(), { unchanged: true, file: { name: 'a.csv', mtimeMs: Date.now() } }), /a reading or a file goes with a repeating task/);
+  // The route passes fileSent when a file was named but not read (it reads one only for a repeating task), so the refusal
+  // happens inside the write even if the task changed between the route's read and this one.
+  assert.throws(() => tasks.recordRun(id, n, 'ada', 'x', Date.now(), { unchanged: true, fileSent: true }), /a reading or a file goes with a repeating task/);
   assert.equal(runs(id, n).length, 0, 'none of those left a line');
   assert.equal('recentRunIds' in stored(id, n), false, 'nor stored anything');
   tasks.close(id, n);

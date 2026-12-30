@@ -2906,8 +2906,8 @@ function setReviewer(projectId, n, who, opts = {}) {
 /**
  * kosmos#4787: a repeating task's job ran. `by` is who ran it (the agent's name, or 'operator'), `note` one optional line
  * about this run. Kept on the task as lastRunAt / lastRunBy / lastRunNote and recorded in its conversation, so every run
- * is in its history while the row shows the latest. Refused on a task that does not repeat (a one-off is closed, not run)
- * and on a closed one.
+ * is in its history while the row shows the latest. Refused on a closed task, and on a task that does not repeat unless
+ * the run is a check (kosmos#12002, below).
  * kosmos#5643: `opts.unchanged` marks a run that found nothing new; a note repeating the last one (no numeral) is
  * inferred unchanged. The task keeps lastChangeAt / lastChangeNote, unchangedRuns and unchangedInferred (dropRunStreak),
  * and the history row says `unchanged` and, when only inferred, `inferred`.
@@ -2972,7 +2972,7 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
           : 'that task does not repeat; record a check that found nothing new with --unchanged, set how often with kosmos task repeat, or close it when it is done');
       }
       if (progressOf(t).closed) throw new Error('that task is closed, so a check of it is not recorded');
-      if (reading || fileIn) throw new Error('a reading or a file goes with a repeating task\'s run, so this check of a task that does not repeat was not recorded; record it with --unchanged and what it checked');
+      if (reading || fileIn || opts.fileSent === true) throw new Error('a reading or a file goes with a repeating task\'s run, so this check of a task that does not repeat was not recorded; record it with --unchanged and what it checked');
       checked = true;
       if (idKey && seenIds.includes(idKey)) { duplicate = true; changed = t; return p; }
       changed = { ...t };
