@@ -144,6 +144,13 @@ const BAD = { id: 'dk-3', email: null, fingerprint: null, challenge: null, invit
     await board({ keyUnread: true });
     say(listed === 1 && await box.isVisible() && (await page.locator('#plus-org-devkeys-list li').count()) === 1,
       `${tag} one failed read of the admin key keeps the waiting list shown (round 33)`, String(listed));
+    await board({ keyUnread: true });
+    say(!(await box.isVisible()) && (await page.locator('#plus-org-devkeys-list li').count()) === 0,
+      `${tag} a second failed read in a row is no admin key: the list goes (2a round 5)`);
+    await board({ keyUnread: false });
+    await board({ keyUnread: true });
+    say(await box.isVisible() && (await page.locator('#plus-org-devkeys-list li').count()) === 1,
+      `${tag} a good read in between starts the count again (2a round 5)`);
     await board({ keyUnread: false });
     await board({ error: 'Kosmos+ could not be asked which computers are waiting. Try again in a moment.', list: [] });
     say(await box.isVisible() && /could not be asked/.test(await msg.innerText()), `${tag} a failed read is said`);

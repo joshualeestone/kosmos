@@ -1,7 +1,7 @@
 # enrolinvite-make-7116: kosmos#7116 step 2, slice 2a (making a computer's invite)
 
-Stacked on enrolscreen-7116 (PR #11971, slice 1, not merged yet). Relay half: kosmos-relay devkeymembers-7116
-(PR #1167). Split out of enrolinvite-7116 by Splinter's ruling of 2026-12-29 18:31, after 40 review rounds on the
+Stacked on enrolscreen-7116 (PR #11971, slice 1, not merged yet). Relay half: kosmos-relay #1167, merged
+2026-12-29 (the members route and its tunnel entry are on relay main). Split out of enrolinvite-7116 by Splinter's ruling of 2026-12-29 18:31, after 40 review rounds on the
 whole slice did not converge. The reference for the whole slice is the tag enrolinvite-7116-ref-40rounds
 (70a8c2f068). Slice 2b (enrolinvite-paste-7116, stacked on this branch) is the member's computer pasting the invite.
 
@@ -33,14 +33,14 @@ computer has not signed yet. All of it off unless KOSMOS_ORG_DEVKEY_ENROL=1.
 ## Weakest premise
 Which account id is which email is the coordinator's word. A breached coordinator that lies in both can have one
 member's computer key recorded under another member. Recorded for the switch-on decision; not fixed in this slice.
-Relay needs a tunnel built with devkey-enrol/members in MAC_REQUEST_ROUTES on the Mac before the invite form can
-read members; until then it says Kosmos+ could not be asked (dark anyway).
+A connector already installed on an admin computer, built before relay #1167, lacks devkey-enrol/members in
+MAC_REQUEST_ROUTES; until it is updated the invite form says Kosmos+ could not be asked (dark anyway).
 Switch-on check (round 11): Approve needs keySigned: true on each pending row, so the relay's pending must always
 send it; a row without it reads as waiting for that computer and cannot be approved (fails closed).
 Switch-on check (2a round 1): whether an own_lineage refusal is final is read from the coordinator's sentence
 (macs.rs held_refusal), since the relay sends no code for it. All three sentences are tested here; a reworded relay
-sentence would make a final refusal read as "allow it". A code or flag from the relay is the fix; relay #1167 is in
-flight, so it is for the switch-on, not this slice.
+sentence would make a final refusal read as "allow it". A code or flag from the relay is the fix, a relay change
+for the switch-on, not this slice.
 Switch-on check (2a round 1): a connector built without devkey-enrol/members never reaches the coordinator, so the
 invite form says Kosmos+ could not be asked, and trying again cannot help. Confirm the admin computers' connectors.
 Round 19: GET /api/org/devkeys/members (every member's email) needs a fresh sign-in from a remote session, as the
@@ -56,3 +56,6 @@ on the whole slice are in the reference tag's history. Deferred:
 ## Copy Josh has not seen
 Mona Lisa's copy: SAY.made (30 days, and an hour once approved, per enrolsign CODE_MAX_AGE_MS and BOUND_MAX_AGE_MS),
 the own_lineage sentences, and the page's "The member that invite was for is no longer listed" line.
+Decided (2a round 5): one failed read of the admin key keeps the waiting list and the invite box (round 24/33); a
+second in a row is read as no admin key, so a record that stays damaged no longer shows a stale list with Approve.
+Approving through an unreadable admin key now says the admin key, not the company, could not be read.

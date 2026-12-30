@@ -204,7 +204,7 @@ connector_verbs_check "$T/no-such-tunnel" "$OPEN" 2>"$T/err" && bad "a missing c
 # a fixed sentence ("Kosmos+ did not answer") and nothing is signed or kept. Enrolment never worked before these
 # connectors, so nothing that works today breaks.
 # kosmos#7116 slice 2 re-decided for the same file's members call (/v1/org/devkey-enrol/members, which only a connector
-# built with kosmos-relay devkeymembers-7116 signs) and for its first screen, Settings > Kosmos+ (an admin's invite form),
+# built from kosmos-relay main since #1167 signs) and for its first screen, Settings > Kosmos+ (an admin's invite form),
 # off unless KOSMOS_ORG_DEVKEY_ENROL=1. An older connector refuses the members call; the invite
 # form says Kosmos+ could not be asked for the members, and no join code is made or kept. Off by default, and inviting a
 # member's computer never worked before, so nothing that works today breaks.
