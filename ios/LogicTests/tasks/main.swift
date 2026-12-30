@@ -303,21 +303,30 @@ check(Tasks.rowLine(told, now: now, name: name) == "Repeats daily. Last run 60 s
 section("review 1: a row's lines stack as tskRow stacks them")
 let missedReview = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am" }
 check(Tasks.rowLine(missedReview, now: now, name: name) == "Missed the run due today at 9am. Repeats daily.", "a missed run you review, under Needs Your Decision, says why (it names no agent)")
-let missedDown = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
+let missedDown = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
 check(Tasks.rowLine(missedDown, now: now, name: name) == "Missed the run due today at 9am. Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run. Repeats daily.", "kosmos#10146: a run due while Kosmos was not running says why and the choice, as the page")
 let missedDownNotDecision = row(1, "scheduled") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
 check(Tasks.rowLine(missedDownNotDecision, now: now, name: name) == "Missed the run due today at 9am. Repeats daily.", "kosmos#10146 control: not under Needs Your Decision, no reason")
-let missedRowRow = row(1, "decision") { $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true }
+let missedRowRow = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true }
 check(Tasks.rowLine(missedRowRow, now: now, name: name).hasPrefix("Missed 2 runs") && Tasks.rowLine(missedRowRow, now: now, name: name).hasSuffix(" Nobody is set to be told about missed runs, so it waits on you. Ask its agent to run it now, or leave it for the next run. Repeats weekly."), "kosmos#11034: runs missed in a row with no reviewer say why and the choice, as the page")
 let missedRowNotDecision = row(1, "scheduled") { $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true }
 check(!Tasks.rowLine(missedRowNotDecision, now: now, name: name).contains("Nobody is set"), "kosmos#11034 control: not under Needs Your Decision, no reason")
-let missedBoth = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatMissedRow = true }
+let missedBoth = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatMissedRow = true }
 check(!Tasks.rowLine(missedBoth, now: now, name: name).contains("Nobody is set"), "kosmos#11034: the not-running reason wins, as the page")
 check(page.contains("? '" + Tasks.missedRowWhy + "' : '';"), "kosmos#11034: the reason is the page's tskRepeatSentence words")
+// kosmos#11974: a task nobody is on (run by its schedule) says to check what runs it, as the page; the owned rows above are the control.
+let nobodyDown = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
+check(Tasks.rowLine(nobodyDown, now: now, name: name) == "Missed the run due today at 9am. Kosmos was not running then, so no run was reported. Check what runs it on its schedule, or leave it for the next run. Repeats daily.", "kosmos#11974: nobody on it, Kosmos not running: no run was reported, check what runs it")
+let nobodyRow = row(1, "decision") { $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true }
+check(Tasks.rowLine(nobodyRow, now: now, name: name).contains(Tasks.missedRowWhyNobodyOn) && !Tasks.rowLine(nobodyRow, now: now, name: name).contains("Ask its agent"), "kosmos#11974: nobody on it, runs missed in a row: check what runs it, never ask its agent")
+check(Tasks.rowLine(missedRowRow, now: now, name: name).contains(Tasks.missedRowWhy), "kosmos#11974 control: a task someone is on keeps the agent wording")
+check(page.contains("? '" + Tasks.missedDownWhy + "' : '';"), "kosmos#11974: the owned not-running words are the page's")
+check(page.contains("? '" + Tasks.missedDownWhyNobodyOn + "' : downOwned;"), "kosmos#11974: the nobody-on not-running words are the page's")
+check(page.contains("? '" + Tasks.missedRowWhyNobodyOn + "' : rowOwned;"), "kosmos#11974: the nobody-on row words are the page's")
 // Review 4: with a post that may have been the run, the page states neither reason (it asks instead); so does the app.
-let missedRowPost = row(1, "decision") { $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true; $0.repeatRunPost = true }
+let missedRowPost = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true; $0.repeatRunPost = true }
 check(!Tasks.rowLine(missedRowPost, now: now, name: name).contains("Nobody is set"), "kosmos#11034 review 4: a run post holds the row reason back, as the page")
-let missedDownPost = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatRunPost = true }
+let missedDownPost = row(1, "decision") { $0.whoNames = ["rex"]; $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatRunPost = true }
 check(!Tasks.rowLine(missedDownPost, now: now, name: name).contains("Kosmos was not running"), "kosmos#11034 review 4: and the not-running reason, as the page")
 let postRead = Board.parseTasks(Data(#"{"tasks":[{"projectId":"p1","number":1,"state":"decision","repeatRunPost":"m12"},{"projectId":"p1","number":2,"state":"decision","repeatRunPost":""}]}"#.utf8))
 check(postRead?.tasks.first?.repeatRunPost == true && postRead?.tasks.last?.repeatRunPost == false, "kosmos#11034 review 4: repeatRunPost reads as present only when non-empty")
