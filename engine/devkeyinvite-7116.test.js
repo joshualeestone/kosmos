@@ -257,7 +257,9 @@ test('#7116 slice 2: a refused signature is read as the sign route means it, not
   assert.match(kept.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/, 'the key the admins will compare');
   const okAnswer = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: mk });
   assert.equal(kept.fingerprint, okAnswer.fingerprint, 'CONTROL: the same key a sent request shows');
-  assert.equal(await say({ status: 500, code: 'devkey_bad_join' }), di.SAY.notSent, 'a 5xx says nothing about the entry');
+  // 2b round 7: a 5xx on sign may follow escrowd acting, so it may have arrived; a 4xx refusal was not taken.
+  assert.equal(await say({ status: 503, code: 'devkey_bad_join' }), di.SAY.unsure, 'a 5xx on sign: it may have arrived');
+  assert.equal(await say({ status: 403, code: 'org_not_admin' }), di.SAY.notSent, 'CONTROL: a 4xx refusal was not taken');
   // Round 25: a refused key signature is cleared at the coordinator, so this computer sends a new one by pasting again.
   assert.equal(await say({ code: 'roster_new_key_signature' }), di.SAY.newKeySig);
   const ks = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false, code: 'roster_new_key_signature' } }).send, deviceKey: macKey() });
@@ -354,6 +356,12 @@ test('#7116 slice 2b round 1: through the real enrolsign, a start with no answer
   assert.equal((await join({ ok: true, data: { bytes: 'AAAA' } })).because, di.SAY.unreadStart);
   assert.equal((await join({ ok: true, data: { id: 'e1', bytes: '!!' } })).because, di.SAY.unreadStart);
   assert.equal((await join({ ok: true, data: { id: 'e1', bytes: 'AAAA' } })).because, di.SAY.unreadStart);
+});
+
+test('#7116 slice 2b round 7: the page\'s fallback for an unreadable join answer is SAY.unsure word for word', () => {
+  const page = require('fs').readFileSync(require('path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.ok(page.includes("'" + di.SAY.unsure.replace(/'/g, "\\'") + "'"), 'the page copy drifted from SAY.unsure');
+  assert.ok(!page.includes("'" + di.SAY.unsure.replace(/'/g, "\\'") + "x'"), 'CONTROL: a sentence the page does not hold is not found');
 });
 
 test('#7116 slice 2 round 21: every sentence join() matches is still thrown where it comes from', () => {
