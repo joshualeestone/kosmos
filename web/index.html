@@ -65738,6 +65738,8 @@ async function plusDkInviteStart() {
   const j = await plusDkJson('/api/org/devkeys/members');
   plusDkInviteBusy(false);
   if (left !== PLUS_DK.left || document.getElementById('plus-org-dkinvite').hidden) return;   // round 18: as Make invite
+  // 2a round 7: a read Kosmos+ refused (an admin no longer) takes the chooser away, so Make invite is not offered.
+  if (j && j.ok === false) document.getElementById('plus-org-dkinvite-pick').hidden = true;
   if (!j || j.ok !== true || !Array.isArray(j.list)) { msg.textContent = j && typeof j.because === 'string' ? j.because : j && typeof j.error === 'string' ? asSentence(j.error) : 'Kosmos+ could not be asked for your company\'s members. Try again in a moment.'; msg.focus(); return; }
   PLUS_DKI.members = j.list.filter((m) => m && typeof m.member === 'string' && typeof m.email === 'string');
   const sel = document.getElementById('plus-org-dkinvite-who');
