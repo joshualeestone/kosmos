@@ -1,9 +1,10 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
- * kosmos#7116 step 2, slice 2a (engine/devkeyinvite.js): an admin's computer makes a computer's invite for a member and
- * keeps its code. The coordinator's members route is stood in for by a function; the member's computer pasting the
- * invite is slice 2b.
+ * kosmos#7116 step 2, slice 2 (engine/devkeyinvite.js): an admin's computer makes a computer's invite for a member and
+ * keeps its code; the member's computer pastes it, starts its request and shows its key. The coordinator is stood in
+ * for by a function that builds the exact bytes the real one does (seadmin.encodeDevkeyEnrol, the member being the
+ * CALLING account, as devkeyroutes.rs start does), so the round trip below is the one escrowd checks.
  *
  *   node --test engine/devkeyinvite-7116.test.js
  */
@@ -12,9 +13,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const di = require('./devkeyinvite');
 const es = require('./enrolsign');
 const dk = require('./devkeyenrol');
+const se = require('./seadmin');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-devkeyinvite-7116-'));
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
@@ -25,14 +28,24 @@ const ORG = 'org-acme';
 const MEMBER = 'acct_member7';
 const ADMIN = 'boss@acme.test';
 const SIGNING = { adminId: ADMIN, keyFile: '/nonexistent', expectedKey: Buffer.alloc(65) };
+const macKey = () => { const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519'); return { ok: true, privateKey, publicKey }; };
 
-/* A coordinator: `members` is what the members route lists. */
-function coordinator({ members = [{ accountId: MEMBER, email: 'mia@acme.test' }, { accountId: 'acct_boss', email: ADMIN }], refuse } = {}) {
+/* A coordinator: `caller` is the account the signed request comes from (start builds bytes for it, never for a body
+   field); `members` is what the members route lists; `sign` answers the keySig post. */
+function coordinator({ caller = MEMBER, members = [{ accountId: MEMBER, email: 'mia@acme.test' }, { accountId: 'acct_boss', email: ADMIN }], sign, refuse } = {}) {
   const calls = [];
   const send = async (method, route, body) => {
     calls.push({ method, route, body });
     if (refuse && refuse[route]) return refuse[route];
     if (route === '/v1/org/devkey-enrol/members') return { ok: true, data: { members } };
+    if (route === '/v1/org/devkey-enrol') {
+      const k = Buffer.from(body.key, 'base64url');
+      const bytes = se.encodeDevkeyEnrol(ORG, caller, k, Buffer.from(body.codeHash, 'base64url'), Buffer.from(body.joinTag, 'base64url'),
+        body.inviterAdminId, '7', Buffer.alloc(32, 0x5a));
+      calls.bytes = bytes;
+      return { ok: true, data: { id: 'e1', bytes: bytes.toString('base64url'), expiresAt: 'later' } };
+    }
+    if (route === '/v1/org/devkey-enrol/sign') return { ok: true, data: sign || { ok: true, waiting: true, keySigned: true } };
     return { ok: false, because: 'no such route' };
   };
   return { send, calls };
@@ -63,7 +76,7 @@ test('#7116 slice 2: an invite is one line that decodes back to what was put in,
   assert.ok(di.decode(wrong({ o: ORG, m: MEMBER, i: ADMIN, c: code.toString('hex') })));
 });
 
-test('#7116 slice 2: the admin\'s invite carries the code kept on this computer, this admin and the member\'s email', async () => {
+test('#7116 slice 2: the round trip. The admin\'s invite, pasted on the member\'s computer, makes a request the admin\'s computer reads as its own invite', async () => {
   const dataRoot = fresh();
   const c = coordinator();
   const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: c.send, dataRoot });
@@ -77,9 +90,45 @@ test('#7116 slice 2: the admin\'s invite carries the code kept on this computer,
   assert.ok(kept, 'the code is kept on the admin\'s computer, by company and member account id');
   assert.ok(di.decode(made.invite).code.equals(kept), 'and the invite carries that same code');
   assert.equal(di.decode(made.invite).inviter, ADMIN, 'naming this admin as the inviter');
-  assert.equal(di.decode(made.invite).member, MEMBER);
-  assert.equal(di.decode(made.invite).email, 'mia@acme.test', 'Kosmos+\'s email for that member');
-  assert.equal(di.decode(made.invite).org, ORG);
+  const mac = macKey();
+  const joined = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: c.send, deviceKey: mac });
+  assert.equal(joined.ok, true, joined.because);
+  assert.equal(joined.because, di.SAY.sent);
+  assert.match(di.SAY.sent, /up to 30 minutes/, 'the member is told the request lapses (round 26; coordinator MAX_LIFE_SECS 1800)');
+  // The fingerprint is the one slice 1's admin screen shows for that request.
+  const prepared = es.review(c.calls.bytes, { dataRoot });
+  assert.equal(prepared.inviterChecked, true, 'the admin\'s computer checks the request with its kept code');
+  assert.equal(joined.fingerprint, prepared.fingerprint);
+  assert.match(joined.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/);
+  // The member's computer signed exactly those bytes with its own key.
+  const sign = c.calls.find((x) => x.route === '/v1/org/devkey-enrol/sign');
+  assert.ok(crypto.verify(null, c.calls.bytes, mac.publicKey, Buffer.from(sign.body.keySig, 'base64url')));
+});
+
+test('#7116 slice 2: an invite for another member, another company, or with another code enrols nothing', async () => {
+  const dataRoot = fresh();
+  const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot });
+  assert.equal(made.ok, true);
+  // Pasted on another member's computer: the coordinator builds bytes for THAT account, which deviceSign refuses.
+  const someoneElse = coordinator({ caller: 'acct_other' });
+  const r = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: someoneElse.send, deviceKey: macKey() });
+  assert.deepEqual(r, { ok: false, because: di.SAY.notMine });
+  assert.ok(!someoneElse.calls.some((x) => x.route === '/v1/org/devkey-enrol/sign'), 'no signature left this computer');
+  // Pasted on a computer in another company.
+  const c2 = coordinator();
+  assert.deepEqual(await di.join(made.invite, { org: 'org-other', send: c2.send, deviceKey: macKey() }), { ok: false, because: di.SAY.otherCompany });
+  assert.equal(c2.calls.length, 0, 'Kosmos+ is not asked');
+  // A code changed in transit: the request is made, but the inviter's computer refuses it (the code hash differs).
+  const d = di.decode(made.invite);
+  const tampered = di.encode({ ...d, code: dk.newJoinCode() });
+  const c3 = coordinator();
+  assert.equal((await di.join(tampered, { org: ORG, email: 'mia@acme.test', send: c3.send, deviceKey: macKey() })).ok, true);
+  const rows = await es.adminQueue({ adminId: ADMIN, dataRoot, send: async (m, route) => (route.endsWith('/pending')
+    ? { ok: true, data: { pending: [{ id: 'e1', bytes: c3.calls.bytes.toString('base64url'), signedBy: [], keySigned: true }] } } : c3.send(m, route)) });
+  assert.equal(rows[0].prepared, null, 'nothing for the inviter to sign');
+  assert.match(rows[0].refused, /does not match the invite you sent/);
+  // Garbage pasted.
+  assert.deepEqual(await di.join('not an invite', { org: ORG, email: 'mia@acme.test', send: c3.send, deviceKey: macKey() }), { ok: false, because: di.SAY.badInvite });
 });
 
 test('#7116 slice 2: an invite is only made for a member Kosmos+ lists now, and a new one replaces the old code', async () => {
@@ -106,6 +155,52 @@ test('#7116 slice 2: the member list keeps only plain rows, once each, and says 
   assert.deepEqual(await di.members({ signing: SIGNING, send: down.send }), { ok: false, because: di.SAY.notRead });
 });
 
+test('#7116 slice 2: the member\'s computer says what Kosmos+ answered, in fixed sentences', async () => {
+  const dataRoot = fresh();
+  const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot });
+  const startRefused = (refusal) => coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal } } });
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 404 }).send, deviceKey: macKey() })).because, di.SAY.notYet);
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 409 }).send, deviceKey: macKey() })).because, di.SAY.busy);
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 429 }).send, deviceKey: macKey() })).because, di.SAY.busy);
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused({ status: 500 }).send, deviceKey: macKey() })).because, di.SAY.notSent);
+  // The sign post answered with escrowd's refusal that ends the entry, and with a key already enrolled.
+  const ended = coordinator({ sign: { ok: false, code: 'devkey_bad_join', ended: true } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: ended.send, deviceKey: macKey() }), { ok: false, because: di.SAY.ended });
+  const already = coordinator({ sign: { ok: false, code: 'devkey_already_enrolled' } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: already.send, deviceKey: macKey() }), { ok: false, because: di.SAY.already });
+  // No device key made on this computer, and one that could not be read just now (try again, never "set up again").
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: { ok: false, missing: true, because: 'x' } }), { ok: false, because: di.SAY.noDeviceKey });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: { ok: false, retry: true, because: 'x' } }), { ok: false, because: di.SAY.keyUnread });
+  // Escrowd accepted the set (the coordinator adds ended: true, the entry being done): added, never "refused".
+  const accepted = coordinator({ sign: { ok: true, ended: true } });
+  const acc = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: accepted.send, deviceKey: macKey() });
+  assert.equal(acc.ok, true);
+  assert.equal(acc.because, di.SAY.added);
+  assert.match(acc.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/);
+  // A refusal escrowd keeps open says so (round 7), never "Sent"; a refusal with no code: not sent.
+  const keptOpen = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false, code: 'roster_signers', ended: false } }).send, deviceKey: macKey() });
+  assert.equal(keptOpen.because, di.SAY.stillOpen);
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false } }).send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent });
+  // Start answered with escrowd's refusal and no entry (2xx, ended: true): no nonce issued, so try again; start refused
+  // with a code: the caller's checks refused it, never the invite (round 24, the relay's start).
+  const noNonce = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: true, data: { ok: false, code: 'roster_nonce_unavailable', ended: true } } } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: noNonce.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent }, 'no nonce turns on nothing in the invite: try again, not a new invite');
+  const badJoin = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 400, code: 'devkey_bad_join' } } } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: badJoin.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notSent });
+  const held = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 403, code: 'own_lineage' } } } });
+  assert.deepEqual(await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: held.send, deviceKey: macKey() }), { ok: false, because: di.SAY.notAllowed },
+    'a computer not yet allowed is told to allow it, not to ask for a new invite');
+  // Round 25: the two final own_lineage sentences (macs.rs held_refusal) say retire and set up again.
+  const final = (said) => coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, because: said, refusal: { status: 403, code: 'own_lineage' } } } });
+  for (const said of ['this computer was not allowed on your account; retire this computer and set it up again',
+    'this computer is still waiting to be allowed, and no other computer on your account is left to allow it; retire this computer and set it up again'])
+    assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: final(said).send, deviceKey: macKey() })).because, di.SAY.notAllowedFinal, said);
+  // CONTROL: the waiting sentence, which also ends in retire, is still a wait.
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: final('this computer is not allowed yet; allow it from your other computer first. If that computer is gone, retire it from your account page once it has been off for a day, then retire this computer and set it up again').send, deviceKey: macKey() })).because, di.SAY.notAllowed);
+  // CONTROL: the plain waiting answer is "Sent".
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: macKey() })).because, di.SAY.sent);
+});
+
 test('#7116 slice 2: an admin key made for another email says so, and the member list is bounded', async () => {
   assert.deepEqual(await di.members({ signing: null, theirs: true, send: coordinator().send }), { ok: false, because: di.SAY.otherEmail, final: true });
   assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: null, theirs: true, send: coordinator().send, dataRoot: fresh() }), { ok: false, because: di.SAY.otherEmail, final: true });
@@ -117,6 +212,59 @@ test('#7116 slice 2: an admin key made for another email says so, and the member
   // 2a round 13: Kosmos+ sends the oldest first, so the page keeps the newest: the one who joined last can be picked.
   assert.equal(r.list[r.list.length - 1].member, 'acct_699', 'the newest member is in the list');
   assert.equal(r.list[0].member, 'acct_200', 'the oldest 200 are the ones left out');
+});
+
+test('#7116 slice 2: the invite names the member\'s email, and a computer signed in with another email asks Kosmos+ nothing', async () => {
+  const dataRoot = fresh();
+  const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot });
+  assert.equal(di.decode(made.invite).email, 'mia@acme.test');
+  const c = coordinator();
+  const other = await di.join(made.invite, { org: ORG, email: 'yan@acme.test', send: c.send, deviceKey: macKey() });
+  assert.deepEqual(other, { ok: false, because: di.SAY.emailChanged('mia@acme.test', 'yan@acme.test') });
+  // Round 40: an admin may have changed this member's email (kosmos#11812), so the refusal names both and the way out.
+  assert.match(other.because, /^That invite is for mia@acme\.test, and this computer is signed in to Kosmos\+ as yan@acme\.test\./);
+  assert.match(other.because, /sign in to Kosmos\+ again on this computer, then paste the invite again/);
+  assert.equal(typeof di.SAY.otherEmail, 'string', 'the admin key\'s sentence is not replaced');
+  assert.equal(c.calls.length, 0, 'not started, so the other member\'s own request is not replaced');
+  // CONTROL: the same email, any case, goes on.
+  assert.equal((await di.join(made.invite, { org: ORG, email: ' MIA@acme.test', send: c.send, deviceKey: macKey() })).ok, true);
+});
+
+test('#7116 slice 2: a refused signature is read as the sign route means it, not as a start', async () => {
+  const dataRoot = fresh();
+  const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot });
+  const signRefused = (refusal) => coordinator({ refuse: { '/v1/org/devkey-enrol/sign': { ok: false, refusal } } });
+  const say = async (refusal) => (await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: signRefused(refusal).send, deviceKey: macKey() })).because;
+  assert.equal(await say({ status: 404 }), di.SAY.again, 'the entry ended: paste again, not "not yet"');
+  assert.equal(await say({ status: 409 }), di.SAY.again, 'signed at the same moment: not "too many"');
+  assert.equal(await say({ status: 401, code: 'replayed' }), di.SAY.notSent, 'a refusal of the call itself, not "ask for a new invite"');
+  assert.equal(await say({ status: 403, code: 'org_unpaid' }), di.SAY.unpaid);
+  assert.equal(await say({ status: 403, code: 'org_not_member' }), di.SAY.notInCompany);
+  // A code with no status, which no tunnel sends today: pins the fail-closed branches kept for a changed tunnel.
+  assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended);
+  // A code that keeps the entry open (no status): the admins can still see it, so this computer's key is shown.
+  assert.equal(await say({ code: 'roster_signers' }), di.SAY.stillOpen);
+  // Round 22: a status means the coordinator refused the call, not escrowd the entry (the relay's sign route).
+  assert.equal(await say({ code: 'devkey_bad_join' }), di.SAY.ended, 'no status: the entry ended, a new invite');
+  assert.equal(await say({ status: 400, code: 'devkey_bad_join' }), di.SAY.notSent, 'a 400 refused the call');
+  assert.equal(await say({ status: 429, code: 'rate_limited' }), di.SAY.notSent, 'a rate limit is not a dead invite');
+  const mk = macKey();
+  const kept = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: signRefused({ code: 'roster_signers' }).send, deviceKey: mk });
+  assert.equal(kept.because, di.SAY.stillOpen);
+  assert.match(kept.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/, 'the key the admins will compare');
+  const okAnswer = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator().send, deviceKey: mk });
+  assert.equal(kept.fingerprint, okAnswer.fingerprint, 'CONTROL: the same key a sent request shows');
+  assert.equal(await say({ status: 500, code: 'devkey_bad_join' }), di.SAY.notSent, 'a 5xx says nothing about the entry');
+  // Round 25: a refused key signature is cleared at the coordinator, so this computer sends a new one by pasting again.
+  assert.equal(await say({ code: 'roster_new_key_signature' }), di.SAY.newKeySig);
+  const ks = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false, code: 'roster_new_key_signature' } }).send, deviceKey: macKey() });
+  assert.equal(ks.because, di.SAY.newKeySig, 'the 2xx answer too');
+  assert.equal(await say({}), di.SAY.unsure, 'no answer at all: it may have arrived');
+  const never = coordinator({ refuse: { '/v1/org/devkey-enrol/sign': { ok: false, notSent: true, because: 'not connected' } } });
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: never.send, deviceKey: macKey() })).because, di.SAY.again, 'it never left this computer: paste again, not "may have arrived"');
+  // On start, the same 401 is not "ask for a new invite" either.
+  const startRefused = coordinator({ refuse: { '/v1/org/devkey-enrol': { ok: false, refusal: { status: 401, code: 'replayed' } } } });
+  assert.equal((await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: startRefused.send, deviceKey: macKey() })).because, di.SAY.notSent);
 });
 
 test('#7116 slice 2: an admin id too long for an invite makes none, and a member past the page\'s 500 can still be invited', async () => {
@@ -177,6 +325,51 @@ test('#7116 slice 2 round 3: an email listed for two accounts is left out, and a
   assert.equal((await di.invite('acct_a', { org: ORG, signing: SIGNING, send: limited.send, dataRoot: fresh() })).final, undefined, 'CONTROL: the read limit is not final');
   // CONTROL: an empty list really is no members.
   assert.deepEqual(await di.members({ signing: SIGNING, send: coordinator({ members: [] }).send }), { ok: true, list: [] });
+});
+
+test('#7116 slice 2 round 3: bytes that can never be right for this invite say ask for a new one, not try again', async () => {
+  const inv = di.encode({ org: ORG, member: MEMBER, inviter: ADMIN, code: Buffer.alloc(16, 1), email: 'mia@acme.test' });
+  const say = async (message) => (await di.join(inv, { org: ORG, email: 'mia@acme.test', send: async () => ({}), deps: { enrolsign: { startAndSign: async () => { throw new Error(message); } } } })).because;
+  assert.equal(await say('the enrolment names a different inviting admin from the one asked'), di.SAY.ended);
+  assert.equal(await say('these bytes are not for the invite this computer joined with'), di.SAY.ended);
+  assert.equal(await say('these bytes carry a nonce escrowd did not issue (not 32 bytes)'), di.SAY.ended);
+  // Round 30: a start that got no answer may have arrived.
+  assert.equal(await say('could not start the enrolment: Kosmos+ did not answer'), di.SAY.unsure);
+  // CONTROL: a coordinator that named no enrolment is worth trying again.
+  assert.equal(await say('the coordinator did not name the enrolment'), di.SAY.notSent);
+});
+
+test('#7116 slice 2 round 21: every sentence join() matches is still thrown where it comes from', () => {
+  const fs = require('node:fs');
+  const src = (f) => fs.readFileSync(require('node:path').join(__dirname, f), 'utf8');
+  const mine = src('devkeyinvite.js');
+  const thrown = src('enrolsign.js') + src('devkeyenrol.js');
+  const lit = (s) => s.replace(/'/g, "\\'");   // as the source spells it
+  const matched = ["this computer's device key could not be read", 'these bytes enrol a key for a different company or member',
+    'the enrolment names a different inviting admin from the one asked', 'these bytes are not for the invite this computer joined with',
+    "these bytes enrol a different key from this computer's", 'these bytes carry a nonce escrowd did not issue'];
+  for (const m of matched) {
+    assert.ok(mine.includes("'" + lit(m) + "'"), 'join() matches: ' + m);
+    assert.ok(thrown.includes("new Error('" + lit(m)), 'still thrown: ' + m);
+  }
+  // CONTROL: a sentence nobody throws is not found.
+  assert.ok(!thrown.includes("new Error('these bytes are for nobody"));
+});
+
+test('#7116 slice 2 round 7: a computer with no signed-in email asks Kosmos+ nothing; a refusal that keeps the request open shows the key', async () => {
+  const made = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: coordinator().send, dataRoot: fresh() });
+  for (const email of ['', '   ', undefined]) {
+    const c = coordinator();
+    assert.deepEqual(await di.join(made.invite, { org: ORG, email, send: c.send, deviceKey: macKey() }), { ok: false, because: di.SAY.noEmail });
+    assert.equal(c.calls.length, 0, 'nothing started, so no waiting request is replaced');
+  }
+  const kept = coordinator({ sign: { ok: false, code: 'roster_signers', ended: false } });
+  const r = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: kept.send, deviceKey: macKey() });
+  assert.equal(r.because, di.SAY.stillOpen);
+  assert.match(r.fingerprint, /^[0-9a-f]{8}( [0-9a-f]{8}){3}$/, 'the key the admins will compare');
+  // CONTROL: a refusal with no code says not taken, and shows no key.
+  const bare = await di.join(made.invite, { org: ORG, email: 'mia@acme.test', send: coordinator({ sign: { ok: false } }).send, deviceKey: macKey() });
+  assert.deepEqual(bare, { ok: false, because: di.SAY.notSent });
 });
 
 test('#7116 slice 2: an invite whose code could not be kept is never handed out (round 36)', async () => {
