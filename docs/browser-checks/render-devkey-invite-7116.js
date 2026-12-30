@@ -290,6 +290,15 @@ function standIn() {
     await page.locator('#plus-org-dkinvite-start').click();
     await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options.length === 1 && document.getElementById('plus-org-dkinvite-who').options[0].value === 'acct_9');
     say((await page.locator('#plus-org-dkinvite-out').isVisible()) && (await page.locator('#plus-org-dkinvite-text').inputValue()) === 'KOSMOS-INVITE-y', `${tag} a member out of view in a cut list keeps the shown invite (2a round 16)`);
+    // 2a round 20: a chosen member out of view in a cut list is not said to be gone.
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_7', email: 'seven@meridian.example.gov' }], leftOut: 600, capped: true }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => document.getElementById('plus-org-dkinvite-who').options[0] && document.getElementById('plus-org-dkinvite-who').options[0].value === 'acct_7');
+    await page.locator('#plus-org-dkinvite-who').selectOption('acct_7');
+    await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_6', email: 'six@meridian.example.gov' }], leftOut: 600, capped: true }; });
+    await page.locator('#plus-org-dkinvite-start').click();
+    await page.waitForFunction(() => /Choose again/.test(document.getElementById('plus-org-dkinvite-msg').textContent));
+    say(/not among the members shown now/.test(await page.locator('#plus-org-dkinvite-msg').innerText()), `${tag} a chosen member out of view in a cut list is not said to be gone (2a round 20)`);
     // 2a round 17: a whole list with members left out for other reasons (a twin) is still whole: the invite goes.
     await page.evaluate(() => { window.__b.members = { ok: true, list: [{ member: 'acct_8', email: 'eight@meridian.example.gov' }], leftOut: 1, twins: 1 }; PLUS_DKI.madeFor = 'acct_1'; });
     await page.locator('#plus-org-dkinvite-start').click();
