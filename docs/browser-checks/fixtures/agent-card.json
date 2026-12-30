@@ -33,6 +33,8 @@
   "limitUntil": null,
   "unsentInput": null,
   "backgroundShells": 2,
+  "backgroundTasks": 0,
+  "footerRead": true,
   "deliveryStall": null,
   "restarted": null,
   "importsLeftOut": null,
