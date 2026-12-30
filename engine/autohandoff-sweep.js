@@ -150,8 +150,9 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
 }
 const NO_JOB = 'Kosmos cannot find how it was started';
 /* The reasons where the restart dialog's "Write a handoff, then restart" cannot work either (it needs a window Kosmos
-   started and its launch job), so cannotRestartNote sends the person to start it again themselves. */
-const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', NO_JOB]);
+   started and its launch job, and a swarm the person stopped is theirs to start), so cannotRestartNote sends the person
+   to start it again themselves. */
+const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', NO_JOB, 'its swarm is stopped']);
 
 /* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
    background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY

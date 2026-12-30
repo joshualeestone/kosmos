@@ -266,14 +266,13 @@ function stuckNote(name, minutes, why) {
     + ' If it does not restart, open ' + (named === 'this agent' ? 'its' : named + '\u2019s') + ' AI Settings in Kosmos on your'
     + ' computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
 }
-/* kosmos#12016: when no ask of the climb has reached the agent for STUCK_MS (each prompt held: words in its box, a busy
-   box), the restart cannot even begin, so that is told too. `because`: the last held prompt's reason. */
-function heldNote(name, minutes, because) {
+/* kosmos#12016: when every ask of the climb has been held for STUCK_MS by words left in the agent's box, the restart cannot
+   even begin, so that is told too, in fixed words (a delivery's own reason can carry internal detail). */
+function heldNote(name, minutes) {
   const named = String(name || '').trim() || 'this agent';
   const mins = Number.isFinite(minutes) && minutes >= 1 ? Math.floor(minutes) : null;
-  const said = String(because || '').replace(/\s+/g, ' ').trim().replace(/^held: /, '').replace(/[.]$/, '');
   return 'Kosmos has not been able to ask ' + named + ' for its Auto-save handoff' + (mins ? ' for ' + mins + ' minutes' : '')
-    + (said ? ' (' + said.slice(0, 200) + ')' : '') + ', so it cannot restart it yet.'
+    + ', because its box holds words that were never sent, so it cannot restart it yet.'
     + ' If nothing changes, open ' + (named === 'this agent' ? 'its' : named + '\u2019s') + ' AI Settings in Kosmos on your'
     + ' computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
 }
