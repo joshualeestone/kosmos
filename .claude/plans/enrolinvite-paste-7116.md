@@ -48,6 +48,9 @@ Switch-on check (round 33): an older tunnel or one lacking the route reports "di
 never sent, so the start path's unsure sentence can show then; confirm every member computer's tunnel first.
 
 ## Open from round 40 (NITs, decided here)
+- 2b round 2: a sign 409 is read as paste again; one of the relay's three sign 409s is "no longer in the company",
+  which the tunnel carries only as words. Kept: the next paste's start names it (notInCompany), nothing is enrolled,
+  and it needs a member removed between start and their signature completing the set.
 - An unsure sign answer returns no fingerprint. Kept: nothing says the key arrived, so no key to compare is shown.
 - own_lineage on sign says try again (notSent). Kept for now: the sign route's refusal of the calling computer is
   rarer than start's, which already says allow it; revisit if a review names a real case.
