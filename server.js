@@ -17841,7 +17841,8 @@ const server = http.createServer(async (req, res) => {
      { ok, because, invite, email }. POST /api/org/devkeys/join { invite }, on any computer in a company: starts this
      computer's request with its device key and answers { ok, because, fingerprint }. 409 when not done, 400 for a
      malformed body, 403 off this computer's own screen, 500 when this computer's company or admin key record cannot
-     be read, when a made invite's join code cannot be kept here (2a round 6), or on an unexpected failure. */
+     be read, when a made invite's join code cannot be kept here (2a round 6), when this computer's device key is missing
+     or cannot be read on join (2b round 6), or on an unexpected failure. */
   if ((pathname === '/api/org/devkeys/members' && req.method === 'GET') || (pathname === '/api/org/devkeys/invite' && req.method === 'POST') || (pathname === '/api/org/devkeys/join' && req.method === 'POST')) {
     const da = require('./engine/devkeyapprove');
     const di = require('./engine/devkeyinvite');
