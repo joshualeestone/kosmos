@@ -35,3 +35,6 @@ rmSync failing 10/10 and removeTree removing it 10/10; its maxRetries arm was fl
 - Round 3 (opus): CLEAN at B/W/C. NITs taken: remove-tree.js's header names #11997 as a non-Windows reason to keep
   ENOTEMPTY retried (so nobody narrows it to win32); the plan's "longer budget" names what it is longer than. Not taken:
   six temp folders in the file have no cleanup at all (on main, outside this diff; tmpscope sweeps them at exit).
+- Round 4 (sonnet): CLEAN at B/W/C. NITs taken: test-support.remove-tree.test.js gains an ENOTEMPTY arm (the header's
+  "keep it retried" now has a test that fails if it is narrowed or dropped); both comments say the writer is the likely
+  cause, not an established one.

@@ -25,6 +25,12 @@ test('#5010: cleanup retries EPERM and EBUSY with a growing pause, then removes'
   assert.deepEqual(pauses, [250, 500]);
 });
 
+test('kosmos#11997: ENOTEMPTY is retried on every platform (a Mac temp checkout raced its writer)', () => {
+  const { rm, calls } = failingRm(['ENOTEMPTY']);
+  assert.equal(removeTree('X', { rm, pause: () => {}, quiet: true }), 2, 'ENOTEMPTY was not retried');
+  assert.deepEqual(calls, ['X', 'X']);
+});
+
 test('#5010: cleanup gives up after its tries and throws the last error', () => {
   const { rm, calls } = failingRm(['EPERM', 'EPERM', 'EPERM', 'EPERM']);
   assert.throws(() => removeTree('X', { rm, pause: () => {}, tries: 3 }), { code: 'EPERM', message: /^cleanup could not remove X after 3 tries \(still busy or denied, EPERM\)/ });
