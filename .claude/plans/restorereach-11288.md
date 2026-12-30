@@ -9,9 +9,12 @@ ask, not the engine's internal line. Both refusal tests pin the new words, and t
 
 ## Change
 - `engine/restorerun.js`: the refusal for "no device key of this member was valid when this backup was recorded" becomes
-  NOT_LISTED: "Kosmos cannot restore this backup: the computer that backed it up was not on your company's list of computers
-  at the time. Ask your company's admin."
-- `engine/restorerun-5536.test.js`, `engine/companyrestore-11288.test.js`: their pins follow the new words.
+  NOT_LISTED: "Kosmos cannot restore this backup: the computer that made it was not on your company's list when the backup
+  was made. To ask about it, write to hello@installkosmos.com."
+  Not "ask your admin" (review round 1): an enrolment is dated when it happens (devkeyhist keyAt), so no admin can make an
+  older backup restorable; only Kosmos's operator backfill can, and a revoked key is never listed again. "Your company's
+  list" is the #7116 screens' own word for it.
+- `engine/restorerun-5536.test.js`, `engine/companyrestore-11288.test.js`: their pins follow the new words; the 11288 table gains the case this is for, a key enrolled only after the backup.
 
 ## Who sees it
 Only company restore. `engine/companyrestore.js` opens() returns restorerun's reason as-is and `engine/personalrestore.js`
@@ -29,3 +32,9 @@ your company's list at the time". A revoked key was on the list once; "at the ti
 ## What would change my mind
 If a person can reach this refusal for a backup made after their computer was listed (a clock or history bug), the
 sentence would blame the list wrongly. The history check that decides it is devkeyhist.keyAt; not changed here.
+
+## Follow-ups (review round 1 NITs, not fixed here)
+- Clock skew: granted_at is the coordinator's clock and an enrol's at is escrowd's; a computer enrolled seconds before its
+  first backup could be refused with this sentence. Behaviour predates this branch.
+- personalrestore.js restoreRow appends ". An empty Kosmos ..." to a reason; NOT_LISTED ends in a full stop. Unreachable:
+  prove() runs the same check before any Kosmos is made.
