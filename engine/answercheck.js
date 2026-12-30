@@ -272,8 +272,6 @@ function marksEndsNow(rows) {
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
     if (r && r.by === 'auto' && r.state === 'idle') return r.turn === 'end';
-    // kosmos#11983: a launch report is a start now (turn 'launch'), read as the unmarked launch idle it replaces.
-    if (r && r.by === 'auto' && r.state === 'started' && r.turn === 'launch') return false;
   }
   return false;
 }

@@ -62,12 +62,11 @@ const STATE_FOR_EVENT = Object.freeze({
    because Kosmos hooks no session start for agy (1.5.25 was seen to fire SessionStart, #9496; older ones are not
    known to, and none is hooked or mapped here): its only reports come at a turn's start and end, so an agent restarted and
    not yet spoken to read "Can't tell" until its first message (Josh read that as a broken status, #4414). Kept out of
-   STATE_FOR_EVENT on purpose: that map is what agy's hooks fire, and agy never fires this. kosmos#11983: it reports
-   `started`, the row Claude Code's hook writes at a real startup, not `idle`: the card still reads idle (as "started"),
-   and the board then knows a session began, so the agent's instructions copy is taken and an owed re-read notice ends
-   (instructionreread.startedSince), and the launch is not read as a turn. It carries turn 'launch' so the readers
-   that place messages by turn marks (msgstatus, answercheck) read it exactly as they read the launch idle before. The Muse front sends this event at its start
-   too (engine/musefront.js). */
+   STATE_FOR_EVENT on purpose: that map is what agy's hooks fire, and agy never fires this. kosmos#11983: the idle
+   carries turn 'launch', so the board knows a session began (the instructions copy is taken, an owed re-read notice
+   ends: instructionreread.startedSince, server.js /api/report) while every reader of the idle itself sees what it saw
+   before; to the readers of turn marks it is no mark, as it was. The Muse front sends this event at its start too
+   (engine/musefront.js). */
 const LAUNCH_EVENT = 'KosmosLaunch';
 
 /* kosmos#9817: NOT an agy hook either. The Muse front (engine/musefront.js) runs this bridge with this event when two
@@ -265,7 +264,7 @@ function quotaResetMs(error) {
    (#4569) and `final` (#4612) when the Muse front's payload carries them; a quota stop (#4588) adds `until`, the
    reset as an ISO time counted from `nowMs`. */
 function reportFor(eventName, payload, nowMs) {
-  if (eventName === LAUNCH_EVENT) return { state: 'started', text: '', turn: 'launch' };   // #4417: up, no turn started (kosmos#11983)
+  if (eventName === LAUNCH_EVENT) return { state: 'idle', text: '', turn: 'launch' };   // #4417: up, no turn started; kosmos#11983: marked
   if (eventName === TURNS_FAILING_EVENT) {
     const why = failedWords(payload);
     const sealed = !!payload && typeof payload === 'object' && payload.kosmosFailedKind === 'sealed';
