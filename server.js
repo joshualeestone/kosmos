@@ -3877,12 +3877,13 @@ async function sweepRosterWait({ person = false } = {}) {
   return null;
 }
 
-/* kosmos#11532: tell the rooms an agent is on that it is nearly full (the note's words are autohandoff-sweep.nearFullNote).
-   Returns how many rooms took the note: an agent on no project, or whose writes all failed, gets 0, and the tick then
-   leaves its climb untold. A direct-conversation notice is the card's follow-up. */
+/* kosmos#11532, kosmos#12016: tell the rooms an agent is on that Kosmos cannot restart it after its Auto-save handoff,
+   and why (`why`: autohandoff-sweep.restartBlocker's clause; the words are nearFullNote's). Returns how many rooms took
+   the note: an agent on no project, or whose writes all failed, gets 0, and the tick then leaves its climb untold. */
 const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
-function autohandoffTellRooms(session, name, fill, restarts) {
-  const text = autohandoffSweep.nearFullNote(name, fill, restarts);   // kosmos#11999: says Kosmos restarts it, when it will
+function autohandoffTellRooms(session, name, why) {
+  const text = autohandoffSweep.nearFullNote(name, why);
+  if (!text) return 0;
   let wrote = 0;
   for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* the note is furniture */ } }
   return wrote;
@@ -3900,6 +3901,20 @@ const autorestartPending = new Map();   // session -> the climb's first ask (aut
 const autorestartGivenUp = new Map();
 /* Review 5: both maps are memory only, accepted: after a board restart the bands map is empty too, so the next minute asks
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
+/* kosmos#12016: the words of Kosmos's memory line in a direct conversation (chat.withMemoryRow's `text`): null with
+   Auto-save off (#11535's own words), '' with it on and Kosmos able to restart the agent (no line), otherwise why it
+   cannot, in nearFullNote's words. `restarts` and `hasJob` are seams for the test. */
+function autosaveMemoryText(card, enabled, restarts = autorestartOn(), hasJob) {
+  if (enabled !== true) return null;
+  const why = autohandoffSweep.restartBlocker(restarts, card, hasJob, autorestartOffWhy());
+  return why ? autohandoffSweep.nearFullNote(card && typeof card.name === 'string' ? card.name.trim() : '', why) : '';
+}
+/* kosmos#12016: the clause for the person when autorestartOn is false ("Kosmos cannot restart Ada on its own: ..."). */
+function autorestartOffWhy() {
+  if (process.platform === 'win32') return 'Kosmos does not restart agents on Windows';
+  if (process.env.AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF === '1') return 'automatic restarts are switched off on this computer';
+  return 'automatic restarts are off on this computer';
+}
 function autorestartOn() {
   try {
     return process.platform !== 'win32' && process.env.AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF !== '1'
@@ -3945,7 +3960,8 @@ function autorestartNote(session, text) {
   return wrote;
 }
 /* The line that it restarted (`picked`: its fresh session was pointed at the handoff), or that it was not (gave-up). */
-function autorestartTell(session, fill, picked) { return autorestartNote(session, autorestart.restartedNote(autorestartShown(session), fill, picked)); }
+// kosmos#12016: only for a restart whose pointer did not land; a restart that went right is not announced.
+function autorestartTell(session) { return autorestartNote(session, autorestart.pointerMissedNote(autorestartShown(session))); }
 function autorestartGaveUp(session, why, cannotStart) { return autorestartNote(session, autorestart.gaveUpNote(autorestartShown(session), why, cannotStart)); }
 function autorestartMaybe(session, cannotStart) { return autorestartNote(session, autorestart.maybeRestartedNote(autorestartShown(session), cannotStart)); }
 /* A line typed to the agent itself (the carry-on after a give-up, the either-way line after a PARTIAL). */
@@ -4046,7 +4062,7 @@ async function autorestartTick(o = {}) {
       const tell = o.tell || autorestartTell;
       Promise.resolve().then(() => (o.pickupDeps ? pick.pickup(a.session, a.path, { automatic: true }) : autorestartWithRoster(() => pick.pickup(a.session, a.path, { automatic: true }))))
         .then((r) => !!(r && r.ok), () => false)
-        .then((picked) => { try { tell(a.session, a.fill, picked); } catch { /* furniture */ } });
+        .then((picked) => { if (picked) return; try { tell(a.session); } catch { /* furniture */ } });
     }
     return out;
   } finally { autorestartBusy = false; }
@@ -4127,16 +4143,22 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         /* The note follows the prompt's own rule: only a fresh reading at or over the threshold. A fresh read that failed,
            an agent it no longer lists (removed since), one with no fill (a new session not yet readable) or under the
            threshold (handed off since) gets no note, and neither does one whose rooms took none: the climb stays untold
-           and the next prompt of it tells. The note carries the fresh fill. */
+           and the next prompt of it tells. */
         const row = Array.isArray(freshRoster) ? freshRoster.find((c) => c && c.sessionName === p.session) : null;
         const now = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
         if (now === null || now < setting.threshold) { told.delete(p.session); continue; }
+        /* kosmos#12016 (Josh 12-30: a person never sees "nearly full"; it happens in the background): a prompt that promised
+           a restart (p.restarts, review 3) posts nothing. If it reached nothing (COULD_NOT) the climb stays untold, so a
+           later prompt of it decides again. */
+        if (p.restarts === true) { if (p.verdict === chat.DELIVERY.COULD_NOT) told.delete(p.session); continue; }
+        /* Otherwise the room hears why Kosmos cannot restart it. An agent Kosmos could restart that got no promise was given
+           up on this climb, and the give-up line already said what failed. */
+        let why = '';
+        try { why = autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()); } catch { why = ''; }
+        if (!why) continue;
         let wrote = 0;
         // No name: '' gives nearFullNote's nameless words ("its AI Settings"), never a tmux session id.
-        /* kosmos#11999: the restart wording ("Kosmos has asked it for a handoff, and restarts it") only when the prompt
-           promised one (p.restarts, review 3) AND may have reached it (review 4): on COULD_NOT nothing was asked and no
-           restart is waited on, so the room gets the old note, true whatever the delivery. */
-        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now, p.restarts === true && p.verdict !== chat.DELIVERY.COULD_NOT); } catch { wrote = 0; }
+        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', why); } catch { wrote = 0; }
         if (!(wrote > 0)) told.delete(p.session);
       }
     }
@@ -26812,20 +26834,29 @@ const server = http.createServer(async (req, res) => {
       firstLineNeverTaken = chat.firstLineNeverTaken(card, asking, accountProblem, presence);
       if (firstLineNeverTaken) firstLineLaunchedMs = selfreport.launchedAtOf(card.sessionName);
     } catch { firstLineNeverTaken = false; }
-    /* kosmos#11535: Kosmos's line while the agent's memory is nearly full, at auto-save's own threshold whether auto-save
-       is on or off, and never beside a question, an account problem or a first message not picked up (chat.memoryNearFull). */
+    /* kosmos#11535: Kosmos's line while the agent's memory is over auto-save's own threshold, never beside a question, an
+       account problem or a first message not picked up (chat.memoryNearFull). */
+    /* kosmos#12016 (Josh 12-30: a person never sees "nearly full" while Auto-save is on; it happens in the background):
+       with Auto-save on the line shows only when Kosmos cannot restart the agent itself, in nearFullNote's words (why it
+       cannot, and how to restart it by hand). With Auto-save off it is #11535's line, unchanged. */
     let memoryNearFull = false;
+    let memoryText = null;
     try {
       const fillKnown = Boolean(card && card.context && typeof card.context.percent === 'number');   // no settings read without one
-      memoryNearFull = fillKnown && chat.memoryNearFull(card, autohandoff.settingFrom(store.readSettings()).threshold,
+      const memSetting = fillKnown ? autohandoff.settingFrom(store.readSettings()) : null;
+      memoryNearFull = fillKnown && chat.memoryNearFull(card, memSetting.threshold,
         { asking: asking || Boolean(questionRow), accountProblem, firstLine: firstLineNeverTaken });
+      if (memoryNearFull) {
+        memoryText = autosaveMemoryText(card, memSetting.enabled);
+        if (memoryText === '') memoryNearFull = false;
+      }
     } catch { memoryNearFull = false; }
     const servedMessages = Array.isArray(messages)
       /* Drafts after the question row: an undated question is deduped against the trailing stored row, which a draft must
          not stand in front of; drafts are placed among dated rows only, so they still sit before it. */
       ? chat.withMemoryRow(chat.withFirstLineRow(chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
         (card && card.sessionName) || name, accountProblem), (card && card.sessionName) || name, { neverTurned: firstLineNeverTaken, launchedMs: firstLineLaunchedMs }),
-        (card && card.sessionName) || name, memoryNearFull, card && (card.name || card.sessionName))
+        (card && card.sessionName) || name, memoryNearFull, card && (card.name || card.sessionName), memoryText)
       : messages;
     /* #3650: the person's reactions on the agent's messages, in the room's pill shape
        ({emoji, count, who, mine}) so the page draws them with the room's renderer.
@@ -39073,6 +39104,7 @@ module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosm
   _autorestartRestartForTest: autorestartRestart,   // kosmos#11999 review 2
   _autorestartWithRosterForTest: autorestartWithRoster, _autorestartPickupForTest: () => autorestartPickup,   // kosmos#11999 review 16
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
+  _autosaveMemoryTextForTest: autosaveMemoryText,   // kosmos#12016
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
   _promptCommunityOnTaskDoneForTest: promptCommunityOnTaskDone,   // kosmos#7649: the task-done chain, for its test
   _agentInCommunityForTest: agentInCommunity,   // kosmos#8156: a test seat is never a community member

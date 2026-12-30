@@ -131,35 +131,36 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
    room note and the ask the restart waits on, so none promises a restart that engine/autorestart.js could never make.
    `hasJob` is injectable for tests; it defaults to the real job check. */
 function restartsAgent(restarts, card, hasJob) {
-  if (!(restarts === true && !!card && (card.runner == null || String(card.runner) === 'claude')
-    && card.isNamedOurs === true && !(card.swarm && card.swarm.active === false))) return false;
+  return restartBlocker(restarts, card, hasJob) === '';
+}
+/* kosmos#12016: why Kosmos cannot restart this agent itself, as a clause for the person ("Kosmos cannot restart Ada on its
+   own: <clause>."), or '' when it can. restartsAgent is this returning ''. `offWhy`: the caller's clause for a board that
+   restarts nobody (autorestartOn false), since only the server knows which of its reasons applies. */
+function restartBlocker(restarts, card, hasJob, offWhy) {
+  if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
+  if (!card) return 'Kosmos cannot read it';
+  if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
+  if (card.isNamedOurs !== true) return 'Kosmos did not start it';
+  if (card.swarm && card.swarm.active === false) return 'its swarm is stopped';
   // Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows; one call per prompt, and prompts are once a band.
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
-  try { return has(card.sessionName) === true; } catch { return false; }
+  let ok = false;
+  try { ok = has(card.sessionName) === true; } catch { ok = false; }
+  return ok ? '' : 'Kosmos has no way to start it again';
 }
 
-/* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, so
-   the person (and any agent that reads the room; a note wakes nobody) learns the agent is nearly full and how to
-   restart it with a handoff. It says nothing about the prompt's delivery, so it is true whatever the delivery was. Its
-   own words, never the agent's (messages.roomNote writes it as Kosmos). Words from Mona Lisa's design review of PR
-   11538, matching the direct-conversation line of kosmos#11535: "Kosmos on your computer" covers the board and the
-   desktop app; the restart dialog's rst-handoff-go reads "Write a handoff, then restart" (the iPhone gets the same
-   choice in kosmos#11536). */
-/* kosmos#11999: with `restarts`, Kosmos restarts it itself once the handoff is written and it has finished what it is
-   doing, so the note says that instead of sending the person to the restart dialog. */
-function nearFullNote(name, fill, restarts) {
+/* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
+   background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY
+   when Kosmos cannot restart the agent itself, so the person learns what failed and how to restart it by hand. `why` is
+   restartBlocker's clause; '' (Kosmos restarts it) gives '' and nothing is posted. Kosmos's own words, never the
+   agent's (messages.roomNote writes it as Kosmos). The manual steps are Mona Lisa's words from PR 11538: "Kosmos on
+   your computer" covers the board and the desktop app; rst-handoff-go reads "Write a handoff, then restart". */
+function nearFullNote(name, why) {
+  const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
+  if (!said) return '';
   const named = String(name || '').trim();
-  const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) : null;
-  const head = (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%') + ' full.';
-  if (restarts === true) {
-    /* Review 2: the manual way stays as a second sentence, for an agent that never writes the handoff (at 100% it may not
-       manage another turn), so the person is never left with nothing to do while Kosmos waits. */
-    return head + ' Kosmos has asked ' + (named || 'it') + ' for a handoff, and restarts it with that handoff once it has'
-      + ' written it and finished what it is doing. If it does not restart on its own, open ' + (named ? named + '\u2019s' : 'its')
-      + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
-      + ' \u201cWrite a handoff, then restart\u201d.';
-  }
-  return head + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
+  return 'Kosmos asked ' + (named || 'an agent') + ' for an Auto-save handoff but cannot restart it on its own: ' + said.slice(0, 200) + '.'
+    + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
     + ' \u201cWrite a handoff, then restart\u201d.';
 }
@@ -230,4 +231,4 @@ function promptLogLine(p) {
     + (p.advanced ? '' : '; asked again on the next sweep while it stays over the threshold') + '\n';
 }
 
-module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, nearFullNote, restartsAgent };
+module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, nearFullNote, restartsAgent, restartBlocker };

@@ -119,16 +119,20 @@ test('kosmos#9486: the minute timer runs autohandoffTick, and its decision readi
 /* kosmos#11532: the tick tells the rooms once per climb, on its first prompt whatever its delivery, with the card's
    display name and the fill; not on a retry or a higher band; and not at all for an agent whose fresh fill is under the
    threshold (it handed off since the reading), whose next climb is then told. */
-test('kosmos#11532: tell runs once per climb on the first prompt, delivered or not, with the name and the fill', async () => {
+test('kosmos#11532: tell runs once per climb on the first prompt, delivered or not, with the name and (kosmos#12016) why Kosmos cannot restart it', async () => {
   const told = [];
-  const tell = (session, name, fill) => { told.push({ session, name, fill }); return 1; };   // 1: one room took it
+  const tell = (session, name, why) => { told.push({ session, name, why }); return 1; };   // 1: one room took it
   const bands = new Map();
   const climb = new Map();
   const lost = harness([card('a', 85)], [card('a', 86)]);
   const busy = (session, text, roster) => { lost.seen.sent.push({ session, roster }); return { state: chat.DELIVERY.COULD_NOT, because: 'busy' }; };
   await tick(bands, new Map(), lost.read, lost.fresh, ON, busy, tell, climb);
   assert.equal(lost.seen.sent.length, 1, 'control: the prompt was tried and held');
-  assert.deepEqual(told, [{ session: S.a, name: BASE.a.name, fill: 86 }], 'a held first prompt told nobody, or not with the fresh fill');
+  /* Under tests the board restarts nobody (no live execution), so the note says that, in autorestartOffWhy's words. */
+  assert.equal(told.length, 1, 'a held first prompt told nobody');
+  assert.equal(told[0].session, S.a);
+  assert.equal(told[0].name, BASE.a.name);
+  assert.match(told[0].why, /^(automatic restarts are (off|switched off) on this computer|Kosmos does not restart agents on Windows)$/);
   const retry = harness([card('a', 87)], [card('a', 87)]);
   await tick(bands, new Map(), retry.read, retry.fresh, ON, retry.send, tell, climb);
   assert.equal(retry.seen.sent.length, 1, 'the retry was not sent (control: the tick ran)');
@@ -145,7 +149,7 @@ test('kosmos#11532: an agent that handed off since the reading is not told, and 
   const gone = harness([card('a', 90)], [card('a', 12)]);
   await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send, tell, climb);
   assert.equal(gone.seen.sent.length, 0, 'control: the prompt was refused on the fresh fill');
-  assert.deepEqual(told, [], 'a note said an agent that had just handed off was nearly full');
+  assert.deepEqual(told, [], 'a note was posted for an agent that had just handed off');
   assert.equal(climb.has(S.a), false, 'the untold climb was kept as told');
   const next = harness([card('a', 88)], [card('a', 88)]);
   await tick(new Map(), new Map(), next.read, next.fresh, ON, next.send, tell, climb);
@@ -223,9 +227,14 @@ test('kosmos#11532: autohandoffTellRooms writes the note as Kosmos into each act
   const other = projects.create({ name: 'Other', folder: folder('other'), agents: [S.b] });
   const old = projects.create({ name: 'Old', folder: folder('old'), agents: [S.a] });
   projects.edit(old.id, { archived: true });
-  assert.equal(tellRooms(S.a, 'Dana', 86), 1, 'it did not count the one room it wrote');
-  const notes = (messages.record().rows || []).filter((r) => r && r.kind === 'note' && /memory is 86% full/.test(String(r.text)));
+  const why = 'it is not a Claude agent';
+  assert.equal(tellRooms(S.a, 'Dana', why), 1, 'it did not count the one room it wrote');
+  const notes = (messages.record().rows || []).filter((r) => r && r.kind === 'note' && /cannot restart it on its own: it is not a Claude agent/.test(String(r.text)));
   assert.deepEqual(notes.map((r) => r.project), [on.id], 'the note went to the wrong rooms');
   assert.equal(notes[0].from, 'kosmos');
-  assert.equal(notes[0].text, require('./engine/autohandoff-sweep').nearFullNote('Dana', 86));
+  assert.equal(notes[0].text, require('./engine/autohandoff-sweep').nearFullNote('Dana', why));
+  /* kosmos#12016: no reason (Kosmos restarts it itself) writes nothing anywhere. */
+  const before = (messages.record().rows || []).length;
+  assert.equal(tellRooms(S.a, 'Dana', ''), 0, 'a note was counted for an agent Kosmos restarts itself');
+  assert.equal((messages.record().rows || []).length, before, 'a note was written for an agent Kosmos restarts itself');
 });

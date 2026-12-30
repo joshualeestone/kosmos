@@ -2,8 +2,8 @@
 
 /**
  * kosmos#11535, through the route the page and the phones read (GET /api/agent/<name>/thread): while an agent's memory
- * is at or over auto-save's threshold, its direct conversation ends with one quiet Kosmos line, whether auto-save is
- * on or off. Derived, so never stored and gone once the fill drops. The fill is the card's real one: a registry entry
+ * is at or over auto-save's threshold, its direct conversation ends with one quiet Kosmos line. kosmos#12016: with
+ * auto-save on, only when Kosmos cannot restart the agent itself, saying why. Derived, so never stored and gone once the fill drops. The fill is the card's real one: a registry entry
  * and the transcript it names, read by engine/status.js as on a real board.
  *
  *   node --test server.memline-11535.test.js
@@ -88,7 +88,7 @@ test.after(() => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
-test('#11535 an agent at or over the threshold ends its conversation with one Kosmos line, auto-save on or off', async () => {
+test('#11535 an agent at or over the threshold ends its conversation with one Kosmos line; with auto-save on it says why Kosmos cannot restart it (kosmos#12016)', async () => {
   fill('dana', 900000);
   const pct = await percentOf('dana');
   assert.ok(Number.isFinite(pct) && pct >= 85, 'the staging is wrong: dana should read at or over 85%, read ' + pct);
@@ -99,17 +99,20 @@ test('#11535 an agent at or over the threshold ends its conversation with one Ko
   assert.equal(line[0].kind, 'kosmos');
   assert.equal(line[0].at, null);
   assert.equal(line[0].from, null);
-  assert.equal(line[0].text, chat.memoryNearFullText('dana'));
-  assert.match(line[0].text, /^dana’s memory is nearly full\. .*open AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose “Write a handoff, then restart”\.$/);
+  /* Auto-save is on by default, and under tests the board restarts nobody (no live execution), so the line says that. */
+  assert.match(line[0].text, /^Kosmos asked \S+ for an Auto-save handoff but cannot restart it on its own: (automatic restarts are (off|switched off) on this computer|Kosmos does not restart agents on Windows)\. .*press Restart under Fresh start, then choose “Write a handoff, then restart”\.$/);
+  assert.doesNotMatch(line[0].text, /nearly full/, 'Josh 12-30: with auto-save on the person never reads "nearly full"');
   // Read twice: derived, so still one, and never stored.
   assert.equal(memLines(await thread('dana')).length, 1);
   assert.ok(!chat.readThread(chat.DIRECT, 'dana').messages.some((m) => String((m && m.id) || '').startsWith('kosmos-memory:')), 'the line was stored');
 
-  // Auto-save off: the line still shows (its words say nothing about a handoff having been asked for).
+  // Auto-save off: #11535's own words (nobody restarts it, so the person is told it is nearly full and how).
   const before = store.readSettings() || {};
   store.writeSettings({ ...before, autohandoff: { enabled: false, threshold: 85 } });
   try {
-    assert.equal(memLines(await thread('dana')).length, 1, 'auto-save off took the line away');
+    const off = memLines(await thread('dana'));
+    assert.equal(off.length, 1, 'auto-save off took the line away');
+    assert.equal(off[0].text, chat.memoryNearFullText('dana'));
     // The threshold is auto-save's own: raised above dana's fill, the line goes.
     store.writeSettings({ ...before, autohandoff: { enabled: false, threshold: 95 } });
     const raised = await percentOf('dana');
@@ -153,4 +156,15 @@ test('#11535 the route passes its own first-message verdict: an idle agent that 
   assert.equal(selfreport.record('nova', { state: 'working', because: 'answering a prompt', auto: true }).recorded, true);
   assert.equal(selfreport.record('nova', { state: 'idle', because: 'finished responding', auto: true }).recorded, true);
   assert.equal(memLines(await thread('nova')).length, 1, 'the control: once nova has taken a turn the line shows, so the zero above was the first-message gate');
+});
+
+test('kosmos#12016: autosaveMemoryText: no line when Kosmos restarts the agent, why when it cannot, #11535 words with auto-save off', () => {
+  const t = app._autosaveMemoryTextForTest;
+  const ours = { name: 'Dana', runner: 'claude', isNamedOurs: true };   // hasJob is injected, so no sessionName (fixture-discipline)
+  assert.equal(t(ours, true, true, () => true), '', 'a line for an agent Kosmos restarts by itself (Josh 12-30)');
+  assert.equal(t(ours, false, true, () => true), null, 'auto-save off did not fall back to #11535 words');
+  const why = t({ ...ours, isNamedOurs: false }, true, true, () => true);
+  assert.equal(why, require('./engine/autohandoff-sweep').nearFullNote('Dana', 'Kosmos did not start it'));
+  assert.match(t(ours, true, true, () => false), /cannot restart it on its own: Kosmos has no way to start it again\./);
+  assert.match(t(ours, true, false, () => true), /cannot restart it on its own: /);
 });

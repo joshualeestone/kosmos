@@ -232,14 +232,13 @@ async function passOnceInner(o) {
   } catch { return { acts }; }
 }
 
-/* The line in each room the agent is on (or its direct conversation when it is on none), once it is restarted. Kosmos's
-   own words. `picked`: whether its fresh session was pointed at the handoff (false: the pointer did not land). */
-function restartedNote(name, fill, picked) {
-  const named = String(name || '').trim() || 'An agent';
-  const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) + '%' : 'nearly';
-  return picked
-    ? named + ' restarted with its handoff, because its memory was ' + pct + ' full. Kosmos pointed its fresh session at the handoff.'
-    : named + ' restarted after writing its handoff, because its memory was ' + pct + ' full, but Kosmos could not point its fresh session at the handoff. Ask it to read its handoff before it carries on.';
+/* kosmos#12016 (Josh 12-30: a restart happens in the background, and the person hears only of a failure): the line in
+   each room the agent is on (or its direct conversation when it is on none) when the agent restarted but its fresh
+   session was NOT pointed at the handoff. A restart whose pointer landed gets no line at all. Kosmos's own words. */
+function pointerMissedNote(name) {
+  const named = String(name || '').trim() || 'an agent';
+  return 'Kosmos restarted ' + named + ' after its Auto-save handoff, but could not point its fresh session at the handoff.'
+    + ' Ask it to read its handoff before it carries on.';
 }
 
 /* To the agent, when its restart was given up (refused MAX_TRIES times): it was told Kosmos would restart it, so it is
@@ -293,4 +292,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
+module.exports = { noteAsked, judge, passOnce, pointerMissedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };

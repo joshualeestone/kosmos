@@ -84,7 +84,7 @@ function harness(over = {}) {
       remember: (s, w) => seen.remembered.push([s, w]),
       pickup: async (s, p, how) => { seen.pickups.push([s, p, how]); return { ok: over.picked !== false }; },
     },
-    tell: (s, fill, picked) => { seen.told.push([s, fill, picked]); },
+    tell: (s, ...rest) => { seen.told.push([s, ...rest]); },
     write: (line) => seen.lines.push(line),
     ...over.o,
   };
@@ -93,7 +93,7 @@ function harness(over = {}) {
 const ask = (pending, session) => pending.set(session, { before: OLD, path: '/h/' + session + '.md', at: 1, fill: 90, steady: 0, lastMtime: null, tries: 0 });
 const settle = () => new Promise((r) => setImmediate(r));
 
-test('a real idle card with nothing running and its handoff written is restarted on the second minute, then picked up and told', async () => {
+test('a real idle card with nothing running and its handoff written is restarted on the second minute and picked up, with no line to the person (kosmos#12016)', async () => {
   assert.deepEqual(require('./engine/restartrunning').runningLines(card('quiet')), [], 'fixture: nothing running');
   const h = harness();
   ask(h.pending, S.quiet);
@@ -103,7 +103,7 @@ test('a real idle card with nothing running and its handoff written is restarted
   assert.deepEqual(h.seen.restarts, [S.quiet]);
   await settle(); await settle();
   assert.deepEqual(h.seen.pickups, [[S.quiet, '/h/' + S.quiet + '.md', { automatic: true }]]);
-  assert.deepEqual(h.seen.told, [[S.quiet, 92, true]]);
+  assert.deepEqual(h.seen.told, [], 'a restart that went right was announced (Josh 12-30: it happens in the background)');
   assert.ok(h.seen.lines.some((l) => /^autorestart: .* restarted with its handoff at 92%\n$/.test(l)), h.seen.lines.join(''));
 });
 
@@ -112,7 +112,7 @@ test('a pickup that did not land is told as that', async () => {
   ask(h.pending, S.quiet);
   await tick(h.o); await tick(h.o);
   await settle(); await settle();
-  assert.deepEqual(h.seen.told, [[S.quiet, 92, false]]);
+  assert.deepEqual(h.seen.told, [[S.quiet]], 'a missed pointer, which the person must hear of, was not told');
 });
 
 test('CONTROLS on real cards: a background command, a working agent, an unwritten handoff are never restarted', async () => {
@@ -187,14 +187,17 @@ test('the minute records an ask for the restart, says so in the prompt, and only
   assert.equal(nothing.size, 0, 'a prompt that reached nothing was recorded');
 });
 
-test('the room note says Kosmos restarts it only when it will', async () => {
+test('kosmos#12016: the room hears nothing when Kosmos will restart the agent, and why when it cannot', async () => {
   const told = [];
-  const tell = (s, name, fill, restarts) => { told.push(restarts); return 1; };
+  const tell = (s, name, why) => { told.push(why); return 1; };
   for (const restarts of [true, false]) {
     const h = ahHarness(chat.DELIVERY.PLACED);
     await ahTick(new Map(), new Map(), h.read, h.fresh, ON, h.send, tell, new Map(), new Map(), restarts);
   }
-  assert.deepEqual(told, [true, false]);
+  assert.equal(told.length, 1, 'the room was told on a climb Kosmos restarts by itself (Josh 12-30), or not told when it cannot: ' + JSON.stringify(told));
+  assert.match(told[0], /^(automatic restarts are (off|switched off) on this computer|Kosmos does not restart agents on Windows)$/);
+  /* The words reach the room as a reason, never as "nearly full". */
+  assert.doesNotMatch(require('./engine/autohandoff-sweep').nearFullNote('Quiet', told[0]), /nearly full/);
 });
 
 test('given up after MAX_TRIES refusals: the agent is told to carry on, its person how to restart it', async () => {
@@ -317,11 +320,11 @@ test('review 3: once a restart is given up, the climb\'s later bands ask for a p
   const pending = new Map();
   const row = () => [card('quiet', 96)];
   await ahTick(new Map([[S.quiet, 90]]), new Map(), async () => row(), () => row(), ON,
-    (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, (s, n, f, r) => { told.push(r); return 1; }, new Map(), pending, true, givenUp);
+    (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, (s, n, why) => { told.push(why); return 1; }, new Map(), pending, true, givenUp);
   assert.equal(sent.length, 1, 'fixture: the 95% band was not asked');
   assert.match(sent[0], /Keep working after this/, 'the agent was promised a restart right after being told to carry on');
   assert.equal(pending.size, 0, 'a given-up climb was waited on again');
-  assert.deepEqual(told, [false], 'the room was told Kosmos restarts it');
+  assert.deepEqual(told, [], 'kosmos#12016: the room was told again after the give-up line already said what failed');
   /* CONTROL: the same band with no give-up promises the restart. */
   const s2 = [];
   const p2 = new Map();
@@ -343,12 +346,14 @@ test('review 4: a Monitor watch, alone or beside a shell, is running: never rest
   }
 });
 
-test('review 4: a prompt that reached nothing gets the old room note, never the restart one', async () => {
+test('kosmos#12016: a prompt that reached nothing posts nothing and leaves the climb untold, so a later prompt decides', async () => {
   const told = [];
+  const toldOn = new Map();
   const row = () => [card('quiet', 90)];
   await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.COULD_NOT }),
-    (s, n, f, r) => { told.push(r); return 1; }, new Map(), new Map(), true, new Map());
-  assert.deepEqual(told, [false], 'the room was told Kosmos asked and restarts it, though nothing reached the agent');
+    (s, n, why) => { told.push(why); return 1; }, toldOn, new Map(), true, new Map());
+  assert.deepEqual(told, [], 'the room was told about an agent Kosmos will restart');
+  assert.equal(toldOn.has(S.quiet), false, 'the climb was marked told, so a later prompt that lands would not decide again');
 });
 
 test('review 6: the real reads autorestartTick defaults to exist under the names it calls', () => {
