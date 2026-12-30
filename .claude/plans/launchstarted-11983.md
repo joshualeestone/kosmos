@@ -76,3 +76,4 @@ startedSince only when it comes after the last owe).
   here: the agy launch report goes out seconds after agy starts (after the session claim and the sign-in check), so an
   instructions edit owed inside that window ends as 'restarted' and the copy taken is the newer file, though agy read
   the older one. Claude's `started` has a like window. When agy reads AGENTS.md is not measured either.
+- Validation 1 FAILED: the new test file did not require test-support/tmpscope first (the #9104 guard; it leaked a temp dir). Fixed; round 6 confirms.

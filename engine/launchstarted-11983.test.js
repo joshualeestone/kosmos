@@ -1,4 +1,6 @@
 'use strict';
+// Sandbox the store BEFORE requiring anything: store.js resolves its root at module load.
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
