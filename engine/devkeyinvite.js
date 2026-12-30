@@ -51,7 +51,8 @@ const SAY = Object.freeze({
   again: 'That request did not go through. Paste the invite again.',
   // 2b round 5: no sign-in to send them to; turning on remote access saves the account's email (remote.js saveAccountEmail).
   noEmail: 'This computer does not know its Kosmos+ email yet, so it cannot tell whom this invite is for. Turn on Kosmos+ remote access on this computer, then paste the invite again.',
-  stillOpen: 'Kosmos+ has this computer\'s key but has not added it yet. Ask your admins to compare the key shown here and approve it again.',
+  // 2b round 15: re-approving cannot fix every kept refusal (a moved roster needs a new start), so pasting again is offered too.
+  stillOpen: 'Kosmos+ has this computer\'s key but has not added it yet. Ask your admins to compare the key shown here and approve it again, or paste the invite again if that does not work.',
   unsure: 'Kosmos+ did not answer, so this computer\'s key may or may not have arrived. Paste the invite again to be sure.',
   unpaid: 'Your company\'s Kosmos+ plan is not active, so computers cannot be added right now.',
   notInCompany: 'Kosmos+ says this computer\'s account is not in this company.',

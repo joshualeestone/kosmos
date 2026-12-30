@@ -65707,7 +65707,9 @@ async function plusDkJoin() {
   if (PLUS_DKI.joining) return;
   if (!t.value.trim()) { document.getElementById('plus-org-dkjoin-msg').textContent = 'Paste the invite first.'; return; }   // round 19
   const invite = t.value.replace(/\s+/g, '');   // sent as measured: the board's bound reads the text it is given
-  if (invite.length > 2048) {   // engine decode's own bound; a larger body never reaches the board
+  // engine decode's own bound; 2b round 15: and in bytes, so a short paste of wide characters is not sent past the board's
+  // 4096-byte body limit only to come back as a generic failure.
+  if (invite.length > 2048 || new TextEncoder().encode(invite).length > 2048) {
     document.getElementById('plus-org-dkjoin-key').hidden = true;
     document.getElementById('plus-org-dkjoin-msg').textContent = 'That is longer than an invite. Copy only the invite and paste it again.';
     return;
