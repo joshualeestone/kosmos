@@ -170,6 +170,7 @@ test('the minute records an ask for the restart, says so in the prompt, and only
   assert.match(e.path, /handoffs/);
   assert.equal(e.before.exists, false, 'the baseline is the file before the send (none written yet in the sandbox)');
   assert.match(h.sent[0], /Once you are idle with nothing running, Kosmos restarts you/);
+  assert.match(h.sent[0], /Stop any background command or watch you no longer need, and write in the handoff any you must start again\./, 'review 12: the prompt does not ask it to stop its watches');
   assert.equal(/Keep working after this/.test(h.sent[0]), false);
   const off = ahHarness(chat.DELIVERY.PLACED);
   const none = new Map();

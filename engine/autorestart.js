@@ -264,11 +264,12 @@ function maybeRestartedNote(name, cannotStart) {
   return head
     + ' If ' + named + ' does not answer, open its AI Settings in Kosmos on your computer and press Restart under Fresh start.';
 }
-/* To the agent whose wait was dropped because its memory fell under the threshold (it compacted): it was told Kosmos would
-   restart it, so it is told not to wait for that (review 9). */
+/* To each agent still waiting when Auto-save is switched off (review 11): it was told Kosmos would restart it. */
 function autoSaveOffLine() {
   return 'Auto-save was switched off, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
 }
+/* To the agent whose wait was dropped because its memory fell under the threshold (it compacted): it was told Kosmos would
+   restart it, so it is told not to wait for that (review 9). */
 function notRestartingLine() {
   return 'Your memory is no longer nearly full, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
 }
