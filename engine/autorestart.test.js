@@ -452,9 +452,13 @@ test('review 9: a non-Claude card on the fresh reading is not restarted', async 
 test('review 9: the not-restarting line, and only a memory drop asks for it', async () => {
   assert.equal(ar.notRestartingLine(), 'Your memory is no longer nearly full, so Kosmos will not restart you for this handoff. Carry on with your work in this session.');
   assert.equal(/\u2014|~/.test(ar.notRestartingLine()), false);
-  const low = deps({ roster: [card({ context: { percent: 30 } })] });
+  const low = deps({ roster: [card({ context: { percent: 30 } })], startOf: async () => 1 });
   ask(low.o.pending);
   assert.equal((await ar.passOnce(low.o)).acts[0].tellAgent, true);
+  /* Review 11: with no start reading it could be a fresh session: not told. */
+  const blind = deps({ roster: [card({ context: { percent: 30 } })] });
+  ask(blind.o.pending);
+  assert.equal((await ar.passOnce(blind.o)).acts[0].tellAgent, false, 'a session of unknown start was to be told');
   const gone = deps({ roster: [] });
   ask(gone.o.pending);
   assert.equal((await ar.passOnce(gone.o)).acts[0].tellAgent, false, 'a removed card was to be told');
@@ -473,4 +477,33 @@ test('review 10: an unconfirmed re-ask keeps the steady count; a placed one rese
   await ar.passOnce(d.o);
   ar.noteAsked(d.o.pending, A, { before: NEW, path: '/h/x.md', at: 2, fill: 96, placed: true });
   assert.equal(d.o.pending.get(A).steady, 0);
+});
+
+test('review 11: a wait replaced or re-asked during the fresh reading is not restarted', async () => {
+  const d = deps();
+  ask(d.o.pending);
+  d.o.fresh = async () => { ar.noteAsked(d.o.pending, A, { before: NEW, path: '/h/x.md', at: 2, fill: 96, placed: true }); return [card()]; };
+  await ar.passOnce(d.o);
+  const out = await ar.passOnce(d.o);
+  assert.deepEqual(d.seen.restarts, [], 'restarted an agent the sweep had just asked again');
+  assert.match(out.acts[0].why, /asked again just before the restart/);
+  const r = deps();
+  ask(r.o.pending);
+  r.o.fresh = async () => { r.o.pending.set(A, { before: NEW, path: '/h/new.md', at: 3, fill: 88, steady: 0, lastMtime: null, tries: 0, start: null }); return [card()]; };
+  await ar.passOnce(r.o);
+  await ar.passOnce(r.o);
+  assert.deepEqual(r.seen.restarts, [], 'restarted on a wait that a new climb replaced');
+  assert.equal(r.o.pending.get(A).path, '/h/new.md', 'the new climb\'s wait was touched');
+});
+
+test('review 11: a stopped card waits with its own reason', async () => {
+  const { o, seen } = deps({ roster: [card({ state: 'stopped' })], isIdle: () => true });
+  ask(o.pending);
+  const out = await ar.passOnce(o);
+  assert.equal(out.acts[0].why, 'it is stopped');
+  assert.deepEqual(seen.restarts, []);
+});
+
+test('review 11: the Auto-save off line', () => {
+  assert.equal(ar.autoSaveOffLine(), 'Auto-save was switched off, so Kosmos will not restart you for this handoff. Carry on with your work in this session.');
 });

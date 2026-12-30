@@ -3949,7 +3949,12 @@ async function autorestartTick(o = {}) {
        clears both (nothing it asked for is acted on, and a later climb starts with no give-up). */
     if (!pending.size && !givenUpOf(o).size) return null;
     const setting = autohandoff.settingFrom((o.settings || (() => store.readSettings()))());
-    if (!setting.enabled) { pending.clear(); givenUpOf(o).clear(); return null; }
+    if (!setting.enabled) {
+      /* Review 11: each agent still waiting (its start read, so the asked session) was told Kosmos restarts it: told it will not. */
+      const say = o.say || autorestartSay;
+      for (const [s, e] of pending) { if (e && Number.isFinite(e.start)) { try { say(s, autorestart.autoSaveOffLine()); } catch { /* furniture */ } } }
+      pending.clear(); givenUpOf(o).clear(); return null;
+    }
     if (!pending.size) return null;
     const roster = await (o.read || sweepRosterWait)();
     // Review 4: a minute with no reading breaks "passes in a row", so every wait counts again from the next one.
