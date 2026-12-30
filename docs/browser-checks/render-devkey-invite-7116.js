@@ -351,7 +351,7 @@ function standIn() {
     await page.locator('#plus-org-dkjoin-go').click();
     await page.waitForFunction(() => typeof window.__b.release === 'function');
     const go = page.locator('#plus-org-dkjoin-go');
-    say(await go.isDisabled() && (await go.innerText()) === 'Adding...', `${tag} while it is out the button is off and says so`);
+    say(await go.isDisabled() && (await go.innerText()) === 'Adding…', `${tag} while it is out the button is off and says so`);
     await go.click({ force: true }).catch(() => {});
     await page.evaluate(() => { window.__b.hold = false; window.__b.release(); });
     await page.waitForFunction(() => !document.getElementById('plus-org-dkjoin-key').hidden);
