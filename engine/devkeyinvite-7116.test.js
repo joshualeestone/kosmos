@@ -223,7 +223,9 @@ test('#7116 slice 2: the invite names the member\'s email, and a computer signed
   assert.deepEqual(other, { ok: false, because: di.SAY.emailChanged('mia@acme.test', 'yan@acme.test') });
   // Round 40: an admin may have changed this member's email (kosmos#11812), so the refusal names both and the way out.
   assert.match(other.because, /^That invite is for mia@acme\.test, and this computer is signed in to Kosmos\+ as yan@acme\.test\./);
-  assert.match(other.because, /sign in to Kosmos\+ again on this computer, then paste the invite again/);
+  // 2b round 3: there is no sign-in-again on an enrolled computer; the standing refresh brings a changed email (remote.js saveAccountEmail).
+  assert.match(other.because, /picks up the new one by itself within a few minutes while Kosmos\+ remote access is on; paste the invite again then/);
+  assert.doesNotMatch(other.because, /sign in/i);
   assert.equal(typeof di.SAY.otherEmail, 'string', 'the admin key\'s sentence is not replaced');
   assert.equal(c.calls.length, 0, 'not started, so the other member\'s own request is not replaced');
   // CONTROL: the same email, any case, goes on.

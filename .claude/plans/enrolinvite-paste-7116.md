@@ -29,8 +29,10 @@ KOSMOS_ORG_DEVKEY_ENROL=1.
   made-up one (nothing signs an invite): a member who pastes a forged invite naming their own email can lose their
   own waiting request at Kosmos+, and nothing is signed; pasting the real invite again restores it (round 5).
 - Round 40: an admin can change a member's email (kosmos#11812) while the member's computer is still signed in with
-  the old one, so every invite would read as another member's. The refusal names both emails and says: sign in to
-  Kosmos+ again on this computer, then paste the invite again; if not, ask the admin for one made for you. The
+  the old one, so every invite would read as another member's. The refusal names both emails and says this computer
+  picks up a changed email by itself within a few minutes while Kosmos+ remote access is on (the standing refresh,
+  remote.js saveAccountEmail), so paste again then; if not, ask the admin for one made for you. 2b round 3: the first
+  wording said sign in again, which an enrolled computer has no way to do. The
   saved patch for this reused the key `otherEmail`, the admin key's sentence, so the later key would have replaced
   it; the key here is `emailChanged`, and a test pins that `otherEmail` is still a string.
 - The member's computer shows its fingerprint only right after joining; it is not stored (a re-paste restarts).

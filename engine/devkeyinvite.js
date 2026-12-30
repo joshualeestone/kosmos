@@ -42,7 +42,7 @@ const SAY = Object.freeze({
   otherCompany: 'That invite is for another company, not the one this computer is in.',
   notMine: 'That invite was made for another member. Ask your admin for one made for you.',
   // Round 40: an admin can change a member's email (kosmos#11812) while this computer is still signed in with the old one.
-  emailChanged: (theirs, ours) => 'That invite is for ' + theirs + ', and this computer is signed in to Kosmos+ as ' + ours + '. If your email changed, sign in to Kosmos+ again on this computer, then paste the invite again. If not, ask your admin for one made for you.',
+  emailChanged: (theirs, ours) => 'That invite is for ' + theirs + ', and this computer is signed in to Kosmos+ as ' + ours + '. If your email was changed, this computer picks up the new one by itself within a few minutes while Kosmos+ remote access is on; paste the invite again then. If not, ask your admin for one made for you.',
   noDeviceKey: 'This computer has no device key yet. Turn on Kosmos+ remote access on this computer first.',
   keyUnread: 'This computer\'s device key could not be read just now. Try again in a moment.',
   otherEmail: 'This computer\'s admin key was made for another Kosmos+ email, so it cannot invite a computer.',
