@@ -28,7 +28,8 @@ computer has not signed yet. All of it off unless KOSMOS_ORG_DEVKEY_ENROL=1.
 - Rejected: a short human-typable code. The invite must carry org, member, inviter and 128 bits of code; it is
   copied and pasted, so length costs nothing.
 - Rejected: reading the member list every minute. It is read only when the admin presses Choose a member.
-- An email listed for two accounts is left out of the list; inviting one of those accounts says why.
+- An email listed for two accounts (case ignored), or one this computer cannot read, is left out of the list, and the page
+  says how many for each reason (2a round 11). Make invite says unclear only if the email became a twin after the list was read.
 
 ## Weakest premise
 Which account id is which email is the coordinator's word. A breached coordinator that lies in both can have one
