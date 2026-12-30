@@ -13,11 +13,12 @@ Card: kosmos#11999. Ruling: Josh via Splinter 2026-12-30 11:05 CST, "this should
 
 It never interrupts: an agent that keeps working is waited for, however long. There is one restart a minute across all agents. Quiet hours and the usage cap hold it. An account move that holds the agent holds it too.
 
-After the restart, the account move's pickup (#9010) waits for the new session to come up idle and types "read your handoff at ...". Then one line goes in each room the agent is on, or in its own conversation when it is on none: "X restarted with its handoff, because its memory was 92% full. Its fresh session is reading the handoff and carrying on." If the pointer did not land, the line says so and asks the person to tell it.
+After the restart, the account move's pickup (#9010) waits for the new session to come up idle and types "read your handoff at ...". Then one line goes in each room the agent is on, or in its own conversation when it is on none: "X restarted with its handoff, because its memory was 92% full. Kosmos pointed its fresh session at the handoff." If the pointer did not land, the line says so and asks the person to tell it.
 
 **Words that changed.**
 - The handoff prompt's last line was "Keep working after this". For an agent that will be restarted it now says: finish the step you are on and end your turn; once you are idle with nothing running, Kosmos restarts you and points your fresh session at this handoff; if you keep working first, refresh the handoff before you stop.
-- The room note at the start of a climb (#11532) no longer sends the person to Restart under Fresh start, for an agent Kosmos will restart itself.
+- The room note at the start of a climb (#11532) says Kosmos restarts the agent itself, and keeps Restart under Fresh start as a second sentence for an agent that never writes its handoff (review 2).
+- The Auto-save setting (page and iPhone) adds one sentence after Josh's verbatim one: on a Mac or Linux computer, a Claude agent Kosmos started is then restarted with its handoff once it has finished what it is doing.
 
 **Rejected.**
 - A separate switch: Josh's simplification rule.
@@ -35,10 +36,11 @@ After the restart, the account move's pickup (#9010) waits for the new session t
 **What would change my mind.** If the restart lands on agents mid-thought in practice (an agent idle between two steps of its own plan), the steady count should go from two minutes to more, or wait for an idle report from the agent's own hook rather than the screen.
 
 ## Files
-- engine/autorestart.js: the pure rules (noteAsked, judge, passOnce, restartedNote, logLine).
+- engine/autorestart.js: the pure rules (noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, maybeRestartedNote, logLine).
 - engine/autohandoff.js: handoffPrompt's `restarts` closing line.
-- engine/autohandoff-sweep.js: restartsAgent, the `restarts` option, nearFullNote's restart wording.
-- server.js: the ask recording in autohandoffTick, autorestartTick and its wiring in the auto-handoff minute, moveHandoffDeps.remember.
+- engine/autohandoff-sweep.js: restartsAgent (Claude, ours, not switched off, and a launch job: create.hasJob), the `restarts` and `hasJob` options, nearFullNote's restart wording.
+- server.js: the ask recording in autohandoffTick, autorestartTick, autorestartRestart, the gave-up and maybe notes, and its wiring in the auto-handoff minute, moveHandoffDeps.remember.
+- web/index.html and ios/Kosmos/AutomationLogic.swift: the Auto-save hint's added sentence, and the toggle's accessible name.
 - tests: engine/autorestart.test.js, server.autorestart-11999.test.js, two updated signature pins.
 
 ## Validation

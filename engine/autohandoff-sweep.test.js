@@ -151,3 +151,21 @@ test('kosmos#11532: nearFullNote names the agent, the rounded fill and the page\
   assert.match(nearFullNote('Dana', 140), /is 100% full/);
   assert.doesNotMatch(nearFullNote('Dana', 86), /—/, 'an em dash in a note the person reads');
 });
+
+test('kosmos#11999 review 2: restartsAgent needs a launch job; one that cannot be read counts as none', () => {
+  const { restartsAgent } = require('./autohandoff-sweep');
+  const ours = { runner: 'claude', isNamedOurs: true };
+  assert.equal(restartsAgent(true, ours, () => true), true);
+  assert.equal(restartsAgent(true, ours, () => false), false, 'promised a restart to an agent with no launch job');
+  assert.equal(restartsAgent(true, ours, () => { throw new Error('EACCES'); }), false, 'an unreadable job counted as one');
+  assert.equal(restartsAgent(false, ours, () => true), false);
+  assert.equal(restartsAgent(true, { ...ours, isNamedOurs: false }, () => true), false);
+});
+
+test('kosmos#11999 review 2: the restart note keeps the manual way as a second sentence', () => {
+  const { nearFullNote } = require('./autohandoff-sweep');
+  const n = nearFullNote('Dana', 90, true);
+  assert.match(n, /^Dana\u2019s memory is 90% full\. Kosmos has asked Dana for a handoff, and restarts it with that handoff once it has written it and finished what it is doing\. /);
+  assert.match(n, /If it does not restart on its own, open Dana\u2019s AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d\.$/);
+  assert.doesNotMatch(n, /\u2014|~/);
+});

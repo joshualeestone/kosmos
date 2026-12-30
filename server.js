@@ -3917,10 +3917,21 @@ function autorestartNote(session, text) {
 }
 /* The line that it restarted (`picked`: its fresh session was pointed at the handoff), or that it was not (gave-up). */
 function autorestartTell(session, fill, picked) { return autorestartNote(session, autorestart.restartedNote(autorestartShown(session), fill, picked)); }
-function autorestartGaveUp(session, why) { return autorestartNote(session, autorestart.gaveUpNote(autorestartShown(session), why)); }
+function autorestartGaveUp(session, why, cannotStart) { return autorestartNote(session, autorestart.gaveUpNote(autorestartShown(session), why, cannotStart)); }
+function autorestartMaybe(session) { return autorestartNote(session, autorestart.maybeRestartedNote(autorestartShown(session))); }
 /* A line typed to the agent itself (the carry-on after a give-up, the either-way line after a PARTIAL). */
 function autorestartSay(session, text) {
   return Promise.resolve().then(() => chat.deliverAsync(session, text, safeRoster(), undefined, undefined, { movedNote: false })).catch(() => null);
+}
+/* The restart itself. Review 2: the start comes from the pass (read before its last checks), so no await sits between
+   those checks and the restart; it is read here only when the pass had none. The pickup remembers the old session's start
+   so it waits for a different one. Seams for the test (server.autorestart-11999.test.js). */
+async function autorestartRestart(session, start, d = {}) {
+  let s = Number.isFinite(start) ? start : null;
+  if (s === null) { try { s = await (d.startOf || sessionStartForAsync)(session); } catch { s = null; } }
+  (d.remember || autorestartPickup.remember)(session, { start: s, at: Date.now() });
+  // 'restart': the card's word for a plain restart (engine/disruption.js CAUSES); the log line says why.
+  return (d.restart || ((n, cause) => removal.restartAsync(n, cause)))(session, 'restart');
 }
 let autorestartBusy = false;
 async function autorestartTick(o = {}) {
@@ -3951,15 +3962,10 @@ async function autorestartTick(o = {}) {
       fresh: o.fresh || (() => safeRosterUnheld({ after: true })),
       startOf: o.startOf || ((session) => sessionStartForAsync(session)),
       boxEmpty: o.boxEmpty || ((card) => chat.inputBoxEmpty(card)),   // the live box: unread or holding text is not empty
-      restart: o.restart || (async (session) => {
-        let start = null;
-        try { start = await sessionStartForAsync(session); } catch { start = null; }
-        (o.pickupDeps || autorestartPickup).remember(session, { start, at: Date.now() });
-        // 'restart': the card's word for a plain restart (engine/disruption.js CAUSES); the log line says why.
-        return removal.restartAsync(session, 'restart');
-      }),
+      restart: o.restart || ((session, start) => autorestartRestart(session, start, { remember: (o.pickupDeps || autorestartPickup).remember })),
       RESTARTED: removal.OUTCOME.RESTARTED,
       PARTIAL: removal.OUTCOME.PARTIAL,
+      now: o.now,   // the pass's clock (tests); undefined is Date.now
     });
     const write = o.write || ((line) => process.stdout.write(line));
     const say = o.say || autorestartSay;
@@ -3968,10 +3974,15 @@ async function autorestartTick(o = {}) {
       // Told it would be restarted, so told it was not (and its person how to do it); a maybe is said true either way.
       if (a.act === 'gave-up') {
         say(a.session, autorestart.carryOnLine());
-        try { (o.gaveUp || autorestartGaveUp)(a.session, a.why); } catch { /* furniture */ }
+        try { (o.gaveUp || autorestartGaveUp)(a.session, a.why, a.cannotStart === true); } catch { /* furniture */ }
         continue;
       }
-      if (a.act === 'maybe-restarted') { say(a.session, autorestart.maybeRestartedLine(a.path)); continue; }
+      if (a.act === 'maybe-restarted') {
+        say(a.session, autorestart.maybeRestartedLine(a.path));
+        // Review 2: the person too, who was told Kosmos would restart it; the agent's line may reach nothing.
+        try { (o.maybe || autorestartMaybe)(a.session); } catch { /* furniture */ }
+        continue;
+      }
       if (a.act !== 'restarted') continue;
       // The pickup waits minutes for the new session: off this tick, so the next minute is not held by it.
       const pick = o.pickupDeps || autorestartPickup;
@@ -38977,6 +38988,7 @@ module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosm
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
   _autorestartTickForTest: autorestartTick,   // kosmos#11999
+  _autorestartRestartForTest: autorestartRestart,   // kosmos#11999 review 2
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
   _promptCommunityOnTaskDoneForTest: promptCommunityOnTaskDone,   // kosmos#7649: the task-done chain, for its test

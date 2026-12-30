@@ -35,6 +35,7 @@ const { handoffIsFresh } = require('./handoff-restart');
 
 const STEADY_PASSES = 2;
 const MAX_TRIES = 3;
+const MIN_GAP_MS = 45 * 1000;   // two steady passes are at least this far apart (one a minute, with slack)
 
 /**
  * Record that Kosmos asked this agent for its handoff. Only the climb's FIRST ask sets the baseline: a later band's ask
@@ -55,8 +56,10 @@ function noteAsked(pending, session, ask) {
  * Whether one agent is ready to be restarted now, from its card and its handoff file now. Mutates the entry's
  * steady-pass count. Returns { ready: true } or { ready: false, why, drop? } (drop: stop waiting on this climb).
  */
-function judge(entry, card, threshold, snapNow, running, isIdle) {
-  if (!card) return { ready: false, why: 'its card is gone', drop: true };
+function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) {
+  /* Review 2: a card missing from a read that could not account for every pane (the roster's `complete`, kosmos#9217)
+     is not gone: it waits. Only a complete read that lacks it drops the wait. */
+  if (!card) return complete === false ? { ready: false, why: 'it was not in this reading' } : { ready: false, why: 'its card is gone', drop: true };
   const runner = card.runner == null ? 'claude' : String(card.runner);
   if (runner !== 'claude') return { ready: false, why: 'only a Claude agent is restarted on its own', drop: true };
   const fill = card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
@@ -69,8 +72,10 @@ function judge(entry, card, threshold, snapNow, running, isIdle) {
   if (r.length) return reset('it has ' + r.join(' and ') + ' running');
   if (card.unsentInput) return reset('it has words unsent in its box');
   const mt = snapNow && Number.isFinite(snapNow.mtimeMs) ? snapNow.mtimeMs : null;
-  if (entry.steady === 0 || mt !== entry.lastMtime) { entry.steady = 1; entry.lastMtime = mt; }
-  else entry.steady += 1;
+  /* Review 2: a pass counts as a new steady one only MIN_GAP_MS after the last counted one, so two passes run seconds
+     apart (a slow minute's tick catching up) do not count as two minutes. `now` is the pass's clock. */
+  if (entry.steady === 0 || mt !== entry.lastMtime) { entry.steady = 1; entry.lastMtime = mt; entry.countedAt = now; }
+  else if (!Number.isFinite(now) || !Number.isFinite(entry.countedAt) || now - entry.countedAt >= MIN_GAP_MS) { entry.steady += 1; entry.countedAt = now; }
   if (entry.steady < STEADY_PASSES) return { ready: false, why: 'ready; checking once more next minute' };
   return { ready: true };
 }
@@ -81,7 +86,9 @@ function judge(entry, card, threshold, snapNow, running, isIdle) {
  *   pending: Map (mutated), roster: cards, threshold,
  *   snap(session) -> {exists, mtimeMs}, running(card) -> array|null, isIdle(card) -> boolean,
  *   allowedNow() -> {ok, because}   quiet hours and the usage cap, read before anything is restarted,
- *   heldByMove(session) -> boolean, fresh() -> Promise<cards|null>, restart(session) -> Promise<{outcome,because}>,
+ *   heldByMove(session) -> boolean, fresh() -> Promise<cards|null>,
+ *   restart(session, start) -> Promise<{outcome,because,cannotStart?}>   start: the session's start read this pass, or null,
+ *   now() -> ms   the pass's clock (default Date.now), optional,
  *   startOf(session) -> Promise<?number>   the session's start (a change is a new session), optional,
  *   boxEmpty(card) -> boolean   a live read of its input box, just before the restart (false for unread or holding text),
  *   RESTARTED, PARTIAL,
@@ -94,6 +101,8 @@ async function passOnce(o) {
   try {
     if (!o || !(o.pending instanceof Map) || !Array.isArray(o.roster)) return { acts };
     const ready = [];
+    let nowMs = null;
+    try { nowMs = typeof o.now === 'function' ? o.now() : Date.now(); } catch { nowMs = null; }
     for (const [session, entry] of [...o.pending]) {
       const card = o.roster.find((c) => c && c.sessionName === session) || null;
       if (typeof o.startOf === 'function') {
@@ -107,7 +116,7 @@ async function passOnce(o) {
       let snapNow = null;
       try { snapNow = o.snap(session); } catch { snapNow = null; }
       let v;
-      try { v = judge(entry, card, o.threshold, snapNow, (c) => { try { return o.running(c); } catch { return null; } }, (c) => { try { return o.isIdle(c) === true; } catch { return false; } }); }
+      try { v = judge(entry, card, o.threshold, snapNow, (c) => { try { return o.running(c); } catch { return null; } }, (c) => { try { return o.isIdle(c) === true; } catch { return false; } }, o.roster.complete, nowMs); }
       catch { v = { ready: false, why: 'it could not be read' }; }
       if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why }); continue; }
       if (!v.ready) { acts.push({ session, act: 'wait', why: v.why }); continue; }
@@ -141,7 +150,7 @@ async function passOnce(o) {
       return { acts };
     }
     let out = null;
-    try { out = await o.restart(session); } catch (err) { out = { outcome: 'error', because: String((err && err.message) || err) }; }
+    try { out = await o.restart(session, Number.isFinite(entry.start) ? entry.start : null); } catch (err) { out = { outcome: 'error', because: String((err && err.message) || err) }; }
     if (out && out.outcome === o.RESTARTED) {
       o.pending.delete(session);
       acts.push({ session, act: 'restarted', fill: fill !== null ? fill : entry.fill, path: entry.path, outcome: out.outcome });
@@ -157,7 +166,10 @@ async function passOnce(o) {
     }
     entry.tries += 1;
     entry.steady = 0;
-    if (entry.tries >= MAX_TRIES) { o.pending.delete(session); acts.push({ session, act: 'gave-up', why, outcome: out && out.outcome }); }
+    /* Review 2: a restart that says it can never start this agent (cannotStart: no launch job, a window it cannot tie to
+       the agent) is given up at once; trying twice more cannot help. */
+    const never = !!(out && out.cannotStart === true);
+    if (never || entry.tries >= MAX_TRIES) { o.pending.delete(session); acts.push({ session, act: 'gave-up', why, outcome: out && out.outcome, cannotStart: never }); }
     else acts.push({ session, act: 'not-restarted', why, outcome: out && out.outcome });
     return { acts };
   } catch { return { acts }; }
@@ -180,12 +192,22 @@ function carryOnLine() {
     + ' Your handoff stays where you wrote it; refresh it as the work moves.';
 }
 /* To the person, in the same places as the restarted note: what to do instead. */
-function gaveUpNote(name, why) {
+function gaveUpNote(name, why, cannotStart) {
   const named = String(name || '').trim() || 'An agent';
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
-  return 'Kosmos could not restart ' + named + ' after it wrote its handoff' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.'
+  const head = 'Kosmos could not restart ' + named + ' after it wrote its handoff' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.';
+  // Review 2: the restart dialog needs the same launch job, so it is not offered when the restart said it cannot start it.
+  if (cannotStart === true) return head;
+  return head
     + ' To start it fresh without losing its place, open its AI Settings in Kosmos on your computer, press Restart under'
     + ' Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
+}
+/* To the person after a PARTIAL restart (review 2: they were told Kosmos would restart it, and the agent's own line may
+   reach nothing if the window closed). True whichever way it went. */
+function maybeRestartedNote(name) {
+  const named = String(name || '').trim() || 'An agent';
+  return 'Kosmos tried to restart ' + named + ' after it wrote its handoff, but could not confirm the restart finished.'
+    + ' If ' + named + ' does not answer, open its AI Settings in Kosmos on your computer and press Restart under Fresh start.';
 }
 /* To the agent after a PARTIAL restart: it reaches the old session or the new one, so it is true in both. */
 function maybeRestartedLine(path) {
@@ -201,4 +223,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, STEADY_PASSES, MAX_TRIES };
+module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };

@@ -36,7 +36,9 @@ const card = (over = {}, who = 'ada') => ({ ...BASE[who], runner: 'claude', stat
 
 function deps(over = {}) {
   const seen = { restarts: [], fresh: 0 };
+  let t = 0;
   const o = {
+    now: () => (t += 60 * 1000),   // one pass a minute
     pending: new Map(),
     roster: [card()],
     threshold: 85,
@@ -288,4 +290,50 @@ test('the gave-up and maybe lines: plain words, no em dash or tilde, the path on
   assert.match(ar.maybeRestartedLine('/h/a.md'), /read your handoff at \/h\/a\.md first/);
   assert.equal(/read your handoff/.test(ar.maybeRestartedLine('')), false, 'a path-less line named a handoff path');
   for (const s of [ar.carryOnLine(), g, ar.maybeRestartedLine('/h/a.md')]) assert.equal(/\u2014|~/.test(s), false, s);
+});
+
+test('a card missing from a read that could not account for every pane waits; a complete read drops it', async () => {
+  const roster = [];
+  roster.complete = false;
+  const part = deps({ roster });
+  ask(part.o.pending);
+  const out = await ar.passOnce(part.o);
+  assert.equal(out.acts[0].act, 'wait', 'a partial read dropped the wait');
+  assert.equal(part.o.pending.has(A), true);
+  const full = [];
+  full.complete = true;
+  const c = deps({ roster: full });
+  ask(c.o.pending);
+  assert.equal((await ar.passOnce(c.o)).acts[0].act, 'dropped');
+});
+
+test('two passes seconds apart count as one steady pass, not two', async () => {
+  let t = 0;
+  const { o, seen } = deps({ now: () => t });
+  ask(o.pending);
+  t = 60000; await ar.passOnce(o);
+  t = 65000; await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'restarted on two passes five seconds apart');
+  t = 60000 + ar.MIN_GAP_MS; await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [A]);
+});
+
+test('a restart that says it can never start the agent gives up at once', async () => {
+  const { o, seen } = deps({ restart: async (s) => { seen.restarts.push(s); return { outcome: 'refused', because: 'not started by Kosmos', cannotStart: true }; } });
+  ask(o.pending);
+  const acts = [];
+  for (let i = 0; i < 6; i++) acts.push(...(await ar.passOnce(o)).acts);
+  assert.deepEqual(seen.restarts, [A]);
+  const g = acts.find((a) => a.act === 'gave-up');
+  assert.equal(g && g.cannotStart, true);
+  assert.equal(o.pending.has(A), false);
+});
+
+test('the gave-up note leaves out the restart dialog when the restart cannot start it; the maybe note to the person', () => {
+  assert.equal(ar.gaveUpNote('Ada', 'not started by Kosmos', true), 'Kosmos could not restart Ada after it wrote its handoff (not started by Kosmos).');
+  assert.match(ar.gaveUpNote('Ada', 'x', false), /press Restart under Fresh start/);
+  const m = ar.maybeRestartedNote('Ada');
+  assert.match(m, /^Kosmos tried to restart Ada after it wrote its handoff, but could not confirm the restart finished\. /);
+  assert.match(ar.maybeRestartedNote(''), /^Kosmos tried to restart An agent /);
+  assert.equal(/\u2014|~/.test(m), false, m);
 });
