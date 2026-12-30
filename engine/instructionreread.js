@@ -202,7 +202,8 @@ function startedSince(rows, at) {
    NOTICE_GRACE_MS instead: a notice turn longer than that counts, and an outside turn ending inside it does not.
 
    Codex reports only an idle per turn, so an unmarked idle must count; only the launch mark (written only at a launch,
-   before any turn) sets one aside.
+   before any turn) sets one aside. A resumed Muse conversation's start is not marked (musefront.js, kosmos#11983), so it
+   still reads as a turn here: at worst one extra notice.
 
    Pure: true, false, or null when the history cannot say (no record at all, or a cut tail that may hide rows after
    `at`); the pass types on null, as before. A record that exists but holds no turn row (a runner that writes only
