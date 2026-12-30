@@ -87,7 +87,7 @@ test('#7116 slice 2: an invite is only made for a member Kosmos+ lists now, and 
   const c = coordinator();
   assert.deepEqual(await di.invite('acct_gone', { org: ORG, signing: SIGNING, send: c.send, dataRoot }), { ok: false, because: di.SAY.gone });
   assert.equal(es.joinCodeFor(ORG, 'acct_gone', { dataRoot }), null, 'no code kept for someone not listed');
-  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: null, send: c.send, dataRoot }), { ok: false, because: di.SAY.noKey });
+  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: null, send: c.send, dataRoot }), { ok: false, because: di.SAY.noKey, final: true });
   const a = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: c.send, dataRoot });
   const b = await di.invite(MEMBER, { org: ORG, signing: SIGNING, send: c.send, dataRoot });
   assert.ok(!di.decode(a.invite).code.equals(di.decode(b.invite).code), 'a fresh code each time');
@@ -108,7 +108,7 @@ test('#7116 slice 2: the member list keeps only plain rows, once each, and says 
 
 test('#7116 slice 2: an admin key made for another email says so, and the member list is bounded', async () => {
   assert.deepEqual(await di.members({ signing: null, theirs: true, send: coordinator().send }), { ok: false, because: di.SAY.otherEmail, final: true });
-  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: null, theirs: true, send: coordinator().send, dataRoot: fresh() }), { ok: false, because: di.SAY.otherEmail });
+  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: null, theirs: true, send: coordinator().send, dataRoot: fresh() }), { ok: false, because: di.SAY.otherEmail, final: true });
   const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
   const r = await di.members({ signing: SIGNING, send: coordinator({ members: many }).send });
   assert.equal(r.list.length, 500);
@@ -122,9 +122,9 @@ test('#7116 slice 2: an admin key made for another email says so, and the member
 test('#7116 slice 2: an admin id too long for an invite makes none, and a member past the page\'s 500 can still be invited', async () => {
   const dataRoot = fresh();
   const long = { ...SIGNING, adminId: 'a'.repeat(120) + '@acme.test' };
-  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: long, send: coordinator().send, dataRoot }), { ok: false, because: di.SAY.cannotMake });   // 2a round 13: no false cause
+  assert.deepEqual(await di.invite(MEMBER, { org: ORG, signing: long, send: coordinator().send, dataRoot }), { ok: false, because: di.SAY.cannotMake, final: true });   // 2a round 13: no false cause
   assert.equal(es.joinCodeFor(ORG, MEMBER, { dataRoot }), null);
-  assert.deepEqual(await di.invite(MEMBER, { org: 'org with\nnewline', signing: SIGNING, send: coordinator().send, dataRoot }), { ok: false, because: di.SAY.cannotMake }, 'an org id no invite could carry makes none, and blames nobody (2a round 13)');
+  assert.deepEqual(await di.invite(MEMBER, { org: 'org with\nnewline', signing: SIGNING, send: coordinator().send, dataRoot }), { ok: false, because: di.SAY.cannotMake, final: true }, 'an org id no invite could carry makes none, and blames nobody (2a round 13)');
   const many = Array.from({ length: 700 }, (_, i) => ({ accountId: 'acct_' + i, email: 'p' + i + '@acme.test' }));
   const r = await di.invite('acct_650', { org: ORG, signing: SIGNING, send: coordinator({ members: many }).send, dataRoot });
   assert.equal(r.ok, true, r.because);
