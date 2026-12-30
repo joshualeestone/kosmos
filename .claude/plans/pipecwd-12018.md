@@ -36,3 +36,4 @@ not be caught by the guard.
   repo-root files (each measured green by the reviewer); it now matches those and scans the root. The plan and card said
   24 files use the pattern; 24 call chdir, only 6 use it at load. NITs taken: <key> not <name>; "any new backslash
   name"; assert.equal for a number.
+- Round 2 (sonnet): CLEAN at B/W/C. NITs recorded in the proof: the guard misses a path.join/backtick require and aliased calls, is loose on comments naming main(, and accepts any column-0 chdir; the card's "other 18" sentence corrected by comment.
