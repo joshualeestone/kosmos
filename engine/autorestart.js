@@ -142,7 +142,10 @@ async function passOnce(o) {
         const r = card ? o.running(card) : null;
         busy = !!card && (!o.isIdle(card) || (Array.isArray(r) && r.length > 0));
       } catch { busy = false; }
-      if (busy || (!FAILING_WAITS.has(a.why) && !NEUTRAL_WAITS.has(a.why))) { e.lastFailingWhy = null; e.failingSince = null; }
+      /* A ready pass disproves the earlier reasons (the handoff is written, the box is empty) and keeps only a fallback at
+         the last check, which a ready pass is expected to precede. */
+      const disproved = NEUTRAL_WAITS.has(a.why) && !LAST_CHECK_WAITS.has(e.lastFailingWhy);
+      if (busy || disproved || (!FAILING_WAITS.has(a.why) && !NEUTRAL_WAITS.has(a.why))) { e.lastFailingWhy = null; e.failingSince = null; }
       else if (FAILING_WAITS.has(a.why)) {
         if (!e.lastFailingWhy) e.failingSince = Date.now();   // the wall clock, as autosaveMemoryText's `now`
         e.lastFailingWhy = a.why;
@@ -267,6 +270,8 @@ const STUCK_MS = 30 * 60 * 1000;
 const FAILING_WAITS = new Set(['its handoff is not written yet', 'it has words unsent in its box',
   'what it has running could not be read',
   'it held text in its box, or could not be read, just before the restart', 'its handoff changed just before the restart']);
+const LAST_CHECK_WAITS = new Set(['it held text in its box, or could not be read, just before the restart',
+  'its handoff changed just before the restart']);
 /* Waits that say nothing either way (a ready pass, a fresh ask): they neither set nor clear lastFailingWhy, so a restart
    that keeps falling back at the last check is still seen as failing between its fallbacks. Any other wait is by design
    and clears it. passOnce keeps lastFailingWhy. */
