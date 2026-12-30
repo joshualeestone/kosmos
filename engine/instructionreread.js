@@ -20,7 +20,8 @@
  * session since it was last owed (startedSince: it read the new file at that start), when the agent is missing from the
  * roster at two passes running (gone), or after GIVE_UP_MS. It is held, not ended, while the agent is stood down (every
  * project it is in paused or switched off for it: the person's control, as for the other automatic lines), while it
- * waits to ride on another line (kosmos#11717), and while the agent takes no turn (kosmos#11982, turnSince).
+ * waits to ride on another line (kosmos#11717), and while the agent takes no turn (kosmos#11982, turnSince), until
+ * QUIET_LAST_CHANCE_MS before GIVE_UP_MS, when it is typed as before.
  *
  * passOnce delivers. It types only into an IDLE card of ours that was idle at the previous pass too (the rule the
  * community turn and the reply nudge use): a line typed into a permission prompt or a question menu would be submitted

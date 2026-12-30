@@ -41,3 +41,5 @@ covers the last 7 hours, 0 unknown.
   W2 turnSince comment overclaimed: rewritten (record with no turn rows reads quiet). NITs taken: test for last vs at,
   started row not a turn, RIDE_WAIT_MS and server.js comments. Not taken: a turn spanning the change still counts
   (documented; ignoring a bare turn-end idle would hide a turn that ran on the old file).
+- Review 3 (opus): no BLOCKER, no WARNING. CONVENTION module header now names the last-chance limit. NIT taken: the
+  no-turn arms assert act 'quiet'. Not taken: an arm exactly at the edge (strict <, edge types; edge+-1 pinned).
