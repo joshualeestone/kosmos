@@ -38039,7 +38039,9 @@ function start(port = PORT) {
           let roster = null;
           try { roster = await sweepRosterWait(); } catch { /* a snapshot can fail; the stuck sweep skips this tick. #7693: these only tell, never type. kosmos#9486: awaited */ }
           try { require('./engine/restartnote').noteRunning(roster); } catch { /* kosmos#8287: a courtesy */ }
-          try { require('./engine/restartnote').noteRemote(remote.status()); } catch { /* kosmos#2958: a courtesy */ }
+          // kosmos#2958: remote.status() is not read-only (it can end a stray tunnel), so it is asked only while this
+          // start's remote outcome is still open: about 16 minutes after a start, then never again from here.
+          try { const rn = require('./engine/restartnote'); if (rn.remotePending()) rn.noteRemote(remote.status()); } catch { /* a courtesy */ }
           const names = new Map();
           for (const a of (roster || [])) if (a && a.sessionName) names.set(store.safeKey(a.sessionName), a.name || a.sessionName);
           crashloop.tellLoops({
