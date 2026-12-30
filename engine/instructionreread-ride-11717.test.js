@@ -38,7 +38,7 @@ const CARDS = (() => {
   try { return status.snapshot().agents.map((c) => ({ ...c })); } finally { board.restore(); }
 })();
 const debt = (sections = ['rules'], at = T) => ({ at, last: at, n: 1, sections });
-// kosmos#11982: a history showing the agent took a turn (from something other than a Kosmos line) after the debt began.
+// kosmos#11982: a history showing the agent took a turn after the debt began (turnSince cannot tell what started it).
 const WORKED = { history: () => [{ state: 'working', at: T + 2 * HOUR, by: 'auto', turn: 'start' }, { state: 'idle', at: T + 2 * HOUR + 60000, by: 'auto', turn: 'end' }] };
 
 /* The readers the board hands both the pass and a ride, over an in-memory debt file, recording what they were asked. */
@@ -160,6 +160,18 @@ test('an unknown history types as before: no record (null), a throwing reader, o
   const p = passWith(r, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
   await ir.passOnce(p.o);
   assert.deepEqual(p.sent, [], 'a cut tail that starts before the debt still woke the agent');
+});
+
+test('review 1: a quiet debt is typed once it is within rideMs of GIVE_UP_MS, so it never expires untold; CONTROL: just before that it holds', async () => {
+  const edge = T + ir.GIVE_UP_MS - 6 * HOUR;
+  const late = readers({ ida: debt(['rules'], T) });
+  const p = passWith(late, { rideMs: 6 * HOUR, now: edge + 1 });
+  await ir.passOnce(p.o);
+  assert.equal(p.sent.length, 1, 'a quiet debt near GIVE_UP_MS was never typed: it would expire untold');
+  const early = readers({ ida: debt(['rules'], T) });
+  const p2 = passWith(early, { rideMs: 6 * HOUR, now: edge - 1 });
+  const out = await ir.passOnce(p2.o);
+  assert.deepEqual(out.map((x) => x.act), ['quiet'], 'CONTROL: a quiet debt short of the edge was typed');
 });
 
 test('turnSince: true on a working, needs_you, blocked or turn-end idle row after the time; false and null as documented', () => {
