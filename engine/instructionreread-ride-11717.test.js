@@ -38,6 +38,8 @@ const CARDS = (() => {
   try { return status.snapshot().agents.map((c) => ({ ...c })); } finally { board.restore(); }
 })();
 const debt = (sections = ['rules'], at = T) => ({ at, last: at, n: 1, sections });
+// kosmos#11982: a history showing the agent took a turn (from something other than a Kosmos line) after the debt began.
+const WORKED = { history: () => [{ state: 'working', at: T + 2 * HOUR, by: 'auto', turn: 'start' }, { state: 'idle', at: T + 2 * HOUR + 60000, by: 'auto', turn: 'end' }] };
 
 /* The readers the board hands both the pass and a ride, over an in-memory debt file, recording what they were asked. */
 function readers(owed, over = {}) {
@@ -84,7 +86,7 @@ test('the pass leaves a debt younger than rideMs to ride, and types one older th
   assert.ok(young.file().ida, 'the debt was lost while it waited to ride');
   assert.deepEqual(young.calls.dropped, [], 'a debt left to ride wrote or dropped a changes file');
 
-  const old = readers({ ida: debt(['rules'], T) });
+  const old = readers({ ida: debt(['rules'], T) }, WORKED);
   const p2 = passWith(old, { rideMs: 6 * HOUR, now: T + 6 * HOUR + 1 });
   await ir.passOnce(p2.o);
   assert.equal(p2.sent.length, 1, 'a debt no line carried for rideMs was never typed');
@@ -98,7 +100,7 @@ test('the pass leaves a debt younger than rideMs to ride, and types one older th
 });
 
 test('the wait counts from the first owe: a section owed again later does not put the notice off again', async () => {
-  const r = readers({ ida: { at: T, last: T + 5 * HOUR, n: 4, sections: ['rules', 'projects'] } });
+  const r = readers({ ida: { at: T, last: T + 5 * HOUR, n: 4, sections: ['rules', 'projects'] } }, WORKED);
   const p = passWith(r, { rideMs: 6 * HOUR, now: T + 6 * HOUR + 1 });
   await ir.passOnce(p.o);
   assert.equal(p.sent.length, 1, 'a debt owed again within the wait was never typed');
@@ -112,6 +114,60 @@ test('inside the wait, a debt the agent already read at a restart, or whose sect
   const u = readers({ ida: debt(['rules'], T) }, { trueSections: () => [] });
   const out2 = await ir.passOnce(passWith(u, { rideMs: 6 * HOUR, now: T + HOUR }).o);
   assert.deepEqual(out2.map((x) => x.act), ['unchanged']);
+});
+
+/* ---- kosmos#11982: past the wait, only an agent that took a turn since the debt began is woken ---- */
+
+test('past rideMs, an agent with no turn since the debt began is not woken and keeps the debt; CONTROL: one turn after it types', async () => {
+  const quiet = readers({ ida: debt(['rules'], T) });   // history: [] (a record with no turn in it)
+  const p = passWith(quiet, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
+  const out = await ir.passOnce(p.o);
+  assert.deepEqual(p.sent, [], 'an agent that took no turn was woken for the notice alone');
+  assert.deepEqual(out.map((x) => [x.session, x.act]), [['ida', 'quiet']]);
+  assert.ok(quiet.file().ida, 'the quiet debt was lost: the next line would not carry it');
+  assert.deepEqual(quiet.calls.dropped, [], 'a quiet debt wrote or dropped a changes file');
+  assert.deepEqual(quiet.calls.recordSent, [], 'a quiet debt recorded a turn');
+  const worked = readers({ ida: debt(['rules'], T) }, WORKED);
+  const p2 = passWith(worked, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
+  await ir.passOnce(p2.o);
+  assert.equal(p2.sent.length, 1, 'CONTROL: an agent that took a turn after the change was not told');
+});
+
+test('a turn only BEFORE the debt began, a person\'s clear, or a start/stop report does not count as a turn since', async () => {
+  for (const rows of [
+    [{ state: 'working', at: T - HOUR, by: 'auto' }, { state: 'idle', at: T - 1, by: 'auto' }],
+    [{ state: 'idle', at: T + HOUR, by: 'operator' }],
+    [{ state: 'stopped', at: T + HOUR, by: 'auto' }],
+  ]) {
+    const r = readers({ ida: debt(['rules'], T) }, { history: () => rows });
+    const p = passWith(r, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
+    await ir.passOnce(p.o);
+    assert.deepEqual(p.sent, [], 'woken on ' + JSON.stringify(rows));
+  }
+});
+
+test('an unknown history types as before: no record (null), a throwing reader, or a cut tail that may hide a turn', async () => {
+  const cut = Object.assign([{ state: 'idle', at: T + 3 * HOUR, by: 'operator' }], { truncated: true });
+  for (const history of [() => null, () => { throw new Error('unreadable'); }, () => cut]) {
+    const r = readers({ ida: debt(['rules'], T) }, { history });
+    const p = passWith(r, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
+    await ir.passOnce(p.o);
+    assert.equal(p.sent.length, 1, 'an unknown history hid the notice: ' + String(history));
+  }
+  // CONTROL: a cut tail whose first row is older than the debt cannot hide a turn after it, so it reads as quiet.
+  const old = Object.assign([{ state: 'idle', at: T - HOUR, by: 'auto' }], { truncated: true });
+  const r = readers({ ida: debt(['rules'], T) }, { history: () => old });
+  const p = passWith(r, { rideMs: 6 * HOUR, now: T + 7 * HOUR });
+  await ir.passOnce(p.o);
+  assert.deepEqual(p.sent, [], 'a cut tail that starts before the debt still woke the agent');
+});
+
+test('turnSince: true on a working, needs_you, blocked or turn-end idle row after the time; false and null as documented', () => {
+  for (const state of ['working', 'needs_you', 'blocked', 'idle']) assert.equal(ir.turnSince([{ state, at: T + 1, by: 'auto' }], T), true, state);
+  assert.equal(ir.turnSince([{ state: 'working', at: T, by: 'auto' }], T), false, 'a row AT the time is not after it');
+  assert.equal(ir.turnSince([], T), false);
+  assert.equal(ir.turnSince(null, T), null);
+  assert.equal(ir.turnSince(Object.assign([], { truncated: true }), T), null);
 });
 
 /* ---- rideNote and rideTold ---- */

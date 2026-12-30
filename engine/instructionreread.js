@@ -166,6 +166,22 @@ function startedSince(rows, at) {
   return rows.some((r) => r && r.state === 'started' && Number.isFinite(r.at) && r.at > at);
 }
 
+/* kosmos#11982: has the agent taken a turn since `at`? The 6-hour fallback exists for an agent woken by something that is
+   not a Kosmos line (a scheduled tick, a message from outside Kosmos), which may act on old instructions; an agent that
+   took no turn cannot, so it is not woken for the notice alone. Any report after `at` that a turn wrote counts: working,
+   needs_you, blocked, or an idle the hook or the agent wrote (a turn's end, so a turn that began before `at` and ran past
+   it counts too). Not 'started'/'stopped' (a start ends the debt anyway) and not a person's clear. Pure: true, false, or
+   null when the history cannot say (no record, as a provider whose hook never writes, or a cut tail that may hide rows
+   after `at`); the pass types on null, so this can only remove a wake, never hide a needed one. */
+function turnSince(rows, at) {
+  if (!Array.isArray(rows)) return null;
+  const valid = rows.filter((r) => r && Number.isFinite(r.at));
+  const turn = (r) => r.at > at && r.by !== 'operator' && ['working', 'needs_you', 'blocked', 'idle'].includes(r.state);
+  if (valid.some(turn)) return true;
+  if (rows.truncated === true && (!valid.length || valid[0].at > at)) return null;
+  return false;
+}
+
 /* Pure: the file's debts after a pass, given what the pass ended: { session: n } (the `n` of the debt it ended), or
    { session: { n, at } }. A debt owed again during the pass has a larger `n`, so it survives. kosmos#11717: a debt ended
    elsewhere meanwhile (a ride) and owed afresh starts again at n 1, so `at`, when given, must match too. */
@@ -1213,12 +1229,13 @@ function rideTold(o, ride, v) {
  *   stoodDown(s)              replynudge.stoodDown over the projects (optional): true holds the debt
  *   sectionOn(section)        false holds that section (the line names only the others; it stays owed)
  *   trueSections(s, sections) kosmos#8416: the sections still worth naming (trueSectionsFor); none ends the debt with no line
- *   rideMs                    kosmos#11717: a debt younger than this (from its first owe) is left to ride on another line
+ *   rideMs                    kosmos#11717: a debt younger than this (from its first owe) is left to ride on another line;
+ *                             kosmos#11982: an older one is typed only if the agent took a turn since it began (turnSince)
  *   markRead(s, sections, text) / readText(s) / forgetMarks(s, sections)   kosmos#8416: a PLACED line moves the named
  *                             sections' marks; an unconfirmed one drops them
  *   read()/write(owed)        the debt file (readOwed / writeOwed by default)
  * Returns [{ session, act }] for the log: 'sent' | 'kept' | 'not-idle' | 'stood-down' | 'section-off' | 'missing' | 'restarted' | 'gone' | 'expired' | 'unchanged'
- * | 'riding' (left to ride, or riding now) | 'moved' (ended or replaced by a ride while this pass ran).
+ * | 'riding' (left to ride, or riding now) | 'quiet' (past rideMs, no turn since the debt began) | 'moved' (ended or replaced by a ride while this pass ran).
  */
 async function passOnce(o) {
   const out = [];
@@ -1278,6 +1295,13 @@ async function passOnce(o) {
       /* kosmos#11717: a debt younger than rideMs is left to ride on the next line Kosmos types into the agent (rideNote),
          so the notice costs the agent no turn of its own; only one no line has carried by then is typed by itself. */
       if (Number.isFinite(o.rideMs) && now - debt.at < o.rideMs) { out.push({ session, act: 'riding' }); continue; }
+      /* kosmos#11982: past rideMs, an agent that has taken no turn since the debt began is not woken for it: the debt stays
+         owed (it rides on the agent's next line, or a session start ends it) until GIVE_UP_MS. Unknown history types. */
+      if (Number.isFinite(o.rideMs)) {
+        let rows = null;
+        try { rows = o.history(session); } catch { rows = null; }
+        if (turnSince(rows, debt.at) === false) { out.push({ session, act: 'quiet' }); continue; }
+      }
       if (!idleNow.has(session) || !seen.has(session)) { out.push({ session, act: 'not-idle' }); continue; }
       let ok = false;
       try { ok = o.allowed() === true; } catch { ok = false; }
@@ -1334,4 +1358,4 @@ async function passOnce(o) {
 // Tests only: forget every mark, so one failed test cannot leave an agent marked for the next.
 function resetSendingForTests() { sending.clear(); }
 
-module.exports = { RIDE_WAIT_MS, rideNote, rideTold, resetSendingForTests, startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };
+module.exports = { RIDE_WAIT_MS, turnSince, rideNote, rideTold, resetSendingForTests, startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };
