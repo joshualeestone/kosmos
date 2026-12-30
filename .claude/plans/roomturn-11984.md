@@ -39,3 +39,7 @@ selfreport.record calls (5): the others are a person's clear, a prompt press (id
   source pin stands; no cheap harness for that path).
 - Review 2 (opus): CONVENTION the test did not load test-support/tmpscope first (#9104): fixed. NITs taken: the
   no-regression read uses its own row; the msgstatus paragraph re-wrapped. Not taken: a looser source-pin regex.
+- Review 3 (opus, whole change): no BLOCKER, WARNING or CONVENTION: CONVERGED. NITs not taken: the "no regression"
+  read is a smoke check (passes with or without the change); the test's "before requiring anything" comment (it
+  means before selfreport); selfreport's older "same rule as toolloop.endsTurn" comment (a carried copy never reaches
+  toolloop); a msgstatus-8961 test title now about unmarked copies and Esc.
