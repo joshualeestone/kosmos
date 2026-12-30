@@ -68,7 +68,7 @@ const SAY = Object.freeze({
   sent: 'Sent. Your admins check this key against the one shown here, then approve it. It waits up to 30 minutes; if it is not approved by then, paste the invite again.',
   already: 'This computer\'s key is already in your company\'s list.',
   ended: 'Kosmos+ refused that invite. Ask your admin for a new one.',
-  busy: 'Kosmos+ has too many requests like this one waiting right now. Try again in a few minutes.',   // round 29: 409 room, 429 nonce_wait or devkey_member_wait
+  busy: 'Kosmos+ has too many requests like this one waiting right now. Try again in half an hour.',   // round 29; 2b round 7: the relay allows 4 starts per account per 30 minutes: 409 room, 429 nonce_wait or devkey_member_wait
   notSent: 'Kosmos+ did not take this computer\'s request. Try again in a moment.',
   // 2b round 6: start stores the entry before it answers (devkeyroutes.rs start), so an answer that cannot be read was taken.
   unreadStart: 'Kosmos+ took this computer\'s request, but this computer could not read its answer, so its key was not signed. Paste the invite again.',
@@ -225,6 +225,8 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
       if (aboutEntry && err.ended === true) return { ok: false, because: SAY.ended };
       if (aboutEntry && err.code === 'roster_new_key_signature') return { ok: false, because: SAY.newKeySig };   // round 25
       if (aboutEntry && err.ended === false && err.decoded) return { ok: false, fingerprint: fingerprintOf(err.decoded), because: SAY.stillOpen };
+      // 2b round 7: a 5xx on sign can follow escrowd acting (devkeyroutes.rs sign drops the entry and answers 503), so it may have arrived.
+      if (st !== null && st >= 500) return { ok: false, because: SAY.unsure };
       if (st !== null) return { ok: false, because: SAY.notSent };
       return { ok: false, because: err.code ? SAY.notSent : SAY.unsure };   // no answer at all: it may have arrived
     }
