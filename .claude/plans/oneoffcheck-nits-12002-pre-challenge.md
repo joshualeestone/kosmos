@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: oneoffcheck-nits-12002
-diff_hash: 1834df3635af154afa3752069cedeeb19576d3f68fe6b31866629957ac8fc1b3
+diff_hash: 5c09e2ac8e6f25c0239f020cfc1c79444c09492928abd5900992835cbf58cb74
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-30T18:45:45Z
@@ -17,7 +17,7 @@ converged: true
 **Total findings:** 3 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs)
 **Fixed:** 0 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-This branch is stacked on oneoffcheck-12002 (PR #12006, its own converged proof in .claude/plans). The reviewer was
+This branch was stacked on oneoffcheck-12002 (PR #12006) when reviewed; after #12006 merged (14:02) it was rebased clean onto main, no line changed, and this diff_hash restamped. The reviewer was
 told to review only what this branch adds (origin/oneoffcheck-12002...HEAD). Pre-PR validation at convergence: 212
 selected files, 2238 pass, 0 fail, 9 skipped.
 
