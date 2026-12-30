@@ -42,6 +42,7 @@ const SAY = Object.freeze({
   badInvite: 'That is not a computer invite from Kosmos. Copy the whole invite and paste it again.',
   otherCompany: 'That invite is for another company, not the one this computer is in.',
   notMine: 'That invite was made for another member or another company. Ask your admin for one made for you.',
+  unreadable: 'Kosmos+ could not read the request this invite makes. Ask your admin for a new one.',   // 2b round 19: a start 400
   // Round 40: an admin can change a member's email (kosmos#11812) while this computer is still signed in with the old one.
   emailChanged: (theirs, ours) => 'That invite is for ' + theirs + ', and this computer is signed in to Kosmos+ as ' + ours + '. Ask your admin for one made for you. If your email was just changed, this computer picks up the new one by itself within a few minutes while Kosmos+ remote access is on; paste the invite again then.',
   noDeviceKey: 'This computer has no device key yet. Turn on Kosmos+ remote access on this computer first.',
@@ -253,7 +254,7 @@ async function join(text, { org, email, send, deviceKey, deps } = {}) {
     if (st === null && !(err && err.code) && !(err && err.notSent) && /: Kosmos\+ did not answer$/.test(m)) return { ok: false, because: SAY.unsure };
     // 2b round 16: a start 400 is the relay unable to read this enrolment (devkeyroutes.rs start), which fails the same way
     // every time: ask for a new invite, never try again.
-    if (st === 400) return { ok: false, because: SAY.cannotUse };
+    if (st === 400) return { ok: false, because: SAY.unreadable };   // 2b round 19: nothing was started, so no lapse to mention
     // A start with ended: true means escrowd issued no nonce, which turns on nothing in the invite: it falls here too.
     return { ok: false, because: SAY.notSent };
   }

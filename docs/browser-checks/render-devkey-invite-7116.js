@@ -139,7 +139,7 @@ function standIn() {
     await pic('refused', inv);
     // Round 8: Presenting blurs both fields (an invite holds a join code).
     const blurred = await page.evaluate(() => { document.body.classList.add('presenting');
-      const f = (id) => getComputedStyle(document.getElementById(id)).filter; const out = [f('plus-org-dkinvite-text'), f('plus-org-dkjoin-text'), f('plus-org-dkinvite-who'), f('plus-org-dkinvite-for')];
+      const f = (id) => getComputedStyle(document.getElementById(id)).filter; const out = [f('plus-org-dkinvite-text'), f('plus-org-dkjoin-text'), f('plus-org-dkinvite-who'), f('plus-org-dkinvite-for'), f('plus-org-dkjoin-msg')];
       document.body.classList.remove('presenting'); return out; });
     say(blurred.every((x) => /blur/.test(x)), `${tag} Presenting blurs the invite, the pasted invite and the members' emails`, JSON.stringify(blurred));
     // Round 24: one failed read of the admin key on the poll keeps the invite shown.
