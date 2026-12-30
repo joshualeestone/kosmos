@@ -150,16 +150,16 @@ async function runPaired(input, deps, seen) {
       // The snapshot step could not write the state, so no snapshot was taken: its own answer says why, and writing
       // again would only fail again under a sentence claiming the backup ran.
       // A second pass in a granted week can fail its write after the first pass's checkpoints: their count rides along.
-      if (ref.unwritable) return Object.assign(stripState(r.result), ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {});
+      if (ref.unwritable) return Object.assign(stripState(r.result), ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, ref.poolSkipped ? { poolSkipped: true } : {});
       ref.state = Object.assign({}, ref.state, { job: r.state });
       try { await backupstate.writeStateAsync(known.org, known.member, ref.state); } catch (err) {
         // The run's own answer stands, flags and all; the write failure rides beside it (review 1). "Ran" only when a
         // snapshot was taken.
-        return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, { stateNotKept: true,
+        return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, ref.poolSkipped ? { poolSkipped: true } : {}, { stateNotKept: true,
           stateBecause: (ref.took ? 'the backup ran, but this computer could not keep what it needs for the next one' : 'this computer could not keep the backup state') + fixed(err) },
           err && err.retry ? { stateRetry: true } : {}, err && err.code === 'refused' && !err.retry ? { refusedState: true } : {});
       }
-      return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {});
+      return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, ref.poolSkipped ? { poolSkipped: true } : {});
     }
     return { ok: false, pairChanged: true, because: 'Kosmos+ named another company or member twice in one run; this computer tries again next time' };
   } catch (err) {
@@ -211,11 +211,13 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     }
     ref.state = backupstate.withPeriod(ref.state, p);
     // kosmos#10544 slice (i): with the chunk pool on, the epoch's pool block is kept (written with the period, before the
-    // snapshot) and its naming key handed to the snapshot, which returns the pool names it computed. Off, nothing changes.
+    // snapshot) and its naming key handed to the snapshot, which returns the pool names it computed (not kept: nothing
+    // is uploaded to a pool yet). Off, nothing changes.
     let pool = null;
     if (poolOn(deps)) {
-      // An epoch forEpoch does not take (none is malformed today) only leaves the pool out of this run.
-      try { pool = backupstate.forEpoch(ref.state, String(k.epoch), { memberKeyId }); } catch { pool = null; }
+      // Defensive: backupjob refuses an epoch below 1 and every safe integer fits forEpoch's form, so no run reaches the
+      // catch today; if one did, the pool is left out of that run and the answer says so (poolSkipped).
+      try { pool = backupstate.forEpoch(ref.state, String(k.epoch), { memberKeyId }); } catch { pool = null; ref.poolSkipped = true; }
       if (pool) ref.state = backupstate.withPool(ref.state, pool);
     }
     try { await backupstate.writeStateAsync(pair.org, pair.member, ref.state); } catch (err) {
@@ -250,7 +252,6 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.
     if (result.measuredStop) ref.state = Object.assign({}, ref.state, { stop: result.measuredStop });
     else if (result.ok === true && ref.state.stop) { const { stop, ...rest } = ref.state; ref.state = rest; }
-    if (pool && Array.isArray(result.poolNames)) ref.state = backupstate.withPool(ref.state, ref.state.pool || pool, result.poolNames);
     const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb) });
     ref.leftOut += after.leftOut || 0;
     const { leftOut, ...kept } = after;

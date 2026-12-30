@@ -16,7 +16,6 @@ const { chunkName } = require('./backupformat');
 const bs = require('./backupstate');
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 
-const name = (i) => crypto.createHash('sha256').update('pool' + i).digest('hex');
 const MK = 'ab'.repeat(16), MK2 = 'cd'.repeat(16);
 let n = 0;
 const ids = () => { n += 1; return [`o${n}`, `m${n}`]; };
@@ -28,36 +27,30 @@ test('forEpoch resumes the same epoch and member key, and starts a new random ke
   const newKey = () => keys.shift();
   const first = bs.forEpoch({ job: {}, periods: [] }, '3', { memberKeyId: MK, newKey });
   assert.ok(first.namingKey.equals(k1));
-  assert.equal(first.names.size, 0);
-  const state = bs.withPool({ job: {}, periods: [] }, first, [name(1), name(2)]);
-  const again = bs.forEpoch(state, '3', { memberKeyId: MK, newKey });
-  assert.ok(again.namingKey.equals(k1), 'same epoch and member key: the same naming key');
-  assert.deepEqual([...again.names].sort(), [name(1), name(2)].sort());
-  const nextEpoch = bs.forEpoch(state, '4', { memberKeyId: MK, newKey });
-  assert.ok(nextEpoch.namingKey.equals(k2), 'a new epoch: a new key');
-  assert.equal(nextEpoch.names.size, 0);
-  const otherMember = bs.forEpoch(state, '3', { memberKeyId: MK2, newKey });
-  assert.ok(otherMember.namingKey.equals(k3), 'a changed member key: a new key');
-  assert.equal(otherMember.names.size, 0);
+  const state = bs.withPool({ job: {}, periods: [] }, first);
+  assert.ok(bs.forEpoch(state, '3', { memberKeyId: MK, newKey }).namingKey.equals(k1), 'same epoch and member key: the same naming key');
+  assert.ok(bs.forEpoch(state, '4', { memberKeyId: MK, newKey }).namingKey.equals(k2), 'a new epoch: a new key');
+  assert.ok(bs.forEpoch(state, '3', { memberKeyId: MK2, newKey }).namingKey.equals(k3), 'a changed member key: a new key');
   assert.throws(() => bs.forEpoch(state, 3, { memberKeyId: MK }), /decimal/);
   assert.throws(() => bs.forEpoch(state, '03', { memberKeyId: MK }), /decimal/);
   assert.throws(() => bs.forEpoch(state, '3', {}), /member key id/);
 });
 
-test('the pool block is written and read back exactly, and a state without one writes no pool field', () => {
+test('the pool block is written and read back exactly (sync and async), holds no names, and no block writes no pool field', async () => {
   const [org, member] = ids();
   const pool = bs.forEpoch({}, '7', { memberKeyId: MK });
-  const state = bs.withPool({ job: {}, periods: [period()] }, pool, [name(3), name(1), name(2)]);
-  bs.writeState(org, member, state);
+  bs.writeState(org, member, bs.withPool({ job: {}, periods: [period()] }, pool));
   const raw = JSON.parse(fs.readFileSync(bs.fileFor(org, member), 'utf8'));
-  assert.deepEqual(raw.pool.names, [name(1), name(2), name(3)].sort(), 'names are stored sorted');
+  assert.deepEqual(Object.keys(raw.pool).sort(), ['epoch', 'memberKeyId', 'namingKey', 'namingKeyId'], 'a key, never names (review 1)');
   assert.equal(raw.pool.namingKeyId, backupkeys.namingKeyId(pool.namingKey));
-  const r = bs.readState(org, member);
-  assert.equal(r.ok, true, r.because);
-  assert.equal(r.state.pool.epoch, '7');
-  assert.equal(r.state.pool.memberKeyId, MK);
-  assert.ok(r.state.pool.namingKey.equals(pool.namingKey));
-  assert.deepEqual([...r.state.pool.names].sort(), [name(1), name(2), name(3)].sort());
+  for (const r of [bs.readState(org, member), await bs.readStateAsync(org, member)]) {
+    assert.equal(r.ok, true, r.because);
+    assert.deepEqual({ epoch: r.state.pool.epoch, memberKeyId: r.state.pool.memberKeyId }, { epoch: '7', memberKeyId: MK });
+    assert.ok(r.state.pool.namingKey.equals(pool.namingKey));
+  }
+  const [orgA, memberA] = ids();
+  await bs.writeStateAsync(orgA, memberA, bs.withPool({ job: {}, periods: [] }, pool));
+  assert.ok(bs.readState(orgA, memberA).state.pool.namingKey.equals(pool.namingKey), 'the async write keeps it too');
 
   // Control: the same state with no pool block writes the file exactly as before this change.
   const [org2, member2] = ids();
@@ -70,39 +63,29 @@ test('the pool block is written and read back exactly, and a state without one w
 test('a later run keeps the pool block: withRun and withPeriod carry it', () => {
   const pool = bs.forEpoch({}, '2', { memberKeyId: MK });
   const p = period();
-  const state = bs.withPool({ job: {}, periods: [p] }, pool, [name(5)]);
-  const after = bs.withRun(state, p, { ok: true });
-  assert.ok(after.pool && after.pool.names.has(name(5)));
-  const moved = bs.withPeriod(state, Object.assign(period(), { label: '2026-W42' }));
-  assert.ok(moved.pool && moved.pool.namingKey.equals(pool.namingKey));
+  const state = bs.withPool({ job: {}, periods: [p] }, pool);
+  assert.ok(bs.withRun(state, p, { ok: true }).pool.namingKey.equals(pool.namingKey));
+  assert.ok(bs.withPeriod(state, Object.assign(period(), { label: '2026-W42' })).pool.namingKey.equals(pool.namingKey));
 });
 
 test('a pool block that does not read is dropped and the periods still read; a bad one is never written', () => {
   const [org, member] = ids();
   const pool = bs.forEpoch({}, '5', { memberKeyId: MK });
-  bs.writeState(org, member, bs.withPool({ job: {}, periods: [period()] }, pool, [name(1)]));
+  bs.writeState(org, member, bs.withPool({ job: {}, periods: [period()] }, pool));
   const f = bs.fileFor(org, member);
   const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
-  raw.pool.names.push('not-a-name');
+  raw.pool.namingKeyId = 'x'.repeat(16);
   fs.writeFileSync(f, JSON.stringify(raw), { mode: 0o600 });
   const r = bs.readState(org, member);
   assert.equal(r.ok, true, r.because);
-  assert.equal('pool' in r.state, false, 'the bad block is dropped');
+  assert.equal('pool' in r.state, false, 'a naming key that does not match its id: the block is dropped');
   assert.equal(r.state.periods.length, 1, 'the periods still read');
-  // A naming key that does not match its id is the same: dropped.
-  raw.pool.names = [name(1)];
-  raw.pool.namingKeyId = 'x'.repeat(16);
-  fs.writeFileSync(f, JSON.stringify(raw), { mode: 0o600 });
-  assert.equal('pool' in bs.readState(org, member).state, false);
-  // writeState refuses a block that would not read back.
   const bad = bs.withPool({ job: {}, periods: [] }, Object.assign({}, pool, { epoch: '0' }));
   assert.throws(() => bs.writeState(org, member, bad), /pool block that would not read back/);
 });
 
-test('withPool keeps only well-formed names, and pool names are stable for one key and differ under another', () => {
+test('pool names are stable for one key and differ under another', () => {
   const pool = bs.forEpoch({}, '9', { memberKeyId: MK });
-  const s = bs.withPool({}, pool, [name(1), 'nope', name(1)]);
-  assert.deepEqual([...s.pool.names], [name(1)]);
   const piece = Buffer.from('the same chunk in week 41 and week 42');
   assert.equal(chunkName(pool.namingKey, piece), chunkName(pool.namingKey, Buffer.from(piece)));
   assert.notEqual(chunkName(pool.namingKey, piece), chunkName(crypto.randomBytes(32), piece));

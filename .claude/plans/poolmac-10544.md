@@ -15,9 +15,11 @@ the Mac has to keep that key and compute the names, and the state file has to ca
 2. A member key never changes inside an epoch (backupmemberkey.js:7-8), and the pool prefix carries the epoch, so a key
    rotation always lands in a new pool. A replaced Mac in the same epoch has no state file, draws a new key, and loses
    dedup once, with no name clash. Changes if: a member key can change inside an epoch.
-3. New optional top-level state block `pool: {epoch, memberKeyId, namingKey, namingKeyId, names}`, with `forEpoch(state,
-   epoch, memberKeyId)` beside forPeriod: same epoch and member key resumes it, anything else starts a new key and an
-   empty set. `names` records pool names only (no object keys or locks yet: none exist until slice ii uploads).
+3. New optional top-level state block `pool: {epoch, memberKeyId, namingKey, namingKeyId}`, with `forEpoch(state,
+   epoch, memberKeyId)` beside forPeriod: same epoch and member key resumes it, anything else starts a new key.
+   It keeps NO names (review 1): nothing is uploaded to a pool in this slice, so a kept name would read as "already in
+   the pool" in slice (ii) and skip an upload; and a set capped per epoch would fill and stop learning. Slice (ii)
+   designs the pool index with real upload records (object key, lock, the week it was last seen).
    Omitted when absent, so a state file with the switch off is byte-identical to today's.
 4. writeSteps drops unknown fields today (backupstate.js:305), so `pool` is added to readFileSteps and writeSteps, and
    kept when the switch is later turned off. An older build writing the file drops it: dedup lost once, no harm.
@@ -27,13 +29,15 @@ the Mac has to keep that key and compute the names, and the state file has to ca
    a pool manifest carries is decided in slice (iii), when pool chunks first appear in a manifest.
 
 ## Weakest premise
-That recording names alone is useful before slice (ii). It is only the shape slice (ii) fills; if (ii) needs object keys
-or locks per name, the block changes shape once, which is cheap while nothing reads it.
+That the pool's naming key, kept alone, is worth landing before anything uses it. It is: slice (ii) can then start from
+a key that has already survived real reads and writes, and with the switch off nothing changes.
 
 ## Not in this slice
 Grant `pool` field and uploads (ii); /extend and /manifest-pool (iii); restore reads of pool chunks (iv); company backup.
 
 ## Checks
-- New tests: forEpoch resume / new-key arms; read and write keep `pool`; switch off writes no `pool`; takeSnapshot with a
-  pool key returns stable names across two weeks for the same piece and different names under a new key.
+- New tests: forEpoch resume / new-key arms; sync and async read and write keep `pool` (a key, no names); switch off
+  writes no `pool`; a real takeSnapshot over the same files in two weeks returns the same pool names under two weekly keys
+  (control: the weekly names differ), a one-chunk file's pool name is its HMAC, a 16-byte pool key is refused; the run
+  keeps the block on a failed snapshot and when the switch is turned off.
 - Every pinned test listed in the scope note still passes; yarn test:pre-pr.

@@ -2077,3 +2077,28 @@ test('#7746: a snapshot sealed by the worker says nothing; one sealed here says 
     assert.equal(r2.sealedInProcess, 'worker-ended');
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
+
+test('kosmos#10544 slice (i): with a pool key, the same files get the same pool names in two weeks, under two weekly keys', async () => {
+  const w = workKosmos(), poolKey = crypto.randomBytes(32);
+  const { chunkName } = require('./backupformat');
+  try {
+    const week1 = keys(), week2 = keys();
+    const a = await take(week1, w.root, store(), { input: { poolNamingKey: poolKey } });
+    const b = await take(week2, w.root, store(), { input: { poolNamingKey: poolKey } });
+    assert.equal(a.ok, true, a.because);
+    assert.equal(b.ok, true, b.because);
+    assert.ok(a.poolNames.length >= 5, 'every chunk has a pool name');
+    assert.deepEqual([...a.poolNames].sort(), [...b.poolNames].sort(), 'same files, same pool names, whatever the week');
+    const weekly1 = [...a.added.keys()], weekly2 = new Set(b.added.keys());
+    assert.equal(weekly1.some((n) => weekly2.has(n)), false, 'control: the weekly names differ between the weeks');
+    assert.equal(weekly1.some((n) => a.poolNames.includes(n)), false, 'a pool name is not the weekly name');
+    // A one-chunk file's pool name is the HMAC of its bytes under the pool key.
+    assert.ok(a.poolNames.includes(chunkName(poolKey, w.files['agents/a/notes.md'])));
+    // Without a pool key there are no pool names; a pool key that is not 32 bytes is refused before anything is spent.
+    const c = await take(keys(), w.root, store());
+    assert.equal('poolNames' in c, false);
+    const d = await take(keys(), w.root, store(), { input: { poolNamingKey: Buffer.alloc(16) } });
+    assert.equal(d.ok, false);
+    assert.match(d.because, /pool naming key must be a 32-byte Buffer/);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});

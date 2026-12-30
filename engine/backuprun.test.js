@@ -465,11 +465,18 @@ test('kosmos#10544 slice (i): the pool block is kept only with the pool on, and 
   assert.ok(onDisk.state.pool.namingKey.equals(input.poolNamingKey), 'the pool key was not on disk first');
   assert.equal(input.poolNamingKey.equals(input.namingKey), false, 'the pool key is not the week\'s key');
   const after = backupstate.readState(P.org, P.member).state;
-  assert.deepEqual([...after.pool.names], [pname]);
+  assert.ok(after.pool.namingKey.equals(input.poolNamingKey));
+  assert.equal('names' in after.pool, false, 'the names the snapshot computed are not kept: nothing is in a pool yet');
   // A second run in the same epoch reuses the key; turned off again, the block is kept.
   const again = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1' });
   await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: again, pool: true }));
   assert.ok(again.calls[0].input.poolNamingKey.equals(input.poolNamingKey));
   await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: taker({ ok: true, bucket: 'b1' }), pool: false }));
-  assert.deepEqual([...backupstate.readState(P.org, P.member).state.pool.names], [pname], 'turning the pool off keeps its block');
+  assert.ok(backupstate.readState(P.org, P.member).state.pool.namingKey.equals(input.poolNamingKey), 'turning the pool off keeps its block');
+  // A snapshot that fails with the pool on: the block stays on disk, the same key.
+  const failed = taker({ ok: false, because: 'the upload failed' });
+  const rf = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: failed, pool: true }));
+  assert.equal(rf.ok, false);
+  assert.ok(failed.calls[0].input.poolNamingKey.equals(input.poolNamingKey));
+  assert.ok(backupstate.readState(P.org, P.member).state.pool.namingKey.equals(input.poolNamingKey));
 });
