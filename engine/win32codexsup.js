@@ -519,7 +519,7 @@ function superviseCodexStreaming(spec, opts) {
       }
       const refused = id ? front.readRefused(s.cwd, id) : null;
       if (!refused) {
-        /* Review 1: and say Idle, as main() does (`report('idle')`): that idle is what ends a failing or refused block a
+        /* Review 1: and say Idle, as main() does (an idle, marked 'launch' for a new conversation, kosmos#11983): that idle is what ends a failing or refused block a
            restart left standing (selfreport TRANSIENT_PROVIDER_BLOCK: the Muse front's kinds end at an idle from a front
            that has just started). Without it "Start a new conversation" left the card blocked, still offering the button,
            over a conversation that works. Automatic, so it never overwrites a block or question the agent filed itself. */
