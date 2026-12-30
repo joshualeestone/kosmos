@@ -124,6 +124,13 @@ test('Windows CLI: the same', async () => {
 
 test('both CLIs\' help say a task that does not repeat takes ran only with --unchanged', async () => {
   const line = 'on a task that does not repeat, only with --unchanged: a check that found nothing new, as a line in its history';
-  assert.ok(fs.readFileSync(CLI, 'utf8').includes(line), 'install/kosmos help');
-  assert.ok(fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8').includes(line), 'Windows CLI help');
+  // Printed, not only present in the source: a line in a branch help never reaches would pass a text search.
+  const r = await win(['task', 'help']);
+  assert.ok(r.out.includes(line), 'Windows CLI task help prints it:\n' + r.out.slice(0, 400));
+  if (SKIP_POSIX_SHELL) return;
+  const home = makeHome();
+  await withStub(async (port) => {
+    const m = await sh(port, home, ['task', 'help']);
+    assert.ok(m.out.includes(line), 'install/kosmos task help prints it:\n' + m.out.slice(0, 400));
+  });
 });
