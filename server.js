@@ -3905,15 +3905,22 @@ function autorestartOn() {
 }
 /* The pickup after the restart: the account move's (#9010), which waits for the NEW session to come up idle and types
    the handoff pointer (handoffRestart.pickupPrompt), here with its own words for a pointer that did not land. */
-const autorestartPickup = moveHandoffDeps({ tell: (n) => { try { keepAgentReply(n, autorestart.restartedNote(autorestartShown(n), null, false), undefined, { kosmos: true }); } catch { /* best effort */ } } });
+// Its own missed-pickup words come from autorestartTell below (with the fill), so the move's tell is silenced here.
+const autorestartPickup = moveHandoffDeps({ tell: () => {} });
 function autorestartShown(session) { try { return status.readIdentity(session).displayName || session; } catch { return session; } }
-/* The line that it restarted: in each room it is on, or in its own conversation when it is on none. */
-function autorestartTell(session, fill, picked) {
-  const text = autorestart.restartedNote(autorestartShown(session), fill, picked);
+/* A Kosmos line in each room the agent is on, or in its own conversation when it is on none. */
+function autorestartNote(session, text) {
   let wrote = 0;
   for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* furniture */ } }
-  if (!wrote && picked) { try { keepAgentReply(session, text, undefined, { kosmos: true }); } catch { /* best effort */ } }
+  if (!wrote) { try { keepAgentReply(session, text, undefined, { kosmos: true }); } catch { /* best effort */ } }
   return wrote;
+}
+/* The line that it restarted (`picked`: its fresh session was pointed at the handoff), or that it was not (gave-up). */
+function autorestartTell(session, fill, picked) { return autorestartNote(session, autorestart.restartedNote(autorestartShown(session), fill, picked)); }
+function autorestartGaveUp(session, why) { return autorestartNote(session, autorestart.gaveUpNote(autorestartShown(session), why)); }
+/* A line typed to the agent itself (the carry-on after a give-up, the either-way line after a PARTIAL). */
+function autorestartSay(session, text) {
+  return Promise.resolve().then(() => chat.deliverAsync(session, text, safeRoster(), undefined, undefined, { movedNote: false })).catch(() => null);
 }
 let autorestartBusy = false;
 async function autorestartTick(o = {}) {
@@ -3942,6 +3949,8 @@ async function autorestartTick(o = {}) {
       }),
       heldByMove: o.heldByMove || ((session) => removal.heldByMove(session)),
       fresh: o.fresh || (() => safeRosterUnheld({ after: true })),
+      startOf: o.startOf || ((session) => sessionStartForAsync(session)),
+      boxEmpty: o.boxEmpty || ((card) => chat.inputBoxEmpty(card)),   // the live box: unread or holding text is not empty
       restart: o.restart || (async (session) => {
         let start = null;
         try { start = await sessionStartForAsync(session); } catch { start = null; }
@@ -3950,10 +3959,19 @@ async function autorestartTick(o = {}) {
         return removal.restartAsync(session, 'restart');
       }),
       RESTARTED: removal.OUTCOME.RESTARTED,
+      PARTIAL: removal.OUTCOME.PARTIAL,
     });
     const write = o.write || ((line) => process.stdout.write(line));
+    const say = o.say || autorestartSay;
     for (const a of out.acts) {
       try { const line = autorestart.logLine(a); if (line) write(line); } catch { /* best effort */ }
+      // Told it would be restarted, so told it was not (and its person how to do it); a maybe is said true either way.
+      if (a.act === 'gave-up') {
+        say(a.session, autorestart.carryOnLine());
+        try { (o.gaveUp || autorestartGaveUp)(a.session, a.why); } catch { /* furniture */ }
+        continue;
+      }
+      if (a.act === 'maybe-restarted') { say(a.session, autorestart.maybeRestartedLine(a.path)); continue; }
       if (a.act !== 'restarted') continue;
       // The pickup waits minutes for the new session: off this tick, so the next minute is not held by it.
       const pick = o.pickupDeps || autorestartPickup;

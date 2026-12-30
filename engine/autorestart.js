@@ -11,7 +11,9 @@
  *      same test the restart dialog's "Write a handoff, then restart" and an account move use);
  *   2. it is idle: its turn has ended (assigner.idleCard: a card of ours, a fresh idle reading, never a remembered one);
  *   3. it has nothing running: no background command, no helper agent, no long tool step (restartrunning.runningLines,
- *      kosmos#11913). A row that gives no reading of that (null) is never restarted: never on a maybe;
+ *      kosmos#11913). A row that gives no reading of that (null) is never restarted: never on a maybe. Nor is one with
+ *      words sitting unsent in its box (the card's unsentInput, and a live read of the box just before the restart):
+ *      they are a person's or a peer's, and a restart would drop them (the Auto-balance mover's rule, autobalance.js);
  *   4. 1 to 3 held on STEADY_PASSES passes in a row (a pass a minute) with the handoff file unchanged between them, so a
  *      handoff written in two edits, or an agent between two turns, is not cut off;
  *   5. and again on a fresh reading just before the restart (the caller's job: `fresh` below).
@@ -21,9 +23,11 @@
  * runner's row has no such reading, so "nothing running" would be a guess there. Mac and Linux only: a Windows row
  * gives no reading (runningLines answers null), and the caller does not run the pass there.
  *
- * WHEN IT STOPS WAITING: the agent's fill drops under the threshold (it compacted, or was restarted another way: its new
- * session must not be restarted for the old one's handoff), its card goes away (removed), or a restart that did not
- * come back RESTARTED has been tried MAX_TRIES times on this climb. A new climb asks again and waits again.
+ * WHEN IT STOPS WAITING: the agent's fill drops under the threshold (it compacted), its session start changes (it was
+ * restarted another way: that session must not be restarted for the old one's handoff), its card goes away (removed),
+ * a restart answered PARTIAL (it may have happened: the caller says so in words true either way), or a restart that
+ * was refused has been tried MAX_TRIES times on this climb (the caller then tells the agent to carry on, and its
+ * person how to restart it). A new climb asks again and waits again.
  *
  * PURE: every read and act is injected, so a pass is tested without a board, a clock, a disk or tmux.
  */
@@ -42,7 +46,8 @@ const MAX_TRIES = 3;
 function noteAsked(pending, session, ask) {
   if (!(pending instanceof Map) || !session || !ask || !ask.before) return false;
   if (pending.has(session)) { const e = pending.get(session); if (Number.isFinite(ask.fill)) e.fill = ask.fill; return false; }
-  pending.set(session, { before: ask.before, path: ask.path, at: ask.at, fill: ask.fill, steady: 0, lastMtime: null, tries: 0 });
+  // start: the session's start, read on the first pass (the ask's send cannot wait for it); a different one later is a new session.
+  pending.set(session, { before: ask.before, path: ask.path, at: ask.at, fill: ask.fill, steady: 0, lastMtime: null, tries: 0, start: null });
   return true;
 }
 
@@ -62,6 +67,7 @@ function judge(entry, card, threshold, snapNow, running, isIdle) {
   const r = running(card);
   if (!Array.isArray(r)) return reset('what it has running could not be read');
   if (r.length) return reset('it has ' + r.join(' and ') + ' running');
+  if (card.unsentInput) return reset('it has words unsent in its box');
   const mt = snapNow && Number.isFinite(snapNow.mtimeMs) ? snapNow.mtimeMs : null;
   if (entry.steady === 0 || mt !== entry.lastMtime) { entry.steady = 1; entry.lastMtime = mt; }
   else entry.steady += 1;
@@ -76,9 +82,12 @@ function judge(entry, card, threshold, snapNow, running, isIdle) {
  *   snap(session) -> {exists, mtimeMs}, running(card) -> array|null, isIdle(card) -> boolean,
  *   allowedNow() -> {ok, because}   quiet hours and the usage cap, read before anything is restarted,
  *   heldByMove(session) -> boolean, fresh() -> Promise<cards|null>, restart(session) -> Promise<{outcome,because}>,
- *   RESTARTED,
+ *   startOf(session) -> Promise<?number>   the session's start (a change is a new session), optional,
+ *   boxEmpty(card) -> boolean   a live read of its input box, just before the restart (false for unread or holding text),
+ *   RESTARTED, PARTIAL,
  * }
- * Returns { acts: [{ session, act: 'wait'|'dropped'|'restarted'|'not-restarted'|'gave-up', why, fill, path, outcome }] }.
+ * Returns { acts: [{ session, act: 'wait'|'dropped'|'restarted'|'maybe-restarted'|'not-restarted'|'gave-up', why, fill, path,
+ *   outcome }] }.
  */
 async function passOnce(o) {
   const acts = [];
@@ -87,6 +96,14 @@ async function passOnce(o) {
     const ready = [];
     for (const [session, entry] of [...o.pending]) {
       const card = o.roster.find((c) => c && c.sessionName === session) || null;
+      if (typeof o.startOf === 'function') {
+        let start = null;
+        try { start = await o.startOf(session); } catch { start = null; }
+        if (Number.isFinite(start)) {
+          if (!Number.isFinite(entry.start)) entry.start = start;
+          else if (start !== entry.start) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: 'it was restarted another way since the ask' }); continue; }
+        }
+      }
       let snapNow = null;
       try { snapNow = o.snap(session); } catch { snapNow = null; }
       let v;
@@ -115,9 +132,12 @@ async function passOnce(o) {
     const r = card ? (() => { try { return o.running(card); } catch { return null; } })() : null;
     const fill = card && card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
     const idleNow = !!card && (() => { try { return o.isIdle(card) === true; } catch { return false; } })();
-    if (!idleNow || !Array.isArray(r) || r.length || (fill !== null && fill < o.threshold)) {
+    // The fresh read took time: an account move may have taken the agent meanwhile (restartAsync does not refuse a HELD one).
+    const heldNow = (() => { try { return o.heldByMove(session) === true; } catch { return true; } })();
+    const boxEmpty = !!card && !card.unsentInput && (() => { try { return o.boxEmpty(card) === true; } catch { return false; } })();
+    if (!idleNow || !Array.isArray(r) || r.length || (fill !== null && fill < o.threshold) || heldNow || !boxEmpty) {
       entry.steady = 0;
-      acts.push({ session, act: 'wait', why: 'it was busy, or could not be read, just before the restart' });
+      acts.push({ session, act: 'wait', why: heldNow ? 'an account move took it just before the restart' : 'it was busy, held text in its box, or could not be read, just before the restart' });
       return { acts };
     }
     let out = null;
@@ -127,9 +147,16 @@ async function passOnce(o) {
       acts.push({ session, act: 'restarted', fill: fill !== null ? fill : entry.fill, path: entry.path, outcome: out.outcome });
       return { acts };
     }
+    const why = (out && out.because) || 'the restart did not answer';
+    /* PARTIAL: it may have happened (the window closed and the start did not confirm, or it ran out of time). Never tried
+       again on a maybe: the caller tells the agent in words true in either session. */
+    if (out && out.outcome === o.PARTIAL) {
+      o.pending.delete(session);
+      acts.push({ session, act: 'maybe-restarted', why, path: entry.path, outcome: out.outcome });
+      return { acts };
+    }
     entry.tries += 1;
     entry.steady = 0;
-    const why = (out && out.because) || 'the restart did not answer';
     if (entry.tries >= MAX_TRIES) { o.pending.delete(session); acts.push({ session, act: 'gave-up', why, outcome: out && out.outcome }); }
     else acts.push({ session, act: 'not-restarted', why, outcome: out && out.outcome });
     return { acts };
@@ -142,16 +169,36 @@ function restartedNote(name, fill, picked) {
   const named = String(name || '').trim() || 'An agent';
   const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) + '%' : 'nearly';
   return picked
-    ? named + ' restarted with its handoff, because its memory was ' + pct + ' full. Its fresh session is reading the handoff and carrying on.'
+    ? named + ' restarted with its handoff, because its memory was ' + pct + ' full. Kosmos pointed its fresh session at the handoff.'
     : named + ' restarted after writing its handoff, because its memory was ' + pct + ' full, but Kosmos could not point its fresh session at the handoff. Ask it to read its handoff before it carries on.';
+}
+
+/* To the agent, when its restart was given up (refused MAX_TRIES times): it was told Kosmos would restart it, so it is
+   told that will not happen and to carry on. */
+function carryOnLine() {
+  return 'Kosmos could not restart you after your handoff, so carry on with your work in this session.'
+    + ' Your handoff stays where you wrote it; refresh it as the work moves.';
+}
+/* To the person, in the same places as the restarted note: what to do instead. */
+function gaveUpNote(name, why) {
+  const named = String(name || '').trim() || 'An agent';
+  const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
+  return 'Kosmos could not restart ' + named + ' after it wrote its handoff' + (said ? ' (' + said.slice(0, 200) + ')' : '') + '.'
+    + ' To start it fresh without losing its place, open its AI Settings in Kosmos on your computer, press Restart under'
+    + ' Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
+}
+/* To the agent after a PARTIAL restart: it reaches the old session or the new one, so it is true in both. */
+function maybeRestartedLine(path) {
+  return 'Your restart after your handoff may not have finished. If you are still in the same session as before, carry on'
+    + ' with your work.' + (path ? ' If you have just started, read your handoff at ' + path + ' first, then continue from where it says.' : '');
 }
 
 /* The board log line for one act, or '' for one not worth a line (a wait, said only when its reason changes). */
 function logLine(a) {
   if (!a || !a.session) return '';
   if (a.act === 'restarted') return 'autorestart: ' + a.session + ' restarted with its handoff at ' + Math.round(Number(a.fill)) + '%\n';
-  if (a.act === 'not-restarted' || a.act === 'gave-up' || a.act === 'dropped') return 'autorestart: ' + a.session + ' ' + a.act + ' (' + String(a.why || '').replace(/\s+/g, ' ').slice(0, 200) + ')\n';
+  if (a.act === 'not-restarted' || a.act === 'gave-up' || a.act === 'dropped' || a.act === 'maybe-restarted') return 'autorestart: ' + a.session + ' ' + a.act + ' (' + String(a.why || '').replace(/\s+/g, ' ').slice(0, 200) + ')\n';
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, restartedNote, logLine, STEADY_PASSES, MAX_TRIES };
+module.exports = { noteAsked, judge, passOnce, restartedNote, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, STEADY_PASSES, MAX_TRIES };
