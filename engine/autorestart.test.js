@@ -47,7 +47,9 @@ function deps(over = {}) {
     heldByMove: () => false,
     fresh: async () => { seen.fresh += 1; return [card()]; },
     restart: async (s) => { seen.restarts.push(s); return { outcome: RESTARTED }; },
+    boxEmpty: () => true,
     RESTARTED,
+    PARTIAL: 'partial',
     ...over,
   };
   return { o, seen };
@@ -91,7 +93,7 @@ test('never interrupts: working, something running, or a running list it cannot 
   }
 });
 
-test('a command that ends between two minutes is counted from its end: two quiet minutes, not one', async () => {
+test('a command that ends between two minutes is counted from its end: two quiet passes, not one', async () => {
   /* Only the per-minute running check can stop this restart: the fresh reading just before it shows nothing running. */
   let bg = true;
   const { o, seen } = deps({ running: () => (bg ? ['1 background command'] : []) });
@@ -197,7 +199,7 @@ test('noteAsked keeps the climb\'s first baseline', () => {
 });
 
 test('the restarted note and log line', () => {
-  assert.equal(ar.restartedNote('Splinter', 91.6, true), 'Splinter restarted with its handoff, because its memory was 92% full. Its fresh session is reading the handoff and carrying on.');
+  assert.equal(ar.restartedNote('Splinter', 91.6, true), 'Splinter restarted with its handoff, because its memory was 92% full. Kosmos pointed its fresh session at the handoff.');
   assert.match(ar.restartedNote('', null, false), /^An agent restarted after writing its handoff, because its memory was nearly full, but Kosmos could not point/);
   assert.equal(ar.logLine({ session: 'ada', act: 'restarted', fill: 91.6 }), 'autorestart: ada restarted with its handoff at 92%\n');
   assert.equal(ar.logLine({ session: 'ada', act: 'wait', why: 'x' }), '');

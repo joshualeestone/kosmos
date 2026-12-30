@@ -59,6 +59,10 @@ function harness(over = {}) {
     snap: over.snap || (() => NEW),
     allowedNow: () => ({ ok: true }),
     heldByMove: () => false,
+    boxEmpty: () => true,
+    startOf: async () => 1,
+    say: () => {},
+    gaveUp: () => {},
     restart: async (s) => { seen.restarts.push(s); o.pickupDeps.remember(s, { start: 1, at: 2 }); return { outcome: removal.OUTCOME.RESTARTED }; },
     pickupDeps: {
       remember: (s, w) => seen.remembered.push([s, w]),
