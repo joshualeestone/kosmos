@@ -703,16 +703,22 @@ enum Tasks {
 
     // kosmos#11034: the page's words (tskRepeatSentence), pinned to web/index.html by the tasks logic tests.
     static let missedRowWhy = " Nobody is set to be told about missed runs, so it waits on you. Ask its agent to run it now, or leave it for the next run."
+    // kosmos#11974: a repeating task nobody is on is run by its schedule, not an agent, so the page words its choice that way.
+    static let missedDownWhy = " Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run."
+    static let missedDownWhyNobodyOn = " Kosmos was not running then, so no run was reported. Check what runs it on its schedule, or leave it for the next run."
+    static let missedRowWhyNobodyOn = " No run has been reported for these, so it waits on you. Check what runs it on its schedule, or leave it for the next run."
 
     // tskRepeatSentence (with tskToldSentence): the schedule as the board words it.
     static func repeatSentence(_ t: Board.TaskRow, now: Date, name: (String) -> String) -> String {
         let words = t.repeatWords ?? "on a schedule"
         let missed = repeatMissed(t)
         // kosmos#10146: as the page: why it is on the person, and the choice (Mona Lisa's wording).
+        let nobodyOn = t.whoNames.isEmpty   // kosmos#11974: as the page's `nobodyOn` (whoNames empty)
         let down = !missed.isEmpty && t.repeatMissedDown && t.state == "decision" && !t.repeatRunPost
-            ? " Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run." : ""
+            ? (nobodyOn ? Tasks.missedDownWhyNobodyOn : Tasks.missedDownWhy) : ""
         // kosmos#11034: as the page's tskRepeatSentence, the reason for runs missed in a row with nobody named to review them.
-        let rowWhy = !missed.isEmpty && down.isEmpty && t.repeatMissedRow && t.state == "decision" && !t.repeatRunPost ? Tasks.missedRowWhy : ""
+        let rowWhy = !missed.isEmpty && down.isEmpty && t.repeatMissedRow && t.state == "decision" && !t.repeatRunPost
+            ? (nobodyOn ? Tasks.missedRowWhyNobodyOn : Tasks.missedRowWhy) : ""
         var s = missed + down + rowWhy + (missed.isEmpty ? "" : " ") + "Repeats " + words + "."
         if t.lastRunAt != nil {
             let a = ago(t.lastRunAt, now: now)
