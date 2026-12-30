@@ -367,11 +367,11 @@ function standIn() {
     await page.locator('#plus-org-dkjoin-go').click();
     say(/longer than an invite/.test(await page.locator('#plus-org-dkjoin-msg').innerText()) && !(await page.locator('#plus-org-dkjoin-key').isVisible()), `${tag} an oversized paste after a joined one shows no key`);
     // 2b round 15: under 2048 characters but over 2048 bytes is said as too long too, never sent.
-    await page.evaluate(() => { window.__b.joins = (window.__b.joins || 0); });
     await page.locator('#plus-org-dkjoin-text').fill('\u00e9'.repeat(1500));
     await page.locator('#plus-org-dkjoin-msg').evaluate((e) => { e.textContent = ''; });
     await page.locator('#plus-org-dkjoin-go').click();
     say(/longer than an invite/.test(await page.locator('#plus-org-dkjoin-msg').innerText()), `${tag} a short paste of wide characters is said as too long (2b round 15)`);
+    say((await page.locator('#plus-org-dkjoin-msg').getAttribute('aria-describedby')) === 'plus-org-dkjoin-key', `${tag} the status line is described by the key it asks to compare (2b round 17)`);
 
     await page.evaluate(() => { window.__b.joinAnswer = { ok: false, because: 'That invite is for another company, not the one this computer is in.' }; });
     await page.locator('#plus-org-dkjoin-text').fill('kosmos-computer-invite-1.zzz');
