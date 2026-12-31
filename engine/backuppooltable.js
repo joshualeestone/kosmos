@@ -23,8 +23,8 @@
  * line that does not parse or validate fails the load with code 'corrupt' (the caller sets rotationOwed); a read error
  * (EIO, EMFILE) fails it with code 'io' and owes nothing; a step past its deadline fails with code 'deadline'; a header
  * that is not the block's fails it with 'mismatch' (a reading, taken first); a table too large for one string fails
- * with 'toolarge' (a caught failure, owing nothing). Every
- * step is asynchronous and yields every LINES_PER_TURN lines, so a large table never holds the event loop.
+ * with 'toolarge' (a caught failure, owing nothing). Every step is asynchronous and yields every LINES_PER_TURN
+ * lines, so a large table never holds the event loop.
  *
  * fileFor(org, member)            the table's path (backupstate.tableFileFor: the state file's name with .pooltable)
  * headerFor(block)                the header a table for this pool block carries
