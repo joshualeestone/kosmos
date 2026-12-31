@@ -222,6 +222,7 @@ test('review b3 r5: parseManifestPool\'s argument guard refuses answers that wou
     [{ pool_count: 0, recorded: 0 }, 0, 0, 0, 'a declared count of 0'],
   ];
   for (const [d, decl, before, len, what] of cases) assert.equal(up.parseManifestPool(d, decl, before, len).ok, false, what);
+  for (const bad of [null, 'ok', 7]) assert.equal(up.parseManifestPool(bad, 10, 9, 1).ok, false, `an answer of ${JSON.stringify(bad)}`);   // review b3 r6
   assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 9, 1).ok, true);   // CONTROL
 });
 
