@@ -501,7 +501,9 @@ step "== 9e. the served artifact, audited from OUTSIDE the build (Splinter's che
 # and the build tree has no site beside it. 0.5.65's 9e reported that check
 # UNPROVEN and failed the cut on a sound artifact for exactly this reason.
 # #5032: and the channel's installer, /setup-staging on a staging cut (its floor is this tree's).
-# #12037: and the tarball of the version this rerun served (a rerun is staging only, so the prod pointer never names it).
+# #12037: and the tarball of the version THIS cut served. Without --version the check reads latest.json, the prod
+# pointer, so a staging cut audited the previous prod build (0.8.81's 9e failed on 0.8.80's bytes; 0.8.82's passed on
+# 0.8.81's). Both channels serve dist/kosmos-$V-arm64.tar.gz, so the version alone names the right bytes.
 if ! KOSMOS_VERIFY_SETUP="$SETUP_FILE" bash "$REPO/tools/kosmos-artifact-check.sh" --repo "$MAIN_REPO" --version "$V"; then
   echo "THE SERVED ARTIFACT FAILED THE OUTSIDE AUDIT (the lines above say which check). The pointer is live. Do not announce this cut as verified; read the red, and bump rather than republish if bytes must change."
   exit 1
