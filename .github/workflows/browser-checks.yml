@@ -268,6 +268,11 @@ jobs:
           # render-settings-leftover-7825 sleep a fixed time against a page timer, and render-pjcreate-nav-3134 against its
           # server's boot (#11590). They are here on that measured record. If one goes red with no fault in the page, take it off and say
           # so on #11576, which also lists the checks left out and why.
+          # kosmos#12074: render-reactpin-11480 (the newest row and its reaction stay in view, in Chromium AND WebKit) joins
+          # because a page-wide CSS rule can move that layout without touching its selectors: #12050 passed its PR, where
+          # the check was not selected, and broke the WebKit arm on main (reverted, 56ce3fcc21). Its record before joining:
+          # 13 of 13 nightly browser-checks-full runs passed with 0 retries (12-19 to 12-31, 5 to 9 s, median 7, both arms).
+          # It asserts layout, not only DOM state, so it is here on that record, like the #11576 nine.
           KOSMOS_BC_CI_ALLOWLIST: >-
             click-first-run
             render-gated-next
@@ -328,6 +333,7 @@ jobs:
             render-login-expiry-3532
             render-win32-board-copy
             render-fed-plus-gate
+            render-reactpin-11480
             render-waiting-badge-4025
             render-muse-signin-3939
             render-consolidated-newagent-3053
