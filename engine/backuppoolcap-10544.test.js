@@ -92,7 +92,7 @@ test('equal locks break by name, so every run evicts the same entries', async ()
 test('an evict option that is not whole is refused before anything is written', async () => {
   const { t, org, member, b } = await provedTable(2);
   const before = fs.readFileSync(pt.fileFor(org, member));
-  for (const bad of [{ indexCap: -1 }, { indexCap: 1.5 }, { indexCap: '2' }, {}, { indexCap: 1, keepNames: [name(1)] }]) {
+  for (const bad of [{ indexCap: -1 }, { indexCap: 1.5 }, { indexCap: '2' }, {}, { indexCap: 1, keepNames: [name(1)] }, true, 5, 'x', []]) {
     await assert.rejects(t.compact({ evict: bad }), TypeError);
   }
   assert.deepEqual(fs.readFileSync(pt.fileFor(org, member)), before);
@@ -135,4 +135,58 @@ test('a large table is walked in turns: the event loop runs during counts, oldes
     assert.equal(turned, true, `${what}: the loop turned before it finished (a walk that never yields ends first)`);
   }
   assert.equal((await t.counts()).proved, 100);
+});
+
+/* 12000 proved names in memory, as a load leaves them (no 12000 appends), name i locked at LOCK + i. */
+async function bigTable() {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  for (let i = 0; i < 12000; i++) { t.applySeal(name(i), seal(i)); t.applyProof(name(i), { md5: md5(i), size: 100 + i, lock: LOCK + i }); }
+  return { t, org, member, b };
+}
+
+test('round 1: a name set as protected while a compaction runs is never evicted, in memory or on disk', { timeout: 60000 }, async () => {
+  for (const how of ['manifest', 'pending']) {
+    const { t, org, member, b } = await bigTable();
+    const compacting = t.compact({ evict: { indexCap: 100 } });
+    await new Promise((r) => setImmediate(r));                 // the walk has yielded at least once
+    if (how === 'manifest') t.setManifestNames([name(0)]); else t.setPending({ names: [name(0)] });
+    assert.deepEqual(await compacting, { evicted: 11899 }, 'one fewer: name(0), the oldest lock, was protected in time');
+    assert.ok(t.names.get(name(0)).proved, `${how}: still proved in memory`);
+    assert.ok((await pt.loadTable(org, member, b)).names.get(name(0)).proved, `${how}: still proved on disk`);
+    assert.equal(t.names.get(name(1)).proved, null, 'control: the next oldest was evicted');
+  }
+});
+
+test('round 1: a stale table answers neither counts nor oldestSealNames', async () => {
+  const { t, org, member, b } = await provedTable(2);
+  const other = await pt.loadTable(org, member, b);
+  await other.addSeal(name(9), seal(9));
+  await assert.rejects(t.counts(), (e) => e.cause && e.cause.code === 'ESTALE');
+  await assert.rejects(t.oldestSealNames(5), (e) => e.cause && e.cause.code === 'ESTALE');
+  assert.deepEqual(await other.counts(), { names: 3, proved: 2, seals: 3 }, 'control: the current table answers');
+});
+
+test('round 1: the eviction walk itself yields (more turns with evict than without, on the same table)', { timeout: 60000 }, async () => {
+  const turnsDuring = async (fn) => {
+    let turns = 0, on = true;
+    const tick = () => { if (on) { turns += 1; setImmediate(tick); } };
+    setImmediate(tick);
+    try { await fn(); } finally { on = false; }
+    return turns;
+  };
+  const a = await bigTable();
+  const plain = await turnsDuring(() => a.t.compact());
+  const c = await bigTable();
+  const evicting = await turnsDuring(() => c.t.compact({ evict: { indexCap: 100 } }));
+  assert.ok(evicting >= plain + 4, `the victims walk and its selection yield too (${evicting} turns, ${plain} without)`);
+});
+
+test('round 1: a pending manifest whose names are not pool names is refused, not taken as protecting nothing', async () => {
+  const { t } = await provedTable(1);
+  for (const bad of [{ names: 'x' }, { names: [1] }, { names: ['NOTHEX'] }]) assert.throws(() => t.setPending(bad), TypeError);
+  t.setPending({ names: [name(1)], manifestKey: 'k' });
+  t.setPending({ manifestKey: 'k' });                          // no names yet: allowed
+  t.setPending(null);
 });

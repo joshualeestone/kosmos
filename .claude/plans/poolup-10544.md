@@ -397,7 +397,7 @@ content-length, host; the query exactly the SigV4 set plus `retention`. Matched 
 The manifest carries the pool naming key and its id (backuprestore.js:102-115). `pool_count` and the list are its
 DISTINCT pool names (db.rs:17271). The PENDING MANIFEST is saved the moment the manifest PUT answers 200 (it cannot
 be re-PUT: its sealed bytes and grant are gone; a kill between the 200 and the save costs one manifest grant, counted
-by #12032): { manifestKey, period, epoch, memberKeyId, bucket, distinct names of the manifest object this run sealed,
+by #12032): { manifestKey, period, epoch, memberKeyId, bucket, names (the distinct names of the manifest object this run sealed; eviction never takes one, slice a3),
 poolCount, lastRecordedBatch, the run's stat entries }. Batches of at most 900 names
 (64 KiB signed-body cap; a test asserts the largest fits), one in flight, each signed afresh; `replayed`: sign again and
 send; a resume starts after lastRecordedBatch. Outcomes:
