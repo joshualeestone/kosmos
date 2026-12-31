@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.17 (written whole after nine design reviews, then rounds 10 to 26 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.18 (written whole after nine design reviews, then rounds 10 to 27 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -57,16 +57,18 @@ fill-done mark; the POOL-RUN-STARTED mark {period, started, kind: run or fill} (
 WEEKLY-TABLE mark {period} (below); ROTATION OWED (true or null, below); plus poolOffUntil and
 accessFaultSince (kept across periods, cleared by a clean pool run). Every field is written, explicitly null when unset.
 A POOL BLOCK NEVER FAILS A STATE WRITE (review 25: backupstate.js:331 refuses a block that would not read back, and
-backuprun.js:225-228 turns that refusal into no backup): a field that does not validate is written null, ROTATION OWED
-is set, and the rest of the write goes ahead; reading, a malformed NON-KEY field reads null rather than dropping the
-block (today readState drops a whole unreadable block, backupstate.js:273-274), so the breakers and the rotation history
-survive one bad field. A KEY field (epoch, memberKeyId, namingKey) that does not read is never null in a block: the
-block is dropped as today, and the dropped block reads as a missing one (review 26: a kept block with a null namingKey
+backuprun.js:225-228 turns that refusal into no backup): writing, a NON-KEY field that does not validate is written
+null, ROTATION OWED is set, and the rest of the write goes ahead, while a KEY field that does not validate leaves the
+whole block out of the write (never written null); reading, a malformed NON-KEY field reads null rather than dropping
+the block (today readState drops a whole unreadable block, backupstate.js:273-274) and sets ROTATION OWED at parse, so
+the breakers and the rotation history survive one bad field. A KEY field (epoch, memberKeyId, namingKey, and
+namingKeyId, which must match namingKey as poolOf checks today, backupstate.js:205, the check that catches a damaged
+key that is still 32 valid bytes; review 27) that does not read is never null in a block: the block is dropped as today, and the dropped block reads as a missing one (review 26: a kept block with a null namingKey
 would reach backuprun.js:236 and fail the snapshot at backupsnapshot.js:766, so no backup, which P4 forbids; a dropped
 block makes forEpoch build a new one, with a real key, exactly as today). A missing block with a table file present
-reads UNKNOWN, not STRAY: ROTATION OWED is set at parse and carried onto the block forEpoch creates, so the writes
-before it (backuprun.js:141 and :156, which hold no pool block) cannot lose it, and the run's first pool write
-records it. The breakers and history of a dropped block are lost: a cost, never a backup.
+reads UNKNOWN, not STRAY: ROTATION OWED is set at parse and carried onto the block forEpoch creates; a write that
+holds no pool block (backuprun.js:141 before snapshotStep, and :156 when the switch is off) cannot carry it, and the
+next parse finds the missing block again and sets it again, so it is not lost. The breakers and history of a dropped block are lost: a cost, never a backup.
 NO LEDGER IS KEPT (review 15: another device on the account, or a Mac that upgrades mid-period, spends what a Mac's
 own ledger cannot see). The allowance left is read from the relay (kosmos-relay#1178: the probe's /extend answer and
 every pool grant answer carry `remaining: {objects, bytes}` and `allowance: {objects, bytes}` for the account and period). Within one run the Mac keeps
@@ -81,7 +83,8 @@ A table is FOR the naming key TABLE KEY ID names (review 22: the readings must s
 taken WHEN THE STATE FILE IS PARSED (poolOf, every run, before any write: the first write comes early, backuprun.js:141,
 :156 and :225, and section 1 has every write put every field in, so by 2d the absence is gone, review 23):
 - UNKNOWN: the parsed block lacks any of the new keys (a downgrade rebuilt it; null is not absent), or there is no
-  block (never written, or dropped for a bad key field), and a table file is at the path. ROTATION OWED is set in memory at parse time, so EVERY state write of that run, on any path, carries it
+  block (never written, or dropped for a bad key field), and a table file is at the path. ROTATION OWED is set in memory at parse time, so every state write of that run that holds a pool block carries it (one
+  that holds none leaves the reading to the next parse, which finds it again)
   (that write may have no relay period, so it sets no period mark).
 The rest are taken at the start of 2d, AFTER the rotation triggers: ROTATION OWED, MISSING and MISMATCH are judged
 first, and once one fires the run rotates and goes on weekly, taking no reading that creates a table (review 25: a
@@ -215,6 +218,10 @@ starts from an empty table and gates on upper bounds; a tree too large for that 
 more and loses no backup (review 24).
 
 ## 2. Before anything is spent, in order
+EVERY POOL STEP BEFORE 2d IS CAUGHT (review 27): consuming a leftover run mark, reading poolOffUntil and the period's
+marks, the probe and the gate each run in a catch, and any throw makes this run weekly-mode (the run's backup goes on as
+today; a throw there would otherwise reach backuprun.js:166-167, no backup). Null period records read as no records,
+and a null mark as unset.
 a. Weekly mode (today's path, unchanged in what it spends and decides) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
    {period, started, kind: run or fill} is written to the state file ONCE 2c PASSES (after the probe, 2b, which gives the period),
    immediately before 2d's table load, by every run that reaches 2d, and by a fill (kind fill) as 2f says; every ending clears it IN THE SAME STATE WRITE that
@@ -285,11 +292,13 @@ f. FILL PASS (the bootstrap; review 14 showed weekly runs alone never create a p
    recorded it); the period has no fill-done mark. Once, after that tick's backup, in this order: a SECOND PROBE (the
    backup has spent since the run's probe), and no fill unless its period equals the eligible period (a tick ending
    past Monday never fills the new period before its backup); then the fill-done mark and the run mark (kind fill),
-   keyed to that period, in one state write BEFORE the first spending request, so a kill can never repeat it; BEFORE
-   that write the fill judges the rotation triggers as 2d does (review 26): if ROTATION OWED is set, or the table reads
-   MISSING or MISMATCH, it does NOT fill (no mark, nothing spent) and leaves the rotation to the next run that reaches
-   2d, since a fill under a key that run throws away would lock objects nobody can use; otherwise it takes the MOVED,
-   FRESH, ADOPT or STRAY reading before loading the table; then it
+   keyed to that period, in one state write BEFORE the first spending request, so a kill can never repeat it; the
+   fill-done mark is written FIRST, alone, before anything that touches the table (review 27: a crash in the table
+   step must not repeat every tick of the last day; the fill-done mark spends nothing); then the fill judges the
+   rotation triggers as 2d does (review 26): if ROTATION OWED is set, or the table reads MISSING or MISMATCH, it does
+   not fill (nothing spent) and leaves the rotation to the next run that reaches 2d, since a fill under a key that run
+   throws away would lock objects nobody can use; otherwise it takes the MOVED, FRESH, ADOPT or STRAY reading, loads the
+   table, and writes the run mark (kind fill) before the first spending request; then it
    seals and PUTs pool chunks for files that are not all PROVED, in listing order, exactly as the walk's "Otherwise" arm
    (seal journaled, pool grant, PUT, 412 to HEAD, HEAD-first on a CANDIDATE), and writes NO manifest; it writes stat
    cache entries (section 1). Its budget: the second probe's `remaining` minus one eighth of its `allowance` (#1178), in objects and
@@ -456,6 +465,10 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   completes its backup; a missing block with a table keeps ROTATION OWED through the writes at :141 and :156; a fill with
   ROTATION OWED, MISSING or MISMATCH spends nothing and writes no mark; a fill after a new epoch takes MOVED first; period
   records are capped at 8.
+  Review 27: a namingKeyId that does not match namingKey drops the block; a key field that fails validation on a write
+  leaves the block out; a throw in any pool step before 2d (a corrupt run mark, a null period record) leaves the backup
+  complete in weekly mode; a fill that crashes in its table step does not run again that period; a malformed non-key
+  field found at read sets ROTATION OWED.
 - Re-gate: a coordinator answering `unknown` for every extend name ends the run before any upload and the weekly run
   fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark makes the period
   weekly. A new epoch keeps the period's marks.
@@ -658,3 +671,8 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   key fields are never null: the block is dropped as today and reads as missing. WARNING: the fill judged no rotation
   trigger and took no table reading (it now does both before its mark). NITs: UNKNOWN covers a missing block, its
   flag carried onto forEpoch's block; MOVED or STRAY after an UNKNOWN rotation; period records capped at 8.
+- Design review 27 (opus) on 5.17: 0 BLOCKER, 3 WARNING, 3 NIT, edited in place (5.18). Traced every path from a bad
+  or missing block to backupsnapshot.js:766: none reaches it. WARNINGs: namingKeyId was not a key field, so poolOf's
+  key check was lost (it is one now); pool steps before 2d had no catch rule while nulls became normal (every one is
+  caught, nulls read as unset); the fill's table step ran before any mark (fill-done first). NITs: a key field on a
+  write leaves the block out; ROTATION OWED carried by writes that hold a block; a read-time bad field sets it.
