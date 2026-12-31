@@ -99,8 +99,9 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
        `restarts` off the prompt). Not after a give-up on this climb: the agent was just told to carry on. */
     const blocker = restartBlocker(restarts, a, hasJob);
     const promise = blocker === '' && !(gaveUp && typeof gaveUp.has === 'function' && gaveUp.has(key));
-    // kosmos#12048: an agent Kosmos has no launch of its own for is told in its own session, never the person.
-    const text = autohandoff.handoffPrompt(fill, pathFor(key), c, promise, NO_DIALOG.has(blocker));
+    // kosmos#12048: an agent Kosmos has no launch of its own for is told in its own session (the person is told only for a
+    // window linked by hand, which the server's linkedBlocker turns into a set-up reason).
+    const text = autohandoff.handoffPrompt(fill, pathFor(key), c, promise, silentReason(blocker));
     const verdict = deliver(key, text);
     const state = verdict && verdict.state;
     /* The ask counts as made on anything that may have landed (PLACED, and UNCONFIRMED, which can have arrived), so a
@@ -147,19 +148,21 @@ function restartsAgent(restarts, card, hasJob) {
    itself: <clause>."), or '' when it can. restartsAgent is this returning ''. `offWhy`: the caller's clause for a board that
    restarts nobody (autorestartOn false), since only the server knows which of its reasons applies. */
 function restartBlocker(restarts, card, hasJob, offWhy) {
-  /* The agent's own reasons come before the board's, so a paused swarm stays silent and an agent Kosmos did not start
-     gets the right steps on a board that restarts nobody too. The job check stays after: it is the costly one. */
+  /* The agent's own reasons come before the board's, so a paused swarm stays silent and an agent Kosmos did not start,
+     or has no launch job for, is told nobody on a board that restarts nobody too (kosmos#12048). */
   if (!card) return 'Kosmos cannot read it';
   if (card.isNamedOurs !== true) return 'Kosmos did not start it';
   if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
   if (card.swarm && card.swarm.active === false) return SWARM_PAUSED;
-  if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
   /* Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows. Called per prompt, per room tell, and on each
-     read of an over-threshold agent's direct conversation (kosmos#12016). */
+     read of an over-threshold agent's direct conversation (kosmos#12016). kosmos#12048 review 4: before the board's
+     reason, so an agent with no launch job is told nobody on a board that restarts nobody too. */
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
   let ok = false;
   try { ok = has(card.sessionName) === true; } catch { ok = false; }
-  return ok ? '' : NO_JOB;   // also when the job could not be read: it says it cannot find it, not that there is none
+  if (!ok) return NO_JOB;   // also when the job could not be read: it says it cannot find it, not that there is none
+  if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
+  return '';
 }
 const NO_JOB = 'Kosmos cannot find how it was started';
 /* kosmos#12048 review 1: a window linked by hand (kosmos#8724) has no launch job either, but the restart dialog can set
