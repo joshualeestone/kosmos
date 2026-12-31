@@ -157,6 +157,11 @@ function fileFor(org, member) {
 }
 /* kosmos#10544 poolup: the chunk pool's name table (engine/backuppooltable.js), beside the state file at a fixed path. */
 function tableFileFor(org, member) { return fileFor(org, member).replace(/\.json$/, '.pooltable'); }
+/* Whether a name table is at the path. Only ENOENT is "none": any other error counts as one there, since the UNKNOWN
+   reading it guards cannot be taken again once a write has put every field in (review a2 round 2). Costs a rotation. */
+function tableThere(org, member) {
+  try { fs.lstatSync(tableFileFor(org, member)); return true; } catch (err) { return !(err && err.code === 'ENOENT'); }
+}
 const b64 = (buf) => Buffer.from(buf).toString('base64url');
 const unb64 = (s) => { try { const b = Buffer.from(String(s), 'base64url'); return b.length === 32 && b64(b) === String(s) ? b : null; } catch { return null; } };
 const isEpoch = (e) => Number.isSafeInteger(e) && e >= 1;
@@ -359,7 +364,8 @@ function* readFileSteps(org, member) {
     loose = process.platform === 'win32' ? (Number(st.mode) & 0o200) === 0 : (Number(st.mode) & 0o777) !== 0o600;
   } catch { /* missing: the read decides */ }
   try { raw = fs.readFileSync(f, 'utf8'); } catch (err) {
-    if (err && err.code === 'ENOENT') return { ok: true, state: { job: {}, periods: [] } };
+    // kosmos#10544 poolup: no state file is no block, so a name table there is the UNKNOWN reading too (review a2 round 2).
+    if (err && err.code === 'ENOENT') return { ok: true, state: Object.assign({ job: {}, periods: [] }, tableThere(org, member) ? { poolUnknown: true } : {}) };
     return Object.assign({ ok: false, because: 'the backup state file could not be read' }, err && TRANSIENT.has(err.code) ? { retry: true } : {});
   }
   let after = null;
@@ -389,9 +395,7 @@ function* readFileSteps(org, member) {
   // recorded key owns that table, so a rotation is owed. On a block it is set on the block (and so written); with no
   // block, poolUnknown (memory only) makes forEpoch's new block carry it, and the next parse finds it again until then.
   let poolUnknown = false;
-  if (!pool || pool.legacy === true) {
-    try { fs.lstatSync(tableFileFor(org, member)); poolUnknown = true; } catch { /* none there, or unreadable: the next parse looks again */ }
-  }
+  if (!pool || pool.legacy === true) poolUnknown = tableThere(org, member);
   if (poolUnknown && pool) pool.rotationOwed = true;
   return { ok: true, state: Object.assign({ job: cleanJob(got.job), periods }, stop ? { stop } : {}, pool ? { pool } : {}, poolUnknown && !pool ? { poolUnknown: true } : {}) };
 }
