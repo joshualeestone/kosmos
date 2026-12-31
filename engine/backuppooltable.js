@@ -540,6 +540,8 @@ class Table {
     // setManifestNames and setPending are not queued, so either may have run during the walk's turns. Their names are
     // protected from eviction from the moment they are set: a victim protected NOW is written proved, as it was, and
     // stays so in memory (review a3 round 1). Synchronous from here to the write, so nothing can run in between.
+    // keepNames is the caller's live Set: a name added during the walk is checked here as at the start (review a3 round 5).
+    if (victims.size && evict.keepNames) for (const nm of evict.keepNames) if (!isStr(NAME_RE, nm)) throw new TypeError('backuppooltable: evict.keepNames holds pool names');
     const nowProtected = victims.size ? this.protectedNames(evict) : new Set();
     for (const name of [...victims]) {
       if (!nowProtected.has(name)) continue;
