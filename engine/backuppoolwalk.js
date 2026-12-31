@@ -357,6 +357,10 @@ async function storeBatch(deps, table, items, ctx, run) {
     if (r.cands.length || r.fresh.length) {
       r = await round(r.cands, r.fresh);
       if (r.s) return r.s;
+      // A second demotion of a name in one run is a further trip past P3's two named exceptions: an access fault (plan
+      // P3, review c2a r7 N4). A bucket answering HEAD 200 while retention answers NoSuchKey reaches here.
+      const again = r.cands.concat(r.fresh);
+      if (again.length) return stop('access', `the pool walk: ${again[0]} was demoted twice in one run (its object reads present, its lock cannot be set)`);
     }
     for (const name of order) if (!proved.has(name)) return stop('weekly', `the pool walk: ${name} was not settled`);
     return Object.assign({ ok: true, proved }, bucketOut());

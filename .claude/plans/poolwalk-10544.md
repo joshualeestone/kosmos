@@ -138,3 +138,9 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
   - N2: a grant (or regrant) for another period than ctx.period ends 'newPeriod' before any PUT, as today's walk does.
   - N3: oldestSealNames ranks by the oldest seal, set-aside ones included.
   - 37 tests; round 6 mutants 6 of 6 red.
+- Round 7 (sonnet, ec1faf68a2): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT. Fixed:
+  - W1: a test for a regrant the budget refuses (no regrant, the other link used, ends budget).
+  - N1 to N3: tests for a regrant in another period, a PUT 200 with no ETag (breaker), a PUT proof short of floorMs.
+  - N4: a name demoted a second time in one run is an access fault, as P3 says of any further trip past its two
+    named exceptions (it was weekly, "not settled").
+  - 41 tests; round 7 mutants 6 of 6 red.
