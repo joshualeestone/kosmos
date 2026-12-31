@@ -186,6 +186,59 @@ test('a value no cleaner can read (a Symbol) never fails the write: fields null,
   assert.ok(p, 'the block was written');
   assert.equal(p.rotationOwed, true);
   assert.equal(p.tableKeyId, null);
+  // Only that field: the breakers and history survive (review a1 round 2 W1).
+  assert.equal(p.poolOffUntil, 1_799_000_000_000);
+  assert.deepEqual(p.rotations, ['2026-W51', '2026-W40']);
+  assert.equal(p.marks.length, 2);
+  // A list whose sort throws is refused alone, too.
+  const [o2, m2] = ids();
+  bs.writeState(o2, m2, bs.withPool({ job: {}, periods: [] }, Object.assign(fullPool(), { rotations: [Symbol('a'), '2026-W40'] })));
+  const p2 = bs.readState(o2, m2).state.pool;
+  assert.equal(p2.rotations, null);
+  assert.equal(p2.tableKeyId, TK);
+});
+
+test('a key field no regex can read (a Symbol member key id) leaves the block out and says so; a good write says not', () => {
+  const [org, member] = ids();
+  const r = bs.writeState(org, member, bs.withPool({ job: {}, periods: [] }, Object.assign(fullPool(), { memberKeyId: Symbol('k') })));
+  assert.deepEqual(r, { poolLeftOut: true });
+  assert.equal('pool' in bs.readState(org, member).state, false);
+  assert.deepEqual(bs.writeState(org, member, bs.withPool({ job: {}, periods: [] }, fullPool())), { poolLeftOut: false });
+  assert.deepEqual(bs.writeState(org, member, { job: {}, periods: [] }), { poolLeftOut: false }, 'no block: nothing left out');
+});
+
+test('non-string values never pass a pattern: an array tableKeyId or period, an object that cannot become a string', () => {
+  for (const [k, v] of [['tableKeyId', ['ef'.repeat(16)]], ['rotations', [['2026-W40']]], ['weeklyTable', { period: ['2026-W40'] }],
+    ['tableKeyId', { toString: 0, valueOf: 0 }]]) {
+    const [org, member] = ids();
+    bs.writeState(org, member, bs.withPool({ job: {}, periods: [] }, fullPool()));
+    const raw = rawOf(org, member);
+    raw.pool[k] = v;
+    putRaw(org, member, raw);
+    const r = bs.readState(org, member);
+    assert.equal(r.ok, true, `${k}: the state still reads`);
+    assert.equal(r.state.pool[k], null, `${k} reads null`);
+    assert.equal(r.state.pool.rotationOwed, true);
+  }
+  // A stored member key id that is an array is a key field: the block is dropped, the state still reads.
+  const [org, member] = ids();
+  bs.writeState(org, member, bs.withPool({ job: {}, periods: [] }, fullPool()));
+  const raw = rawOf(org, member);
+  raw.pool.memberKeyId = [MK];
+  putRaw(org, member, raw);
+  assert.equal('pool' in bs.readState(org, member).state, false);
+});
+
+test('a mark written with only some of its keys keeps the list, its unset keys null', () => {
+  const [org, member] = ids();
+  const pool = Object.assign(fullPool(), { marks: [{ period: '2026-W53', fillDone: true }, { period: '2026-W52', weekly: 'failure' }] });
+  bs.writeState(org, member, bs.withPool({ job: {}, periods: [] }, pool));
+  const p = bs.readState(org, member).state.pool;
+  assert.deepEqual(p.marks, [
+    { period: '2026-W53', weekly: null, weeklyByChoice: null, poolListsUsedUp: null, fillDone: true },
+    { period: '2026-W52', weekly: 'failure', weeklyByChoice: null, poolListsUsedUp: null, fillDone: null },
+  ]);
+  assert.equal(p.rotationOwed, null);
 });
 
 test('forEpoch for a new epoch makes a new key and no bucket, and carries every other field', () => {
@@ -220,4 +273,16 @@ test('a first block has every field null, and withRun and withPeriod carry a who
   const state = bs.withPool({ job: {}, periods: [p] }, pool);
   assert.deepEqual(fields(bs.withRun(state, p, { ok: true }).pool), fields(pool));
   assert.deepEqual(fields(bs.withPeriod(state, Object.assign({}, p, { label: '2026-W42' })).pool), fields(pool));
+});
+
+test('a field whose read throws (a getter) costs only that field, on write', () => {
+  const [org, member] = ids();
+  const bad = {};
+  Object.defineProperty(bad, 'period', { enumerable: true, get() { throw new Error('boom'); } });
+  // Placed by hand: withPool would copy the mark and meet the getter first.
+  bs.writeState(org, member, { job: {}, periods: [], pool: Object.assign(fullPool(), { marks: [bad] }) });
+  const p = bs.readState(org, member).state.pool;
+  assert.equal(p.marks, null);
+  assert.equal(p.rotationOwed, true);
+  assert.equal(p.tableKeyId, TK, 'the other fields survive');
 });

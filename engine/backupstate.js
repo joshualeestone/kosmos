@@ -61,7 +61,7 @@
  * discardState(org, member) -> { ok, because? }: renames the file aside (<file>.bad-<time>), never deleting it, so the
  *   next run starts a fresh period with a new naming key. Its chunks are not lost: the manifests that name them are
  *   stored; only deduplication against them is. The caller decides when (a refused read, said to the person once).
- * writeState(org, member, state): atomic (securewrite, owner-only). Throws on a state this module would not read back,
+ * writeState(org, member, state) -> { poolLeftOut }: atomic (securewrite, owner-only). Throws on a state this module would not read back,
  *   and REFUSES to replace an existing file that is not plainly this module's for (org, member): a link, a foreign or
  *   corrupt start, or a file it cannot read (that throw carries `retry` when the reason is passing). So a caller that
  *   falls back to a fresh state after a refused read cannot overwrite the good or set-aside-worthy file: it must
@@ -240,7 +240,7 @@ function paceOf(p) {
 const POOL_EPOCH_RE = /^[1-9][0-9]{0,15}$/;
 function poolOf(x) {
   if (x === undefined || x === null) return null;
-  if (!x || typeof x !== 'object' || typeof x.epoch !== 'string' || !POOL_EPOCH_RE.test(x.epoch) || !HEX32_RE.test(x.memberKeyId)) return undefined;
+  if (!x || typeof x !== 'object' || typeof x.epoch !== 'string' || !POOL_EPOCH_RE.test(x.epoch) || !isStr(HEX32_RE, x.memberKeyId)) return undefined;
   const namingKey = unb64(x.namingKey);
   if (!namingKey || x.namingKeyId !== backupkeys.namingKeyId(namingKey)) return undefined;
   const fields = poolFieldsOf(x);
@@ -254,17 +254,19 @@ const POOL_MARKS = 8;
 const POOL_FIELDS = ['bucket', 'tableKeyId', 'marks', 'rotations', 'runStarted', 'weeklyTable', 'rotationOwed', 'poolOffUntil', 'accessFaultSince'];
 const POOL_WEEKLY = new Set(['choice', 'failure']);
 const POOL_RUN_KINDS = new Set(['run', 'fill']);
+// A regex test only of a string (review a1 round 2: test() coerces, so ['<hex>'] passed and {"toString":0} threw).
+const isStr = (re, v) => typeof v === 'string' && re.test(v);
 const trueOrNull = (v) => (v === true || v === null ? v : undefined);
 const periodsNewest = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
 function poolMarkOf(m) {
-  if (!m || typeof m !== 'object' || !PERIOD_RE.test(m.period)) return undefined;
+  if (!m || typeof m !== 'object' || !isStr(PERIOD_RE, m.period)) return undefined;
   const weekly = m.weekly === null || POOL_WEEKLY.has(m.weekly) ? m.weekly : undefined;
   const out = { period: m.period, weekly, weeklyByChoice: trueOrNull(m.weeklyByChoice), poolListsUsedUp: trueOrNull(m.poolListsUsedUp), fillDone: trueOrNull(m.fillDone) };
   return Object.values(out).includes(undefined) ? undefined : out;
 }
 const POOL_CLEAN = {
   bucket: (v) => (v === null || (typeof v === 'string' && v && v.length <= 1024) ? v : undefined),
-  tableKeyId: (v) => (v === null || HEX32_RE.test(v) ? v : undefined),
+  tableKeyId: (v) => (v === null || isStr(HEX32_RE, v) ? v : undefined),
   // Written newest first, at most 8; read, a longer or repeated list does not validate (this module never writes one).
   marks: (v) => {
     if (v === null) return null;
@@ -275,13 +277,13 @@ const POOL_CLEAN = {
   },
   rotations: (v) => {
     if (v === null) return null;
-    if (!Array.isArray(v) || v.length > POOL_MARKS || !v.every((p) => PERIOD_RE.test(p))) return undefined;
+    if (!Array.isArray(v) || v.length > POOL_MARKS || !v.every((p) => isStr(PERIOD_RE, p))) return undefined;
     return v.slice().sort(periodsNewest);
   },
   runStarted: (v) => (v === null ? null
-    : v && typeof v === 'object' && PERIOD_RE.test(v.period) && isPosInt(v.started) && POOL_RUN_KINDS.has(v.kind)
+    : v && typeof v === 'object' && isStr(PERIOD_RE, v.period) && isPosInt(v.started) && POOL_RUN_KINDS.has(v.kind)
       ? { period: v.period, started: v.started, kind: v.kind } : undefined),
-  weeklyTable: (v) => (v === null ? null : v && typeof v === 'object' && PERIOD_RE.test(v.period) ? { period: v.period } : undefined),
+  weeklyTable: (v) => (v === null ? null : v && typeof v === 'object' && isStr(PERIOD_RE, v.period) ? { period: v.period } : undefined),
   rotationOwed: trueOrNull,
   poolOffUntil: (v) => (v === null || isPosInt(v) ? v : undefined),
   accessFaultSince: (v) => (v === null || isPosInt(v) ? v : undefined),
@@ -291,7 +293,8 @@ function poolFieldsOf(x) {
   let legacy = false, owed = false;
   for (const k of POOL_FIELDS) {
     if (!(k in x)) { legacy = true; values[k] = null; continue; }
-    const v = POOL_CLEAN[k](x[k]);
+    let v;
+    try { v = POOL_CLEAN[k](x[k]); } catch { v = undefined; }   // one field that throws costs only itself
     if (v === undefined) { owed = true; values[k] = null; } else values[k] = v;
   }
   if (owed) values.rotationOwed = true;
@@ -300,8 +303,15 @@ function poolFieldsOf(x) {
 /* The fields as written: the newest 8 marks and rotations (older ones are dropped at every write), every field present. */
 function poolFieldsForWrite(p) {
   const src = Object.assign({}, p);
-  if (Array.isArray(src.marks)) src.marks = src.marks.slice().sort((a, b) => periodsNewest(a && a.period, b && b.period)).slice(0, POOL_MARKS);
-  if (Array.isArray(src.rotations)) src.rotations = src.rotations.slice().sort(periodsNewest).slice(0, POOL_MARKS);
+  // Each trim is caught on its own: a list that cannot be sorted is left whole for its cleaner to refuse.
+  if (Array.isArray(src.marks)) {
+    try {
+      // A mark's unset keys are written null (review a1 round 2 NIT 1: { period, fillDone: true } must not cost the list).
+      const marks = src.marks.map((m) => (m && typeof m === 'object' ? Object.assign({ weekly: null, weeklyByChoice: null, poolListsUsedUp: null, fillDone: null }, m) : m));
+      src.marks = marks.sort((a, b) => periodsNewest(a && a.period, b && b.period)).slice(0, POOL_MARKS);
+    } catch { /* left whole */ }
+  }
+  if (Array.isArray(src.rotations)) { try { src.rotations = src.rotations.slice().sort(periodsNewest).slice(0, POOL_MARKS); } catch { /* left whole */ } }
   for (const k of POOL_FIELDS) if (!(k in src) || src[k] === undefined) src[k] = null;
   return poolFieldsOf(src).values;
 }
@@ -431,8 +441,11 @@ function* writeSteps(org, member, state) {
   if (state && state.pool) {
     const sp = state.pool;
     let keys = null;
-    try { keys = { epoch: sp.epoch, memberKeyId: sp.memberKeyId, namingKey: b64(sp.namingKey), namingKeyId: backupkeys.namingKeyId(sp.namingKey) }; } catch { keys = null; }
-    if (keys && poolOf(Object.assign({}, keys, Object.fromEntries(POOL_FIELDS.map((k) => [k, null])))) !== undefined) {
+    try {
+      keys = { epoch: sp.epoch, memberKeyId: sp.memberKeyId, namingKey: b64(sp.namingKey), namingKeyId: backupkeys.namingKeyId(sp.namingKey) };
+      if (poolOf(Object.assign({}, keys, Object.fromEntries(POOL_FIELDS.map((k) => [k, null])))) === undefined) keys = null;
+    } catch { keys = null; }
+    if (keys) {
       // Caught too (review a1 W1): a value no JSON could hold (a Symbol) makes a cleaner throw; the fields are then
       // written null with rotationOwed, never a failed write.
       let f;
@@ -456,6 +469,9 @@ function* writeSteps(org, member, state) {
     throw Object.assign(new Error(`backupstate: the state file could not be written${code && /^[A-Z0-9_]{1,32}$/.test(code) ? ` (${code})` : ''}`),
       { code, cause: err, retry: TRANSIENT.has(code) || TRANSIENT.has(err && err.cause && err.cause.code) });
   }
+  // kosmos#10544 poolup (plan section 2, review 29): a block left out is said, so the run drops its in-memory block and
+  // passes no poolNamingKey to the snapshot (that half is backuprun's, slice d).
+  return { poolLeftOut: !!(state && state.pool) && !pool };
 }
 
 function forPeriod(state, label, opts = {}) {
