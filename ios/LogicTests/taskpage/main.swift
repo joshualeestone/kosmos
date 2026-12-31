@@ -3829,6 +3829,7 @@ func holdShownModelTests() async {
         bodies = []
         m = model(mac)
         await m.tick(first: true, returning: true, names: [:])
+        check(m.page != nil && m.page?.number == 4, "premise: the page read \(what)")
         check(shown(mac).isEmpty && m.page?.holdShownQuestion == nil, "CONTROL: \(what) is never told as shown")
     }
 
@@ -3843,10 +3844,38 @@ func holdShownModelTests() async {
     m.touched()
     await m.tick(first: false, returning: false, names: [:])
     check(shown(mac) == [route], "and it is sent once they are back")
+    // Off screen, on a fresh page with nothing sent yet, so only the presence gate can stop it; then on screen, it goes.
+    mac = FakeMac()
+    mac.projects = tasks(forYou)
+    m = model(mac)
+    await m.read()
     m.onScreen = false
-    mac.asked = []
+    m.touched()
     await m.markHoldShown()
-    check(shown(mac).isEmpty, "CONTROL: a page off screen sends nothing")
+    check(m.page?.holdShownQuestion == question && shown(mac).isEmpty, "CONTROL: a page off screen sends nothing")
+    m.onScreen = true
+    await m.markHoldShown()
+    check(shown(mac) == [route], "the same page back on screen sends it")
+    // Still no record a minute after the Mac answered: one more, as the board's sweep (a new hold with the same words).
+    clock = clock.addingTimeInterval(Board.holdShownAgain + 1)
+    m.touched()
+    await m.markHoldShown()
+    check(shown(mac) == [route, route], "no record read back after the minute: sent once more")
+
+    // Not while the person's own hold change is in the air: the hold's lines are not drawn then.
+    mac = FakeMac()
+    mac.projects = tasks(forYou)
+    m = model(mac)
+    await m.read()
+    mac.asked = []
+    mac.holdTheNext()
+    let taking = Task { await m.toggleHold(wasOnHold: true, names: [:]) }
+    await waitUntil({ mac.holding }, "taking it off hold, held on the wire")
+    check(m.holding, "premise: the take-off is in the air")
+    await m.markHoldShown()
+    check(shown(mac).isEmpty, "CONTROL: nothing is told while the person's hold change is in the air")
+    mac.release()
+    await taking.value
 
     // A failure is tried again at a later tick, at most twice; a 409 is an answer.
     mac = FakeMac()
