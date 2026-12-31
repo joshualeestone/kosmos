@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.9 (written whole after nine design reviews, then rounds 10 to 18 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.10 (written whole after nine design reviews, then rounds 10 to 19 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -15,7 +15,7 @@ Three properties carry it:
   gate (2e) charges every name whose cost it cannot know in advance at today's cost for that file. Per PERIOD, spend
   is gated by the relay's reported remaining allowance (2e, kosmos-relay#1178) before anything is spent.
 - P4. THE POOL MAY MAKE A BACKUP CHEAPER, NEVER ABSENT. Every pool failure that is not settled within its run falls
-  back to today's weekly path, which is unchanged and needs none of the pool's routes: a failed probe of any kind makes
+  back to today's weekly path, unchanged in what it spends and what it decides, and needing none of the pool's routes: a failed probe of any kind makes
   that run weekly; ONE pool run that ends without a completed manifest (transient, access, abandon, any cause) FALLS
   THROUGH TO TODAY'S WEEKLY RUN IN THE SAME TICK (exempt from #12032's pacing and from the tick's backoff, since a
   laptop may never wake again that week), and the rest of the period is weekly-mode, said once. Pool mode is admitted
@@ -79,23 +79,38 @@ a CANDIDATE carrying its proved seal.
 Also in the table: the STAT CACHE. Per file: path, size, mtime, ctime, inode and the SCAN KEY -> its chunk count, its
 sealed bytes, and its pool chunk names, or a SKIPPED verdict (0 objects, 0 bytes). The listing must carry mtime and ctime,
 taken at listing time (today it keeps only path, dev, ino and size, backupsnapshot.js:322). The SCAN KEY is a hash of the
-root's keepKeys (:1025-1028) and of a SCAN RULES HASH: a build-time hash of the source files that decide the stored
-bytes (engine/backupscan.js, backuppdf.js, backupoffice.js, backupformat.js and their helpers; a test lists them and
-fails when a file that scanFile reaches is missing from the list), since the chunked plaintext is the redacted copy, not
+root's keepKeys (:1025-1028), the file's lineBlocks flag (root config, :601, which decides SKIPPED or stored,
+:1031-1033), maxText, a KNOWN-SECRETS SIGNATURE (an HMAC under the naming key of the set setKnownSecrets holds,
+secretmask.js:58-109, which server.js reloads every few minutes, :37785, and which decides what mask withholds; never
+a plain digest of secret values), and a SCAN RULES HASH: a build-time hash of the source files that decide the stored
+bytes (engine/backupscan.js, backuppdf.js, backupoffice.js, backupformat.js, secretmask.js and their helpers, and
+backupsnapshot.js itself, which holds keptKeys :378, scanLineBlocks :397, the cut at the last newline :1016-1022 and the
+over-twice-size skip :1043; a test lists them and fails when a file that scanFile or those functions reach is missing).
+Cost, stated: a known-secrets set that changes often unpredicts every entry each time, so such a Mac stays weekly; since the chunked plaintext is the redacted copy, not
 the raw file (:1036-1040); no such version exists today, so it is new (review 18). An entry whose scan key differs
 reads as unpredicted (review 17). EVERY completed run with the switch on, weekly runs included, writes each listed
 file's entry WHOLE (any write replaces the entry: a new stat or scan key never keeps old names): the chunk count; the
 sealed bytes, computed for every piece, reused or not, as 4 + 32 + frameSize(piece.length) + 16 through a helper
 exported from backupformat.js (a reused chunk is never sealed, so no seal size is at hand); and its pool names, which
-the walk already computes for every piece when a naming key is set (:1043-1049, :1049 adds each to poolNames). A
+the walk already computes for every piece that reaches chunking when a naming key is set (poolOn and forEpoch,
+backuprun.js:219-236; :1049 names each piece before the reuse continue at :1050). Today they go into ONE Set for the run
+(backupsnapshot.js:745), which backuprun.js:176 drops: the walk must keep a per-file array beside `names` at :1046-1049;
+a file skipped before chunking (:1016-1043) gets none. A
 weekly run thus records names it has PREDICTED, never PROVED: a name with no PROVED table entry costs today's cost in
 2e and is uploaded by the fill (found while folding review 17: without weekly entries the fill, judged by known cost,
 never starts; review 18: an entry must never read as all-PROVED for lack of names). An entry written with no naming key
-records its names as UNKNOWN, and UNKNOWN reads as unpredicted in 2e and 2f. A deterministic skip verdict of scanFile
+records its names as UNKNOWN: UNKNOWN affects only the names (no prediction, so the pool worst case charges the
+file's upper bound); the entry's count and bytes still give the full weekly cost as known cost. A deterministic skip verdict of scanFile
 (a compressed or refused file, engine/backupscan.js compressed()) writes SKIPPED; a transient skip (grew, unreadable)
-writes nothing. EVERY STAT CACHE AND TABLE STEP IN A WEEKLY RUN IS ADVISORY: each is caught, can never fail or delay the
-backup, and on any error the run skips its cache writes (P4; a test throws from the table in a weekly run and the
-backup completes). A file listed again with a different stat drops its entry. Also the last completed manifest's distinct names, and the pending manifest (5), which exists only inside
+writes nothing. EVERY STAT CACHE AND TABLE STEP IN A WEEKLY RUN IS ADVISORY AND COMES AFTER THE BACKUP: a weekly run keeps its
+entries in memory and touches the table (load, write, compaction) only after the state file has recorded its completed
+manifest, so no table code can stand between a weekly run and its backup; each step is caught, and on any error the
+run skips its cache writes. A WEEKLY-TABLE mark {period} is written before that table step and cleared after it; a
+leftover one turns off weekly table writes for the rest of its period (a hang, a crash or a kill there can repeat at
+most once a period). A WEEKLY RUN NEVER ROTATES: a missing table, a header mismatch or an UNKNOWN block makes it skip
+its cache writes, and the rotation waits for the next run that could be a pool run (P4; tests throw from, and kill
+inside, the table in a weekly run, and the backup completes and is recorded). Each compaction keeps stat cache entries
+only for paths the last completed run listed, so the cache is bounded by the tree. A file listed again with a different stat drops its entry. Also the last completed manifest's distinct names, and the pending manifest (5), which exists only inside
 the run that saved it: any pending manifest found at the start of a run is discarded.
 Cap at indexCapFor plus the stat cache's names for PROVED entries. Eviction of a PROVED entry KEEPS its seal (about 20
 bytes) as a CANDIDATE. A seal is dropped ONLY when /extend or the HEAD route answers `unknown` for its name: the purge
@@ -126,7 +141,7 @@ unseen). The circuit breaker needs putOne to return the 200's ETag header
 rotation the rest of the period is weekly-mode (P4); the full upload under the new key happens in the next period.
 
 ## 2. Before anything is spent, in order
-a. Weekly mode (today's path, unchanged) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
+a. Weekly mode (today's path, unchanged in what it spends and decides) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
    {period, started, kind: run or fill} is written to the state file right after the probe (2b, which gives the period) and before any
    pool-only code runs (table load, prediction, compaction); every ending clears it IN THE SAME STATE WRITE that
    records its consequence (the weekly-mode mark of a fall-through included, so a kill between the two cannot lose
@@ -166,9 +181,12 @@ e. The gate. TODAY'S PRE-CHECK, unchanged, in its own units (for a company, chun
    objects and sealedMax(2 * size) + chunksMax * 4148 bytes (the shape of backupsnapshot.js:916, used here for both
    kinds; a plan's pre-check uses averages, :889-895, so it is not a bound). The pool run's WORST CASE is: for each
    file, its upper bound if not all PROVED, else one object per short-lock name; plus one object per listed name for
-   the stale re-extend (5); plus MAX_REGRANTS + 1 = 4 manifest grants' bytes (each re-grant is charged). TODAY'S FULL WEEKLY COST is, per file, its KNOWN cost when
+   the stale re-extend (5); plus MAX_REGRANTS + 1 = 4 times the MANIFEST BOUND (each re-grant is charged). The manifest bound is
+   worked out from the listing, never the JSON budget (0.8 x 192 MiB for a plan, backupsnapshot.js:96, backupupload.js:82,
+   would make four of them about 640 MB): entryBytes for each listed file plus the per-chunk key charge for its predicted
+   or upper-bound chunk count, sealed (sealedMax). TODAY'S FULL WEEKLY COST is, per file, its KNOWN cost when
    its stat and scan key match the stat cache (the entry's chunk count in objects and its sealed bytes: chunking is content-defined and a seal's size depends only on its plaintext's length, so a re-seal under a
-   week key costs the same), else its upper bound; plus MAX_REGRANTS + 1 = 4 manifests' bytes (the relay charges each grant's size,
+   week key costs the same), else its upper bound; plus MAX_REGRANTS + 1 = 4 times the same manifest bound (the relay charges each grant's size,
    backup.rs:1380-1393, and the fallback's uploadManifest may ask four times). (Review 16: the upper bound alone is about 8 times
    the real chunk count and 2.26 times the bytes, and shut most trees out.) Residual, stated: a file edited with its
    stat kept (already a residual in section 3) can cost its fallback a little more than known; then the relay's 429
@@ -488,3 +506,10 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   with a test); the fallback reserved one manifest (four); a leftover mark could erase a choice reason (failure only
   when no reason yet; only pool runs and fills write marks); table code in weekly runs had no P4 rule (advisory,
   caught). NITs: seal size computed from piece length; the listing must carry mtime and ctime.
+- Design review 19 (opus) on 5.9: 0 BLOCKER (the first round without one), 5 WARNING, 3 NIT, edited in place (5.10).
+  WARNINGs: the scan key missed inputs that decide the stored bytes (lineBlocks flag, maxText, a keyed known-secrets
+  signature, backupsnapshot.js in the hashed sources); weekly runs ran table code before their backup was recorded,
+  with no crash bound (table steps after the record, a weekly-table mark); a rotation in a weekly run ended its backup
+  (weekly runs never rotate); the stat cache was unbounded (pruned to the last listing); four manifests' bytes named no
+  figure (a manifest bound from the listing). NITs: pool names are one Set today (a per-file array); UNKNOWN affects
+  names only; "unchanged" means in what it spends and decides.
