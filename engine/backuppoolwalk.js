@@ -248,6 +248,10 @@ async function storeBatch(deps, table, items, ctx, run) {
         // Charged before anything is journaled or asked (B1): a group the budget refuses leaves no seal behind.
         if (!charge(group.length, bytes)) return stop('budget', 'the pool walk: a grant would pass the running charge');
         for (const { name, seal } of group) {
+          // A name still PROVED that reaches a PUT (a HEAD found nothing there) loses that proof first: a proved entry
+          // cannot set a seal aside, and its proof stands on bytes S3 did not show (review c2a r4 N3).
+          const was = await table.entry(name);
+          if (was && was.proved && (await journal(() => table.demote(name))) === null) { refund(group.length, bytes); return stop('weekly', journalBroke); }
           let added = await journal(() => table.addSeal(name, seal));
           if (added === 'full') {
             // Only after a possibly-absent answer does a name reach here with seals, so the oldest may be set aside.

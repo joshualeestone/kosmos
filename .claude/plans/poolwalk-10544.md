@@ -22,7 +22,8 @@ sealed bytes, called only for a name that is PUT). For each name, by its table e
 - Every grant and extend is charged against `run.charge`. The batch stops before one that would pass `run.worstCase`
   (`ended: 'budget'`), and a grant's `remaining` below `run.weeklyCost` ends it the same way.
 
-It returns `{ ended?, proved: Map name -> { key, lockedUntilMs }, spent }`. `ended` is one of `weekly` (transient),
+It returns `{ ok: true, proved }` or `{ ok: false, end, because, code?, proved }`, proved a Map name -> { key,
+lockedUntilMs }; the charge is kept in `run.charge` ({ objects, bytes }), changed in place. `end` is one of `weekly`,
 `access`, `breaker`, `rotate`, `budget`, `poolOff`, `moved`, `member` (no `quota`: a 429 ends weekly). The caller (c2b) maps each to section 3's period rules.
 
 ## Table change (backuppooltable.js)
@@ -114,3 +115,10 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
     -9999 to 9999), so periodEndMs's p branch is unreachable through a stored seal. It predates this slice, and
     takeSnapshot refuses such a clock before any of this runs.
   - 30 tests; round 3 mutants 3 of 3 red.
+- Round 4 (opus, 59c5e3e626): 2 BLOCKER, 0 WARNING, 0 CONVENTION, 2 NIT. Fixed:
+  - B1: engine.reachable.test.js EXCUSED storeBatch (not wired until c2b), like extendPass and askPoolHead. I never ran
+    the repo's own gates during rounds 1 to 3; pre-pr runs before the next round (my memory rule, broken again).
+  - B2: the tests' periods follow the clock (THIS_WEEK, OLD_WEEK ten weeks back), with their premises asserted, so
+    nothing turns red on 2027-01-07.
+  - N3: a name still proved that reaches a PUT is demoted first (a proved entry cannot set a seal aside).
+  - N4: the plan's return shape matches the code.

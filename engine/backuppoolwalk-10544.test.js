@@ -89,7 +89,7 @@ function coordinator(b, opts) {
         const key = keyOf(p.name);
         return { key, url: link(b, key, signedAt, 900, SIGNED), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
       });
-      const data = { epoch: 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
+      const data = { epoch: 1, period: THIS_WEEK, retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
       if (o.remainingSeq && o.remainingSeq.length) data.remaining = o.remainingSeq.shift(); else if (o.remaining) data.remaining = o.remaining;
       return { ok: true, data };
     }
@@ -110,7 +110,7 @@ function coordinator(b, opts) {
         if (!rows.has(n) || gone.has(n)) { unknown.push(n); continue; }
         extensions.push({ key: keyOf(n), url: link(b, keyOf(n), signedAt, 900, 'content-length%3Bcontent-md5%3Bhost', '&retention='), headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml });
       }
-      return { ok: true, data: { epoch: 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), extensions, unknown, allowance: { objects: 1000, bytes: null }, remaining: o.extendRemaining || { objects: 990, bytes: null }, pool_lists_remaining: 39, manifests_remaining: 20 } };
+      return { ok: true, data: { epoch: 1, period: THIS_WEEK, retain_until: retain, expires_at: iso(expMs), extensions, unknown, allowance: { objects: 1000, bytes: null }, remaining: o.extendRemaining || { objects: 990, bytes: null }, pool_lists_remaining: 39, manifests_remaining: 20 } };
     }
     throw new Error(`unexpected route ${route}`);
   };
@@ -119,8 +119,18 @@ function coordinator(b, opts) {
 
 let tn = 0;
 const newTable = async () => { tn += 1; return pt.startTable(`o${tn}`, `m${tn}`, bs.forEpoch({}, '1', { memberKeyId: 'ab'.repeat(16) })); };
-const sealOf = (i, period = '2026-W52') => ({ md5: md5hex(object(i)), size: object(i).length, period });
-const ctx = { owner: OWNER, epoch: '1', period: '2026-W53', floorMs: FLOOR };
+/* The coordinator's period label for a time (backup.rs period_of): the ISO week of its Monday 00:00 UTC start. The tests
+   take this week and one ten weeks back from the clock, so a lock judged against FLOOR (now + 20 days) does not change
+   with the date the suite runs (review c2a r4 B2): this week's lowest lock is past FLOOR, the old week's before it. */
+const periodOf = (ms) => {
+  const WEEK = 7 * DAY, MONDAY = Date.UTC(1970, 0, 5);
+  const start = MONDAY + Math.floor((ms - MONDAY) / WEEK) * WEEK;
+  const thu = new Date(start + 3 * DAY), year = thu.getUTCFullYear();
+  return `${year}-W${String(1 + Math.floor((thu - Date.UTC(year, 0, 1)) / WEEK)).padStart(2, '0')}`;
+};
+const THIS_WEEK = periodOf(Date.now()), OLD_WEEK = periodOf(Date.now() - 70 * DAY);
+const sealOf = (i, period = THIS_WEEK) => ({ md5: md5hex(object(i)), size: object(i).length, period });
+const ctx = { owner: OWNER, epoch: '1', period: THIS_WEEK, floorMs: FLOOR };
 const runOf = (over) => Object.assign({ charge: { objects: 0, bytes: 0 }, worstCase: { objects: 1000, bytes: null }, weeklyCost: { objects: 10, bytes: 0 } }, over);
 const deps = (c, over) => Object.assign({ macRequest: c.macRequest, sleep: async () => {} }, over);
 const at = async (fn) => { const b = await bucket(); try { return await fn(b); } finally { await b.close(); } };
@@ -172,7 +182,7 @@ test('a name PROVED short of the manifest lock is extended, and listed at its ne
 test('a CANDIDATE whose HEAD matches an old seal is proved, then extended so its real lock is journaled', () => at(async (b) => {
   const t = await newTable(), c = coordinator(b, { rows: [pname(1)] }), calls = [];
   b.stored.set(keyOf(pname(1)), object(1));
-  await t.addSeal(pname(1), sealOf(1, '2026-W40'));   // its lowest lock ended before the floor
+  await t.addSeal(pname(1), sealOf(1, OLD_WEEK));   // its lowest lock ended before the floor
   const r = await pw.storeBatch(deps(c), t, [item(1, calls)], ctx, runOf());
   assert.equal(r.ok, true, r.because);
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE]);
@@ -197,12 +207,12 @@ test('a CANDIDATE whose HEAD answers 404 or 403 is POSSIBLY ABSENT: a new seal a
 
 test('a CANDIDATE the relay calls unknown loses its seals and goes on as a new name', () => at(async (b) => {
   const t = await newTable(), c = coordinator(b);
-  await t.addSeal(pname(1), sealOf(1, '2026-W40'));
+  await t.addSeal(pname(1), sealOf(1, OLD_WEEK));
   const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
   assert.equal(r.ok, true, r.because);
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.GRANT_ROUTE]);
   const e = await t.entry(pname(1));
-  assert.equal(e.proved.period, '2026-W53', 'proved with the new seal, the old one dropped');
+  assert.equal(e.proved.period, THIS_WEEK, 'proved with the new seal, the old one dropped');
 }));
 
 test('a CANDIDATE whose HEAD is a 200 matching no seal ROTATES', () => at(async (b) => {
@@ -333,16 +343,20 @@ test('periodEndMs reads a coordinator period label, and refuses a week its year 
   // retain_until_for: the period's end, 30 days and the grant window.
   assert.equal(pw.headLockOf({ period: '2026-W53' }), Date.UTC(2027, 0, 4) + 30 * DAY + 15 * 60 * 1000);
   assert.equal(pw.headLockOf({ period: 'nope' }), pw.HEAD_LOCK);
+  // The premises the other tests rest on, on any date: this week's lowest lock is past FLOOR, the old week's before it.
+  assert.equal(pw.periodEndMs(THIS_WEEK) > Date.now() && pw.periodEndMs(THIS_WEEK) <= Date.now() + 7 * DAY, true, THIS_WEEK);
+  assert.ok(pw.headLockOf({ period: THIS_WEEK }) >= FLOOR);
+  assert.ok(pw.headLockOf({ period: OLD_WEEK }) < FLOOR);
 });
 
 test('a CANDIDATE whose HEAD matches this period\'s seal is settled at that period\'s lowest lock, with no extend', () => at(async (b) => {
   const t = await newTable(), c = coordinator(b, { rows: [pname(1)] }), run = runOf();
   b.stored.set(keyOf(pname(1)), object(1));
-  await t.addSeal(pname(1), sealOf(1, '2026-W52'));
+  await t.addSeal(pname(1), sealOf(1, THIS_WEEK));
   const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, run);
   assert.equal(r.ok, true, r.because);
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE]);
-  const lock = pw.headLockOf({ period: '2026-W52' });
+  const lock = pw.headLockOf({ period: THIS_WEEK });
   assert.ok(lock >= FLOOR, 'the test premise: W52\'s lowest lock is past the floor');
   assert.equal(r.proved.get(pname(1)).lockedUntilMs, lock);
   assert.equal((await t.entry(pname(1))).proved.lock, lock);
@@ -396,7 +410,7 @@ test('a PUT link past its deadline on this Mac\'s clock is never sent: it is gra
 test('HEAD links past their deadline are fetched again for the names not yet HEADed; a fresh answer already dead ends weekly', () => at(async (b) => {
   let t = await newTable(), shift = 0;
   let c = coordinator(b, { rows: [pname(1), pname(2)] });
-  for (const i of [1, 2]) { b.stored.set(keyOf(pname(i)), object(i)); await t.addSeal(pname(i), sealOf(i, '2026-W52')); }
+  for (const i of [1, 2]) { b.stored.set(keyOf(pname(i)), object(i)); await t.addSeal(pname(i), sealOf(i, THIS_WEEK)); }
   // The clock jumps 5 minutes after the first name is HEADed.
   const fetchFn = async (url, opts) => { const res = await fetch(url, opts); shift = 5 * 60 * 1000; return res; };
   let r = await pw.storeBatch(deps(c, { now: () => Date.now() + shift, fetch: fetchFn }), t, [item(1), item(2)], ctx, runOf());
@@ -405,13 +419,13 @@ test('HEAD links past their deadline are fetched again for the names not yet HEA
   assert.deepEqual(c.calls.map(([, body]) => body.names.length), [2, 1], 'the second ask names only what was left');
   // A clock merely OFFSET from the relay's is no trouble: the deadline is measured from when this Mac asked (W4).
   t = await newTable(); c = coordinator(b, { rows: [pname(3)] });
-  b.stored.set(keyOf(pname(3)), object(3)); await t.addSeal(pname(3), sealOf(3, '2026-W52'));
+  b.stored.set(keyOf(pname(3)), object(3)); await t.addSeal(pname(3), sealOf(3, THIS_WEEK));
   r = await pw.storeBatch(deps(c, { now: () => Date.now() + 3 * 3600 * 1000 }), t, [item(3)], ctx, runOf());
   assert.equal(r.ok, true, r.because);
   // A clock that jumps 5 minutes while every answer is on its way: no link can be used, and asking again would not help.
   let jump = 0;
   t = await newTable(); c = coordinator(b, { rows: [pname(3)], after: (route) => { if (route === up.POOL_HEAD_ROUTE) jump += 5 * 60 * 1000; } });
-  b.stored.set(keyOf(pname(3)), object(3)); await t.addSeal(pname(3), sealOf(3, '2026-W52'));
+  b.stored.set(keyOf(pname(3)), object(3)); await t.addSeal(pname(3), sealOf(3, THIS_WEEK));
   r = await pw.storeBatch(deps(c, { now: () => Date.now() + jump }), t, [item(3)], ctx, runOf());
   assert.equal(r.end, 'weekly');
   assert.match(r.because, /no time left/);
@@ -443,7 +457,7 @@ test('a name a HEAD proved and the extend then demotes goes round once more: HEA
   // The relay purges the row (and S3 the object) as the extend is asked for.
   const c = coordinator(b, { rows: [pname(1)], gone, after: (route) => { if (route === up.EXTEND_ROUTE && !gone.size) { gone.add(pname(1)); b.stored.delete(keyOf(pname(1))); } } });
   b.stored.set(keyOf(pname(1)), object(1));
-  await t.addSeal(pname(1), sealOf(1, '2026-W40'));
+  await t.addSeal(pname(1), sealOf(1, OLD_WEEK));
   const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
   assert.equal(r.ok, true, r.because);
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE, up.POOL_HEAD_ROUTE, up.GRANT_ROUTE]);
@@ -455,7 +469,7 @@ test('a HEAD 200 matching a SET-ASIDE seal proves the name, never ROTATES', () =
   const t = await newTable(), c = coordinator(b, { rows: [pname(1)] });
   b.stored.set(keyOf(pname(1)), object(1));
   // The stored bytes' seal is the oldest, set aside at four seals by an earlier possibly-absent answer.
-  await t.addSeal(pname(1), sealOf(1, '2026-W40'));
+  await t.addSeal(pname(1), sealOf(1, OLD_WEEK));
   for (const n of [11, 12, 13]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`old ${n}`)), size: 5000 + n, period: '2026-W45' });
   await t.setAside(pname(1));
   assert.equal((await t.entry(pname(1))).aside[0].md5, md5hex(object(1)), 'the test premise: the match is set aside');
