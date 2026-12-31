@@ -394,3 +394,41 @@ test('round 12: fileFor applies the same id check', () => {
   assert.throws(() => bs.fileFor(1, 'x'), /non-empty strings/);
   assert.throws(() => bs.fileFor('o\ud800', 'x'), /well-formed/);
 });
+
+/* kosmos#12032: the period's pacing fields are kept, read back, refused when malformed, and moved only by what a run reports. */
+test('#12032: sealed, manifestAsks and askedAt/askedFor survive a write and read; withRun counts asks and seals only a stored manifest', () => {
+  const [org, member] = ids();
+  const mk = 'cd'.repeat(16);
+  const p0 = bs.forPeriod({ job: {}, periods: [] }, '2026-W41', { memberKeyId: mk, nowMs: 1000 });
+  const s1 = bs.withRun({ job: {}, periods: [] }, p0, { ok: true, sealedHash: 'a'.repeat(64), manifestAsks: 2, askedAt: 5000 }, { askedFor: `1:${mk}` });
+  const { leftOut, ...st1 } = s1;
+  bs.writeState(org, member, st1);
+  const back = bs.readState(org, member);
+  assert.equal(back.ok, true, back.because);
+  const p1 = bs.forPeriod(back.state, '2026-W41', { memberKeyId: mk, nowMs: 6000 });
+  assert.deepEqual([p1.sealed, p1.manifestAsks, p1.askedAt, p1.askedFor], ['a'.repeat(64), 2, 5000, `1:${mk}`]);
+  // An unchanged run keeps the hash; a failed one that sent a request adds to the count but seals nothing.
+  const { leftOut: l2, ...st2 } = bs.withRun(back.state, p1, { ok: true, unchanged: true, sealedHash: 'b'.repeat(64), manifestAsks: 0 }, { askedFor: `1:${mk}` });
+  assert.equal(st2.periods[0].sealed, 'a'.repeat(64), 'unchanged never replaces the kept hash');
+  const p2 = bs.forPeriod(st2, '2026-W41', { memberKeyId: mk, nowMs: 7000 });
+  const { leftOut: l3, ...st3 } = bs.withRun(st2, p2, { ok: false, sealedHash: 'c'.repeat(64), manifestAsks: 3, askedAt: 8000 }, { askedFor: `1:${mk}` });
+  assert.deepEqual([st3.periods[0].sealed, st3.periods[0].manifestAsks, st3.periods[0].askedAt], ['a'.repeat(64), 5, 8000]);
+});
+
+test('#12032: a malformed pacing field makes the file not this module\'s (never read as a smaller count)', () => {
+  const [org, member] = ids();
+  const mk = 'cd'.repeat(16);
+  const p0 = bs.forPeriod({ job: {}, periods: [] }, '2026-W41', { memberKeyId: mk, nowMs: 1000 });
+  const { leftOut, ...st } = bs.withRun({ job: {}, periods: [] }, p0, { ok: true, sealedHash: 'a'.repeat(64), manifestAsks: 1, askedAt: 5000 }, { askedFor: `1:${mk}` });
+  bs.writeState(org, member, st);
+  const f = fs.readdirSync(path.join(store.ROOT, 'backupstate')).map((x) => path.join(store.ROOT, 'backupstate', x)).find((x) => { const t = fs.readFileSync(x, 'utf8'); return t.includes(`"org":"${org}"`) && t.includes('"manifestAsks"'); });
+  assert.ok(f, 'the written file holds the count');
+  const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
+  raw.periods[0].manifestAsks = -1;
+  fs.writeFileSync(f, JSON.stringify(raw));
+  assert.equal(bs.readState(org, member).ok, false, 'a negative count is refused');
+  raw.periods[0].manifestAsks = 1;
+  fs.writeFileSync(f, JSON.stringify(raw));
+  const ok = bs.readState(org, member);
+  assert.equal(ok.ok, true, 'CONTROL: the same file with a good count reads');
+});
