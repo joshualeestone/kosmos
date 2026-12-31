@@ -203,3 +203,6 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
 - R17 (opus, at d472e36eac): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 2 NIT. Clean.
   - NIT "Unclear" judges the connector; the page already says "Could not tell" for this meaning: TAKEN.
   - NIT my Validation 1 line overstated the mode change: CORRECTED above.
+- R18 (sonnet, at 1f7276af35): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT. CONVERGED.
+  - NIT no browser fixture row renders "Could not tell": KEPT. At 390 px the row is one column and the word is as long as
+    "Needs sign-in", which is fit-checked; the server test pins CA_WORDS to STATES.
