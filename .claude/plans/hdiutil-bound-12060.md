@@ -23,11 +23,18 @@ once without running it (review round 2: otherwise a wedged helper cost a bound 
 leaves $TMP in place with a NOTE rather than delete what may back an attached image. The nested run gets its own
 TMPDIR inside the outer $TMP so that kept folder is removed with it.
 
+Review round 3 found (measured) that img_dev ran inside $( ), so a stopped `hdiutil info` never marked hdiutil wedged
+in the test's own shell: cleanup paid the bound per lookup and read every lookup as "not attached". img_dev now runs in
+the test's shell and answers in IMG_DEV; a lookup hdiutil did not answer counts as "unchecked", which keeps $TMP, once
+this run attached anything or stopped an attach.
+
 ## Controls (section 1b, a fake hdiutil on PATH, 1 s bound)
 - a create that hangs once: stopped, retried once, succeeds, no process left
 - a create that always hangs: 124 after exactly two calls, named in HDI_STOPPED, no process left
 - a create that fails outright: not retried, not reported as stopped
 - an attach that hangs: 124, named, no process left
+- end to end, info hanging: only the decoy attaches, the cleanup's first `hdiutil info` is stopped, no later lookup
+  runs, and the folder is kept with both images "unchecked"
 - end to end: the test's own image steps re-run (STOPMARK_6651_IMAGES_ONLY) with every attach hanging, under an outer
   90 s alarm, must finish and print both SKIP lines naming the stopped attach
 
@@ -39,4 +46,6 @@ TMPDIR inside the outer $TMP so that kept folder is removed with it.
 - review round 2 fix: a mutant with the wedge guard removed reds three controls (always-hangs, attach, nested); the
   hanging-attach run with HDI_TIMEOUT=5 finishes in 25 s with one stopped call. That run showed a misleading "trying it
   once more" after the wedge; fixed, and the nested control now asserts it is absent.
-- real hdiutil on this Mac: all 83 PASS, full-disk case and #7127 check PASS; run time 5 s on main, 24 s here.
+- review round 3 fix: a mutant running the lookup in a subshell again reds the info-hang control (four stopped
+  lookups instead of one).
+- real hdiutil on this Mac: all 84 PASS, full-disk case and #7127 check PASS; run time 5 s on main, 24 s here.

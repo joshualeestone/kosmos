@@ -77,21 +77,26 @@ hdi_create() {
   [ "$_hdi_c" = 124 ] || return "$_hdi_c"
   echo "NOTE  hdiutil create was stopped by the bound; trying it once more (#12060)" >&2
   hdi create -ov "$@"; _hdi_c=$?
-  [ "$_hdi_c" = 0 ] && HDI_STOPPED=""
+  [ "$_hdi_c" = 124 ] || HDI_STOPPED=""
   return "$_hdi_c"
 }
-img_dev() { hdi_to "$TMP/hdi-info.out" info || return 0; awk -v want="$(basename "$TMP")/$1" '/^image-path/ { on = (index($0, want) > 0) } on && /^\/dev\/disk[0-9]+[[:space:]]/ { print $1; exit }' "$TMP/hdi-info.out"; }
+# It runs in this shell and answers in IMG_DEV, never inside $( ), so a stopped lookup marks hdiutil wedged here and
+# cleanup's hdi_stop can reach it. It fails when hdiutil info did not answer, so the device is not known.
+img_dev() { IMG_DEV=""; hdi_to "$TMP/hdi-info.out" info || return 1; IMG_DEV="$(awk -v want="$(basename "$TMP")/$1" '/^image-path/ { on = (index($0, want) > 0) } on && /^\/dev\/disk[0-9]+[[:space:]]/ { print $1; exit }' "$TMP/hdi-info.out")"; }
 cleanup() {
   hdi_stop
   [ -n "${LIVE:-}" ] && kill "$LIVE" 2>/dev/null
   command -v hdiutil >/dev/null 2>&1 || { rm -rf "${TMP:?}"; return; }
   # Each image is found by its own file, so one that attached but never mounted is detached too; a busy one is forced.
   for img in full.dmg decoy.dmg; do
-    dev="$(img_dev "$img")"
-    [ -n "$dev" ] && { hdi detach -quiet "$dev" || hdi detach -quiet -force "$dev"; } 2>/dev/null
+    img_dev "$img" && [ -n "$IMG_DEV" ] && { hdi detach -quiet "$IMG_DEV" || hdi detach -quiet -force "$IMG_DEV"; } 2>/dev/null
   done
   # Never delete a folder that still backs an attached image, or through a live mount.
-  still=""; for img in full.dmg decoy.dmg; do dev="$(img_dev "$img")"; [ -n "$dev" ] && still="$still $img=$dev"; done
+  # A lookup hdiutil did not answer counts as still attached once this run attached anything (or stopped an attach).
+  still=""; for img in full.dmg decoy.dmg; do
+    if img_dev "$img"; then [ -n "$IMG_DEV" ] && still="$still $img=$IMG_DEV"
+    elif [ -n "$HDI_ATTACHED" ]; then still="$still $img=unchecked"; fi
+  done
   # And the image's mount by device number, which does not depend on hdiutil answering, so a failed or odd hdiutil
   # info cannot read as "nothing mounted" there. An unreadable device counts as still mounted. (The decoy mounts under
   # /Volumes, outside $TMP, so a missed decoy costs a leaked attach, never a delete through a mount.)
@@ -99,8 +104,6 @@ cleanup() {
     a="$(stat -f %d "$TMP/mnt" 2>/dev/null)"; b="$(stat -f %d "$TMP" 2>/dev/null)"
     { [ -z "$a" ] || [ -z "$b" ] || [ "$a" != "$b" ]; } && still="$still mnt"
   fi
-  # A wedged hdiutil answered none of the lookups above, so an image this run attached may still be attached.
-  [ -n "$HDI_WEDGED" ] && [ -n "$HDI_ATTACHED" ] && still="$still (hdiutil stopped answering, so not checked; see hdiutil info)"
   if [ -n "$still" ]; then
     echo "NOTE  still attached after detach:$still; left $TMP in place (detach by hand, then remove it)"
   else
@@ -282,15 +285,32 @@ for n in $debris_before; do
 done
 
 # kosmos#12060: the nested run in 1b stops here, after the image steps, so it never recurses into 1b.
-[ -n "${STOPMARK_6651_IMAGES_ONLY:-}" ] && exit "$fails"
+[ -n "${STOPMARK_6651_IMAGES_ONLY:-}" ] && { echo "test-stopmark-6651: STOPMARK_6651_IMAGES_ONLY is set: stopped after the image steps"; exit "$fails"; }
 
 # --- 1b. the hdiutil bound (kosmos#12060) -------------------------------------------------------------------------
-# A fake hdiutil, on every platform: info and detach answer at once; create counts its calls and, by HDI_FAKE, hangs on
-# the first only (once), on every one (always), or fails at once (fail); attach hangs when HDI_FAKE is attach-hang.
+# A fake hdiutil: detach answers at once; create counts its calls and, by HDI_FAKE, hangs on the first only (once), on
+# every one (always), or fails at once (fail); attach hangs under attach-hang; under info-hang, info hangs and only the
+# decoy attaches (so the full-disk case skips rather than writing to a plain folder).
 # A hung call sleeps 30 s, not forever, so one this test failed to stop still ends by itself.
 mkdir -p "$TMP/hdi-bin"
-printf '#!/bin/sh\ncase "${1:-}" in info|detach) exit 0 ;; esac\necho $$ >> "%s/hdi.pid"\nif [ "${1:-}" = attach ]; then [ "$HDI_FAKE" = attach-hang ] && exec sleep 30; exit 0; fi\nn=$(cat "%s/hdi.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "%s/hdi.n"\ncase "$HDI_FAKE" in once) [ "$n" -ge 2 ] && exit 0 ;; fail) exit 1 ;; attach-hang) exit 0 ;; esac\nexec sleep 30\n' \
-  "$TMP" "$TMP" "$TMP" > "$TMP/hdi-bin/hdiutil"; chmod +x "$TMP/hdi-bin/hdiutil"
+cat > "$TMP/hdi-bin/hdiutil" <<'FAKEEOF'
+#!/bin/sh
+# HDI_DIR is where it counts its calls; a hang records its pid there first.
+case "${1:-}" in
+  detach) exit 0 ;;
+  info) [ "$HDI_FAKE" = info-hang ] || exit 0; echo $$ >> "$HDI_DIR/hdi.pid"; exec sleep 30 ;;
+  attach)
+    case "$HDI_FAKE" in
+      attach-hang) echo $$ >> "$HDI_DIR/hdi.pid"; exec sleep 30 ;;
+      info-hang) case "$*" in *decoy.dmg*) printf '/dev/disk99\tApple_APFS\n'; exit 0 ;; esac; exit 1 ;;
+    esac
+    exit 0 ;;
+esac
+n=$(cat "$HDI_DIR/hdi.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$HDI_DIR/hdi.n"
+case "$HDI_FAKE" in once) [ "$n" -ge 2 ] && exit 0 ;; fail) exit 1 ;; attach-hang|info-hang) exit 0 ;; esac
+echo $$ >> "$HDI_DIR/hdi.pid"; exec sleep 30
+FAKEEOF
+chmod +x "$TMP/hdi-bin/hdiutil"; export HDI_DIR="$TMP"
 # $1 = HDI_FAKE, $2 = create or attach. Sets _brc (the call's exit code), _bn (create calls made), _bstop (HDI_STOPPED),
 # _blive (fake pids still running); stderr in hdi.err. Its own EXIT trap stops a call in flight, as the cleanup does.
 bound_arm() {
@@ -324,26 +344,38 @@ bound_arm attach-hang attach
 { [ "$_brc" = 124 ] && [ -z "$_blive" ] && [ "$_bstop" = "hdiutil attach" ] && [ "$_bn" = 0 ] && [ "$_bafter" = 124 ]; } \
   && ok "an attach that hangs is stopped at the bound (124), named, leaves no process, and no later call runs" \
   || bad "an attach that hangs: rc $_brc, running [$_blive], stopped '$_bstop', creates run $_bn, next call $_bafter (want 124, none running, no create run, next call 124)"
-# The card's own case, end to end: this test's image steps, run again with every attach hanging, must finish (an outer
-# 90 s alarm, so a return to unbounded calls reds here instead of holding the suite) with both SKIP lines naming the
-# stopped attach. Without the bound this nested run never ends, which is what silenced the shard for 35 minutes.
-if command -v perl >/dev/null 2>&1; then
+# The card's own case, end to end: this test's image steps and its cleanup, run again under a fake hdiutil that hangs,
+# must finish (an outer 90 s alarm, so a return to unbounded calls reds here instead of holding the suite) with exactly
+# one call stopped, and with the cleanup keeping its folder, since it could not see whether the image was detached.
+# Without the bound the nested run never ends, which is what silenced the shard for 35 minutes.
+# $1 = HDI_FAKE; sets _nrc (the nested run's exit code) and _blive (fake pids still running); output in nested.out.
+nested_arm() {
   # Its own temp folder inside this run's, since a wedged run keeps its folder (no fake image is really attached).
-  rm -f "$TMP/hdi.pid"; mkdir -p "$TMP/nested-tmp"
-  PATH="$TMP/hdi-bin:$PATH" TMPDIR="$TMP/nested-tmp" HDI_TIMEOUT=1 HDI_FAKE=attach-hang STOPMARK_6651_IMAGES_ONLY=1 \
+  rm -f "$TMP/hdi.pid" "$TMP/hdi.n"; rm -rf "${TMP:?}/nested-tmp"; mkdir -p "$TMP/nested-tmp"
+  PATH="$TMP/hdi-bin:$PATH" TMPDIR="$TMP/nested-tmp" HDI_TIMEOUT=1 HDI_FAKE=$1 STOPMARK_6651_IMAGES_ONLY=1 \
     perl -e 'alarm 90; exec @ARGV or exit 127' bash "$0" > "$TMP/nested.out" 2>&1; _nrc=$?
   _blive=""; for _bp in $(cat "$TMP/hdi.pid" 2>/dev/null); do kill -0 "$_bp" 2>/dev/null && _blive="$_blive $_bp"; done
   for _bp in $_blive; do kill -KILL "$_bp" 2>/dev/null; done
-  { [ "$_nrc" = 0 ] && [ -z "$_blive" ] \
-    && grep -q '^SKIP  full-disk case: hdiutil stopped answering (hdiutil attach did not finish in 1s), so no disk image here (#12060)$' "$TMP/nested.out" \
-    && grep -q '^SKIP  #7127 collision check: the decoy volume could not be mounted (hdiutil attach did not finish in 1s, #12060)$' "$TMP/nested.out" \
-    && [ "$(grep -c 'did not finish in 1s; stopped it' "$TMP/nested.out")" = 1 ] \
+}
+# What both nested runs must show: exit 0, no process left, one call stopped, no retry once wedged, the folder kept.
+nested_common() {
+  [ "$_nrc" = 0 ] && [ -z "$_blive" ] && [ "$(grep -c 'did not finish in 1s; stopped it' "$TMP/nested.out")" = 1 ] \
     && ! grep -q 'trying it once more' "$TMP/nested.out" \
-    && grep -q '^NOTE  still attached after detach: (hdiutil stopped answering' "$TMP/nested.out"; } \
+    && grep -q '^NOTE  still attached after detach: full.dmg=unchecked decoy.dmg=unchecked; left ' "$TMP/nested.out"
+}
+if command -v perl >/dev/null 2>&1; then
+  nested_arm attach-hang
+  { nested_common \
+    && grep -q '^SKIP  full-disk case: hdiutil stopped answering (hdiutil attach did not finish in 1s), so no disk image here (#12060)$' "$TMP/nested.out" \
+    && grep -q '^SKIP  #7127 collision check: the decoy volume could not be mounted (hdiutil attach did not finish in 1s, #12060)$' "$TMP/nested.out"; } \
     && ok "with every attach hanging, one call is stopped, the image steps SKIP naming it, cleanup keeps the folder, no process left" \
-    || bad "with every attach hanging: exit $_nrc (142 is the 90 s alarm), running [$_blive]: $(grep -E '^(SKIP|FAIL)' "$TMP/nested.out" | tr '\n' ' ')"
+    || bad "with every attach hanging: exit $_nrc (142 is the 90 s alarm), running [$_blive]: $(grep -E '^(SKIP|FAIL|NOTE)' "$TMP/nested.out" | tr '\n' ' ')"
+  nested_arm info-hang
+  { nested_common && grep -q 'hdiutil info did not finish in 1s; stopped it' "$TMP/nested.out"; } \
+    && ok "with hdiutil info hanging in cleanup, one lookup is stopped, the rest are not tried, and the folder is kept" \
+    || bad "with hdiutil info hanging: exit $_nrc (142 is the 90 s alarm), running [$_blive]: $(grep -E '^(SKIP|FAIL|NOTE)' "$TMP/nested.out" | tr '\n' ' ')"
 else
-  echo "SKIP  the nested hung-attach run: no perl here for its outer alarm"
+  echo "SKIP  the nested hung-hdiutil runs: no perl here for their outer alarm"
 fi
 
 # --- 2. the clear -----------------------------------------------------------------------------------------------
