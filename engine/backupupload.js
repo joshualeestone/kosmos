@@ -1027,7 +1027,8 @@ function storedMatches(stored, md5hex) {
 }
 
 /* One signed request for a grant, with one fresh-nonce retry for a replayed body. `makeBody()` builds a body with a
-   new nonce; `parse(data)` checks the answer. { ok: true, ... } or { ok: false, out: { because, code, status, retryLater } }. */
+   new nonce; `parse(data)` checks the answer. { ok: true, ... } or { ok: false, out: { because, code, status, retryLater,
+   grantSpent?, otherBucket?, otherEpoch?, reached? } } (reached: a first attempt refused as replayed reached the relay). */
 async function askSigned(macRequest, route, makeBody, parse) {
   // A first attempt refused as replayed reached the relay, so the retry's refusal says reached: true even when the
   // retry itself was never sent (review kosmos#10544 c1 r11: a caller counting what the relay may have charged).

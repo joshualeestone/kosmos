@@ -140,7 +140,8 @@ async function extendPass(deps, table, predicted, ctx) {
       }
       done.asked.push(...names);
       done.charged += a.extensions.size;
-      for (const k of ['remaining', 'poolListsRemaining', 'manifestsRemaining']) if (a[k] !== undefined && a[k] !== null) done[k] = a[k];
+      // The last passing answer's figures, null included: an older figure predates that answer's charge (review c1 r12).
+    for (const k of ['remaining', 'poolListsRemaining', 'manifestsRemaining']) done[k] = a[k] === undefined ? null : a[k];
       // The first answer fixes the run's bucket when the caller had none: every later answer must be in the same one.
       // Only an answer that names a bucket fixes it: an all-unknown answer has none (review c1 r3).
       if (!(runBucket && runBucket.prefix) && a.bucketPrefix) { runBucket = { prefix: a.bucketPrefix }; done.bucketPrefix = a.bucketPrefix; }
