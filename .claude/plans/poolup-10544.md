@@ -92,10 +92,47 @@ manifest's pool list in batches. Restore (PR #12031) and Work (relay#1174) read 
     Checkpoints exist only for plan runs (backupsnapshot.js:995): a killed company first pool run loses its index
     (cost: one more object per chunk); accepted for the first slice and stated.
 
+## Changes from design review 3 (supersede everything above where they differ)
+18. PROVED means THIS MAC's PUT answered 200 for that name, and every week since, its lock was extended (retention
+    200) before the previous lock ended. Nothing else proves a pool object: not a 412, not a retention 200 on a name
+    this Mac never PUT (review 3 BLOCKER: a pool key is the name, so whoever holds the upload key can write it first,
+    and restore's openVerifiedChunk would refuse it in every manifest of the epoch). A name that is not proved (never
+    PUT here, a 412, a lapsed lock, an evicted or dropped index entry) is uploaded at a RANDOM weekly key
+    `<org>/<member>/<epoch>/<period>/<random>` under the same pool name (the weekly 412 rule then applies as today).
+    The manifest still has ONE naming key (the pool's); decision 2 is about naming keys, not about where an object
+    sits; restore accepts both key places (#12031). A weekly-placed chunk is uploaded again next week, so the cost of
+    an unproved name is its bytes once a week, and only after a kill, an eviction, a lapse or tampering.
+    Lapse rule (review 3 W1): an index entry whose lock has passed is unproved, for every name.
+19. Older connector (supersedes 14's wording): pool-off is remembered only on code `backup_pool_off`, or on the
+    tunnel's real refusal text `does not sign POST "/v1/org/backup/extend"` (relay crates/tunnel/src/coordinator.rs:882);
+    the test stubs that exact string, copied from the tunnel, with a control on a different route.
+20. The manifest-grant 429s are told apart by their message (backup.rs: "this period's pool lists are used up",
+    the 50-manifest refusal, the bytes refusal), never by status alone:
+    - pool lists used up: back up WEEKLY for the rest of this period if the weekly allowance fits, else say the delay;
+      never overAllowance;
+    - manifests or bytes: as today (overAllowance), since a weekly run would hit the same limit.
+    Before the manifest grant, if the real pool count does not fit the Mac's own count, the run seals with weekly keys
+    instead (same rule as the first bullet); the extends already spent are the cost, said once.
+21. PREREQUISITE: kosmos#12032 (the hourly tick can use up 50 manifests a week). The pool's cadence keeps a week's
+    manifest GRANT REQUESTS at or under 40 (10 kept for retries), counting up to 4 per run (backupupload.js:762-767).
+22. A pending manifest (decision 11) is abandoned on any refusal that cannot be retried (backup_pool_off,
+    backup_bad_hash, any 4xx other than backup_pool_stale and 429), and after 24 hours; it never blocks a weekly
+    run. A backup_pool_off mid-walk (after the probe passed) ends retryLater and the next run, remembered pool-off,
+    backs up weekly.
+23. In pool mode the pre-check's `index` is the names spent THIS period (proved names extended or uploaded this
+    week), not the epoch's pool index; the pool index gets its own checks in step c (a pool key, a lock that may be
+    shorter than this week's manifest lock until extended), so backupEntryProblem and keyOf (backupsnapshot.js:818-833)
+    do not drop it as stale.
+24. Smaller points: a 200,000-chunk tree gets 2 pool manifests a week under decision 7's rule (not 3); decision 4's
+    "at or after the manifest lock" still holds beside decision 12's ceiling; a personal account's object cap is
+    computed from the status answer's backupWeeklyGb today (the larger of 200,000 and 1,200 per GB); a cadence skip
+    returns its own result flag (not ok:true, and not a failure that takes the tick's backoff); the pending
+    manifest's names are written once, `recorded` is not rewritten after every batch (recording is idempotent).
+
 ## Weakest premise
 That a real tree fits: extends cost one object per reused chunk once a week (an extended lock covers the whole week),
 and declarations cost the tree's chunk count per manifest (decision 7). At the standard 200,000 objects a week, a tree
-of 200,000 chunks gets one extend pass and about 3 pool manifests a week; a 20,000-chunk tree gets about 30. Measure the
+of 200,000 chunks gets one extend pass and 2 pool manifests a week; a 20,000-chunk tree gets about 30. Measure the
 largest real tree's chunk count, and the allowance the relay reports for each plan, before switching the pool on.
 
 ## Order of work
@@ -116,7 +153,9 @@ f. A drill with the throwaway board once a staging relay has the pool switch on 
 - A lost /manifest-pool answer retries the same batch and completes the same manifest; backup_pool_stale extends and
   retries once.
 - Cadence: a tree too big for the week's remaining declared limit skips the run with nothing spent.
-- An older connector (no /extend) and backup_pool_off both fall back before any pool grant, remembered for a day.
+- An older connector (the tunnel's exact "does not sign" text) falls back before any pool grant, remembered for a day.
+- Planted object: a 412 on a pool PUT (or a retention 200 on a name never PUT here) puts that chunk at a random weekly
+  key; restore of the week reads it. Mutant: trusting the 412 and indexing the name as proved.
 - backup_pool_off falls back to weekly with nothing pooled.
 - Mutants: success before the last batch; counting an extend ANSWER as stored (no retention 200); trusting a 412 without
   extend; recording before the manifest PUT's 200; matching extensions by position; mixing a weekly key into a pool
@@ -135,3 +174,6 @@ f. A drill with the throwaway board once a staging relay has the pool switch on 
   check, 403 for a missing object, a probe that spends nothing, pool-off only on its exact refusal, a computable
   cadence, counted grant requests, the 50-manifest cap, no global pause on the pool limit, skips said); 2 NIT -> 17.
   The 50-manifest finding applies to today's weekly backups too: carded kosmos#12032 (mine, to measure first).
+- Design review 3 (opus): 1 BLOCKER (a planted object at a deterministic pool key would be trusted) -> 18; 6 WARNING
+  -> 18 (lapse), 19 (real tunnel text), 20 (429s told apart), 21 (#12032 prerequisite, 40 grant requests a week),
+  22 (pending-manifest exits), 23 (pool-mode pre-check and index checks); 7 NIT -> 24.
