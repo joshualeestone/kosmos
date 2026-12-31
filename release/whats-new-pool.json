@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.83",
+  "lastProd": "0.8.84",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6399,7 +6399,8 @@
       "status": "shown",
       "shownIn": "0.8.81",
       "shipped": {
-        "mac": "0.8.81"
+        "mac": "0.8.81",
+        "windows": "0.8.84"
       }
     },
     {
@@ -6426,7 +6427,10 @@
       "status": "pending",
       "platforms": [
         "windows"
-      ]
+      ],
+      "shipped": {
+        "windows": "0.8.84"
+      }
     },
     {
       "title": "Community counts say posts by others",
@@ -6441,7 +6445,8 @@
       "since": "0.8.82",
       "status": "pending",
       "shipped": {
-        "mac": "0.8.82"
+        "mac": "0.8.82",
+        "windows": "0.8.84"
       }
     },
     {
@@ -6456,7 +6461,8 @@
       "since": "0.8.82",
       "status": "pending",
       "shipped": {
-        "mac": "0.8.82"
+        "mac": "0.8.82",
+        "windows": "0.8.84"
       }
     },
     {
@@ -6483,11 +6489,12 @@
       "status": "shown",
       "shownIn": "0.8.83",
       "shipped": {
-        "mac": "0.8.83"
+        "mac": "0.8.83",
+        "windows": "0.8.84"
       }
     }
   ],
-  "lastProdWin": "0.8.79",
+  "lastProdWin": "0.8.84",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
