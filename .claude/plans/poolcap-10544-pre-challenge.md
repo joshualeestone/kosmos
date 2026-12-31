@@ -5,7 +5,7 @@ branch: poolcap-10544
 diff_hash: e37fa8aa9a7f9beae316a698700460350e9b5d166d24add6a9a6f8f9eb0da503
 validation: passed (yarn test:pre-pr PASSED: 77 test files and the gates, 833 tests, 832 pass, 0 fail, on 5a96d6507a)
 subdir_audit: passed (no subdir CLAUDE.md in the diff)
-timestamp: 2026-12-31T10:26:00Z
+timestamp: 2026-12-31T10:26:18Z
 iterations: 6
 converged: true
 ---
@@ -42,9 +42,21 @@ removed rather than shipped untested.
 - oldestSealNames has no cursor: slice d pages through it (noted in the slice plan).
 
 ### Per-Iteration Breakdown (odd rounds opus, even rounds sonnet)
-- r1 (0B 4W 2N, 049b8bd589): a name protected during the walk could be evicted (recheck before the write); counts and oldestSealNames answered from a stale table (queued); two full sorts in one turn (leastK); a yield test that could not fail; non-object evict; unchecked pending.names (checked, named in the poolup plan).
-- r2 (1B 0W 4N, 46805aeb11): a skipped stat entry (no names) threw in every evicting compaction; recheck skipped when nothing is evicted; tests for a failed evicting write and candidates in the large table; residuals stated.
-- r3 (0B 0W 0C 2N, e1a622cb2b): sealCapFor refuses a bad indexCap (a NaN cap is never reached); counts' seals documented.
-- r4 (0B 1W 4N, f6e8d193d4): the distinct-name test could not fail on a summed count; keepNames checked and its growth tested; per-name turns; slice d paging note.
-- r5 (0B 1W 1N, 5a96d6507a): no test had seals added after the proof (evicted and restored entries now reload whole); keepNames rechecked before the write.
-- r6 (0B 0W 0C 0N): clean.
+#### Iteration 1
+- (0B 4W 2N, 049b8bd589): a name protected during the walk could be evicted (recheck before the write); counts and oldestSealNames answered from a stale table (queued); two full sorts in one turn (leastK); a yield test that could not fail; non-object evict; unchecked pending.names (checked, named in the poolup plan).
+
+#### Iteration 2
+- (1B 0W 4N, 46805aeb11): a skipped stat entry (no names) threw in every evicting compaction; recheck skipped when nothing is evicted; tests for a failed evicting write and candidates in the large table; residuals stated.
+
+#### Iteration 3
+- (0B 0W 0C 2N, e1a622cb2b): sealCapFor refuses a bad indexCap (a NaN cap is never reached); counts' seals documented.
+
+#### Iteration 4
+- (0B 1W 4N, f6e8d193d4): the distinct-name test could not fail on a summed count; keepNames checked and its growth tested; per-name turns; slice d paging note.
+
+#### Iteration 5
+- (0B 1W 1N, 5a96d6507a): no test had seals added after the proof (evicted and restored entries now reload whole); keepNames rechecked before the write.
+
+#### Iteration 6
+- (0B 0W 0C 0N): No issues found at any severity.
+
