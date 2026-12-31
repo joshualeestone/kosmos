@@ -116,6 +116,7 @@ test('counts, the seal cap, and the names the HEAD pass asks about: no proof, ol
   assert.deepEqual(await t.oldestSealNames(0), []);
   await assert.rejects(t.oldestSealNames(-1), TypeError);
   assert.equal(pt.sealCapFor(10), 40);
+  for (const bad of [undefined, -1, 1.5, '5', NaN]) assert.throws(() => pt.sealCapFor(bad), TypeError);
   // An `unknown` answer for a name is then a drop, which the next load keeps.
   assert.equal(await t.drop(name(1)), true);
   assert.deepEqual(await t.oldestSealNames(10), [name(2), name(4)].sort());

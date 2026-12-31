@@ -45,7 +45,7 @@
  *                                 entries use, the PROVED entries with the OLDEST lock lose their proof and keep their seal
  *                                 as a candidate, never a name of the last completed manifest, the pending manifest or
  *                                 keepNames (this run's predictions). Answers { evicted }
- * table.counts() -> Promise { names, proved, seals }; sealCapFor(indexCap) is the seal cap (four times indexCap)
+ * table.counts() -> Promise { names, proved, seals } (seals counts each proved entry's proved seal too); sealCapFor(indexCap) is the seal cap (four times indexCap)
  * table.oldestSealNames(n) -> Promise of up to n names with no proof, oldest seal period first: what the HEAD pass asks about at
  *                                 the seal cap (an `unknown` answer is then table.drop)
  */
@@ -63,7 +63,11 @@ const DEC_RE = /^(0|[1-9][0-9]{0,30})$/;
 const SIGNED_DEC_RE = /^(0|-?[1-9][0-9]{0,30})$/;   // a time before 1970 is negative
 const MAX_SEALS = 4;
 const SEAL_CAP_FACTOR = 4;       // plan section 1: seals have their own cap, four times indexCapFor
-const sealCapFor = (indexCap) => SEAL_CAP_FACTOR * indexCap;
+// Refuses what compact's evict refuses: a NaN cap would never read as reached, so the HEAD pass would never run (review a3 round 3).
+const sealCapFor = (indexCap) => {
+  if (!Number.isSafeInteger(indexCap) || indexCap < 0) throw new TypeError('backuppooltable: sealCapFor needs a whole indexCap');
+  return SEAL_CAP_FACTOR * indexCap;
+};
 const LINES_PER_TURN = 5000;
 const MAX_PATH = 32768;          // a Windows long path
 const isStr = (re, v) => typeof v === 'string' && re.test(v);
