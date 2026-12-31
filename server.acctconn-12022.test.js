@@ -75,6 +75,7 @@ test('opening the tab reads the saved list and runs nothing; Refresh runs it onc
   const j1 = await r1.json();
   assert.equal(runs(), 1, 'CONTROL: the Refresh press does run it, so the zero above could have been a one');
   assert.equal(typeof j1.at, 'number');
+  assert.equal(j1.hasAccount, true, 'the Refresh answer says whether a Claude account exists, as the GET does');
   assert.deepEqual(j1.accounts, [{ label: null, isDefault: true, ok: true, rows: [{ name: 'Claude Docs', state: 'on' }, { name: 'Ramp', state: 'off' }] }]);
   assert.ok(!JSON.stringify(j1).includes('SECRETKEY123'), 'no URL reaches the page');
 
@@ -105,7 +106,7 @@ test('a foreign page is refused before anything runs', async () => {
 test('the page paints the saved list, and the Refresh button posts', () => {
   const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   assert.match(html, /<section class="dbox" id="conn-acct" hidden>/);
-  assert.match(html, /if \(box\) box\.hidden = !\(j && j\.hasAccount === true\);/, 'no Claude account, no box');
+  assert.match(html, /if \(box && j && typeof j\.hasAccount === 'boolean'\) box\.hidden = !j\.hasAccount;/, 'no Claude account, no box');
   assert.match(html, /paintConnFound\(\); paintConnAcct\(\); \}/, 'painted when the Connections tab opens');
   assert.match(html, /fetch\('\/api\/connections\/account', \{ cache: 'no-store' \}\)/);
   assert.match(html, /fetch\('\/api\/connections\/account\/refresh', \{ method: 'POST', cache: 'no-store' \}\)/);

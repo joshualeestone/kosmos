@@ -164,6 +164,8 @@ test('refresh: no account to ask saves nothing and answers unchecked', async () 
   const r2 = await ac.refresh({ now: () => 70000, accounts: () => [] });
   assert.deepEqual(r2, { at: null, accounts: [], checked: false });
   assert.equal(fs.existsSync(ac.file()), false, 'and nothing saved when there was nothing');
+  assert.equal(ac.due(70000 + 1), false, 'the no-account attempt holds the timer, so accounts.list() is not read every tick');
+  assert.equal(ac.due(70000 + ac.RETRY_MS), true, 'CONTROL: and lets it go after RETRY_MS');
 });
 
 test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {

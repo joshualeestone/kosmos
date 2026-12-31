@@ -22933,7 +22933,10 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/connections/account/refresh' && req.method === 'POST') {
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
-    require('./engine/acctconn').refresh().then((saved) => sendJson(res, 200, saved), () => sendJson(res, 200, { ...require('./engine/acctconn').read(), checked: false }));
+    /* hasAccount too, as the GET gives it, so the box hides if the last Claude account went while the tab was open. */
+    const ac = require('./engine/acctconn');
+    ac.refresh().then((saved) => sendJson(res, 200, { ...saved, hasAccount: ac.view().hasAccount }),
+      () => sendJson(res, 200, { ...ac.view(), checked: false }));
     return;
   }
   if (pathname === '/api/connections' && (req.method === 'GET' || req.method === 'HEAD')) {

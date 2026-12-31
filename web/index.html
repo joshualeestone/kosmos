@@ -56228,6 +56228,10 @@ function caPaint(j) {
   const list = document.getElementById('conn-acct-list');
   const at = document.getElementById('conn-acct-at');
   if (!list || !at) return;
+  /* The tab-open GET can answer after a Refresh that already painted a newer list: an older answer is not painted. */
+  if (j && j.checked !== false && typeof j.at === 'number' && CA_AT != null && j.at < CA_AT) return;
+  const box = document.getElementById('conn-acct');
+  if (box && j && typeof j.hasAccount === 'boolean') box.hidden = !j.hasAccount;
   list.innerHTML = caHtml(j);
   /* A saved read with no account in it vouches for nothing, so it shows no time (review 10). */
   CA_AT = j && typeof j.at === 'number' && Array.isArray(j.accounts) && j.accounts.length ? j.at : null;
@@ -56250,12 +56254,7 @@ async function paintConnAcct() {
   }
   try {
     const res = await fetch('/api/connections/account', { cache: 'no-store' });
-    if (res.ok) {
-      const j = await res.json();
-      const box = document.getElementById('conn-acct');
-      if (box) box.hidden = !(j && j.hasAccount === true);
-      caPaint(j);
-    }
+    if (res.ok) caPaint(await res.json());   // caPaint shows or hides the box by hasAccount
   } catch { /* the box keeps what it showed */ }
 }
 function conShelfDoor(api, st) {

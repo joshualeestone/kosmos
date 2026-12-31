@@ -150,3 +150,11 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     only for the saved time. The future-attempt half had no test (the reviewer measured the mutant green). FIXED: a test
     with a future attempt and a control; the mutant is now red.
   - C the POST's rejection branch answered without checked:false: FIXED.
+- R11 (opus, at d0289f6b12): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 3 NIT.
+  - W the no-account early return's hold had no test (the reviewer measured 12 list reads an hour without it, 2 with):
+    FIXED, the no-account test asserts due() held after it, with a control; mutation red.
+  - NIT a Refresh after the last account went kept the box shown: FIXED, the POST answers hasAccount as the GET does
+    and caPaint shows or hides by it (browser arm; mutation red).
+  - NIT a late tab-open GET could replace a newer Refresh paint: FIXED, caPaint ignores an answer older than the list on
+    screen unless it is an unchecked one (browser arm; mutation red).
+  - NIT two unwrapped header lines: FIXED.

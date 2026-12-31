@@ -162,6 +162,27 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
       await ctx.close();
     }
     {
+      // A Refresh paints ONE (a minute old); a late tab-open GET answering the older TWO must not replace it.
+      const { ctx, page, errs } = await open(browser, 1280, 900, 'light', TWO, ONE);
+      await page.click('#conn-acct-refresh');
+      await page.waitForTimeout(300);
+      await page.evaluate(async (a) => { window.__caAnswer = a; await paintConnAcct(); }, TWO);
+      const g = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#conn-acct .cf-acts li')].map((l) => l.textContent), at: document.getElementById('conn-acct-at').textContent }));
+      chk(JSON.stringify(g.rows) === '["RampOn"]' && g.at === 'Checked 1 minute ago', 'an older answer arriving late does not replace a newer list', JSON.stringify(g));
+      chk(errs.length === 0, 'no page errors (late answer)', errs.join(' | '));
+      await ctx.close();
+    }
+    {
+      // The last Claude account went while the tab was open: the Refresh answer hides the box.
+      const { ctx, page, errs } = await open(browser, 1280, 900, 'light', TWO, { ...NONE, checked: false });
+      await page.click('#conn-acct-refresh');
+      await page.waitForTimeout(300);
+      const hid = await page.evaluate(() => document.getElementById('conn-acct').hidden);
+      chk(hid, 'a Refresh answering no Claude account hides the box');
+      chk(errs.length === 0, 'no page errors (account gone)', errs.join(' | '));
+      await ctx.close();
+    }
+    {
       const { ctx, page, errs } = await open(browser, 1280, 900, 'light', NONE);
       const hidden = await page.evaluate(() => document.getElementById('conn-acct').hidden);
       chk(hidden, 'CONTROL: no Claude account, the box stays hidden');

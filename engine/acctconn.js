@@ -9,7 +9,8 @@
  *
  * WHY A CACHE, AND WHY IT IS NOT THE SHELF'S RULE. `claude mcp list` health-checks every server it prints, so it is
  * never run because the tab opened (Splinter, 12-30 17:58). The page reads what was last saved here; a fresh read runs
- * only on a Refresh press or on the board's slow timer (due(): REFRESH_MS, or once RETRY_MS after a failed read). That is the opposite of readConnectionsShelf,
+ * only on a Refresh press or on the board's slow timer (due(): REFRESH_MS, or once RETRY_MS after a failed read). That
+ * is the opposite of readConnectionsShelf,
  * which keeps no window because a stale "not connected" there would be a false claim about a key. Here the saved list
  * carries the time it was read, and the page shows it, so an old answer says it is old.
  *
@@ -41,7 +42,8 @@
  * had sees "Could not read", never a false "None".
  *
  * NAMES ONLY. A server URL can carry a key, so only the name and its state key are kept; a line whose name still looks
- * like it holds a URL is refused (lineOf says which shapes), so no URL of a shape we know reaches the disk or the page. An output whose shape we do not recognise reads as "could not read", never as "none": the format is
+ * like it holds a URL is refused (lineOf says which shapes), so no URL of a shape we know reaches the disk or the page.
+ * An output whose shape we do not recognise reads as "could not read", never as "none": the format is
  * Claude Code's human-readable text, not a contract, and a parser that silently matched nothing would say the person
  * has no connectors.
  *
