@@ -95,6 +95,10 @@ extension Board {
         var closedNoLongerNeeded = false   // kosmos#11206: delivered, and its use has passed
         // kosmos#8958 slice B8: the hold as it is kept, on a held, open task (nil on any other).
         var hold: TaskHold? = nil
+        // kosmos#12072: when the person's screen first showed a for-you hold's question (engine/holdtold.js markShown), and the
+        // question as it is kept, the words the Mac checks a hold-shown mark against.
+        var onHoldShownAt: String? = nil
+        var onHoldQuestion = ""
         // kosmos#8958 slice B9: the checks that say when it is done, and those of other tasks that say they moved here; what it
         // waits for (kosmos task wake), or woke on; and how it was closed, in the board's words.
         var checks: [TaskCheck] = []
@@ -180,6 +184,8 @@ extension Board {
             allSubtasksBuilt: !kids.isEmpty && !kids.allSatisfy(isClosed) && kids.allSatisfy { isClosed($0) || built($0) } && !closed,
             replaces: replaces)
         page.subtasksUnrun = ((t["subtasks"] as? [String: Any]).flatMap { Board.number($0["unrun"]) } ?? 0) > 0
+        page.onHoldShownAt = text(t["onHoldShownAt"])
+        page.onHoldQuestion = t["onHoldBecause"] as? String ?? ""
         // kosmos#8958 slice B3: a task that repeats carries the board's words for its rule, runs and next run.
         var row = TaskRow(projectId: project, projectName: page.projectName, number: number, sentence: page.sentence, state: closed ? "done" : "open")
         fillRepeat(&row, t)
@@ -279,6 +285,13 @@ extension Board.TaskPage {
         let parts = addedParts(now: now, calendar: calendar)
         guard let fixed = parts.fixedOpening else { return "Added by " + parts.words }
         return "Added by " + fixed.lowercased() + parts.words.dropFirst(fixed.count)
+    }
+
+    // kosmos#12072: the question to tell the Mac this page showed, in the board's holdShownKey rules: an open task on a hold an
+    // agent put on it for the person, with no record yet of its question being shown. nil when there is nothing to send.
+    var holdShownQuestion: String? {
+        guard onHold, onHoldForPerson, !onHoldByPerson, !closed, onHoldShownAt == nil, number > 0 else { return nil }
+        return onHoldQuestion
     }
 
     // The board's hold hint, said here only when there is something to say (a paused project, or a hold).
@@ -434,6 +447,19 @@ extension Board {
 
     // A 5xx or no answer is tried once more; anything else settles it (the board's tkMarkSeen).
     static func seenRetries(status: Int) -> Bool { status == 0 || status >= 500 }
+
+    // kosmos#12072: POST .../task/<n>/hold-shown {question}: the person's screen showed this for-you hold's question, so the
+    // agent that asked can tell "not shown to them yet" from "shown, not answered" (server.js, the board's holdShownSweep).
+    static func taskHoldShownRequest(mac: URL, project: String, number: Int, question: String) -> URLRequest? {
+        taskPost(taskRoute(mac: mac, project: project, number: number, "hold-shown"), ["question": question])
+    }
+    // Only a 2xx or a 409 (not waiting on the person, or the question changed) is the Mac's answer, as on the board: any
+    // other status, or none, is a failure, tried again at a later tick and given up after two.
+    static func holdShownAnswered(status: Int) -> Bool { (200...299).contains(status) || status == 409 }
+    static let holdShownTriesMax = 2
+    // A (task, question) the Mac answered is not sent again for this long (the board's HOLD_SHOWN_AGAIN_MS): the page reads
+    // the record back meanwhile, and one still unrecorded after that is a new hold with the same words.
+    static let holdShownAgain: TimeInterval = 60
 }
 
 // MARK: The task's activity (GET .../activity; tkActPhrase, tkActRowsHtml)
