@@ -1139,6 +1139,11 @@ async function snapshotInner(input, deps, added, state, fail) {
   let sealedHere = null;
   const sealed = await sealOffThread(memberPk, deviceKey, ctx, manifest, Object.assign({ report: (how, why) => { sealedHere = how === 'here' ? why : null; } },
     deps.sealWorkerFile ? { workerFile: deps.sealWorkerFile } : {}));   // sealWorkerFile: tests only
+  // kosmos#12032: the caller keeps its count of manifest requests on disk before any is sent; one it cannot keep asks
+  // for nothing (a request sent uncounted could pass the period's allowance unseen).
+  if (!ho && typeof deps.beforeManifest === 'function' && (await deps.beforeManifest()) !== true) {
+    return fail('this computer could not keep the backup state, so no manifest was asked for', { retryLater: true });
+  }
   // kosmos#7118: with the snapshot id the manifest is sealed under, so a restore (or the console) can open it.
   const m = await putManifest(deps, sealed, ho ? { bucket: state.bucket, chunks, handover: ho } : { bucket: state.bucket, chunks, epoch: ctx.epoch, snapshot: ctx.snapshot });
   if (!m || !m.ok) {

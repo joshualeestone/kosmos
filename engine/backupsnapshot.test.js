@@ -2171,3 +2171,17 @@ test('#12032: takeSnapshot returns every manifest request its upload counted, wi
     } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
   }
 });
+
+test('#12032: a beforeManifest that could not keep the count asks for no manifest (CONTROL: true goes on)', async () => {
+  for (const [answer, asked] of [[false, 0], [true, 1]]) {
+    const w = workKosmos(), k = keys(), st = store();
+    try {
+      let calls = 0;
+      const r = await take(k, w.root, st, { deps: { beforeManifest: async () => { calls++; return answer; } } });
+      assert.equal(calls, 1);
+      assert.equal(st.manifests.length, asked);
+      assert.equal(r.ok, answer, r.because);
+      if (!answer) assert.equal(r.retryLater, true);
+    } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+  }
+});

@@ -427,8 +427,28 @@ test('#12032: a malformed pacing field makes the file not this module\'s (never 
   raw.periods[0].manifestAsks = -1;
   fs.writeFileSync(f, JSON.stringify(raw));
   assert.equal(bs.readState(org, member).ok, false, 'a negative count is refused');
+  for (const [k, v] of [['manifestAsks', 1.5], ['sealed', 'A'.repeat(64)], ['askedAt', -1], ['askedFor', '0:' + mk]]) {
+    const bad = JSON.parse(JSON.stringify(raw)); bad.periods[0].manifestAsks = 1; bad.periods[0][k] = v;
+    fs.writeFileSync(f, JSON.stringify(bad));
+    assert.equal(bs.readState(org, member).ok, false, `a malformed ${k} is refused`);
+  }
+  const lone = JSON.parse(JSON.stringify(raw)); lone.periods[0].manifestAsks = 1; delete lone.periods[0].askedFor;
+  fs.writeFileSync(f, JSON.stringify(lone));
+  assert.equal(bs.readState(org, member).ok, false, 'askedAt without askedFor is refused');
   raw.periods[0].manifestAsks = 1;
   fs.writeFileSync(f, JSON.stringify(raw));
   const ok = bs.readState(org, member);
   assert.equal(ok.ok, true, 'CONTROL: the same file with a good count reads');
+});
+
+test('#12032: an index dropped (staleIndex, another bucket) drops the kept hash, so the next run seals', () => {
+  const mk = 'cd'.repeat(16);
+  const p0 = bs.forPeriod({ job: {}, periods: [] }, '2026-W41', { memberKeyId: mk, nowMs: 1000 });
+  const { leftOut, ...st } = bs.withRun({ job: {}, periods: [] }, p0, { ok: true, sealedHash: 'a'.repeat(64), manifestAsks: 1, askedAt: 5000, bucket: 'b1' }, { askedFor: `1:${mk}` });
+  const p1 = bs.forPeriod(st, '2026-W41', { memberKeyId: mk, nowMs: 6000 });
+  assert.equal(p1.sealed, 'a'.repeat(64));
+  assert.equal(bs.withRun(st, p1, { ok: false, bucket: 'b1' }).periods[0].sealed, 'a'.repeat(64), 'CONTROL: the same bucket keeps it');
+  assert.equal(bs.withRun(st, p1, { ok: false, staleIndex: true }).periods[0].sealed, undefined, 'staleIndex drops it');
+  assert.equal(bs.withRun(st, p1, { ok: false, bucket: 'b2' }).periods[0].sealed, undefined, 'another bucket drops it');
+  assert.equal(bs.withRun(st, p1, { ok: false, staleIndex: true }).periods[0].manifestAsks, 1, 'the count is never dropped');
 });

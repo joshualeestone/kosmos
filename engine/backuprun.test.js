@@ -425,9 +425,8 @@ test('#7746 item 5: checkpoints that could not be kept are counted on the run\'s
     const real = backupstate.writeStateAsync;
     let inCheckpoint = 0;
     backupstate.writeStateAsync = async (...a) => {
-      // The run writes twice before the snapshot (the period, then the kosmos#12032 reservation) and once after it;
-      // the two in between are the checkpoints.
-      if (failing && ++inCheckpoint > 2 && inCheckpoint <= 4) throw new Error('disk full');
+      // The run writes once before the snapshot and once after it; the two in between are the checkpoints.
+      if (failing && ++inCheckpoint > 1 && inCheckpoint <= 3) throw new Error('disk full');
       return real(...a);
     };
     let r;
@@ -506,10 +505,22 @@ test('#12032: a run that sent a manifest request paces the next for 4 hours; one
   const H = 3600 * 1000, hash = 'a'.repeat(64);
   let t = NOW;
   const d = (take) => deps({ now: () => t, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take });
-  const sent = taker(() => ({ ok: true, manifestKey: 'm1', added: added(WEEK), bucket: 'b1', files: 3, manifestAsks: 1, askedAt: NOW, sealedHash: hash }));
-  assert.equal((await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(sent))).ok, true);
-  // What a run killed in its snapshot leaves: the most one run can send, reserved with the time (review 1).
-  const during = sent.calls[0].onDisk.state.periods[0];
+  // The snapshot calls beforeManifest just before its first request (review 2: not before the walk).
+  const disk = () => backupstate.readState(A.org, A.member).state.periods[0];
+  let before, during, kept0;
+  const sent = async (input, sd) => {
+    before = disk();
+    await sd.checkpoint(added(WEEK, 1), 'b1');
+    kept0 = disk();
+    assert.equal(await sd.beforeManifest(), true);
+    await sd.checkpoint(added(WEEK, 1), 'b1');
+    during = disk();
+    return { ok: true, manifestKey: 'm1', added: added(WEEK), bucket: 'b1', files: 3, manifestAsks: 1, askedAt: NOW, sealedHash: hash };
+  };
+  assert.equal((await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, Object.assign(d(sent), { planGb: 25 }))).ok, true);
+  assert.equal(before.manifestAsks, undefined, 'nothing reserved before the walk: a run killed in its uploads waits for nothing');
+  assert.equal(kept0.manifestAsks, undefined, 'nor by a checkpoint before the manifest step');
+  // What a run killed in its manifest step leaves: the most one run can send, reserved with the time, kept by checkpoints.
   assert.deepEqual([during.manifestAsks, during.askedAt, during.askedFor], [require('./backupupload').MAX_REGRANTS + 1, NOW, `1:${MKID}`]);
   const kept = backupstate.readState(A.org, A.member).state.periods[0];
   assert.deepEqual([kept.manifestAsks, kept.askedAt, kept.sealed], [1, NOW, hash], 'the run\'s own write keeps the real count');
@@ -539,7 +550,8 @@ test('#12032: no run starts once 40 manifest requests were sent in the period', 
   t = NOW + 2 * run.PACE_MS;
   const after = taker(() => { throw new Error('over the cap'); });
   const r = await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(after));
-  assert.equal(r.paced, true, JSON.stringify(r));
+  assert.equal(r.overAllowance, true, JSON.stringify(r));
+  assert.equal(r.paced, undefined, 'the week is used up: the tick pauses until it starts');
   assert.equal(after.calls.length, 0);
 });
 
@@ -552,7 +564,7 @@ test('#12032: the cap boundary (39 runs, 40 does not), and another member key is
     await run.runBackup({ roots: [] }, d(taker(() => ({ ok: false, because: 'lost', manifestAsks: asks, askedAt: NOW }))));
     t = NOW + run.PACE_MS;
     const r = await run.runBackup({ roots: [] }, d(taker(() => ({ ok: false, because: 'x', manifestAsks: 0 }))));
-    assert.equal(r.paced === true, paced, `${asks} asks`);
+    assert.equal(r.overAllowance === true, paced, `${asks} asks`);
   }
   wipe();
   let t = NOW;

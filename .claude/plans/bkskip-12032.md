@@ -19,7 +19,9 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
 - personalbackup noteRun: a paced answer leaves the panel note alone (decided: a paced hour is not a try).
 
 ## Disclosed
-- The count is written with the run's state write: a process killed mid-run can undercount by at most 4.
+- The count never undercounts: just before its first manifest request a run reserves 4 (the most it can send) on
+  disk; a run killed in its manifest step, or whose last write fails, overcounts by up to 4 and waits 4 hours.
+- At 40 requests the run answers overAllowance (the coordinator's own refusal shape), not paced.
 - A changed tree waits up to 4 hours for its backup (the weakest premise: that 4 hours suits a busy agent).
 
 ## Validation 1 (head 0efd09d67d)
@@ -46,3 +48,19 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - NIT add the bucket and device key to the hash: DECLINED. An unchanged run uploads no chunk, so state.bucket is
     null and the hash would never match; a new device key does not make the older manifest unreadable (it opens
     with the device key it was sealed under).
+- R2 (sonnet): 0 BLOCKER, 2 WARNING, 1 CONVENTION, 4 NIT.
+  - WARNING a dropped index (staleIndex, another bucket) kept `sealed`, so the next run could answer unchanged with its
+    re-uploaded chunks named by no manifest: FIXED in withRun (sealed dropped; the count never). Test; mutation red.
+  - WARNING the reservation before the walk made a long first upload killed before any request wait 4 h (10 such kills
+    reach the cap): FIXED, takeSnapshot calls deps.beforeManifest after the unchanged check, just before putManifest;
+    backuprun reserves there, checkpoints after it keep it (`cur`); a hook that cannot write asks for nothing
+    (retryLater). The #7746 checkpoint test's write count is back to its original. Tests: nothing reserved before or
+    at an early checkpoint, reserved after; a false hook asks nothing (CONTROL true). Mutations red: hook ignored,
+    checkpoint dropping the reservation.
+  - CONVENTION the new constants detached poolOn's doc: FIXED (moved above it).
+  - NIT the 40 cap answered paced, so the panel kept its old note: DECIDED, the cap answers overAllowance (the
+    coordinator's own refusal shape): the tick pauses until the week starts, the panel says it waits.
+  - NIT malformed fields: the test now refuses a bad manifestAsks, sealed, askedAt, askedFor, and askedAt alone.
+  - NIT plan's undercount disclosure: corrected above.
+  - NIT no two-pass test with pacing fields: DECLINED, the reviewer read it correct and each pass reads, paces and
+    reserves its own week through the same code the tested pass uses.
