@@ -71,3 +71,38 @@ test('a stale table (another table on the path wrote since) refuses both readers
   assert.throws(() => t.statOf('a.txt'), (err) => err.code === 'io');
   assert.ok(other.peek(name(2)), 'CONTROL: the table that wrote last answers');
 });
+
+async function fileHandleProto() {
+  const fh = await fs.promises.open(__filename, 'r');
+  const proto = Object.getPrototypeOf(fh);
+  await fh.close();
+  return proto;
+}
+
+test('an unsettled path (another table\'s write passed its deadline and has not settled) refuses both readers (plan review c2b 7 W2)', { timeout: 10000 }, async () => {
+  const [o, m] = ids();
+  const b = block();
+  const a = await pt.startTable(o, m, b);
+  const other = await pt.loadTable(o, m, b);   // a second table on the path, never broken itself
+  other.setStat(stat('a.txt', [name(1)]));
+  a.appendTimeoutMs = 500;
+  const proto = await fileHandleProto();
+  const realWrite = proto.write;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let calls = 0;
+  proto.write = async function (...args) { if (++calls === 1) await gate; return realWrite.apply(this, args); };   // only A's write hangs
+  try {
+    await assert.rejects(a.addSeal(name(1), seal(1)), (e) => e.code === 'deadline');
+    assert.equal(other.broken, null, 'the reader table is not broken, so only the unsettled path can refuse it');
+    const unsettled = (err) => err.code === 'deadline' && /not settled/.test(err.message);
+    assert.throws(() => other.peek(name(1)), unsettled);
+    assert.throws(() => other.statOf('a.txt'), unsettled);
+  } finally { proto.write = realWrite; release(); }
+  for (let i = 0; i < 200; i++) {   // wait for the hung write to settle
+    try { other.peek(name(1)); } catch (err) { if (err.code !== 'deadline') break; }
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  // CONTROL: once it settles the same reader is refused as stale ('io'), not 'deadline': the refusal above was the unsettled one.
+  assert.throws(() => other.peek(name(1)), (err) => err.code === 'io');
+});
