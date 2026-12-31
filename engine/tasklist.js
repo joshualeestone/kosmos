@@ -573,6 +573,28 @@ function boardOpenWords(x) {
   if (!Number.isFinite(asked)) return '; their board was last open on their screen ' + at;
   return '; their board has ' + (open >= asked ? '' : 'not ') + 'been open on their screen since you asked, last ' + at;
 }
+/* kosmos#12070 (feedback: on the every-project built list, a built task with a check reported not met read exactly like one
+   with every check met): the done-when count a project's own list prints after a task's checks, in the same words, for a
+   row of --all/--every-project/--mine --built. Counted as install/kosmos and the Windows CLI count it (#8464 item 2):
+   a report made before a delivered file was replaced (kosmos#9803), or by the time the person accepted the last build
+   (kosmos#10725, as beforeAcceptOf below reads it, inlined so the printers' source holds it), is counted apart, never as met. Nothing when no check has been reported, as there. */
+function checkWords(x) {
+  if (!x || !Array.isArray(x.doneWhen) || !x.doneWhen.length || !Array.isArray(x.doneWhenResults)) return '';
+  const rs = x.doneWhenResults.slice(0, x.doneWhen.length).filter((r) => r && typeof r.met === 'boolean' && typeof r.how === 'string');
+  if (!rs.length) return '';
+  const acc = (r) => {
+    const a = typeof x.buildAcceptedAt === 'string' ? Date.parse(x.buildAcceptedAt) : NaN;
+    const t = r && typeof r.at === 'string' ? Date.parse(r.at) : NaN;
+    return Number.isFinite(a) && !(Number.isFinite(t) && t > a);
+  };
+  const old = (r) => !acc(r) && !!(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.at === 'string' && r.replaced.at);
+  const met = rs.filter((r) => r.met === true && !old(r) && !acc(r)).length;
+  const not = rs.filter((r) => r.met === false && !old(r) && !acc(r)).length;
+  const rep = rs.filter(old).length;
+  const accd = rs.filter(acc).length;
+  return '  [' + met + ' of ' + x.doneWhen.length + ' checks reported met' + (not ? ', ' + not + ' reported not met' : '')
+    + (rep ? ', ' + rep + ' reported before a file was replaced' : '') + (accd ? ', ' + accd + ' reported before the build was accepted' : '') + ']';
+}
 function whenWords(s) {
   const stamp = typeof s === 'string' ? localStamp(Date.parse(s)) : null;
   return stamp ? stamp.slice(0, 16) : null;
@@ -585,24 +607,6 @@ function beforeAcceptOf(x, r) {
   if (!Number.isFinite(acc) || !r) return false;
   const at = typeof r.at === 'string' ? Date.parse(r.at) : NaN;
   return !(Number.isFinite(at) && at > acc);
-}
-/* kosmos#12070 (feedback: on the every-project built list, a built task with a check reported not met read exactly like one
-   with every check met): the done-when count a project's own list prints after a task's checks, in the same words, for a
-   row of --all/--every-project/--mine --built. Counted as install/kosmos and the Windows CLI count it (#8464 item 2):
-   a report made before a delivered file was replaced (kosmos#9803), or by the time the person accepted the last build
-   (kosmos#10725, beforeAcceptOf), is counted apart, never as met. Nothing when no check has been reported, as there. */
-function checkWords(x) {
-  if (!x || !Array.isArray(x.doneWhen) || !x.doneWhen.length || !Array.isArray(x.doneWhenResults)) return '';
-  const rs = x.doneWhenResults.slice(0, x.doneWhen.length).filter((r) => r && typeof r.met === 'boolean' && typeof r.how === 'string');
-  if (!rs.length) return '';
-  const acc = (r) => beforeAcceptOf(x, r);
-  const old = (r) => !acc(r) && !!(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.at === 'string' && r.replaced.at);
-  const met = rs.filter((r) => r.met === true && !old(r) && !acc(r)).length;
-  const not = rs.filter((r) => r.met === false && !old(r) && !acc(r)).length;
-  const rep = rs.filter(old).length;
-  const accd = rs.filter(acc).length;
-  return '  [' + met + ' of ' + x.doneWhen.length + ' checks reported met' + (not ? ', ' + not + ' reported not met' : '')
-    + (rep ? ', ' + rep + ' reported before a file was replaced' : '') + (accd ? ', ' + accd + ' reported before the build was accepted' : '') + ']';
 }
 /* kosmos#8259: whether the person was told about a hold that waits on them, and answered since, from the marks
    engine/holdtold.js keeps. Not told: says how to tell them so Kosmos sees it. */
