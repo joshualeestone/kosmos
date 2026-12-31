@@ -129,8 +129,8 @@ const MODELS = [
   // #9793 (Splinter, 2026-12-31): Opus 5.6 and Sonnet 5.6 (released 2026-12-21). Ids claude-opus-5-6 and
   // claude-sonnet-5-6 as Anthropic's models overview lists them (dateless), and both are in the installed
   // Claude Code 2.1.358's own model catalog. Each leads its tier, as 5.5 did; every older row stays and the
-  // DEFAULT is decided on #9793, not here. Named in status.js MODEL_NAMES and priced in engine/usageprice.js and
-  // web/index.html USAGE_MODEL_PRICES too.
+  // DEFAULT is decided on #9793, not here. Named in status.js MODEL_NAMES and priced in engine/usageprice.js,
+  // web/index.html USAGE_MODEL_PRICES and ios/Kosmos/UsageLogic.swift (the phone's copy) too.
   { key: 'opus56', provider: 'anthropic', label: 'Claude Opus 5.6', arg: 'claude-opus-5-6',
     why: 'The newest Opus. For long, involved work.' },
   // #3459 (Josh, 2026-09-23): add Opus 5.5, then the newest Opus. Id claude-opus-5-5
