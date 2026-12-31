@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: sbadgeplay-12049
-diff_hash: 5a67cf8b9e5bf3088f9b117dc159c8cc205fc616c403fb3f2e24d29a82750ed4
+diff_hash: 762029291424685468ca810611340c6d38cb4c76cf0cae0744e9ce3a56425c98
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-31T22:39:11Z
-iterations: 11
+timestamp: 2026-12-31T23:55:00Z
+iterations: 12
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 11 (6 before the rebuild, 5 after)
-**Converged:** Yes (iteration 11, NITs only)
+**Iterations:** 12 (6 before the rebuild, 6 after)
+**Converged:** Yes (iteration 12, NITs only)
 **Total findings:** 0 BLOCKERs, 7 WARNINGs (3 review, 2 CI before the rebuild; 2 review after), 0 CONVENTIONs, plus 2 final-validation findings; NITs listed below
 **Fixed:** all 7 WARNINGs and both validation findings | **Deferred:** 0 | **Asked (awaiting user):** 0
 
@@ -22,7 +22,7 @@ and was reverted by #12067. This branch was rebuilt on main after the revert as 
 conflicted with the reverted lines; the old head is 9bc3fb243f) and draws the X as two span bars. Iterations 7 to 11
 reviewed the whole branch diff, origin/main...HEAD, fresh.
 
-Correction to iteration 6 below: the body-wide :has hides were NOT the cause of the reactpin failure. Changing them
+Correction to iteration 6 below: neither the body-wide :has hides nor #12050's svg caused the reactpin failure (see iteration 12: run order). Changing them
 (80a662bcd3) did not clear it; reversing #12050's page change did (runs 53034076462 and 53037622432). The sibling
 selectors stay, as reviewed. A comment that repeated the :has claim was cut in iteration 9.
 
@@ -121,6 +121,16 @@ Final validation (6j) on that head failed: the surface gate read the word "grid"
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings. Final validation passed (hash 5a67cf8b9e5b); render-storebadge-10934 all passed in chromium and webkit (104), the cross centred at 0 px both ways with the 3 px control reading off; render-reactpin-11480 passed in this computer's WebKit (9 of 9) on def0b81aeb, which is not CI's Linux WebKit. Only this PR's CI run shows that.
+
+#### Iteration 12 (after a correction)
+CI's Linux WebKit still failed render-reactpin-11480 with the two-bar X (job 164270620994). Ice Cream Kitty then measured the real cause (#12074, run 53057009346): the check's WebKit arm fails whenever it is the first WebKit check in a job, 5 of 5 each way, badge or no badge. My "#12050 broke it" runs had differed in run order. 26d7736958 cuts the svg-cause claim from the X's comment and the plan. Validation passed (hash 762029291424); unit 9 of 9.
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+**Converged** - no new actionable findings.
+- [NIT] plan says "two :has hides"; only the room rule uses :has
+- [NIT] old key never removed (again)
+- [NIT] the stacked arm sets has-myagents on the home panel, not an agent page
 
 ### Final Ledger
 
