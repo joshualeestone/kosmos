@@ -110,7 +110,7 @@ test('the page paints the saved list, and the Refresh button posts', () => {
   assert.match(html, /fetch\('\/api\/connections\/account', \{ cache: 'no-store' \}\)/);
   assert.match(html, /fetch\('\/api\/connections\/account\/refresh', \{ method: 'POST', cache: 'no-store' \}\)/);
   assert.match(html, /!a\.ok \? '<li><span class="cf-act">Could not read<\/span><\/li>'/, 'an unread answer is never painted as None');
-  assert.match(html, /at\.textContent = 'Could not check';/, 'a failed Refresh says so');
+  assert.match(html, /at\.textContent = 'Could not check' \+ \(CA_AT != null \? '\. Checked ' \+ cfAgo\(CA_AT\) : ''\);/, 'a failed Refresh says so and keeps the age');
 });
 
 test('the page words each state as the engine does', () => {

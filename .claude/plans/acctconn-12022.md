@@ -60,3 +60,23 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   - NIT user-scope stdio servers from an untrusted folder: MEASURED with a throwaway config and a marker server: not
     started untrusted, started when trusted (control). NIT STATES vs CA_WORDS: test now checks they agree.
   - Mutations: gate always true, auth env kept, ever rule off, first base regardless: each red; restored 20/20.
+- R3 (opus, at 251f2777b9): 0 BLOCKER, 3 WARNING, 1 CONVENTION, 6 NIT.
+  - W a hung child (SIGTERM only, output held open) blocks every Refresh: FIXED, a hard timer SIGKILLs and answers
+    could-not-read; `done` answers once. Test: a child that sleeps 30 s answers in under 5 s, folder removed.
+  - W unreadable config or absent field still allowed None: FIXED in part. Unreadable or a non-list field -> unknown ->
+    could-not-read (test: the fake corrupts the config during the run, so the trust check passed first; a
+    first version of this test passed for the wrong reason, because the trust check refused the corrupt config
+    before running, caught by mutation). An ABSENT field stays "no": MEASURED, a fresh config has no such field, so
+    treating absent as unknown would show "Could not read" forever to everyone with no connectors. Weakest premise:
+    a future Claude Code that drops the field AND a failed fetch would read as None.
+  - W Windows ProgramData/Public are writable by other accounts and untested: FIXED by dropping them; only the temp
+    folder; on Windows with a trusted home the box reads "Could not read" (header says so).
+  - C comments: TMPDIR sentence and AUTH_ENV "each account answers for itself" softened; AUTH_ENV adds
+    ANTHROPIC_BASE_URL and CLAUDE_CODE_USE_FOUNDRY.
+  - NIT failed Refresh hid the age: FIXED ("Could not check. Checked 2 hours ago"). NIT read() shape: FIXED (filters
+    accounts and rows; state must be a STATES key; page uses hasOwnProperty). NIT a trust entry per run: MEASURED,
+    three runs left no entry in the home config. NIT name with ": ": FIXED (greedy name before the URL); cap now 200
+    and over the cap is could-not-read. NIT inflight join with other deps, no cooldown on POST: not taken (one
+    caller in production; the POST is behind the cross-site guards and is the person's own press). NIT source-text
+    page test: kept, the browser check covers behaviour.
+  - Mutations: no hard timer, unreadable config -> no, silent cap, read unfiltered: each red; restored.

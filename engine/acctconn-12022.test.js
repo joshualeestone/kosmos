@@ -230,6 +230,17 @@ test('the real run, round 2: sign-in variables stripped, the first untrusted bas
     fs.writeFileSync(path.join(acct, '.claude.json'), JSON.stringify({ claudeAiMcpEverConnected: ['claude.ai Gmail'] }));
     r = await ac.refresh({ accounts: () => [{ dir: acct, label: 'b' }], mayRun: true, tmp: okBase });
     assert.equal(r.accounts[0].ok, false, 'had one, now an empty list: could-not-read, never None');
+    /* The config is readable when the run starts (so the trust check passes) and half written when it ends. */
+    fs.writeFileSync(path.join(acct, '.claude.json'), JSON.stringify({}));
+    write('printf "{half" > "' + path.join(acct, '.claude.json') + '"\n');
+    fs.rmSync(marker, { force: true });
+    r = await ac.refresh({ accounts: () => [{ dir: acct, label: 'b' }], mayRun: true, tmp: okBase });
+    assert.equal(fs.existsSync(marker), true, 'the run did start (not refused by the trust check)');
+    assert.equal(r.accounts[0].ok, false, 'a config that cannot be read after the run: could-not-read, never None');
+    write('');
+    fs.writeFileSync(path.join(acct, '.claude.json'), JSON.stringify({ claudeAiMcpEverConnected: [] }));
+    r = await ac.refresh({ accounts: () => [{ dir: acct, label: 'b' }], mayRun: true, tmp: okBase });
+    assert.equal(r.accounts[0].ok, true, 'CONTROL: a readable empty record is None');
     /* 4. Without an explicit mayRun the real gate decides, and under the test runner it says no. */
     fs.rmSync(marker, { force: true });
     r = await ac.refresh({ accounts: () => [{ dir: '/nohome-12022/.claude-a', label: 'a' }], tmp: okBase });
@@ -242,8 +253,42 @@ test('the real run, round 2: sign-in variables stripped, the first untrusted bas
   }
 }, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });
 
-test('runBases: the system temp folder last, and on Windows ProgramData and Public first', () => {
-  const b = ac.runBases();
-  assert.equal(b[b.length - 1], os.tmpdir());
-  if (process.platform !== 'win32') assert.equal(b.length, 1);
+test('runBases: only the system temp folder, on every platform (no folder other accounts can write to)', () => {
+  assert.deepEqual(ac.runBases(), [os.tmpdir()]);
 });
+
+test('parse: a name holding ": " keeps it whole; more rows than the cap is could-not-read', () => {
+  assert.deepEqual(ac.parse('Checking MCP server health…\n\nclaude.ai Acme: CRM: https://x - ✔ Connected\nclaude.ai Acme: Docs: https://y - ⊘ Disabled\n'),
+    { ok: true, rows: [{ name: 'Acme: CRM', state: 'on' }, { name: 'Acme: Docs', state: 'off' }] });
+  const many = ['Checking MCP server health…', ''];
+  for (let i = 0; i < 201; i += 1) many.push('claude.ai C' + i + ': https://x - ✔ Connected');
+  assert.deepEqual(ac.parse(many.join('\n')), { ok: false });
+  assert.equal(ac.parse(many.slice(0, 202).join('\n')).rows.length, 200, 'CONTROL: exactly the cap reads');
+});
+
+test('read: a saved file of the wrong shape keeps only well-formed accounts and rows', () => {
+  fs.writeFileSync(ac.file(), JSON.stringify({ at: 5, accounts: [
+    { label: 'a', ok: true, rows: 'nope' },
+    null,
+    { label: 'b', ok: true, rows: [{ name: 'X', state: 'constructor' }, { name: 'Y', state: 'on' }, { name: 3, state: 'on' }] },
+  ] }));
+  assert.deepEqual(ac.read(), { at: 5, accounts: [{ label: 'b', isDefault: false, ok: true, rows: [{ name: 'Y', state: 'on' }] }] });
+});
+
+test('the real run: a child that never finishes is killed and answers could-not-read, its folder removed', async () => {
+  const bin = path.join(SB, 'fakehang');
+  fs.writeFileSync(bin, '#!/bin/sh\necho "Checking MCP server health…"\nexec sleep 30\n', { mode: 0o755 });
+  const tmp = fs.mkdtempSync(path.join(SB, 'hang-'));
+  const before = process.env.AGENT_WORKFORCE_CLAUDE_BIN;
+  process.env.AGENT_WORKFORCE_CLAUDE_BIN = bin;
+  try {
+    reset();
+    const t0 = Date.now();
+    const r = await ac.refresh({ accounts: () => [{ dir: '/nohome-12022/.claude-h', label: 'h' }], mayRun: true, tmp, timeoutMs: 60000, hardMs: 300 });
+    assert.equal(r.accounts[0].ok, false);
+    assert.ok(Date.now() - t0 < 5000, 'answered by the hard limit, not by the child');
+    assert.deepEqual(fs.readdirSync(tmp), []);
+  } finally {
+    if (before === undefined) delete process.env.AGENT_WORKFORCE_CLAUDE_BIN; else process.env.AGENT_WORKFORCE_CLAUDE_BIN = before;
+  }
+}, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });
