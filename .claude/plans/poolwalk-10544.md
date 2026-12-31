@@ -151,3 +151,9 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
   - N1: the stale "left to the next run" comment, and the header's access entry names the rule.
   - N2: once one regrant in a group is refused, no other name in it asks for one (tested where the second would fit).
   - 43 tests; round 8 mutants 2 of 2 red.
+- Round 9 (sonnet, 94232222c5): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 5 NIT. CONVERGED. NITs left, for c2b:
+  - c2b passes the step-1 pass's demoted names in (demotedOnce lives in one storeBatch call; an earlier c1 extend pass's
+    demotion is not seen).
+  - seal() can also run twice after a PUT 200 short of floorMs that the extend demotes; the header names only the 412 path.
+  - Untested: the refund of a regrant refused before sending, and the "retry after its deadline" regrant arm.
+  - A test premise message says W52 where the seal is now THIS_WEEK.
