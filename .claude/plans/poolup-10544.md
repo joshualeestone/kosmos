@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.21 (written whole after nine design reviews, then rounds 10 to 30 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.22 (written whole after nine design reviews, then rounds 10 to 31 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -18,7 +18,15 @@ Three properties carry it:
   back to today's weekly path, unchanged in what it spends and what it decides, and needing none of the pool's routes: a failed probe of any kind makes
   that run weekly; an UNCHANGED answer (#12033: ok with unchanged, the walk's contentHash equal to the period's sealed
   one, so no manifest is needed) is a SUCCESSFUL ending for a pool run and a weekly run alike: no fall-through, no
-  weekly mark, the run mark cleared and accessFaultSince handled as for a clean run (review 30); ONE pool run that
+  FAILURE mark, the run mark cleared (review 30). Only a pool run's unchanged ending counts as a clean pool run for
+  accessFaultSince; a weekly one leaves it as it is. An unchanged ending in a period whose reason is choice, and whose
+  stored manifest is a weekly one, sets the weekly-by-choice mark as a completed weekly backup would (review 31). THE
+  HASH SEPARATES THE TWO KINDS (review 31): #12033's contentHash covers the weekly namingKeyId and files[].chunks; a pool
+  manifest's hash also covers the POOL naming key id and its pool names, so a pool run never answers unchanged against
+  a weekly manifest, nor a weekly run against a pool one; and a pool run's write drops `sealed` whenever a name of the
+  run was demoted (NoSuchKey or unknown), a rotation happened, or the pool bucket changed, as withRun already does for
+  staleIndex and a bucket change, so its weekly fall-through never answers unchanged against a manifest that names a
+  missing object or another bucket; ONE pool run that
   ends without a completed manifest or an unchanged answer (transient, access, abandon, any cause) FALLS
   THROUGH TO TODAY'S WEEKLY RUN IN THE SAME TICK (exempt from #12032's pacing and from the tick's backoff, since a
   laptop may never wake again that week; #12032 as built, PR #12033, has no such exemption: a run that sent a manifest
@@ -263,8 +271,9 @@ c. #12032's rules, with the probe's period, which must EQUAL periodOf(now()) (#1
    review 23 and 24): the 4-hour pacing, at most 40
    manifest grant requests a period (the unchanged skip within the period is #12033's too, but it is not a pre-check:
    it is decided after the walk, just before the seal, and is a successful ending, P4); pool mode also needs the count plus 2 * (MAX_REGRANTS + 1) = 8
-   within the 40 (uploadManifest asks up to MAX_REGRANTS + 1 = 4 grants, backupupload.js:86 and :762; #12032 starts
-   none at 40 or more), so the pool run and its fallback can each use all four.
+   within the 40 (uploadManifest asks up to MAX_REGRANTS + 1 = 4 grants, backupupload.js:86 and :762; #12033 refuses
+   a run when manifestAsks + 4 > 40, and moves a run's count to the relay's next week through chargedPeriod; the
+   fallback's re-read sees the count after any such move), so the pool run and its fallback can each use all four.
 d. Listing as today. PREDICTION: every listed file whose stat and scan key match the stat cache predicts its cached names (UNKNOWN
    names predict nothing and the file is unpredicted; SKIPPED predicts no chunks).
 e. The gate. TODAY'S PRE-CHECK, unchanged, in its own units (for a company, chunksMax and the byte bound,
@@ -393,7 +402,8 @@ poolCount, lastRecordedBatch, the run's stat entries }. Batches of at most 900 n
 (64 KiB signed-body cap; a test asserts the largest fits), one in flight, each signed afresh; `replayed`: sign again and
 send; a resume starts after lastRecordedBatch. Outcomes:
 - recorded: on; COMPLETE when the relay counts the list complete. Only then: the last completed manifest, its names and
-  the stat cache are recorded (in the table, then the state file).
+  the stat cache are recorded (in the table, then the state file). On an unchanged answer instead: the stat cache alone
+  (the last completed manifest stays the earlier one).
 - `backup_pool_stale`: extend that batch's names (two /extend calls: 900 > 500), send every retention request, retry
   once. Any name `unknown` or NoSuchKey: it becomes a CANDIDATE with its proved seal and the manifest is ABANDONED;
   a second stale: ABANDON, and that batch's names become CANDIDATES with their seals (the next run HEADs them).
@@ -492,6 +502,10 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   Review 30: two pool runs in one period over the same tree: the second answers unchanged, uploads nothing, writes its
   stat entries and leaves the period in pool mode; an unchanged weekly run writes its stat entries after its final
   state write.
+  Review 31: a pool run after a weekly manifest in the same period does not answer unchanged (and the reverse); a pool
+  run with a demoted name, a rotation or a bucket change drops sealed, so its fallback seals; a weekly unchanged ending
+  leaves accessFaultSince set; a choice period whose manifest came from a pre-2d weekly run gets its weekly-by-choice
+  mark from a later unchanged ending.
 - Re-gate: a coordinator answering `unknown` for every extend name ends the run before any upload and the weekly run
   fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark of kind run, in a
   period with no reason, makes the period weekly. A new epoch keeps the period's marks.
@@ -712,3 +726,9 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   skip ends a run with no manifest after the walk, which P4 read literally as a failed pool run (a weekly re-upload
   of the whole tree and the period marked failure); it is a successful ending for both kinds of run, moved out of the
   2c pre-checks, and its run writes its stat entries.
+- Design review 31 (opus) on 5.21: 0 BLOCKER, 3 WARNING, 2 NIT, edited in place (5.22). WARNINGs: the hash did not
+  tell a pool manifest from a weekly one, so a fallback could answer unchanged against a manifest naming a missing
+  object or another bucket (the hash covers the pool key and names; sealed dropped on a demotion, rotation or bucket
+  change); unchanged endings never set the weekly-by-choice mark (they do, in a choice period over a weekly manifest);
+  a weekly unchanged ending could clear accessFaultSince (only a pool run's does). NITs: #12033's cap test quoted; the
+  recorded outcome names the unchanged case.
