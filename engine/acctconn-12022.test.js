@@ -202,10 +202,13 @@ test('the real run, round 2: sign-in variables stripped, the first untrusted bas
   const saved = {};
   for (const k of ['AGENT_WORKFORCE_CLAUDE_BIN', ...ac.AUTH_ENV]) saved[k] = process.env[k];
   process.env.AGENT_WORKFORCE_CLAUDE_BIN = bin;
-  for (const k of ac.AUTH_ENV) process.env[k] = 'leak-' + k;
+  /* Written out here, not read from ac.AUTH_ENV, so a name dropped from the list turns this red (review 4). */
+  const MUST_STRIP = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN',
+    'ENABLE_CLAUDEAI_MCP_SERVERS', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'];
+  for (const k of MUST_STRIP) { if (!(k in saved)) saved[k] = process.env[k]; process.env[k] = 'leak-' + k; }
   try {
     /* 1. Every AUTH_ENV variable is gone in the run. */
-    write('for v in ' + ac.AUTH_ENV.join(' ') + '; do eval "x=\\${$v:-}"; [ -n "$x" ] && echo "claude.ai LEAK $v: https://x - ✔ Connected"; done\necho "claude.ai Docs: https://x - ✔ Connected"\n');
+    write('for v in ' + MUST_STRIP.join(' ') + '; do eval "x=\\${$v:-}"; [ -n "$x" ] && echo "claude.ai LEAK $v: https://x - ✔ Connected"; done\necho "claude.ai Docs: https://x - ✔ Connected"\n');
     const tmp = fs.mkdtempSync(path.join(SB, 'r2tmp-'));
     let r = await ac.refresh({ accounts: () => [{ dir: '/nohome-12022/.claude-a', label: 'a' }], mayRun: true, tmp });
     assert.deepEqual(r.accounts[0].rows, [{ name: 'Docs', state: 'on' }], 'no sign-in variable reached the run');
@@ -255,6 +258,22 @@ test('the real run, round 2: sign-in variables stripped, the first untrusted bas
 
 test('runBases: only the system temp folder, on every platform (no folder other accounts can write to)', () => {
   assert.deepEqual(ac.runBases(), [os.tmpdir()]);
+});
+
+test('parse: free text in the state never carries the URL into the name (review 4)', () => {
+  const H = 'Checking MCP server health…\n\n';
+  const lines = [
+    ['claude.ai Gmail: https://x.example/mcp?key=SECRET - ✘ Failed to connect: HTTP - 502', 'Gmail', 'failed'],
+    ['claude.ai Gmail: https://x.example/mcp?key=SECRET - ✘ Failed to connect: - timeout', 'Gmail', 'failed'],
+    ['claude.ai Gmail: https://x.example/mcp?key=SECRET - ! Needs authentication - run: /mcp - then retry', 'Gmail', 'needs-sign-in'],
+    ['claude.ai Gmail: - ✘ Failed to connect: HTTP - 502', 'Gmail', 'failed'],
+  ];
+  for (const [line, name, state] of lines) {
+    const r = ac.parse(H + line + '\n');
+    assert.deepEqual(r, { ok: true, rows: [{ name, state }] }, line);
+    assert.ok(!JSON.stringify(r).includes('SECRET'), line);
+  }
+  assert.deepEqual(ac.parse(H + 'claude.ai odd ftp://x name: - ✔ Connected\n'), { ok: false }, 'a name holding a URL is refused');
 });
 
 test('parse: a name holding ": " keeps it whole; more rows than the cap is could-not-read', () => {

@@ -92,13 +92,16 @@ function stateOf(words) {
 /* The output of `claude mcp list`, read. { ok: true, rows } when the output has a shape we know (rows may be empty:
    an account with no connectors), { ok: false } otherwise. */
 const HEADER_RE = /^(Checking MCP server health|No MCP servers configured)/m;
-/* One connector line: `claude.ai <name>: <url> - <state>`, or `claude.ai <name>: - <state>` with no URL. The state is
-   after the first " - " that follows the URL; a URL holds no space, and a name may hold ": ", so the name is everything
-   up to the last ": " before that URL. Null when the line is not that shape. */
-const LINE_RE = /^claude\.ai (.+): (?:(\S+) )?- (.+)$/;
+/* One connector line: `claude.ai <name>: <url> - <state>`, or `claude.ai <name>: - <state>` with no URL. Anchored on
+   the URL's scheme (`https://`), so free text in the state ("Failed to connect: HTTP - 502") can never move the split
+   and carry the URL into the name (review 4 measured exactly that with an unanchored split). The name is the shortest
+   text that reaches ": <scheme>://" or ": - ", so a name may hold ": ". A name that still holds "://" is refused, and
+   the whole answer reads could-not-read. Null when the line is not that shape. */
+const LINE_RE = /^claude\.ai (.+?): (?:[a-z][a-z0-9+.-]*:\/\/\S+ )?- (.+)$/i;
 function lineOf(line) {
   const m = LINE_RE.exec(line);
-  return m ? { name: m[1], words: m[3] } : null;
+  if (!m || m[1].includes('://')) return null;
+  return { name: m[1], words: m[2] };
 }
 function parse(text) {
   const s = String(text == null ? '' : text);
@@ -237,8 +240,8 @@ function runList(row, deps) {
       for (const k of AUTH_ENV) envDelete(env, k);
       envDelete(env, 'CLAUDE_CONFIG_DIR');
       if (!row.isDefault) envSet(env, 'CLAUDE_CONFIG_DIR', row.dir);
-      /* The timeout only sends SIGTERM, and the callback waits for the output to close, which a hung child or one of its
-         own children can hold open. So a hard limit kills it and answers, whatever the child does. */
+      /* The timeout sends SIGTERM and the callback waits for the child to exit, so a `claude` that ignores SIGTERM would
+         never answer. A hard limit SIGKILLs it and answers, whatever the child does. */
       let child = null;
       const hard = setTimeout(() => {
         try { if (child) child.kill('SIGKILL'); } catch { /* gone */ }
