@@ -823,3 +823,38 @@ test('round 13: a write that lands while a load reads makes that load stale; a s
     await assert.rejects(a.addSeal(name(4), seal(4)), (e) => e.cause && e.cause.code === 'ESTALE', 'stale by the count, before any inode check');
   }
 });
+
+test('round 14: after a torn tail, each append starts where the last ended; a compaction then an append keeps the file whole; a stale table answers nothing', { timeout: 10000 }, async () => {
+  const b = block();
+  {
+    const [org, member] = ids();
+    const s = await pt.startTable(org, member, b);
+    await s.addSeal(name(1), seal(1));
+    fs.appendFileSync(pt.fileFor(org, member), '{"t":"c","n":"ab');
+    const t = await pt.loadTable(org, member, b);
+    assert.equal(await t.addSeal(name(2), seal(2)), 'added');
+    assert.equal(await t.addSeal(name(3), seal(3)), 'added');
+    assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()].sort(), [name(1), name(2), name(3)].sort(), 'the second append did not cut the first');
+  }
+  {
+    const [org, member] = ids();
+    const s = await pt.startTable(org, member, b);
+    await s.addSeal(name(1), seal(1));
+    fs.appendFileSync(pt.fileFor(org, member), '{"t":"c","n":"ab');
+    const t = await pt.loadTable(org, member, b);
+    t.setManifestNames([name(5), name(6), name(7)]);          // the compacted file is longer than what was read
+    await t.compact();
+    assert.equal(await t.addSeal(name(4), seal(4)), 'added');
+    const back = await pt.loadTable(org, member, b);          // not corrupt: no cut into the compacted file
+    assert.deepEqual([...back.names.keys()].sort(), [name(1), name(4)].sort());
+    assert.deepEqual([...back.manifestNames].sort(), [name(5), name(6), name(7)].sort(), 'the compacted lines were not cut');
+  }
+  {
+    const [org, member] = ids();
+    const a = await pt.startTable(org, member, b);
+    await a.addSeal(name(8), seal(8));
+    const other = await pt.loadTable(org, member, b);
+    assert.equal(await other.drop(name(8)), true);
+    await assert.rejects(a.addSeal(name(8), seal(8)), (e) => e.cause && e.cause.code === 'ESTALE', 'not known: the file no longer has it');
+  }
+});
