@@ -305,17 +305,17 @@ cat > "$TMP/hdi-bin/hdiutil" <<'FAKEEOF'
 # HDI_DIR is where it counts its calls; a hang records its pid there first.
 case "${1:-}" in
   detach) exit 0 ;;
-  info) [ "$HDI_FAKE" = info-hang ] || exit 0; echo $$ >> "$HDI_DIR/hdi.pid"; exec sleep 30 ;;
+  info) [ "$HDI_FAKE" = info-hang ] || exit 0; echo $$ >> "$HDI_DIR/hdi.pid"; exec perl -e 'select(undef, undef, undef, 30)' ;;
   attach)
     case "$HDI_FAKE" in
-      attach-hang) echo $$ >> "$HDI_DIR/hdi.pid"; exec sleep 30 ;;
+      attach-hang) echo $$ >> "$HDI_DIR/hdi.pid"; exec perl -e 'select(undef, undef, undef, 30)' ;;
       info-hang) case "$*" in *decoy.dmg*) printf '/dev/disk99\tApple_APFS\n'; exit 0 ;; esac; exit 1 ;;
     esac
     exit 0 ;;
 esac
 n=$(cat "$HDI_DIR/hdi.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$HDI_DIR/hdi.n"
 case "$HDI_FAKE" in once) [ "$n" -ge 2 ] && exit 0 ;; fail) exit 1 ;; attach-hang|info-hang) exit 0 ;; esac
-echo $$ >> "$HDI_DIR/hdi.pid"; exec sleep 30
+echo $$ >> "$HDI_DIR/hdi.pid"; exec perl -e 'select(undef, undef, undef, 30)'
 FAKEEOF
 chmod +x "$TMP/hdi-bin/hdiutil"; export HDI_DIR="$TMP"
 # $1 = HDI_FAKE, $2 = create or attach. Sets _brc (the call's exit code), _bn (create calls made), _bstop (HDI_STOPPED),

@@ -59,4 +59,6 @@ counts as possibly attached. Not measured under load; reasoned from the nested r
   lookups instead of one).
 - review round 4 fix: a mutant without the interrupt bookkeeping reds only the cancel control. The test passes started
   as ./test-stopmark-6651.sh from inside tools/.
+- CI on PR #12062: tools/test-sleep-control-guard-6710.sh refused the fake's bare `exec sleep 30` (pre-pr does not run
+  that guard). The fake now waits with perl select, as the guard asks; the guard passes 220 of 220 locally.
 - real hdiutil on this Mac: all 85 PASS, full-disk case and #7127 check PASS; run time 5 s on main, 24 s here.
