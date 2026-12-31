@@ -86,8 +86,9 @@ test('an answer that is not this list is refused', async () => {
   const cases = [
     ['another pool_count', (d) => { d.pool_count = 11; }, /counts 11 pool chunks, not the 10/],
     ['pool_count as text', (d) => { d.pool_count = '10'; }, /not the 10/],
-    ['recorded past the count', (d) => { d.recorded = 11; }, /records 11, not 3 to 10/],
-    ['recorded fewer than before', (d) => { d.recorded = 2; }, /records 2, not 3 to 10/],
+    ['recorded past the count', (d) => { d.recorded = 11; }, /records 11, not 3 to 7/],
+    ['recorded past this batch (a part list read as complete)', (d) => { d.recorded = 10; }, /records 10, not 3 to 7/],
+    ['recorded fewer than before', (d) => { d.recorded = 2; }, /records 2, not 3 to 7/],
     ['recorded not an integer', (d) => { d.recorded = 5.5; }, /records 5.5/],
     ['no recorded', (d) => { delete d.recorded; }, /records undefined/],
   ];
@@ -173,8 +174,29 @@ test('the manifest grant sends pool_count only when there is one, and a hand-ove
 
 test('poolListsUsedUp tells the pool-lists 429 from a manifests or bytes 429', () => {
   assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's pool lists are used up (3 left)" }), true);
-  assert.equal(up.poolListsUsedUp({ status: 429, because: 'refused: this period\'s manifests are used up' }), false);
-  assert.equal(up.poolListsUsedUp({ status: 429, because: 'refused: over the byte allowance' }), false);
+  // The relay's own other 429 sentences (backup.rs), as the tunnel passes them on.
+  assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's manifest allowance is used up (0 left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)" }), false);
+  assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's backup bytes are used up (0 bytes left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)" }), false);
+  assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's backup allowance is used up (0 objects and 0 bytes left) (HTTP 429, code backup_quota)" }), false);
   assert.equal(up.poolListsUsedUp({ status: 400, because: 'pool lists are used up' }), false, 'a 429 only');
   assert.equal(up.poolListsUsedUp(null), false);
+});
+
+test('review b3 r1: the batch at the count edge: exactly recordedBefore + batch accepted, the whole list completes only on its last batch', async () => {
+  const c = listCoordinator(10, { tamper: (d) => { d.recorded = 7; } });
+  const r = await up.askManifestPool(c.macRequest, MKEY, names(4, 3), 10, 3);
+  assert.equal(r.ok, true, r.out && r.out.because);
+  assert.equal(r.complete, false);
+  const last = await up.askManifestPool(listCoordinator(10, { tamper: (d) => { d.recorded = 10; } }).macRequest, MKEY, names(3, 7), 10, 7);
+  assert.equal(last.complete, true);
+});
+
+test('review b3 r1: poolBatchesOf refuses what could never reach its count: a Set, a repeat across batches, a bad name, nothing', () => {
+  const all = names(1000);
+  assert.equal(up.poolBatchesOf(new Set(all)), null);
+  assert.equal(up.poolBatchesOf([...all, all[0]]), null, 'the repeat lands in the second batch');
+  assert.equal(up.poolBatchesOf([...all.slice(1), 'XYZ']), null);
+  assert.equal(up.poolBatchesOf([]), null);
+  assert.equal(up.poolBatchesOf('abc'), null);
+  assert.deepEqual(up.poolBatchesOf(all).map((b) => b.length), [900, 100]);   // CONTROL
 });
