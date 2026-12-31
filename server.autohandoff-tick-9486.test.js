@@ -33,6 +33,11 @@ const BASE = (() => {
   try { return { a: { ...b.card('a') }, b: { ...b.card('b') } }; } finally { b.restore(); }
 })();
 const S = { a: BASE.a.sessionName, b: BASE.b.sessionName };
+/* kosmos#12048: Kosmos tells about an agent only when it has its launch job (an agent with none is the agent's to save, and
+   says nothing), so each test agent gets its job as this platform keeps it, as in server.autorestart-11999.test.js. Under
+   tests the board restarts nobody, so the reason these tests read is the board's own. */
+const jobfix = require('./test-support/jobfixture');
+for (const s of Object.values(S)) fs.writeFileSync(jobfix.jobPath(s), jobfix.jobFor(s, '/bin/claude', '/bin/tmux', 'opus', mk('acct-' + s), 'claude'));
 const card = (name, percent) => ({ ...BASE[name], context: { percent } });
 /* Required after the fleet's cards are made (review): its restore() resets status seams, and none of them is the server's. */
 const { _autohandoffTickForTest: tick } = require('./server');
