@@ -423,7 +423,10 @@ const WORLDS = { worlds: [{ id: 'w1', name: 'Kosmos 1' }, { id: 'w2', name: 'Cli
           await bf.waitForTimeout(120);
           const bfBefore = await look(bf);
           await bf.evaluate(() => { window.__which = 'four'; });
-          await bf.waitForTimeout(800);
+          /* kosmos#12012: the page's retries back off (200, 600, 1400 ms after the first failed read), so a fixed 800 ms
+             wait missed the recovery twice on a slow WebKit run (12-31). Wait for it, bounded well past the third retry. */
+          await bf.waitForFunction(() => !document.getElementById('worldsw').hidden
+            && document.getElementById('worldsw-name').textContent === 'studio-laptop', null, { timeout: 5000 }).catch(() => {});
           const bfAfter = await look(bf);
           ok(`${t} at boot, Kosmos+ not answering: nothing top-left, then the page reads again and recovers on its own`,
             !bfBefore.shown && bfAfter.shown && bfAfter.name === 'studio-laptop' && !bfAfter.fixed, JSON.stringify({ bfBefore, bfAfter }));

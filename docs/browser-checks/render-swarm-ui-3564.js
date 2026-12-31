@@ -956,9 +956,14 @@ const waitFor = (page, fn, arg, ms = 6000) => page.waitForFunction(fn, arg, { ti
     await page.evaluate(() => { PJ_CURRENT = 'pj1'; document.querySelector('#pj-one-agents [data-agent="crew"] .swmini [data-swarm-on="0"]').click(); });
     for (let i = 0; i < 20 && sent.length === before9; i++) await page.waitForTimeout(100);
     const last = sent[sent.length - 1];
-    chk(last && last.method === 'PUT' && last.url === '/api/project/pj1/swarm/crew' && last.body.on === false
-      && await page.evaluate(() => document.querySelector('#pj-one-agents [data-agent="crew"] .swmini [data-swarm-on="0"]').getAttribute('aria-pressed') === 'true'),
-      'S9 Off sends PUT /api/project/pj1/swarm/crew { on: false } and shows Off', JSON.stringify(last));
+    /* kosmos#12012: the page marks Off only once its PUT has been answered and read, and `sent` fills when the request
+       arrives, so the pressed state is waited for, not read once (a single read lost that race twice on 12-31's run). */
+    const offShown = await waitFor(page, () => {
+      const b = document.querySelector('#pj-one-agents [data-agent="crew"] .swmini [data-swarm-on="0"]');
+      return !!b && b.getAttribute('aria-pressed') === 'true';
+    }, null, 5000);
+    chk(last && last.method === 'PUT' && last.url === '/api/project/pj1/swarm/crew' && last.body.on === false && offShown,
+      'S9 Off sends PUT /api/project/pj1/swarm/crew { on: false } and shows Off', JSON.stringify({ last, offShown }));
     chk(await page.evaluate(() => URL_TAB === 'projects' && !(CURRENT && CURRENT.sessionName === 'crew' && URL_TAB === 'detail')), 'S9 and pressing Off stays on the project (it does not open the swarm\'s page)', await page.evaluate(() => URL_TAB));
 
     // S15: dark. The cluster and the panel draw in the dark theme too (#3946: there is no count badge any more).
