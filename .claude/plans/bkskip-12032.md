@@ -13,8 +13,10 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   manifestAsks (and askedAt when one was sent), counted through backupupload onManifestAsk BEFORE each request.
 - backupstate: per period sealed, manifestAsks, askedAt, askedFor ("<epoch>:<memberKeyId>"), validated on read and
   write; withRun adds manifestAsks and sets sealed only on ok && !unchanged.
-- backuprun: before the walk, paced:true when manifestAsks >= 40, or when askedFor matches and less than 4 hours
-  have passed since askedAt. lastSealed is handed on only when askedFor matches.
+- backuprun: before the walk, overAllowance:true when manifestAsks + 4 (the reservation) would pass 40, so the count
+  never passes 40 (10 of the 50 left); paced:true when askedFor matches and less than 4 hours have passed since
+  askedAt. lastSealed is handed on only when askedFor matches. A manifest the coordinator granted in its next week
+  (chargedPeriod) is counted in that week's slot.
 - backuptick: paced:true neither backs off nor clears said-once reasons.
 - personalbackup noteRun: a paced answer leaves the panel note alone (decided: a paced hour is not a try).
 
@@ -22,6 +24,9 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
 - The count never undercounts: just before its first manifest request a run reserves 4 (the most it can send) on
   disk; a run killed in its manifest step, or whose last write fails, overcounts by up to 4 and waits 4 hours.
 - At 40 requests the run answers overAllowance (the coordinator's own refusal shape), not paced.
+- The week is the Mac clock's (periodOf(now())), moved to the coordinator's when a chunk grant names another week or a
+  manifest is granted in the next one. A discarded state file (discardState) resets the count while the relay keeps
+  its own; the cap's margin is what covers that.
 - A changed tree waits up to 4 hours for its backup (the weakest premise: that 4 hours suits a busy agent).
 
 ## Validation 1 (head 0efd09d67d)
@@ -94,3 +99,15 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - sealedHash, manifestAsks and askedAt ride the run's answer to the tick: nothing reads or logs them.
   - the "sent no request starts no wait" assert is weak; the reservation tests and the cap and pace boundaries pin
     the same rule from the other side.
+- Baron's review on the PR (one blind opus round, head 18b58a18cc): 0 BLOCKER, 3 WARNING, 1 CONVENTION, 4 NIT.
+  - W1 the count is keyed by the Mac clock's week; a manifest granted in the coordinator's next week was counted in the
+    old one: FIXED, the snapshot's newPeriod failure names chargedPeriod (periodOfKey of the stored key) and backuprun
+    counts the run's requests there (its reservation in the old week undone). Tests in both; mutations red. Card
+    corrected (it said the Mac clock week was rejected).
+  - W2 the cap allowed 43: FIXED, refused when manifestAsks + 4 > 40; boundary 36 runs, 37 refused; mutation red.
+  - W3 pool fall-through: Baron's, in his pool plan; no change here.
+  - CONVENTION the Shape line said paced at 40: FIXED above.
+  - NIT sinceAsk >= 0 untested: test added (a clock set back never paces); mutation red.
+  - NIT the snapshot's askedAt used deps.now, which snapshotDeps never passed: FIXED (passed when given).
+  - NIT the zero-ask taker returned no askedAt: it returns askedAt: t now.
+  - NIT discardState resets the count: disclosed above.

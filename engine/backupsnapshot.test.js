@@ -1106,6 +1106,7 @@ test('a manifest filed under another period than its context (Monday passed as i
     const r = await take(k, w.root, st);
     assert.equal(r.ok, false); assert.equal(r.newPeriod, true); assert.equal(r.grantSpent, true);
     assert.ok(r.added.size > 0, 'the stored chunks are returned');
+    assert.equal(r.chargedPeriod, '2026-W42', 'kosmos#12032: names the week the coordinator charged');
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 

@@ -1177,7 +1177,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   // where a restore looking it up by period cannot open it; said, not hidden (it is stored and locked either way).
   const mk = keyOf(m.key) || (owner && ownerOf(m.key) !== owner ? 'under another account path' : null);
   // newPeriod only when the period is what differs; another org or a malformed key is a plain failure.
-  if (mk && periodOnly(m.key) && (!owner || ownerOf(m.key) === owner)) return fail(`the manifest was stored under a key ${mk} (a period boundary passed as it was granted): start again in the new period`, { newPeriod: true, grantSpent: true });
+  if (mk && periodOnly(m.key) && (!owner || ownerOf(m.key) === owner)) return fail(`the manifest was stored under a key ${mk} (a period boundary passed as it was granted): start again in the new period`, { newPeriod: true, grantSpent: true, chargedPeriod: periodOfKey(m.key) });
   if (mk) return fail(`the manifest was stored under a key that is not this snapshot's (${mk})`, { grantSpent: true });
   // sealedInProcess: the seal worker could not be used, so the board waited for the seal (kosmos#7746); its value says
   // which way ('not-sent', 'no-worker', 'worker-ended', 'no-answer').
