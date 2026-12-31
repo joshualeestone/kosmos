@@ -6447,7 +6447,8 @@ test("#1026: modelsFor scopes to the provider, and today OpenAI's list is empty"
   // #3459: seven, after Opus 5.5 was added.
   // #4439: eight, after Sonnet 5.5 was added.
   // #5626: nine, after Haiku 5.5 was added (Haiku 4.5 kept).
-  assert.equal(create.modelsFor('anthropic').length, 10);   // #8461: Fable 5.2 added
+  // #8461: ten, after Fable 5.2 was added.
+  assert.equal(create.modelsFor('anthropic').length, 12);   // #9793: Opus 5.6 and Sonnet 5.6 added
   assert.deepEqual(create.modelsFor('openai'), [],
     'an OpenAI model appeared without anyone adding one, or the filter is wrong');
   // Every entry carries one, or the filter silently drops it from both lists.
@@ -6492,10 +6493,36 @@ test('#4439: the picker offers Claude Sonnet 5.5 by its verified id, and the def
   // The why line states a dated fact, the knowledge cutoff, from Claude Code 2.1.284's catalog
   // (claude-sonnet-5-5 "June 2026", claude-sonnet-5 "January 2026"). Pinned so a change to it is
   // deliberate and re-checked against the catalog, not drift (#4439 review 2).
-  assert.equal(row.why, 'The newest Sonnet, with more recent knowledge (to June 2026). Quick, and good at most work.');
+  // #9793: no longer the newest; the cutoff stays stated.
+  assert.equal(row.why, 'The Sonnet before 5.6, with knowledge to June 2026. Quick, and good at most work.');
   assert.equal(status.modelDisplayName('claude-sonnet-5-5'), 'Claude Sonnet 5.5', 'the board names it as the picker does');
   const def = create.MODELS.filter((m) => m.default);
   assert.deepEqual(def.map((m) => m.arg), ['claude-sonnet-5'], 'CONTROL: Sonnet 5 is still the one default');
+});
+
+test('#9793: the picker offers Opus 5.6 and Sonnet 5.6 by their published ids, each leading its tier, named, priced, and launched as given', WIN_LAUNCHD, () => {
+  const create = require('./create');
+  const status = require('./status');
+  const price = require('./usageprice');
+  const args = create.modelsFor('anthropic').map((m) => m.arg);
+  for (const [key, arg, label, older] of [['opus56', 'claude-opus-5-6', 'Claude Opus 5.6', 'claude-opus-5-5'], ['sonnet56', 'claude-sonnet-5-6', 'Claude Sonnet 5.6', 'claude-sonnet-5-5']]) {
+    const row = create.modelFor('anthropic', key);
+    assert.ok(row, key + ' is not offered by the picker');
+    assert.equal(row.arg, arg);
+    assert.equal(row.label, label);
+    assert.ok(!row.default, label + ' became the default here: the default is decided on #9793, not by adding the row');
+    assert.equal(create.modelFor('anthropic', arg), row, 'the full id does not land on the same row as the key');
+    assert.equal(args.indexOf(arg) + 1, args.indexOf(older), label + ' does not sit directly ahead of its 5.5 row');
+    assert.equal(status.modelDisplayName(arg), label, 'the board does not name it as the picker does');
+    assert.ok(price.modelPrice(arg), arg + ' has no price row, so its usage would be left out of the cost figure');
+  }
+  // CONTROL: a near id is not a model, so the rows above did not widen what is accepted.
+  assert.equal(create.modelFor('anthropic', 'claude-opus-5-6x'), null);
+  recorder();
+  create.setDryRun(false);
+  const r = create.createAgent({ ...BINS, name: 'opusfivesix', role: 'pm', model: 'opus56' });
+  assert.equal(r.outcome, create.OUTCOME.CREATED, r.because);
+  assert.equal(plannedModel('opusfivesix'), 'claude-opus-5-6', 'an agent created on Opus 5.6 does not launch with its id');
 });
 
 test('#5626: the picker offers Claude Haiku 5.5 by its published id, keeps Haiku 4.5 and every other model, and the default stays Sonnet 5', () => {
@@ -6552,10 +6579,12 @@ test('#2140: the Claude picker is ordered most-powerful-first in Josh\'s exact o
     'claude-fable-5-2',   // Fable 5.2 (#8461: newest and most capable, leads)
     'claude-fable-5-1',   // Fable 5.1
     'claude-fable-5',     // Fable 5
-    'claude-opus-5-5',    // Opus 5.5 (#3459: newest Opus, leads the Opus tier)
+    'claude-opus-5-6',    // Opus 5.6 (#9793: newest Opus, leads the Opus tier)
+    'claude-opus-5-5',    // Opus 5.5 (#3459)
     'claude-opus-5',      // Opus 5
     'claude-opus-4-8',    // Opus 4.8
-    'claude-sonnet-5-5',  // Sonnet 5.5 (#4439: newest Sonnet, leads the Sonnet tier)
+    'claude-sonnet-5-6',  // Sonnet 5.6 (#9793: newest Sonnet, leads the Sonnet tier)
+    'claude-sonnet-5-5',  // Sonnet 5.5 (#4439)
     'claude-sonnet-5',    // Sonnet (still the default, mid-list by power)
     'claude-haiku-5-5',   // Haiku 5.5 (#5626: newest Haiku, leads the Haiku tier)
     'claude-haiku-4-5-20251001', // Haiku 4.5 (kept: Josh 10-08, delete no Claude model)

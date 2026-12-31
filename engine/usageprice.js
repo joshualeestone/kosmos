@@ -14,6 +14,10 @@
  * 🛑 NO GUESSING (Splinter): a model with no published price prices as null, never 0 and never an estimate.
  */
 const USAGE_MODEL_PRICES = Object.freeze({
+  // #9793: claude-opus-5-6 and claude-sonnet-5-6 at Anthropic's published rates (Claude API pricing, read 2026-12-31),
+  // the same as their 5.5 rows: cache hits 0.05x input, no long-context tier.
+  'claude-opus-5-6': Object.freeze({ in: 4, out: 20, cw: 5.00, cr: 0.20 }),
+  'claude-sonnet-5-6': Object.freeze({ in: 2, out: 10, cw: 2.50, cr: 0.10 }),
   'claude-opus-5-5': Object.freeze({ in: 4, out: 20, cw: 5.00, cr: 0.20 }),
   'claude-opus-5': Object.freeze({ in: 5, out: 25, cw: 6.25, cr: 0.50 }),
   'claude-opus-4-8': Object.freeze({ in: 5, out: 25, cw: 6.25, cr: 0.50 }),
