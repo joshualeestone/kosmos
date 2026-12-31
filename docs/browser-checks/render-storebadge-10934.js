@@ -15,8 +15,8 @@
  *  - a click on the X removes the badge and keeps the time; a reload leaves it out; a close years old still leaves it out,
  *    and a close under #10934's old key does not (the control);
  *  - dark (the system's): the same black Apple badge (Mona Lisa's review: one Apple badge on a screen);
- *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the X is a cross of two bars centred in its circle within half a pixel (kosmos#12049); the pointer can cross to
- *    it; at rest the gap takes no click;
+ *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the X is a cross of two bars
+ *    centred in its circle within half a pixel (kosmos#12049); the pointer can cross to it; at rest the gap takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
  *  - task 62: closed by the keyboard, the focus goes to the screen's open section or its tab (by the pointer, nowhere); the Close them
  *    bar hides the badge only on the Tasks page; the hide and the My Agents padding rule never overlap or both miss.
@@ -82,7 +82,8 @@ const look = (page) => page.evaluate(() => {
     // And at the X's own centre: an unseen X must not take a click either.
     xFree: (() => { const u = document.elementFromPoint(xr.left + xr.width / 2, xr.top + xr.height / 2); return !(u && u.closest('#sbadge')); })() };
 });
-const settle = (page) => page.waitForFunction(() => { const i = document.querySelector('#sbadge img'); return !i || i.complete; }, null, { timeout: 15000 }).catch(() => {});
+// Every badge image, not only the first: black() needs Google Play's PNG loaded too (kosmos#12049).
+const settle = (page) => page.waitForFunction(() => [...document.querySelectorAll('#sbadge img')].every((i) => i.complete), null, { timeout: 15000 }).catch(() => {});
 // Apple's black badge loaded at 40 px (Mona Lisa's review: the same Apple badge in both themes), then Google Play's, loaded,
 // drawn 60 px with its own margin so its link (its mark) is 40 px high (kosmos#12049, as in the Kosmos+ pane).
 const black = (r) => r.imgs.length === 2 && r.imgs[0].src === '/icons/app-store-black.svg' && r.imgs[0].shown && r.imgs[0].loaded && Math.abs(r.imgs[0].h - 40) < 0.5
