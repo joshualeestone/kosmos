@@ -22,6 +22,14 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 - A link's deadline is this Mac's clock at the ask plus the answer's shortest signed life (b2's lifetimeMs), less a
   minute, so a slow run never sends an expired link.
 
+- An access fault is a short explicit list (an answer failing section 4's checks, a coordinator 3xx or other 4xx, a
+  retention request refused, every request so far 403), never a fall-through: the relay's own switch and consent states
+  (backup_off, backup_not_in_words, personal_backup_key_pending) end as 'member' with their code, and replayed,
+  timestamp_window and a 408 end weekly (review c1 r2). Rejected: reading them all as "any other 4xx", which would set
+  accessFaultSince when a company merely switches backup off.
+- The pass stops at the end of an answer while every request so far is a 403 (review c1 r2), so a later transient
+  cannot hide a broken policy and no more /extend is spent on it.
+
 ## Weakest premise
 - That a 403 on every retention request of the PASS means access, and on some means missing (judged over the pass, not
   one answer, review c1 r1). A pass of a single request answered 403 reads as access though it may be one missing
