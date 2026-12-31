@@ -6,7 +6,7 @@ section 1 and the UNKNOWN reading at parse.
 
 ## In this slice
 - engine/backuppooltable.js (new): the name table beside the state file (header line naming the block it belongs to,
-  then a journal of seal, proof and stat-cache lines). One write queue per table; every append, flush and close under a
+  then a journal of seal, proof and stat-cache lines). One job queue per path, shared by every table on it, and a per-path write count (a table another table has written past refuses to write); every append, flush and close under a
   deadline; an abandoned write is fenced (its path stays unsettled until it settles, and nothing after it is trusted);
   a NUL byte or a cut line is a lost record, never a parsed one; compaction writes a whole new file and renames it.
 - engine/backupstate.js: tableFileFor, and the UNKNOWN reading taken at parse: no block (or a legacy one) with a name
