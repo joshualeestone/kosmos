@@ -113,8 +113,9 @@ function deliveredLines(d, mark) {
 /* kosmos#12055: when Kosmos was last alive before this start. Information only, so it never changes the code: a crash is
    not called wrong (1), because it has already happened and nothing checked after the restart undoes it, and a time that
    could not be read is not 4, because nothing a person checks after a restart depends on it. An older board sends no
-   such part: no line. */
-function lastRunLines(r) {
+   such part: no line. Who started the board is not said: install/kosmos marks the installer's own starts as a person's.
+   `windows` is the answer's own tasks.windows, so the fast startup clause is said only where it applies. */
+function lastRunLines(r, windows) {
   if (r === undefined) return [];
   const p = obj(r);
   if (p.known !== true) return ['Kosmos could not read when it was last alive before this start.'];
@@ -122,19 +123,20 @@ function lastRunLines(r) {
   const started = t(p.startedLocal, p.startedAt) || 'a time it did not record';
   const alive = t(p.lastAliveLocal, p.lastAliveAt);
   const boot = t(p.bootLocal, p.bootAt);
-  const by = p.startedBy === 'person' ? ' A person started it.'
-    : p.startedBy === 'supervisor' ? ' Its supervisor started it (the login item, or a relaunch after a stop).' : '';
   if (!alive) {
-    return [(p.lastAliveUnusable === true
+    return [p.lastAliveUnusable === true
       ? 'The last time Kosmos noted it was alive is later than this start (at ' + started + '), so this computer\'s clock moved and that time is not given.'
-      : 'Kosmos has no last-alive time from before this start (at ' + started + '): on a Mac, kosmos stop removes it on purpose; otherwise this is the first start Kosmos recorded here, or the record could not be read.') + by];
+      : 'Kosmos has no last-alive time from before this start (at ' + started + '). On a Mac or Linux the record is removed when Kosmos is stopped on purpose (kosmos stop, kosmos restart, or an update, which runs them); otherwise this is the first start Kosmos recorded here, or the record could not be read.'];
   }
   const precision = ' Kosmos notes this once a minute while it runs, so it stopped within about a minute after that time (later, if the computer was asleep then).';
-  let main;
-  if (p.aliveBeforeBoot === true && boot) main = 'Kosmos was last alive at ' + alive + '. The computer then restarted (it reports starting at ' + boot + '), and Kosmos started again at ' + started + '.';
-  else if (p.aliveBeforeBoot === false && boot) main = 'Kosmos was last alive at ' + alive + ' and started again at ' + started + '. The computer reports no restart in between (it last started at ' + boot + '), so Kosmos stopped while the computer stayed on: a crash, an update, a switch to another Kosmos, or someone quitting it.';
-  else main = 'Kosmos was last alive at ' + alive + ' and started again at ' + started + '.';
-  return [main + precision + by];
+  if (p.aliveBeforeBoot === true && boot) {
+    return ['Kosmos was last alive at ' + alive + '. The computer then restarted (it reports starting at ' + boot + '), and Kosmos started again at ' + started + '.' + precision];
+  }
+  if (p.aliveBeforeBoot === false && boot) {
+    return ['Kosmos was last alive at ' + alive + ' and started again at ' + started + '. The computer reports no restart in between (it last started at ' + boot + '). If that is right, Kosmos stopped while the computer stayed on: a crash, an update, a switch to another Kosmos, signing out, or someone quitting it.'
+      + (windows === true ? ' On Windows, shutting down with fast startup on does not count as a restart here.' : '') + precision];
+  }
+  return ['Kosmos was last alive at ' + alive + ' and started again at ' + started + '.' + precision];
 }
 
 /** The exit with --check: `read` is renderLines' code (0, 1 or 4), `check` the agent check's exit. A wrong read is 1
@@ -152,7 +154,7 @@ function renderLines(j) {
   let code = 0;
   const mark = (c) => { if (c === 1) code = 1; else if (c === 4 && code === 0) code = 4; };
   const lines = ['Kosmos ' + (typeof j.version === 'string' && j.version ? j.version + ' ' : '') + 'is running and answered.'];
-  lines.push(...lastRunLines(j.lastRun));
+  lines.push(...lastRunLines(j.lastRun, obj(j.tasks).windows === true));
   lines.push(...taskLines(obj(j.tasks), mark));
   lines.push(...agentLines(obj(j.agents), mark));
   storeMark(obj(j.store), mark);
