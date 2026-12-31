@@ -28,7 +28,7 @@
  *
  * fileFor(org, member)            the table's path (backupstate.tableFileFor: the state file's name with .pooltable)
  * headerFor(block)                the header a table for this pool block carries
- * readHeader(org, member)         { exists: false } | { exists: true, header (null when the first line is unreadable) }
+ * readHeader(org, member, { deadlineMs, now }) { exists: false } | { exists: true, header (null when the first line is unreadable) }
  * reading(block, info)            plan section 1's readings at 2d: 'MOVED' | 'FRESH' | 'ADOPT' | 'STRAY' | 'MISSING' |
  *                                 'MISMATCH' | 'MATCH' (rotation owed is judged by the caller first)
  * The UNKNOWN reading (no block, or a legacy one, and a table file present) is taken when the STATE FILE is parsed, in
@@ -66,6 +66,20 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 const FLUSH_UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 const noFlush = (err) => !!err && (FLUSH_UNSUPPORTED.has(err.code) || (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EISDIR')));
 const APPEND_TIMEOUT_MS = 60_000;
+// Paths with an abandoned write that has not settled: no table is loaded or started there until it has (review a2 round 4).
+const unsettled = new Set();
+const refuseUnsettled = (f) => { if (unsettled.has(f)) throw coded('deadline', 'an earlier write to the name table has not settled'); };
+/* A promise raced against an absolute deadline (ms, as clock() reads), rejecting 'deadline'; Infinity races nothing. */
+async function within(promise, deadline, clock, what) {
+  const left = deadline - clock();
+  if (!Number.isFinite(left)) return promise;
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(coded('deadline', `the name table ${what} passed its deadline`)), Math.max(0, left));
+    if (timer.unref) timer.unref();
+  });
+  try { return await Promise.race([promise, late]); } finally { clearTimeout(timer); }
+}
 
 const fileFor = (org, member) => backupstate.tableFileFor(org, member);
 
@@ -81,7 +95,12 @@ function headerOf(x) {
 const sameHeader = (a, b) => !!a && !!b && a.namingKeyId === b.namingKeyId && a.epoch === b.epoch && a.memberKeyId === b.memberKeyId;
 
 /* The first line only, so a reading costs no full load. A link is refused as unreadable, never followed. */
-async function readHeader(org, member) {
+async function readHeader(org, member, opts = {}) {
+  const clock = typeof opts.now === 'function' ? opts.now : Date.now;
+  const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
+  return within(readHeaderNow(org, member), deadline, clock, 'header read');
+}
+async function readHeaderNow(org, member) {
   const f = fileFor(org, member);
   let st;
   try { st = await fs.promises.lstat(f); } catch (err) {
@@ -228,44 +247,62 @@ class Table {
     return mine;
   }
 
-  /* One record on disk. On any failure the file may hold part of the line: tornAt is set to the last whole line, and the
-     next append cuts back to it, so a write error never becomes a line that reads as corrupt. */
+  /* One record on disk, at goodLen. Only a SETTLED, successful write moves goodLen; a write that was attempted and failed
+     sets tornAt (the next write cuts back to the last whole line); a refusal before any write changes nothing, so the
+     guard refuses again next time (review a2 round 4). A write past appendTimeoutMs is abandoned: the table is retired
+     (every later job refused), the abandoned work checks that before each step that touches the file, and while it has
+     not settled the path is marked unsettled, so no load or start in this process can open a table there (a write
+     already issued cannot be cancelled, and could otherwise land on the next table's records). */
   async appendLine(record, flush) {
     const f = fileFor(this.org, this.member);
     const line = Buffer.from(JSON.stringify(record) + '\n', 'utf8');
-    let fh, timer;
+    const pos = this.goodLen, tornAt = this.tornAt, ino = this.ino;
+    let fh = null, attempted = false, cut = false, abandoned = false;
+    const stop = () => { if (abandoned) throw Object.assign(new Error('abandoned'), { code: 'EABANDONED' }); };
     const work = (async () => {
       // A link at the path is refused on every platform (O_NOFOLLOW is undefined on Windows), and so is any file but the
-      // one this table read or wrote, or one shorter than the whole lines it knows: a write past its end would leave a
-      // gap that reads as corrupt (review a2 round 3).
+      // one this table read or wrote, or one whose size is not what it knows: a write there would leave a gap or land on
+      // another writer's lines (review a2 round 3).
       const st = await fs.promises.lstat(f);
+      stop();
       if (!st.isFile()) throw Object.assign(new Error('the name table is not a file'), { code: 'ENOTFILE' });
-      if (this.ino !== null && st.ino !== this.ino) throw Object.assign(new Error('the name table was replaced'), { code: 'EREPLACED' });
-      if (st.size < this.goodLen || (this.tornAt === null && st.size !== this.goodLen)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
+      if (ino !== null && st.ino !== ino) throw Object.assign(new Error('the name table was replaced'), { code: 'EREPLACED' });
+      if (st.size < pos || (tornAt === null && st.size !== pos)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
       // Written at goodLen, not with O_APPEND: on Windows an append handle cannot be truncated (review a2 round 2), and
       // there is one writer per table (one run at a time).
       fh = await fs.promises.open(f, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
-      if (this.tornAt !== null) { await fh.truncate(this.tornAt); this.tornAt = null; }
-      const { bytesWritten } = await fh.write(line, 0, line.length, this.goodLen);
+      stop();
+      if (tornAt !== null) { attempted = true; await fh.truncate(tornAt); cut = true; stop(); }
+      attempted = true;
+      const { bytesWritten } = await fh.write(line, 0, line.length, pos);
       if (bytesWritten !== line.length) throw Object.assign(new Error('a short write'), { code: 'ESHORT' });
       if (flush) { try { await fh.sync(); } catch (err) { if (!noFlush(err)) throw err; } }
     })();
-    // A hung disk never settles: past the deadline the write is abandoned and the table refuses every later job, so a
-    // late-landing write can never race the next one (the run falls through to weekly; the next run loads afresh).
+    const settled = work.then(() => {}, () => {}).then(async () => { if (fh) await fh.close().catch(() => {}); });
+    let timer;
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => reject(Object.assign(new Error('the write passed its deadline'), { code: 'ETIMEDOUT' })), this.appendTimeoutMs);
       if (timer.unref) timer.unref();
     });
     try {
       await Promise.race([work, deadline]);
-      this.goodLen += line.length;
-    } catch (err) {
-      this.tornAt = this.goodLen;
-      if (err && err.code === 'ETIMEDOUT') { this.broken = err; work.catch(() => {}); throw coded('deadline', 'a write to the name table passed its deadline', err); }
-      throw coded('io', 'the name table could not be written', err);
-    } finally {
       clearTimeout(timer);
-      work.finally(() => { if (fh) fh.close().catch(() => {}); }).catch(() => {});
+      await settled;                 // closed before the next job starts (a rename over an open file fails on Windows)
+      this.goodLen = pos + line.length;
+      this.tornAt = null;
+    } catch (err) {
+      clearTimeout(timer);
+      if (err && err.code === 'ETIMEDOUT') {
+        abandoned = true;
+        this.broken = err;
+        unsettled.add(f);
+        settled.then(() => unsettled.delete(f));
+        throw coded('deadline', 'a write to the name table passed its deadline', err);
+      }
+      await settled;
+      // Attempted and failed: the file may hold part of the line (or was cut to tornAt), so the next write cuts back.
+      if (attempted) this.tornAt = cut ? pos : (tornAt !== null ? tornAt : pos);
+      throw coded('io', 'the name table could not be written', err);
     }
   }
 
@@ -374,6 +411,7 @@ function writeFile(f, body) {
 }
 
 async function startTable(org, member, block) {
+  refuseUnsettled(fileFor(org, member));
   const header = headerFor(block);
   const body = JSON.stringify(header) + '\n';
   const ino = writeFile(fileFor(org, member), body);
@@ -387,14 +425,16 @@ async function loadTable(org, member, block, opts = {}) {
   const clock = typeof opts.now === 'function' ? opts.now : Date.now;
   const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
   const f = fileFor(org, member);
+  refuseUnsettled(f);
   let buf, ino = null;
   try {
-    const st = await fs.promises.lstat(f);
+    // The reads themselves race the deadline: a hung disk ends as a caught 'deadline' (review a2 round 4).
+    const st = await within(fs.promises.lstat(f), deadline, clock, 'load');
     if (!st.isFile()) throw coded('corrupt', 'the name table is not a file');
     ino = st.ino;
-    buf = await fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) });
+    buf = await within(fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) }), deadline, clock, 'load');
   } catch (err) {
-    if (err && err.code === 'corrupt') throw err;
+    if (err && (err.code === 'corrupt' || err.code === 'deadline')) throw err;
     if (err && err.code === 'ERR_FS_FILE_TOO_LARGE') throw coded('toolarge', 'the name table is too large to read', err);
     throw coded('io', 'the name table could not be read', err);
   }
