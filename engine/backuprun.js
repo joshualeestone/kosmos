@@ -233,7 +233,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     if (deps.requireProof && !k.proofKey) return { ok: false, because: 'the backup key on this computer gave no proof for this backup, so nothing was backed up' };
     // kosmos#12032: the coordinator grants 50 manifests a period, and charges each grant REQUEST. A run that would send
     // one starts at most every PACE_MS after the last run that sent one (for the same epoch and member key), and none
-    // starts once ASK_CAP requests were sent this period (the rest are left for retries). Checked before the walk, so a
+    // starts when its reservation would take the period's count past ASK_CAP (the rest are left for retries). Checked before the walk, so a
     // paced hour reads and uploads nothing. paced: neither a backup nor a failure (the tick neither clears nor backs off).
     const askedFor = `${k.epoch}:${memberKeyId}`;
     const sinceAsk = now() - (p.askedAt || 0);
@@ -297,6 +297,8 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
         const { leftOut: lo, ...moved } = backupstate.withRun(ref.state, pn, { manifestAsks: result.manifestAsks, askedAt: result.askedAt }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
         ref.state = moved;
         result = Object.assign({}, result, { manifestAsks: 0 });
+        // This week's slot keeps the time, so a clock behind the coordinator's still waits its 4 hours (review 6).
+        if (Number.isSafeInteger(result.askedAt) && result.askedAt > 0) p = Object.assign({}, p, { askedAt: result.askedAt, askedFor });
       } catch { /* a period backupstate does not read: counted where the run ran, the safe side of nothing */ }
     }
     const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
@@ -312,7 +314,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
   return result;
 }
 
-/* kosmos#12032: at most one manifest-sending run every 4 hours (42 a week), and none after 40 requests in a period, of
+/* kosmos#12032: at most one manifest-sending run every 4 hours (42 a week), and none whose reservation would take a period past 40 requests, of
    the coordinator's 50 (kosmos-relay backup.rs MEMBER_MANIFESTS_PER_PERIOD), so retries always have room. */
 const PACE_MS = 4 * 60 * 60 * 1000;
 const MANIFEST_RESERVE = require('./backupupload').MAX_REGRANTS + 1;   // the most manifest requests one run sends
