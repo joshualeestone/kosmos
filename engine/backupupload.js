@@ -987,7 +987,9 @@ function poolListsUsedUp(out) {
    Returns { ok, poolCount, recorded, complete } or { ok: false, because }. */
 function parseManifestPool(data, declared, recordedBefore, batchLen) {
   if (!data || typeof data !== 'object') return { ok: false, because: 'the pool list answer is not an object' };
-  if (!Number.isSafeInteger(batchLen) || batchLen < 1) return { ok: false, because: 'a pool list answer is checked against its batch\'s size' };
+  // Each argument checked (review b3 r2, r3): a missing one makes the ceiling NaN, and every count passes a NaN compare.
+  if (!Number.isSafeInteger(declared) || declared < 1 || !Number.isSafeInteger(recordedBefore) || recordedBefore < 0 || recordedBefore >= declared
+    || !Number.isSafeInteger(batchLen) || batchLen < 1) return { ok: false, because: 'a pool list answer is checked against its declared count, the count recorded before and its batch\'s size' };
   if (data.pool_count !== declared) return { ok: false, because: `the pool list answer counts ${JSON.stringify(data.pool_count)} pool chunks, not the ${declared} this manifest declared` };
   const most = Math.min(declared, recordedBefore + batchLen);
   if (!Number.isSafeInteger(data.recorded) || data.recorded < recordedBefore || data.recorded > most) return { ok: false, because: `the pool list answer records ${JSON.stringify(data.recorded)}, not ${recordedBefore} to ${most}` };
