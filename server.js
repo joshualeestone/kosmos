@@ -34181,7 +34181,11 @@ const server = http.createServer(async (req, res) => {
           if (!viaScreen) {
             let held = null;
             try { const pt = projects.readAll().find((x) => x && x.id === id); held = pt ? tasks.byNumber(pt, taskRepeat[2]) : null; } catch { held = null; }
-            if (held && !held.repeat && tasks.isOnHold(held) && held.onHoldForPerson === true) {
+            /* kosmos#12073: with no words sent (the hold advice's form), a task that does not repeat can only mean the hold, so
+               markTold answers even when it is not a for-you hold, and its refusal names the real reason (not on hold waiting
+               on your person, no part of it is yours, no message since) instead of setTold's, which speaks only of repeating
+               tasks. Words sent mean a repeating task's reading, so they keep setTold's answer; a missing task falls through. */
+            if (held && !held.repeat && ((tasks.isOnHold(held) && held.onHoldForPerson === true) || body.value === undefined)) {
               const out = require('./engine/holdtold').markTold(by, id, Number(taskRepeat[2]));
               if (!out.ok) { sendJson(res, out.status || 400, { error: out.because }); return; }
               sendJson(res, 200, { hold_told: { at: out.at, first: out.first === true, already: out.already === true, answered: out.answered === true, wrote: out.wrote === true, ...(typeof out.said === 'string' ? { said: out.said } : {}) } });

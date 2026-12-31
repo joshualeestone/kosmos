@@ -104,6 +104,47 @@ test('told on a REPEATING task on a for-you hold keeps the reading meaning (#583
   }
 });
 
+/* kosmos#12073: a task that does not repeat and is not (or no longer) a for-you hold is answered by markTold's own reasons,
+   never by setTold's "does not repeat", which led an agent following the hold advice to think the advice was wrong. */
+test('told by an agent on a task that does not repeat names the real reason it cannot be marked (#12073)', async () => {
+  const board = fleet.install([fleet.agent('eve', { state: 'idle' }), fleet.agent('fay', { state: 'idle' })]);
+  const agent = (who) => ({ 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint(who).token });
+  try {
+    const p = projects.create({ name: 'Told Why' });
+    projects.addAgent(p.id, 'eve', board.agents);
+    projects.addAgent(p.id, 'fay', board.agents);
+    const told = async (n, who) => {
+      const r = await fetch(`${base}/api/project/${encodeURIComponent(p.id)}/task/${n}/told`, { method: 'POST', headers: agent(who), body: '{}' });
+      return { status: r.status, j: await r.json() };
+    };
+    // Not on hold at all.
+    const plain = tasks.create(p.id, { sentence: 'write the page', who: 'eve' }, board.agents);
+    let r = await told(plain.number, 'eve');
+    assert.equal(r.status, 409, JSON.stringify(r.j));
+    assert.match(r.j.error, /not on hold waiting on your person/);
+    assert.doesNotMatch(r.j.error, /repeat/, 'never the repeating-only reason');
+    // On hold, but not for the person (an outside wait).
+    const wait = tasks.create(p.id, { sentence: 'wait for the merge', who: 'eve' }, board.agents);
+    tasks.setOnHold(p.id, wait.number, true, {});
+    assert.notEqual(tasks.byNumber(projects.get(p.id), wait.number).onHoldForPerson, true, 'CONTROL: not a for-you hold');
+    r = await told(wait.number, 'eve');
+    assert.equal(r.status, 409, JSON.stringify(r.j));
+    assert.match(r.j.error, /not on hold waiting on your person/);
+    // A for-you hold that is another agent's: the reason is that no part of it is yours.
+    const theirs = tasks.create(p.id, { sentence: 'pick a colour', who: 'fay' }, board.agents);
+    tasks.setOnHold(p.id, theirs.number, true, { forPerson: true });
+    r = await told(theirs.number, 'eve');
+    assert.equal(r.status, 403, JSON.stringify(r.j));
+    assert.match(r.j.error, /you hold no open part of this task/);
+    for (const n of [plain.number, wait.number, theirs.number]) assert.equal(tasks.byNumber(projects.get(p.id), n).onHoldToldAt, undefined, 'nothing marked');
+    // A task number that does not exist still gets the plain answer.
+    r = await told(999, 'eve');
+    assert.match(r.j.error, /no task by that number/);
+  } finally {
+    board.restore();
+  }
+});
+
 test('told on a for-you hold from the person\'s screen is not the hold path (the screen has nothing to mark)', async () => {
   const p = projects.create({ name: 'Told Screen' });
   const t = tasks.create(p.id, { sentence: 'pick a price' });
