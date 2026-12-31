@@ -30,6 +30,10 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 - The pass stops at the end of an answer while every request so far is a 403 (review c1 r2), so a later transient
   cannot hide a broken policy and no more /extend is spent on it.
 
+- `unknown` and NoSuchKey demotions are kept when the pass then ends (any ending, an access fault too): they are facts
+  from the relay and S3 about that name, and the walk's free HEAD settles them (plan section 3's "nothing changed" is
+  read as nothing changed for the names the fault is about).
+
 ## Weakest premise
 - That a 403 on every retention request of the PASS means access, and on some means missing (judged over the pass, not
   one answer, review c1 r1). A pass of a single request answered 403 reads as access though it may be one missing

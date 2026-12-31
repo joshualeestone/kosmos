@@ -161,6 +161,9 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     [{ answer: () => ({ ok: false, because: 'off', refusal: { status: 404, code: 'backup_off' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'words', refusal: { status: 409, code: 'backup_not_in_words' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'key', refusal: { status: 409, code: 'personal_backup_key_pending' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'unpaid', refusal: { status: 403, code: 'org_unpaid' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'retired', refusal: { status: 401, code: 'mac_retired' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'who', refusal: { status: 401, code: 'unknown_mac' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'forbidden', refusal: { status: 403, code: 'forbidden' } }) }, 'access'],
     [{ answer: () => ({ ok: false, because: 'moved', refusal: { status: 302, code: null } }) }, 'access'],
     [{ keyEpoch: 2 }, 'moved'],
@@ -171,7 +174,7 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     const r = await run(coordinator(Object.assign({ rows: [pname(1)] }, opts)), bucket(), t, [pname(1)]);
     assert.equal(r.ok, false);
     assert.equal(r.end, end, JSON.stringify(Object.keys(opts)) + ' ' + r.because);
-    if (end === 'member') assert.match(String(r.code), /^(own_lineage|org_consent_changed|backup_not_member|backup_off|backup_not_in_words|personal_backup_key_pending)$/, 'with its code');
+    if (end === 'member') assert.match(String(r.code), /^(own_lineage|org_consent_changed|backup_not_member|backup_off|backup_not_in_words|personal_backup_key_pending|org_unpaid|mac_retired|unknown_mac)$/, 'with its code');
     assert.ok(t.names.get(pname(1)).proved, 'nothing changed');
   }
 });
@@ -327,4 +330,21 @@ test('review c1 r2: a failing demote ends weekly too; a lost answer counts its n
   const { t: t3 } = await tableWith([1], SHORT);
   const local = await xp.extendPass({ macRequest: coordinator({ rows: [pname(1)] }).macRequest, fetch: async () => { throw new TypeError('bad header'); } }, t3, [pname(1)], ctx);
   assert.equal(local.end, 'weekly', local.because);
+});
+
+test('review c1 r3: an all-unknown first answer fixes no bucket; the first answer that names one does', async () => {
+  const ids = Array.from({ length: 1001 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const c = coordinator({ rows: ids.slice(500).map(pname) });   // the first 500 have no relay row
+  const ask = c.macRequest;
+  let n = 0;
+  c.macRequest = async (...a) => {
+    const r = await ask(...a);
+    if (++n === 3) for (const x of r.data.extensions) x.url = x.url.replace('/bucket/', '/other/');
+    return r;
+  };
+  const r = await run(c, bucket(), t, ids.map(pname));
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.bucketPrefix, '127.0.0.1:9/bucket/');
+  assert.equal(r.extended.length, 500);
 });
