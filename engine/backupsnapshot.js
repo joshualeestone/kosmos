@@ -712,6 +712,8 @@ function upperBound(f, maxFile) {
  * when one was sent, askedAt (when the first was). A stored manifest also carries sealedHash.
  * Resolves { ok: true, manifestKey, files, skipped, skippedList (at most SKIPS_REPORTED { path, why }), uploaded, reused, added, bucket, poolNames? } or
  * { ok: false, because, code?, status? (an upload's refusal code and HTTP status), retryLater?, newPeriod?, grantedPeriod?, staleIndex?, tooLarge?, overAllowance?, grantSpent?, unsure?, otherEpoch?, added, bucket }.
+ *   chargedPeriod (kosmos#12032): on a manifest stored under another period's key (newPeriod), that key's period: the
+ *   week the coordinator charged its requests to.
  *   otherEpoch: a grant named another key epoch than ctx.epoch (the uploaders' otherEpoch): nothing was sent under it.
  *   overAllowance: the week's backup allowance would be passed (refused before anything is spent), or is used up
  *     (backup_quota, which can arrive after some batches were stored: they are in `added`): not this period.
