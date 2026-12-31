@@ -91,7 +91,7 @@ function coordinator(b, opts) {
         const key = keyOf(p.name);
         return { key, url: link(b, key, signedAt, 900, SIGNED).replace('/bucket/', seg), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
       });
-      const data = { epoch: 1, period: o.grantPeriod || THIS_WEEK, retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
+      const data = { epoch: 1, period: (o.grantPeriodSeq && o.grantPeriodSeq.shift()) || o.grantPeriod || THIS_WEEK, retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
       if (o.remainingSeq && o.remainingSeq.length) data.remaining = o.remainingSeq.shift(); else if (o.remaining) data.remaining = o.remaining;
       return { ok: true, data };
     }
@@ -110,11 +110,11 @@ function coordinator(b, opts) {
     if (route === up.EXTEND_ROUTE) {
       const expMs = now + 15 * 60 * 1000;
       const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
-      const retain = iso(signedAt + 33 * DAY);
+      const retain = iso(signedAt + (o.extendLockDays || 33) * DAY);
       const xml = up.retentionXml(retain);
       const extensions = [], unknown = [];
       for (const n of body.names) {
-        if (!rows.has(n) || gone.has(n)) { unknown.push(n); continue; }
+        if (!rows.has(n) || gone.has(n) || (o.extendForget && o.extendForget.includes(n))) { unknown.push(n); continue; }
         const xurl = link(b, keyOf(n), signedAt, 900, 'content-length%3Bcontent-md5%3Bhost', '&retention=');
         extensions.push({ key: keyOf(n), url: o.extendBucket2 ? xurl.replace('/bucket/', '/bucket2/') : xurl, headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml });
       }
@@ -676,3 +676,52 @@ test('oldestSealNames ranks a name by its oldest seal, set-aside seals included'
   await t.addSeal(pname(2), { md5: md5hex(Buffer.from('b')), size: 7000, period: MID_WEEK });
   assert.deepEqual(await t.oldestSealNames(2), [pname(1), pname(2)]);
 });
+
+const EXPIRED = [403, {}, '<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>'];
+
+test('a regrant the budget refuses leaves that name a CANDIDATE, uses the group\'s other links, and ends budget', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b), run = runOf({ worstCase: { objects: 2, bytes: null } });
+  b.script.set(`PUT ${keyOf(pname(1))}`, [EXPIRED]);
+  const r = await pw.storeBatch(deps(c), t, [item(1), item(2)], ctx, run);
+  assert.equal(r.end, 'budget');
+  assert.deepEqual(c.routes(), [up.GRANT_ROUTE], 'no regrant past the worst case');
+  assert.equal(run.charge.objects, 2);
+  assert.ok(r.proved.has(pname(2)));
+  assert.equal(r.proved.has(pname(1)), false);
+}));
+
+test('a regrant for another period ends newPeriod before its PUT', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { grantPeriodSeq: [THIS_WEEK, periodOf(Date.now() + 7 * DAY)] });
+  b.script.set(`PUT ${keyOf(pname(1))}`, [EXPIRED]);
+  const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.end, 'newPeriod', r.because);
+  assert.deepEqual(c.routes(), [up.GRANT_ROUTE, up.GRANT_ROUTE]);
+  assert.equal(b.seen.filter(([k, key]) => k === 'PUT' && key === keyOf(pname(1))).length, 1, 'only the expired try');
+}));
+
+test('a PUT 200 with no ETag trips the circuit breaker, never a proof', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b);
+  b.script.set(`PUT ${keyOf(pname(1))}`, [[200, {}]]);
+  const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.end, 'breaker');
+  assert.equal((await t.entry(pname(1))).proved, null);
+}));
+
+test('a PUT proof locked short of the manifest lock is extended, never listed at the grant\'s lock', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { extendLockDays: 38 });
+  const far = Object.assign({}, ctx, { floorMs: Date.now() + 35 * DAY });   // past the grant's 33 days
+  const r = await pw.storeBatch(deps(c), t, [item(1)], far, runOf());
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(c.routes(), [up.GRANT_ROUTE, up.EXTEND_ROUTE]);
+  assert.ok(r.proved.get(pname(1)).lockedUntilMs >= far.floorMs);
+}));
+
+test('a name demoted twice in one run is an access fault (P3)', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { rows: [pname(1)], extendForget: [pname(1)] });
+  b.stored.set(keyOf(pname(1)), object(1));
+  await t.addSeal(pname(1), sealOf(1, OLD_WEEK));
+  const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.end, 'access', r.because);
+  assert.match(r.because, /demoted twice/);
+  assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE, up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE]);
+}));
