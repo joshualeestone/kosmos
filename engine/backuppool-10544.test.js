@@ -41,7 +41,9 @@ test('the pool block is written and read back exactly (sync and async), holds no
   const pool = bs.forEpoch({}, '7', { memberKeyId: MK });
   bs.writeState(org, member, bs.withPool({ job: {}, periods: [period()] }, pool));
   const raw = JSON.parse(fs.readFileSync(bs.fileFor(org, member), 'utf8'));
-  assert.deepEqual(Object.keys(raw.pool).sort(), ['epoch', 'memberKeyId', 'namingKey', 'namingKeyId'], 'a key, never names (review 1)');
+  // A key and the poolup fields (every one present, null when unset), never names (review 1).
+  assert.deepEqual(Object.keys(raw.pool).sort(), ['epoch', 'memberKeyId', 'namingKey', 'namingKeyId'].concat(bs.POOL_FIELDS).sort());
+  for (const k of bs.POOL_FIELDS) assert.equal(raw.pool[k], null, `${k} is written null when unset`);
   assert.equal(raw.pool.namingKeyId, backupkeys.namingKeyId(pool.namingKey));
   for (const r of [bs.readState(org, member), await bs.readStateAsync(org, member)]) {
     assert.equal(r.ok, true, r.because);
@@ -87,8 +89,17 @@ test('a pool block that does not read is dropped and the periods still read; a b
   raw.pool.memberKeyId = 'zz';
   fs.writeFileSync(f, JSON.stringify(raw), { mode: 0o600 });
   assert.equal('pool' in bs.readState(org, member).state, false);
-  const bad = bs.withPool({ job: {}, periods: [] }, Object.assign({}, pool, { epoch: '0' }));
-  assert.throws(() => bs.writeState(org, member, bad), /pool block that would not read back/);
+  // kosmos#10544 poolup (plan review 25): a block whose key fields would not read back never fails the write; it is
+  // left out, so the periods are written and the next run's forEpoch makes a new block.
+  const bad = bs.withPool({ job: {}, periods: [period()] }, Object.assign({}, pool, { epoch: '0' }));
+  bs.writeState(org, member, bad);
+  const after = bs.readState(org, member);
+  assert.equal(after.ok, true);
+  assert.equal(after.state.periods.length, 1, 'the rest of the write went ahead');
+  assert.equal('pool' in after.state, false, 'the bad block was left out, not written');
+  const badKey = bs.withPool({ job: {}, periods: [] }, Object.assign({}, pool, { namingKey: Buffer.alloc(5) }));
+  bs.writeState(org, member, badKey);
+  assert.equal('pool' in bs.readState(org, member).state, false, 'a naming key that is not 32 bytes: left out too');
 });
 
 test('sanity: chunkName under the pool key is deterministic and keyed (the real check is the takeSnapshot test in backupsnapshot.test.js)', () => {
