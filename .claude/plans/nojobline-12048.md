@@ -14,15 +14,31 @@ It was seen on 0.8.82 in the operator's direct conversation with one fleet agent
 
 ## Decision (Ice Cream Kitty, from Splinter's report, 12-31)
 
-- For the `NO_DIALOG` reasons: **no line for the person at all**, in rooms or in the direct conversation.
-- The agent's own session gets the note instead: the handoff prompt's closing line says Kosmos cannot restart it by itself, so it keeps working and gets restarted the way it usually is.
-- Unchanged: the line for the reasons where the person *can* act from Kosmos (restarts off on this computer, Windows, not a Claude agent). They keep the Restart dialog steps.
-- Unchanged: the give-up and stuck lines for a restart Kosmos promised and could not make.
+- For the `NO_DIALOG` reasons (Kosmos did not start it, cannot find how it was started, cannot read it): **no line for
+  the person at all**, in rooms or in the direct conversation. The tick keeps such a climb decided, so its later prompts
+  do not read the reason again.
+- The agent's own session is told instead: the handoff prompt's closing line reads "Kosmos cannot restart you by itself.
+  Keep working after this, and refresh the handoff as the work moves."
+- **Exception, a window linked by hand** (kosmos#8724: ours, its window named as its session, a register entry with no
+  launch job). The Restart dialog can set it up, so the person can act, and is told: "Auto-save cannot restart <name> by
+  itself: Kosmos has not set it up to start on its own yet. To start it fresh, open <name>'s AI Settings in Kosmos on
+  your computer, press Restart under Fresh start, then Restart <name>, then "Set up and restart" when Kosmos offers it."
+  (`linkedBlocker` in engine/autohandoff-sweep.js; the register is read only for a card that can be such a window, so a
+  launchd agent's thread poll never pays for it. server.js `linkedCardWithoutJob` uses the card the caller holds, no
+  fresh tmux read.)
+- Unchanged: the line for the reasons where the person can act from Kosmos (restarts off on this computer, Windows, not
+  a Claude agent), with the Restart dialog steps; and the give-up and stuck lines for a restart Kosmos promised and could
+  not make.
 
-**Weakest premise:** that a person whose agent Kosmos did not start never needs Kosmos to tell them. Someone who started an agent by hand in a terminal may not know Auto-save will not restart it. The handoff still gets written, and the agent's own session is told. **What would change it:** a report from someone who expected Auto-save to restart a hand-started agent.
+**Weakest premise:** that a person whose agent Kosmos did not start never needs Kosmos to tell them. Someone who started
+an agent by hand in a terminal may not know Auto-save will not restart it. The handoff still gets written, and the
+agent's own session is told. **What would change it:** a report from someone who expected Auto-save to restart a
+hand-started agent.
 
 ## Finished looks like
 
-1. An agent Kosmos did not start climbs past the level: no Kosmos line in its rooms or its direct conversation, and its handoff prompt says Kosmos cannot restart it.
-2. An agent on a board with restarts off still gets the existing line with the dialog steps.
-3. Tests pin both, and the old line is gone for the `NO_DIALOG` reasons.
+1. An agent Kosmos did not start climbs past the level: no Kosmos line in its rooms or its direct conversation, and its
+   handoff prompt says Kosmos cannot restart it.
+2. A window linked by hand with no launch job still gets a line, with the Set up and restart steps.
+3. An agent on a board with restarts off still gets the existing line with the dialog steps.
+4. Tests pin all three, with controls, and the old "start it again yourself" line is gone.

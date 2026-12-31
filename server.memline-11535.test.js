@@ -77,6 +77,7 @@ test.before(async () => {
     fleet.agent('ask', { state: 'needs_you' }),
     fleet.agent('gone', { state: 'stopped' }),
     fleet.agent('nova', { state: 'idle' }),
+    fleet.agent('linkd', { state: 'idle', ours: 'claim' }),   // kosmos#12048: a window linked by hand is named as its session
   ]);
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
@@ -169,9 +170,22 @@ test('kosmos#12016: autosaveMemoryText: no line when Kosmos restarts the agent, 
   // kosmos#12048: an agent Kosmos has no launch of its own for gets no line in the direct conversation.
   assert.equal(t({ ...ours, isNamedOurs: false }, true, can), '', 'a line for an agent Kosmos did not start');
   assert.equal(t(ours, true, { ...can, hasJob: () => false }), '', 'a line for an agent Kosmos cannot find how it was started');
-  assert.match(t(ours, true, { ...can, hasJob: () => false, linked: () => true }), /by itself: Kosmos has not set it up to start on its own yet\. .*Set up and restart/,
-    'a window linked by hand (it can be set up from the dialog) was not told');
   assert.match(t(ours, true, { ...can, restarts: false }), /cannot restart Dana by itself: /);
+});
+
+test('kosmos#12048: a window linked by hand has no job but can be set up from the dialog, so its line stays, with those steps', async () => {
+  const t = app._autosaveMemoryTextForTest;
+  const can = { restarts: true, hasJob: () => false, givenUp: new Map(), pending: new Map() };
+  const body = await json('/api/status');
+  const lin = (body.agents || body).find((c) => c && c.sessionName === 'linkd');
+  assert.ok(lin && lin.isNamedOurs === true && lin.session === lin.sessionName, 'fixture: the claimed window is not a linked-window card');
+  assert.match(t(lin, true, { ...can, linked: () => true }), /by itself: Kosmos has not set it up to start on its own yet\. .*then Restart .+, then .Set up and restart. when Kosmos offers it\.$/,
+    'a window linked by hand (it can be set up from the dialog) was not told');
+  assert.equal(t(lin, true, { ...can, linked: () => false }), '', 'CONTROL: the same card with no register entry is told nothing');
+  const dana = (body.agents || body).find((c) => c && c.sessionName === 'dana');
+  const reads = [];
+  assert.equal(t(dana, true, { ...can, linked: (c) => { reads.push(c); return true; } }), '', 'a launchd-shaped card was told');
+  assert.deepEqual(reads, [], 'the register was read for a card whose window is not named as its session');
 });
 
 test('kosmos#12016: a given-up or stuck automatic restart is told in the direct conversation, with what failed', () => {

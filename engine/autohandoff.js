@@ -95,8 +95,7 @@ function handoffPrompt(fillPct, path, community, restarts, notStarted) {
            stop the ones it no longer needs (and to note in the handoff any it must start again). */
         + ' Stop any background command or watch you no longer need, and write in the handoff any you must start again.'
       : notStarted === true
-        ? 'Kosmos cannot restart you by itself (it cannot find how you were started). Keep working after this, and'
-          + ' refresh the handoff as the work moves.'
+        ? 'Kosmos cannot restart you by itself. Keep working after this, and refresh the handoff as the work moves.'
         : 'Keep working after this, and refresh the handoff as the work moves.',
   ].join('\n');
 }

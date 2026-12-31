@@ -237,10 +237,16 @@ test('a card not ours (or switched off) is asked with the old closing line and n
     const sent = [];
     const row = () => [{ ...card('quiet', 90), ...over }];
     const pending = new Map();
-    await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, () => 1, new Map(), pending, true);
+    const told = new Map();
+    const tells = [];
+    await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, (...a) => { tells.push(a); return 1; }, told, pending, true);
     assert.equal(sent.length, 1, why + ': the prompt was not sent');
     assert.equal(pending.size, 0, why + ': a restart was waited on');
     assert.match(sent[0], /Keep working after this/, why + ': the prompt promised a restart');
+    /* kosmos#12048: nothing to tell (no Kosmos launch, or a paused swarm), so no room is asked, and the climb stays decided
+       so its later prompts do not read the reason again. */
+    assert.deepEqual(tells, [], why + ': the rooms were asked to tell a reason with no words');
+    assert.equal(told.has(row()[0].sessionName), true, why + ': the silent climb was left undecided');
   }
   /* CONTROL: the same card as ours is waited on. */
   assert.equal(require('./engine/autohandoff-sweep').restartsAgent(true, card('quiet', 90)), true, 'fixture: the fleet card is not ours');
