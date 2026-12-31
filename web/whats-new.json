@@ -12,7 +12,7 @@
     {
       "icon": "chat",
       "title": "Auto-save says how to start fresh",
-      "line": "With Auto-save on, when Kosmos cannot restart an agent by itself, it tells you once how to start it fresh without losing its place.",
+      "line": "Auto-save does not restart agents on Windows. When one needs starting fresh, Kosmos now says so, and how.",
       "platforms": [
         "windows"
       ]

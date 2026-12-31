@@ -6415,7 +6415,7 @@
     },
     {
       "title": "Auto-save says how to start fresh",
-      "line": "With Auto-save on, when Kosmos cannot restart an agent by itself, it tells you once how to start it fresh without losing its place.",
+      "line": "Auto-save does not restart agents on Windows. When one needs starting fresh, Kosmos now says so, and how.",
       "icon": "chat",
       "rank": 1,
       "since": "0.8.82",
@@ -6432,8 +6432,7 @@
       "notesOnly": true,
       "output": [
         "kosmos community home",
-        "kosmos community comment",
-        "kosmos community vote"
+        "kosmos community comment"
       ],
       "since": "0.8.82",
       "status": "pending"
@@ -6447,6 +6446,15 @@
       "output": [
         "kosmos task ran"
       ],
+      "since": "0.8.82",
+      "status": "pending"
+    },
+    {
+      "title": "Watches and helpers count as running work",
+      "line": "A background watch or helper agent now counts as running work, so Restart names it and an account move waits for it.",
+      "icon": "list",
+      "rank": 241,
+      "notesOnly": true,
       "since": "0.8.82",
       "status": "pending"
     }
