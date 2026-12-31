@@ -19,7 +19,8 @@
  * is a Map name -> { key, lockedUntilMs } of the names settled before it ended, and bucketPrefix the run's bucket (ctx's,
  * or the first answer's; null when none was named). end is one of:
  *   weekly   a transient (retry classes, a lost answer, a HEAD that cannot be read, the table not written): seals kept
- *   access   an access fault (plan section 3's rules; c1's for extends); the caller sets accessFaultSince
+ *   access   an access fault (plan section 3's rules; c1's for extends), or a name an extend leaves unproved a second
+ *            time in one run (P3: no further trip past its two named exceptions); the caller sets accessFaultSince
  *   breaker  code 'etag_mismatch': a PUT 200 whose ETag is not its seal's MD5 (plan section 1's CIRCUIT BREAKER). The name
  *            stays a CANDIDATE; the caller ends the run weekly and turns the pool off for 7 days
  *   rotate   a 200 HEAD matching no seal this Mac made: an object it never sealed is at the key
@@ -151,7 +152,10 @@ async function storeBatch(deps, table, items, ctx, run) {
     const settle = (name, lock) => { proved.set(name, { key: keyOf(name), lockedUntilMs: lock }); };
     const sealsOf = (e) => (e ? e.seals.concat(e.aside, e.proved ? [e.proved] : []) : []);
 
-    // Extend `names` in one extendPass (c1's rules, pass-wide); a name left unproved goes to `cands` or `fresh`.
+    // Extend `names` in one extendPass (c1's rules, pass-wide); a name left unproved goes to `cands` or `fresh`. A name
+    // an extend leaves unproved a SECOND time in this run, whichever extend did it first (step 1's or a round's), is an
+    // access fault: P3 allows one extend and the HEAD-proved name's extend, no more (review c2a r8 W1).
+    const demotedOnce = new Set();
     const extend = async (names, cands, fresh) => {
       if (!names.length) return null;
       if (!charge(names.length, 0)) return stop('budget', 'the pool walk: extending would pass the running charge');
@@ -166,8 +170,10 @@ async function storeBatch(deps, table, items, ctx, run) {
       }
       for (const name of names) {
         const e = await table.entry(name);
-        if (e && e.proved && e.proved.lock >= ctx.floorMs) settle(name, e.proved.lock);
-        else if (e && (e.seals.length || e.aside.length || e.proved)) cands.push(name);
+        if (e && e.proved && e.proved.lock >= ctx.floorMs) { settle(name, e.proved.lock); continue; }
+        if (demotedOnce.has(name)) return stop('access', `the pool walk: ${name} was demoted twice in one run (its object reads present, its lock cannot be set)`);
+        demotedOnce.add(name);
+        if (e && (e.seals.length || e.aside.length || e.proved)) cands.push(name);
         else fresh.push(name);
       }
       if (lowLeft(r.remaining)) return lowStop();
@@ -302,6 +308,8 @@ async function storeBatch(deps, table, items, ctx, run) {
             if (p.kind === 'retry' && tries + 1 < PUT_TRIES && !late) { await sleep(1000 * (tries + 1)); continue; }
             if ((p.kind === 'expired' || (p.kind === 'retry' && late)) && !regranted) {
               // A regrant is a NEW request the relay counts: never asked for once the relay has said it is low (review c2a r2 W1).
+              // Once a regrant was refused, no other name in the group asks for one either (review c2a r8 N2).
+              if (held) break;
               if (low) { held = 'low'; break; }
               if (!charge(1, object.length)) { held = 'budget'; break; }
               const askedAt2 = now();
@@ -351,14 +359,13 @@ async function storeBatch(deps, table, items, ctx, run) {
     let s = await extend(short, cands, fresh);
     if (s) return s;
     // 2 to 4. A name an extend demotes (its object gone) goes round once more, as a CANDIDATE or a new name (review c2a
-    // r1 N1). A second demotion of the same name in one batch is left to the next run.
+    // r1 N1). A second demotion of the same name is an access fault, in extend above (P3).
     let r = await round(cands, fresh);
     if (r.s) return r.s;
     if (r.cands.length || r.fresh.length) {
       r = await round(r.cands, r.fresh);
       if (r.s) return r.s;
-      // A second demotion of a name in one run is a further trip past P3's two named exceptions: an access fault (plan
-      // P3, review c2a r7 N4). A bucket answering HEAD 200 while retention answers NoSuchKey reaches here.
+      // Unreachable while extend refuses a second demotion; kept so a third round can never be needed (review c2a r7 N4).
       const again = r.cands.concat(r.fresh);
       if (again.length) return stop('access', `the pool walk: ${again[0]} was demoted twice in one run (its object reads present, its lock cannot be set)`);
     }

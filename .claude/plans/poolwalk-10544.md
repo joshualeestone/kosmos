@@ -144,3 +144,10 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
   - N4: a name demoted a second time in one run is an access fault, as P3 says of any further trip past its two
     named exceptions (it was weekly, "not settled").
   - 41 tests; round 7 mutants 6 of 6 red.
+- Round 8 (opus, 31114dad2f): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 2 NIT. Fixed:
+  - W1: one record of the names any extend left unproved in this run (step 1's included); a second is access at once,
+    so no third extend is asked for and a tight worst case cannot turn the fault into budget. Tested from a PROVED
+    short name with the worst case at exactly two trips.
+  - N1: the stale "left to the next run" comment, and the header's access entry names the rule.
+  - N2: once one regrant in a group is refused, no other name in it asks for one (tested where the second would fit).
+  - 43 tests; round 8 mutants 2 of 2 red.

@@ -725,3 +725,27 @@ test('a name demoted twice in one run is an access fault (P3)', () => at(async (
   assert.match(r.because, /demoted twice/);
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE, up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE]);
 }));
+
+test('a name the step-1 extend demoted and the next extend demotes again is access, with no third extend (P3)', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { rows: [pname(1)], extendForget: [pname(1)] });
+  b.stored.set(keyOf(pname(1)), object(1));
+  await t.addSeal(pname(1), sealOf(1, OLD_WEEK));
+  await t.prove(pname(1), { md5: sealOf(1, OLD_WEEK).md5, size: sealOf(1, OLD_WEEK).size, lock: Date.now() + DAY });
+  // Exactly P3's two trips in the worst case: a third extend would end budget and hide the fault.
+  const run = runOf({ worstCase: { objects: 2, bytes: null } });
+  const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, run);
+  assert.equal(r.end, 'access', r.because);
+  assert.deepEqual(c.routes(), [up.EXTEND_ROUTE, up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE]);
+  assert.equal(run.charge.objects, 2);
+}));
+
+test('once one regrant is refused, no other name in the group asks for one', () => at(async (b) => {
+  // Room in bytes for one more regrant of the SMALLER object only: item 2 (larger, first) is refused, item 1 would fit.
+  const s1 = object(1).length, s2 = object(2).length;
+  assert.ok(s2 > s1, 'the test premise: item 2 is larger');
+  const t = await newTable(), c = coordinator(b), run = runOf({ worstCase: { objects: 10, bytes: s1 + s2 + s1 } });
+  for (const i of [1, 2]) b.script.set(`PUT ${keyOf(pname(i))}`, [EXPIRED]);
+  const r = await pw.storeBatch(deps(c), t, [item(2), item(1)], ctx, run);
+  assert.equal(r.end, 'budget');
+  assert.deepEqual(c.routes(), [up.GRANT_ROUTE], 'no regrant for item 1 although it would fit');
+}));
