@@ -33,7 +33,7 @@ DECOY=""
 case "${HDI_TIMEOUT:-}" in '' | *[!0-9]* | 0* | ??????*) HDI_TIMEOUT=60 ;; esac
 HDI_STOPPED=""
 HDI_WEDGED=""
-HDI_ATTACHED=""   # set once an attach succeeded or was stopped (a stopped attach may have attached)
+HDI_ATTACHED=""   # set once an attach succeeded, or an attach or create was stopped (either may have attached)
 _hdi_pid=""
 _hdi_verb=""
 _hdi_retryable=""
@@ -50,14 +50,15 @@ hdi_stop() {
 }
 hdi() {
   [ -z "$HDI_WEDGED" ] || return 124
+  _hdi_verb="${1:-}"
   hdiutil "$@" > "${_hdi_out:-/dev/null}" 2>/dev/null &
-  _hdi_pid=$!; _hdi_w=0; _hdi_verb="${1:-}"
+  _hdi_pid=$!; _hdi_w=0
   while kill -0 "$_hdi_pid" 2>/dev/null; do
     if ! [ "$_hdi_w" -lt "$((HDI_TIMEOUT * 5))" ] 2>/dev/null; then
       hdi_stop
       HDI_STOPPED="hdiutil ${1:-}"
       [ -n "$_hdi_retryable" ] || HDI_WEDGED=1
-      [ "${1:-}" = attach ] && HDI_ATTACHED=1
+      case "${1:-}" in attach | create) HDI_ATTACHED=1 ;; esac
       echo "NOTE  hdiutil ${1:-} did not finish in ${HDI_TIMEOUT}s; stopped it (#12060)" >&2
       return 124
     fi
@@ -87,9 +88,9 @@ hdi_create() {
 # cleanup's hdi_stop can reach it. It fails when hdiutil info did not answer, so the device is not known.
 img_dev() { IMG_DEV=""; hdi_to "$TMP/hdi-info.out" info || return 1; IMG_DEV="$(awk -v want="$(basename "$TMP")/$1" '/^image-path/ { on = (index($0, want) > 0) } on && /^\/dev\/disk[0-9]+[[:space:]]/ { print $1; exit }' "$TMP/hdi-info.out")"; }
 cleanup() {
-  # A call still in flight here was cut off by an interrupt: count it as a stop, so an attach it cut off counts as
-  # possibly attached and hdiutil is not asked again.
-  [ -n "$_hdi_pid" ] && { HDI_WEDGED=1; [ "$_hdi_verb" = attach ] && HDI_ATTACHED=1; }
+  # A call still in flight here was cut off by an interrupt: count it as a stop, so an attach or create it cut off
+  # counts as possibly attached and hdiutil is not asked again.
+  [ -n "$_hdi_pid" ] && { HDI_WEDGED=1; case "$_hdi_verb" in attach | create) HDI_ATTACHED=1 ;; esac; }
   hdi_stop
   [ -n "${LIVE:-}" ] && kill "$LIVE" 2>/dev/null
   command -v hdiutil >/dev/null 2>&1 || { rm -rf "${TMP:?}"; return; }
@@ -385,7 +386,8 @@ if command -v perl >/dev/null 2>&1; then
   rm -f "$TMP/hdi.pid" "$TMP/hdi.n"; rm -rf "${TMP:?}/nested-tmp"; mkdir -p "$TMP/nested-tmp"
   PATH="$TMP/hdi-bin:$PATH" TMPDIR="$TMP/nested-tmp" HDI_TIMEOUT=60 HDI_FAKE=attach-hang STOPMARK_6651_IMAGES_ONLY=1 \
     perl -e 'alarm 90; exec @ARGV or exit 127' bash "$SELF" > "$TMP/nested.out" 2>&1 & _np=$!
-  _nw=0; while [ ! -s "$TMP/hdi.pid" ] && [ "$_nw" -lt 50 ]; do sleep 0.2; _nw=$((_nw + 1)); done
+  # Up to 80 s for it to reach the attach (it replays section 1 first), inside its 90 s alarm; sooner if it ended.
+  _nw=0; while [ ! -s "$TMP/hdi.pid" ] && [ "$_nw" -lt 400 ] && kill -0 "$_np" 2>/dev/null; do sleep 0.2; _nw=$((_nw + 1)); done
   kill -TERM "$_np" 2>/dev/null; wait "$_np"; _nrc=$?
   _blive=""; for _bp in $(cat "$TMP/hdi.pid" 2>/dev/null); do kill -0 "$_bp" 2>/dev/null && _blive="$_blive $_bp"; done
   for _bp in $_blive; do kill -KILL "$_bp" 2>/dev/null; done
