@@ -20,6 +20,9 @@ item a: the table's CAPS from plan section 1.
 ## Not in this slice (next)
 - b: the HEAD request itself, grants and PUTs (backupupload).
 - d: the run choosing indexCapFor, running the HEAD pass at the seal cap, and setting ROTATION OWED when still at it.
+  oldestSealNames(n) has no cursor: names HEAD answers `present` (an evicted entry's object still exists) stay at the
+  front, so the pass must ask for a large n and page through it itself, or it never reaches droppable names (review a3
+  round 4).
 
 ## Decided
 - Eviction lives in compaction, not as journaled demotions: one atomic write instead of thousands of flushed lines,
@@ -38,3 +41,4 @@ gone from the tree; the stat cache, not the lock, is what knows that, and its na
   either way); leastK's ORDER is tested through eviction, where its mutants are red (review a3 round 2).
 - The protection recheck and the in-memory demotions after the write run in one turn (about 20 ms and 36 ms measured at
   500,000 names), next to the accepted synchronous join and write.
+- The first protected-name set in victims() is built in one turn (it is the size of the manifest plus predictions).
