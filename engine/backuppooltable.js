@@ -63,6 +63,10 @@ const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 // A disk that cannot flush (some network and FUSE mounts): as securewrite's flushOrThrow (FLUSH_UNSUPPORTED), the flush
 // is skipped, since no stronger guarantee is possible there (review a2 round 3).
+/* Undefined on win32 (#1732 fs-const-platform-flag): captured here and ORed in undefined-safe. Where it is missing, the
+   lstat refusal of a link before each open and the inode and size checks on the file actually opened are the guard (the
+   link tests run on Windows too, review a2 round 15). */
+const NOFOLLOW = fs.constants.O_NOFOLLOW;
 const FLUSH_UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 const noFlush = (err) => !!err && (FLUSH_UNSUPPORTED.has(err.code) || (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EISDIR')));
 const APPEND_TIMEOUT_MS = 60_000;
@@ -138,7 +142,7 @@ async function readHeaderNow(org, member) {
   if (!st.isFile()) return { exists: true, header: null };
   let fh;
   try {
-    fh = await fs.promises.open(f, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    fh = await fs.promises.open(f, fs.constants.O_RDONLY | (NOFOLLOW || 0));
     const buf = Buffer.alloc(512);
     const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
     const text = buf.subarray(0, bytesRead).toString('utf8');
@@ -309,7 +313,7 @@ class Table {
       if (!sizeOk(st.size, pos, tornAt, knownEnd)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
       // Written at goodLen, not with O_APPEND: on Windows an append handle cannot be truncated (review a2 round 2), and
       // there is one writer per table (one run at a time).
-      fh = await fs.promises.open(f, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
+      fh = await fs.promises.open(f, fs.constants.O_WRONLY | (NOFOLLOW || 0));
       stop();
       // The same checks on the file actually opened (on Windows O_NOFOLLOW is 0, so one could be swapped in between).
       const fst = await fh.stat({ bigint: true });
@@ -518,7 +522,7 @@ async function loadTable(org, member, block, opts = {}) {
     const st = await within(fs.promises.lstat(f, { bigint: true }), deadline, clock, 'load');
     if (!st.isFile()) throw coded('corrupt', 'the name table is not a file');
     ino = st.ino;
-    buf = await within(fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) }), deadline, clock, 'load');
+    buf = await within(fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (NOFOLLOW || 0) }), deadline, clock, 'load');
   } catch (err) {
     if (err && (err.code === 'corrupt' || err.code === 'deadline')) throw err;
     if (err && err.code === 'ERR_FS_FILE_TOO_LARGE') throw coded('toolarge', 'the name table is too large to read', err);
