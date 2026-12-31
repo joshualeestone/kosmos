@@ -17,6 +17,12 @@ on every run, and a SKIP line is easy to miss; the line names the stopped call s
 
 Polling is five times a second, since a once-a-second poll tripled the test's run time.
 
+Once a call is stopped (a create's first try aside), hdiutil is taken as wedged and every later hdi call fails at
+once without running it (review round 2: otherwise a wedged helper cost a bound per call, about 8 to 9 minutes of the
+45-minute job). The cleanup then cannot look anything up, so if an image was attached, or an attach was stopped, it
+leaves $TMP in place with a NOTE rather than delete what may back an attached image. The nested run gets its own
+TMPDIR inside the outer $TMP so that kept folder is removed with it.
+
 ## Controls (section 1b, a fake hdiutil on PATH, 1 s bound)
 - a create that hangs once: stopped, retried once, succeeds, no process left
 - a create that always hangs: 124 after exactly two calls, named in HDI_STOPPED, no process left
@@ -30,4 +36,7 @@ Polling is five times a second, since a once-a-second poll tripled the test's ru
   the same last line as the CI log on #12059.
 - this branch, same fake, HDI_TIMEOUT=5: exit 0 in 39 s, both SKIP lines, no fake process left.
 - mutant (bound disabled): all four bound controls FAIL, the outright-failure arm stays green; restored by cmp.
+- review round 2 fix: a mutant with the wedge guard removed reds three controls (always-hangs, attach, nested); the
+  hanging-attach run with HDI_TIMEOUT=5 finishes in 25 s with one stopped call. That run showed a misleading "trying it
+  once more" after the wedge; fixed, and the nested control now asserts it is absent.
 - real hdiutil on this Mac: all 83 PASS, full-disk case and #7127 check PASS; run time 5 s on main, 24 s here.
