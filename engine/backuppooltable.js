@@ -76,7 +76,8 @@ const refuseUnsettled = (f) => { if (unsettled.has(f)) throw coded('deadline', '
 /* A promise raced against an absolute deadline (ms, as clock() reads), rejecting 'deadline'; Infinity races nothing. */
 async function within(promise, deadline, clock, what) {
   const left = deadline - clock();
-  if (!Number.isFinite(left)) return promise;
+  // Past the largest timer Node keeps (about 24.8 days) a timer fires at once, so a deadline that far off races nothing (round 7).
+  if (!Number.isFinite(left) || left > 2147483647) return promise;
   let timer;
   const late = new Promise((_, reject) => {
     timer = setTimeout(() => reject(coded('deadline', `the name table ${what} passed its deadline`)), Math.max(0, left));
@@ -259,6 +260,9 @@ class Table {
      already issued cannot be cancelled, and could otherwise land on the next table's records). */
   async appendLine(record, flush) {
     const f = fileFor(this.org, this.member);
+    // Another table on this path may have a write still in flight, which lstat cannot see yet: refused before anything
+    // is touched, as a load or start is (review a2 round 7).
+    refuseUnsettled(f);
     const line = Buffer.from(JSON.stringify(record) + '\n', 'utf8');
     const pos = this.goodLen, tornAt = this.tornAt, ino = this.ino;
     let fh = null, attempted = false, cut = false, abandoned = false;
@@ -381,6 +385,7 @@ class Table {
      step over the whole body. */
   compact(opts = {}) { return this.serial(() => this.compactNow(opts)); }
   async compactNow(opts) {
+    refuseUnsettled(fileFor(this.org, this.member));   // as in appendLine (review a2 round 7)
     const clock = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
