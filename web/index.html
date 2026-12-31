@@ -20990,7 +20990,7 @@ window.kosmosMeasureScrollbarWidth();
     <!-- kosmos#12022: the connectors in the person's own Claude account, as `claude mcp list` last reported them
          (engine/acctconn.js). The list is saved; opening the tab never runs it, Refresh does. No action on a row:
          Kosmos does not add or remove them. -->
-    <section class="dbox" id="conn-acct">
+    <section class="dbox" id="conn-acct" hidden>
       <h3 class="dlab">From your Claude account</h3>
       <div id="conn-acct-list"></div>
       <div class="ca-foot"><span class="cf-meta" id="conn-acct-at"></span><button class="btn" type="button" id="conn-acct-refresh">Refresh</button></div>
@@ -56245,7 +56245,12 @@ async function paintConnAcct() {
   }
   try {
     const res = await fetch('/api/connections/account', { cache: 'no-store' });
-    if (res.ok) caPaint(await res.json());
+    if (res.ok) {
+      const j = await res.json();
+      const box = document.getElementById('conn-acct');
+      if (box) box.hidden = !(j && j.hasAccount === true);
+      caPaint(j);
+    }
   } catch { /* the box keeps what it showed */ }
 }
 function conShelfDoor(api, st) {
