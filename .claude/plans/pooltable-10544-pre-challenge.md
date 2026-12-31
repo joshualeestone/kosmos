@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: pooltable-10544
-diff_hash: 11944cce179d3cf0ffbcc56a68800f1fe757123a8bec391ad1ba4e8201400aea
-validation: passed (yarn test:pre-pr PASSED on this Mac, 76 test files and the gates, 818 pass 0 fail, on b9e43c5f77)
+diff_hash: 0d5436caaa5a5572513fc4cd82249e544ad902434b02532787b63f08699a12e1
+validation: passed (yarn test:pre-pr PREPR_RC=0, 819 tests, 818 pass, 0 fail, after the rebase onto main c0a03bf229, on 09244d9612)
 subdir_audit: passed (no subdir CLAUDE.md in the diff)
-timestamp: 2026-12-31T09:46:16Z
+timestamp: 2026-12-31T11:27:25Z
 iterations: 16
 converged: true
 ---
@@ -21,7 +21,7 @@ Scope: slice a2 of the poolup plan (section 1): the NAME TABLE file (header, jou
 UNKNOWN reading taken at parse in backupstate. Caps and eviction, the HEAD pass, scan keys, the run and rotation are
 later slices. The pool switch (KOSMOS_BACKUP_POOL) stays off by default, so no person's backup reads this file yet.
 
-Validation: yarn test:pre-pr PASSED on this Mac, 76 test files and the gates, 818 pass 0 fail, run on b9e43c5f77.
+Validation: yarn test:pre-pr PREPR_RC=0, 819 tests, 818 pass, 0 fail, after the rebase onto main c0a03bf229, run on 09244d9612.
 The first yarn test:pre-pr after convergence (on 54e2e445e0) was RED on two repo gates no review round ran:
 engine.reachable (readHeader, startTable, loadTable exported and reachable from nowhere: EXCUSED until slice d wires
 them) and the #1732 Windows coupling audit (three inline O_NOFOLLOW opens: captured once as NOFOLLOW, as
