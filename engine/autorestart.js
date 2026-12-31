@@ -27,7 +27,8 @@
  * restarted another way: that session must not be restarted for the old one's handoff), its card goes away (removed),
  * a restart answered PARTIAL (it may have happened: the caller says so in words true either way), or a restart that
  * was refused has been tried MAX_TRIES times on this climb (the caller then tells the agent to carry on, and its
- * person how to restart it). A new climb asks again and waits again.
+ * person how to restart it), or the person pressed Clear (the caller removes the wait, so nothing is said) or Compact
+ * (the caller marks it ended with endedBy 'compact', kosmos#12005). A new climb asks again and waits again.
  *
  * PURE: every read and act is injected, so a pass is tested without a board, a clock, a disk or tmux.
  */
@@ -81,7 +82,7 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
   const fill = card.context && Number.isFinite(card.context.percent) ? card.context.percent : null;
   if (fill !== null && fill < threshold) return { ready: false, why: 'its memory is no longer over the threshold', drop: true, tellAgent: true };
   // Review 10: the minute's sweep saw its memory fall since the ask (its climb ended), so this ask's handoff is not this climb's.
-  if (entry.ended === true) return { ready: false, why: 'its memory fell under the threshold since the ask', drop: true, tellAgent: true };
+  if (entry.ended === true) return { ready: false, why: entry.endedBy === 'compact' ? 'it was sent /compact since the ask' : 'its memory fell under the threshold since the ask', drop: true, tellAgent: true };
   const reset = (why) => { entry.steady = 0; return { ready: false, why }; };
   /* Review 8: no fill reading is never "full". A cleared session (Clear, or /clear) reads null until its first turn, with
      the same tmux start, so restarting on null would undo the clear and point it at the old handoff. It waits, without
@@ -118,8 +119,8 @@ function judge(entry, card, threshold, snapNow, running, isIdle, complete, now) 
  *   RESTARTED, PARTIAL,
  * }
  * Returns { acts: [{ session, act: 'wait'|'dropped'|'restarted'|'maybe-restarted'|'not-restarted'|'gave-up', why, fill, path,
- *   outcome, cannotStart?, tellAgent? (a dropped wait the asked session is to be told of), changed? (a wait whose reason
- *   changed: logLine logs it) }] }.
+ *   outcome, cannotStart?, tellAgent? (a dropped wait the asked session is to be told of), endedBy? ('compact': a dropped
+ *   wait a Compact ended, kosmos#12005), changed? (a wait whose reason changed: logLine logs it) }] }.
  */
 async function passOnce(o) {
   const out = await passOnceInner(o);
@@ -175,6 +176,7 @@ async function passOnceInner(o) {
           if (!Number.isFinite(entry.start)) entry.start = start;
           else if (start !== entry.start) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: 'it was restarted another way since the ask' }); continue; }
         }
+        if (o.pending.get(session) !== entry) continue;   // kosmos#12005: a Clear removed it (or a new ask replaced it) during the read
       }
       let snapNow = null;
       try { snapNow = o.snap(session); } catch { snapNow = null; }
@@ -184,7 +186,7 @@ async function passOnceInner(o) {
       /* Review 11: told only when the session is known to be the one asked (its start read and unchanged): an unreadable start
          could be a fresh session that never heard of the restart. Review 13: nor after a wait on an unread memory, which is
          how a Clear (same session, new conversation) shows before its low reading. */
-      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why, tellAgent: v.tellAgent === true && Number.isFinite(entry.start) && entry.lastWhy !== 'its memory could not be read' }); continue; }
+      if (v.drop) { o.pending.delete(session); acts.push({ session, act: 'dropped', why: v.why, tellAgent: v.tellAgent === true && Number.isFinite(entry.start) && entry.lastWhy !== 'its memory could not be read', ...(entry.endedBy ? { endedBy: entry.endedBy } : {}) }); continue; }
       if (!v.ready) { acts.push({ session, act: 'wait', why: v.why }); continue; }
       ready.push(session);
     }
@@ -200,6 +202,7 @@ async function passOnceInner(o) {
     for (const s of ready) if (s !== session) acts.push({ session: s, act: 'wait', why: held.has(s) ? 'an account move holds it' : 'one restart a minute; its turn comes next' });
     if (!session) return { acts };
     const entry = o.pending.get(session);
+    if (!entry) return { acts };   // kosmos#12005: a Clear removed it during an earlier agent's read
     // Condition 5: a fresh reading just before the restart, so an agent that took up work in the last seconds is left.
     let now = null;
     try { now = await o.fresh(); } catch { now = null; }
@@ -213,7 +216,7 @@ async function passOnceInner(o) {
     const heldNow = (() => { try { return o.heldByMove(session) === true; } catch { return true; } })();
     /* Review 11: the fresh read awaited, and the minute's sweep may have run meanwhile (a slow callback): a later band's
        placed prompt resets the count, and a new climb replaces the entry. Either means this judgement is stale. */
-    const sameWait = o.pending.get(session) === entry && entry.steady >= STEADY_PASSES;
+    const sameWait = o.pending.get(session) === entry && entry.steady >= STEADY_PASSES && entry.ended !== true;   // kosmos#12005: a Compact during the fresh read
     const boxEmpty = !!card && !card.unsentInput && (() => { try { return o.boxEmpty(card) === true; } catch { return false; } })();
     // Review 7: condition 1 is read again too: the handoff still fresh and unchanged since the last steady pass.
     const snapLast = (() => { try { return o.snap(session); } catch { return null; } })();
@@ -222,7 +225,10 @@ async function passOnceInner(o) {
       if (o.pending.get(session) === entry) entry.steady = 0;
       // kosmos#12016: working is a designed wait; a fresh read that failed or lost the card is not (it stays failing).
       const workingNow = !!card && claudeNow && (!idleNow || (Array.isArray(r) && r.length > 0));
-      acts.push({ session, act: 'wait', why: !sameWait ? 'it was asked again just before the restart' : heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : workingNow ? 'it was working just before the restart' : 'it held text in its box, or could not be read, just before the restart' });
+      /* kosmos#12005: a wait a Compact ended, or a Clear removed, during the fresh read is said first. Neither reason is in
+         FAILING_WAITS or NEUTRAL_WAITS, so passOnce clears the failing state of an ended entry; a removed one it skips, so
+         `changed` is set here for the board log. */
+      acts.push({ session, act: 'wait', ...(o.pending.has(session) ? {} : { changed: true }), why: entry.ended === true ? 'its wait ended just before the restart' : !o.pending.has(session) ? 'its wait was removed just before the restart' : !sameWait ? 'it was asked again just before the restart' : heldNow ? 'an account move took it just before the restart' : !handoffSame ? 'its handoff changed just before the restart' : workingNow ? 'it was working just before the restart' : 'it held text in its box, or could not be read, just before the restart' });
       return { acts };
     }
     let out = null;
@@ -349,6 +355,10 @@ function maybeRestartedNote(name, cannotStart) {
 function autoSaveOffLine() {
   return 'Auto-save was switched off, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
 }
+/* kosmos#12005: after the Compact button, true whether or not the compaction worked. */
+function compactSentLine() {
+  return 'You were sent /compact, so Kosmos will not restart you for this handoff. Carry on with your work in this session.';
+}
 /* To the agent whose wait was dropped because its memory fell under the threshold (it compacted, or review 16: the person
    raised the level): it was told Kosmos would restart it, so it is told not to wait for that (review 9). */
 function notRestartingLine() {
@@ -369,4 +379,4 @@ function logLine(a) {
   return '';
 }
 
-module.exports = { noteAsked, judge, passOnce, pointerMissedNote, stuckNote, stuckFor, heldNote, FAILING_WAITS, NEUTRAL_WAITS, STUCK_MS, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
+module.exports = { noteAsked, judge, passOnce, pointerMissedNote, stuckNote, stuckFor, heldNote, FAILING_WAITS, NEUTRAL_WAITS, STUCK_MS, carryOnLine, gaveUpNote, maybeRestartedLine, logLine, maybeRestartedNote, notRestartingLine, compactSentLine, autoSaveOffLine, STEADY_PASSES, MAX_TRIES, MIN_GAP_MS };
