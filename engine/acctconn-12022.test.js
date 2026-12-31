@@ -103,6 +103,28 @@ test('read: nothing saved reads as never read, and refresh saves what it read, p
   assert.ok(ac.RETRY_MS < ac.REFRESH_MS);
 });
 
+test('a saved file without failStreak: one failing read when it shows a failed account, none otherwise (review 7)', async () => {
+  const fails = { accounts: () => [{ dir: '/w', label: 'w' }], run: () => ({ stdout: 'garbage' }) };
+  fs.writeFileSync(ac.file(), JSON.stringify({ at: 1000, accounts: [{ label: null, isDefault: true, ok: true, rows: [] }] }));
+  await ac.refresh({ ...fails, now: () => 5000 });
+  assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).failStreak, 1, 'an all-ok file without the field: this failure is the first');
+  assert.equal(ac.due(5000 + ac.RETRY_MS), true, 'so the one retry still happens');
+  fs.writeFileSync(ac.file(), JSON.stringify({ at: 1000, accounts: [{ label: null, isDefault: true, ok: false, rows: [] }] }));
+  await ac.refresh({ ...fails, now: () => 6000 });
+  assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).failStreak, 2, 'a failed file without the field counted one already');
+});
+
+test('a save that fails still holds the timer back, so a full disk cannot make every tick a health check (review 7)', async () => {
+  reset();
+  fs.mkdirSync(ac.file());   // the rename onto a folder fails, as a full or read-only disk would
+  try {
+    await ac.refresh({ now: () => 9000, accounts: () => [{ dir: '/a', isDefault: true }], run: () => ({ stdout: UNTRUSTED }) });
+    assert.equal(ac.read().at, null, 'nothing was saved');
+    assert.equal(ac.due(9000 + 1), false, 'held right after the attempt');
+    assert.equal(ac.due(9000 + ac.RETRY_MS), true, 'and due again after RETRY_MS');
+  } finally { fs.rmSync(ac.file(), { recursive: true, force: true }); }
+});
+
 test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {
   assert.equal(ac.view({ accounts: () => [] }).hasAccount, false);
   assert.equal(ac.view({ accounts: () => [{ dir: '/k', apiKey: true }] }).hasAccount, false);

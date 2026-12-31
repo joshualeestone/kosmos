@@ -114,3 +114,13 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   - NIT "Connected · tools fetch failed" read On: FIXED, any "fail" word reads failed (the exact text is the
     reviewer's assumption; the rule fails safe either way). Mutation red.
   - NIT header "never reaches the disk" overclaimed: FIXED, it now points at lineOf's shapes.
+- R7 (opus, at 0a9e92b35d): 0 BLOCKER, 1 WARNING, 1 CONVENTION, 3 NIT.
+  - W a file without failStreak defaulted to 1 even when all accounts were ok, so the first failure became streak 2
+    and skipped the retry (MEASURED by the reviewer): FIXED, the default is 1 only when the file shows a failed
+    account, else 0. Test both arms; mutation (default 1) red.
+  - C view()'s comment had been left above read(): FIXED.
+  - NIT a save that keeps failing would make due() true on every half-hour tick: FIXED, an in-memory lastAttempt holds
+    the timer for RETRY_MS after any read (test: the saved file is a folder, so the save fails; mutation red).
+  - NIT a Refresh press counts toward the streak: kept deliberately, written into due()'s comment (it only moves the next
+    automatic read later; the person can press again).
+  - NIT redundant `^failed\b` beside `\bfail`: removed.
