@@ -39,8 +39,15 @@
  * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per path, compaction
  *                                 included; memory is never ahead of the file)
  * table.setStat / dropStat / setManifestNames / setPending: memory only, written by compact
- * table.compact({ keepPaths?, deadlineMs, now }): the whole table, atomically. keepPaths, when given, keeps only the
- *                                 stat entries for those paths
+ * table.compact({ keepPaths?, evict?, deadlineMs, now }): the whole table, atomically. keepPaths, when given, keeps
+ *                                 only the stat entries for those paths. evict { indexCap, keepNames? }, when given,
+ *                                 applies the PROVED cap (plan section 1): past indexCap plus the names the kept stat
+ *                                 entries use, the PROVED entries with the OLDEST lock lose their proof and keep their seal
+ *                                 as a candidate, never a name of the last completed manifest, the pending manifest or
+ *                                 keepNames (this run's predictions). Answers { evicted }
+ * table.counts() -> Promise { names, proved, seals }; sealCapFor(indexCap) is the seal cap (four times indexCap)
+ * table.oldestSealNames(n) -> Promise of up to n names with no proof, oldest seal period first: what the HEAD pass asks about at
+ *                                 the seal cap (an `unknown` answer is then table.drop)
  */
 const fs = require('fs');
 const path = require('path');
@@ -55,6 +62,8 @@ const EPOCH_RE = /^[1-9][0-9]{0,15}$/;
 const DEC_RE = /^(0|[1-9][0-9]{0,30})$/;
 const SIGNED_DEC_RE = /^(0|-?[1-9][0-9]{0,30})$/;   // a time before 1970 is negative
 const MAX_SEALS = 4;
+const SEAL_CAP_FACTOR = 4;       // plan section 1: seals have their own cap, four times indexCapFor
+const sealCapFor = (indexCap) => SEAL_CAP_FACTOR * indexCap;
 const LINES_PER_TURN = 5000;
 const MAX_PATH = 32768;          // a Windows long path
 const isStr = (re, v) => typeof v === 'string' && re.test(v);
@@ -434,6 +443,9 @@ class Table {
     const clock = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
+    const evict = opts.evict && typeof opts.evict === 'object' ? opts.evict : null;
+    if (evict && !(Number.isSafeInteger(evict.indexCap) && evict.indexCap >= 0)) throw new TypeError('backuppooltable: evict needs a whole indexCap');
+    if (evict && evict.keepNames !== undefined && !(evict.keepNames instanceof Set)) throw new TypeError('backuppooltable: evict.keepNames is a Set');
     // setStat and setManifestNames are memory only and not queued: the snapshot is taken here, when the job starts, and a
     // change after it waits for the next compaction.
     const stats = [...this.stats];
@@ -442,7 +454,17 @@ class Table {
     const lines = [JSON.stringify(this.header)];
     let n = 0;
     const step = async () => { if (++n % LINES_PER_TURN === 0) { await turn(); if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline'); } };
+    const keptStats = stats.filter(([p]) => !keep || keep.has(p));
+    const victims = evict ? await this.victims(evict, keptStats, manifestNames, pending, step) : new Set();
     for (const [name, e] of this.names) {
+      if (e.proved && victims.has(name)) {
+        // Evicted: written as applyDemote leaves it (the seals, then the proved seal), so a load reads a candidate.
+        const { md5, size, period } = e.proved;
+        for (const x of e.seals) lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, x)));
+        lines.push(JSON.stringify({ t: 'c', n: name, md5, size, period }));
+        await step();
+        continue;
+      }
       if (e.proved) {
         // The proved seal and its proof first: a proof read back clears the seals before it (review a2 round 1), so
         // seals added after the proof must come after it.
@@ -476,12 +498,64 @@ class Table {
     }
     this.ino = writeFile(f, body);
     this.gen = bumpGen(f);
+    for (const name of victims) this.applyDemote(name);   // a queued job: nothing changed these since the snapshot
     // A pruned entry leaves memory too, unless setStat replaced it while this compaction ran.
     const seen = new Map(stats);
     for (const p of pruned) if (this.stats.get(p) === seen.get(p)) this.stats.delete(p);
     this.goodLen = Buffer.byteLength(body, 'utf8');
     this.knownEnd = this.goodLen;
     this.tornAt = null;
+    return { evicted: victims.size };
+  }
+
+  /* The PROVED entries a compaction evicts (plan section 1): the cap is indexCap plus the distinct names the kept stat
+     entries use; past it, OLDEST lock first (then name, so the choice is the same on every run), never a protected name.
+     Fewer than the excess when too many are protected: the cap is a bound on what may be evicted, not a promise. */
+  async victims(evict, keptStats, manifestNames, pending, step) {
+    const statNames = new Set();
+    for (const [, x] of keptStats) { for (const nm of x.names) statNames.add(nm); await step(); }
+    const cap = evict.indexCap + statNames.size;
+    const protectedNames = new Set(manifestNames);
+    if (pending && Array.isArray(pending.names)) for (const nm of pending.names) protectedNames.add(nm);
+    if (evict.keepNames) for (const nm of evict.keepNames) protectedNames.add(nm);
+    let proved = 0;
+    const open = [];
+    for (const [name, e] of this.names) {
+      if (e.proved) { proved += 1; if (!protectedNames.has(name)) open.push([e.proved.lock, name]); }
+      await step();
+    }
+    const excess = proved - cap;
+    if (excess <= 0) return new Set();
+    open.sort((x, y) => (x[0] - y[0]) || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0));
+    return new Set(open.slice(0, excess).map((x) => x[1]));
+  }
+
+  // Both walks yield every LINES_PER_TURN entries, as a load and a compaction do: a large table never holds the loop.
+  async counts() {
+    let proved = 0, seals = 0, i = 0;
+    for (const e of this.names.values()) {
+      if (e.proved) proved += 1;
+      seals += e.seals.length + (e.proved ? 1 : 0);
+      if (++i % LINES_PER_TURN === 0) await turn();
+    }
+    return { names: this.names.size, proved, seals };
+  }
+
+  /* Up to n names with no proof, oldest seal period first (then name): the HEAD pass at the seal cap asks about these,
+     and drops each one answered `unknown` (no row means no object, plan section 1). A proved name is never offered. */
+  async oldestSealNames(n) {
+    if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('backuppooltable: oldestSealNames needs a whole count');
+    const open = [];
+    let i = 0;
+    for (const [name, e] of this.names) {
+      if (++i % LINES_PER_TURN === 0) await turn();
+      if (e.proved || e.seals.length === 0) continue;
+      let oldest = e.seals[0].period;
+      for (const x of e.seals) if (x.period < oldest) oldest = x.period;
+      open.push([oldest, name]);
+    }
+    open.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0) || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0));
+    return open.slice(0, n).map((x) => x[1]);
   }
 }
 
@@ -564,4 +638,4 @@ async function loadTable(org, member, block, opts = {}) {
   return t;
 }
 
-module.exports = { fileFor, headerFor, readHeader, reading, startTable, loadTable, statEntryOf, MAX_SEALS };
+module.exports = { fileFor, headerFor, readHeader, reading, startTable, loadTable, statEntryOf, sealCapFor, MAX_SEALS };
