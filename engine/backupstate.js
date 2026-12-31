@@ -416,6 +416,9 @@ function withRun(state, period, result, opts = {}) {
   // kosmos#12032: the pacing fields. Every grant request sent is added, whatever the run's outcome; sealed only from a run
   // whose manifest was stored (ok and not unchanged: an unchanged run's hash is the one already kept).
   const pace = Object.assign({}, paceOf(period) || {});
+  // An index dropped (staleIndex, another bucket) means the last manifest's chunks are not this period's to reuse:
+  // its hash no longer stands for what is stored, so the next run seals (review 2).
+  if (r.staleIndex || (typeof r.bucket === 'string' && r.bucket && r.bucket !== period.bucket)) delete pace.sealed;
   const sent = Number.isSafeInteger(r.manifestAsks) && r.manifestAsks > 0 ? r.manifestAsks : 0;
   if (sent) {
     pace.manifestAsks = (pace.manifestAsks || 0) + sent;

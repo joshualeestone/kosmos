@@ -188,8 +188,8 @@ function keepPointer(pair, deps) {
   try { writePointer(pair, deps); return true; } catch { return false; }
 }
 
-function snapshotDeps(deps, checkpoint) {
-  const out = { macRequest: deps.macRequest || ((m, r, b) => require('./remote').macRequest(m, r, b)) };
+function snapshotDeps(deps, checkpoint, beforeManifest) {
+  const out = { macRequest: deps.macRequest || ((m, r, b) => require('./remote').macRequest(m, r, b)), beforeManifest };
   if (deps.planGb) { out.planGb = deps.planGb; out.checkpoint = checkpoint; }
   return out;
 }
@@ -236,20 +236,28 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // paced hour reads and uploads nothing. paced: neither a backup nor a failure (the tick neither clears nor backs off).
     const askedFor = `${k.epoch}:${memberKeyId}`;
     const sinceAsk = now() - (p.askedAt || 0);
-    if ((p.manifestAsks || 0) >= ASK_CAP) return { ok: false, paced: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
+    // At the cap the week's allowance is used: answered as the coordinator's own refusal would be (overAllowance), so the
+    // tick pauses until the week starts and the panel says it waits (review 2), and nothing is asked.
+    if ((p.manifestAsks || 0) >= ASK_CAP) return { ok: false, overAllowance: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
     if (p.askedFor === askedFor && sinceAsk >= 0 && sinceAsk < PACE_MS) return { ok: false, paced: true, because: 'backed up less than four hours ago' };
     const dk = (deps.deviceKey || require('./backupdevicekey').deviceKey)();
     if (!dk || !dk.ok) return deviceKeyRefusal(dk);
     // kosmos#12032: the requests are counted in memory and kept with the run's own write. So that a run killed in its
-    // manifest step (or whose write fails) cannot undercount what the coordinator charged, the most one run can send
-    // is reserved on disk first, with the time; the run's own write then keeps the real count (withRun from `p`, the
-    // period before the reservation). A run that dies here overcounts, and waits, which is the safe way to be wrong.
-    const reserved = Object.assign({}, p, { manifestAsks: (p.manifestAsks || 0) + MANIFEST_RESERVE, askedAt: now(), askedFor });
-    ref.state = backupstate.withPeriod(ref.state, reserved);
-    try { await backupstate.writeStateAsync(pair.org, pair.member, ref.state); } catch (err) {
-      ref.unwritable = true;
-      return Object.assign({ ok: false, because: 'this computer could not keep the backup state, so no backup was taken' + fixed(err) }, err && err.retry ? { retry: true } : {}, err && err.code === 'refused' && !err.retry ? { refusedState: true } : {});
-    }
+    // manifest step (or whose write fails) cannot undercount what the coordinator charged, the snapshot calls
+    // beforeManifest just before its first request: the most one run can send is reserved on disk, with the time, and
+    // checkpoints after it keep it; the run's own write then keeps the real count (withRun from `p`, the period before
+    // the reservation). A run that dies after it overcounts and waits, the safe way to be wrong; one that dies before
+    // (a long first upload) reserved nothing.
+    let cur = p;
+    const beforeManifest = async () => {
+      const reserved = Object.assign({}, p, { manifestAsks: (p.manifestAsks || 0) + MANIFEST_RESERVE, askedAt: now(), askedFor });
+      try {
+        const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, {}, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
+        await backupstate.writeStateAsync(pair.org, pair.member, kept);
+        ref.state = kept; cur = reserved;
+        return true;
+      } catch { return false; }
+    };
     result = await take({
       roots: input.roots, memberPk: k.memberPk, namingKey: p.namingKey, namingKeyId: backupkeys.namingKeyId(p.namingKey),
       deviceKey: dk.privateKey, index: p.index, bucket: p.bucket, ...(k.proofKey ? { proofKey: k.proofKey } : {}),
@@ -265,10 +273,10 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     }, snapshotDeps(deps, async (added, bucket) => {
       // Never stops the run: a checkpoint that cannot be kept only loses what a kill would have lost anyway.
       try {
-        const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
+        const { leftOut, ...kept } = backupstate.withRun(ref.state, cur, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
         await backupstate.writeStateAsync(pair.org, pair.member, kept);
       } catch { ref.checkpointsLost++; /* the run's own write comes after; the count rides the answer (kosmos#7746) */ }
-    }));
+    }, beforeManifest));
     if (!result || typeof result !== 'object') result = { ok: false, because: 'the snapshot failed unexpectedly' };
     // "Ran" means a snapshot was stored (review 4): a refused or failed pass took none.
     if (result.ok === true) ref.took = true;
@@ -288,12 +296,12 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
   return result;
 }
 
-/* kosmos#10544: the chunk pool is off unless KOSMOS_BACKUP_POOL is "1" (trimmed, as the relay reads it; tests pass deps.pool). */
 /* kosmos#12032: at most one manifest-sending run every 4 hours (42 a week), and none after 40 requests in a period, of
    the coordinator's 50 (kosmos-relay backup.rs MEMBER_MANIFESTS_PER_PERIOD), so retries always have room. */
 const PACE_MS = 4 * 60 * 60 * 1000;
 const MANIFEST_RESERVE = require('./backupupload').MAX_REGRANTS + 1;   // the most manifest requests one run sends
 const ASK_CAP = 40;
+/* kosmos#10544: the chunk pool is off unless KOSMOS_BACKUP_POOL is "1" (trimmed, as the relay reads it; tests pass deps.pool). */
 function poolOn(deps) { return deps && typeof deps.pool === 'boolean' ? deps.pool : String(process.env.KOSMOS_BACKUP_POOL || '').trim() === '1'; }
 
 module.exports = { runBackup, PACE_MS, ASK_CAP };
