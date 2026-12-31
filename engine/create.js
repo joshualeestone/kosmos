@@ -68,7 +68,7 @@ const launchidentity = require('./launchidentity'); // #1704: the per-Kosmos lau
  * the menu a person chooses from and the flag the job runs with cannot
  * drift -- the design pack's own check asserts its display list against
  * this one. `arg` is the exact string handed to `claude --model`; `key` is
- * what the route accepts. DEFAULT (sonnet) sends the flag too: an explicit
+ * what the route accepts. The DEFAULT (sonnet56 since #9793) sends the flag too: an explicit
  * choice and the preselected one must not behave differently, or the menu
  * lies about what changing it does.
  */
@@ -117,7 +117,7 @@ const launchidentity = require('./launchidentity'); // #1704: the per-Kosmos lau
    agent switched onto Claude; the person confirms), and a found agent a company policy moves tries
    it first, then its own family, then the least costly (discover.js). A create that names no model
    still names none. A running or restarted agent keeps the model written into its job: no start
-   path falls back to this row. A company list written before 12-31 cannot name Sonnet 5.6, so the
+   path falls back to this row. A company list written before Sonnet 5.6 existed may not name it, so the
    menus there pre-select a model the list refuses; the refusal names it and the person picks
    another, as for any refused model. */
 const MODELS = [
