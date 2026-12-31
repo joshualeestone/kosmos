@@ -319,6 +319,9 @@ function refresh(deps) {
       lastAttempt = now();
       return { ...read(), checked: false };
     }
+    /* No account to ask: nothing was checked, so nothing is saved or stamped (a saved empty read would later show a
+       box with "Checked <when>" and no rows, for an account that was never asked; review 10). */
+    if (!rows.length) { lastAttempt = now(); return { ...read(), checked: false }; }
     const accounts = [];
     for (const r of rows) accounts.push(await readAccount(r, deps));   // one at a time: each run is a health check
     /* How many reads in a row had an account that could not be read (due() retries only after the first). */
