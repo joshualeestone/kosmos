@@ -1,0 +1,180 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10544 poolup slice b3: the manifest's pool list in engine/backupupload.js (plan section 5). A stub macRequest
+ * answers the manifest grant and /manifest-pool in the shape of kosmos-relay coordinator/src/backup.rs (ManifestReq's
+ * pool_count; ManifestPoolResp { pool_count, recorded }; the refusal codes it gives). Nothing leaves the machine. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const up = require('./backupupload');
+up.allowHttpForTests(true);
+
+const pname = (i) => crypto.createHash('sha256').update(`pool ${i}`).digest('hex');
+const names = (n, from = 0) => Array.from({ length: n }, (_, i) => pname(from + i));
+const MKEY = 'org1/acct1/1/2026-W53/manifest-abc';
+
+/* /manifest-pool as the relay keeps it: a declared count, the names recorded so far, a retried recorded batch answered
+   as it was. `refuse(n)` (the batch's index from 1) returns a refusal for that request instead. */
+function listCoordinator(declared, opts) {
+  const o = opts || {};
+  const bodies = [];
+  const recorded = new Set();
+  const macRequest = async (method, route, body) => {
+    bodies.push([route, body]);
+    assert.equal(method, 'POST');
+    assert.equal(route, up.MANIFEST_POOL_ROUTE);
+    const r = o.refuse && o.refuse(bodies.length, body);
+    if (r) return r;
+    const fresh = body.names.filter((n) => !recorded.has(n));
+    if (fresh.length) for (const n of fresh) recorded.add(n);
+    const data = { pool_count: declared, recorded: recorded.size };
+    if (o.tamper) o.tamper(data);
+    return { ok: true, data };
+  };
+  return { macRequest, bodies, recorded };
+}
+const refusal = (status, code, because) => ({ ok: false, because: because || code, refusal: { status, code } });
+
+test('a manifest list goes in batches of at most 900, each signed afresh, and the last answer is complete', async () => {
+  const all = names(2000);
+  const batches = up.poolBatchesOf(all);
+  assert.deepEqual(batches.map((b) => b.length), [900, 900, 200]);
+  assert.deepEqual(batches.flat(), all, 'in order, nothing dropped');
+  const c = listCoordinator(all.length);
+  let recorded = 0, last = null;
+  for (const b of batches) {
+    last = await up.askManifestPool(c.macRequest, MKEY, b, all.length, recorded);
+    assert.equal(last.ok, true, last.out && last.out.because);
+    recorded = last.recorded;
+  }
+  assert.equal(last.complete, true);
+  assert.equal(last.recorded, 2000);
+  assert.equal(c.bodies.length, 3);
+  for (const [, body] of c.bodies) assert.equal(body.manifest, MKEY);
+  assert.equal(new Set(c.bodies.map(([, b]) => b.nonce)).size, 3, 'each batch signed with its own nonce');
+});
+
+test('the largest batch (900 names, a long manifest key) fits within the 64 KiB signed-body cap', async () => {
+  const longKey = `org-${'o'.repeat(60)}/acct-${'a'.repeat(60)}/1234567890123456/2026-W53/${'m'.repeat(200)}`;
+  const c = listCoordinator(900);
+  const r = await up.askManifestPool(c.macRequest, longKey, names(900), 900, 0);
+  assert.equal(r.ok, true, r.out && r.out.because);
+  const size = Buffer.byteLength(JSON.stringify(c.bodies[0][1]));
+  assert.ok(size <= 64 * 1024, `largest batch body is ${size} bytes`);
+  // CONTROL: the cap check is real: a key long enough to push 900 names past it is refused before sending.
+  const huge = `org1/acct1/1/2026-W53/${'m'.repeat(6000)}`;
+  const c2 = listCoordinator(900);
+  const no = await up.askManifestPool(c2.macRequest, huge, names(900), 900, 0);
+  assert.equal(no.ok, false);
+  assert.match(no.out.because, /signed-request body cap/);
+  assert.equal(c2.bodies.length, 0);
+});
+
+test('a retried batch the relay already recorded is answered as it was, and accepted', async () => {
+  const c = listCoordinator(10);
+  const b = names(10);
+  const first = await up.askManifestPool(c.macRequest, MKEY, b.slice(0, 5), 10, 0);
+  assert.equal(first.recorded, 5);
+  // Its answer was lost: the Mac still counts 0 recorded and sends the same batch again.
+  const again = await up.askManifestPool(c.macRequest, MKEY, b.slice(0, 5), 10, 0);
+  assert.equal(again.ok, true, again.out && again.out.because);
+  assert.equal(again.recorded, 5);
+  assert.equal(again.complete, false);
+});
+
+test('an answer that is not this list is refused', async () => {
+  const cases = [
+    ['another pool_count', (d) => { d.pool_count = 11; }, /counts 11 pool chunks, not the 10/],
+    ['pool_count as text', (d) => { d.pool_count = '10'; }, /not the 10/],
+    ['recorded past the count', (d) => { d.recorded = 11; }, /records 11, not 3 to 10/],
+    ['recorded fewer than before', (d) => { d.recorded = 2; }, /records 2, not 3 to 10/],
+    ['recorded not an integer', (d) => { d.recorded = 5.5; }, /records 5.5/],
+    ['no recorded', (d) => { delete d.recorded; }, /records undefined/],
+  ];
+  for (const [what, tamper, why] of cases) {
+    const c = listCoordinator(10, { tamper });
+    const r = await up.askManifestPool(c.macRequest, MKEY, names(4, 3), 10, 3);
+    assert.equal(r.ok, false, `accepted: ${what}`);
+    assert.match(r.out.because, why, what);
+    assert.equal(r.out.grantSpent, undefined, 'a batch spends nothing');
+  }
+});
+
+test('the relay\'s refusals come back with their codes for the walk to read, and a replayed batch is signed again once', async () => {
+  for (const code of ['backup_pool_stale', 'backup_pool_budget', 'backup_bad_size', 'backup_bad_hash', 'backup_pool_off', 'own_lineage', 'org_consent_changed', 'backup_not_member']) {
+    const c = listCoordinator(10, { refuse: () => refusal(code === 'backup_not_member' ? 403 : 400, code) });
+    const r = await up.askManifestPool(c.macRequest, MKEY, names(3), 10, 0);
+    assert.equal(r.ok, false);
+    assert.equal(r.out.code, code);
+    assert.equal(r.out.grantSpent, undefined);
+    assert.equal(c.bodies.length, 1);
+  }
+  const c = listCoordinator(10, { refuse: (n) => (n === 1 ? refusal(400, 'replayed') : null) });
+  const r = await up.askManifestPool(c.macRequest, MKEY, names(3), 10, 0);
+  assert.equal(r.ok, true, r.out && r.out.because);
+  assert.equal(c.bodies.length, 2);
+  assert.notEqual(c.bodies[0][1].nonce, c.bodies[1][1].nonce);
+  // A request that got no answer at all may work later (transient).
+  const t = listCoordinator(10, { refuse: () => ({ ok: false, because: 'the tunnel is down' }) });
+  const tr = await up.askManifestPool(t.macRequest, MKEY, names(3), 10, 0);
+  assert.equal(tr.ok, false);
+  assert.equal(tr.out.retryLater, true);
+});
+
+test('askManifestPool refuses bad requests before sending anything', async () => {
+  const c = listCoordinator(10);
+  const bad = [
+    [MKEY, [], 10, 0], [MKEY, names(901), 2000, 0], [MKEY, [pname(1), pname(1)], 10, 0], [MKEY, ['ABC'], 10, 0],
+    [MKEY, names(5), 10, 6],          // more names than are left to record
+    [MKEY, names(1), 10, 10],         // the list is already complete
+    [MKEY, names(1), 10, -1], [MKEY, names(1), 0, 0], [MKEY, names(1), 1000001, 0], [MKEY, names(1), 2.5, 0],
+    ['', names(1), 10, 0], ['nokey', names(1), 10, 0], [null, names(1), 10, 0],
+  ];
+  for (const [k, n, d, r] of bad) {
+    const out = await up.askManifestPool(c.macRequest, k, n, d, r);
+    assert.equal(out.ok, false, JSON.stringify([k, n.length, d, r]));
+  }
+  assert.match((await up.askManifestPool(c.macRequest, MKEY, names(1), 10, 10)).out.because, /only while its list is not complete/);
+  assert.equal(c.bodies.length, 0, 'nothing was sent');
+  // CONTROL: the edges themselves are requests: 900 names; exactly the names left; the most a manifest may declare.
+  assert.equal((await up.askManifestPool(listCoordinator(900).macRequest, MKEY, names(900), 900, 0)).ok, true);
+  assert.equal((await up.askManifestPool(listCoordinator(10, { tamper: (d) => { d.recorded = 10; } }).macRequest, MKEY, names(4), 10, 6)).ok, true);
+  assert.equal((await up.askManifestPool(listCoordinator(1000000).macRequest, MKEY, names(1), 1000000, 0)).ok, true);
+});
+
+test('the manifest grant sends pool_count only when there is one, and a hand-over or a bad count is refused before asking', async () => {
+  const sent = [];
+  const macRequest = async (method, route, body) => { sent.push([route, body]); return refusal(429, 'backup_quota', "refused: this period's pool lists are used up (0 left) (HTTP 429 on /v1/org/backup/manifest, code backup_quota)"); };
+  const bytes = crypto.randomBytes(up.MIN_OBJECT + 10);
+  const chunks = [{ key: `org1/acct1/1/pool/${pname(1)}`, lockedUntilMs: Date.now() + 33 * 86400 * 1000 }];
+  const opts = (extra) => Object.assign({ bucket: '127.0.0.1:9/bucket/', chunks, epoch: '1' }, extra);
+  const deps = { macRequest, fetch: async () => { throw new Error('no PUT expected'); }, sleep: async () => {} };
+  const withCount = await up.uploadManifest(deps, bytes, opts({ poolCount: 7 }));
+  assert.equal(withCount.ok, false);
+  assert.equal(sent[0][0], up.MANIFEST_ROUTE);
+  assert.equal(sent[0][1].pool_count, 7);
+  assert.equal(up.poolListsUsedUp(withCount), true, `read as pool lists used up: ${withCount.because}`);
+  for (const zero of [undefined, null, 0]) {
+    await up.uploadManifest(deps, bytes, opts({ poolCount: zero }));
+    assert.equal('pool_count' in sent[sent.length - 1][1], false, `no pool_count field for ${zero}`);
+  }
+  const n = sent.length;
+  for (const bad of [-1, 1.5, '7', 1000001]) {
+    const r = await up.uploadManifest(deps, bytes, opts({ poolCount: bad }));
+    assert.equal(r.ok, false);
+    assert.equal(r.grantSpent, false);
+    assert.match(r.because, /pool count given/);
+  }
+  const ho = await up.uploadManifest(deps, bytes, { bucket: '127.0.0.1:9/bucket/', chunks: [{ key: 'handover/org1/h1/c1', lockedUntilMs: null }], handover: { id: 'h1', prefix: 'handover/org1/h1/' }, poolCount: 3 });
+  assert.equal(ho.ok, false);
+  assert.match(ho.because, /hand-over pack lists no pool chunks/);
+  assert.equal(sent.length, n, 'nothing asked for a bad count or a hand-over with one');
+});
+
+test('poolListsUsedUp tells the pool-lists 429 from a manifests or bytes 429', () => {
+  assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's pool lists are used up (3 left)" }), true);
+  assert.equal(up.poolListsUsedUp({ status: 429, because: 'refused: this period\'s manifests are used up' }), false);
+  assert.equal(up.poolListsUsedUp({ status: 429, because: 'refused: over the byte allowance' }), false);
+  assert.equal(up.poolListsUsedUp({ status: 400, because: 'pool lists are used up' }), false, 'a 429 only');
+  assert.equal(up.poolListsUsedUp(null), false);
+});

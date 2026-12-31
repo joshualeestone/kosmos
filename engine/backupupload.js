@@ -62,6 +62,7 @@ const MANIFEST_ROUTE = '/v1/org/backup/manifest';
 const HANDOVER_GRANT_ROUTE = '/v1/mac/org/handover/grant';
 const HANDOVER_MANIFEST_ROUTE = '/v1/mac/org/handover/manifest';
 const POOL_HEAD_ROUTE = '/v1/org/backup/pool-head';   // kosmos-relay#1177
+const MANIFEST_POOL_ROUTE = '/v1/org/backup/manifest-pool';   // kosmos#10544 step 5 (kosmos-relay PATH_MANIFEST_POOL)
 const EXTEND_ROUTE = '/v1/org/backup/extend';        // kosmos#10544 step 4 (kosmos-relay PATH_EXTEND)
 const POOL_NAME = /^[0-9a-f]{64}$/;                  // the coordinator's pool_name_ok (crate backuppool POOL_NAME_LEN)
 const POOL_HEAD_WINDOW_MS = 5 * 60 * 1000;           // a pool-head link's lifetime (kosmos-relay#1177)
@@ -951,6 +952,57 @@ function headProves(found, seals) {
   return { verdict: 'mismatch' };
 }
 
+/* ---- kosmos#10544 poolup slice b3: the manifest's pool list (plan section 5) ---- */
+
+const MAX_POOL_PER_MANIFEST = 1000000;   // kosmos-relay MAX_POOL_PER_MANIFEST: the most pool chunks one manifest declares
+const MAX_POOL_BATCH = 900;              // names per /manifest-pool batch, so the signed body stays within 64 KiB
+const MAX_SIGNED_BODY = 64 * 1024;       // the signed-request body cap (plan section 5)
+
+/* A manifest's distinct pool names in batches of at most MAX_POOL_BATCH, in order. */
+function poolBatchesOf(names) {
+  const out = [];
+  for (let i = 0; i < names.length; i += MAX_POOL_BATCH) out.push(names.slice(i, i + MAX_POOL_BATCH));
+  return out;
+}
+
+/* Whether a manifest grant's refusal is the period's pool lists being used up (kosmos-relay's 429 "this period's pool
+   lists are used up"), which marks the period (then weekly), as against a manifests or bytes 429 (overAllowance, as
+   today). Told apart by its message, as plan section 5 says: the relay gives both the same code. */
+function poolListsUsedUp(out) {
+  return !!out && out.status === 429 && /pool lists are used up/.test(String(out.because || ''));
+}
+
+/* Check a /manifest-pool answer (kosmos-relay ManifestPoolResp { pool_count, recorded }): pool_count is the count this
+   manifest declared, and recorded an integer from `recordedBefore` to that count (a retried batch already recorded is
+   answered as it was, so it may not grow). Returns { ok, poolCount, recorded, complete } or { ok: false, because }. */
+function parseManifestPool(data, declared, recordedBefore) {
+  if (!data || typeof data !== 'object') return { ok: false, because: 'the pool list answer is not an object' };
+  if (data.pool_count !== declared) return { ok: false, because: `the pool list answer counts ${JSON.stringify(data.pool_count)} pool chunks, not the ${declared} this manifest declared` };
+  if (!Number.isSafeInteger(data.recorded) || data.recorded < recordedBefore || data.recorded > declared) return { ok: false, because: `the pool list answer records ${JSON.stringify(data.recorded)}, not ${recordedBefore} to ${declared}` };
+  return { ok: true, poolCount: declared, recorded: data.recorded, complete: data.recorded === declared };
+}
+
+/* Send one batch of a manifest's pool names (1 to MAX_POOL_BATCH distinct names) for the manifest at `manifestKey`
+   (its grant's upload key), which declared `declared` pool chunks, `recordedBefore` of them recorded so far. Each batch
+   is signed afresh (a replayed one is signed again once, askSigned). Spends no allowance, so a refusal carries no
+   grantSpent. Resolves as askSigned: the parsed answer, or { ok: false, out: { because, code, status, retryLater } },
+   whose code the walk reads (plan section 5: backup_pool_stale, backup_pool_budget, backup_bad_size, backup_bad_hash,
+   backup_pool_off, and the member codes). */
+async function askManifestPool(macRequest, manifestKey, names, declared, recordedBefore) {
+  if (typeof manifestKey !== 'string' || !manifestKey || ownerOf(manifestKey) === null) return { ok: false, out: { because: 'a pool list needs its manifest\'s key, as its grant gave it' } };
+  if (!Number.isSafeInteger(declared) || declared < 1 || declared > MAX_POOL_PER_MANIFEST) return { ok: false, out: { because: `a pool list's manifest declares 1 to ${MAX_POOL_PER_MANIFEST} pool chunks` } };
+  if (!Number.isSafeInteger(recordedBefore) || recordedBefore < 0 || recordedBefore >= declared) return { ok: false, out: { because: 'a pool list batch is sent only while its list is not complete' } };
+  if (!Array.isArray(names) || names.length < 1 || names.length > MAX_POOL_BATCH || names.length > declared - recordedBefore
+    || !names.every((n) => typeof n === 'string' && POOL_NAME.test(n)) || new Set(names).size !== names.length) {
+    return { ok: false, out: { because: `a pool list batch names 1 to ${MAX_POOL_BATCH} distinct pool names, no more than are left to record` } };
+  }
+  const makeBody = () => ({ manifest: manifestKey, names: names.slice(), nonce: freshNonce() });
+  if (Buffer.byteLength(JSON.stringify(makeBody())) > MAX_SIGNED_BODY) return { ok: false, out: { because: 'a pool list batch would pass the signed-request body cap' } };
+  const r = await askSigned(macRequest, MANIFEST_POOL_ROUTE, makeBody, (d) => parseManifestPool(d, declared, recordedBefore));
+  if (!r.ok && r.out) delete r.out.grantSpent;   // the route spends nothing (as the pool-head route)
+  return r;
+}
+
 /* Whether a stored pool PUT's ETag is the MD5 of the bytes sent (hex). False is the circuit breaker (plan section 1). */
 function storedMatches(stored, md5hex) {
   return !!stored && stored.kind === 'stored' && typeof stored.etag === 'string' && MD5_HEX.test(String(md5hex)) && stored.etag.toLowerCase() === md5hex;
@@ -1156,6 +1208,11 @@ async function uploadManifestInner(deps, bytes, o, st) {
   // manifest). Checked by the context's own rule, before anything is asked or spent.
   // A hand-over's coordinator keeps no snapshot id (the successor reads the context from the sealed manifest).
   const snapshot = ho ? undefined : o.snapshot;
+  // kosmos#10544 slice b3: how many distinct pool chunks this snapshot lists (sent as pool_count only when more than 0;
+  // absent or 0 is today's form). A hand-over pack has none.
+  const poolCount = o.poolCount === undefined || o.poolCount === null ? 0 : o.poolCount;
+  if (!Number.isSafeInteger(poolCount) || poolCount < 0 || poolCount > MAX_POOL_PER_MANIFEST) return { ok: false, grantSpent: false, because: `the pool count given (${JSON.stringify(o.poolCount)}) is not 0 to ${MAX_POOL_PER_MANIFEST}` };
+  if (ho && poolCount > 0) return { ok: false, grantSpent: false, because: 'a hand-over pack lists no pool chunks' };
   if (snapshot !== undefined && (typeof snapshot !== 'string' || !SNAPSHOT_ID_RE.test(snapshot))) {
     return { ok: false, grantSpent: false, because: 'the snapshot id is not a manifest context id' };
   }
@@ -1168,7 +1225,7 @@ async function uploadManifestInner(deps, bytes, o, st) {
     // kosmos-relay coordinator/src/handover.rs mac_manifest refuses anything but b64_32 (handover_bad_hash).
     const g = await askSigned(deps.macRequest, ho ? HANDOVER_MANIFEST_ROUTE : MANIFEST_ROUTE,
       () => (ho ? { id: ho.id, sha256: sha256b64(bytes), size: bytes.length, nonce: freshNonce() }
-        : Object.assign({ sha256, size: bytes.length }, snapshot !== undefined ? { snapshot } : {}, { nonce: freshNonce() })),
+        : Object.assign({ sha256, size: bytes.length }, snapshot !== undefined ? { snapshot } : {}, poolCount > 0 ? { pool_count: poolCount } : {}, { nonce: freshNonce() })),
       (d) => parseManifestGrant(d, bytes, o.bucket, epoch, snapshot, ho));
     const earlier = st.granted;   // a grant answered before THIS request (read before this one's answer is counted)
     if (g.out && g.out.grantSpent) st.granted = true;
@@ -1237,4 +1294,4 @@ async function eachLimited(items, n, fn) {
   if (failed) throw failed.err;
 }
 
-module.exports = { EXTEND_ROUTE, retentionXml, parseExtend, askExtend, putRetention, POOL_HEAD_ROUTE, poolGrantBody, parsePoolGrant, askPoolGrant, putPool, parsePoolHead, askPoolHead, headPool, headProves, storedMatches, allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, refusalOfAnswer, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
+module.exports = { MANIFEST_POOL_ROUTE, MAX_POOL_BATCH, MAX_POOL_PER_MANIFEST, poolBatchesOf, poolListsUsedUp, parseManifestPool, askManifestPool, EXTEND_ROUTE, retentionXml, parseExtend, askExtend, putRetention, POOL_HEAD_ROUTE, poolGrantBody, parsePoolGrant, askPoolGrant, putPool, parsePoolHead, askPoolHead, headPool, headProves, storedMatches, allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, refusalOfAnswer, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
