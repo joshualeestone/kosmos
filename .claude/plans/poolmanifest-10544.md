@@ -14,9 +14,9 @@ stacked on b1 (#12045). Server: kosmos-relay `coordinator/src/backup.rs` (`Manif
 - `askManifestPool(macRequest, manifestKey, names, declared, recordedBefore)`: one batch, signed afresh (askSigned
   signs a `replayed` one again once). Refuses before sending: no owner-shaped key, a count outside 1 to 1,000,000, a
   complete list, names not 1 to 900 distinct pool names, more names than are left, a body past 64 KiB.
-- `parseManifestPool(data, declared, recordedBefore, batchLen)`: `pool_count` equals the declared count, `recorded` an
-  integer from recordedBefore to recordedBefore + batchLen and never past the count (a batch whose answer was lost and
-  is sent again reads the same), `complete` when it reaches the count. No batchLen: refused.
+- `parseManifestPool(data, declared, recordedBefore, batchLen)`: `pool_count` equals the declared count, `recorded` exactly
+  recordedBefore + batchLen (one batch in flight, batches share no name, the relay adds a batch all or nothing; a batch
+  whose answer was lost and is sent again reads the same), `complete` when it reaches the count. No batchLen: refused.
   Refusals carry the relay's code for the walk; a batch spends no allowance, so no `grantSpent`.
 
 ## Not in this slice

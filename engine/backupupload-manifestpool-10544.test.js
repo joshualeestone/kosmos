@@ -86,9 +86,9 @@ test('an answer that is not this list is refused', async () => {
   const cases = [
     ['another pool_count', (d) => { d.pool_count = 11; }, /counts 11 pool chunks, not the 10/],
     ['pool_count as text', (d) => { d.pool_count = '10'; }, /not the 10/],
-    ['recorded past the count', (d) => { d.recorded = 11; }, /records 11, not 3 to 7/],
-    ['recorded past this batch (a part list read as complete)', (d) => { d.recorded = 10; }, /records 10, not 3 to 7/],
-    ['recorded fewer than before', (d) => { d.recorded = 2; }, /records 2, not 3 to 7/],
+    ['recorded past the count', (d) => { d.recorded = 11; }, /records 11, not the 7/],
+    ['recorded past this batch (a part list read as complete)', (d) => { d.recorded = 10; }, /records 10, not the 7/],
+    ['recorded fewer than before', (d) => { d.recorded = 2; }, /records 2, not the 7/],
     ['recorded not an integer', (d) => { d.recorded = 5.5; }, /records 5.5/],
     ['no recorded', (d) => { delete d.recorded; }, /records undefined/],
   ];
@@ -219,4 +219,16 @@ test('review b3 r3: parseManifestPool refuses a missing or bad declared count or
   }
   assert.equal(up.parseManifestPool({ pool_count: 2.5, recorded: 2 }, 2.5, 0, 5).ok, false, 'a fractional count, refused by the declared guard alone');
   assert.equal(up.parseManifestPool(d, 10, 9, 1).ok, true);   // CONTROL
+});
+
+test('review b3 r4: recorded must be exactly the count before plus this batch; a batch past the count and a Set are refused', async () => {
+  const d = (recorded) => ({ pool_count: 10, recorded });
+  assert.equal(up.parseManifestPool(d(4), 10, 3, 4).ok, false, 'part of a batch kept');
+  assert.equal(up.parseManifestPool(d(3), 10, 3, 4).ok, false, 'the batch not kept');
+  assert.equal(up.parseManifestPool(d(7), 10, 3, 4).ok, true);   // CONTROL
+  assert.match(up.parseManifestPool(d(10), 10, 3, 20).because, /would pass the 10/);
+  const c = listCoordinator(10);
+  const r = await up.askManifestPool(c.macRequest, MKEY, new Set(names(2)), 10, 0);
+  assert.equal(r.ok, false);
+  assert.equal(c.bodies.length, 0);
 });
