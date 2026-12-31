@@ -16,5 +16,9 @@ Addresses kosmos#12016, second part. Ruling (relayed by Splinter 12-30 17:24): a
 - Round 2: before the first answer the agent page paints the box without the sentence ('pending') and paints it again
   when the read lands, so a person with Auto-save on (the default) never sees the words flash. A failed first read
   then shows today's words; a failed later read keeps the last known value. The read runs on every open.
+- Round 4: a browser-check assertion in docs/browser-checks/render-detail-ring-1915.js at 88% (no words with Auto-save
+  on, the words off, gone again back on). Playwright is not on this Mac, so it runs only in CI.
+- Rounds 6 to 9: a read of the setting is dropped only when a Settings paint or save STORED a value while it was out
+  (a counter of stores, so a save that started before the read and stored after it still wins); a paint that only
+  started or failed leaves the read's answer standing. A store repaints the open Memory box.
 
-- Round 4: a browser-check assertion in docs/browser-checks/render-detail-ring-1915.js (88%: no words with Auto-save on, the words with it off). It corrects the iteration 4 commit's trailer, which said the sample board has no near-full agent: that check already draws one. Playwright is not on this Mac, so the assertion runs only in CI.
