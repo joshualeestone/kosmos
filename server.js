@@ -9518,6 +9518,27 @@ const PINNED_HEAD = 'Pinned in this room:';   // kosmos#11035
    which hashes differently). The read is synchronous, so the files hashed in one read share a POST_FILE_HASH_MAX
    budget; a file past it is listed without a hash. Only the one-post read: a room read stays one line per post. */
 const POST_FILE_HASH_MAX = 16 * 1024 * 1024;
+/* kosmos#12071: on a room read's one line per post, which files it carries, so a reader can tell which posts delivered
+   one without opening each by id: " (with 2 files: a.md, b.pdf)". The same files the one-post read lists (a valid id);
+   at most three names, each cut to 40 characters, then how many more. It sits with the post's other notes, before the
+   arrow, never after the words: the words come last and are the author's, so a note after them could be typed by
+   anyone. A name loses brackets, parentheses and arrows for the same reason. No files: ''. */
+const POST_FILES_NOTE_NAMES = 3;
+const POST_FILES_NOTE_NAME_MAX = 40;
+function postFilesNote(m) {
+  const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
+  const shown = files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
+  if (!shown.length) return '';
+  const name = (f) => {
+    const s = String(f.name == null ? '' : f.name).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/(?![\u200c\u200d])\p{Cf}/gu, '')
+      .replace(/[\[\]()«»]/g, '').replace(/->/g, '-').replace(/\s+/g, ' ').trim();
+    const chars = Array.from(s);
+    return !chars.length ? 'a file with no name' : chars.length > POST_FILES_NOTE_NAME_MAX ? chars.slice(0, POST_FILES_NOTE_NAME_MAX - 3).join('') + '...' : s;
+  };
+  const named = shown.slice(0, POST_FILES_NOTE_NAMES).map(name);
+  const more = shown.length - named.length;
+  return ' (with ' + shown.length + (shown.length === 1 ? ' file: ' : ' files: ') + named.join(', ') + (more ? ' and ' + more + ' more' : '') + ')';
+}
 function postFileLines(m, when, project) {
   const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
   const shown = files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
@@ -31252,7 +31273,8 @@ const server = http.createServer(async (req, res) => {
              words, so an agent reading a backlog learns it before it acts on them. */
           const correcting = typeof m.corrects === 'string' && /^m\d+$/.test(m.corrects) ? ' (corrects [' + m.corrects + '])' : '';
           const replaced = m.replacedBy ? ' (replaced by [' + m.replacedBy + '], read that one instead)' : '';
-          const line = when + '  [' + m.id + '] ' + who + closingNote + answering + correcting + replaced + ' -> ' + (woke.length ? woke.join(', ') : 'the room') + ': ' + flatText;
+          const filesNote = readPost === null ? postFilesNote(m) : '';   // kosmos#12071: the one-post read lists them in full instead
+          const line = when + '  [' + m.id + '] ' + who + closingNote + answering + correcting + replaced + filesNote + ' -> ' + (woke.length ? woke.join(', ') : 'the room') + ': ' + flatText;
           /* The same sentence the page shows, one per silent name, right
              under the post it is about (#563). */
           const owed = Array.isArray(silent[m.id]) ? silent[m.id] : [];
