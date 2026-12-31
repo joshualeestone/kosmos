@@ -71,7 +71,8 @@ function coordinator(b, opts) {
         const key = keyOf(p.name, o.owner || OWNER, o.keyEpoch || 1);
         return { key, url: urlFor(b, key, signedAt, 900, SIGNED), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
       });
-      const data = { epoch: o.keyEpoch || 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), pool_uploads };
+      // uploads: [] as the relay always sends it (coordinator/src/backup.rs; review b1 r5).
+      const data = { epoch: o.keyEpoch || 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
       if (o.tamper) o.tamper(data, route);
       return { ok: true, data };
     }
@@ -431,5 +432,36 @@ test('review b1 r4: no seals is unreadable; storedMatches needs a stored kind; C
     b.script.set(keyOf(pname(1)), [[502], [504]]);
     assert.equal((await up.headPool(fetch, url)).kind, 'retry', '502');
     assert.equal((await up.headPool(fetch, url)).kind, 'retry', '504');
+  } finally { await b.close(); }
+});
+
+test('review b1 r5: only readable seals are compared; a virtual-hosted head link is its key alone; heads need a readable expires_at; remaining is checked', async () => {
+  const found = { kind: 'found', etag: 'a'.repeat(32), length: 5000 };
+  const seal = { md5: 'a'.repeat(32), size: 5000 };
+  const other = { md5: 'b'.repeat(32), size: 5000 };
+  for (const junk of [[null], [{}], [{ md5: 'A'.repeat(32), size: 5000 }], [{ md5: 'a'.repeat(32), size: '5000' }], [{ md5: 'a'.repeat(32), size: -1 }]]) {
+    assert.deepEqual(up.headProves(found, junk), { verdict: 'unreadable' }, JSON.stringify(junk));
+  }
+  assert.deepEqual(up.headProves(found, [{}, other]), { verdict: 'mismatch' }, 'a readable seal beside junk still decides');
+  assert.deepEqual(up.headProves(found, [null, seal]), { verdict: 'proved', seal });
+  const b = await bucket();
+  try {
+    up.allowHttpForTests(true);
+    const names = [pname(1)];
+    const vh = (withBucket) => (d) => { const h = d.heads[0]; const q = h.url.slice(h.url.indexOf('?')); h.url = `http://bkt.s3.us-east-1.amazonaws.com/${withBucket ? 'bkt/' : ''}${h.key.split('/').map(encodeURIComponent).join('/')}${q}`; };
+    const bad = await up.askPoolHead(coordinator(b, { rows: names, tamper: vh(true) }).macRequest, names, OWNER, null, '1');
+    assert.equal(bad.ok, false, 'a virtual-hosted bucket with a bucket segment too');
+    assert.match(bad.out.because, /virtual-hosted/);
+    const good = await up.askPoolHead(coordinator(b, { rows: names, tamper: vh(false) }).macRequest, names, OWNER, null, '1');
+    assert.equal(good.ok, true, 'CONTROL: the key alone under a virtual-hosted bucket');
+    const noExp = (d) => { d.expires_at = 'soon'; };
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: names, tamper: noExp }).macRequest, names, OWNER, null, '1')).ok, false, 'heads with no readable expires_at');
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [], tamper: noExp }).macRequest, names, OWNER, null, '1')).ok, true, 'CONTROL: no heads, nothing to time');
+    const rem = async (r) => (await up.askPoolGrant(coordinator(b, { tamper: (d) => { d.remaining = r; } }).macRequest, [entry(1)], OWNER, null, '1')).remaining;
+    assert.deepEqual(await rem({ objects: 3, bytes: 100 }), { objects: 3, bytes: 100 });
+    assert.deepEqual(await rem({ objects: null, bytes: 7 }), { objects: null, bytes: 7 }, 'null is no limit');
+    for (const r of [{ objects: -1, bytes: 1 }, { objects: '3', bytes: 1 }, { objects: 1.5, bytes: 1 }, { objects: 1 }, [1, 2], 5, null]) {
+      assert.equal(await rem(r), null, JSON.stringify(r));
+    }
   } finally { await b.close(); }
 });
