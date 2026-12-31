@@ -32,6 +32,7 @@
  * mayBackUp: enrolled with a company AND its words accepted here AND naming backups (#8528); a personal backup's, personalbackup.mayBackUp), and never while a run is still going (a tick then is skipped, not queued). Pauses:
  *   backup_off (Kosmos+ answers 404 backup_off while company backup is off) -> no request for a day;
  *   overAllowance -> none until the next week starts (the allowance is per week).
+ *   paced (kosmos#12032, backuprun's manifest pacing) -> nothing: no pause, no backoff, and what was said stands.
  * A reason a person must act on (refusedState, missing, unreadableKeyFile, orgKeyRefused, overAllowance, personActs) is said once (deps.say) until
  * it changes or a run succeeds, never every hour. Never throws.
  */
@@ -211,7 +212,7 @@ function startTick(deps) {
         return;
       }
       if (!r || typeof r !== 'object') return;
-      // kosmos#12032: a paced run made no backup and did not fail: no backoff, and the said-once reasons stay as they are.
+      // kosmos#12032: a paced run (backuprun's manifest pacing) made no backup and did not fail: no backoff, and the said-once reasons stay as they are.
       if (r.paced === true) return;
       // Refused before Kosmos+ named the company (no pair): Kosmos+ is unreachable, refuses, or an older connector will
       // not sign and so gives no refusal code (review 1). Backed off, doubling to a day, so an enrolled Mac does not

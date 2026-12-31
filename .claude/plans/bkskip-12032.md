@@ -77,3 +77,13 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - NIT contentHash leaves out the device and proof keys (an unchanged tree after a key change keeps the older
     manifest): DECLINED, as in R1; that manifest still opens under the key it was sealed with.
   - NIT hand-over answers carry manifestAsks: harmless, nothing reads it there.
+- R4 (sonnet): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT.
+  - WARNING a run that sent a request and did not end ok kept the older `sealed`, so a tree that changed back could
+    answer unchanged while the newest stored manifest was another: FIXED, withRun drops sealed whenever a request
+    was sent (set again only from a stored manifest), and the reservation drops it (a kill after the request). Tests
+    for both, CONTROL a failure that sent nothing keeps it; both mutations red.
+  - NIT a replayed resend inside askSigned is uncounted: DECLINED, the relay verifies the request once before it
+    charges (verify_mac_request_once before backup_grant_manifest, checked in R3), so a replayed one is never charged.
+  - NIT a request made across the week boundary counts against the old week: DECLINED, the margin of 10 covers it.
+  - NIT a notSent refusal is counted and paced: kept, it errs safe.
+  - NIT the tick header did not list paced: FIXED.
