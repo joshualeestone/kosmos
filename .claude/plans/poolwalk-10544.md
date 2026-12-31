@@ -48,3 +48,24 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
   bucket policy (`deploy/backup-account-setup.sh` policy_doc) giving a key that cannot list a 403 for a missing object.
   The drill (slice e) confirms it. If it is wrong, a key with no read access would PUT every name and get a 412 each
   time, which the 412-then-403 rule ends as access.
+
+## Review log
+- Round 1 (sonnet, 01d6197020): 1 BLOCKER, 8 WARNING, 0 CONVENTION, 3 NIT. To fix in round 2:
+  - B1: all of toPut is sealed and held up front (unbounded memory), and seals are journaled before any charge.
+    Restructure into groups of 16 (or a byte cap): charge, seal, journal, grant, PUT, then drop the buffers.
+  - W1: a 500-name grant is PUT in sequence past its 15 minutes. Use smaller grants (the groups above), or regrant the
+    rest together before expiry.
+  - W2: after a regrant, the retry rules still read g.expiresAtMs. Keep each link's own expiresAtMs.
+  - W3: the HEADs after a 412 never refresh their links. Share one HEAD helper with step 2.
+  - W4: a HEAD link's life is read from expires_at against the Mac clock. Use askedAt + lifetimeMs - margin; parsePoolHead
+    needs to return lifetimeMs. Recheck a refetched link.
+  - W5: only objects are budgeted. Carry { objects, bytes } for weeklyCost and worstCase, and check remaining on g2 and
+    on extend answers too.
+  - W6: the ETag circuit breaker returns plain access. Return code 'etag_mismatch' (the spec turns the pool off for 7
+    days), and test it.
+  - W7: a HEAD proof is journaled at lock 1, but the spec section 1 lower bound is retain_until_for(end of the seal's
+    period). Compute that from v.seal.period.
+  - W8: untested: the regrant and its charge, the HEAD refetch, unknown after a 412, a lost grant's refund. Inject
+    deps.now and assert run.charge.
+  - NITs: a name demoted in step 4 ends as "not settled" (loop it back to the PUT); the extend residual now applies per
+    group of 16; the test title claims "journaled before its PUT" but nothing asserts it.
