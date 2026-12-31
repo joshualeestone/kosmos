@@ -51,7 +51,11 @@ and clears like the others. It still never makes the Mac verdict could-not-tell.
 state, so it never shows windows-unknown.
 
 What is weakest now: the hours behind come from the first Mac build Windows lacks whose manifest
-reads. When an earlier one fails, the hours are a floor and the message says "at least". Would change
+reads. When an earlier one fails, the hours are a floor and the message says "at least". A version on
+main with no Mac manifest is skipped as never cut, which a pruned or renamed manifest looks the same
+as; the message names how many were skipped (review 5), so a count that leans low is visible. A
+Windows read that fails only some hours restarts the 24 h windows-unknown clock at each good read:
+each good read is a real measurement. Would change
 my mind: the release owner wanting the alarm to hold off until the count is exact.
 
 ## Validation

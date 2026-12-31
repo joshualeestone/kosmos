@@ -97,8 +97,8 @@ function verdict({ main, staging, windows = null, now, t = THRESHOLDS }) {
   let win = null;
   if (windows && windows.unknown) win = { unknown: true, why: windows.why };
   else if (windows) {
-    const winH = windows.behind > 0 ? hours(windows.since) : 0;
-    win = { version: windows.version, behind: windows.behind, hours: Math.floor(winH), first: windows.first || null, atLeast: !!windows.atLeast };
+    const winH = windows.behind > 0 ? Math.max(0, hours(windows.since)) : 0;
+    win = { version: windows.version, behind: windows.behind, hours: Math.floor(winH), first: windows.first || null, atLeast: !!windows.atLeast, noManifest: windows.noManifest || 0 };
     const tooMany = windows.behind > t.winVersions;
     const tooLong = windows.behind > 0 && winH > t.winHours;
     if (tooMany || tooLong) reasons.push('windows-behind');
@@ -119,7 +119,8 @@ function windowsLine(v) {
   if (w.unknown) return ' Windows: could not tell (' + w.why + ').';
   if (w.behind === 0) return ' Windows ' + w.version + ' is not behind prod.';
   return ' Windows ' + w.version + ' is ' + w.behind + ' version' + (w.behind === 1 ? '' : 's') + ' behind prod ' + v.prodVersion
-    + (w.first ? ' (' + (w.atLeast ? 'at least ' : '') + w.hours + ' h since ' + w.first + ' was cut).' : ' (when the first one it lacks was cut is unknown).');
+    + (w.first ? ' (' + (w.atLeast ? 'at least ' : '') + w.hours + ' h since ' + w.first + ' was cut)' : ' (when the first one it lacks was cut is unknown)')
+    + (w.noManifest ? '; ' + w.noManifest + ' more version' + (w.noManifest === 1 ? '' : 's') + ' on main between them ' + (w.noManifest === 1 ? 'has' : 'have') + ' no Mac manifest (never cut, or pruned)' : '') + '.';
 }
 
 /* Whether to post now, and what kind, from the verdict and the last post. Pure. */
@@ -146,8 +147,9 @@ function message(kind, v) {
   if (kind === 'cleared') return 'gap alarm (kosmos#1050): ' + (v.after === 'unknown' ? 'measurable again, and under the limits. ' : 'back under the limits. ') + line;
   return 'gap alarm (kosmos#1050): ' + v.reasons.join(', ') + '. ' + line
     + ' Limits: main ' + THRESHOLDS.mainCommits + ' commits or ' + THRESHOLDS.mainHours + ' h past ' + (v.prodAhead ? 'prod' : 'staging') + '; staging '
-    + THRESHOLDS.stagingHours + ' h past prod; Windows more than ' + THRESHOLDS.winVersions + ' version, or any for '
-    + THRESHOLDS.winHours + ' h, behind prod, or unreadable for ' + WIN_UNKNOWN_S / 3600 + ' h. Cuts are manual: cut or promote, or say on #1050 why not.';
+    + THRESHOLDS.stagingHours + ' h past prod'
+    + (v.windows ? '; Windows more than ' + THRESHOLDS.winVersions + ' version, or any for ' + THRESHOLDS.winHours + ' h, behind prod, or unreadable for ' + WIN_UNKNOWN_S / 3600 + ' h' : '')
+    + '. Cuts are manual: cut or promote, or say on #1050 why not.';
 }
 
 async function readPointer(base, arch, file) {
@@ -228,18 +230,19 @@ async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt
     let since = null;
     let first = null;
     let atLeast = false;   // a counted version before `first` had no cut time, so the hours may be short
+    let noManifest = 0;    // versions on main with no Mac manifest: never cut, or pruned (review 5)
     let probes = 0;
     for (const v of list.slice(w + 1, p + 1)) {
       let at;
       if (v === prodVersion) at = prodBuiltAt;
       else if (probes >= WIN_PROBES) at = undefined;
       else { probes += 1; try { at = await macBuilt(v); } catch { at = undefined; } }
-      if (at === null) continue;
+      if (at === null) { noManifest += 1; continue; }
       behind += 1;
       if (since === null && typeof at === 'number') { since = at; first = v; }
       else if (since === null) atLeast = true;
     }
-    return { version: winVersion, behind, since, first, atLeast };
+    return { version: winVersion, behind, since, first, atLeast, noManifest };
   } catch (err) {
     return { unknown: true, why: String((err && err.message) || err) };
   }
