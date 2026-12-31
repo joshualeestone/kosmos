@@ -36,7 +36,7 @@
  * startTable(org, member, block)  an empty table for the block (header only), replacing any file there: FRESH, MOVED and
  *                                 STRAY. The caller records tableKeyId only after it resolves
  * loadTable(org, member, block, { deadlineMs, now }) -> table: the MATCH case. Throws coded errors as above
- * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per table, compaction
+ * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per path, compaction
  *                                 included; memory is never ahead of the file)
  * table.setStat / dropStat / setManifestNames / setPending: memory only, written by compact
  * table.compact({ keepPaths?, deadlineMs, now }): the whole table, atomically. keepPaths, when given, keeps only the
@@ -73,6 +73,15 @@ function markUnsettled(f, settled) {
   settled.then(() => { const n = (unsettled.get(f) || 1) - 1; if (n > 0) unsettled.set(f, n); else unsettled.delete(f); });
 }
 const queues = new Map();         // path -> the tail of its job queue (Table.serial)
+// path -> a count of the writes to it in this process. A table writes only at the count it last saw (its load, start or
+// own write): any other table's write, failed or whole, makes it stale, and a stale table never cuts, writes or renames
+// (review a2 round 10: no size check can tell another table's bytes from a torn tail of the same length).
+const gens = new Map();
+const genOf = (f) => gens.get(f) || 0;
+const bumpGen = (f) => { const g = genOf(f) + 1; gens.set(f, g); return g; };
+function refuseStale(t, f) {
+  if (t.gen !== genOf(f)) throw coded('io', 'another table wrote the name table in this run', Object.assign(new Error('stale'), { code: 'ESTALE' }));
+}
 const refuseUnsettled = (f) => { if (unsettled.has(f)) throw coded('deadline', 'an earlier write to the name table has not settled'); };
 /* A promise raced against an absolute deadline (ms, as clock() reads), rejecting 'deadline'; Infinity races nothing. */
 async function within(promise, deadline, clock, what) {
@@ -182,6 +191,7 @@ class Table {
     // The largest size the file can have from this table's own reading and writes: the bytes read at load, or the end of
     // a failed write. With a torn tail, more than this is another writer's lines, never cut or renamed away (round 9).
     this.knownEnd = 0;
+    this.gen = 0;                  // genOf(path) when this table last read or wrote it
     this.ino = null;               // the file this table read or wrote: an append refuses any other (review a2 round 3)
     this.broken = null;            // set when a write passed its deadline: every later job is refused (the run goes weekly)
     this.appendTimeoutMs = APPEND_TIMEOUT_MS;
@@ -275,6 +285,7 @@ class Table {
     // Another table on this path may have a write still in flight, which lstat cannot see yet: refused before anything
     // is touched, as a load or start is (review a2 round 7).
     refuseUnsettled(f);
+    refuseStale(this, f);
     const line = Buffer.from(JSON.stringify(record) + '\n', 'utf8');
     const pos = this.goodLen, tornAt = this.tornAt, ino = this.ino, knownEnd = this.knownEnd;
     let fh = null, attempted = false, cut = false, abandoned = false;
@@ -322,20 +333,23 @@ class Table {
       this.goodLen = pos + line.length;
       this.knownEnd = this.goodLen;
       this.tornAt = null;
+      this.gen = bumpGen(f);
     } catch (err) {
       clearTimeout(timer);
       if (err === OWN_TIMEOUT) {
         abandoned = true;
         this.broken = err;
         markUnsettled(f, settled);
+        bumpGen(f);
         throw coded('deadline', 'a write to the name table passed its deadline', err);
       }
       try { await within(settled, Date.now() + this.appendTimeoutMs, Date.now, 'close'); } catch {
-        abandoned = true; this.broken = err; markUnsettled(f, settled);
+        abandoned = true; this.broken = err; markUnsettled(f, settled); bumpGen(f);
         throw coded('deadline', 'a write to the name table did not settle', err);
       }
       // Attempted and failed: the file may hold part of the line (or was cut to tornAt), so the next write cuts back.
       if (attempted) {
+        this.gen = bumpGen(f);     // the file changed (part of a line, or a cut), so other tables' view of it is stale
         this.tornAt = cut ? pos : (tornAt !== null ? tornAt : pos);
         // Not cut: the old tail may still be there, so the larger of the two ends.
         this.knownEnd = cut ? pos + line.length : Math.max(knownEnd, pos + line.length);
@@ -403,6 +417,7 @@ class Table {
   compact(opts = {}) { return this.serial(() => this.compactNow(opts)); }
   async compactNow(opts) {
     refuseUnsettled(fileFor(this.org, this.member));   // as in appendLine (review a2 round 7)
+    refuseStale(this, fileFor(this.org, this.member));
     const clock = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
@@ -440,12 +455,14 @@ class Table {
     // (review a2 round 8).
     const f = fileFor(this.org, this.member);
     refuseUnsettled(f);
+    refuseStale(this, f);
     let st;
     try { st = fs.lstatSync(f, { bigint: true }); } catch (err) { throw coded('io', 'the name table could not be checked', err); }
     if (!st.isFile() || (this.ino !== null && st.ino !== this.ino) || !sizeOk(st.size, this.goodLen, this.tornAt, this.knownEnd)) {
       throw coded('io', 'the name table changed under the compaction', Object.assign(new Error('changed'), { code: 'EREPLACED' }));
     }
     this.ino = writeFile(f, body);
+    this.gen = bumpGen(f);
     // A pruned entry leaves memory too, unless setStat replaced it while this compaction ran.
     const seen = new Map(stats);
     for (const p of pruned) if (this.stats.get(p) === seen.get(p)) this.stats.delete(p);
@@ -469,6 +486,7 @@ async function startTable(org, member, block) {
   const body = JSON.stringify(header) + '\n';
   const ino = writeFile(fileFor(org, member), body);
   const t = new Table(org, member, header);
+  t.gen = bumpGen(fileFor(org, member));     // every table read before this one is stale
   t.goodLen = Buffer.byteLength(body, 'utf8');
   t.knownEnd = t.goodLen;
   t.ino = ino;
@@ -480,6 +498,7 @@ async function loadTable(org, member, block, opts = {}) {
   const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
   const f = fileFor(org, member);
   refuseUnsettled(f);
+  const gen = genOf(f);            // taken before the read: a write that lands during it makes this table stale
   let buf, ino = null;
   try {
     // The reads themselves race the deadline: a hung disk ends as a caught 'deadline' (review a2 round 4).
@@ -511,6 +530,7 @@ async function loadTable(org, member, block, opts = {}) {
   const t = new Table(org, member, header);
   t.goodLen = goodLen;
   t.knownEnd = readLen;
+  t.gen = gen;
   t.tornAt = tornAt;
   t.ino = ino;
   for (let i = 1; i < lines.length; i++) {
