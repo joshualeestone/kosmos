@@ -1,0 +1,49 @@
+# winlag-gapalarm: the gap alarm also says when Windows falls behind
+
+Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed at 0.8.79 through
+0.8.80, 0.8.81 and 0.8.82 while the Mac and Linux pointers moved, and nothing said so: the gap alarm
+(tools/gap-alarm.js, kosmos#1050) counts main, staging and prod only.
+
+## Finished looks like
+
+1. Every gap alarm message carries a Windows line: the served Windows version, how many versions it
+   is behind the Mac prod build, and for how many hours (from when the first Mac build Windows lacks
+   was cut).
+2. Windows trailing by more than one version, or by any version for more than 24 h, is an alarm reason
+   of its own (`windows-behind`), so it posts, repeats daily and clears like the other reasons.
+3. A Windows read that fails never turns the Mac verdict into could-not-tell; it is named in the
+   Windows line instead.
+
+## Design
+
+- Read `latest-win.json` (the Windows prod pointer) beside the two Mac pointers. Its `version` is all
+  that is used: the Windows build's manifest lives inside the zip, and downloading a zip each hour to
+  read it is not worth it.
+- Versions behind: the version list comes from main's first-parent history of package.json (each
+  release bumps it once), so the count is the number of versions after Windows's, up to and including
+  the Mac prod version. A Windows version missing from that list is could-not-tell for Windows.
+- Hours behind: from the Mac manifest of the first version Windows lacks (`built.at`). If that
+  version has no Mac manifest (never published on the Mac), the next one is tried, up to prod.
+- Thresholds: `winVersions: 1`, `winHours: 24`. A one-version lag for a few hours is the normal state
+  during a cut (Windows is published after the Mac), so neither alone alarms at one version within a
+  day. Three versions over two days, today's case, alarms.
+- Windows staging (`latest-win-staging.json`) is not measured: the question asked is whether Windows
+  users fall behind Mac users, which is the prod pair.
+
+## Rejected
+
+- Making a failed Windows read a run-wide could-not-tell: a CDN hiccup on one file would silence the
+  Mac alarm, which is the alarm that exists for good reason.
+- Version-number arithmetic (0.8.82 minus 0.8.79): breaks at a minor bump and counts versions that
+  were never cut.
+
+## Weakest part
+
+A Windows read that keeps failing is only said when something else posts (an alarm, a clear, or the
+weekly still-watching line on the card), because it is not a reason of its own. Would change my mind:
+the release owner wanting a broken Windows read to page on its own.
+
+## Validation
+
+`node --test tools.gap-alarm.test.js` plus the guards that read every test file, after the 0.8.83
+hold lifts (Liu Kang m11599: no test suites until the lift).

@@ -555,3 +555,121 @@ test('kosmos#10779: each run asks whether the watch for new Claude Code screens 
   go(['--check']);
   assert.equal(fs.readFileSync(asked, 'utf8'), '--check-alive;', '--check only prints');
 });
+
+/* Task 8 of Kosmos Self Improving: Windows trailing the Mac prod build. */
+
+test('windows: one version behind inside a day is not an alarm; two versions is, and so is one past 24 h', () => {
+  const v = (windows) => alarm.verdict({ main: { ahead: 0, oldestAt: null }, staging: { ahead: 0, builtAt: null }, windows, now: NOW });
+  assert.deepEqual(v({ version: 'a', behind: 1, since: NOW - 24 * H, first: 'b' }).reasons, [], 'one version at exactly a day is not past the limit');
+  assert.deepEqual(v({ version: 'a', behind: 1, since: NOW - 24 * H - 1, first: 'b' }).reasons, ['windows-behind']);
+  assert.deepEqual(v({ version: 'a', behind: 2, since: NOW - H, first: 'b' }).reasons, ['windows-behind'], 'two versions behind did not alarm');
+  assert.deepEqual(v({ version: 'a', behind: 1, since: null, first: null }).reasons, [], 'no cut time known is not hours behind');
+  assert.deepEqual(v({ version: 'a', behind: 0, since: null, first: null }).reasons, []);
+  const unknown = v({ unknown: true, why: 'x' });
+  assert.deepEqual(unknown.reasons, [], 'a Windows could-not-tell became a reason');
+  assert.equal(unknown.unknown, undefined, 'a Windows could-not-tell made the whole verdict could-not-tell');
+  assert.deepEqual(v({ version: 'a', behind: 3, since: NOW - 41 * H, first: 'b' }).windows, { version: 'a', behind: 3, hours: 41, first: 'b' });
+  assert.equal(v(null).windows, null, 'unmeasured Windows reported something');
+});
+
+test('windows: every message carries the Windows line, and the alarm names the Windows limits', () => {
+  const base = { main: { ahead: 1, hours: 1 }, staging: { ahead: 0, hours: 0 }, stagingVersion: '0.8.82', prodVersion: '0.8.82' };
+  const at = (windows, reasons = []) => Object.assign({}, base, { windows, reasons, alarm: reasons.length > 0 });
+  const behind = at({ version: '0.8.79', behind: 3, hours: 41, first: '0.8.80' }, ['windows-behind']);
+  const a = alarm.message('alarm', behind);
+  assert.match(a, /^gap alarm \(kosmos#1050\): windows-behind\. /);
+  assert.match(a, /Windows 0\.8\.79 is 3 versions behind prod 0\.8\.82 \(41 h since 0\.8\.80 was cut\)\./);
+  assert.match(a, /Windows more than 1 version, or any for 24 h, behind prod\./);
+  assert.match(alarm.message('watching', at({ version: '0.8.82', behind: 0, hours: 0, first: null })), /Windows 0\.8\.82 is level with prod\./);
+  assert.match(alarm.message('cleared', at({ version: '0.8.81', behind: 1, hours: 2, first: '0.8.82' })), /Windows 0\.8\.81 is 1 version behind prod 0\.8\.82 \(2 h since 0\.8\.82 was cut\)\./);
+  assert.match(alarm.message('alarm', at({ unknown: true, why: 'latest-win.json answered 503' }, ['main-hours'])), /Windows: could not tell \(latest-win\.json answered 503\)\./);
+  assert.doesNotMatch(alarm.message('watching', at(null)), /Windows \d|Windows:/, 'an unmeasured Windows printed a line');
+});
+
+/* A throwaway repo whose commits set package.json's version (null: change another line only). */
+function repoWithVersions(steps) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-gapalarm-ver-'));
+  const g = (args, extra = {}) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: Object.assign({}, process.env, extra) }).trim();
+  g(['init', '-q', '-b', 'main']);
+  g(['config', 'user.email', 't@example.com']); g(['config', 'user.name', 't']); g(['config', 'commit.gpgsign', 'false']);
+  let version = '0.0.0';
+  let n = 0;
+  const shas = {};
+  for (const [name, v, at] of steps) {
+    if (v) version = v;
+    n += 1;
+    fs.writeFileSync(path.join(dir, 'package.json'), '{\n  "name": "t",\n  "version": "' + version + '",\n  "description": "' + n + '",\n  "dependencies": {\n    "x": {\n      "version": "9.9.' + n + '"\n    }\n  }\n}\n');
+    g(['add', 'package.json']);
+    const date = '@' + at + ' +0000';
+    g(['commit', '-q', '-m', name], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+    shas[name] = g(['rev-parse', 'HEAD']);
+  }
+  g(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  return { dir, shas };
+}
+
+test('windows: the version list is main\'s first-parent package.json history, each version once, nested versions ignored', async () => {
+  const { dir } = repoWithVersions([['c1', '0.1.0', NOW - 9 * H], ['c2', null, NOW - 8 * H], ['c3', '0.1.1', NOW - 7 * H], ['c4', null, NOW - 6 * H], ['c5', '0.1.2', NOW - 5 * H], ['c6', '0.1.3', NOW - 4 * H]]);
+  assert.deepEqual(alarm.versionList(dir), ['0.1.0', '0.1.1', '0.1.2', '0.1.3']);
+  const built = { '0.1.1': null, '0.1.2': NOW - 5 * H };
+  const lag = (w, p) => alarm.windowsLag({ repo: dir, winVersion: w, prodVersion: p, prodBuiltAt: NOW - 4 * H, macBuilt: async (v) => built[v] ?? null });
+  assert.deepEqual(await lag('0.1.0', '0.1.3'), { version: '0.1.0', behind: 3, since: NOW - 5 * H, first: '0.1.2' }, 'a version with no Mac manifest was not skipped for the next');
+  assert.deepEqual(await lag('0.1.2', '0.1.3'), { version: '0.1.2', behind: 1, since: NOW - 4 * H, first: '0.1.3' }, 'prod\'s own cut time is the last fallback');
+  assert.deepEqual(await lag('0.1.3', '0.1.3'), { version: '0.1.3', behind: 0, since: null, first: null });
+  assert.deepEqual(await lag('0.1.3', '0.1.2'), { version: '0.1.3', behind: 0, since: null, first: null }, 'Windows ahead of prod is not behind');
+  const missing = await lag('0.0.9', '0.1.3');
+  assert.equal(missing.unknown, true);
+  assert.match(missing.why, /Windows 0\.0\.9 is not in main's version history/);
+  const broken = await alarm.windowsLag({ repo: dir, winVersion: '0.1.0', prodVersion: '0.1.3', prodBuiltAt: NOW, macBuilt: async () => { throw new Error('manifest answered 500'); } });
+  assert.deepEqual(broken, { unknown: true, why: 'manifest answered 500' }, 'a failed manifest read threw instead of becoming a Windows could-not-tell');
+});
+
+test('windows: through the pointers seam, a lagging Windows alarms, and no win key leaves Windows unmeasured', () => {
+  const { dir, shas } = repoWithVersions([['prod0', '0.1.0', NOW - 90 * H], ['prod1', '0.1.1', NOW - 50 * H], ['prod', '0.1.2', NOW - 40 * H]]);
+  const p = { prod: { version: '0.1.2', sha: shas.prod, builtAt: NOW - 40 * H }, staging: { version: '0.1.2', sha: shas.prod, builtAt: NOW - 40 * H } };
+  const check = (extra) => JSON.parse(run(['--check'], { KOSMOS_REPO_DIR: dir, GAP_ALARM_POINTERS: JSON.stringify(Object.assign({}, p, extra)) }).out);
+  const lag = check({ win: { version: '0.1.0' }, macBuilt: { '0.1.1': NOW - 50 * H } });
+  assert.deepEqual(lag.reasons, ['windows-behind']);
+  assert.deepEqual(lag.windows, { version: '0.1.0', behind: 2, hours: 50, first: '0.1.1' });
+  assert.equal(check({}).windows, null, 'Windows was measured with no win key in the seam');
+});
+
+test('windows: read from the served latest-win.json and the Mac manifest; a Windows 404 leaves the Mac verdict standing', async () => {
+  const { dir, shas } = repoWithVersions([['prod', '0.1.0', NOW - 90 * H], ['m1', '0.1.1', NOW - 50 * H], ['staging', '0.1.2', NOW - 5 * H]]);
+  const built = (at) => ({ at: new Date(at * 1000).toISOString() });
+  const files = {
+    '/latest.json': { version: '0.1.2', manifest: 'kosmos-0.1.2-arm64.manifest.json' },
+    '/latest-staging.json': { version: '0.1.2', manifest: 'kosmos-0.1.2-arm64.manifest.json' },
+    '/kosmos-0.1.2-arm64.manifest.json': { app: { commit: shas.staging }, built: built(NOW - 5 * H) },
+    '/kosmos-0.1.1-arm64.manifest.json': { app: { commit: shas.m1 }, built: built(NOW - 30 * H) },
+    '/latest-win.json': { version: '0.1.0', artifact: 'kosmos-win-x64.zip' },
+  };
+  const server = http.createServer((req, res) => {
+    const body = files[req.url];
+    res.writeHead(body ? 200 : 404, { 'content-type': 'application/json' });
+    res.end(body ? JSON.stringify(body) : '{}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  // Asynchronously, as the served-pointers test above: a spawnSync would block this server.
+  const check = () => new Promise((resolve) => {
+    const c = spawn(process.execPath, [SCRIPT, '--check'], { env: Object.assign({}, process.env, {
+      GAP_ALARM_NO_FETCH: '1', GAP_ALARM_NOW: String(NOW), KOSMOS_REPO_DIR: dir,
+      KOSMOS_DIST_BASE: 'http://127.0.0.1:' + server.address().port,
+    }) });
+    let out = ''; c.stdout.on('data', (d) => { out += d; });
+    c.on('close', () => resolve(JSON.parse(out)));
+  });
+  try {
+    const v = await check();
+    assert.equal(v.unknown, undefined, 'the served pointers could not be read: ' + JSON.stringify(v));
+    assert.deepEqual(v.windows, { version: '0.1.0', behind: 2, hours: 30, first: '0.1.1' }, 'Windows was not measured from the served files');
+    assert.deepEqual(v.reasons, ['windows-behind']);
+    delete files['/kosmos-0.1.1-arm64.manifest.json'];
+    assert.deepEqual((await check()).windows, { version: '0.1.0', behind: 2, hours: 5, first: '0.1.2' }, 'a missing Mac manifest was not skipped for the next version');
+    delete files['/latest-win.json'];
+    const gone = await check();
+    assert.equal(gone.unknown, undefined, 'a Windows 404 made the whole run could-not-tell');
+    assert.deepEqual(gone.reasons, [], 'a Windows 404 became a reason');
+    assert.deepEqual(gone.windows, { unknown: true, why: 'latest-win.json answered 404' });
+  } finally { server.close(); }
+});

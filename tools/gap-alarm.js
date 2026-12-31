@@ -6,7 +6,14 @@
  * PigeonPete's call (2026-09-28): a scheduled, READ-ONLY check that tells the release owner when
  *
  *   main    is more than 50 commits, or more than 24 h, past the STAGING build, or
- *   staging is more than 48 h past the PROD build.
+ *   staging is more than 48 h past the PROD build, or
+ *   Windows is more than 1 version, or any version for more than 24 h, behind the Mac PROD build.
+ *
+ * Windows (task 8 of Kosmos Self Improving, 2026-12-31): latest-win.json stayed at 0.8.79 through
+ * three Mac releases and nothing said so. Its version is placed in main's first-parent package.json
+ * history (each release bumps it once), which gives how many versions it trails; its hours run from
+ * when the first Mac build Windows lacks was cut (that build's manifest built.at). A Windows read that
+ * fails is named in the message and never makes the Mac verdict could-not-tell.
  *
  * Cuts and promotes stay manual. This never cuts, promotes, or touches a pointer: it reads the two
  * served pointers (latest-staging.json, latest.json) and their manifests' app.commit and built.at,
@@ -42,7 +49,7 @@
  * Exit: 0 no alarm, 1 alarm, 2 could not tell. EXIT 2 IS NOT A PASS.
  *
  * SEAMS (tests): GAP_ALARM_POINTERS (JSON {prod:{version,sha},staging:{version,sha}}, skips the
- * network), KOSMOS_DIST_BASE, KOSMOS_DIST_ARCH, KOSMOS_REPO_DIR, GAP_ALARM_NO_FETCH=1, GAP_ALARM_NOW
+ * network; an optional win:{version} with macBuilt:{version: epoch s} measures Windows too), KOSMOS_DIST_BASE, KOSMOS_DIST_ARCH, KOSMOS_REPO_DIR, GAP_ALARM_NO_FETCH=1, GAP_ALARM_NOW
  * (epoch seconds), GAP_ALARM_STATE, GAP_ALARM_MSG_CMD, GAP_ALARM_TO, GAP_ALARM_GH_CMD,
  * GAP_ALARM_ISSUE, GAP_ALARM_REDRAW (a stand-in for claude-redraw.js). Under the test runner it posts only through seams a test supplies.
  */
@@ -53,7 +60,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const LABEL = 'com.kosmos.gap-alarm';
-const THRESHOLDS = Object.freeze({ mainCommits: 50, mainHours: 24, stagingHours: 48 });
+const THRESHOLDS = Object.freeze({ mainCommits: 50, mainHours: 24, stagingHours: 48, winVersions: 1, winHours: 24 });
 const REPOST_S = 24 * 3600;
 /* A channel whose post FAILED retries the same message after this, not every hour: a message that
    reports failure can still have landed (claude-msg can be killed between the paste and the Enter,
@@ -73,19 +80,35 @@ const env = process.env;
 
 /* The verdict, pure. `main` is main against staging: { ahead, oldestAt: committer time (s) of the
    oldest commit waiting }. `staging` is staging against prod: { ahead, builtAt: when the staging
-   build was cut (s) }. */
-function verdict({ main, staging, now, t = THRESHOLDS }) {
+   build was cut (s) }. `windows`, when measured, is the Windows prod build against the Mac prod build:
+   { version, behind: versions, since: when the first Mac build it lacks was cut (s) }, or
+   { unknown: true, why }. A Windows could-not-tell is never a reason: it is said in the message. */
+function verdict({ main, staging, windows = null, now, t = THRESHOLDS }) {
   const hours = (at) => (typeof at === 'number' ? (now - at) / 3600 : 0);
   const reasons = [];
   if (main.ahead > t.mainCommits) reasons.push('main-commits');
   if (main.ahead > 0 && hours(main.oldestAt) > t.mainHours) reasons.push('main-hours');
   if (staging.ahead > 0 && hours(staging.builtAt) > t.stagingHours) reasons.push('staging-hours');
+  const win = !windows ? null : windows.unknown ? { unknown: true, why: windows.why }
+    : { version: windows.version, behind: windows.behind, hours: windows.behind > 0 ? Math.floor(hours(windows.since)) : 0, first: windows.first || null };
+  if (win && !win.unknown && (win.behind > t.winVersions || (win.behind > 0 && hours(windows.since) > t.winHours))) reasons.push('windows-behind');
   return {
     alarm: reasons.length > 0,
     reasons,
     main: { ahead: main.ahead, hours: Math.floor(hours(main.oldestAt)) },
     staging: { ahead: staging.ahead, hours: staging.ahead > 0 ? Math.floor(hours(staging.builtAt)) : 0 },
+    windows: win,
   };
+}
+
+/* The Windows line of a message: empty when Windows was not measured at all (no pointer given). */
+function windowsLine(v) {
+  const w = v.windows;
+  if (!w) return '';
+  if (w.unknown) return ' Windows: could not tell (' + w.why + ').';
+  if (w.behind === 0) return ' Windows ' + w.version + ' is level with prod.';
+  return ' Windows ' + w.version + ' is ' + w.behind + ' version' + (w.behind === 1 ? '' : 's') + ' behind prod ' + v.prodVersion
+    + ' (' + w.hours + ' h since ' + (w.first || 'the first one it lacks') + ' was cut).';
 }
 
 /* Whether to post now, and what kind, from the verdict and the last post. Pure. */
@@ -101,17 +124,19 @@ function decidePost(v, last, now) {
 
 function message(kind, v) {
   if (kind === 'unknown') return 'gap alarm (kosmos#1050): could not tell (' + v.why + '). This is not a pass: the gap is unmeasured.';
-  const line = v.prodAhead
+  let line = v.prodAhead
     ? 'main is ' + v.main.ahead + ' commits past prod ' + v.prodVersion + ' (oldest waiting ' + v.main.hours + ' h); '
       + 'staging ' + v.stagingVersion + ' is behind prod (the last cut went straight to the prod channel).'
     : 'main is ' + v.main.ahead + ' commits past staging ' + v.stagingVersion + ' (oldest waiting ' + v.main.hours + ' h); '
       + 'staging ' + v.stagingVersion + ' is ' + v.staging.ahead + ' commits past prod ' + v.prodVersion
       + (v.staging.ahead > 0 ? ' (cut ' + v.staging.hours + ' h ago).' : '.');
+  line += windowsLine(v);
   if (kind === 'watching') return 'gap alarm (kosmos#1050): still watching, and under the limits. ' + line;
   if (kind === 'cleared') return 'gap alarm (kosmos#1050): ' + (v.after === 'unknown' ? 'measurable again, and under the limits. ' : 'back under the limits. ') + line;
   return 'gap alarm (kosmos#1050): ' + v.reasons.join(', ') + '. ' + line
     + ' Limits: main ' + THRESHOLDS.mainCommits + ' commits or ' + THRESHOLDS.mainHours + ' h past ' + (v.prodAhead ? 'prod' : 'staging') + '; staging '
-    + THRESHOLDS.stagingHours + ' h past prod. Cuts are manual: cut or promote, or say on #1050 why not.';
+    + THRESHOLDS.stagingHours + ' h past prod; Windows more than ' + THRESHOLDS.winVersions + ' version, or any for '
+    + THRESHOLDS.winHours + ' h, behind prod. Cuts are manual: cut or promote, or say on #1050 why not.';
 }
 
 async function readPointer(base, arch, file) {
@@ -130,6 +155,61 @@ async function readPointer(base, arch, file) {
   return { version: p.version, sha, builtAt };
 }
 
+/* The Windows prod pointer's version only: its manifest lives inside the zip. */
+async function readWinVersion(base) {
+  const r = await fetch(base + '/latest-win.json', { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error('latest-win.json answered ' + r.status);
+  const p = await r.json();
+  if (!p || typeof p.version !== 'string') throw new Error('latest-win.json has no version');
+  return p.version;
+}
+
+/* A Mac build's cut time (s) from its manifest, or null when it was never published on the Mac. */
+async function readMacBuilt(base, arch, version) {
+  const r = await fetch(base + '/kosmos-' + version + '-' + arch + '.manifest.json', { signal: AbortSignal.timeout(12000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('the ' + version + ' manifest answered ' + r.status);
+  const m = await r.json();
+  const at = m && m.built && typeof m.built.at === 'string' ? Math.floor(Date.parse(m.built.at) / 1000) : NaN;
+  return Number.isFinite(at) ? at : null;
+}
+
+/* Every version main has carried, oldest first, from its first-parent package.json history (each
+   release bumps it once); a repeat in a row counts once. Only commits whose diff touches the top-level
+   version line, with no context: the whole patch history is megabytes, this is under 100 KB. */
+function versionList(repo, ref = 'origin/main') {
+  const out = git(repo, ['log', '--first-parent', '--reverse', '-p', '-U0', '-G^  "version"', '--format=tformat:@', ref, '--', 'package.json']);
+  const list = [];
+  for (const line of out.split('\n')) {
+    const m = /^\+  "version": "([^"]+)"/.exec(line);
+    if (m && list[list.length - 1] !== m[1]) list.push(m[1]);
+  }
+  return list;
+}
+
+/* Windows against Mac prod, never throwing: a failure is { unknown, why } so the Mac verdict stands.
+   `macBuilt(version)` gives a Mac build's cut time or null. */
+async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt }) {
+  try {
+    const list = versionList(repo);
+    const w = list.lastIndexOf(winVersion);
+    const p = list.lastIndexOf(prodVersion);
+    if (w < 0) return { unknown: true, why: 'Windows ' + winVersion + ' is not in main\'s version history' };
+    if (p < 0) return { unknown: true, why: 'prod ' + prodVersion + ' is not in main\'s version history' };
+    if (w >= p) return { version: winVersion, behind: 0, since: null, first: null };
+    const missing = list.slice(w + 1, p + 1);
+    let since = null;
+    let first = null;
+    for (const v of missing) {
+      const at = v === prodVersion ? prodBuiltAt : await macBuilt(v);
+      if (typeof at === 'number') { since = at; first = v; break; }
+    }
+    return { version: winVersion, behind: missing.length, since, first };
+  } catch (err) {
+    return { unknown: true, why: String((err && err.message) || err) };
+  }
+}
+
 /* Every git call is bounded. An unbounded fetch on a box that has lost its route to GitHub
  * never returns, so the hourly run would go dark instead of saying it could not tell. No
  * prompt either: under launchd there is nobody to answer one. */
@@ -139,7 +219,7 @@ function git(repo, args) {
     // gc.auto=0: the hourly fetch must never start a garbage collection in the shared checkout
     // (a timeout-killed fetch can leave a detached gc running).
     return execFileSync('git', ['-c', 'gc.auto=0', '-C', repo, ...args], {
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: GIT_TIMEOUT_MS,
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: GIT_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
       env: Object.assign({}, env, { GIT_TERMINAL_PROMPT: '0' }),
     }).trim();
   } catch (err) {
@@ -166,11 +246,22 @@ async function gather() {
   const repo = env.KOSMOS_REPO_DIR || path.join(__dirname, '..');
   try {
     let ptrs;
-    if (env.GAP_ALARM_POINTERS) ptrs = JSON.parse(env.GAP_ALARM_POINTERS);
-    else {
-      const base = env.KOSMOS_DIST_BASE || 'https://installkosmos.com/dist';
-      const arch = env.KOSMOS_DIST_ARCH || 'arm64';
+    const base = env.KOSMOS_DIST_BASE || 'https://installkosmos.com/dist';
+    const arch = env.KOSMOS_DIST_ARCH || 'arm64';
+    // The Windows read: a version, or the reason it could not be read. Under the pointers seam it is
+    // measured only when the seam names one (win:{version}, macBuilt:{version: epoch}).
+    let win = null;
+    let macBuilt = (v) => readMacBuilt(base, arch, v);
+    if (env.GAP_ALARM_POINTERS) {
+      ptrs = JSON.parse(env.GAP_ALARM_POINTERS);
+      if (ptrs.win) {
+        win = typeof ptrs.win.version === 'string' ? { version: ptrs.win.version } : { why: ptrs.win.why || 'latest-win.json has no version' };
+        const built = ptrs.macBuilt || {};
+        macBuilt = async (v) => (typeof built[v] === 'number' ? built[v] : null);
+      }
+    } else {
       ptrs = { prod: await readPointer(base, arch, 'latest.json'), staging: await readPointer(base, arch, 'latest-staging.json') };
+      try { win = { version: await readWinVersion(base) }; } catch (err) { win = { why: String((err && err.message) || err) }; }
     }
     if (env.GAP_ALARM_NO_FETCH !== '1') git(repo, ['fetch', '-q', 'origin', 'main']);
     for (const k of ['prod', 'staging']) {
@@ -185,7 +276,9 @@ async function gather() {
     // (one that failed would be swallowed as "not ahead", review 14).
     const prodAhead = st.ahead === 0 && ptrs.prod.sha !== ptrs.staging.sha;
     const mainBase = prodAhead ? ptrs.prod.sha : ptrs.staging.sha;
-    const v = verdict({ main: waiting(repo, mainBase, 'origin/main'), staging: { ahead: st.ahead, builtAt: ptrs.staging.builtAt }, now });
+    const windows = !win ? null : win.why ? { unknown: true, why: win.why }
+      : await windowsLag({ repo, winVersion: win.version, prodVersion: ptrs.prod.version, prodBuiltAt: ptrs.prod.builtAt, macBuilt });
+    const v = verdict({ main: waiting(repo, mainBase, 'origin/main'), staging: { ahead: st.ahead, builtAt: ptrs.staging.builtAt }, windows, now });
     return Object.assign(v, { now, prodVersion: ptrs.prod.version, stagingVersion: ptrs.staging.version, prodAhead });
   } catch (err) {
     return { now, unknown: true, alarm: false, reasons: [], why: String((err && err.message) || err) };
@@ -458,4 +551,4 @@ if (require.main === module) {
   }).then(() => { if (process.argv.length === 2) askRedrawWatch(); });
 }
 
-module.exports = { verdict, decidePost, message, plist, waiting, gather, main, THRESHOLDS, LABEL };
+module.exports = { verdict, decidePost, message, windowsLine, versionList, windowsLag, plist, waiting, gather, main, THRESHOLDS, LABEL };
