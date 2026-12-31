@@ -114,6 +114,9 @@ const QUERY_ALLOWED = ['X-Amz-Algorithm', 'X-Amz-Credential', 'X-Amz-Date', 'X-A
 // locks to the end of the week plus 30 days plus the window, or the next week's end in a week's last day, so about
 // 31 days 15 minutes to 38 days 15 minutes. Outside [29, 39] days is a coordinator bug that would lock for the wrong time.
 const LOCK_MIN_MS = 29 * 86400 * 1000, LOCK_MAX_MS = 39 * 86400 * 1000;
+const MIN_LINK_S = 60;                   // a presigned link lasting under this is refused (checkLink says why)
+const SIGNED_SLACK_MS = 60 * 1000;       // how far a link's signed end may sit from its answer's expires_at
+const HEAD_TIMEOUT_MS = 30 * 1000;       // one pool HEAD's timeout (headPool)
 // Mirrors the coordinator's retain_until_for (coordinator/src/backup.rs): period_end + RETAIN_AFTER_PERIOD_SECS (30 d)
 // + GRANT_SECS (15 min). If either changes there, change MANIFEST_LOCK_FLOOR_MS and GRANT_WINDOW_MS here, or a correct
 // manifest is refused before its grant (fail-closed; the exact check after the grant stays the real guard).
@@ -217,14 +220,14 @@ function expiryMs(v) {
 const chunkBind = (bytes) => ({ header: 'content-md5', value: md5b64(bytes), noun: 'chunk', digest: 'MD5' });
 const manifestBind = (bytes) => ({ header: 'x-amz-checksum-sha256', value: sha256b64(bytes), noun: 'manifest', digest: 'SHA-256' });
 
-/* Check ONE presigned upload against the bytes it must write. `label` names it in a refusal ("upload 3", "the
-   manifest upload"). Returns { ok: true, upload: { key, url, headers }, prefix, expiresS } or { ok: false, because }.
-   What spans uploads (a repeated key or url, one bucket per grant and per run) is the caller's. */
-function checkOne(u, label, bytes, bind, expiresAtMs, allowHttp, locked = true) {
-  if (!u || typeof u !== 'object') return { ok: false, because: `${label} is not an object` };
-  if (typeof u.key !== 'string' || !u.key || u.key.length > 1024) return { ok: false, because: `${label} has no usable key` };
+/* The url rules every presigned link shares (an upload's in checkOne, a pool-head link's in checkHead): https (http
+   only for a local coordinator), an S3 host on the default port, the key at the end of the path under one bucket
+   segment or a virtual-hosted bucket, the query exactly the SigV4 set (each once), and a signed lifetime of at most
+   `maxMs` and at least MIN_LINK_S that ends at `expiresAtMs`. `longWhat` and `whose` name the limit and the answer in
+   a refusal. Returns { ok: true, url, pre, signedAtMs, xe } or { ok: false, because }. */
+function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, whose) {
   let url;
-  try { url = new URL(String(u.url)); } catch { return { ok: false, because: `${label} has no usable url` }; }
+  try { url = new URL(String(rawUrl)); } catch { return { ok: false, because: `${label} has no usable url` }; }
   if (!(url.protocol === 'https:' || (allowHttp && url.protocol === 'http:'))) return { ok: false, because: `${label} is not https` };
   // The bucket is AWS S3: the Mac sends its bytes only to an S3 endpoint on the default port, whatever host a grant
   // names (a coordinator bug cannot point it at a LAN address or another service; a coordinator on this Mac can name a
@@ -234,34 +237,46 @@ function checkOne(u, label, bytes, bind, expiresAtMs, allowHttp, locked = true) 
   if (!allowHttp && (url.port || !S3_HOST.test(url.hostname) || /s3-(website|control)/.test(url.hostname))) return { ok: false, because: `${label}'s host is not an AWS S3 endpoint (${url.host})` };
   let path;
   try { path = decodeURIComponent(url.pathname); } catch { return { ok: false, because: `${label} has an undecodable url path` }; }
-  if (!path.endsWith('/' + u.key)) return { ok: false, because: `${label}'s url does not carry its key` };
+  if (!path.endsWith('/' + key)) return { ok: false, because: `${label}'s url does not carry its key` };
   // The path is the key itself (a virtual-hosted bucket) or one bucket segment and the key (path-style), nothing
   // else, so the key the map records is the object S3 stores.
-  const pre = path.slice(0, path.length - u.key.length);
+  const pre = path.slice(0, path.length - key.length);
   // A virtual-hosted S3 host (<bucket>.s3.<region>.amazonaws.com) names the bucket already: the path is the key.
   const virtualHosted = /\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(url.hostname);
   if (virtualHosted && pre !== '/') return { ok: false, because: `${label}'s url path is not its key (a virtual-hosted bucket)` };
   // A path-style S3 host takes the FIRST segment as the bucket, so there the key must follow exactly one segment.
   if (!virtualHosted && !allowHttp && !/^\/[^/]+\/$/.test(pre)) return { ok: false, because: `${label}'s url path is not one bucket segment and its key (a path-style host)` };
-  // (For an https S3 host the two checks above already decide; this one is reached only by a local bucket's urls.)
+  // A local coordinator's bucket may also be the host alone (review b1 r3); this is reached only by its urls.
   if (!(pre === '/' || /^\/[^/]+\/$/.test(pre))) return { ok: false, because: `${label}'s url path is not its key under one bucket segment` };
   const qnames = [...url.searchParams.keys()];
   for (const q of qnames) if (!QUERY_ALLOWED.includes(q)) return { ok: false, because: `${label}'s url carries a parameter it may not (${q})` };
   if (new Set(qnames).size !== qnames.length) return { ok: false, because: `${label}'s url repeats a parameter` };
   for (const q of QUERY_ALLOWED) if (!url.searchParams.get(q)) return { ok: false, because: `${label}'s url has no ${q}` };
-  // The signing time is the one the url's signature covers; expires_at must agree with it, and the lock is measured
-  // from it, so a field outside the signature cannot move the lock.
+  // The signing time is the one the url's signature covers; expires_at must agree with it, and a lock is measured
+  // from it, so a field outside the signature cannot move either.
   const dm = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(url.searchParams.get('X-Amz-Date'));
   if (!dm) return { ok: false, because: `${label}'s url has no readable X-Amz-Date` };
   const signedAtMs = Date.UTC(+dm[1], +dm[2] - 1, +dm[3], +dm[4], +dm[5], +dm[6]);
-  const signed = String(url.searchParams.get('X-Amz-SignedHeaders') || '').toLowerCase().split(';');
-  // The url itself must not outlive a grant: X-Amz-Expires (seconds) at most the window.
   const xe = Number(url.searchParams.get('X-Amz-Expires'));
-  if (!Number.isInteger(xe) || xe <= 0 || xe * 1000 > GRANT_WINDOW_MS) return { ok: false, because: `${label}'s url lasts longer than a grant` };
-  // And not uselessly short: under a minute, the deadline's 10 s margin leaves no time to send anything, and each
-  // such grant would spend allowance for nothing.
-  if (xe < 60) return { ok: false, because: `${label}'s url lasts under a minute` };
-  if (Math.abs(signedAtMs + xe * 1000 - expiresAtMs) > 60 * 1000) return { ok: false, because: `${label}'s signed time does not match the grant's expires_at` };
+  if (!Number.isInteger(xe) || xe <= 0 || xe * 1000 > maxMs) return { ok: false, because: `${label}'s url lasts longer than ${longWhat}` };
+  // Not uselessly short either. An upload: the deadline's 10 s margin leaves no time to send anything, and each such
+  // grant spends allowance for nothing. A pool-head link: it is inside the walk's refetch margin from the start, so the
+  // walk would ask the route again before every use (plan section 3).
+  if (xe < MIN_LINK_S) return { ok: false, because: `${label}'s url lasts under a minute` };
+  if (Math.abs(signedAtMs + xe * 1000 - expiresAtMs) > SIGNED_SLACK_MS) return { ok: false, because: `${label}'s signed time does not match ${whose} expires_at` };
+  return { ok: true, url, pre, signedAtMs, xe };
+}
+
+/* Check ONE presigned upload against the bytes it must write. `label` names it in a refusal ("upload 3", "the
+   manifest upload"). Returns { ok: true, upload: { key, url, headers }, prefix, expiresS } or { ok: false, because }.
+   What spans uploads (a repeated key or url, one bucket per grant and per run) is the caller's. */
+function checkOne(u, label, bytes, bind, expiresAtMs, allowHttp, locked = true) {
+  if (!u || typeof u !== 'object') return { ok: false, because: `${label} is not an object` };
+  if (typeof u.key !== 'string' || !u.key || u.key.length > 1024) return { ok: false, because: `${label} has no usable key` };
+  const l = checkLink(u.key, u.url, label, expiresAtMs, allowHttp, GRANT_WINDOW_MS, 'a grant', "the grant's");
+  if (!l.ok) return l;
+  const { url, pre, signedAtMs, xe } = l;
+  const signed = String(url.searchParams.get('X-Amz-SignedHeaders') || '').toLowerCase().split(';');
   const needed = signedNeeded(bind.header, locked);
   for (const h of needed) if (!signed.includes(h)) return { ok: false, because: `${label} does not sign ${h}` };
   if (signed.length !== needed.length) return { ok: false, because: `${label} signs headers outside the ${locked ? 'six' : 'four'} it may` };
@@ -606,6 +621,14 @@ function poolKeyProblem(key, name, owner) {
    pool key (plan c), and a pool 412 is never read as stored, so the uniqueness a chunk's 412 rule rests on is not
    needed. Returns { ok, expiresAtMs, lifetimeMs, uploads: [{ key, url, headers, retainMs }], bucketPrefix } or
    { ok: false, because, otherEpoch? }. */
+/* A pool grant's `remaining` allowance (kosmos-relay#1178): { objects, bytes }, each a non-negative safe integer or
+   null (no limit). Anything else reads as null, unknown, so the walk never charges against a number it invented. */
+function remainingOf(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  const ok = (v) => v === null || (Number.isSafeInteger(v) && v >= 0);
+  return ok(r.objects) && ok(r.bytes) ? { objects: r.objects, bytes: r.bytes } : null;
+}
+
 function parsePoolGrant(data, entries, owner, runBucket, epoch) {
   const allowHttp = httpForTests;
   if (!data || typeof data !== 'object') return { ok: false, because: 'the pool grant answer is not an object' };
@@ -632,7 +655,7 @@ function parsePoolGrant(data, entries, owner, runBucket, epoch) {
   const ep = epochProblem(data, uploads.map((u) => u.key), epoch, 'the pool grant');
   if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
   // period and remaining (kosmos-relay#1178, when sent) are passed on for the walk's running charge (plan section 3).
-  return { ok: true, expiresAtMs, lifetimeMs: minExpiresS * 1000, uploads, bucketPrefix, owner: answerOwner, period: typeof data.period === 'string' ? data.period : null, remaining: data.remaining !== undefined ? data.remaining : null };
+  return { ok: true, expiresAtMs, lifetimeMs: minExpiresS * 1000, uploads, bucketPrefix, owner: answerOwner, period: typeof data.period === 'string' ? data.period : null, remaining: remainingOf(data.remaining) };
 }
 
 /* Ask for a pool grant. Resolves as askSigned: the parsed grant, or { ok: false, out }. Entries are checked first, and a
@@ -660,29 +683,10 @@ const putPool = (fetchFn, up, bytes, timeoutMs) => putOne(fetchFn, up, bytes, fa
    { ok: false, because }. */
 function checkHead(h, label, expiresAtMs, allowHttp) {
   if (!h || typeof h !== 'object' || typeof h.key !== 'string' || !h.key) return { ok: false, because: `${label} has no key` };
-  let url;
-  try { url = new URL(String(h.url)); } catch { return { ok: false, because: `${label} has no usable url` }; }
-  if (!(url.protocol === 'https:' || (allowHttp && url.protocol === 'http:'))) return { ok: false, because: `${label} is not https` };
-  if (!allowHttp && (url.port || !S3_HOST.test(url.hostname) || /s3-(website|control)/.test(url.hostname))) return { ok: false, because: `${label}'s host is not an AWS S3 endpoint (${url.host})` };
-  let path;
-  try { path = decodeURIComponent(url.pathname); } catch { return { ok: false, because: `${label} has an undecodable url path` }; }
-  if (!path.endsWith('/' + h.key)) return { ok: false, because: `${label}'s url does not carry its key` };
-  const pre = path.slice(0, path.length - h.key.length);
-  const virtualHosted = /\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(url.hostname);
-  // A local coordinator's bucket may be the host alone, as checkOne allows for its uploads (review b1 r3).
-  if (virtualHosted ? pre !== '/' : !(/^\/[^/]+\/$/.test(pre) || (allowHttp && pre === '/'))) return { ok: false, because: `${label}'s url path is not its key under one bucket` };
-  const qnames = [...url.searchParams.keys()];
-  // Exactly the six, each once: a repeated one makes seven.
-  if (qnames.length !== QUERY_ALLOWED.length || !QUERY_ALLOWED.every((q) => url.searchParams.get(q))) return { ok: false, because: `${label}'s query is not exactly the SigV4 set` };
+  const l = checkLink(h.key, h.url, label, expiresAtMs, allowHttp, POOL_HEAD_WINDOW_MS, 'a pool-head link', "the answer's");
+  if (!l.ok) return l;
+  const { url, pre } = l;
   if (String(url.searchParams.get('X-Amz-SignedHeaders')).toLowerCase() !== 'host') return { ok: false, because: `${label} signs more than host` };
-  const dm = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(url.searchParams.get('X-Amz-Date'));
-  if (!dm) return { ok: false, because: `${label}'s url has no readable X-Amz-Date` };
-  const signedAtMs = Date.UTC(+dm[1], +dm[2] - 1, +dm[3], +dm[4], +dm[5], +dm[6]);
-  const xe = Number(url.searchParams.get('X-Amz-Expires'));
-  if (!Number.isInteger(xe) || xe <= 0 || xe * 1000 > POOL_HEAD_WINDOW_MS) return { ok: false, because: `${label}'s url lasts longer than a pool-head link` };
-  // Under a minute, the walk would fetch it again before every use (plan section 3), asking the route forever.
-  if (xe < 60) return { ok: false, because: `${label}'s url lasts under a minute` };
-  if (Math.abs(signedAtMs + xe * 1000 - expiresAtMs) > 60 * 1000) return { ok: false, because: `${label}'s signed time does not match the answer's expires_at` };
   return { ok: true, url: url.toString(), prefix: `${url.host}${pre}` };
 }
 
@@ -744,7 +748,7 @@ async function askPoolHead(macRequest, names, owner, runBucket, epoch) {
      absent   404
      retry    5xx, 429, a network failure or a timeout
      refused  a redirect (never followed) or any other status */
-async function headPool(fetchFn, url, timeoutMs = 30 * 1000) {
+async function headPool(fetchFn, url, timeoutMs = HEAD_TIMEOUT_MS) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), Math.max(1, timeoutMs));
   try {
@@ -776,11 +780,13 @@ async function headPool(fetchFn, url, timeoutMs = 30 * 1000) {
      { verdict: 'unreadable' }    not a 200, or its ETag or length cannot be read: never a rotation (review b1 r3) */
 function headProves(found, seals) {
   if (!found || found.kind !== 'found' || typeof found.etag !== 'string' || !Number.isSafeInteger(found.length)) return { verdict: 'unreadable' };
-  // No seal to compare with proves nothing either way: never a rotation (review b1 r4).
-  if (!Array.isArray(seals) || seals.length === 0) return { verdict: 'unreadable' };
+  // Only a readable seal (lowercase MD5 hex and a safe-integer size) can be compared with; with none, the HEAD proves
+  // nothing either way and is never a rotation (review b1 r4, r5).
+  const readable = Array.isArray(seals) ? seals.filter((s) => s && typeof s.md5 === 'string' && MD5_HEX.test(s.md5) && Number.isSafeInteger(s.size) && s.size >= 0) : [];
+  if (readable.length === 0) return { verdict: 'unreadable' };
   const etag = found.etag.toLowerCase();
   if (!MD5_HEX.test(etag)) return { verdict: 'unreadable' };
-  for (const s of seals || []) if (s && s.md5 === etag && s.size === found.length) return { verdict: 'proved', seal: s };
+  for (const s of readable) if (s.md5 === etag && s.size === found.length) return { verdict: 'proved', seal: s };
   return { verdict: 'mismatch' };
 }
 
