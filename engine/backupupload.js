@@ -1029,6 +1029,9 @@ function storedMatches(stored, md5hex) {
 /* One signed request for a grant, with one fresh-nonce retry for a replayed body. `makeBody()` builds a body with a
    new nonce; `parse(data)` checks the answer. { ok: true, ... } or { ok: false, out: { because, code, status, retryLater } }. */
 async function askSigned(macRequest, route, makeBody, parse) {
+  // A first attempt refused as replayed reached the relay, so the retry's refusal says reached: true even when the
+  // retry itself was never sent (review kosmos#10544 c1 r11: a caller counting what the relay may have charged).
+  let reached = false;
   for (let i = 0; i < 2; i++) {
     let r;
     try { r = await macRequest('POST', route, makeBody()); } catch (err) { r = { ok: false, because: (err && err.message) || 'the grant request failed' }; }
@@ -1042,11 +1045,11 @@ async function askSigned(macRequest, route, makeBody, parse) {
     }
     const because = (r && r.because) || 'Kosmos+ did not answer';
     const { status, code } = refusalOfAnswer(r);
-    if (code === 'replayed' && i === 0) continue;   // a fresh nonce makes a new body; one retry
+    if (code === 'replayed' && i === 0) { reached = true; continue; }   // a fresh nonce makes a new body; one retry
     // No status at all: the request did not get an answer (network, timeout, the tunnel), so a later run may work.
     // (r.notSent is the board refusing before sending: not enrolled, or busy; that is not "later" by itself.)
     const transient = status === null && !(r && r.notSent);
-    return { ok: false, out: { because, code: code || undefined, status: status === null ? undefined : status, retryLater: code === 'backup_quota' || status === 429 || transient || undefined } };
+    return { ok: false, out: Object.assign({ because, code: code || undefined, status: status === null ? undefined : status, retryLater: code === 'backup_quota' || status === 429 || transient || undefined }, reached ? { reached: true } : {}) };
   }
   return { ok: false, out: { because: 'the grant request was refused as replayed twice', code: 'replayed' } };
 }
