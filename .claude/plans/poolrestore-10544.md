@@ -37,7 +37,11 @@ covered by its own tests (relay#1172). A live drill waits for the upload slice (
     BEFORE the Mac upload slice, so no pooled backup exists while Work refuses it. Not in this PR: another repo, and
     relay merges are held for the 0.8.82 cut.
   - NIT, kept: no personalrestore end-to-end pool test; it goes through the same readGrantFetcher().plan(), and its own
-    check at personalrestore.js:183 is the manifest key, which stays strict (test 3 pins that rule).
+    check at personalrestore.js:183 is the manifest key, which stays strict. Test 3 pins only keyProblem's default
+    (round 2 NIT: it would not catch { pool: true } added at personalrestore.js:183; the relay's own mine(row key)
+    check still refuses a pool manifest key).
   - NIT, moved to the upload slice: a device-signed manifest naming a pool key the coordinator never recorded makes
     the route refuse its whole batch, so restore stops instead of losing one file. The upload slice must record every
     batch before the manifest counts as a backup (the relay already treats a part-recorded list as no backup).
+- Round 2 (sonnet): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT (the test 3 wording above, reworded). CONVERGED.
+- kosmos-relay#1174 built on branch workpool-1174 (local; pushed after the 0.8.82 cut, relay merges held meanwhile).
