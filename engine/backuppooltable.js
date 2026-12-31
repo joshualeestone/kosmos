@@ -688,8 +688,9 @@ class Table {
     for (const [name, e] of this.names) {
       await step();
       if (e.proved || e.seals.length === 0) continue;
+      // Ranked by its oldest seal, set-aside ones included: they are its oldest by construction (kosmos#10544 c2a r6).
       let oldest = e.seals[0].period;
-      for (const x of e.seals) if (x.period < oldest) oldest = x.period;
+      for (const x of e.seals.concat(asideOf(e))) if (x.period < oldest) oldest = x.period;
       open.push([oldest, name]);
     }
     const less = (x, y) => x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]);

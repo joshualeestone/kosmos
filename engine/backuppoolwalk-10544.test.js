@@ -91,7 +91,7 @@ function coordinator(b, opts) {
         const key = keyOf(p.name);
         return { key, url: link(b, key, signedAt, 900, SIGNED).replace('/bucket/', seg), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
       });
-      const data = { epoch: 1, period: THIS_WEEK, retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
+      const data = { epoch: 1, period: o.grantPeriod || THIS_WEEK, retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
       if (o.remainingSeq && o.remainingSeq.length) data.remaining = o.remainingSeq.shift(); else if (o.remaining) data.remaining = o.remaining;
       return { ok: true, data };
     }
@@ -99,7 +99,12 @@ function coordinator(b, opts) {
       const expMs = now + 5 * 60 * 1000;
       const signedAt = Math.floor(expMs / 1000) * 1000 - 5 * 60 * 1000;
       const heads = [], unknown = [];
-      for (const n of body.names) if (rows.has(n) && !forget.has(n) && !gone.has(n)) heads.push({ key: keyOf(n), url: link(b, keyOf(n), signedAt, 300, 'host') }); else unknown.push(n);
+      for (const n of body.names) {
+        if (!(rows.has(n) && !forget.has(n) && !gone.has(n))) { unknown.push(n); continue; }
+        // A name in `short` is signed 180 s later for 120 s: it ends with the answer, but lives 120 s (W1 of round 6).
+        const url = o.short && o.short.includes(n) ? link(b, keyOf(n), signedAt + 180 * 1000, 120, 'host') : link(b, keyOf(n), signedAt, 300, 'host');
+        heads.push({ key: keyOf(n), url: o.headBucket2 ? url.replace('/bucket/', '/bucket2/') : url });
+      }
       return { ok: true, data: { epoch: 1, expires_at: iso(expMs), heads, unknown } };
     }
     if (route === up.EXTEND_ROUTE) {
@@ -110,7 +115,8 @@ function coordinator(b, opts) {
       const extensions = [], unknown = [];
       for (const n of body.names) {
         if (!rows.has(n) || gone.has(n)) { unknown.push(n); continue; }
-        extensions.push({ key: keyOf(n), url: link(b, keyOf(n), signedAt, 900, 'content-length%3Bcontent-md5%3Bhost', '&retention='), headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml });
+        const xurl = link(b, keyOf(n), signedAt, 900, 'content-length%3Bcontent-md5%3Bhost', '&retention=');
+        extensions.push({ key: keyOf(n), url: o.extendBucket2 ? xurl.replace('/bucket/', '/bucket2/') : xurl, headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml });
       }
       return { ok: true, data: { epoch: 1, period: THIS_WEEK, retain_until: retain, expires_at: iso(expMs), extensions, unknown, allowance: { objects: 1000, bytes: null }, remaining: o.extendRemaining || { objects: 990, bytes: null }, pool_lists_remaining: 39, manifests_remaining: 20 } };
     }
@@ -615,3 +621,58 @@ test('the run\'s bucket is fixed by the first answer and returned; a later grant
   assert.equal(r.end, 'moved', r.because);
   assert.equal(r.bucketPrefix, 'elsewhere/bucket/');
 }));
+
+test('a pool-head answer\'s lifetimeMs is its SHORTEST link\'s signed life', () => at(async (b) => {
+  const c = coordinator(b, { rows: [pname(1), pname(2)], short: [pname(2)] });
+  const a = await up.askPoolHead(c.macRequest, [pname(1), pname(2)], OWNER, null, '1');
+  assert.equal(a.ok, true, a.out && a.out.because);
+  assert.equal(a.lifetimeMs, 120 * 1000);
+  const one = await up.askPoolHead(coordinator(b, { rows: [pname(1)] }).macRequest, [pname(1)], OWNER, null, '1');
+  assert.equal(one.lifetimeMs, 300 * 1000);
+}));
+
+test('a pool-head or extend answer fixes the run\'s bucket: a later grant under another is moved', () => at(async (b) => {
+  const host = new URL(b.base).host;
+  // A candidate HEAD-proved under bucket2, then a new name granted under bucket.
+  let t = await newTable(), c = coordinator(b, { rows: [pname(1)], headBucket2: true });
+  b.stored.set(keyOf(pname(1)), object(1)); await t.addSeal(pname(1), sealOf(1));
+  let r = await pw.storeBatch(deps(c), t, [item(1), item(2)], ctx, runOf());
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.bucketPrefix, `${host}/bucket2/`);
+  assert.ok(r.proved.has(pname(1)));
+  // A short lock extended under bucket2, then a new name granted under bucket.
+  t = await newTable(); c = coordinator(b, { rows: [pname(3)], extendBucket2: true });
+  b.stored.set(keyOf(pname(3)), object(3)); await t.addSeal(pname(3), sealOf(3)); await t.prove(pname(3), { md5: sealOf(3).md5, size: sealOf(3).size, lock: Date.now() + DAY });
+  r = await pw.storeBatch(deps(c), t, [item(3), item(4)], ctx, runOf());
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.bucketPrefix, `${host}/bucket2/`);
+}));
+
+test('a regrant refused for a low remaining leaves that name a CANDIDATE and uses the group\'s other links first', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { remaining: { objects: 5, bytes: null } });
+  b.script.set(`PUT ${keyOf(pname(1))}`, [[403, {}, '<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>']]);
+  const r = await pw.storeBatch(deps(c), t, [item(1), item(2)], ctx, runOf());
+  assert.equal(r.end, 'budget');
+  assert.deepEqual(c.routes(), [up.GRANT_ROUTE], 'no regrant');
+  assert.ok(r.proved.has(pname(2)), 'the other counted link was used');
+  assert.equal(r.proved.has(pname(1)), false);
+  assert.equal((await t.entry(pname(1))).seals.length, 1, 'still a CANDIDATE');
+}));
+
+test('a grant for another period than the run\'s ends newPeriod before any PUT', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { grantPeriod: periodOf(Date.now() + 7 * DAY) });
+  const before = b.seen.filter(([k]) => k === 'PUT').length;
+  const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.end, 'newPeriod', r.because);
+  assert.equal(b.seen.filter(([k]) => k === 'PUT').length, before);
+}));
+
+test('oldestSealNames ranks a name by its oldest seal, set-aside seals included', async () => {
+  const t = await newTable();
+  // A: four seals from this week, then its OLD_WEEK one (added first) set aside. B: one seal from MID_WEEK.
+  await t.addSeal(pname(1), { md5: md5hex(Buffer.from('a old')), size: 6001, period: OLD_WEEK });
+  for (const n of [2, 3, 4]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`a ${n}`)), size: 6000 + n, period: THIS_WEEK });
+  await t.setAside(pname(1));
+  await t.addSeal(pname(2), { md5: md5hex(Buffer.from('b')), size: 7000, period: MID_WEEK });
+  assert.deepEqual(await t.oldestSealNames(2), [pname(1), pname(2)]);
+});

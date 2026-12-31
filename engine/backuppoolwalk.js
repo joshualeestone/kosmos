@@ -24,6 +24,7 @@
  *            stays a CANDIDATE; the caller ends the run weekly and turns the pool off for 7 days
  *   rotate   a 200 HEAD matching no seal this Mac made: an object it never sealed is at the key
  *   budget   the running charge would pass the re-gated worst case, or the relay's remaining is below a weekly run
+ *   newPeriod  a grant came back for another period than ctx.period (the clocks either side of Monday 00:00 UTC)
  *   moved, poolOff, member  as the extend pass (c1). The pool-head route NOT OFFERED (a 404 with no code, the tunnel
  *            not signing it) or 409 read_needs_escrowd is poolOff too (plan section 2b: pool-off for a day)
  *
@@ -273,8 +274,14 @@ async function storeBatch(deps, table, items, ctx, run) {
           return refused(g.out, 'pool grant');
         }
         fixBucket(g.bucketPrefix);
+        // A grant in another period than the run's (this Mac's clock behind the relay's across Monday 00:00 UTC) is
+        // charged against another week: the batch ends, as today's walk ends on a new period (review c2a r6 N2).
+        if (g.period && g.period !== ctx.period) return stop('newPeriod', `the pool walk: the grant is for ${g.period}, not ${ctx.period}`);
         // A low remaining ends the batch once this grant's links, already counted, are used (review c2a r1 W5).
         let low = lowLeft(g.remaining);
+        // A regrant refused by the budget or a low remaining leaves its name a CANDIDATE; the group's other links,
+        // already counted, are used before the batch ends (review c2a r6 N1).
+        let held = null;
         const deadline = deadlineOf(askedAt, g.lifetimeMs);
         const after412 = [];
         for (let k = 0; k < group.length; k++) {
@@ -295,14 +302,15 @@ async function storeBatch(deps, table, items, ctx, run) {
             if (p.kind === 'retry' && tries + 1 < PUT_TRIES && !late) { await sleep(1000 * (tries + 1)); continue; }
             if ((p.kind === 'expired' || (p.kind === 'retry' && late)) && !regranted) {
               // A regrant is a NEW request the relay counts: never asked for once the relay has said it is low (review c2a r2 W1).
-              if (low) return lowStop();
-              if (!charge(1, object.length)) return stop('budget', 'the pool walk: a new grant would pass the running charge');
+              if (low) { held = 'low'; break; }
+              if (!charge(1, object.length)) { held = 'budget'; break; }
               const askedAt2 = now();
               const g2 = await up.askPoolGrant(deps.macRequest, [{ name, object }], ctx.owner, runBucket, ctx.epoch);
               if (!g2.ok) {
                 if (!reached(g2.out)) refund(1, object.length);
                 return refused(g2.out, 'pool grant');
               }
+              if (g2.period && g2.period !== ctx.period) return stop('newPeriod', `the pool walk: the grant is for ${g2.period}, not ${ctx.period}`);
               if (lowLeft(g2.remaining)) low = true;
               link = g2.uploads[0]; until = deadlineOf(askedAt2, g2.lifetimeMs); regranted = true; tries = -1;
               continue;
@@ -315,6 +323,7 @@ async function storeBatch(deps, table, items, ctx, run) {
         // The 412s: a HEAD settles each (plan section 3). Here a 403 is never possibly absent: the 412 says it exists.
         const s = await headNames(after412, true, null, short);
         if (s) return s;
+        if (held === 'budget') return stop('budget', 'the pool walk: a new grant would pass the running charge');
         if (low) return lowStop();
       }
       return null;
