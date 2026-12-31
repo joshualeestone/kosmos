@@ -619,16 +619,22 @@ test('#12032: the reservation drops the kept hash, so a run killed after its req
 
 test('#12032: a manifest granted in the coordinator\'s next week is counted in that week (Baron\'s review)', async () => {
   wipe();
+  const clock = () => NOW;
   const take = async (input, sd) => {
+    assert.equal(sd.now, clock, 'the snapshot is handed the run\'s clock');
     assert.equal(await sd.beforeManifest(new Map(), null), true);
     return { ok: false, newPeriod: true, grantSpent: true, chargedPeriod: NEXT, because: 'stored under the next week', manifestAsks: 2, askedAt: NOW };
   };
-  await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take }));
+  await run.runBackup({ roots: [] }, deps({ now: clock, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take }));
   const periods = backupstate.readState(A.org, A.member).state.periods;
   const at = (l) => periods.find((x) => x.label === l) || {};
   assert.equal(at(NEXT).manifestAsks, 2, 'charged to the week the coordinator named');
   assert.equal(at(NEXT).askedAt, NOW);
   assert.equal(at(WEEK).manifestAsks, undefined, 'and not to the week the run started in (its reservation undone)');
+  // A clock still in the old week waits its 4 hours (review 6): this week's slot keeps the time.
+  assert.equal(at(WEEK).askedAt, NOW);
+  const again = await run.runBackup({ roots: [] }, deps({ now: () => NOW + 60 * 1000, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: async () => { throw new Error('paced'); } }));
+  assert.equal(again.paced, true, JSON.stringify(again));
 });
 
 test('#12032: a time before the last request (a clock set back) never paces', async () => {

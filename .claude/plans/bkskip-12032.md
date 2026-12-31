@@ -111,3 +111,10 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - NIT the snapshot's askedAt used deps.now, which snapshotDeps never passed: FIXED (passed when given).
   - NIT the zero-ask taker returned no askedAt: it returns askedAt: t now.
   - NIT discardState resets the count: disclosed above.
+- R6 (sonnet, on Baron's fixes): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 4 NIT.
+  - NIT a count moved to the next week left this week's slot unpaced (a clock behind the coordinator's ran again at
+    once): FIXED, this week's slot keeps askedAt; test (the next run is paced); mutation red.
+  - NIT a grant charged to the next week but refused before the key check (outlastsChunks), or a run killed across the
+    boundary, still counts in the old week: DISCLOSED here; one request, the margin covers it.
+  - NIT two comments said "none after 40": FIXED.
+  - NIT deps.now to the snapshot untested: the next-week test asserts sd.now is the run's clock.
