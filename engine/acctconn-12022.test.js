@@ -126,6 +126,7 @@ test('a save that fails still holds the timer back, so a full disk cannot make e
     const r = await ac.refresh({ now: () => 9000, accounts: () => [{ dir: '/a', isDefault: true }], run: () => ({ stdout: UNTRUSTED }) });
     assert.equal(ac.read().at, null, 'nothing was saved');
     assert.equal(r.checked, false, 'and the answer says so, rather than a time that was never written');
+    assert.deepEqual(fs.readdirSync(path.dirname(ac.file())).filter((f) => f.endsWith('.tmp')), [], 'and no temp file is left behind');
     assert.equal(ac.due(9000 + 1), false, 'held right after the attempt');
     assert.equal(ac.due(9000 + ac.RETRY_MS), true, 'and due again after RETRY_MS');
   } finally { fs.rmSync(ac.file(), { recursive: true, force: true }); }

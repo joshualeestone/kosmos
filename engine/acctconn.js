@@ -47,8 +47,8 @@
  * Claude Code's human-readable text, not a contract, and a parser that silently matched nothing would say the person
  * has no connectors.
  *
- * NOT ON A TEST BOARD. The real run happens only where engine/claudesignout.js would run its real logout
- * (mayRunForReal: live execution on, not a test board or dry run, the real home). That also keeps Kosmos's home and the
+ * NOT ON A TEST BOARD. The real run happens only where engine/claudesignout.js would run its real logout: its
+ * mayRunForReal, used here as is, lists every case it refuses (a test board and the test runner among them). That also keeps Kosmos's home and the
  * process HOME one folder, so the default account Kosmos lists is the one `claude` reads with CLAUDE_CONFIG_DIR
  * removed. Elsewhere the run answers could-not-read and nothing is started.
  *
@@ -330,7 +330,10 @@ function refresh(deps) {
       try { fs.rmSync(tmp, { force: true }); } catch { /* none */ }   // a left-over temp would keep its own mode
       fs.writeFileSync(tmp, JSON.stringify(saved), { mode: 0o600, flag: 'wx' });
       fs.renameSync(tmp, file());
-    } catch { return { ...read(), checked: false }; }   // not saved: the answer is the list on disk, marked unchecked
+    } catch {
+      try { fs.rmSync(file() + '.' + process.pid + '.tmp', { force: true }); } catch { /* best effort */ }   // no stray temp after a restart
+      return { ...read(), checked: false };
+    }   // not saved: the answer is the list on disk, marked unchecked
     return { at: saved.at, accounts: saved.accounts };   // the page's shape, as read() gives it
   })().finally(() => { inflight = null; });
   return inflight;

@@ -181,3 +181,11 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     re-copy: red).
   - NIT a URL inside a state line blanks the account: KEPT, it fails toward "Could not read", never a wrong state, and
     2.1.358 was not seen printing one. NIT a long header line in the browser check: FIXED.
+- R15 (opus, at dcef1dc65a): 0 BLOCKER, 0 WARNING, 1 CONVENTION, 3 NIT.
+  - C the header listed the gate's refusals incompletely (no test runner, no own Claude config): FIXED, it now points
+    at mayRunForReal's own list.
+  - NIT CORRECTION TO MY R14 LOG: "a re-copy: red" holds only for a re-copy exported as mayRunForReal; a local copy
+    under another name with the import still exported stays green. Kept as is: the round-2 part-4 arm catches a gate
+    that is gone, and a renamed partial copy is a deliberate act a reviewer sees in the diff.
+  - NIT a failed save left acctconn.json.<pid>.tmp behind after a restart: FIXED, removed in the catch (test; mutation red).
+  - NIT two unlabeled accounts both headed "Account": FIXED, "Account 2", "Account 3" (browser arm; mutation red).

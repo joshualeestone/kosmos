@@ -56218,8 +56218,10 @@ const CA_WORDS = { on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', faile
 function caHtml(j) {
   const accts = (j && Array.isArray(j.accounts)) ? j.accounts : [];
   const many = accts.length > 1;
+  let unnamed = 0;
   return accts.map((a) => {
-    const head = many ? '<h4 class="con-group">' + esc(a.isDefault ? 'Main account' : (a.label || 'Account')) + '</h4>' : '';
+    const name = a.isDefault ? 'Main account' : (a.label || 'Account ' + (++unnamed + 1));   // two unlabeled accounts stay apart
+    const head = many ? '<h4 class="con-group">' + esc(name) + '</h4>' : '';
     const rows = !a.ok ? '<li><span class="cf-act">Could not read</span></li>'
       : !(a.rows || []).length ? '<li><span class="cf-act">None</span></li>'
       : a.rows.map((r) => '<li><span class="cf-act">' + esc(r.name) + '</span><span class="cf-words' + (r.state === 'on' ? ' cf-ok' : '') + '">'

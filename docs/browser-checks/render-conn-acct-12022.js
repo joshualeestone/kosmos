@@ -199,6 +199,15 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
       await ctx.close();
     }
     {
+      // Two accounts with no label get headings that tell them apart.
+      const r = (n) => ({ label: null, isDefault: false, ok: true, rows: [{ name: n, state: 'on' }] });
+      const { ctx, page, errs } = await open(browser, 1280, 900, 'light', { hasAccount: true, at: NOW - 60e3, accounts: [{ ...r('A'), isDefault: true }, r('B'), r('C')] });
+      const h = await page.evaluate(() => [...document.querySelectorAll('#conn-acct h4')].map((e) => e.textContent));
+      chk(JSON.stringify(h) === '["Main account","Account 2","Account 3"]', 'unlabeled accounts get distinct headings', JSON.stringify(h));
+      chk(errs.length === 0, 'no page errors (unlabeled)', errs.join(' | '));
+      await ctx.close();
+    }
+    {
       const { ctx, page, errs } = await open(browser, 1280, 900, 'light', NONE);
       const hidden = await page.evaluate(() => document.getElementById('conn-acct').hidden);
       chk(hidden, 'CONTROL: no Claude account, the box stays hidden');
