@@ -12,7 +12,8 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
   an answer of two or more is all 403, whatever came before; when the pass also got a NoSuchKey; or when the pass's only
   request answered 403 (the four rules, as engine/backuppoolextend.js's header lists them). Any other 403 is read as
   missing and demoted when the pass ends. Endings: weekly (askSigned's retryLater, which covers a 429 backup_quota; a retry or
-  expired retention answer; a link in its last minute on this Mac's clock), access, moved (otherEpoch, otherBucket),
+  expired retention answer; a link in its last minute on this Mac's clock, unless two or more requests
+  so far are all 403), access, moved (otherEpoch, otherBucket),
   poolOff, member (with its code). What was done before an ending is kept and reported.
 
 ## Not in this slice
