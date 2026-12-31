@@ -388,3 +388,90 @@ test('a stat entry may be dated before 1970 or have a long Windows path; setStat
   assert.equal(t.stats.get('/pruned').size, 99, 'the new entry stays in memory');
   assert.deepEqual([...(await pt.loadTable(org, member, b)).stats.keys()], ['/kept']);
 });
+
+async function fileHandleProto() {
+  const fh = await fs.promises.open(__filename, 'r');
+  const proto = Object.getPrototypeOf(fh);
+  await fh.close();
+  return proto;
+}
+
+test('extending a proof keeps a seal added after it, in memory and on disk (review a2 round 3 BLOCKER)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  await t.prove(name(1), { md5: md5(1), size: 101, lock: 3_000_000_000_000 });
+  assert.equal(await t.addSeal(name(1), seal(2)), 'added');
+  assert.equal(await t.prove(name(1), { md5: md5(1), size: 101, lock: 3_100_000_000_000 }), true, 'an extension');
+  for (const e of [t.names.get(name(1)), (await pt.loadTable(org, member, b)).names.get(name(1))]) {
+    assert.deepEqual(e.seals, [seal(2)], 'the later seal is kept');
+    assert.equal(e.proved.lock, 3_100_000_000_000);
+    assert.equal(e.proved.period, '2026-W52');
+  }
+  // CONTROL: proving the later seal is a new proof and clears the rest.
+  assert.equal(await t.prove(name(1), { md5: md5(2), size: 102, lock: 3_200_000_000_000 }), true);
+  assert.deepEqual(t.names.get(name(1)).seals, []);
+});
+
+test('a seal is flushed before addSeal resolves and a proof is not; a disk that cannot flush still takes seals (review a2 round 3)', async () => {
+  const [org, member] = ids();
+  const t = await pt.startTable(org, member, block());
+  const proto = await fileHandleProto();
+  const realSync = proto.sync;
+  let syncs = 0;
+  proto.sync = async function () { syncs += 1; return realSync.call(this); };
+  try {
+    await t.addSeal(name(1), seal(1));
+    assert.equal(syncs, 1, 'the seal was flushed');
+    await t.prove(name(1), { md5: md5(1), size: 101, lock: 3_000_000_000_000 });
+    assert.equal(syncs, 1, 'control: a proof is not');
+    proto.sync = async () => { throw Object.assign(new Error('not here'), { code: 'ENOTSUP' }); };
+    assert.equal(await t.addSeal(name(2), seal(2)), 'added', 'a disk that cannot flush');
+    proto.sync = async () => { throw Object.assign(new Error('bad disk'), { code: 'EIO' }); };
+    await assert.rejects(t.addSeal(name(3), seal(3)), (e) => e.code === 'io', 'a flush that fails');
+  } finally { proto.sync = realSync; }
+  assert.equal(t.names.has(name(3)), false);
+});
+
+test('an append refuses a file replaced or shortened under the table, never writing past its end (review a2 round 3)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  const f = pt.fileFor(org, member);
+  // Replaced by a file of the SAME size (another table at the path, holding the same record): only the inode differs.
+  const other = await pt.startTable(org, member, b);
+  await other.addSeal(name(1), seal(1));
+  const sameSize = fs.statSync(f).size;
+  await assert.rejects(t.addSeal(name(2), seal(2)), (e) => e.code === 'io');
+  assert.equal(fs.statSync(f).size, sameSize, 'the new file was not written');
+  // Shortened in place.
+  const t2 = await pt.loadTable(org, member, b);
+  await t2.addSeal(name(3), seal(3));
+  fs.truncateSync(f, 10);
+  await assert.rejects(t2.addSeal(name(4), seal(4)), (e) => e.code === 'io');
+  assert.equal(fs.statSync(f).size, 10, 'nothing written past the end');
+  // CONTROL: a table on the file as it is appends.
+  const [o2, m2] = ids();
+  const t3 = await pt.startTable(o2, m2, b);
+  assert.equal(await t3.addSeal(name(5), seal(5)), 'added');
+});
+
+test('a write that hangs past its deadline is abandoned, and the table refuses every later job (review a2 round 3)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  t.appendTimeoutMs = 50;
+  const proto = await fileHandleProto();
+  const realWrite = proto.write;
+  proto.write = () => new Promise(() => {});     // a hung disk
+  try {
+    await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'deadline');
+  } finally { proto.write = realWrite; }
+  assert.equal(t.names.has(name(1)), false, 'memory is not ahead of disk');
+  await assert.rejects(t.addSeal(name(2), seal(2)), (e) => e.code === 'deadline', 'later jobs are refused');
+  await assert.rejects(t.compact(), (e) => e.code === 'deadline');
+  // The next run loads the file afresh.
+  assert.equal((await pt.loadTable(org, member, b)).names.size, 0);
+});

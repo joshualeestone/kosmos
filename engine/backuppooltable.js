@@ -61,6 +61,11 @@ const isStr = (re, v) => typeof v === 'string' && re.test(v);
 const isPosInt = (n) => Number.isSafeInteger(n) && n > 0;
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
+// A disk that cannot flush (some network and FUSE mounts): as securewrite's flushOrThrow (FLUSH_UNSUPPORTED), the flush
+// is skipped, since no stronger guarantee is possible there (review a2 round 3).
+const FLUSH_UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+const noFlush = (err) => !!err && (FLUSH_UNSUPPORTED.has(err.code) || (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EISDIR')));
+const APPEND_TIMEOUT_MS = 60_000;
 
 const fileFor = (org, member) => backupstate.tableFileFor(org, member);
 
@@ -145,6 +150,9 @@ class Table {
     this.goodLen = 0;              // bytes of the file that are whole lines this table wrote or read
     this.tornAt = null;            // the file may hold more than goodLen (a torn tail, a failed append): cut at the next append
     this.queue = Promise.resolve(); // every change and every compaction, one at a time
+    this.ino = null;               // the file this table read or wrote: an append refuses any other (review a2 round 3)
+    this.broken = null;            // set when a write passed its deadline: every later job is refused (the run goes weekly)
+    this.appendTimeoutMs = APPEND_TIMEOUT_MS;
   }
 
   /* Memory changes, each with its check first: a change is made in memory only after its record is on disk (or, in a
@@ -176,10 +184,13 @@ class Table {
     if (!this.proofCheck(name, proof)) return false;
     const e = this.names.get(name);
     const was = !!e.proved && e.proved.md5 === proof.md5 && e.proved.size === proof.size;
-    const period = was ? e.proved.period : e.seals.find((x) => x.md5 === proof.md5 && x.size === proof.size).period;
+    // An extension of the proved seal raises only its lock: a seal added after the proof (a later PUT) is kept, since S3
+    // may hold it (review a2 round 3).
+    if (was) { e.proved = Object.assign({}, e.proved, { lock: proof.lock }); return true; }
+    const period = e.seals.find((x) => x.md5 === proof.md5 && x.size === proof.size).period;
     // In memory the proof keeps the period its seal was written in (for a demotion and compaction).
     e.proved = Object.assign({}, proof, { period });
-    e.seals = [];                  // the proof says which object S3 holds
+    e.seals = [];                  // a new proof says which object S3 holds
     return true;
   }
   demoteCheck(name) { const e = this.names.get(name); return !!(e && e.proved); }
@@ -209,7 +220,10 @@ class Table {
   /* Every change and every compaction is one job in this queue, so none lands in the middle of another (review a2 round
      1: a compaction that yields would otherwise snapshot around a change and rename it away). */
   serial(job) {
-    const mine = this.queue.then(job);
+    const mine = this.queue.then(() => {
+      if (this.broken) throw coded('deadline', 'an earlier write to the name table passed its deadline; it is not written again in this run');
+      return job();
+    });
     this.queue = mine.catch(() => {});
     return mine;
   }
@@ -219,23 +233,40 @@ class Table {
   async appendLine(record, flush) {
     const f = fileFor(this.org, this.member);
     const line = Buffer.from(JSON.stringify(record) + '\n', 'utf8');
-    let fh;
-    try {
-      // A link at the path is refused on every platform (O_NOFOLLOW is undefined on Windows).
+    let fh, timer;
+    const work = (async () => {
+      // A link at the path is refused on every platform (O_NOFOLLOW is undefined on Windows), and so is any file but the
+      // one this table read or wrote, or one shorter than the whole lines it knows: a write past its end would leave a
+      // gap that reads as corrupt (review a2 round 3).
       const st = await fs.promises.lstat(f);
       if (!st.isFile()) throw Object.assign(new Error('the name table is not a file'), { code: 'ENOTFILE' });
+      if (this.ino !== null && st.ino !== this.ino) throw Object.assign(new Error('the name table was replaced'), { code: 'EREPLACED' });
+      if (st.size < this.goodLen || (this.tornAt === null && st.size !== this.goodLen)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
       // Written at goodLen, not with O_APPEND: on Windows an append handle cannot be truncated (review a2 round 2), and
       // there is one writer per table (one run at a time).
       fh = await fs.promises.open(f, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
       if (this.tornAt !== null) { await fh.truncate(this.tornAt); this.tornAt = null; }
       const { bytesWritten } = await fh.write(line, 0, line.length, this.goodLen);
       if (bytesWritten !== line.length) throw Object.assign(new Error('a short write'), { code: 'ESHORT' });
-      if (flush) await fh.sync();
+      if (flush) { try { await fh.sync(); } catch (err) { if (!noFlush(err)) throw err; } }
+    })();
+    // A hung disk never settles: past the deadline the write is abandoned and the table refuses every later job, so a
+    // late-landing write can never race the next one (the run falls through to weekly; the next run loads afresh).
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error('the write passed its deadline'), { code: 'ETIMEDOUT' })), this.appendTimeoutMs);
+      if (timer.unref) timer.unref();
+    });
+    try {
+      await Promise.race([work, deadline]);
       this.goodLen += line.length;
     } catch (err) {
       this.tornAt = this.goodLen;
+      if (err && err.code === 'ETIMEDOUT') { this.broken = err; work.catch(() => {}); throw coded('deadline', 'a write to the name table passed its deadline', err); }
       throw coded('io', 'the name table could not be written', err);
-    } finally { if (fh) await fh.close().catch(() => {}); }
+    } finally {
+      clearTimeout(timer);
+      work.finally(() => { if (fh) fh.close().catch(() => {}); }).catch(() => {});
+    }
   }
 
   /* A seal, flushed to disk before the caller's PUT. Answers 'added', 'known' (the same sealed bytes) or 'full'. A seal
@@ -300,6 +331,7 @@ class Table {
     // change after it waits for the next compaction.
     const stats = [...this.stats];
     const manifestNames = [...this.manifestNames];
+    const pending = this.pending;
     const lines = [JSON.stringify(this.header)];
     let n = 0;
     const step = async () => { if (++n % LINES_PER_TURN === 0) { await turn(); if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline'); } };
@@ -320,11 +352,11 @@ class Table {
       lines.push(JSON.stringify(Object.assign({ t: 's' }, x))); await step();
     }
     for (const name of manifestNames) { lines.push(JSON.stringify({ t: 'm', n: name })); await step(); }
-    if (this.pending) lines.push(JSON.stringify({ t: 'q', pending: this.pending }));
+    if (pending) lines.push(JSON.stringify({ t: 'q', pending }));
     if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline');
     let body;
     try { body = lines.join('\n') + '\n'; } catch (err) { throw coded('toolarge', 'the name table is too large to write', err); }
-    writeFile(fileFor(this.org, this.member), body);
+    this.ino = writeFile(fileFor(this.org, this.member), body);
     // A pruned entry leaves memory too, unless setStat replaced it while this compaction ran.
     const seen = new Map(stats);
     for (const p of pruned) if (this.stats.get(p) === seen.get(p)) this.stats.delete(p);
@@ -337,15 +369,17 @@ function writeFile(f, body) {
   try {
     fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
     require('./securewrite').writeSecret(f, body, 0o600, { atomicOnly: true });
+    return fs.lstatSync(f).ino;    // the file just renamed in: appends refuse any other
   } catch (err) { throw coded('io', 'the name table could not be written', err); }
 }
 
 async function startTable(org, member, block) {
   const header = headerFor(block);
   const body = JSON.stringify(header) + '\n';
-  writeFile(fileFor(org, member), body);
+  const ino = writeFile(fileFor(org, member), body);
   const t = new Table(org, member, header);
   t.goodLen = Buffer.byteLength(body, 'utf8');
+  t.ino = ino;
   return t;
 }
 
@@ -353,13 +387,15 @@ async function loadTable(org, member, block, opts = {}) {
   const clock = typeof opts.now === 'function' ? opts.now : Date.now;
   const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
   const f = fileFor(org, member);
-  let buf;
+  let buf, ino = null;
   try {
     const st = await fs.promises.lstat(f);
     if (!st.isFile()) throw coded('corrupt', 'the name table is not a file');
+    ino = st.ino;
     buf = await fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) });
   } catch (err) {
     if (err && err.code === 'corrupt') throw err;
+    if (err && err.code === 'ERR_FS_FILE_TOO_LARGE') throw coded('toolarge', 'the name table is too large to read', err);
     throw coded('io', 'the name table could not be read', err);
   }
   await turn();
@@ -380,6 +416,7 @@ async function loadTable(org, member, block, opts = {}) {
   const t = new Table(org, member, header);
   t.goodLen = goodLen;
   t.tornAt = tornAt;
+  t.ino = ino;
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     if (line !== '') {
