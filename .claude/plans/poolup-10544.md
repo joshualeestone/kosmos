@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.6 (written whole after nine design reviews, then rounds 10 to 15 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.7 (written whole after nine design reviews, then rounds 10 to 16 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -33,8 +33,8 @@ Behind KOSMOS_BACKUP_POOL (off by default; the relay refuses pool fields with `b
 PREREQUISITES, all before switch-on: relay#1172 and relay#1173 (merged); kosmos PR #12031 and kosmos-relay#1174
 (readers); kosmos#12032 (Renet: unchanged skip within one period, 4-hour pacing, manifest-grant-request counter);
 kosmos-relay#1175 (a storage-side condition); kosmos-relay#1176 (pool lists charge distinct names);
-kosmos-relay#1177 (presigned HEAD for the caller's own pool keys); kosmos-relay#1178 (the remaining period allowance
-in the /extend and pool grant answers).
+kosmos-relay#1177 (presigned HEAD for the caller's own pool keys); kosmos-relay#1178 (the remaining period allowance,
+and the allowance itself, in the /extend and pool grant answers).
 
 ## What finished looks like
 With the switch on, a week whose files did not change uploads no chunk bytes: each chunk is extended (one object, no
@@ -45,11 +45,13 @@ STATE FILE, pool block (every field listed, since writeSteps rebuilds from known
 namingKey, namingKeyId, bucket (null until the first answer that carries a URL under this key sets it), the name
 table's file name, lastCompletedPeriod (the period of the last completed backup in either mode), and per relay period
 (the period string from the probe's answer, or for a run that could not probe, from its manifest key; never the Mac's
-clock): rotations, the weekly-mode mark, the pool-lists-used-up mark, the fill-done mark; plus poolOffUntil and
+clock): rotations, the weekly-mode mark, the weekly-by-choice mark (this period's backup COMPLETED in weekly mode
+because 2e chose weekly, set in the same state write as lastCompletedPeriod), the pool-lists-used-up mark, the
+fill-done mark; the POOL-RUN-STARTED mark {period, started} (2a; it covers a fill too); plus poolOffUntil and
 accessFaultSince (kept across periods, cleared by a clean pool run). Every field is written, explicitly null when unset.
 NO LEDGER IS KEPT (review 15: another device on the account, or a Mac that upgrades mid-period, spends what a Mac's
 own ledger cannot see). The allowance left is read from the relay (kosmos-relay#1178: the probe's /extend answer and
-every pool grant answer carry `remaining: {objects, bytes}` for the account and period). Within one run the Mac keeps
+every pool grant answer carry `remaining: {objects, bytes}` and `allowance: {objects, bytes}` for the account and period). Within one run the Mac keeps
 a RUNNING CHARGE in memory: every chunk of a grant, every name sent to /extend that it held as PROVED (the relay
 charges names its rows had even if they come back `unknown`, and keeps charging a name whose row vanished
 mid-request, backup.rs:1607-1608 and :1683-1690, so extend charges are never corrected down), and every manifest
@@ -107,12 +109,15 @@ rotation the rest of the period is weekly-mode (P4); the full upload under the n
 
 ## 2. Before anything is spent, in order
 a. Weekly mode (today's path, unchanged) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
-   {period, started} is written to the state file right after the probe (2b, which gives the period) and before any
+   {period, started, kind: run or fill} is written to the state file right after the probe (2b, which gives the period) and before any
    pool-only code runs (table load, prediction, compaction); every ending clears it IN THE SAME STATE WRITE that
    records its consequence (the weekly-mode mark of a fall-through included, so a kill between the two cannot lose
    either). A mark found at the start of a later run (a crash or kill no ending saw; one engine process runs, so it is
-   never live, backuptick.js:188-191) is consumed in one state write: its period is marked weekly-mode, said once,
-   accessFaultSince is set if unset, and the mark is cleared. Nothing else reads it.
+   never live, backuptick.js:188-191) is consumed in one state write: its period is marked weekly-mode and the mark is cleared. It is NOT an
+   access fault (review 16: an app update or a shutdown mid-run would otherwise turn the pool off): a crash loop in
+   pool code costs at most one run a period, after which the period is weekly, so the backup is never absent and no
+   breaker is needed. A leftover mark from a fill (kind fill) only sets that period's fill-done mark. Nothing else
+   reads it.
 b. The probe, spending nothing, on every run with the switch on (weekly runs included, so each knows its period): /extend of one fresh random 64-hex name (answered `unknown`). Its answer gives the
    PERIOD this run uses everywhere; the marks are keyed by it. Then weekly
    mode if the period is marked weekly-mode or pool-lists-used-up; once a period runs weekly it stays weekly. The
@@ -127,7 +132,8 @@ b. The probe, spending nothing, on every run with the switch on (weekly runs inc
    probe's `remaining` (#1178) is the allowance 2e gates on; an answer without it is pool-off for a day. Anything else (transient, `replayed` after one fresh signature, any other refusal): this run is
    weekly-mode (P4); the probe never stops a backup.
 c. #12032's rules, with the probe's period: the unchanged skip within the period only, the 4-hour pacing, at most 40
-   manifest grant requests a period.
+   manifest grant requests a period; pool mode also needs at least two of the 40 left (one for the pool run, one
+   for its fallback).
 d. Listing as today. PREDICTION: every listed file whose stat matches the stat cache predicts its cached names.
 e. The gate. TODAY'S PRE-CHECK, unchanged, in its own units (for a company, chunksMax and the byte bound,
    backupsnapshot.js:886-919; for a plan, file bytes and average chunk counts, :895), decides as it does today; the pool
@@ -138,23 +144,33 @@ e. The gate. TODAY'S PRE-CHECK, unchanged, in its own units (for a company, chun
    objects and sealedMax(2 * size) + chunksMax * 4148 bytes (the shape of backupsnapshot.js:916, used here for both
    kinds; a plan's pre-check uses averages, :889-895, so it is not a bound). The pool run's WORST CASE is: for each
    file, its upper bound if not all PROVED, else one object per short-lock name; plus one object per listed name for
-   the stale re-extend (5); plus the manifest grant's bytes. TODAY'S FULL WEEKLY COST is every file's upper bound plus a
-   manifest. POOL MODE only if: worst case + full weekly cost both fit in the probe's `remaining` (#1178); else weekly
+   the stale re-extend (5); plus the manifest grant's bytes. TODAY'S FULL WEEKLY COST is, per file, its KNOWN cost when
+   its stat matches the stat cache (its cached names' count in objects and the sum of their recorded sealed sizes in
+   bytes: chunking is content-defined and a seal's size depends only on its plaintext's length, so a re-seal under a
+   week key costs the same), else its upper bound; plus a manifest. (Review 16: the upper bound alone is about 8 times
+   the real chunk count and 2.26 times the bytes, and shut most trees out.) Residual, stated: a file edited with its
+   stat kept (already a residual in section 3) can cost its fallback a little more than known; the relay's own 429
+   still holds the cap. POOL MODE only if: worst case + full weekly cost both fit in the probe's `remaining` (#1178); else weekly
    mode, exactly today's pre-check. So the gate refuses nothing today's pre-check would accept, and a failed pool run
    always leaves room for its weekly fallback. A tree too big for both runs weekly, and fills the pool by 2f. Residual,
-   stated: a tree of more than half the object allowance in chunks (an extend costs an object, as an upload does) never
-   fits pool mode, however much is filled; 2f skips such a tree.
+   stated: a tree whose all-PROVED worst case plus its full weekly cost does not fit the period's whole `allowance`
+   (#1178) in objects or bytes never fits pool mode, however much is filled (an extend costs an object, as an upload
+   does: roughly, more than half the object allowance in chunks, or more than half the byte allowance); 2f skips such a
+   tree, so nothing is uploaded for a pool it can never use.
 f. FILL PASS (the bootstrap; review 14 showed weekly runs alone never create a pool object, so without it a tree over
    about half the allowance would never enter the pool). Only when ALL hold: the switch is on and the pool not off; this
    period's backup COMPLETED in weekly mode because 2e chose weekly (never in a period whose pool run failed, and never
    in a period marked weekly for any other reason); the period ends within 24 hours (the probe's period gives its end);
-   the tree is not one 2e's residual excludes; the period has no fill-done mark. Once, after that tick's backup: it
+   the tree is not one 2e's residual excludes (judged with every file's KNOWN cost, after the tick's backup has
+   recorded it); the period has no fill-done mark. Once, after that tick's backup: the fill-done mark and the run mark
+   (kind fill) are written in one state write BEFORE its first request, so a kill can never repeat it; it
    seals and PUTs pool chunks for files that are not all PROVED, in listing order, exactly as the walk's "Otherwise" arm
    (seal journaled, pool grant, PUT, 412 to HEAD, HEAD-first on a CANDIDATE), and writes NO manifest; it writes stat
-   cache entries (section 1). Its budget: the probe's `remaining` minus one eighth of the allowance, in objects and
+   cache entries (section 1). It probes again first (the backup that ran before it in this tick has spent since the
+   run's probe). Its budget: that probe's `remaining` minus one eighth of its `allowance` (#1178), in objects and
    bytes, re-read from each pool grant's `remaining`; it stops before any grant that would pass it. Residual, stated: a
    person who changes more than that eighth in the period's last day waits for Monday's backup for the rest, the
-   period's backup having already completed. EVERY fill ending sets the fill-done mark. Inside the fill the walk's
+   period's backup having already completed. Every fill ending clears its run mark. Inside the fill the walk's
    rules hold: a HEAD 200 matching none of a name's seals rotates (the rotation and its breaker as section 1, and no
    second key in the period, since the next run is the next period's), a PUT 200 ETag mismatch is the circuit breaker,
    an access fault sets accessFaultSince. A transient or a 429 simply ends it. Each later period proves what the fill
@@ -164,24 +180,24 @@ f. FILL PASS (the bootstrap; review 14 showed weekly runs alone never create a p
 EXTEND PASS (no plaintext needed): predicted names that are PROVED with a lock before this run's manifest lock, in
 /extend calls of at most 500; every retention request of an answer is sent (with section 4's checks) before the next:
 - retention 200: the new lock is journaled.
-- /extend `unknown`, or retention NoSuchKey: the name becomes a CANDIDATE with its proved seal (the walk uploads it;
-  a 412 there is checked by HEAD against that seal). A retention 403 AccessDenied on SOME names of an answer while
+- /extend `unknown`, or retention NoSuchKey: the name becomes a CANDIDATE with its proved seal (the walk HEADs it
+  first, as any CANDIDATE; for `unknown` that HEAD answers `unknown` and the seal is dropped). A retention 403 AccessDenied on SOME names of an answer while
   others answer 200 is read the same way (S3 refuses a missing key with 403 when the key cannot list the bucket,
   deploy/backup-account-setup.sh policy_doc; the drill confirms); 403 on EVERY name of an answer is an access fault.
 - transient (putOne's classes, backupupload.js:336-372: expiry, RequestTimeTooSkewed, RequestTimeout, IncompleteBody,
-  5xx, 429, a timeout, a lost answer): the run ends retryLater, nothing changed for that name.
+  5xx, 429, a timeout, a lost answer): the run ends and falls through to weekly in the same tick (P4), nothing changed
+  for that name.
 - an ACCESS fault (AccessDenied not expiry on every name of an answer, any other 4xx, a 3xx, a failed section 4
   check): the run ends, nothing changed, accessFaultSince is set (if unset).
 - /extend 429 `backup_quota`: the pool run ends and falls through to weekly (P4; 2e reserved its room).
 RE-GATE after the extend pass: every name it turned back into a CANDIDATE now costs today's cost for its file, and 2e
 is computed again with them; if pool mode no longer fits, the run ends before any upload and falls through to weekly
-(the extends spent were in the reserved worst case). The walk then keeps a RUNNING CHARGE against the worst case 2e
-admitted, and ends the run (falling through to weekly) before any grant or extend that would pass it, so a demotion
+(the extends spent were in the reserved worst case). The walk then keeps a RUNNING CHARGE against the RE-GATED worst case, and ends the run (falling through to weekly) before any grant or extend that would pass it, so a demotion
 in the walk can never spend the fallback's room. The running charge includes the manifest phase (section 5's stale
 re-extends and the manifest grant), which 2e's worst case reserved; each pool grant's `remaining` (#1178) is compared
 too, and a `remaining` below the full weekly cost ends the run and falls through.
 Any of these endings makes the rest of the period weekly-mode (P4). THE ACCESS RULE, stated once: accessFaultSince set
-in one period and an access fault again in the next period (from a pool run, a fill or a leftover mark) turns the pool
+in one period and an access fault again in ANY LATER period before a clean pool run (from a pool run or a fill) turns the pool
 off for 7 days, said to the person once, as overAllowance is said today. A clean pool run clears accessFaultSince.
 WALK (reads every listed file, as today; prediction never replaces reading). For each chunk name:
 - PROVED with a lock at or after the manifest lock: listed. Nothing spent.
@@ -275,8 +291,9 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   becomes PROVED; a planted object (ETag mismatch) rotates. A 412 is never trusted without the HEAD.
 - Rotation: after a completed backup in the period the rest are skips; a second key never starts mid-period; a header
   mismatch reads empty; a downgraded block reads UNKNOWN.
-- Gate: a new period gates on the relay's fresh remaining; a period that ran weekly stays weekly; a tree that does not fit skips with
-  nothing spent.
+- Gate: a new period gates on the relay's fresh remaining; a period that ran weekly stays weekly; a tree that does not fit pool mode runs
+  weekly, exactly today's pre-check, with nothing spent on the pool. Known-cost gating: an unchanged tree at 70 percent
+  of the byte allowance is admitted once all PROVED; the same tree with its upper bound is not.
 - Extend-pass outcomes, both arms; one failed pool run falls through to weekly in the same tick (P4); an access fault in two periods turns the pool off
   for 7 days and says so.
 - Pending manifest: saved after its PUT's 200, never before; resumes after lastRecordedBatch within its run; stale with
@@ -287,8 +304,9 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
 - Remaining (#1178): a second device's spend lowers this Mac's gate; a Mac upgraded mid-period gates on the relay's
   figure; an answer without `remaining` is pool-off. Fill: writes stat cache entries so the next period predicts them;
   runs only in the last 24 hours of a weekly-by-choice period, never after a failed pool run, once; a fill rotation
-  does not start a second key in the period; a fill access fault counts toward the access rule. A leftover mark is
-  consumed once and never counts twice.
+  does not start a second key in the period; a fill access fault counts toward the access rule; a killed fill never
+  repeats; the fill re-probes after the backup. A leftover mark makes its period weekly, is consumed once, and is
+  never an access fault. Pool mode is refused with fewer than two manifest grant requests left.
 - Re-gate: a coordinator answering `unknown` for every extend name ends the run before any upload and the weekly run
   fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark makes the period
   weekly. A new epoch keeps the period's marks.
@@ -298,7 +316,7 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
 - A HEAD-proved name from an earlier period is extended before it is listed; an evicted PROVED name keeps its seal and
   its returning chunk HEAD-matches without rotating; a PUT 200 whose ETag is not the seal's MD5 turns the pool off; a
   Mac off six weeks is gated at the full bound; one failed pool run makes the rest of the period weekly (P4); one name makes at most one
-  upload and one extend in a run.
+  upload and one extend in a run, except P3's two named exceptions.
 - Mutants: success before the last batch; a 412 trusted without HEAD; a seal replacing an earlier one; a HEAD-proved
   seal given this run's lock; HEAD accepted on ETag alone (no length); an
   extend answer counted as proof; recording before the manifest PUT's 200; extensions matched by position; a weekly key
@@ -417,3 +435,11 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   HEAD 403 classified two ways (access fault). NITs: retain_until_for line; P4 and 2f agree; extend charges never
   corrected down; the access rule stated once; pending discarded at run start; 409 read_needs_escrowd is pool-off;
   breaker judged at rotation only; ETag mismatch ends the run; mark and weekly mark in one write.
+- Design review 16 (sonnet) on 5.6: 1 BLOCKER, 4 WARNING, 6 NIT, edited in place (5.7). BLOCKER: the upper bound
+  (about 8 times the chunks, 2.26 times the bytes) shut most trees out while the fill still uploaded them (known cost
+  from the stat cache and recorded seal sizes; the fill skips a tree that can never fit the whole allowance).
+  WARNINGs: the field list lacked the run mark and the weekly-by-choice mark (added); the Mac did not know the
+  allowance (#1178 returns it too); a killed fill repeated and its budget was stale (fill-done before the first request,
+  a second probe); a kill counted as an access fault (a leftover mark only makes the period weekly). NITs: transient
+  falls through; CANDIDATE HEAD-first wording; the checks' older text; the access rule spans any later period; the
+  running charge uses the re-gated worst case; two manifest grant requests must remain.
