@@ -189,3 +189,6 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     that is gone, and a renamed partial copy is a deliberate act a reviewer sees in the diff.
   - NIT a failed save left acctconn.json.<pid>.tmp behind after a restart: FIXED, removed in the catch (test; mutation red).
   - NIT two unlabeled accounts both headed "Account": FIXED, "Account 2", "Account 3" (browser arm; mutation red).
+- R16 (sonnet, at 79991b0228): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT. CONVERGED.
+  - NIT the "Account 2" numbering covers a shape accounts.js barely produces (every non-default account has a folder
+    label): KEPT as harmless defensive code, as the reviewer says.
