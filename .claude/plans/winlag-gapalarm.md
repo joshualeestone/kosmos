@@ -20,8 +20,9 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
   that is used: the Windows build's manifest lives inside the zip, and downloading a zip each hour to
   read it is not worth it.
 - Versions behind: the version list comes from main's first-parent history of package.json (each
-  release bumps it once), so the count is the number of versions after Windows's, up to and including
-  the Mac prod version. A Windows version missing from that list is could-not-tell for Windows.
+  release bumps it once). The count is the versions after Windows's, up to and including the Mac prod
+  version, that the Mac actually published (a bump that was never cut has no Mac manifest and does
+  not count; review 1). A Windows version missing from that list is could-not-tell for Windows.
 - Hours behind: from the Mac manifest of the first version Windows lacks (`built.at`). If that
   version has no Mac manifest (never published on the Mac), the next one is tried, up to prod.
 - Thresholds: `winVersions: 1`, `winHours: 24`. A one-version lag for a few hours is the normal state
@@ -36,6 +37,9 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
   Mac alarm, which is the alarm that exists for good reason.
 - Version-number arithmetic (0.8.82 minus 0.8.79): breaks at a minor bump and counts versions that
   were never cut.
+
+Cost of review 1's fix: one Mac manifest read per version Windows lacks (one to three in practice).
+A manifest that answers but has no built.at is could-not-tell for Windows, not "never cut".
 
 ## Weakest part
 

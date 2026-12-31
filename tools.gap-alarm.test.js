@@ -580,7 +580,8 @@ test('windows: every message carries the Windows line, and the alarm names the W
   assert.match(a, /^gap alarm \(kosmos#1050\): windows-behind\. /);
   assert.match(a, /Windows 0\.8\.79 is 3 versions behind prod 0\.8\.82 \(41 h since 0\.8\.80 was cut\)\./);
   assert.match(a, /Windows more than 1 version, or any for 24 h, behind prod\./);
-  assert.match(alarm.message('watching', at({ version: '0.8.82', behind: 0, hours: 0, first: null })), /Windows 0\.8\.82 is level with prod\./);
+  assert.match(alarm.message('watching', at({ version: '0.8.82', behind: 0, hours: 0, first: null })), /Windows 0\.8\.82 is not behind prod\./);
+  assert.match(alarm.message('alarm', at({ version: '0.8.80', behind: 2, hours: 0, first: null }, ['windows-behind'])), /2 versions behind prod 0\.8\.82 \(when the first one it lacks was cut is unknown\)\./, 'an unknown cut time read as a measured 0 h');
   assert.match(alarm.message('cleared', at({ version: '0.8.81', behind: 1, hours: 2, first: '0.8.82' })), /Windows 0\.8\.81 is 1 version behind prod 0\.8\.82 \(2 h since 0\.8\.82 was cut\)\./);
   assert.match(alarm.message('alarm', at({ unknown: true, why: 'latest-win.json answered 503' }, ['main-hours'])), /Windows: could not tell \(latest-win\.json answered 503\)\./);
   assert.doesNotMatch(alarm.message('watching', at(null)), /Windows \d|Windows:/, 'an unmeasured Windows printed a line');
@@ -613,7 +614,7 @@ test('windows: the version list is main\'s first-parent package.json history, ea
   assert.deepEqual(alarm.versionList(dir), ['0.1.0', '0.1.1', '0.1.2', '0.1.3']);
   const built = { '0.1.1': null, '0.1.2': NOW - 5 * H };
   const lag = (w, p) => alarm.windowsLag({ repo: dir, winVersion: w, prodVersion: p, prodBuiltAt: NOW - 4 * H, macBuilt: async (v) => built[v] ?? null });
-  assert.deepEqual(await lag('0.1.0', '0.1.3'), { version: '0.1.0', behind: 3, since: NOW - 5 * H, first: '0.1.2' }, 'a version with no Mac manifest was not skipped for the next');
+  assert.deepEqual(await lag('0.1.0', '0.1.3'), { version: '0.1.0', behind: 2, since: NOW - 5 * H, first: '0.1.2' }, 'a version never published on the Mac was counted, or not skipped for the next cut time');
   assert.deepEqual(await lag('0.1.2', '0.1.3'), { version: '0.1.2', behind: 1, since: NOW - 4 * H, first: '0.1.3' }, 'prod\'s own cut time is the last fallback');
   assert.deepEqual(await lag('0.1.3', '0.1.3'), { version: '0.1.3', behind: 0, since: null, first: null });
   assert.deepEqual(await lag('0.1.3', '0.1.2'), { version: '0.1.3', behind: 0, since: null, first: null }, 'Windows ahead of prod is not behind');
@@ -665,7 +666,11 @@ test('windows: read from the served latest-win.json and the Mac manifest; a Wind
     assert.deepEqual(v.windows, { version: '0.1.0', behind: 2, hours: 30, first: '0.1.1' }, 'Windows was not measured from the served files');
     assert.deepEqual(v.reasons, ['windows-behind']);
     delete files['/kosmos-0.1.1-arm64.manifest.json'];
-    assert.deepEqual((await check()).windows, { version: '0.1.0', behind: 2, hours: 5, first: '0.1.2' }, 'a missing Mac manifest was not skipped for the next version');
+    assert.deepEqual((await check()).windows, { version: '0.1.0', behind: 1, hours: 5, first: '0.1.2' }, 'a version never published on the Mac was counted as one behind');
+    files['/kosmos-0.1.1-arm64.manifest.json'] = { app: { commit: shas.m1 } };
+    const noBuilt = (await check()).windows;
+    assert.equal(noBuilt.unknown, true, 'a Mac manifest with no built.at was read as never published');
+    assert.match(noBuilt.why, /the 0\.1\.1 manifest has no built\.at/);
     delete files['/latest-win.json'];
     const gone = await check();
     assert.equal(gone.unknown, undefined, 'a Windows 404 made the whole run could-not-tell');

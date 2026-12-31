@@ -49,7 +49,8 @@
  * Exit: 0 no alarm, 1 alarm, 2 could not tell. EXIT 2 IS NOT A PASS.
  *
  * SEAMS (tests): GAP_ALARM_POINTERS (JSON {prod:{version,sha},staging:{version,sha}}, skips the
- * network; an optional win:{version} with macBuilt:{version: epoch s} measures Windows too), KOSMOS_DIST_BASE, KOSMOS_DIST_ARCH, KOSMOS_REPO_DIR, GAP_ALARM_NO_FETCH=1, GAP_ALARM_NOW
+ * network; an optional win:{version} with macBuilt:{version: epoch s} measures Windows too),
+ * KOSMOS_DIST_BASE, KOSMOS_DIST_ARCH, KOSMOS_REPO_DIR, GAP_ALARM_NO_FETCH=1, GAP_ALARM_NOW
  * (epoch seconds), GAP_ALARM_STATE, GAP_ALARM_MSG_CMD, GAP_ALARM_TO, GAP_ALARM_GH_CMD,
  * GAP_ALARM_ISSUE, GAP_ALARM_REDRAW (a stand-in for claude-redraw.js). Under the test runner it posts only through seams a test supplies.
  */
@@ -106,9 +107,9 @@ function windowsLine(v) {
   const w = v.windows;
   if (!w) return '';
   if (w.unknown) return ' Windows: could not tell (' + w.why + ').';
-  if (w.behind === 0) return ' Windows ' + w.version + ' is level with prod.';
+  if (w.behind === 0) return ' Windows ' + w.version + ' is not behind prod.';
   return ' Windows ' + w.version + ' is ' + w.behind + ' version' + (w.behind === 1 ? '' : 's') + ' behind prod ' + v.prodVersion
-    + ' (' + w.hours + ' h since ' + (w.first || 'the first one it lacks') + ' was cut).';
+    + (w.first ? ' (' + w.hours + ' h since ' + w.first + ' was cut).' : ' (when the first one it lacks was cut is unknown).');
 }
 
 /* Whether to post now, and what kind, from the verdict and the last post. Pure. */
@@ -164,14 +165,15 @@ async function readWinVersion(base) {
   return p.version;
 }
 
-/* A Mac build's cut time (s) from its manifest, or null when it was never published on the Mac. */
+/* A Mac build's cut time (s) from its manifest, or null when it was never published on the Mac (404). */
 async function readMacBuilt(base, arch, version) {
   const r = await fetch(base + '/kosmos-' + version + '-' + arch + '.manifest.json', { signal: AbortSignal.timeout(12000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('the ' + version + ' manifest answered ' + r.status);
   const m = await r.json();
   const at = m && m.built && typeof m.built.at === 'string' ? Math.floor(Date.parse(m.built.at) / 1000) : NaN;
-  return Number.isFinite(at) ? at : null;
+  if (!Number.isFinite(at)) throw new Error('the ' + version + ' manifest has no built.at');
+  return at;
 }
 
 /* Every version main has carried, oldest first, from its first-parent package.json history (each
@@ -197,14 +199,18 @@ async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt
     if (w < 0) return { unknown: true, why: 'Windows ' + winVersion + ' is not in main\'s version history' };
     if (p < 0) return { unknown: true, why: 'prod ' + prodVersion + ' is not in main\'s version history' };
     if (w >= p) return { version: winVersion, behind: 0, since: null, first: null };
-    const missing = list.slice(w + 1, p + 1);
+    // Only versions the Mac actually published count: a bump on main that was never cut has no Mac
+    // manifest, so it is neither a version behind nor a cut time. Prod always counts.
+    let behind = 0;
     let since = null;
     let first = null;
-    for (const v of missing) {
+    for (const v of list.slice(w + 1, p + 1)) {
       const at = v === prodVersion ? prodBuiltAt : await macBuilt(v);
-      if (typeof at === 'number') { since = at; first = v; break; }
+      if (v !== prodVersion && at === null) continue;
+      behind += 1;
+      if (since === null && typeof at === 'number') { since = at; first = v; }
     }
-    return { version: winVersion, behind: missing.length, since, first };
+    return { version: winVersion, behind, since, first };
   } catch (err) {
     return { unknown: true, why: String((err && err.message) || err) };
   }
@@ -219,6 +225,7 @@ function git(repo, args) {
     // gc.auto=0: the hourly fetch must never start a garbage collection in the shared checkout
     // (a timeout-killed fetch can leave a detached gc running).
     return execFileSync('git', ['-c', 'gc.auto=0', '-C', repo, ...args], {
+      // maxBuffer: versionList reads a patch log; at the default 1 MB a longer one fails ENOBUFS.
       encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: GIT_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
       env: Object.assign({}, env, { GIT_TERMINAL_PROMPT: '0' }),
     }).trim();
