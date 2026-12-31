@@ -30,8 +30,7 @@ asks whether a cut is live. No collision has been recorded yet.
   a loaded box). Unset gives 18; a rerun with KOSMOS_CUT_RERUN_RENEW_MAX=5 gives the step's 18 plus its re-claim;
   control: 12 set gives 12. Arm 12: step() and a renewal touch the marker; touching never creates one.
 - tools/test-qh-cut-lapse-12042.sh (new, in test:shell): a renewing cut with no claim holds an ordinary run and leaves
-  no claim; the cut's own cookie goes; another cookie is held; with a one-minute claim a marker 30 s old holds
-  (control) and 2 min old does not; a recycled pid does not hold; no marker goes even with release.sh named live
+  no claim; the cut's own cookie goes; another cookie is held; the bound (arm 4, below); a recycled pid does not hold; no marker goes even with release.sh named live
   (control, and the cut-night property); a waiter starts after the cut ends.
 - tools/test-prepush-wait-6756.sh lifts _qh_clear alone, so it stubs _qh_cut_fresh like the other refusers; arm 2c
   now also checks that a renewing poll touches the cut's marker.
@@ -53,3 +52,6 @@ That a live cut always has a marker. kosmos_mark_run writes it before the cut cl
 defect as it was, not a new one. The renewal number rests on step 3+3b's length; if it grows past 3 h 30 min, the
 margin covers one more hour, and past that the defect returns for that cut. The 60 minute margin is a judgement: a
 hung cut costs the queue up to 90 minutes, against an hour of cover for a slow step.
+A reasoned corner (review 4, not reproduced): if a cut holds no claim when its own step 3 suite starts, that suite
+queues, and a queued-heavy waiter ahead of it is held by the cut's marker; each waits on the other until the marker
+ages out (90 minutes, inside the suite's 105 minute wait bound), so it clears itself.
