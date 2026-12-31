@@ -25505,7 +25505,7 @@ const server = http.createServer(async (req, res) => {
           provider: parsed.provider,
           // #2453: the provider's default model KEY, so the import-prefilled create
           // form lands the agent ON a model (not 'unknown model' + not reachable).
-          // 'sonnet' for a Claude import; null for OpenAI (codex picks its own).
+          // The Anthropic default key for a Claude import ('sonnet56' since #9793); null for OpenAI (codex picks its own).
           model: create.defaultModelKeyFor(parsed.provider),
           instructions: parsed.body,
           /* #1939: true when the file was recognized as agent INSTRUCTIONS (a raw
@@ -25634,7 +25634,7 @@ const server = http.createServer(async (req, res) => {
           provider: parsed.provider,
           // #2453: the provider's default model KEY, so the import-prefilled create
           // form lands the agent ON a model (not 'unknown model' + not reachable).
-          // 'sonnet' for a Claude import; null for OpenAI (codex picks its own).
+          // The Anthropic default key for a Claude import ('sonnet56' since #9793); null for OpenAI (codex picks its own).
           model: create.defaultModelKeyFor(parsed.provider),
           instructions: parsed.body,
           recognizedFromContent: parsed.recognizedFromContent,

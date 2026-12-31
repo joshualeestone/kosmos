@@ -11,7 +11,10 @@ are on kosmos#9793 (comment 8264941082).
   5.6 is not.
 
 ## Scope
-- Only new agents and imports take the default. An existing agent keeps the model written into its job.
+- Offered the default: new agents, imports, teams, an agent switched onto Claude (pre-selected, the person
+  confirms), and a found agent a company policy moves (discover.js; the row names the model). A running or
+  restarted agent keeps the model written into its job: no start path falls back to the default (review R1
+  traced plannedModelOfJob, the Windows restore, setModel and policyAllows).
 - Refusal paths unchanged: a policy or account that cannot run it is handled as for any other model.
 
 ## Proof

@@ -113,8 +113,10 @@ const launchidentity = require('./launchidentity'); // #1704: the per-Kosmos lau
    create.test.js and model-sort-order-2284.test.js assert it exactly. The DEFAULT
    (`default: true` below) was Sonnet 5 until #9793 (2026-12-31) moved it to Sonnet 5.6:
    the same per-token price, half the cache-hit price, and newer. The call and its
-   weakest premise are written on #9793. Only new agents and imports take the default;
-   an agent that exists keeps the model written into its job. */
+   weakest premise are written on #9793. New agents, imports and teams are offered the default,
+   and so is an agent switched onto Claude (the menu pre-selects it; the person confirms) and a
+   found agent a company policy moves (discover.js, the row says so). A running or restarted
+   agent keeps the model written into its job: no start path falls back to this row. */
 const MODELS = [
   // #8461: Fable 5.2 (Josh asked, 2026-11-12), id pinned from the installed Claude Code's
   // own model list (2.1.322 names claude-fable-5-2, "Fable 5.2"). It leads the menu as the
@@ -150,24 +152,23 @@ const MODELS = [
   // less -- that is Part 2 of #1356 and is not settled here.
   { key: 'opus48', provider: 'anthropic', label: 'Claude Opus 4.8', arg: 'claude-opus-4-8',
     why: 'The previous Opus generation, with a very large context for long, involved work.' },
-  // #9793: Sonnet 5.6, the newest Sonnet (source and placement in the Opus 5.6 note above).
-  // #9793 (12-31): the default since this card's default call (the note above MODELS).
+  // #9793: Sonnet 5.6, the newest Sonnet and the default (source above; the default call in the note above MODELS).
   { key: 'sonnet56', provider: 'anthropic', label: 'Claude Sonnet 5.6', arg: 'claude-sonnet-5-6', default: true,
     why: 'The newest Sonnet, and the everyday choice. Quick, and good at most work.' },
   // #4439 (Josh, 2026-09-28): add Sonnet 5.5, then the newest Sonnet. Id claude-sonnet-5-5
   // verified from the installed Claude Code 2.1.284's own model catalog (no date suffix;
   // SONNET_ID there), posted on the card with the source. Placed ahead of Sonnet 5 as the
-  // newest of its tier, as Opus 5.5 leads the Opus tier. The DEFAULT stays Sonnet 5: the
+  // newest of its tier, as Opus 5.5 leads the Opus tier. The DEFAULT stayed Sonnet 5 (until #9793): the
   // card asked to add it, not to change which model is pre-selected. Named in status.js
   // MODEL_NAMES and priced in web/index.html USAGE_MODEL_PRICES too.
   { key: 'sonnet55', provider: 'anthropic', label: 'Claude Sonnet 5.5', arg: 'claude-sonnet-5-5',
     why: 'The Sonnet before 5.6, with knowledge to June 2026. Quick, and good at most work.' },
   { key: 'sonnet', provider: 'anthropic', label: 'Claude Sonnet 5', arg: 'claude-sonnet-5',
-    why: 'The everyday choice until Sonnet 5.6. Quick, and good at most work.' },
+    why: 'The Sonnet before 5.5. Quick, and good at most work.' },
   // #5626 (Josh, 2026-10-08): add Haiku 5.5, the newest Haiku. Id claude-haiku-5-5, as Anthropic's models page and
   // models API list it (released 2026-10-07; dateless, its own pinned snapshot). Placed ahead of Haiku 4.5 as the
-  // newest of its tier. Haiku 4.5 STAYS (Josh: "let's not delete any other Claude models"), and the DEFAULT stays
-  // Sonnet 5. Named in status.js MODEL_NAMES and priced in engine/usageprice.js and web/index.html too.
+  // newest of its tier. Haiku 4.5 STAYS (Josh: "let's not delete any other Claude models"), and the DEFAULT stayed
+  // Sonnet 5 (until #9793). Named in status.js MODEL_NAMES and priced in engine/usageprice.js and web/index.html too.
   { key: 'haiku55', provider: 'anthropic', label: 'Claude Haiku 5.5', arg: 'claude-haiku-5-5',
     why: 'The newest Haiku, with more recent knowledge (to June 2026). The quickest and the cheapest, for small jobs done often.' },
   { key: 'haiku', provider: 'anthropic', label: 'Claude Haiku 4.5', arg: 'claude-haiku-4-5-20251001',

@@ -6595,11 +6595,11 @@ test('#2140: the Claude picker is ordered most-powerful-first in Josh\'s exact o
     'claude-opus-4-8',    // Opus 4.8
     'claude-sonnet-5-6',  // Sonnet 5.6 (#9793: newest Sonnet, leads the Sonnet tier)
     'claude-sonnet-5-5',  // Sonnet 5.5 (#4439)
-    'claude-sonnet-5',    // Sonnet (still the default, mid-list by power)
+    'claude-sonnet-5',    // Sonnet 5 (the default until #9793)
     'claude-haiku-5-5',   // Haiku 5.5 (#5626: newest Haiku, leads the Haiku tier)
     'claude-haiku-4-5-20251001', // Haiku 4.5 (kept: Josh 10-08, delete no Claude model)
   ], 'the Claude model menu is not in Josh\'s most-powerful-first order (#2140 item 10)');
-  // The reorder must NOT have changed the default: Sonnet 5 stays pre-selected.
+  // The reorder did not change the default; #9793 later moved it to Sonnet 5.6.
   const defaults = create.MODELS.filter((m) => m.default);
   assert.equal(defaults.length, 1, 'exactly one default');
   assert.equal(defaults[0].arg, 'claude-sonnet-5-6', 'the default is Sonnet 5.6 (#9793 moved it from Sonnet 5; the #2140 reorder did not)');
