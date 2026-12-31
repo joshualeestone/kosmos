@@ -40,7 +40,9 @@
  *
  *   node tools/gap-alarm.js           gather, decide, post as above
  *   node tools/gap-alarm.js --check   print the verdict as JSON and post nothing (it still fetches
- *                                     origin main into the checkout, as every run does)
+ *                                     origin main into the checkout, as every run does). It reads the
+ *                                     state file but never writes it, and never shows windows-unknown,
+ *                                     which needs the state a posting run keeps.
  *   node tools/gap-alarm.js --plist   print the LaunchAgent plist (hourly) for this checkout
  *   node tools/gap-alarm.js --install write that plist to AGENT_WORKFORCE_LAUNCH (default
  *                                     ~/Library/LaunchAgents) and load it. Run it from the MAIN
@@ -323,13 +325,14 @@ async function gather() {
       : await windowsLag({ repo, winVersion: win.version, prodVersion: ptrs.prod.version, prodBuiltAt: ptrs.prod.builtAt, macBuilt });
     /* Review 7: a manifest's built.at is the STAGING cut, and a build can soak there for days before
        it reaches prod; Windows is promoted on its own after that. So the hours also wait for when this
-       alarm first saw this Windows version behind (winBehind in the state file, read here, written by
-       main()), and run from the later of the two. A first run, or a new Windows version, starts that
-       clock now; more than one version behind still alarms at once. */
+       alarm first saw Windows behind (winBehind in the state file, read here, written by main()), and
+       run from the later of the two. The clock starts on a first run and restarts only once Windows has
+       caught up: a Windows build that moves forward while still behind keeps it (review 8), or a lag
+       that ratchets one version at a time would never reach the limit. */
     let winBehind = null;
     if (windows && !windows.unknown && windows.behind > 0) {
       const seen = readState();
-      const prev = seen && seen.winBehind && seen.winBehind.version === windows.version ? Number(seen.winBehind.at) : NaN;
+      const prev = seen && seen.winBehind ? Number(seen.winBehind.at) : NaN;
       const seenAt = Number.isFinite(prev) && prev > 0 && prev <= now ? prev : now;
       winBehind = { version: windows.version, at: seenAt };
       windows.since = typeof windows.since === 'number' ? Math.max(windows.since, seenAt) : seenAt;

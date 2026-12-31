@@ -731,3 +731,15 @@ test('windows (review 7): hours wait for when the alarm first saw Windows behind
   assert.equal(at(NOW + 24 * H + 1).code, 1, 'a day past first seen did not alarm');
   assert.match(s.gh.read(), /windows-behind\. .*Windows 0\.1\.0 is 1 version behind prod 0\.1\.1 \(behind for 24 h, first lacking 0\.1\.1\)\./);
 });
+
+test('windows (review 8): a Windows build that moves forward while still behind keeps the clock; catching up restarts it', () => {
+  const { dir, shas } = repoWithVersions([['a', '0.1.0', NOW - 90 * H], ['b', '0.1.1', NOW - 80 * H], ['prod', '0.1.2', NOW - 70 * H]]);
+  const state = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-gapalarm-st-')), 'state.json');
+  fs.writeFileSync(state, JSON.stringify({ winBehind: { version: '0.1.0', at: NOW - 30 * H } }));
+  const p = (w) => JSON.stringify({ prod: { version: '0.1.2', sha: shas.prod, builtAt: NOW - 70 * H }, staging: { version: '0.1.2', sha: shas.prod, builtAt: NOW - 70 * H }, win: { version: w }, macBuilt: { '0.1.1': NOW - 80 * H } });
+  const check = (w) => JSON.parse(run(['--check'], { KOSMOS_REPO_DIR: dir, GAP_ALARM_STATE: state, GAP_ALARM_POINTERS: p(w) }).out);
+  const moved = check('0.1.1');
+  assert.equal(moved.windows.hours, 30, 'Windows moving forward while still behind restarted the clock');
+  assert.deepEqual(moved.reasons, ['windows-behind'], 'a one-version lag that ratcheted for 30 h did not alarm');
+  assert.equal(check('0.1.2').winBehind, null, 'Windows level with prod kept a behind clock');
+});
