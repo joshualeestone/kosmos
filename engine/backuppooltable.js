@@ -272,6 +272,11 @@ class Table {
   serial(job) {
     return onPath(fileFor(this.org, this.member), () => {
       if (this.broken) throw coded('deadline', 'an earlier write to the name table passed its deadline; it is not written again in this run');
+      // Every job, not only the writes: a stale table's memory is not the file's, so it answers nothing ('known'
+      // included) that a caller would act on (review a2 round 14).
+      // An abandoned write on the path is reported first, as at load and start: that is why the table is behind.
+      refuseUnsettled(fileFor(this.org, this.member));
+      refuseStale(this, fileFor(this.org, this.member));
       return job();
     });
   }
