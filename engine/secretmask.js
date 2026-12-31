@@ -62,7 +62,8 @@ let indexBuilds = 0;   // for tests: how many times the index was rebuilt
    index mask differently. */
 function knownSecretsTag(key) {
   if (knownSignature === null || !Buffer.isBuffer(key) || key.length !== 32) return null;
-  // A fixed domain label first, so a tag can never equal a chunk's pool name under the same key (review c2b p5 N8).
+  // A fixed domain label first, so an equal pool name under the same key needs a chunk that is exactly the label
+  // followed by the set digest (review c2b p5 N8, p9 N1); the tag is only ever stored inside the sha256 scan key.
   return require('crypto').createHmac('sha256', key).update('kosmos backup scan key: known secrets v1\u0000').update(knownSignature).digest('hex');
 }
 function setKnownSecrets(values) {

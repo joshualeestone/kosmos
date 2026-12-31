@@ -56,7 +56,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      sealed manifest, skippedList and contentHash), so a weekly run without poolNamingKey is byte for byte as today.
    - every other skip, EVERY refusal from scanFile and the PDF and office scanners included, and grew, unreadable,
      replaced, over maxFile: no entry. Such a file stays unpredicted (its upper bound), never a wrong zero.
-   - no entry unless the known-secrets signature read before and after the file's scan is the same.
+   - no entry unless the known-secrets signature read before and after the file's scan is the same AND secretmask's
+     rebuild count (indexBuilds, exported through a new getter knownSetBuilds()) is the same: the tag alone is an ABA
+     check, and a set that goes A, B, A (or a build that throws and leaves a half-built index) inside one lineBlocks
+     file would pass it (plan review 9 W3).
    - a stored file's entry is PUSHED beside `files.push(entry)`, after the tooManyPieces check, never during the piece
      loop, so a flush that fails mid-file leaves no entry for that file.
    - the per-piece work (the pool name and the sealed size of each piece, inside the piece loop, backupsnapshot.js:1072-1091 at 9fe6d7d59a)
@@ -65,7 +68,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      string per distinct input tuple (most files under a root share one) and the listing's own mtimeNs and ctimeNs
      strings reused; measured at MAX_FILES during the build and recorded here (plan review 5 W5).
    - RACY STAT (plan review 5 N1, git's racy-clean rule): an entry is written only when BOTH mtimeNs and ctimeNs are
-     before readStartMs - 2000, compared as BigInt (`BigInt(mtimeNs) < BigInt(readStartMs - 2000) * 1000000n`, the
+     before readStartMs - 2000, compared as BigInt (`BigInt(mtimeNs) < BigInt(Math.floor(readStartMs) - 2000) * 1000000n`, floored so a
+     fractional injected clock cannot throw inside entry building and drop the run; plan review 9 N3; the
      stamps are nanosecond decimal strings and readStartMs is milliseconds; plan review 7 N1), where readStartMs is read from `deps.statClock` (the real wall clock by default, never
      deps.now, which tests fake) when the file's read begins. A stamp in the future fails the same test. Tests pass a
      statClock far ahead so a freshly written tree is not racy, and a statClock at the file's own stamp for the racy case.
@@ -97,7 +101,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      lapsed (not proved), so no name is both;
    - chunks and sealedBytes are the entry's, which the gate needs for known cost;
    - a SKIPPED entry predicts with chunks 0, sealedBytes 0, names [], allProved true.
-   Plus the distinct predicted names. Names are read with a new synchronous `table.peek(name)` and stat entries with
+   The answer on success is `{ ok: true, files, names }`: files the per-file rows above in listing order, names the
+   distinct predicted names (plan review 9 N5). Names are read with a new synchronous `table.peek(name)` and stat entries with
    `table.statOf(path)`. Both apply the same refusals as the table's serial jobs (unsettled, stale, broken) and THROW
    while a table job is PENDING, by a counter the table raises when a job is queued and lowers INSIDE the job, never
    in a later .then (plan review 6 W2: the queue map's entry outlives an awaited job by a turn, so a test on it would
@@ -140,8 +145,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   files as they are on disk, so their bytes are the build. Weakest premise: a packaged build that bundles or minifies
   the engine would hash the bundle; today it does not (the engine ships as files).
 - D3: the known-secrets signature is an HMAC under the pool key, over a fixed domain label then secretmask's existing
-  sha256 of the sorted set (plan review 5 N8: the label keeps a tag from ever equalling a chunk's pool name), so
-  no digest of secret values is ever stored or returned.
+  sha256 of the sorted set (plan review 5 N8; plan review 9 N1: chunkName is a plain HMAC of the chunk's bytes, so an
+  equal pool name needs a chunk that is exactly the label followed by the set digest, and the tag is never stored bare,
+  only inside the sha256 scan key), so no digest of secret values is ever stored or returned. The pool naming key enters
+  the scan key ONLY through this tag, which is why a new pool key unpredicts every entry (plan review 9 N6).
 
 ## Checks to write
 - Listing: mtimeNs and ctimeNs equal the lstat's, as decimal strings.
@@ -155,8 +162,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   sealedBytes equals the sum of real seal lengths, with pieces around the 4096 frame floor and across a Padme step; each
   listed deterministic skip writes SKIPPED; each other skip, scanFile's catch-all included, writes none; a set reloaded
   mid-file (a lineBlocks file over maxText, between blocks) writes none, through a NAMED seam: the walk's yielder is
-  injectable (deps.yielder, default backupsnapshot's yielder), and the test's yielder reloads the set on its first call
-  inside that file, so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (a test seam on the
+  injectable (deps.yielder, default backupsnapshot's yielder), and the test's yielder reloads the set on the pause just
+  before that file's SECOND block (the first pause after a block has been masked; the walk's first pause in a file,
+  backupsnapshot.js:1037, comes before the read and the scan, so a reload there tests nothing; plan review 9 W2), and a
+  second case reloads A, then B, then A between blocks and must still write none (the rebuild count, plan review 9 W3), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (a test seam on the
   entry builder) drops statEntries and a weekly backup still completes.
 - The exact set of expected paths has an entry (so a builder that drops every entry fails).
 - statEntries on the stored, unchanged, failed and thrown answers; stripped from runBackup's result.
@@ -169,11 +178,17 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   knownsecrets' store and anthropiccompat. The exempt list holds, each with its reason: sourcehash.js (it decides no
   bytes); store.js and anthropiccompat.js (they only decide WHICH values join the known-secrets set, and the set is in
   the scan key through knownSecretsTag, so a change there already changes the key; plan review 8 N3); hpke.js and
-  backuppoolpredict.js as above.
-- knownSecretsTag is null after a build that threw, as before any set.
+  backuppoolpredict.js as above; and backupsnapshot's other direct requires (plan review 9 W1): backupupload.js
+  (MAX_MANIFEST, refusalOf and the upload calls move sealed bytes, they never decide them), backuprestore.js
+  (pathProblem and the collision checks decide only WHETHER a path is listed, and an unlisted path has no entry) and
+  backupkeys.js (namingKeyId names the key, it never touches a file's bytes, names or sealed size).
+- knownSecretsTag is null after a build that threw, as before any set; the throw comes from patching knownsecrets'
+  exported assignedValue, which setKnownSecrets reads at call time (secretmask.js:92), to throw (plan review 9 N4).
+- Scan key: the same set under two pool keys gives two scan keys (plan review 9 N6).
 - engine.reachable.test.js EXCUSES predictFiles only (not called until c2c); scanKeyOf is NOT excused, because the c2b
   entry builder calls it (an EXCUSED claim is not re-checked for a gained caller, so a false one would stay; plan review
-  7 W3). Its storeBatch line says c2c.
+  7 W3). Its storeBatch line says c2c. sourcehash's test seam `_recorded` is listed in SEAMS_5548 under
+  engine/sourcehash.js, since only tests use it (plan review 9 W4).
 - peek and statOf refuse a stale, unsettled and broken table, each case its own test (unsettled: a path in the
   unsettled set after a write raced past a short deadline, both throw code 'deadline'; plan review 7 W2); an entry statEntryOf rejects is dropped; a dropped run
   omits statEntries, a run with no files carries []; the deadline through an injected now; keepKeys changed through a
@@ -183,8 +198,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   (statClock behind it) writes none (plan review 7 N1); a file whose MTIME is set far in the past with utimes (its
   ctime stays now) writes none with the real statClock, and the control with statClock far ahead writes one, so a
   builder that checks only mtimeNs goes red (plan review 8 W1).
-- predictFiles yields (a counter of turns across 5,000 files; and a second case of 1,000 entries holding 8,000 names
-  in all must also take at least one turn, so the names-peeked trigger can go red; plan review 8 W2), and peek and statOf throw while a table job is queued.
+- predictFiles yields, against a CONTROL so one unconditional await cannot pass (plan review 9 W5): 5,000 files of one
+  name take more turns than 1,000 files of one name; and 1,000 files holding 8,000 names in all take more turns than
+  1,000 files holding 1,000 names, so the names-peeked trigger can go red (plan review 8 W2), and peek and statOf throw while a table job is queued.
 - Source hashes: a temporary module copy using the same recording helper is loaded, then its file rewritten: its
   recorded hash is still the old bytes'; AND, for a LISTED module, sourcehash's recorded value is set to a known
   value through a test seam and scanRulesHash must equal the hash built from that value and differ from one built
@@ -201,7 +217,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Without poolNamingKey nothing changes (the existing suites, and no statEntries on the answer).
 
 ## Review log
-- D4: every scanner refusal writes NO entry, a second DEPARTURE from the parent (section 1 says scanFile's "compressed or
+- D4: every scanner refusal other than the two verdict-marked ones (scanFile's 'compressed', scanLineBlocks'
+  'lineTooLong', which write SKIPPED; plan review 9 N2) writes NO entry, a second DEPARTURE from the parent (section 1 says scanFile's "compressed or
   refused" file writes SKIPPED), on the safe side: a refusal can come from a transient failure inside a scanner's own
   catch (plan review 3 B3), and an unpredicted file costs its upper bound, never a wrong zero. A THIRD departure from
   the same parent sentence: its "keepKeys file that could not be read" (SKIPPED) is narrowed to a parse that fails
@@ -246,3 +263,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   ctimeNs half of the racy rule can go red (W1); a names-peeked yield test (W2); NITs: an injectable yielder as the
   mid-file reload seam, peek and statOf in the table's header (built), the exempt list's reasons for store and
   anthropiccompat.
+- Plan round 9 (opus, af74f06e03): 0 BLOCKER, 5 WARNING, 0 CONVENTION, 6 NIT, all folded: backupupload, backuprestore
+  and backupkeys exempt with reasons (W1); the mid-file reload on the pause before the second block (W2); the rebuild
+  count beside the tag against an A, B, A reload (W3); _recorded in SEAMS_5548 (W4); yield tests against a control (W5);
+  NITs: the label claim reworded, D4 names the verdict-marked refusals, a floored BigInt, the assignedValue seam, the
+  success answer named, the pool key enters only through the tag and is tested.
