@@ -87,7 +87,7 @@ ok "CONTROL: with no cut marker the run goes, even with release.sh named live (r
 rm -f "$S/m/machine-claim"
 
 # 7. A held run goes once the cut ends (it waits; it does not give up): the marker goes after 3 s.
-mark; ( sleep 3; rm -f "$S/m/cut.$OTHER" ) & ENDER=$!
+mark; ( perl -e 'select(undef, undef, undef, 3)'; rm -f "$S/m/cut.$OTHER" ) & ENDER=$!
 rm -f "$S/ran"; t0=$(date +%s); o=$(qh "waiting run" touch "$S/ran" 2>&1); rc=$?; t1=$(date +%s)
 ok "a waiting run starts after the cut ends, not before (rc=$rc, waited $((t1 - t0)) s)" '[ "$rc" = 0 ] && [ -e "$S/ran" ] && [ $((t1 - t0)) -ge 2 ]'
 
