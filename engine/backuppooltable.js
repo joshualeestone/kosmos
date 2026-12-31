@@ -79,6 +79,14 @@ const queues = new Map();         // path -> the tail of its job queue (Table.se
 const gens = new Map();
 const genOf = (f) => gens.get(f) || 0;
 const bumpGen = (f) => { const g = genOf(f) + 1; gens.set(f, g); return g; };
+/* One queue per PATH, shared by every table on it and by startTable: no two writes to one path at once (rounds 9, 11). */
+function onPath(f, job) {
+  const mine = (queues.get(f) || Promise.resolve()).then(job);
+  const tail = mine.catch(() => {});
+  queues.set(f, tail);
+  tail.then(() => { if (queues.get(f) === tail) queues.delete(f); });
+  return mine;
+}
 function refuseStale(t, f) {
   if (t.gen !== genOf(f)) throw coded('io', 'another table wrote the name table in this run', Object.assign(new Error('stale'), { code: 'ESTALE' }));
 }
@@ -262,16 +270,10 @@ class Table {
   /* Every change and every compaction is one job in this queue, so none lands in the middle of another (review a2 round
      1: a compaction that yields would otherwise snapshot around a change and rename it away). */
   serial(job) {
-    // One queue per PATH, shared by every table on it in this process: two tables never write at once (review a2 round 9).
-    const f = fileFor(this.org, this.member);
-    const mine = (queues.get(f) || Promise.resolve()).then(() => {
+    return onPath(fileFor(this.org, this.member), () => {
       if (this.broken) throw coded('deadline', 'an earlier write to the name table passed its deadline; it is not written again in this run');
       return job();
     });
-    const tail = mine.catch(() => {});
-    queues.set(f, tail);
-    tail.then(() => { if (queues.get(f) === tail) queues.delete(f); });
-    return mine;
   }
 
   /* One record on disk, at goodLen. Only a SETTLED, successful write moves goodLen; a write that was attempted and failed
@@ -349,7 +351,9 @@ class Table {
       }
       // Attempted and failed: the file may hold part of the line (or was cut to tornAt), so the next write cuts back.
       if (attempted) {
-        this.gen = bumpGen(f);     // the file changed (part of a line, or a cut), so other tables' view of it is stale
+        // The file changed (part of a line, or a cut), so other tables' view of it is stale. This table held the count:
+        // refuseStale ran at the top, and the path's queue (startTable included) lets nothing write in between.
+        this.gen = bumpGen(f);
         this.tornAt = cut ? pos : (tornAt !== null ? tornAt : pos);
         // Not cut: the old tail may still be there, so the larger of the two ends.
         this.knownEnd = cut ? pos + line.length : Math.max(knownEnd, pos + line.length);
@@ -481,16 +485,20 @@ function writeFile(f, body) {
 }
 
 async function startTable(org, member, block) {
-  refuseUnsettled(fileFor(org, member));
+  const f = fileFor(org, member);
   const header = headerFor(block);
-  const body = JSON.stringify(header) + '\n';
-  const ino = writeFile(fileFor(org, member), body);
-  const t = new Table(org, member, header);
-  t.gen = bumpGen(fileFor(org, member));     // every table read before this one is stale
-  t.goodLen = Buffer.byteLength(body, 'utf8');
-  t.knownEnd = t.goodLen;
-  t.ino = ino;
-  return t;
+  // In the path's queue: it never replaces the file under another table's write in flight (review a2 round 11).
+  return onPath(f, () => {
+    refuseUnsettled(f);
+    const body = JSON.stringify(header) + '\n';
+    const ino = writeFile(f, body);
+    const t = new Table(org, member, header);
+    t.gen = bumpGen(f);                       // every table read before this one is stale
+    t.goodLen = Buffer.byteLength(body, 'utf8');
+    t.knownEnd = t.goodLen;
+    t.ino = ino;
+    return t;
+  });
 }
 
 async function loadTable(org, member, block, opts = {}) {
