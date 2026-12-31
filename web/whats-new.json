@@ -1,10 +1,21 @@
 {
-  "version": "0.8.81",
+  "version": "0.8.82",
   "highlights": [
     {
-      "icon": "tasks",
-      "title": "Missed runs reach you",
-      "line": "If a repeating task no agent is on stops reporting its runs, it now waits on you and can tell your phone."
+      "icon": "chat",
+      "title": "Auto-save restarts agents for you",
+      "line": "With Auto-save on, Kosmos now restarts a Claude agent for you once it has saved its place, and tells you only if that fails.",
+      "platforms": [
+        "mac"
+      ]
+    },
+    {
+      "icon": "chat",
+      "title": "Auto-save says how to start fresh",
+      "line": "With Auto-save on, when Kosmos cannot restart an agent by itself, it tells you once how to start it fresh without losing its place.",
+      "platforms": [
+        "windows"
+      ]
     }
   ]
 }
