@@ -120,7 +120,8 @@ function timeProblem(m, claimedAt) {
 }
 
 /* A stored object's key this restore may fetch: the coordinator's shape for this org and member, and nothing a URL
-   could read as more than a path. restorefetch holds a fetched key to the manifest's own period. */
+   could read as more than a path. restorefetch holds a fetched key to the manifest's own period, or to its epoch's
+   pool (kosmos#10544). */
 function keyOk(key, org, member) {
   if (typeof key !== 'string' || key.length > 256) return false;
   const parts = key.split('/');

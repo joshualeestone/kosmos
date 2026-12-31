@@ -61,10 +61,14 @@ const BAD_LINK = 'Kosmos+ sent back a download link restore will not use';
 const OTHER_FILES = 'Kosmos+ sent back links for different files than restore asked for';
 
 /* Why a key cannot be granted for this manifest, or null: the route's own rule, <org>/<member>/<epoch>/<period>/<64 hex>.
-   A key that differs ONLY in its epoch gets its own sentence (the module header's rotation case). */
-function keyProblem(key, { org, member, epoch, period }) {
+   A key that differs ONLY in its epoch gets its own sentence (the module header's rotation case).
+   kosmos#10544: with { pool: true } a CHUNK key may also be the epoch's pool key, <org>/<member>/<epoch>/pool/<64 hex>,
+   which the read route grants when this manifest's recorded pool list names it (relay coordinator/src/content.rs). Only
+   plan() passes it: a manifest's own key is always in its period (personalrestore checks one without it). */
+function keyProblem(key, { org, member, epoch, period }, { pool = false } = {}) {
   const parts = typeof key === 'string' ? key.split('/') : [];
-  if (parts.length !== 5 || parts[0] !== org || parts[1] !== member || parts[3] !== period || !HEX64_RE.test(parts[4])) {
+  const placeOk = parts[3] === period || (pool === true && parts[3] === 'pool');
+  if (parts.length !== 5 || parts[0] !== org || parts[1] !== member || !placeOk || !HEX64_RE.test(parts[4])) {
     return 'this backup names a file Kosmos+ could not have stored';
   }
   if (parts[2] !== epoch) return /^[1-9][0-9]{0,17}$/.test(parts[2]) ? ANOTHER_EPOCH : 'this backup names a file Kosmos+ could not have stored';
@@ -257,7 +261,7 @@ function readGrantFetcher(opts) {
     const list = Array.isArray(keys) ? keys : [];
     for (const key of list) {
       if (key === rec.key || batchOf.has(key) || unreadable.has(key)) continue;
-      const why = keyProblem(key, ctx);
+      const why = keyProblem(key, ctx, { pool: true });
       if (why) { unreadable.set(key, why); continue; }
       let last = batches.length - 1;
       if (last === 0 || batches[last].length >= grantKeys) { batches.push([]); last += 1; }
