@@ -232,7 +232,7 @@ test('a PARTIAL restart says the maybe line to the agent and is not picked up or
   assert.deepEqual(h.seen.told, []);
 });
 
-test('a card not ours (or switched off) is asked with the old closing line and no restart is waited on', async () => {
+test('a card not ours (or switched off) is asked to keep working, no restart is waited on, and only not-ours is told it cannot be restarted (kosmos#12048)', async () => {
   for (const [why, over] of [['not ours', { isNamedOurs: false }], ['switched off', { swarm: { active: false } }]]) {
     const sent = [];
     const row = () => [{ ...card('quiet', 90), ...over }];
@@ -243,6 +243,8 @@ test('a card not ours (or switched off) is asked with the old closing line and n
     assert.equal(sent.length, 1, why + ': the prompt was not sent');
     assert.equal(pending.size, 0, why + ': a restart was waited on');
     assert.match(sent[0], /Keep working after this/, why + ': the prompt promised a restart');
+    if (why === 'not ours') assert.match(sent[0], /Kosmos cannot restart you by itself/, why + ': the agent was not told Kosmos cannot restart it');
+    else assert.doesNotMatch(sent[0], /Kosmos cannot restart you by itself/, why + ': a paused swarm was told it cannot be restarted');
     if (why === 'not ours') {
       /* kosmos#12048: no Kosmos launch to repeat, so no room is asked, and the climb stays decided so its later prompts do
          not read the reason again. */
