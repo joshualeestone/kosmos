@@ -3923,9 +3923,9 @@ test('the detail memory box reads the same derivations as the board, and stays h
 test('kosmos#12016: the agent page reads Auto-save each open, and a read a Settings paint overtook is dropped', async () => {
   let answer = true; let release;
   const fetchStub = () => new Promise((res) => { release = () => res({ ok: true, json: async () => ({ autohandoff: { enabled: answer } }) }); });
-  const read = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null;
+  const read = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null; let AUTOSAVE_AT = -1;
     ${pageFnSource('readAutosave')}
-    return { read: readAutosave, bump: (v) => { AH_EPOCH++; AUTOSAVE_ON = v; }, get: () => AUTOSAVE_ON };`)(fetchStub);
+    return { read: readAutosave, bump: (v) => { AH_EPOCH++; AUTOSAVE_ON = v; AUTOSAVE_AT = AH_EPOCH; }, start: () => { AH_EPOCH++; }, get: () => AUTOSAVE_ON };`)(fetchStub);
   let p = read.read(); release();
   assert.equal(await p, true, 'the first read did not record Auto-save on');
   answer = false; p = read.read(); release();
@@ -3933,22 +3933,25 @@ test('kosmos#12016: the agent page reads Auto-save each open, and a read a Setti
   answer = true; p = read.read(); read.bump(false); release();
   assert.equal(await p, false, 'an overtaken read wrote over the fresher Settings value');
   assert.equal(read.get(), false);
+  /* A Settings paint that only STARTED (stored nothing) does not drop a fresh read over an old value. */
+  answer = true; p = read.read(); read.start(); release();
+  assert.equal(await p, true, 'a paint that stored nothing threw away a fresh read');
   /* A failed later read keeps the last known value, rejected or not ok. */
   answer = true; p = read.read(); release(); assert.equal(await p, true);
-  const failing = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = true; let AUTOSAVE_READ = null;
+  const failing = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = true; let AUTOSAVE_READ = null; let AUTOSAVE_AT = -1;
     ${pageFnSource('readAutosave')}
     return readAutosave;`);
   assert.equal(await failing(() => Promise.reject(new Error('down')))(), true, 'a rejected read dropped the last known value');
   assert.equal(await failing(() => Promise.resolve({ ok: false }))(), true, 'a not-ok read dropped the last known value');
   /* An overtaken FIRST read (the newer paint stored nothing yet) still records its answer, never null. */
-  const firstOvertaken = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null;
+  const firstOvertaken = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null; let AUTOSAVE_AT = -1;
     ${pageFnSource('readAutosave')}
     return { read: readAutosave, bump: () => { AH_EPOCH++; } };`);
   let rel2; const ov = firstOvertaken(() => new Promise((res) => { rel2 = () => res({ ok: true, json: async () => ({ autohandoff: { enabled: true } }) }); }));
   const pov = ov.read(); ov.bump(); rel2();
   assert.equal(await pov, true, 'an overtaken first read answered null, so the words showed with Auto-save on');
   /* A failed FIRST read answers null, which the box paints as today's words. */
-  const firstFail = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null;
+  const firstFail = new Function('fetch', `let AH_EPOCH = 0; let AUTOSAVE_ON = null; let AUTOSAVE_READ = null; let AUTOSAVE_AT = -1;
     ${pageFnSource('readAutosave')}
     return readAutosave;`);
   assert.equal(await firstFail(() => Promise.reject(new Error('down')))(), null, 'a failed first read guessed a value');
@@ -3959,8 +3962,8 @@ test('kosmos#12016: the Auto-save state is wired to every place that paints the 
   assert.match(src('openDetail'), /memoryBox\(a, AUTOSAVE_ON === null \? 'pending' : AUTOSAVE_ON\)/, 'the first paint does not hold the words while the read is out');
   assert.match(src('openDetail'), /readAutosave\(\)\.then\(\(on\) => \{[\s\S]*?CURRENT\.sessionName === a\.sessionName\) el\.innerHTML = memoryBox\(a, on\)/, 'the repaint after the read is missing or not tied to the open agent');
   assert.match(src('followRename'), /memoryBox\(CURRENT, typeof AUTOSAVE_ON === 'undefined' \? null : AUTOSAVE_ON === null && AUTOSAVE_READ \? 'pending' : AUTOSAVE_ON\)/);
-  assert.match(src('paintAutomation'), /AUTOSAVE_ON = a\.enabled === true; repaintMemoryBox\(\)/, 'the Settings paint does not record the setting');
-  assert.match(src('saveAutohandoff'), /AUTOSAVE_ON = a\.enabled === true; repaintMemoryBox\(\)/, 'a Settings save does not record the setting');
+  assert.match(src('paintAutomation'), /AUTOSAVE_ON = a\.enabled === true; repaintMemoryBox\(\); AUTOSAVE_AT = AH_EPOCH/, 'the Settings paint does not record the setting');
+  assert.match(src('saveAutohandoff'), /AUTOSAVE_ON = a\.enabled === true; repaintMemoryBox\(\); AUTOSAVE_AT = AH_EPOCH/, 'a Settings save does not record the setting');
   const box = pageFunction('memoryBox', pageFnSource('pctOf') + pageFnSource('memUnknown') + pageFnSource('memBand') + pageFnSource('memPrint') + pageFnSource('assumedCeilingNote') + pageFnSource('esc') + 'const NEARLY_FULL = 80;');
   assert.doesNotMatch(box({ name: 'leo', context: { percent: 90 } }, 'pending'), /nearly full/i, 'the words flash while the first read is out');
 });

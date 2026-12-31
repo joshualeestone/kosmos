@@ -32411,6 +32411,7 @@ let AH_EPOCH = 0;
    agent's conversation. */
 let AUTOSAVE_ON = null;
 let AUTOSAVE_READ = null;
+let AUTOSAVE_AT = -1;   // the AH_EPOCH at which a Settings paint or save last STORED AUTOSAVE_ON
 // A Settings paint or save that stores the value repaints the open agent's Memory box, so an earlier read it overtook
 // never leaves the box on a stale state.
 function repaintMemoryBox() {
@@ -32419,14 +32420,14 @@ function repaintMemoryBox() {
 }
 // Read on every agent page open (the GET is local), so a change made in another tab is seen on the next open; a read
 // already in flight is shared. A read that a Settings paint or save overtook (AH_EPOCH moved) is dropped, never written
-// over the fresher value; when the newer one stored nothing yet, the read's answer is still the best known. A failed
+// over the fresher value; one that only started, or failed, stored nothing, so the read's answer stands. A failed
 // read keeps the last known value (null before the first answer).
 function readAutosave() {
   const mine = AH_EPOCH;
   if (!AUTOSAVE_READ) AUTOSAVE_READ = fetch('/api/settings', { cache: 'no-store' })
     .then((res) => (res.ok ? res.json() : null))
     .then((r) => {
-      if (mine !== AH_EPOCH && AUTOSAVE_ON !== null) return AUTOSAVE_ON;   // overtaken by a paint or save that stored a value
+      if (AUTOSAVE_AT > mine) return AUTOSAVE_ON;   // a Settings paint or save that started later STORED a value
       if (r && r.autohandoff && typeof r.autohandoff.enabled === 'boolean') AUTOSAVE_ON = r.autohandoff.enabled;
       return AUTOSAVE_ON;
     })
@@ -32747,7 +32748,7 @@ async function paintAutomation() {
     const r = await res.json();
     if (mine !== AH_EPOCH) return;
     const a = (r && r.autohandoff) || { enabled: true, threshold: 85 };
-    if (r && r.autohandoff) { AUTOSAVE_ON = a.enabled === true; repaintMemoryBox(); }
+    if (r && r.autohandoff) { AUTOSAVE_ON = a.enabled === true; repaintMemoryBox(); AUTOSAVE_AT = AH_EPOCH; }
     /* #1724: the sweep (engine/autohandoff-sweep.js, wired in server.js) acts on this
        setting, so the control is live. */
     paintSwitch('ah-toggle', a.enabled === true);
@@ -32790,7 +32791,7 @@ async function saveAutohandoff(enabled, threshold) {
        this error line. Symmetric with saveHeartbeat's non-ok path. */
     if (!res.ok) { msg.textContent = out.because || 'We could not save that setting.'; return; }
     const a = out.autohandoff || { enabled, threshold };
-    if (out.autohandoff) { AUTOSAVE_ON = a.enabled === true; repaintMemoryBox(); }
+    if (out.autohandoff) { AUTOSAVE_ON = a.enabled === true; repaintMemoryBox(); AUTOSAVE_AT = AH_EPOCH; }
     paintSwitch('ah-toggle', a.enabled === true);
     th.value = String(a.threshold || 85);
     row.hidden = a.enabled !== true;
