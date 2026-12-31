@@ -1670,8 +1670,11 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .sbadge > a:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
 .sbadge-x { position: absolute; top: 8px; right: 0; width: 24px; height: 24px; padding: 0; margin: 0;
   border: 2px solid var(--k-surface); border-radius: 50%; box-sizing: border-box; clip-path: circle(50% at 50% 50%);
-  background: var(--k-ink); color: var(--k-surface); font: 700 15px/20px system-ui, sans-serif; text-align: center;
+  background: var(--k-ink); color: var(--k-surface); display: grid; place-items: center;
   cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }
+/* kosmos#12049 (Josh 12-31): the X is drawn, not the &times; glyph, whose ink sits off the centre of its line box in every
+   font (high and to one side), so the circle read as off. A 10 px cross in a grid cell is centred by geometry. */
+.sbadge-x svg { width: 10px; height: 10px; display: block; pointer-events: none; }
 /* Opacity, not visibility: a hidden element takes no focus, so the X stays in the Tab order right after the badge and
    shows when it has the keyboard focus. In the Mac app Tab reaches neither by default (WebKit skips links and buttons
    there, as for every other one), only with Full Keyboard Access. pointer-events keeps an unseen X from a click. */
@@ -56641,7 +56644,7 @@ function sbadgeInit() {
   el.innerHTML = '<a href="' + WN_APP_STORE + '" target="_blank" rel="noreferrer noopener">'
     + '<img src="/icons/app-store-black.svg" alt="Download on the App Store" height="40">'
     + '<span class="vh"> (opens in your browser)</span></a>'
-    + '<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge">&times;</button>';
+    + '<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>';
   el.querySelector('#sbadge-x').addEventListener('click', sbadgeClose);
   document.body.appendChild(el);
   document.body.classList.add('has-sbadge');
