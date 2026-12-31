@@ -60,7 +60,8 @@ const path = require('path');
  *   when it must decide again (a held promise, a note that did not go out, a fresh row that finds nothing in the way of a
  *   restart the prompt did not promise). Absent, nobody is told
  * @param {boolean} [o.restarts]  kosmos#11999: Kosmos restarts an agent once its handoff is written (engine/autorestart.js),
- *   so a Claude agent's prompt says so (autohandoff.handoffPrompt's `restarts`). Other runners keep the old closing line, except one Kosmos has no launch of its own for (kosmos#12048: told it cannot be restarted).
+ *   so a Claude agent's prompt says so (autohandoff.handoffPrompt's `restarts`). Other runners keep the old closing
+ *   line, except one Kosmos has no launch of its own for (kosmos#12048: told it cannot be restarted).
  * @param {Function} [o.hasJob]  kosmos#11999: restartsAgent's launch-job check (tests inject it; default create.hasJob).
  * @param {Map} [o.gaveUp]  kosmos#11999 review 3: agents whose restart was given up on this climb. They are not promised a
  *   restart again until the climb ends (cleared here with the band); each prompt says in `restarts` whether it promised one.
@@ -100,7 +101,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
     const blocker = restartBlocker(restarts, a, hasJob);
     const promise = blocker === '' && !(gaveUp && typeof gaveUp.has === 'function' && gaveUp.has(key));
     // kosmos#12048: an agent Kosmos has no launch of its own for is told in its own session (the person is told only for a
-    // window linked by hand, which linkedBlocker below turns into a set-up reason when the server passes its register check).
+    // window linked by hand, which the server's tick turns into a set-up reason with linkedBlocker; this prompt does not).
     const text = autohandoff.handoffPrompt(fill, pathFor(key), c, promise, silentReason(blocker));
     const verdict = deliver(key, text);
     const state = verdict && verdict.state;

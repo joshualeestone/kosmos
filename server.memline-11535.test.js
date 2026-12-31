@@ -305,9 +305,12 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   const boxed = t({ ...idle, unsentInput: true }, true, { ...base, pending: asked(31) });
   assert.match(boxed, /\(its handoff is not written yet\)\. Its box holds words that were never sent: send or clear them first\. If it does not restart, open Dana/, boxed);
   assert.doesNotMatch(boxed, /restarts it by itself/, 'promised a restart while the handoff is still unwritten');
-  /* A restart on track is not second-guessed by a fresh job read that fails for a moment. */
+  /* A restart on track is not second-guessed by a fresh blocker read. kosmos#12048 review 8: aimed at a reason that is
+     still told (its job is there, restarts are off), so the on-track early return is the only difference between the
+     arms; a failed job read is now silent either way, so it could no longer tell the two apart. */
+  assert.equal(t(idle, true, { ...base, restarts: false, pending: asked(1, { lastFailingWhy: null }) }), '', 'a restart on track was told as impossible');
+  assert.match(t(idle, true, { ...base, restarts: false }), /^Auto-save cannot restart Dana by itself: /, 'CONTROL: with nothing pending, the same blocker is told');
   const flaky = { ...base, hasJob: () => { throw new Error('EACCES'); } };
-  assert.equal(t(idle, true, { ...flaky, pending: asked(1, { lastFailingWhy: null }) }), '', 'a restart on track was told as impossible');
   // kosmos#12048: with nothing pending the same read finds no launch job, which is now told to nobody.
   assert.equal(t(idle, true, flaky), '', 'an agent whose launch job cannot be read was told');
   // kosmos#12048 review 4: no launch job wins on a board that restarts nobody too.
