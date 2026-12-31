@@ -59,6 +59,39 @@ manifest's pool list in batches. Restore (PR #12031) and Work (relay#1174) read 
 10. Long personal runs: checkpoints save the pool index too (backuprun.js:240-246), and the allowance pre-check (`fits`,
    backupsnapshot.js:857) counts the extends a pool run will spend (unindexed reused names), not only new chunks.
 
+## Changes from design review 2 (supersede the decisions above where they differ)
+11. PENDING MANIFEST, persisted (review 2 BLOCKER). Before the first /manifest-pool batch the state file holds
+    { manifestKey, period, epoch, memberKeyId, bucket, names (the exact unique pool names taken from the SEALED
+    manifest's objects), poolCount, recorded }. A resume sends ONLY that list, never a new walk, and succeeds only when
+    recorded == poolCount == names.length. It is abandoned (the next run seals a new manifest) when the epoch or member
+    key changed, or when a stale retry answers `unknown` or a non-200 retention (the plaintext is gone).
+    The stale retry splits the batch into /extend calls of at most 500 (backup.rs:58) and records a name only after
+    its retention request answered 200.
+12. RETENTION CHECK, exact (supersedes decision 4's list). The expected XML is built byte for byte from `retain_until`
+    (backup.rs:1508) with Mode COMPLIANCE; content-md5 must be that body's MD5; RetainUntilDate within the same ceiling
+    PUT locks get (backupupload.js checkOne, 29 to 39 days); the url's host and bucket must be the run's bucket and its
+    path the exact pool key.
+13. A row with no object may answer 403, not 404 (the upload key cannot list the bucket). For a name the index has not
+    proved, ANY non-200 retention answer falls through to a pool grant and PUT; a 412 on that PUT stays a refusal
+    unless decision 5's extend-plus-retention-200 proves it.
+14. POOL-OFF PROBE spends nothing: one fresh random 64-hex name to /extend (it comes back `unknown`, no allowance, no
+    row moved). Pool-off is remembered for a day ONLY on code `backup_pool_off` or the connector's exact "may only sign"
+    refusal; any other failure ends retryLater and pauses nothing.
+15. CADENCE, computable (supersedes decision 7's estimate): the chunk estimate is the last sealed pool manifest's unique
+    count, kept per coordinator period as the relay answered it; a first run of an epoch estimates from the weekly
+    index size (or the tree's file count when none). The real count is checked again before the manifest grant. Every
+    manifest GRANT REQUEST is counted and persisted before it is sent (uploadManifest can make up to 4,
+    backupupload.js:762-767), so the Mac never undercounts the relay. The cadence also respects the 50 manifests a week
+    (backup.rs:41): kosmos#12032 found today's hourly tick can already exhaust those; the pool waits on its fix.
+16. A pool-list refusal (429 on the manifest grant while the Mac's own count says the pool limit) does NOT become
+    overAllowance (which pauses every backup until Monday, backuptick.js:223): the run falls back to weekly keys for
+    the rest of the week if the weekly allowance fits, else ends with the reason said to the person as a delay.
+    A cadence skip is said once ("next backup at <time>"), never silent.
+17. The pre-check (decision 10, corrected): a bound of one object per listed chunk already covers extends and uploads
+    (backupsnapshot.js:854, 893); keep that bound and say so, rather than counting names before chunking.
+    Checkpoints exist only for plan runs (backupsnapshot.js:995): a killed company first pool run loses its index
+    (cost: one more object per chunk); accepted for the first slice and stated.
+
 ## Weakest premise
 That a real tree fits: extends cost one object per reused chunk once a week (an extended lock covers the whole week),
 and declarations cost the tree's chunk count per manifest (decision 7). At the standard 200,000 objects a week, a tree
@@ -98,3 +131,7 @@ f. A drill with the throwaway board once a staging relay has the pool switch on 
   before grant, match by key, full answer checks (4); a pool path apart from random keys (5); pool-off remembered a
   day and an older connector detected before any pool grant (8); checkpoints and the pre-check (10). NITs: no
   cross-device collision (5); body sizes tested (6); manifest 200 before recording (6); drill answers; `chunks: []`.
+- Design review 2 (sonnet): 1 BLOCKER (resume had no persisted list) -> 11; 9 WARNING -> 12 to 16 (exact retention
+  check, 403 for a missing object, a probe that spends nothing, pool-off only on its exact refusal, a computable
+  cadence, counted grant requests, the 50-manifest cap, no global pause on the pool limit, skips said); 2 NIT -> 17.
+  The 50-manifest finding applies to today's weekly backups too: carded kosmos#12032 (mine, to measure first).
