@@ -519,3 +519,31 @@ test('review b1 r6: a pool grant outside tests sends only to S3 over https; expi
     assert.equal((await up.headPool(answering(204), url)).kind, 'refused', 'a 204');
   } finally { await b.close(); }
 });
+
+test('review b1 r7: a name in both lists with another left out; empty owner segments before the owner is known; lifetime; stored ETag case', async () => {
+  const b = await bucket();
+  try {
+    up.allowHttpForTests(true);
+    // Both lists name A and B is missing: the count is short only if the repeat is caught first, so only that line refuses.
+    const both = (d) => { d.unknown = [pname(1)]; };
+    const r = await up.askPoolHead(coordinator(b, { rows: [pname(1)], tamper: both }).macRequest, [pname(1), pname(2)], OWNER, null, '1');
+    assert.equal(r.ok, false, 'a name in heads and unknown');
+    assert.match(r.out.because, /twice/);
+    // With no owner known yet, an empty org or account segment is refused in a head and in a grant.
+    for (const owner of ['/acct1', 'org1/']) {
+      const h = await up.askPoolHead(coordinator(b, { rows: [pname(1)], owner }).macRequest, [pname(1)], null, null, '1');
+      assert.equal(h.ok, false, `head under '${owner}'`);
+      assert.match(h.out.because, /<org>\/<account>\/<epoch>/);
+      const g = await up.askPoolGrant(coordinator(b, { owner }).macRequest, [entry(1)], null, null, '1');
+      assert.equal(g.ok, false, `grant under '${owner}'`);
+      assert.match(g.out.because, /<org>\/<account>\/<epoch>/);
+    }
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)] }).macRequest, [pname(1)], null, null, '1')).ok, true, 'CONTROL: a full owner with none known');
+    // The grant's lifetime is its links' X-Amz-Expires (900 s in this coordinator).
+    const g = await up.askPoolGrant(coordinator(b).macRequest, [entry(1), entry(2)], OWNER, null, '1');
+    assert.equal(g.lifetimeMs, 900 * 1000);
+    // A stored ETag in uppercase hex is the same MD5.
+    assert.equal(up.storedMatches({ kind: 'stored', etag: 'A'.repeat(32) }, 'a'.repeat(32)), true);
+    assert.equal(up.storedMatches({ kind: 'stored', etag: 'B'.repeat(32) }, 'a'.repeat(32)), false, 'CONTROL: another MD5');
+  } finally { await b.close(); }
+});

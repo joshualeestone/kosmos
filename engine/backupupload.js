@@ -612,6 +612,8 @@ function poolGrantBody(entries) {
 function poolKeyProblem(key, name, owner) {
   const parts = String(key).split('/');
   if (parts.length !== 5 || parts[3] !== 'pool' || parts[4] !== name) return `is not this name's pool key`;
+  // The EPOCH_ID arm is a second layer: both callers require an epoch id, and epochProblem then holds every key's third
+  // segment to it, so no answer reaches here with another (review b1 r7).
   if (!parts[0] || !parts[1] || !EPOCH_ID.test(parts[2])) return 'is not under an <org>/<account>/<epoch> path';
   if (owner && `${parts[0]}/${parts[1]}` !== owner) return `is not under ${owner}, this run's account`;
   return null;
