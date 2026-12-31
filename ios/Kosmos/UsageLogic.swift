@@ -245,6 +245,8 @@ enum Usage {
     // USAGE_MODEL_PRICES ($ per million tokens), copied from the page; the logic suite compares the two entry by entry.
     struct Price: Equatable { var input, output, cacheWritten, cacheRead: Double }
     static let prices: [String: Price] = [
+        "claude-opus-5-6": Price(input: 4, output: 20, cacheWritten: 5.00, cacheRead: 0.20),
+        "claude-sonnet-5-6": Price(input: 2, output: 10, cacheWritten: 2.50, cacheRead: 0.10),
         "claude-opus-5-5": Price(input: 4, output: 20, cacheWritten: 5.00, cacheRead: 0.20),
         "claude-opus-5": Price(input: 5, output: 25, cacheWritten: 6.25, cacheRead: 0.50),
         "claude-opus-4-8": Price(input: 5, output: 25, cacheWritten: 6.25, cacheRead: 0.50),

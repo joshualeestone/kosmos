@@ -6500,7 +6500,7 @@ test('#4439: the picker offers Claude Sonnet 5.5 by its verified id, and the def
   assert.deepEqual(def.map((m) => m.arg), ['claude-sonnet-5'], 'CONTROL: Sonnet 5 is still the one default');
 });
 
-test('#9793: the picker offers Opus 5.6 and Sonnet 5.6 by their published ids, each leading its tier, named, priced, and launched as given', WIN_LAUNCHD, () => {
+test('#9793: the picker offers Opus 5.6 and Sonnet 5.6 by their published ids, each leading its tier, named and priced', () => {
   const create = require('./create');
   const status = require('./status');
   const price = require('./usageprice');
@@ -6518,6 +6518,10 @@ test('#9793: the picker offers Opus 5.6 and Sonnet 5.6 by their published ids, e
   }
   // CONTROL: a near id is not a model, so the rows above did not widen what is accepted.
   assert.equal(create.modelFor('anthropic', 'claude-opus-5-6x'), null);
+});
+
+// Split from the test above so Windows still runs the pure checks: only this part drives the launchd job.
+test('#9793: an agent created on Opus 5.6 launches with claude-opus-5-6', WIN_LAUNCHD, () => {
   recorder();
   create.setDryRun(false);
   const r = create.createAgent({ ...BINS, name: 'opusfivesix', role: 'pm', model: 'opus56' });
