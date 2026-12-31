@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.2 (written whole after nine design reviews, then rounds 10 and 11 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.3 (written whole after nine design reviews, then rounds 10 to 12 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -9,9 +9,16 @@ Three properties carry it:
   bucket is SSE-S3, so a single-part PUT's ETag is its MD5; the drill confirms it.) Version 4's "accepted residual"
   is withdrawn: review 9 showed the upload key cannot delete a locked object, so trusting a 412 would have given its
   holder a lasting way to break a file.
-- P3, stated honestly: per run, a listed chunk costs at most one upload and one extend (a second trip for the same name
-  in one run is an access fault). The gate (2e) charges every name whose cost it cannot know in advance at today's full
-  bound. Per PERIOD, spend is gated by a ledger (1) before anything is spent.
+- P3, stated honestly: per run, a listed chunk costs at most one upload (with today's uploader's same-name regrants on
+  expiry, bounded by MAX_REGRANTS) and one extend; a further trip for the same name in one run is an access fault. The
+  gate (2e) charges every name whose cost it cannot know in advance at today's cost for that file. Per PERIOD, spend
+  is gated by a ledger (1) before anything is spent.
+- P4. THE POOL MAY MAKE A BACKUP CHEAPER, NEVER ABSENT. Every pool failure that is not settled within its run falls
+  back to today's weekly path, which is unchanged and needs none of the pool's routes: a failed probe of any kind makes
+  that run weekly; ONE pool run that ends without a completed manifest (transient, access, abandon, any cause) makes the
+  rest of the period weekly-mode, said once. The pool's only stop is today's own (overAllowance), never a stop of its
+  own making. Residual, stated: the failed pool run's extends and uploads stay spent, so that period's weekly run pays
+  on top of them; the gate (2e) counts them through the ledger.
 
 Behind KOSMOS_BACKUP_POOL (off by default; the relay refuses pool fields with `backup_pool_off` while its switch is off).
 PREREQUISITES, all before switch-on: relay#1172 and relay#1173 (merged); kosmos PR #12031 and kosmos-relay#1174
@@ -30,12 +37,13 @@ table's file name, lastCompletedPeriod (the period of the last completed backup 
 (the period string from the probe's answer, or for a run that could not probe, from its manifest key; never the Mac's
 clock): the LEDGER (objects and bytes CHARGED: every chunk of a grant, and every name sent to /extend that the Mac held
 as PROVED, since the relay charges names its rows had even if they come back `unknown`, backup.rs:1683-1690; weekly
-runs included; journaled BEFORE the Mac acts on each answer, so a kill never loses spend), rotations, ACCESS ENDINGS,
-the transient backoff (an hour, doubling to 6 hours, cleared by a clean pool run), the weekly-mode mark, the pool-lists-used-up mark; plus poolOffUntil and
+runs included; CHARGED BEFORE each request is sent, at its full possible cost, and corrected down when the answer
+says less, so a kill or a lost answer never loses spend; the ledger is a small per-period record, rewritten whole), rotations, the weekly-mode mark, the pool-lists-used-up mark; plus poolOffUntil and
 accessFaultSince (kept across periods, cleared by a clean pool run). Every field is written, explicitly null when unset.
-A pool block with any of these keys ABSENT (a downgrade rebuilt it, backupstate.js:201-206 and :375-377; null is not
-absent) reads as UNKNOWN: its naming key is rotated once (creating the first table is not a rotation) and that period
-is weekly-mode.
+A pool block with NO name table file and none of the new fields (the slice (i) block, backupstate.js:201, as every Mac
+has it today) reads as FRESH: the table is created, no rotation, no weekly period. A pool block with a name table but
+any of these keys ABSENT (a downgrade rebuilt it, backupstate.js:201-206 and :375-377; null is not absent) reads as
+UNKNOWN: its naming key is rotated once and that period is weekly-mode.
 NAME TABLE, its own file (mode 0600; older builds never touch it). A header names its namingKeyId, epoch and
 memberKeyId; a header that does not match the state file's block reads as an empty table. The new key is written to the
 state file BEFORE a new table is started. Body: an append-only journal, every append on a fresh line (a torn last line
@@ -52,19 +60,23 @@ a CANDIDATE carrying its proved seal.
 Also in the table: the STAT CACHE of the last completed run (per file: path, size, mtime, ctime, inode -> its chunk
 names), the last completed manifest's distinct names, and the pending manifest (5).
 Cap at indexCapFor plus the stat cache's names for PROVED entries. Eviction of a PROVED entry KEEPS its seal (about 20
-bytes) as a CANDIDATE: no seal is ever dropped while its object may still exist, that is, until its lock plus 14 days
-of purge margin has passed (seals have their own cap, four times indexCapFor). Eviction picks PROVED entries by OLDEST
+bytes) as a CANDIDATE. A seal is dropped ONLY when /extend or the HEAD route answers `unknown` for its name: the purge
+deletes an object before it forgets its row, so no row means no object (backuppool.rs); time alone never drops a seal
+(the purge may be a dry run, or keep a chunk behind ladder weeks or a restore hold). Seals have their own cap, four
+times indexCapFor; at that cap a HEAD pass over the oldest seals' names drops the `unknown` ones, and if the table is
+still at the cap the rest of the period is weekly-mode and the key rotates when the next period starts. Eviction picks PROVED entries by OLDEST
 lock and never a name of the last completed manifest, the pending manifest, or this run's predictions.
 ROTATE: a new naming key (state file first), bucket set to null, an empty table, rotations + 1, the run ends with no
 manifest. Rotation
-happens only when: the epoch or member key changes; the table is missing or its header does not match; the first answer
-carrying a URL names another bucket or epoch than the block (checked before anything is recorded); a HEAD that
-ANSWERED 200 with an ETag or length matching none of the name's seals (3); a 412 on a name with no seals at all; or
-the block reads UNKNOWN. CIRCUIT BREAKER: every PUT 200's ETag is compared with its seal's MD5 (the premise of P2,
+happens only when: the member key changes; the table is missing or its header does not match; an answer carrying a URL
+(a grant, an extension, or the manifest grant, which answers otherBucket, backupupload.js:605) names another bucket
+than the block (checked before anything is recorded; the run ends and the rest of the period is weekly-mode); a HEAD
+that ANSWERED 200 with an ETag or length matching none of the name's seals (3); or the block reads UNKNOWN. An EPOCH
+that differs from the block is not a rotation: it is today's otherEpoch case (the Mac's key step is stale), handled
+as today, and the run is weekly-mode. CIRCUIT BREAKER: every PUT 200's ETag is compared with its seal's MD5 (the premise of P2,
 checked on every upload, not only by the drill); a mismatch, or rotations in two consecutive periods, turns the pool
 off for 7 days, said to the person once. After a
-rotation the rest of the period is weekly-mode if "weekly fits" (2e), else skips said once as "next backup <date>";
-the full upload under the new key happens in the next period.
+rotation the rest of the period is weekly-mode (P4); the full upload under the new key happens in the next period.
 
 ## 2. Before anything is spent, in order
 a. Weekly mode (today's path, unchanged) if the switch is off or poolOffUntil is ahead.
@@ -78,17 +90,18 @@ b. The probe, spending nothing, on every run with the switch on (weekly runs inc
    tunnel's exact refusal `does not sign POST "/v1/org/backup/extend"` (crates/tunnel/src/coordinator.rs:882), or a
    404 with no `backup_off` code; that run goes on in weekly mode. The probe also asks the HEAD route (#1177) for the
    same random name (answered `unknown`, spends nothing); not offered, or a connector that does not sign it, is pool-off
-   the same way. Transient: retryLater (the transient backoff). `replayed`: signed again once. Any other
-   refusal ends the run with today's reason for that code.
+   the same way. Anything else (transient, `replayed` after one fresh signature, any other refusal): this run is
+   weekly-mode (P4); the probe never stops a backup.
 c. #12032's rules, with the probe's period: the unchanged skip within the period only, the 4-hour pacing, at most 40
    manifest grant requests a period.
 d. Listing as today. PREDICTION: every listed file whose stat matches the stat cache predicts its cached names.
-e. The gate, in objects and in bytes, against the plan's caps as today's pre-check applies them:
-   POOL BOUND = predicted names PROVED with a long enough lock: nothing; predicted names PROVED with a short lock that
-   has NOT yet passed: one object, no bytes; predicted names whose lock HAS passed (the object may be purged): one
-   object plus today's bound for that chunk; every other file: today's bound for that file. Pool mode if ledger + pool bound fits.
-   "WEEKLY FITS" = ledger + today's bound for the whole listed tree fits. Else weekly mode if weekly fits; else a SKIP
-   (own result flag: not ok, not a failure, no backoff; said once).
+e. The gate. TODAY'S PRE-CHECK, unchanged, in its own units (for a company, chunksMax and the byte bound,
+   backupsnapshot.js:886-919; for a plan, file bytes and average chunk counts, :895), decides as it does today; the pool
+   only REMOVES cost from it: a file all of whose predicted names are PROVED with a lock that has not passed costs one
+   object per short-lock name and no bytes, instead of today's cost for that file. Every other file (CANDIDATE names,
+   lapsed locks, unpredicted) costs exactly what it costs today. The ledger adds this period's pool spend. Pool mode if
+   that fits; else weekly mode if today's pre-check (with the ledger) fits; else today's overAllowance. So the pool
+   gate refuses nothing today's pre-check would accept, unless the ledger shows a failed pool run already spent it.
 
 ## 3. The run
 EXTEND PASS (no plaintext needed): predicted names that are PROVED with a lock before this run's manifest lock, in
@@ -104,17 +117,17 @@ EXTEND PASS (no plaintext needed): predicted names that are PROVED with a lock b
   check): the run ends, nothing changed, accessFaultSince is set (if unset). Access faults in two periods in a row make
   the pool off for 7 days, said to the person once, as overAllowance is said today.
 - /extend 429 `backup_quota`: as today's quota refusals.
-Three ACCESS endings in one period mark the rest of it weekly-mode, so a lasting fault costs at most three runs, never
-a week. A TRANSIENT ending changes nothing and does not count: the next pool run waits for the transient backoff (an
-hour, doubling to 6 hours). A clean pool run clears accessFaultSince and the backoff. "Two periods in a row" for access
-faults means two consecutive periods that each had a pool run.
+Any of these endings makes the rest of the period weekly-mode (P4). Access faults in two consecutive periods that each
+had a pool run turn the pool off for 7 days, said once. A clean pool run clears accessFaultSince.
 WALK (reads every listed file, as today; prediction never replaces reading). For each chunk name:
 - PROVED with a lock at or after the manifest lock: listed. Nothing spent.
 - PROVED with a shorter lock (predicted wrongly, or a returning chunk): an in-walk extend, batched at most 16 names with
   their sealed bytes held (at most 64 MiB at 4 MiB chunks); outcomes as the extend pass, except `unknown`/NoSuchKey seal and upload from the held bytes.
-- A CANDIDATE with seals: HEAD first (free). A match proves it (as below, then extended if short). Only `unknown`, or a
-  HEAD answering that the object is absent (404, or 403 on that name while others in the batch answer 200), leads to
-  a new seal and PUT. At 4 seals, the oldest is replaced only after such an absence.
+- A CANDIDATE with seals: HEAD first (free). A match proves it (as below, then extended if short). `unknown` drops the
+  seals and goes on as a new name. Any other HEAD answer that is not a 200 (404, or 403, which is what a missing object
+  gives a key that cannot list, deploy/backup-account-setup.sh policy_doc) is read as POSSIBLY ABSENT: a new seal and
+  PUT, which is safe because the PUT is If-None-Match. If that PUT then answers 412 and the HEAD still answers 403, it
+  is an access fault. At 4 seals the oldest is replaced only after a possibly-absent answer.
 - Otherwise: seal, append the seal {md5, size, period} to the name's CANDIDATE entry (flushed), pool grant (`pool`
   entry), PUT to `<org>/<member>/<epoch>/pool/<name>`:
   - stored (200): PROVED.
@@ -125,10 +138,8 @@ WALK (reads every listed file, as today; prediction never replaces reading). For
     - 200 with ETag (quotes stripped) equal to the hex MD5 of ANY of the name's seals, and Content-Length equal to
       that seal's size: PROVED with that seal (then extended if its lock is short).
     - 200 matching none: ROTATE (an object this Mac never sealed is at its key).
-    - transient: the run ends retryLater, the seals kept (the transient backoff).
-    - not offered, or the connector does not sign it: pool-off for a day; the run ends; seals kept.
-    - `unknown` (the relay has no row for an object S3 holds) or an access fault: the run ends, seals kept (an
-      ACCESS ending).
+    - anything else (transient, not offered, `unknown` for an object S3 holds, 403): the run ends with the seals
+      kept, and by P4 the rest of the period is weekly-mode (not offered also sets pool-off for a day).
   - refused (any other): an ACCESS fault, as above.
 Residual, stated: a file edited with its size, mtime, ctime and inode all kept wastes one extend per predicted chunk.
 The manifest goes through uploadManifest with the lowest lock of its PROVED names as its floor (backupupload.js:786),
@@ -155,16 +166,20 @@ send; a resume starts after lastRecordedBatch. Outcomes:
   once. Any name `unknown` or NoSuchKey: it becomes a CANDIDATE with its proved seal and the manifest is ABANDONED;
   a second stale: ABANDON, and that batch's names become CANDIDATES with their seals (the next run HEADs them).
 - `backup_pool_budget`, `backup_bad_size`, `backup_bad_hash`: ABANDON.
+Every ABANDON, and a transient here, ends the run without a completed manifest, so by P4 the rest of the period is
+weekly-mode: an abandon can never repeat hourly until the period's 40 grant requests are gone.
 - `backup_pool_off`, or a connector that does not sign /manifest-pool: ABANDON, pool-off for a day.
 - `own_lineage`, `org_consent_changed`, `backup_not_member`: ABANDON, end with today's reason for that code.
-- transient: kept pending, the run ends retryLater (the transient backoff).
+- transient: kept pending, the run ends; by P4 the rest of the period is weekly-mode.
 A pool run resumes a
 pending manifest before sealing a new one; one older than 24 hours is abandoned; it never blocks a weekly-mode run.
+The manifest grant and the manifest PUT keep today's outcomes (uploadManifest): otherBucket as above (rotation, weekly
+for the period); outlastsChunks, unsure, a refused PUT: the run ends as today and, by P4, the period is weekly-mode.
 The manifest grant's 429s are told apart by message: pool lists used up marks the period (then weekly); manifests or
 bytes are overAllowance as today.
 
 ## 6. Company backups
-Same switch and code; a company bucket is pool-off on the relay today (2c). Company runs journal like every run.
+Same switch and code; a company bucket is pool-off on the relay today (2b). Company runs journal like every run.
 
 ## Weakest premise
 That a single-part PUT's ETag is its MD5 on the real bucket (the drill), and that the storage holds a verified object
@@ -174,7 +189,11 @@ unchanged for its lock (#1175). Third: that rotation is rare; if a fleet rotates
 a. backupstate: the pool block's fields; the name table (header, journal, compaction, cap, stat cache, pending).
 b. backupupload: pool grants and PUTs (412 to HEAD, never "present"), /extend and retention (section 4), HEAD (#1177),
    /manifest-pool batches and outcomes.
-c. backupsnapshot: prediction, extend pass, walk (section 3), manifest (section 5), rotation.
+c. backupsnapshot: prediction, extend pass, walk (section 3), manifest (section 5), rotation. Today's keyProblem
+   refuses a key whose period segment is not this period: pool keys need their own check (as restore's #12031 did);
+   parseGrant reads `uploads` only and refuses a key an earlier grant in the run gave (backupupload.js:314): pool grants
+   answer in `pool_uploads`, and a same-name regrant on expiry returns the same pool key, so both need explicit
+   handling.
 d. backuprun and backuptick: the switch, section 2.
 e. Drill on a staging relay with the pool on (needs-event): ETag equals content-md5 under SSE-S3; retention to the same
    date under COMPLIANCE; what retention and HEAD answer for a missing key.
@@ -200,7 +219,7 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   fault costs three runs, then weekly mode in the same period; a bucket change rotates once, not every period.
 - A HEAD-proved name from an earlier period is extended before it is listed; an evicted PROVED name keeps its seal and
   its returning chunk HEAD-matches without rotating; a PUT 200 whose ETag is not the seal's MD5 turns the pool off; a
-  Mac off six weeks is gated at the full bound; three transient endings keep pool mode; one name makes at most one
+  Mac off six weeks is gated at the full bound; one failed pool run makes the rest of the period weekly (P4); one name makes at most one
   upload and one extend in a run.
 - Mutants: success before the last batch; a 412 trusted without HEAD; a seal replacing an earlier one; a HEAD-proved
   seal given this run's lock; HEAD accepted on ETag alone (no length); an
@@ -285,3 +304,12 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   upload and one extend per name per run; second stale demotes names; checks list fixed; probe before #12032's rules;
   ledger journaled before acting, counting charged names. NITs: header; probe epoch compared; "in a row" defined;
   in-walk batch 16.
+- Design review 12 (sonnet) on 5.2: 4 BLOCKER, 5 WARNING, 4 NIT, edited in place (5.3). The four BLOCKERs shared one
+  root (a pool failure could end in no backup), so P4 was added: the pool may make a backup cheaper, never absent; any
+  unsettled pool failure falls back to today's weekly path for the rest of the period. BLOCKERs: HEAD 403 read as access
+  (now possibly absent, then a safe If-None-Match PUT); a lasting transient stopped weekly backups too (a failed probe
+  makes that run weekly; one failed pool run makes the period weekly); the gate used worst-case units and skipped
+  ordinary plans (now today's pre-check unchanged, the pool only removing cost); abandons looped (one makes the period
+  weekly). WARNINGs: P3 allows today's regrants; seals dropped only on `unknown` (time never drops one); CANDIDATE names
+  charged at today's cost; manifest grant and PUT outcomes; an epoch mismatch is today's otherEpoch, not a rotation.
+  NITs: 2b; ledger charged before each request; the slice (i) block reads FRESH; keyProblem and parseGrant named.
