@@ -106,17 +106,17 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
         await page.waitForTimeout(150);
         const onX = await page.evaluate(() => { const x = document.getElementById('sbadge-x'), r = x.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { at: at === x, shown: Number(getComputedStyle(x).opacity) > 0.5 }; });
         say(onX.at && onX.shown, tag + ' the pointer crossing the gap to the X keeps it up, and the X is what is under it', JSON.stringify(onX));
-        // kosmos#12049 (Josh 12-31): the cross is centred in its circle, by its drawn box, within half a pixel both ways.
-        // CONTROL: the same measure on the cross moved 3 px to the right reads off-centre, so the check can fail.
+        // kosmos#12049 (Josh 12-31): the cross is centred in its circle, by the drawn path's own box, within half a pixel
+        // both ways. CONTROL: the same measure on the path moved 3 px to the right reads off-centre, so the check can fail.
         const ctr = await page.evaluate(() => {
-          const x = document.getElementById('sbadge-x'), g = x.querySelector('svg');
-          if (!g) return { svg: false };
-          const off = () => { const r = x.getBoundingClientRect(), c = g.getBoundingClientRect();
+          const x = document.getElementById('sbadge-x'), p = x.querySelector('svg path');
+          if (!p) return { svg: false };
+          const off = () => { const r = x.getBoundingClientRect(), c = p.getBoundingClientRect();
             return { dx: (c.left + c.width / 2) - (r.left + r.width / 2), dy: (c.top + c.height / 2) - (r.top + r.height / 2) }; };
-          const now = off(); g.style.transform = 'translateX(3px)'; const moved = off(); g.style.transform = '';
-          return { svg: true, glyph: x.textContent.trim() === '', now, moved };
+          const now = off(); p.setAttribute('transform', 'translate(3 0)'); const moved = off(); p.removeAttribute('transform');
+          return { svg: true, noText: x.textContent.trim() === '', now, moved };
         });
-        say(ctr.svg && ctr.glyph && Math.abs(ctr.now.dx) <= 0.5 && Math.abs(ctr.now.dy) <= 0.5, tag + ' the X is a drawn cross, centred in its circle both ways', JSON.stringify(ctr));
+        say(ctr.svg && ctr.noText && Math.abs(ctr.now.dx) <= 0.5 && Math.abs(ctr.now.dy) <= 0.5, tag + ' the X is a drawn cross, centred in its circle both ways', JSON.stringify(ctr));
         say(ctr.svg && Math.abs(ctr.moved.dx) > 2, tag + ' CONTROL: a cross moved 3 px reads off-centre', JSON.stringify(ctr.moved || null));
         // The control for the resting arm: with the pointer on the badge the gap IS the wrapper's, so the probe can say no.
         await page.hover('#sbadge > a');
