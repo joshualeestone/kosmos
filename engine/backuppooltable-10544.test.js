@@ -669,3 +669,40 @@ test('round 8: a compaction never renames over a table another writer grew or re
     assert.equal(syncs, 2, 'the drop was flushed');
   } finally { proto.sync = realSync; }
 });
+
+test('round 9: with a torn tail, another writer\'s flushed seal is never cut or renamed away; two tables never write at once', { timeout: 10000 }, async () => {
+  const b = block();
+  for (const mode of ['append', 'compact']) {
+    const [org, member] = ids();
+    const s = await pt.startTable(org, member, b);
+    await s.addSeal(name(1), seal(1));
+    fs.appendFileSync(pt.fileFor(org, member), '{"t":"c","n":"ab');   // a torn tail, as a crash leaves
+    const a = await pt.loadTable(org, member, b);
+    const other = await pt.loadTable(org, member, b);
+    assert.equal(await other.addSeal(name(2), seal(2)), 'added');
+    if (mode === 'append') await assert.rejects(a.addSeal(name(3), seal(3)), (e) => e.code === 'io', 'a cut would take the other seal');
+    else await assert.rejects(a.compact(), (e) => e.code === 'io', 'a rename would take the other seal');
+    assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()].sort(), [name(1), name(2)].sort(), `${mode}: every acknowledged seal stands`);
+  }
+  // Control: the torn tail alone is still cut and written over by the table that read it.
+  const [org, member] = ids();
+  const s = await pt.startTable(org, member, b);
+  await s.addSeal(name(1), seal(1));
+  fs.appendFileSync(pt.fileFor(org, member), '{"t":"c","n":"ab');
+  const one = await pt.loadTable(org, member, b);
+  assert.equal(await one.addSeal(name(3), seal(3)), 'added');
+  assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()].sort(), [name(1), name(3)].sort());
+
+  // Two tables at one length, writing at the same moment: one queue for the path, so the second sees the first's line.
+  const [o2, m2] = ids();
+  const x = await pt.startTable(o2, m2, b);
+  const y = await pt.loadTable(o2, m2, b);
+  const proto = await fileHandleProto();
+  const realWrite = proto.write;
+  proto.write = async function (...args) { await new Promise((r) => setTimeout(r, 30)); return realWrite.apply(this, args); };
+  let got;
+  try { got = await Promise.allSettled([x.addSeal(name(4), seal(4)), y.addSeal(name(5), seal(5))]); } finally { proto.write = realWrite; }
+  const added = got.filter((r) => r.status === 'fulfilled' && r.value === 'added').length;
+  assert.equal(added, 1, 'only one of the two can stand');
+  assert.equal((await pt.loadTable(o2, m2, b)).names.size, added, 'whatever said added is on disk');
+});

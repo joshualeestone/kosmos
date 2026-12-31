@@ -72,6 +72,7 @@ function markUnsettled(f, settled) {
   unsettled.set(f, (unsettled.get(f) || 0) + 1);
   settled.then(() => { const n = (unsettled.get(f) || 1) - 1; if (n > 0) unsettled.set(f, n); else unsettled.delete(f); });
 }
+const queues = new Map();         // path -> the tail of its job queue (Table.serial)
 const refuseUnsettled = (f) => { if (unsettled.has(f)) throw coded('deadline', 'an earlier write to the name table has not settled'); };
 /* A promise raced against an absolute deadline (ms, as clock() reads), rejecting 'deadline'; Infinity races nothing. */
 async function within(promise, deadline, clock, what) {
@@ -88,6 +89,11 @@ async function within(promise, deadline, clock, what) {
 
 const fileFor = (org, member) => backupstate.tableFileFor(org, member);
 
+/* The file's size is one this table can explain: exactly goodLen, or with a torn tail from goodLen up to knownEnd. */
+function sizeOk(size, goodLen, tornAt, knownEnd) {
+  const n = Number(size);
+  return tornAt === null ? n === goodLen : n >= goodLen && n <= Math.max(goodLen, knownEnd);
+}
 function coded(code, message, cause) { return Object.assign(new Error(`backuppooltable: ${message}`), { code }, cause ? { cause } : {}); }
 
 function headerFor(block) {
@@ -173,7 +179,9 @@ class Table {
     this.discardedPending = false; // a load found one (and dropped it)
     this.goodLen = 0;              // bytes of the file that are whole lines this table wrote or read
     this.tornAt = null;            // the file may hold more than goodLen (a torn tail, a failed append): cut at the next append
-    this.queue = Promise.resolve(); // every change and every compaction, one at a time
+    // The largest size the file can have from this table's own reading and writes: the bytes read at load, or the end of
+    // a failed write. With a torn tail, more than this is another writer's lines, never cut or renamed away (round 9).
+    this.knownEnd = 0;
     this.ino = null;               // the file this table read or wrote: an append refuses any other (review a2 round 3)
     this.broken = null;            // set when a write passed its deadline: every later job is refused (the run goes weekly)
     this.appendTimeoutMs = APPEND_TIMEOUT_MS;
@@ -244,11 +252,15 @@ class Table {
   /* Every change and every compaction is one job in this queue, so none lands in the middle of another (review a2 round
      1: a compaction that yields would otherwise snapshot around a change and rename it away). */
   serial(job) {
-    const mine = this.queue.then(() => {
+    // One queue per PATH, shared by every table on it in this process: two tables never write at once (review a2 round 9).
+    const f = fileFor(this.org, this.member);
+    const mine = (queues.get(f) || Promise.resolve()).then(() => {
       if (this.broken) throw coded('deadline', 'an earlier write to the name table passed its deadline; it is not written again in this run');
       return job();
     });
-    this.queue = mine.catch(() => {});
+    const tail = mine.catch(() => {});
+    queues.set(f, tail);
+    tail.then(() => { if (queues.get(f) === tail) queues.delete(f); });
     return mine;
   }
 
@@ -264,7 +276,7 @@ class Table {
     // is touched, as a load or start is (review a2 round 7).
     refuseUnsettled(f);
     const line = Buffer.from(JSON.stringify(record) + '\n', 'utf8');
-    const pos = this.goodLen, tornAt = this.tornAt, ino = this.ino;
+    const pos = this.goodLen, tornAt = this.tornAt, ino = this.ino, knownEnd = this.knownEnd;
     let fh = null, attempted = false, cut = false, abandoned = false;
     const stop = () => { if (abandoned) throw Object.assign(new Error('abandoned'), { code: 'EABANDONED' }); };
     const work = (async () => {
@@ -276,7 +288,7 @@ class Table {
       stop();
       if (!st.isFile()) throw Object.assign(new Error('the name table is not a file'), { code: 'ENOTFILE' });
       if (ino !== null && st.ino !== ino) throw Object.assign(new Error('the name table was replaced'), { code: 'EREPLACED' });
-      if (Number(st.size) < pos || (tornAt === null && Number(st.size) !== pos)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
+      if (!sizeOk(st.size, pos, tornAt, knownEnd)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
       // Written at goodLen, not with O_APPEND: on Windows an append handle cannot be truncated (review a2 round 2), and
       // there is one writer per table (one run at a time).
       fh = await fs.promises.open(f, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
@@ -284,7 +296,7 @@ class Table {
       // The same checks on the file actually opened (on Windows O_NOFOLLOW is 0, so one could be swapped in between).
       const fst = await fh.stat({ bigint: true });
       stop();
-      if (!fst.isFile() || (ino !== null && fst.ino !== ino) || Number(fst.size) < pos || (tornAt === null && Number(fst.size) !== pos)) throw Object.assign(new Error('the name table changed under the write'), { code: 'EREPLACED' });
+      if (!fst.isFile() || (ino !== null && fst.ino !== ino) || !sizeOk(fst.size, pos, tornAt, knownEnd)) throw Object.assign(new Error('the name table changed under the write'), { code: 'EREPLACED' });
       if (tornAt !== null) { attempted = true; await fh.truncate(tornAt); cut = true; stop(); }
       attempted = true;
       const { bytesWritten } = await fh.write(line, 0, line.length, pos);
@@ -308,6 +320,7 @@ class Table {
       clearTimeout(timer);
       if (closeErr) { attempted = true; throw closeErr; }
       this.goodLen = pos + line.length;
+      this.knownEnd = this.goodLen;
       this.tornAt = null;
     } catch (err) {
       clearTimeout(timer);
@@ -322,7 +335,11 @@ class Table {
         throw coded('deadline', 'a write to the name table did not settle', err);
       }
       // Attempted and failed: the file may hold part of the line (or was cut to tornAt), so the next write cuts back.
-      if (attempted) this.tornAt = cut ? pos : (tornAt !== null ? tornAt : pos);
+      if (attempted) {
+        this.tornAt = cut ? pos : (tornAt !== null ? tornAt : pos);
+        // Not cut: the old tail may still be there, so the larger of the two ends.
+        this.knownEnd = cut ? pos + line.length : Math.max(knownEnd, pos + line.length);
+      }
       throw coded('io', 'the name table could not be written', err);
     }
   }
@@ -425,7 +442,7 @@ class Table {
     refuseUnsettled(f);
     let st;
     try { st = fs.lstatSync(f, { bigint: true }); } catch (err) { throw coded('io', 'the name table could not be checked', err); }
-    if (!st.isFile() || (this.ino !== null && st.ino !== this.ino) || Number(st.size) < this.goodLen || (this.tornAt === null && Number(st.size) !== this.goodLen)) {
+    if (!st.isFile() || (this.ino !== null && st.ino !== this.ino) || !sizeOk(st.size, this.goodLen, this.tornAt, this.knownEnd)) {
       throw coded('io', 'the name table changed under the compaction', Object.assign(new Error('changed'), { code: 'EREPLACED' }));
     }
     this.ino = writeFile(f, body);
@@ -433,6 +450,7 @@ class Table {
     const seen = new Map(stats);
     for (const p of pruned) if (this.stats.get(p) === seen.get(p)) this.stats.delete(p);
     this.goodLen = Buffer.byteLength(body, 'utf8');
+    this.knownEnd = this.goodLen;
     this.tornAt = null;
   }
 }
@@ -452,6 +470,7 @@ async function startTable(org, member, block) {
   const ino = writeFile(fileFor(org, member), body);
   const t = new Table(org, member, header);
   t.goodLen = Buffer.byteLength(body, 'utf8');
+  t.knownEnd = t.goodLen;
   t.ino = ino;
   return t;
 }
@@ -479,6 +498,7 @@ async function loadTable(org, member, block, opts = {}) {
   // would move the cut). What follows it is a torn tail, dropped here and cut off at the next append.
   const goodLen = buf.lastIndexOf(0x0a) + 1;
   const tornAt = goodLen < buf.length ? goodLen : null;
+  const readLen = buf.length;
   let lines;
   try { lines = buf.subarray(0, goodLen).toString('utf8').split('\n'); } catch (err) { throw coded('toolarge', 'the name table is too large to read', err); }
   buf = null;
@@ -490,6 +510,7 @@ async function loadTable(org, member, block, opts = {}) {
   if (!header || !sameHeader(header, headerFor(block))) throw coded('mismatch', 'the name table is not this pool key\'s');
   const t = new Table(org, member, header);
   t.goodLen = goodLen;
+  t.knownEnd = readLen;
   t.tornAt = tornAt;
   t.ino = ino;
   for (let i = 1; i < lines.length; i++) {
