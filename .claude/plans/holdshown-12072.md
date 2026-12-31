@@ -19,8 +19,10 @@ never called that route, so a person who reads and answers holds on the phone le
     board's HOLD_SHOWN_AGAIN_MS).
 - `ios/Kosmos/TaskPageModel.swift`: `markHoldShown()` runs on every page tick after the task is read. It
   sends only while the person is present (the page on screen, the app in front, a touch in the last two
-  minutes, the same gate as the seen mark) and while no hold of their own is being saved. It sends once
-  per (task, question).
+  minutes, the same gate as the seen mark), on a task still on their computer, and not while their own
+  hold change is in the air or a saved hold has not been read back (the hold's lines are not drawn then).
+  It runs after the activity read, so the first open of a task never waits on it. It sends once per
+  (task, question).
 - `server.ios-routes-6838.test.js`: the route is added to the taskRoute callers and to the taskPost SITES
   entry, so the board must keep answering it.
 - `ios/LogicTests/taskpage/main.swift`: `holdShownModelTests`, driven through the real `tick`.
@@ -56,4 +58,15 @@ in this PR, so it gets its own card.
   - the person away
   - the page off screen
 - Retry behaviour pinned in the same suite: two failures, then stop; a 409 settles it; a changed question
-  is sent at once.
+  is sent at once; one more after the minute when no record is read back.
+- Not pinned by a test (reasoned): the `holdShown == nil` arm (a saved hold not read back), and a cancelled
+  send not counting as a failure.
+
+## Review
+- Round 1 (sonnet): 4 WARNINGs, all fixed.
+  - the off-screen control could not fail (it sat behind the minute throttle); it now runs on a fresh page
+    with a positive arm.
+  - the new function had split markSeen from its comment; it moved below markSeen.
+  - the comment claimed `holdShown` meant "being saved"; added `!holding` and corrected the comment.
+  - the mark delayed the first activity read; the call moved after it.
+- NITs taken: `!gone`, a parsed-page premise on each control, the resend test.

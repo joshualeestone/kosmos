@@ -313,9 +313,10 @@ final class TaskPageModel: ObservableObject {
     // so a nudge that arrived while they were away is never marked before it is shown.
     func tick(first: Bool, returning: Bool, names: [String: String]) async {
         if first || shouldReadTask { await read() }
-        await markHoldShown()
-        guard shouldReadActivity(first: first) else { return }
+        // kosmos#12072: after the activity, so its first read never waits on this mark; it has its own presence gate.
+        guard shouldReadActivity(first: first) else { await markHoldShown(); return }
         if await readActivity(names: names) { await markSeen(again: first && returning) }
+        await markHoldShown()
     }
 
     // Mark as done or Reopen, as the button showed it. A press whose button no longer matches the task (another
@@ -995,27 +996,6 @@ final class TaskPageModel: ObservableObject {
     // (the board's tkMarkSeen). Called after every read and when a new state is drawn, so a state that landed while
     // they were away or idle is marked once they are back. `again` (the page appearing, the app coming back) records
     // the same state once more, as the board's tkTabReturn does, so "seen at" moves to now.
-    // kosmos#12072: tell the Mac this page showed a for-you hold's question (the board's holdShownSweep), only while the
-    // person is there (present) and the hold's lines are drawn (no hold of their own being saved: holdShown). The question
-    // sent is the one read, so a hold whose question changed since records nothing (a 409). A 2xx or 409 settles that
-    // (task, question) for holdShownAgain; any other answer, or none, is tried at a later tick, at most holdShownTriesMax.
-    // A page that has read the record back sends nothing (holdShownQuestion is nil), so a repeat costs the Mac nothing.
-    func markHoldShown() async {
-        guard current, present, holdShown == nil, !holdShownBusy, let p = page, let question = p.holdShownQuestion else { return }
-        let key = "\(project)#\(number)\n" + question
-        let tried = holdShownTries[key] ?? (at: nil, fails: 0)
-        guard tried.fails < Board.holdShownTriesMax else { return }
-        if let at = tried.at, now().timeIntervalSince(at) < Board.holdShownAgain { return }
-        holdShownBusy = true
-        defer { holdShownBusy = false }
-        let (project, number) = (self.project, self.number)
-        let answer = await send { Board.taskHoldShownRequest(mac: $0, project: project, number: number, question: question) }
-        let status = answer?.1.statusCode ?? 0
-        if Board.holdShownAnswered(status: status) { holdShownTries[key] = (at: now(), fails: 0) }
-        // Cut short (the loop restarted, the page left): not the Mac's answer, so it is not counted as a failure.
-        else if !Task.isCancelled { holdShownTries[key] = (at: tried.at, fails: tried.fails + 1) }
-    }
-
     func markSeen(again: Bool = false) async {
         // The reset for a return happens only when the mark can go now, so a return that cannot mark (the app not in
         // front, nobody there) leaves the recorded state recorded.
@@ -1038,5 +1018,27 @@ final class TaskPageModel: ObservableObject {
         let second = await send { Board.taskSeenRequest(mac: $0, project: project, number: number) }
         if let s = second?.1.statusCode, (200...299).contains(s), seenKey == key { recordedKey = key }
         if Task.isCancelled && recordedKey != key { if seenKey == key { seenKey = nil }; return }
+    }
+
+    // kosmos#12072: tell the Mac this page showed a for-you hold's question (the board's holdShownSweep), only while the
+    // person is there (present), on a task still on their computer (not gone), and not while a hold of their own is in the
+    // air (holding) or a saved one has not been read back (holdShown): then the hold's lines are not drawn. The question
+    // sent is the one read, so a hold whose question changed since records nothing (a 409). A 2xx or 409 settles that
+    // (task, question) for holdShownAgain; any other answer, or none, is tried at a later tick, at most holdShownTriesMax.
+    // A page that has read the record back sends nothing (holdShownQuestion is nil), so a repeat costs the Mac nothing.
+    func markHoldShown() async {
+        guard current, present, !gone, !holding, holdShown == nil, !holdShownBusy, let p = page, let question = p.holdShownQuestion else { return }
+        let key = "\(project)#\(number)\n" + question
+        let tried = holdShownTries[key] ?? (at: nil, fails: 0)
+        guard tried.fails < Board.holdShownTriesMax else { return }
+        if let at = tried.at, now().timeIntervalSince(at) < Board.holdShownAgain { return }
+        holdShownBusy = true
+        defer { holdShownBusy = false }
+        let (project, number) = (self.project, self.number)
+        let answer = await send { Board.taskHoldShownRequest(mac: $0, project: project, number: number, question: question) }
+        let status = answer?.1.statusCode ?? 0
+        if Board.holdShownAnswered(status: status) { holdShownTries[key] = (at: now(), fails: 0) }
+        // Cut short (the loop restarted, the page left): not the Mac's answer, so it is not counted as a failure.
+        else if !Task.isCancelled { holdShownTries[key] = (at: tried.at, fails: tried.fails + 1) }
     }
 }
