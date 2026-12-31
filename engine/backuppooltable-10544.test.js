@@ -94,7 +94,7 @@ test('seals: added once, never replaced, at most four; a proof needs a seal it m
   await assert.rejects(t.addSeal(name(1), { md5: md5(1), size: 0, period: '2026-W52' }), /addSeal needs/);
 });
 
-test('the journal reads back what was done, a seal is on disk when addSeal resolves, and concurrent appends stay whole', async () => {
+test('the journal reads back what was done, and a seal is on disk when addSeal resolves', async () => {
   const [org, member] = ids();
   const b = block();
   const t = await pt.startTable(org, member, b);
@@ -252,4 +252,95 @@ test('UNKNOWN at parse: a legacy block or no block, with a table file, owes a ro
   await pt.startTable(o3, m3, b);
   assert.equal(bs.readState(o3, m3).state.pool.rotationOwed, null);
   assert.equal(bs.forEpoch({ job: {}, periods: [] }, '4', { memberKeyId: MK }).rotationOwed, null, 'no poolUnknown, nothing owed');
+});
+
+test('a change asked for while a compaction runs lands after it, and survives it (review a2 round 1 BLOCKER)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  for (let i = 0; i < 12000; i++) t.applySeal(name(i), seal(i));   // enough for compaction to yield
+  await t.addSeal(name(1), seal(1, '2026-W50'));
+  t.applySeal(name(7), seal(7));
+  await t.prove(name(7), { md5: md5(7), size: 107, lock: 3_000_000_000_000 });
+  const compacting = t.compact();
+  const changes = Promise.all([
+    t.addSeal(name(0), seal(90000)),   // a name the compaction passes first
+    t.demote(name(7)),
+    t.drop(name(5)),
+  ]);
+  await compacting;
+  assert.deepEqual(await changes, ['added', true, true]);
+  const back = await pt.loadTable(org, member, b);
+  assert.equal(back.names.get(name(0)).seals.length, 2, 'the seal added during compaction is on disk');
+  assert.equal(back.names.get(name(7)).proved, null, 'the demotion is on disk');
+  assert.equal(back.names.has(name(5)), false, 'the drop is on disk');
+});
+
+test('a failed append changes nothing in memory, a retry appends it again, and a partial write never reads as corrupt (review a2 round 1 W1)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  const realOpen = fs.promises.open;
+  const f = pt.fileFor(org, member);
+  // 1. open refused.
+  fs.promises.open = async (p, ...rest) => { if (p === f) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return realOpen(p, ...rest); };
+  try { await assert.rejects(t.addSeal(name(2), seal(2)), (e) => e.code === 'io'); } finally { fs.promises.open = realOpen; }
+  assert.equal(t.names.has(name(2)), false, 'memory is not ahead of disk');
+  assert.equal(await t.addSeal(name(2), seal(2)), 'added', 'the retry appends it');
+  // 2. half a line written, then a failure.
+  fs.promises.open = async (p, ...rest) => {
+    const fh = await realOpen(p, ...rest);
+    if (p !== f) return fh;
+    const write = fh.write.bind(fh);
+    fh.write = async (buf, off, len) => { await write(buf, off, Math.floor(len / 2)); throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); };
+    return fh;
+  };
+  try { await assert.rejects(t.addSeal(name(3), seal(3)), (e) => e.code === 'io'); } finally { fs.promises.open = realOpen; }
+  assert.equal(await t.addSeal(name(4), seal(4)), 'added');
+  const back = await pt.loadTable(org, member, b);
+  assert.deepEqual([...back.names.keys()].sort(), [name(1), name(2), name(4)].sort(), 'the half line was cut off, not read as corrupt');
+});
+
+test('compaction keeps a seal added after a proof (review a2 round 1 W2)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  await t.prove(name(1), { md5: md5(1), size: 101, lock: 3_000_000_000_000 });
+  await t.addSeal(name(1), seal(2));
+  await t.compact();
+  const back = await pt.loadTable(org, member, b);
+  assert.deepEqual(back.names.get(name(1)), t.names.get(name(1)));
+  assert.equal(back.names.get(name(1)).seals.length, 1);
+  assert.equal(back.names.get(name(1)).proved.md5, md5(1));
+});
+
+test('the torn-tail cut counts bytes, so a multibyte path before it is kept whole; a pending manifest cannot pose as a record', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  t.setStat(stat('/Users/someone/Café/naïve ✓.txt'));
+  t.setPending({ t: 'c', n: name(8), md5: md5(8), size: 108, period: '2026-W52' });
+  await t.compact();
+  fs.appendFileSync(pt.fileFor(org, member), '{"t":"c","n":"');
+  const back = await pt.loadTable(org, member, b);
+  assert.equal(back.names.has(name(8)), false, 'the pending fields stayed inside the pending record');
+  await back.addSeal(name(9), seal(9));
+  const again = await pt.loadTable(org, member, b);
+  assert.ok(again.stats.has('/Users/someone/Café/naïve ✓.txt'));
+  assert.ok(again.names.has(name(9)));
+});
+
+test('an append refuses a link put at the table path', async () => {
+  if (process.platform === 'win32') return;
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  const [o2, m2] = ids();
+  await pt.startTable(o2, m2, b);
+  fs.rmSync(pt.fileFor(org, member));
+  fs.symlinkSync(pt.fileFor(o2, m2), pt.fileFor(org, member));
+  await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'io');
+  assert.equal(fs.readFileSync(pt.fileFor(o2, m2), 'utf8').split('\n').length, 2, 'the other file was not written');
 });
