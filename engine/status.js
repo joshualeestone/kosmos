@@ -7556,9 +7556,10 @@ const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+
    it before the next turn (measured 12-26). So each transcript is scanned on its own, forward, from where its last scan
    stopped; the first scan starts autoCompactSeen.scanBytes before its end. Each transcript keeps its own last
    `trigger: "auto"` point (except as the #11874 note below says), for the model of the last main-chain turn before it (none when no turn before it was
-   scanned). A point is not lent to another transcript: agents on one model can run different windows. A reading more
-   than COMPACT_OVERSHOOT past the point drops it. */
-const COMPACT_OVERSHOOT = 1.25;
+   scanned). A point is not lent to another transcript: agents on one model can run different windows. A reading past
+   the point drops it (kosmos#12051): Claude Code's automatic compaction size varies between compactions of one agent
+   (one agent 12-31: 220,057, 200,669, then 201,491 and still running at 216,339), so a reading past the last point
+   shows the point was not where it compacts this time, and is not "full". */
 const COMPACT_FILES_KEPT = 500;
 /* kosmos#11874: a row under COMPACT_FLOOR of its model's limitFor limit does not become the point (1976 automatic
    rows on the fleet Mac 12-26: smallest 200,074 against 1M). A scan reads chunkBytes at a time. A line longer than
@@ -7643,19 +7644,19 @@ function compactionScan(file) {
 }
 /* The ceiling a fill of `tokens` in `file` is measured against: limitFor's, or this transcript's lower automatic
    compaction point. Never higher than limitFor's. Up to the point, it was watched, so it is not assumed (kosmos#11874,
-   Mona Lisa 12-26: the "assumed rather than watched" note is not true of it); past it, the point is in doubt and the
-   reading keeps limitFor's assumed flag. */
+   Mona Lisa 12-26: the "assumed rather than watched" note is not true of it); a reading past it drops it, and is
+   measured against limitFor's figure with its assumed flag (kosmos#12051). */
 function ceilingFor(model, file, tokens) {
   const found = limitFor(model);
   if (!found) return null;
   const scan = compactionScan(file);
   const own = scan && scan.point && scan.point.model === model ? scan.point : null;
   if (!own) return found;
-  if (tokens > own.pre * COMPACT_OVERSHOOT) {
+  if (tokens > own.pre) {
     scan.point = null;
     return found;
   }
-  return own.pre < found.limit ? { limit: own.pre, assumed: tokens > own.pre ? found.assumed : false } : found;
+  return own.pre < found.limit ? { limit: own.pre, assumed: false } : found;
 }
 function limitFor(model) {
   if (!model) return null;
