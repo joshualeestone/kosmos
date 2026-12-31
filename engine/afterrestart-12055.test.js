@@ -86,12 +86,25 @@ test('kosmos#12055: gather carries lastRun from the start entry, with local time
   assert.deepEqual(ar.lastRun({ restartnote: () => { throw new Error('x'); } }), { known: false });
 });
 
-test('kosmos#12055: gather wires the real restartnote by default and an injected one for tests', () => {
+test('kosmos#12055: gather reads the real restartnote by default, and an injected one for tests', () => {
+  const others = { register: { survey: () => ({ ok: false }) }, storecheck: { report: () => ({ ran: false }) },
+    messages: { record: () => ({ ok: false }) }, create: { disabledJobsResult: () => ({ ok: false }) } };
+  // the default: the real module, after a real start in this sandbox
+  clean();
+  alive(NOW - 7 * MIN);
+  start({ uptimeMin: 300 });
+  const real = ar.gather(Object.assign({ platform: 'darwin' }, others));
+  assert.equal(real.lastRun.known, true);
+  assert.equal(real.lastRun.startedAt, iso(NOW));
+  assert.equal(real.lastRun.lastAliveAt, iso(NOW - 7 * MIN));
+  assert.equal(real.lastRun.aliveBeforeBoot, false);
+  // CONTROL: with no start in this process the same default read is not known, so the arm above can fail
+  rn.resetForTests();
+  assert.equal(ar.gather(Object.assign({ platform: 'darwin' }, others)).lastRun.known, false);
+  // injected
   const fake = { thisStart: () => ({ at: iso(NOW), lastAliveAt: null, bootAt: null, startedBy: 'person' }) };
-  const out = ar.gather({ platform: 'darwin', restartnote: fake, register: { survey: () => ({ ok: false }) }, storecheck: { report: () => ({ ran: false }) },
-    messages: { record: () => ({ ok: false }) }, create: { disabledJobsResult: () => ({ ok: false }) } });
+  const out = ar.gather(Object.assign({ platform: 'darwin', restartnote: fake }, others));
   assert.equal(out.lastRun.known, true);
-  assert.equal(out.lastRun.startedBy, 'person');
   assert.equal(out.lastRun.lastAliveAt, null);
 });
 
@@ -106,20 +119,24 @@ test('kosmos#12055: the line follows the version line and names the crash time, 
   assert.equal(r.lines[1], 'Kosmos was last alive at 2026-12-31 12:35. The computer then restarted (it reports starting at 2026-12-31 12:50), and Kosmos started again at 2026-12-31 13:00.'
     + ' Kosmos notes this once a minute while it runs, so it stopped within about a minute after that time (later, if the computer was asleep then).');
   const kept = render(part({ aliveBeforeBoot: false, bootLocal: '2026-12-30 09:00' }));
-  assert.match(kept.lines[1], /^Kosmos was last alive at 2026-12-31 12:35 and started again at 2026-12-31 13:00\. The computer reports no restart in between \(it last started at 2026-12-30 09:00\), so Kosmos stopped while the computer stayed on: a crash, an update, a switch to another Kosmos, or someone quitting it\./);
+  assert.match(kept.lines[1], /^Kosmos was last alive at 2026-12-31 12:35 and started again at 2026-12-31 13:00\. The computer reports no restart in between \(it last started at 2026-12-30 09:00\)\. If that is right, Kosmos stopped while the computer stayed on: a crash, an update, a switch to another Kosmos, signing out, or someone quitting it\. Kosmos notes/);
+  // fast startup keeps a Windows computer's uptime across a shut down, so the clause is said there and only there
+  const win = words.renderLines(Object.assign({}, base, { tasks: { windows: true, board: { known: true, registered: true, enabled: true }, watchdog: { known: true, registered: true, enabled: true } }, lastRun: part({ aliveBeforeBoot: false, bootLocal: '2026-12-30 09:00' }) }));
+  assert.match(win.lines[1], / On Windows, shutting down with fast startup on does not count as a restart here\. Kosmos notes/);
+  assert.doesNotMatch(kept.lines[1], /fast startup/);
+  assert.doesNotMatch(render(part()).lines[1], /fast startup/, 'a restart the computer reports needs no such clause');
   const noBoot = render(part({ aliveBeforeBoot: null, bootAt: null, bootLocal: null }));
   assert.match(noBoot.lines[1], /^Kosmos was last alive at 2026-12-31 12:35 and started again at 2026-12-31 13:00\. Kosmos notes/);
   assert.doesNotMatch(noBoot.lines[1], /reports|restarted/, 'no boot time, so nothing is said about a restart of the computer');
 });
 
-test('kosmos#12055: who started it, the raw time when no local one came, and every no-time branch', () => {
-  assert.match(render(part({ startedBy: 'supervisor' })).lines[1], / Its supervisor started it \(the login item, or a relaunch after a stop\)\.$/);
-  assert.match(render(part({ startedBy: 'person' })).lines[1], / A person started it\.$/);
-  assert.doesNotMatch(render(part()).lines[1], /started it/);
+test('kosmos#12055: who started it is never said, the raw time stands in for a missing local one, and every no-time branch', () => {
+  // install/kosmos marks the installer's own starts as a person's, so the word is not shown as fact
+  for (const by of ['person', 'supervisor', 'unknown']) assert.doesNotMatch(render(part({ startedBy: by })).lines[1], /started it|person|supervisor/);
   assert.match(render(part({ lastAliveLocal: null })).lines[1], new RegExp('^Kosmos was last alive at ' + iso(NOW - 25 * MIN).replace(/\./g, '\\.')));
   const none = render(part({ lastAliveAt: null, lastAliveLocal: null, aliveBeforeBoot: null }));
   assert.equal(none.code, 0);
-  assert.equal(none.lines[1], 'Kosmos has no last-alive time from before this start (at 2026-12-31 13:00): on a Mac, kosmos stop removes it on purpose; otherwise this is the first start Kosmos recorded here, or the record could not be read.');
+  assert.equal(none.lines[1], 'Kosmos has no last-alive time from before this start (at 2026-12-31 13:00). On a Mac or Linux the record is removed when Kosmos is stopped on purpose (kosmos stop, kosmos restart, or an update, which runs them); otherwise this is the first start Kosmos recorded here, or the record could not be read.');
   const moved = render(part({ lastAliveAt: null, lastAliveLocal: null, lastAliveUnusable: true, aliveBeforeBoot: null }));
   assert.match(moved.lines[1], /^The last time Kosmos noted it was alive is later than this start \(at 2026-12-31 13:00\), so this computer's clock moved and that time is not given\.$/);
 });
