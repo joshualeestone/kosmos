@@ -2110,3 +2110,45 @@ test('kosmos#10544 slice (i): with a pool key, the same files get the same pool 
     assert.match(d.because, /pool naming key must be a 32-byte Buffer/);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
+
+/* kosmos#12032: a run whose tree is unchanged since the period's last COMPLETED manifest seals nothing and asks for no grant. */
+test('#12032: an unchanged tree asks for no second manifest; a change, a new epoch or another member key does', async () => {
+  const w = workKosmos(), k = keys(), st = store();
+  try {
+    const first = await take(k, w.root, st);
+    assert.equal(first.ok, true, first.because);
+    assert.match(first.sealedHash, /^[0-9a-f]{64}$/);
+    assert.equal(first.manifestAsks, 0, 'the test store does not count; backupupload does (its own test)');
+    const again = (ctx, extra = {}) => take(Object.assign({}, k, { ctx: Object.assign({}, k.ctx, ctx) }, extra.k || {}), w.root, st,
+      { input: Object.assign({ index: first.added, bucket: first.bucket, lastSealed: first.sealedHash }, extra.input || {}) });
+    const same = await again({ snapshot: 's2' });
+    assert.equal(same.ok, true, same.because);
+    assert.equal(same.unchanged, true);
+    assert.equal(st.manifests.length, 1, 'no second grant for an unchanged tree');
+    assert.equal(same.sealedHash, first.sealedHash);
+    const noSealed = await again({ snapshot: 's3' }, { input: { lastSealed: undefined } });
+    assert.equal(noSealed.unchanged, undefined, 'CONTROL: without a completed manifest kept, the same tree seals');
+    assert.equal(st.manifests.length, 2);
+    const epoch = await again({ snapshot: 's4', epoch: '2' });
+    assert.notEqual(epoch.sealedHash, first.sealedHash, 'a new key epoch is another manifest');
+    assert.equal(epoch.unchanged, undefined);
+    const other = keys();
+    const member = await again({ snapshot: 's5' }, { k: { member: other.member } });
+    assert.notEqual(member.sealedHash, first.sealedHash, 'another member key is another manifest');
+    fs.writeFileSync(path.join(w.root, 'agents', 'a', 'notes.md'), 'changed for 12032\n');
+    const changed = await again({ snapshot: 's6' });
+    assert.equal(changed.ok, true, changed.because);
+    assert.equal(changed.unchanged, undefined, 'a changed file seals');
+    assert.notEqual(changed.sealedHash, first.sealedHash);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('#12032: a failed manifest upload returns no sealedHash, so the next run seals', async () => {
+  const w = workKosmos(), k = keys(), st = store({ failManifest: true });
+  try {
+    const r = await take(k, w.root, st);
+    assert.equal(r.ok, false);
+    assert.equal(r.sealedHash, undefined);
+    assert.equal(r.manifestAsks, 0);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});

@@ -363,3 +363,28 @@ test('#5883 slice 3 review 1: a tick while roots() is still being awaited does n
   assert.equal(runs.length, 1, 'a second run started while the first was still listing its roots');
   assert.equal(stop.state.running, false);
 });
+
+/* kosmos#12032: a paced run (no backup, no failure) neither backs off nor clears a said-once reason; unchanged:true is a success. */
+test('#12032: a paced answer is neither a failure (no backoff) nor a success (the said reason stays); unchanged clears it', async () => {
+  const d = driven([{ ok: false, missing: true, because: 'the key file is missing' }, { ok: false, paced: true, because: 'backed up less than four hours ago' },
+    { ok: false, missing: true, because: 'the key file is missing' }, { ok: true, unchanged: true }, { ok: false, missing: true, because: 'the key file is missing' }]);
+  await d.stop.tick();
+  assert.equal(d.said.length, 1, 'the reason is said once');
+  await d.stop.tick();   // paced
+  assert.equal(d.runs.length, 2);
+  await d.stop.tick();   // the same reason again: still not said a second time, so paced did not clear it
+  assert.equal(d.runs.length, 3, 'paced started no backoff: the next tick ran at once');
+  assert.equal(d.said.length, 1, 'paced did not clear the said-once reason');
+  await d.stop.tick();   // unchanged: a success
+  await d.stop.tick();   // the reason again: said again, because unchanged cleared it
+  assert.equal(d.said.length, 2, 'unchanged:true cleared the reason as a success does');
+});
+
+test('#12032: a paced answer with no pair still starts no backoff (CONTROL: a plain no-pair failure does)', async () => {
+  const p = driven([{ ok: false, paced: true }]);
+  await p.stop.tick(); await p.stop.tick();
+  assert.equal(p.runs.length, 2, 'paced: the next tick runs');
+  const f = driven([{ ok: false, because: 'unreachable' }]);
+  await f.stop.tick(); await f.stop.tick();
+  assert.equal(f.runs.length, 1, 'CONTROL: a failure before any pair backs off');
+});
