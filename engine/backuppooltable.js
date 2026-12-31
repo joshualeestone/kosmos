@@ -1,0 +1,328 @@
+'use strict';
+/**
+ * kosmos#10544 poolup (plan 5.23, section 1): the chunk pool's NAME TABLE, its own file beside the backup state file
+ * (engine/backupstate.js), at a FIXED path per (org, member), so a downgrade that rebuilds the state's pool block from
+ * three fields cannot lose where it is. Older builds never touch it. Owner-only (0600) in the state's 0700 folder.
+ *
+ * The file is lines of JSON. The first is the HEADER { t: 'h', v: 1, namingKeyId, epoch, memberKeyId }: whose table it
+ * is. The rest is an append-only JOURNAL, compacted atomically (temp file, then rename). Records:
+ *   { t: 'c', n, md5, size, period }   a seal APPENDED just before a PUT of that name (flushed to disk first)
+ *   { t: 'p', n, md5, size, lock }     that seal is PROVED (P2 holds for it), with its lock (ms); again with a later lock
+ *                                      when it is extended
+ *   { t: 'd', n }                      the PROVED name is a CANDIDATE again, keeping its proved seal (demoted, evicted)
+ *   { t: 'x', n }                      the name's seals are dropped (the relay answered unknown: no row, no object)
+ *   { t: 's', path, ... }              a stat cache entry (statEntryOf), written by compaction
+ *   { t: 'm', n }                      one name of the last completed manifest, written by compaction
+ *   { t: 'q', ... }                    the pending manifest (section 5), written by compaction; DISCARDED by every load
+ *                                      (it exists only inside the run that saved it)
+ * A name is raw 32 bytes, written as 64 hex. A seal is { md5 (32 hex), size (bytes), period (ISO week) }; a name holds
+ * at most MAX_SEALS, never two with the same md5 and size (a retry of the same sealed bytes adds nothing), and an
+ * earlier seal is never replaced (each seal is randomized, and any earlier one may be the object S3 holds).
+ *
+ * A torn last line (no newline: a crash mid-append) is dropped, and the next append cuts it off the file first. Any other
+ * line that does not parse or validate fails the load with code 'corrupt' (the caller sets rotationOwed); a read error
+ * (EIO, EMFILE) fails it with code 'io' and owes nothing; a step past its deadline fails with code 'deadline'. Every
+ * step is asynchronous and yields every LINES_PER_TURN lines, so a large table never holds the event loop.
+ *
+ * fileFor(org, member)            the table's path (backupstate.tableFileFor: the state file's name with .pooltable)
+ * headerFor(block)                the header a table for this pool block carries
+ * readHeader(org, member)         { exists: false } | { exists: true, header (null when the first line is unreadable) }
+ * reading(block, info)            plan section 1's readings at 2d: 'MOVED' | 'FRESH' | 'ADOPT' | 'STRAY' | 'MISSING' |
+ *                                 'MISMATCH' | 'MATCH' (rotation owed is judged by the caller first)
+ * The UNKNOWN reading (no block, or a legacy one, and a table file present) is taken when the STATE FILE is parsed, in
+ *   backupstate.readState, which owns this path (tableFileFor), so neither module requires the other's reads.
+ * startTable(org, member, block)  an empty table for the block (header only), replacing any file there: FRESH, MOVED and
+ *                                 STRAY. The caller records tableKeyId only after it resolves
+ * loadTable(org, member, block, { deadlineMs, now }) -> table: the MATCH case. Throws coded errors as above
+ * table.addSeal / prove / demote / drop: change memory and append the record (one append at a time per table)
+ * table.setStat / dropStat / setManifestNames / setPending: memory only, written by compact
+ * table.compact({ keepPaths?, deadlineMs, now }): the whole table, atomically. keepPaths, when given, keeps only the
+ *                                 stat entries for those paths
+ */
+const fs = require('fs');
+const path = require('path');
+const backupstate = require('./backupstate');
+const backupkeys = require('./backupkeys');
+
+const NAME_RE = /^[0-9a-f]{64}$/;
+const HEX32_RE = /^[0-9a-f]{32}$/;
+const HEX64_RE = /^[0-9a-f]{64}$/;
+const PERIOD_RE = /^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/;
+const EPOCH_RE = /^[1-9][0-9]{0,15}$/;
+const DEC_RE = /^(0|[1-9][0-9]{0,30})$/;
+const MAX_SEALS = 4;
+const LINES_PER_TURN = 5000;
+const MAX_PATH = 4096;
+const isStr = (re, v) => typeof v === 'string' && re.test(v);
+const isPosInt = (n) => Number.isSafeInteger(n) && n > 0;
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+const fileFor = (org, member) => backupstate.tableFileFor(org, member);
+
+function coded(code, message, cause) { return Object.assign(new Error(`backuppooltable: ${message}`), { code }, cause ? { cause } : {}); }
+
+function headerFor(block) {
+  return { t: 'h', v: 1, namingKeyId: backupkeys.namingKeyId(block.namingKey), epoch: block.epoch, memberKeyId: block.memberKeyId };
+}
+function headerOf(x) {
+  if (!x || typeof x !== 'object' || x.t !== 'h' || x.v !== 1 || !isStr(HEX32_RE, x.namingKeyId) || !isStr(EPOCH_RE, x.epoch) || !isStr(HEX32_RE, x.memberKeyId)) return null;
+  return { t: 'h', v: 1, namingKeyId: x.namingKeyId, epoch: x.epoch, memberKeyId: x.memberKeyId };
+}
+const sameHeader = (a, b) => !!a && !!b && a.namingKeyId === b.namingKeyId && a.epoch === b.epoch && a.memberKeyId === b.memberKeyId;
+
+/* The first line only, so a reading costs no full load. A link is refused as unreadable, never followed. */
+async function readHeader(org, member) {
+  const f = fileFor(org, member);
+  let st;
+  try { st = await fs.promises.lstat(f); } catch (err) {
+    if (err && err.code === 'ENOENT') return { exists: false };
+    throw coded('io', 'the name table could not be read', err);
+  }
+  if (!st.isFile()) return { exists: true, header: null };
+  let fh;
+  try {
+    fh = await fs.promises.open(f, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const buf = Buffer.alloc(512);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    const text = buf.subarray(0, bytesRead).toString('utf8');
+    const nl = text.indexOf('\n');
+    if (nl < 0) return { exists: true, header: null };
+    let x;
+    try { x = JSON.parse(text.slice(0, nl)); } catch { return { exists: true, header: null }; }
+    return { exists: true, header: headerOf(x) };
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return { exists: false };
+    if (err && err.code === 'ELOOP') return { exists: true, header: null };
+    throw coded('io', 'the name table could not be read', err);
+  } finally { if (fh) await fh.close().catch(() => {}); }
+}
+
+/* Plan section 1, in its order. info is readHeader's answer. */
+function reading(block, info) {
+  const nk = backupkeys.namingKeyId(block.namingKey);
+  const tk = block.tableKeyId === undefined ? null : block.tableKeyId;
+  const matches = !!(info && info.exists) && sameHeader(info.header, headerFor(block));
+  if (tk !== null && tk !== nk) return 'MOVED';
+  if (tk === null) {
+    if (!info || !info.exists) return 'FRESH';
+    return matches ? 'ADOPT' : 'STRAY';
+  }
+  if (!info || !info.exists) return 'MISSING';
+  return matches ? 'MATCH' : 'MISMATCH';
+}
+
+function sealOf(x) {
+  if (!x || !isStr(HEX32_RE, x.md5) || !isPosInt(x.size) || !isStr(PERIOD_RE, x.period)) return null;
+  return { md5: x.md5, size: x.size, period: x.period };
+}
+function proofOf(x) {
+  if (!x || !isStr(HEX32_RE, x.md5) || !isPosInt(x.size) || !isPosInt(x.lock)) return null;
+  return { md5: x.md5, size: x.size, lock: x.lock };
+}
+/* A stat cache entry: the file's stat and scan key, then its chunk count, sealed bytes and pool names, or SKIPPED. */
+function statEntryOf(x) {
+  if (!x || typeof x !== 'object' || typeof x.path !== 'string' || !x.path || x.path.length > MAX_PATH) return null;
+  if (!isCount(x.size) || !isStr(DEC_RE, x.mtimeNs) || !isStr(DEC_RE, x.ctimeNs) || !isStr(DEC_RE, x.ino) || !isStr(HEX64_RE, x.scanKey)) return null;
+  const out = { path: x.path, size: x.size, mtimeNs: x.mtimeNs, ctimeNs: x.ctimeNs, ino: x.ino, scanKey: x.scanKey };
+  if (x.skipped === true) return Object.assign(out, { skipped: true });
+  if (!isCount(x.chunks) || !isCount(x.sealedBytes) || !Array.isArray(x.names) || x.names.length !== x.chunks || !x.names.every((n) => isStr(NAME_RE, n))) return null;
+  return Object.assign(out, { chunks: x.chunks, sealedBytes: x.sealedBytes, names: x.names.slice() });
+}
+
+class Table {
+  constructor(org, member, header) {
+    this.org = org; this.member = member; this.header = header;
+    this.names = new Map();        // name -> { seals: [seal], proved: proof | null }
+    this.stats = new Map();        // path -> stat entry
+    this.manifestNames = new Set();
+    this.pending = null;
+    this.discardedPending = false; // a load found one (and dropped it)
+    this.tornAt = null;            // the file ends mid-line: the byte length before that torn tail, cut off at the next append
+    this.queue = Promise.resolve();
+  }
+
+  /* Memory changes; each answers whether it changed anything (and so whether a record is appended). */
+  applySeal(name, seal) {
+    const e = this.names.get(name) || { seals: [], proved: null };
+    if (e.seals.some((s) => s.md5 === seal.md5 && s.size === seal.size)) return false;
+    if (e.proved && e.proved.md5 === seal.md5 && e.proved.size === seal.size) return false;
+    if (e.seals.length + (e.proved ? 1 : 0) >= MAX_SEALS) return 'full';
+    e.seals.push(seal);
+    this.names.set(name, e);
+    return true;
+  }
+  applyProof(name, proof) {
+    const e = this.names.get(name);
+    if (!e) return false;
+    const was = e.proved && e.proved.md5 === proof.md5 && e.proved.size === proof.size;
+    const seal = was ? null : e.seals.find((s) => s.md5 === proof.md5 && s.size === proof.size);
+    if (!was && !seal) return false;
+    if (was && e.proved.lock >= proof.lock) return false;   // a lock never moves back
+    // In memory the proof keeps the period its seal was written in (for a demotion and compaction).
+    e.proved = Object.assign({}, proof, { period: was ? e.proved.period : seal.period });
+    e.seals = [];                  // the proof says which object S3 holds
+    return true;
+  }
+  applyDemote(name) {
+    const e = this.names.get(name);
+    if (!e || !e.proved) return false;
+    e.seals.push({ md5: e.proved.md5, size: e.proved.size, period: e.proved.period });
+    e.proved = null;
+    return true;
+  }
+  applyDrop(name) { return this.names.delete(name); }
+
+  /* One record from the file, already parsed. Throws 'corrupt' when it does not validate. */
+  applyRecord(x) {
+    if (!x || typeof x !== 'object') throw coded('corrupt', 'a line of the name table is not a record');
+    if (x.t === 's') { const s = statEntryOf(x); if (!s) throw coded('corrupt', 'a stat cache entry does not read'); this.stats.set(s.path, s); return; }
+    if (x.t === 'q') { this.discardedPending = true; return; }
+    if (!isStr(NAME_RE, x.n)) throw coded('corrupt', 'a name in the name table does not read');
+    if (x.t === 'c') { const s = sealOf(x); if (!s) throw coded('corrupt', 'a seal does not read'); this.applySeal(x.n, s); return; }
+    if (x.t === 'p') { const p = proofOf(x); if (!p) throw coded('corrupt', 'a proof does not read'); this.applyProof(x.n, p); return; }
+    if (x.t === 'd') { this.applyDemote(x.n); return; }
+    if (x.t === 'x') { this.applyDrop(x.n); return; }
+    if (x.t === 'm') { this.manifestNames.add(x.n); return; }
+    throw coded('corrupt', 'a line of the name table is not a record');
+  }
+
+  /* Appends run one after another, so two records never interleave. */
+  append(record, { flush } = {}) {
+    const run = async () => {
+      const f = fileFor(this.org, this.member);
+      const line = JSON.stringify(record) + '\n';
+      let fh;
+      try {
+        fh = await fs.promises.open(f, fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW || 0));
+        // A torn tail is cut off first: left in place, the next newline would make it a whole line that never parses.
+        if (this.tornAt !== null) { await fh.truncate(this.tornAt); this.tornAt = null; }
+        await fh.write(line);
+        if (flush) await fh.sync();
+      } catch (err) {
+        throw coded('io', 'the name table could not be written', err);
+      } finally { if (fh) await fh.close().catch(() => {}); }
+    };
+    const mine = this.queue.then(run);
+    this.queue = mine.catch(() => {});
+    return mine;
+  }
+
+  /* A seal, flushed to disk before the caller's PUT. Answers 'added', 'known' (the same sealed bytes) or 'full'. */
+  async addSeal(name, seal) {
+    const s = isStr(NAME_RE, name) ? sealOf(seal) : null;
+    if (!s) throw new TypeError('backuppooltable: addSeal needs a name and a seal { md5, size, period }');
+    const r = this.applySeal(name, s);
+    if (r === 'full') return 'full';
+    if (!r) return 'known';
+    await this.append(Object.assign({ t: 'c', n: name }, s), { flush: true });
+    return 'added';
+  }
+  async prove(name, proof) {
+    const p = isStr(NAME_RE, name) ? proofOf(proof) : null;
+    if (!p) throw new TypeError('backuppooltable: prove needs a name and { md5, size, lock }');
+    if (!this.applyProof(name, p)) return false;
+    await this.append(Object.assign({ t: 'p', n: name }, p));
+    return true;
+  }
+  async demote(name) { if (!this.applyDemote(name)) return false; await this.append({ t: 'd', n: name }); return true; }
+  async drop(name) { if (!this.applyDrop(name)) return false; await this.append({ t: 'x', n: name }); return true; }
+
+  setStat(entry) {
+    const s = statEntryOf(entry);
+    if (!s) throw new TypeError('backuppooltable: setStat needs a whole entry');
+    this.stats.set(s.path, s);       // any write replaces the entry whole
+  }
+  dropStat(p) { this.stats.delete(p); }
+  setManifestNames(names) {
+    const next = new Set();
+    for (const n of names) { if (!isStr(NAME_RE, n)) throw new TypeError('backuppooltable: a manifest name is 64 hex'); next.add(n); }
+    this.manifestNames = next;
+  }
+  setPending(pending) { this.pending = pending && typeof pending === 'object' ? JSON.parse(JSON.stringify(pending)) : null; }
+
+  /* The whole table, atomically. Bounded turns; past its deadline it throws 'deadline' and the file is as it was. */
+  async compact(opts = {}) {
+    const clock = typeof opts.now === 'function' ? opts.now : Date.now;
+    const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
+    const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
+    const lines = [JSON.stringify(this.header)];
+    let n = 0;
+    const step = async () => { if (++n % LINES_PER_TURN === 0) { await turn(); if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline'); } };
+    for (const [name, e] of this.names) {
+      for (const s of e.seals) { lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, s))); await step(); }
+      if (e.proved) {
+        // A proof applies to a seal it matches, so the proved seal is written first.
+        const { md5, size, lock, period } = e.proved;
+        lines.push(JSON.stringify({ t: 'c', n: name, md5, size, period }));
+        lines.push(JSON.stringify({ t: 'p', n: name, md5, size, lock }));
+        await step();
+      }
+    }
+    for (const [p, s] of this.stats) {
+      if (keep && !keep.has(p)) { this.stats.delete(p); continue; }
+      lines.push(JSON.stringify(Object.assign({ t: 's' }, s))); await step();
+    }
+    for (const name of this.manifestNames) { lines.push(JSON.stringify({ t: 'm', n: name })); await step(); }
+    if (this.pending) lines.push(JSON.stringify(Object.assign({ t: 'q' }, this.pending)));
+    if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline');
+    // Wait for appends in flight: their records are already in memory, so in `lines`.
+    await this.queue;
+    writeFile(fileFor(this.org, this.member), lines.join('\n') + '\n');
+    this.tornAt = null;
+  }
+}
+
+function writeFile(f, body) {
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+    require('./securewrite').writeSecret(f, body, 0o600, { atomicOnly: true });
+  } catch (err) { throw coded('io', 'the name table could not be written', err); }
+}
+
+async function startTable(org, member, block) {
+  const header = headerFor(block);
+  writeFile(fileFor(org, member), JSON.stringify(header) + '\n');
+  return new Table(org, member, header);
+}
+
+async function loadTable(org, member, block, opts = {}) {
+  const clock = typeof opts.now === 'function' ? opts.now : Date.now;
+  const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
+  const f = fileFor(org, member);
+  let raw;
+  try {
+    const st = await fs.promises.lstat(f);
+    if (!st.isFile()) throw coded('corrupt', 'the name table is not a file');
+    raw = await fs.promises.readFile(f, { encoding: 'utf8', flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) });
+  } catch (err) {
+    if (err && err.code === 'corrupt') throw err;
+    throw coded('io', 'the name table could not be read', err);
+  }
+  await turn();
+  if (clock() > deadline) throw coded('deadline', 'the name table load passed its deadline');
+  const lines = raw.split('\n');
+  const torn = lines[lines.length - 1] !== '';
+  const tornAt = torn ? Buffer.byteLength(raw, 'utf8') - Buffer.byteLength(lines[lines.length - 1], 'utf8') : null;
+  raw = null;
+  lines.pop();                     // '' after the last newline, or the torn tail (dropped)
+  let first;
+  try { first = JSON.parse(lines[0]); } catch { first = null; }
+  const header = headerOf(first);
+  // A header that is not this block's is a reading (MISMATCH), never a table: the caller takes readings first.
+  if (!header || !sameHeader(header, headerFor(block))) throw coded('mismatch', 'the name table is not this pool key\'s');
+  const t = new Table(org, member, header);
+  t.tornAt = tornAt;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line !== '') {
+      let x;
+      try { x = JSON.parse(line); } catch { throw coded('corrupt', 'a line of the name table does not parse'); }
+      t.applyRecord(x);
+    }
+    if (i % LINES_PER_TURN === 0) { await turn(); if (clock() > deadline) throw coded('deadline', 'the name table load passed its deadline'); }
+  }
+  return t;
+}
+
+module.exports = { fileFor, headerFor, readHeader, reading, startTable, loadTable, statEntryOf, MAX_SEALS };

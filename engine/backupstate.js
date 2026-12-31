@@ -155,6 +155,8 @@ function fileFor(org, member) {
   const h = crypto.createHash('sha256').update(String(org) + '\u0000' + String(member)).digest('hex').slice(0, 24);
   return path.join(dir(), h + '.json');
 }
+/* kosmos#10544 poolup: the chunk pool's name table (engine/backuppooltable.js), beside the state file at a fixed path. */
+function tableFileFor(org, member) { return fileFor(org, member).replace(/\.json$/, '.pooltable'); }
 const b64 = (buf) => Buffer.from(buf).toString('base64url');
 const unb64 = (s) => { try { const b = Buffer.from(String(s), 'base64url'); return b.length === 32 && b64(b) === String(s) ? b : null; } catch { return null; } };
 const isEpoch = (e) => Number.isSafeInteger(e) && e >= 1;
@@ -382,7 +384,16 @@ function* readFileSteps(org, member) {
   const stop = cleanStop(got.stop);
   // A pool block that does not read is dropped, not refused: it costs only dedup (the periods are what restore needs).
   const pool = poolOf(got.pool);
-  return { ok: true, state: Object.assign({ job: cleanJob(got.job), periods }, stop ? { stop } : {}, pool ? { pool } : {}) };
+  // kosmos#10544 poolup (plan section 1): the UNKNOWN reading, taken HERE, at parse, before any write of the run can put
+  // every field in and erase the evidence. No block (or one an older build rebuilt) and a name table at the path: no
+  // recorded key owns that table, so a rotation is owed. On a block it is set on the block (and so written); with no
+  // block, poolUnknown (memory only) makes forEpoch's new block carry it, and the next parse finds it again until then.
+  let poolUnknown = false;
+  if (!pool || pool.legacy === true) {
+    try { fs.lstatSync(tableFileFor(org, member)); poolUnknown = true; } catch { /* none there, or unreadable: the next parse looks again */ }
+  }
+  if (poolUnknown && pool) pool.rotationOwed = true;
+  return { ok: true, state: Object.assign({ job: cleanJob(got.job), periods }, stop ? { stop } : {}, pool ? { pool } : {}, poolUnknown && !pool ? { poolUnknown: true } : {}) };
 }
 
 /* Throws unless the file for (org, member) is absent or reads as this module's (readState's own test), with err.retry
@@ -501,6 +512,7 @@ function forEpoch(state, epoch, opts = {}) {
   for (const k of POOL_FIELDS) carried[k] = p && p[k] !== undefined ? copyField(p[k]) : null;
   carried.bucket = null;
   if (p && p.epoch === epoch && p.memberKeyId !== opts.memberKeyId) carried.rotationOwed = true;
+  if (!p && state && state.poolUnknown === true) carried.rotationOwed = true;   // the UNKNOWN reading, from readState
   // A new block carries no legacy flag: it is written with every field (legacy is read only at parse).
   return Object.assign({ epoch, memberKeyId: opts.memberKeyId, namingKey: opts.newKey ? opts.newKey() : backupkeys.newNamingKey() }, carried);
 }
@@ -574,4 +586,4 @@ function discardState(org, member) {
   }
 }
 
-module.exports = { readState, readStateAsync, writeState, writeStateAsync, forPeriod, forEpoch, withPool, withRun, withPeriod, discardState, fileFor, POOL_FIELDS };
+module.exports = { readState, readStateAsync, writeState, writeStateAsync, forPeriod, forEpoch, withPool, withRun, withPeriod, discardState, fileFor, tableFileFor, POOL_FIELDS };
