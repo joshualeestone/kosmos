@@ -547,3 +547,61 @@ test('review b1 r7: a name in both lists with another left out; empty owner segm
     assert.equal(up.storedMatches({ kind: 'stored', etag: 'B'.repeat(32) }, 'a'.repeat(32)), false, 'CONTROL: another MD5');
   } finally { await b.close(); }
 });
+
+test('review b1 r8: what the parsers hand on is exact; edges of the head window, the local coordinator, names and sizes, a 500', async () => {
+  const b = await bucket();
+  try {
+    up.allowHttpForTests(true);
+    const host = new URL(b.base).host;
+    // A grant's values, read against what the coordinator sent.
+    let sent;
+    const g = await up.askPoolGrant(coordinator(b, { tamper: (d) => { sent = JSON.parse(JSON.stringify(d)); } }).macRequest, [entry(1)], null, null, '1');
+    assert.equal(g.ok, true);
+    assert.equal(g.bucketPrefix, `${host}/bucket/`);
+    assert.equal(g.expiresAtMs, Date.parse(sent.expires_at));
+    assert.equal(g.uploads[0].retainMs, Date.parse(sent.pool_uploads[0].headers['x-amz-object-lock-retain-until-date']));
+    assert.equal(g.owner, OWNER, 'the owner read from the answer when none was known');
+    let hsent;
+    const h = await up.askPoolHead(coordinator(b, { rows: [pname(1)], tamper: (d) => { hsent = JSON.parse(JSON.stringify(d)); } }).macRequest, [pname(1)], null, null, '1');
+    assert.equal(h.ok, true);
+    assert.equal(h.bucketPrefix, `${host}/bucket/`);
+    assert.equal(h.expiresAtMs, Date.parse(hsent.expires_at));
+    assert.equal(h.owner, OWNER);
+    // The five-minute head window, just past it: 301 s.
+    const past = (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-Expires=300', 'X-Amz-Expires=301'); d.expires_at = iso(Date.parse(d.expires_at) + 1000); };
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)], tamper: past }).macRequest, [pname(1)], OWNER, null, '1')).ok, false, '301 s');
+    // A key over S3's limit in bytes, under it in characters.
+    const wide = `${'\u00e9'.repeat(600)}/acct1`;
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)], owner: wide }).macRequest, [pname(1)], null, null, '1')).ok, false, 'a key of 1278 bytes in 678 characters');
+    // Names and sizes are refused before anything is sent.
+    const c = coordinator(b);
+    for (const name of ['a'.repeat(65), 'x' + 'a'.repeat(64), 'A'.repeat(64)]) {
+      assert.equal((await up.askPoolGrant(c.macRequest, [{ name, object: entry(1).object }], OWNER, null, '1')).ok, false, `grant name ${name.slice(0, 4)}.. (${name.length})`);
+      assert.equal((await up.askPoolHead(c.macRequest, [name], OWNER, null, '1')).ok, false, `head name ${name.slice(0, 4)}.. (${name.length})`);
+    }
+    assert.equal((await up.askPoolGrant(c.macRequest, [{ name: pname(1), object: Buffer.alloc(up.MAX_OBJECT + 1) }], OWNER, null, '1')).ok, false, 'one byte over MAX_OBJECT');
+    assert.equal(c.bodies.length, 0, 'nothing was sent');
+    // A 500, S3's usual transient error, is a retry.
+    const url = h.heads.get(pname(1)).url;
+    b.script.set(keyOf(pname(1)), [[500]]);
+    assert.equal((await up.headPool(fetch, url)).kind, 'retry', '500');
+  } finally { await b.close(); }
+});
+
+test('review b1 r8: with the test seam off, a loopback link is accepted only when the coordinator is on this Mac', async () => {
+  const b = await bucket();
+  const was = process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR;
+  try {
+    up.allowHttpForTests(false);
+    delete process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR;
+    assert.equal((await up.askPoolGrant(coordinator(b).macRequest, [entry(1)], OWNER, null, '1')).ok, false, 'CONTROL: the real coordinator never names a loopback url');
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)] }).macRequest, [pname(1)], OWNER, null, '1')).ok, false, 'CONTROL: nor a loopback head link');
+    process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = 'http://127.0.0.1:9';
+    assert.equal((await up.askPoolGrant(coordinator(b).macRequest, [entry(1)], OWNER, null, '1')).ok, true, 'a coordinator on this Mac may name its own bucket');
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)] }).macRequest, [pname(1)], OWNER, null, '1')).ok, true, 'and its own head links');
+  } finally {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR; else process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = was;
+    up.allowHttpForTests(true);
+    await b.close();
+  }
+});

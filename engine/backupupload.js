@@ -114,7 +114,7 @@ const QUERY_ALLOWED = ['X-Amz-Algorithm', 'X-Amz-Credential', 'X-Amz-Date', 'X-A
 // locks to the end of the week plus 30 days plus the window, or the next week's end in a week's last day, so about
 // 31 days 15 minutes to 38 days 15 minutes. Outside [29, 39] days is a coordinator bug that would lock for the wrong time.
 const LOCK_MIN_MS = 29 * 86400 * 1000, LOCK_MAX_MS = 39 * 86400 * 1000;
-const MAX_KEY_LEN = 1024;                // S3's own limit on a key, in bytes of UTF-8 (checked as characters, which is stricter)
+const MAX_KEY_LEN = 1024;                // S3's own limit on a key, in bytes of UTF-8 (counted as S3 counts it, review b1 r8)
 const MIN_LINK_S = 60;                   // a presigned link lasting under this is refused (checkLink says why)
 const SIGNED_SLACK_MS = 60 * 1000;       // how far a link's signed end may sit from its answer's expires_at
 const HEAD_TIMEOUT_MS = 30 * 1000;       // one pool HEAD's timeout (headPool)
@@ -172,12 +172,14 @@ function localCoordinator() {
 function localUploadOk(u) { return localCoordinator() && !!u && typeof u.url === 'string' && loopbackUrl(u.url); }
 function localBucketOk(bucket) { return localCoordinator() && typeof bucket === 'string' && loopbackUrl('http://' + bucket.split('/')[0] + '/'); }
 
+// A nonce that makes every request body unique (the coordinator refuses a replayed one).
+const freshNonce = () => crypto.randomBytes(16).toString('hex');
 const md5b64 = (buf) => crypto.createHash('md5').update(buf).digest('base64');
 const sha256b64 = (buf) => crypto.createHash('sha256').update(buf).digest('base64');
 
 /* The request body for one batch: sizes and MD5s in order, plus a nonce that makes every body unique. */
 function grantBody(objects) {
-  return { chunks: objects.map((o) => ({ size: o.object.length, md5: md5b64(o.object) })), nonce: crypto.randomBytes(16).toString('hex') };
+  return { chunks: objects.map((o) => ({ size: o.object.length, md5: md5b64(o.object) })), nonce: freshNonce() };
 }
 
 /* The status and refusal code from a refusal the tunnel passed back as text, or nulls when the text carries none. */
@@ -275,7 +277,7 @@ function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, 
    What spans uploads (a repeated key or url, one bucket per grant and per run) is the caller's. */
 function checkOne(u, label, bytes, bind, expiresAtMs, allowHttp, locked = true) {
   if (!u || typeof u !== 'object') return { ok: false, because: `${label} is not an object` };
-  if (typeof u.key !== 'string' || !u.key || u.key.length > MAX_KEY_LEN) return { ok: false, because: `${label} has no usable key` };
+  if (typeof u.key !== 'string' || !u.key || Buffer.byteLength(u.key) > MAX_KEY_LEN) return { ok: false, because: `${label} has no usable key` };
   const l = checkLink(u.key, u.url, label, expiresAtMs, allowHttp, GRANT_WINDOW_MS, 'a grant', "the grant's");
   if (!l.ok) return l;
   const { url, pre, signedAtMs, xe } = l;
@@ -604,7 +606,7 @@ function poolEntryProblem(e, i) {
 
 /* The body of a pool-only grant (the walk asks for pool chunks alone; `chunks` stays empty). Each name once. */
 function poolGrantBody(entries) {
-  return { chunks: [], pool: entries.map((e) => ({ name: e.name, size: e.object.length, md5: md5b64(e.object) })), nonce: crypto.randomBytes(16).toString('hex') };
+  return { chunks: [], pool: entries.map((e) => ({ name: e.name, size: e.object.length, md5: md5b64(e.object) })), nonce: freshNonce() };
 }
 
 /* The pool key a grant must give for a name: <org>/<account>/<epoch>/pool/<name>, under the run's owner. Its epoch is
@@ -632,7 +634,8 @@ function remainingOf(r) {
    exact pool key, under the run's owner, epoch and bucket. No `uploads` (the request named no chunks). A key an
    earlier grant in this run gave is ALLOWED, unlike a chunk's: a regrant for the same name on expiry returns the same
    pool key (plan c), and a pool 412 is never read as stored, so the uniqueness a chunk's 412 rule rests on is not
-   needed. Returns { ok, expiresAtMs, lifetimeMs, uploads: [{ key, url, headers, retainMs }], bucketPrefix } or
+   needed. Returns { ok, expiresAtMs, lifetimeMs, uploads: [{ key, url, headers, retainMs }], bucketPrefix, owner, period,
+   remaining } or
    { ok: false, because, otherEpoch? }. */
 function parsePoolGrant(data, entries, owner, runBucket, epoch) {
   const allowHttp = httpForTests;
@@ -687,7 +690,7 @@ const putPool = (fetchFn, up, bytes, timeoutMs) => putOne(fetchFn, up, bytes, fa
    `host`, lasting at most the route's five minutes and agreeing with expires_at. Returns { ok, url, prefix } or
    { ok: false, because }. */
 function checkHead(h, label, expiresAtMs, allowHttp) {
-  if (!h || typeof h !== 'object' || typeof h.key !== 'string' || !h.key || h.key.length > MAX_KEY_LEN) return { ok: false, because: `${label} has no key` };
+  if (!h || typeof h !== 'object' || typeof h.key !== 'string' || !h.key || Buffer.byteLength(h.key) > MAX_KEY_LEN) return { ok: false, because: `${label} has no key` };
   const l = checkLink(h.key, h.url, label, expiresAtMs, allowHttp, POOL_HEAD_WINDOW_MS, 'a pool-head link', "the answer's");
   if (!l.ok) return l;
   const { url, pre } = l;
@@ -741,7 +744,7 @@ async function askPoolHead(macRequest, names, owner, runBucket, epoch) {
   if (!Array.isArray(names) || names.length < 1 || names.length > MAX_PER_GRANT || !names.every((n) => typeof n === 'string' && POOL_NAME.test(n)) || new Set(names).size !== names.length) {
     return { ok: false, out: { because: `a pool-head request names 1 to ${MAX_PER_GRANT} distinct pool names` } };
   }
-  const r = await askSigned(macRequest, POOL_HEAD_ROUTE, () => ({ names: names.slice(), nonce: crypto.randomBytes(16).toString('hex') }), (d) => parsePoolHead(d, names, owner, runBucket, epoch));
+  const r = await askSigned(macRequest, POOL_HEAD_ROUTE, () => ({ names: names.slice(), nonce: freshNonce() }), (d) => parsePoolHead(d, names, owner, runBucket, epoch));
   // The route spends nothing, so askSigned's grantSpent (set on every answer it refuses) does not apply (review b1 r2).
   if (!r.ok && r.out) delete r.out.grantSpent;
   return r;
@@ -1011,8 +1014,8 @@ async function uploadManifestInner(deps, bytes, o, st) {
     // A hand-over's route takes the digest as standard base64 (it goes into the signed x-amz-checksum-sha256 header):
     // kosmos-relay coordinator/src/handover.rs mac_manifest refuses anything but b64_32 (handover_bad_hash).
     const g = await askSigned(deps.macRequest, ho ? HANDOVER_MANIFEST_ROUTE : MANIFEST_ROUTE,
-      () => (ho ? { id: ho.id, sha256: sha256b64(bytes), size: bytes.length, nonce: crypto.randomBytes(16).toString('hex') }
-        : Object.assign({ sha256, size: bytes.length }, snapshot !== undefined ? { snapshot } : {}, { nonce: crypto.randomBytes(16).toString('hex') })),
+      () => (ho ? { id: ho.id, sha256: sha256b64(bytes), size: bytes.length, nonce: freshNonce() }
+        : Object.assign({ sha256, size: bytes.length }, snapshot !== undefined ? { snapshot } : {}, { nonce: freshNonce() })),
       (d) => parseManifestGrant(d, bytes, o.bucket, epoch, snapshot, ho));
     const earlier = st.granted;   // a grant answered before THIS request (read before this one's answer is counted)
     if (g.out && g.out.grantSpent) st.granted = true;
