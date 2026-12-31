@@ -449,11 +449,11 @@ test('an append refuses a file replaced or shortened under the table, never writ
   const t = await pt.startTable(org, member, b);
   await t.addSeal(name(1), seal(1));
   const f = pt.fileFor(org, member);
-  // Replaced by a file of the SAME size (another table at the path, holding the same record): only the inode differs.
-  const other = await pt.startTable(org, member, b);
-  await other.addSeal(name(1), seal(1));
+  // Replaced by a file of the SAME size and bytes from outside this process: only the inode differs (no write count moves).
+  fs.copyFileSync(f, f + '.copy');
+  fs.renameSync(f + '.copy', f);
   const sameSize = fs.statSync(f).size;
-  await assert.rejects(t.addSeal(name(2), seal(2)), (e) => e.code === 'io');
+  await assert.rejects(t.addSeal(name(2), seal(2)), (e) => e.code === 'io' && e.cause && e.cause.code === 'EREPLACED');
   assert.equal(fs.statSync(f).size, sameSize, 'the new file was not written');
   // Shortened in place.
   const t2 = await pt.loadTable(org, member, b);
@@ -765,4 +765,31 @@ test('round 11: a start waits for a write in flight on the path; the new table w
   assert.equal(await fresh.addSeal(name(2), seal(2)), 'added', 'the started table is the current one');
   await assert.rejects(a.addSeal(name(3), seal(3)), (e) => e.cause && e.cause.code === 'ESTALE');
   assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()], [name(2)]);
+});
+
+test('round 12: a writer outside this process: a compaction refuses a grown file, and with a torn tail neither a cut nor a rename passes the end the table read', { timeout: 10000 }, async () => {
+  const b = block();
+  const outside = (i) => JSON.stringify(Object.assign({ t: 'c', n: name(i) }, seal(i))) + '\n';
+  {
+    const [org, member] = ids();
+    const t = await pt.startTable(org, member, b);
+    await t.addSeal(name(1), seal(1));
+    fs.appendFileSync(pt.fileFor(org, member), outside(2));   // a whole line, no write count moves
+    await assert.rejects(t.compact(), (e) => e.code === 'io');
+    assert.equal((await pt.loadTable(org, member, b)).names.has(name(2)), true, 'the outside seal stands');
+  }
+  for (const mode of ['append', 'compact']) {
+    const [org, member] = ids();
+    const s = await pt.startTable(org, member, b);
+    await s.addSeal(name(1), seal(1));
+    const f = pt.fileFor(org, member);
+    fs.appendFileSync(f, '{"t":"c","n":"ab');                // torn
+    const t = await pt.loadTable(org, member, b);
+    // Outside, the torn tail is completed into nothing and a whole seal lands past it (the file grows past knownEnd).
+    fs.appendFileSync(f, '\n' + outside(2));
+    assert.ok(fs.statSync(f).size > t.knownEnd);
+    if (mode === 'append') await assert.rejects(t.addSeal(name(3), seal(3)), (e) => e.code === 'io');
+    else await assert.rejects(t.compact(), (e) => e.code === 'io');
+    assert.ok(fs.readFileSync(f, 'utf8').includes(outside(2)), `${mode}: the outside line is still there`);
+  }
 });
