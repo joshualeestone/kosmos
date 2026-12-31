@@ -61,6 +61,7 @@ const store = require('./store');
 const { envDelete, envSet } = require('./win32env');   // #5386: on Windows any spelling of the name counts
 
 const REFRESH_MS = 6 * 60 * 60 * 1000;
+const RETRY_MS = 30 * 60 * 1000;
 const RUN_TIMEOUT_MS = 60 * 1000;
 const MAX_ROWS = 200;
 const MAX_NAME = 80;
@@ -83,7 +84,7 @@ function clean(v, max) {
 function stateOf(words) {
   const w = String(words || '').replace(/^[^A-Za-z]+/, '').toLowerCase();
   if (/^disabled\b/.test(w)) return 'off';
-  if (/^needs\b|authenticat/.test(w)) return 'needs-sign-in';
+  if (/^needs\b/.test(w)) return 'needs-sign-in';
   if (/^failed\b|^error\b|^disconnected\b/.test(w)) return 'failed';
   if (/^connected\b/.test(w)) return 'on';
   return 'unknown';
@@ -95,12 +96,14 @@ const HEADER_RE = /^(Checking MCP server health|No MCP servers configured)/m;
 /* One connector line: `claude.ai <name>: <url> - <state>`, or `claude.ai <name>: - <state>` with no URL. Anchored on
    the URL's scheme (`https://`), so free text in the state ("Failed to connect: HTTP - 502") can never move the split
    and carry the URL into the name (review 4 measured exactly that with an unanchored split). The name is the shortest
-   text that reaches ": <scheme>://" or ": - ", so a name may hold ": ". A name that still holds "://" is refused, and
-   the whole answer reads could-not-read. Null when the line is not that shape. */
+   text that reaches ": <scheme>://" or ": - ", so a name may hold ": ". A name that still looks like it holds a
+   URL ("//", "?" or "="), or a state that holds "://" (a name with ": - " in it, cut short), is refused, and the whole
+   answer reads could-not-read. That catches the URL shapes we know, not every string a URL could be. Null when the
+   line is not that shape. */
 const LINE_RE = /^claude\.ai (.+?): (?:[a-z][a-z0-9+.-]*:\/\/\S+ )?- (.+)$/i;
 function lineOf(line) {
   const m = LINE_RE.exec(line);
-  if (!m || m[1].includes('://')) return null;
+  if (!m || /\/\/|[?=]/.test(m[1]) || m[2].includes('://')) return null;
   return { name: m[1], words: m[2] };
 }
 function parse(text) {
@@ -116,8 +119,8 @@ function parse(text) {
     const name = l ? clean(l.name, MAX_NAME) : '';
     if (!name) return { ok: false };
     const words = l.words;
-    if (seen.has(name.toLowerCase())) continue;
-    seen.add(name.toLowerCase());
+    if (seen.has(name)) continue;   // exact names: "Docs" and "docs" are two connectors
+    seen.add(name);
     rows.push({ name, state: stateOf(words) });
     if (rows.length > MAX_ROWS) return { ok: false };   // a cut list would read as the whole one
   }
@@ -153,9 +156,13 @@ function view(deps) {
   return { ...read(), hasAccount };
 }
 
+/* Due when never read, after REFRESH_MS, or after RETRY_MS when some account could not be read last time (a network
+   blip at the 6-hour tick should not hold "Could not read" for six hours). */
 function due(now) {
-  const at = read().at;
-  return at == null || (now == null ? Date.now() : now) - at >= REFRESH_MS;
+  const r = read();
+  if (r.at == null) return true;
+  const age = (now == null ? Date.now() : now) - r.at;
+  return age >= (r.accounts.some((a) => !a.ok) ? RETRY_MS : REFRESH_MS);
 }
 
 /* The same test as engine/claudesignout.js mayRunForReal (see NOT ON A TEST BOARD above). Unreadable answers no. */
@@ -299,4 +306,4 @@ function refresh(deps) {
   return inflight;
 }
 
-module.exports = { REFRESH_MS, STATES, AUTH_ENV, file, parse, runBases, stateOf, trustedAbove, mayRunForReal, read, view, due, refresh, setRunner };
+module.exports = { REFRESH_MS, RETRY_MS, STATES, AUTH_ENV, file, parse, runBases, stateOf, trustedAbove, mayRunForReal, read, view, due, refresh, setRunner };
