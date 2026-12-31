@@ -549,3 +549,33 @@ test('a set-aside that cannot be journaled gives the group\'s charge back and as
   assert.deepEqual(run.charge, { objects: 0, bytes: 0 });
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE], 'no grant asked');
 }));
+
+test('an extend refused before it was sent gives its charge back, and what a pass extended before it ended is listed', () => at(async (b) => {
+  let t = await newTable(), c = coordinator(b, { rows: [pname(1)], refuse: { [up.EXTEND_ROUTE]: { ok: false, notSent: true, because: 'not connected' } } }), run = runOf();
+  await t.addSeal(pname(1), sealOf(1)); await t.prove(pname(1), { md5: sealOf(1).md5, size: sealOf(1).size, lock: Date.now() + DAY });
+  let r = await pw.storeBatch(deps(c), t, [item(1)], ctx, run);
+  assert.equal(r.end, 'weekly');
+  assert.deepEqual(run.charge, { objects: 0, bytes: 0 }, 'nothing reached the relay');
+  // An extend pass that ends after extending one name: that name is in proved.
+  t = await newTable(); c = coordinator(b, { rows: [pname(2), pname(3)] });
+  for (const i of [2, 3]) { b.stored.set(keyOf(pname(i)), object(i)); await t.addSeal(pname(i), sealOf(i)); await t.prove(pname(i), { md5: sealOf(i).md5, size: sealOf(i).size, lock: Date.now() + DAY }); }
+  b.script.set(`RETENTION ${keyOf(pname(3))}`, [[503], [503], [503], [503], [503], [503]]);
+  r = await pw.storeBatch(deps(c), t, [item(2), item(3)], ctx, runOf());
+  assert.equal(r.ok, false);
+  assert.ok(r.proved.has(pname(2)), r.because);
+  assert.equal(r.proved.has(pname(3)), false);
+}));
+
+test('a pool-head answer that fails its checks is access; one naming another epoch is moved', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { rows: [pname(1)] });
+  await t.addSeal(pname(1), sealOf(1));
+  const inner = c.macRequest;
+  c.macRequest = async (m, route, body) => { const r = await inner(m, route, body); if (route === up.POOL_HEAD_ROUTE) r.data.heads[0].key = keyOf(pname(2)); return r; };
+  let r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.end, 'access', r.because);
+  const c2 = coordinator(b, { rows: [pname(1)] });
+  const inner2 = c2.macRequest;
+  c2.macRequest = async (m, route, body) => { const x = await inner2(m, route, body); if (route === up.POOL_HEAD_ROUTE) x.data.epoch = 2; return x; };
+  r = await pw.storeBatch(deps(c2), t, [item(1)], ctx, runOf());
+  assert.equal(r.end, 'moved', r.because);
+}));

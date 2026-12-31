@@ -104,3 +104,13 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
     journal leaves at most 16 seals never PUT; each is a CANDIDATE whose next HEAD answers 404 and is PUT then. Bounded,
     and it lets one grant serve the group.
   - DECIDED (N5): storeBatch puts no cap on items; c2b's batch size bounds the plaintext the seal closures keep alive.
+- Round 3 (sonnet, ef3ec80ffa): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT. Fixed:
+  - W1: a pool-head answer that fails its checks is access (askPoolHead now marks it badAnswer instead of dropping the
+    mark), as c1 reads a bad /extend answer; another epoch or bucket stays moved.
+  - N1: seal() may be called a second time for one name (412, HEAD proof, extend demotes, round 2); the contract says so.
+  - N2: what an extend pass extended before it ended is listed in proved.
+  - N3: a test for the extend refund (refused before sending gives the charge back).
+  - N4 NOT CHANGED: the table's PERIOD_RE refuses the coordinator's p<seconds> fallback label (a time outside years
+    -9999 to 9999), so periodEndMs's p branch is unreachable through a stored seal. It predates this slice, and
+    takeSnapshot refuses such a clock before any of this runs.
+  - 30 tests; round 3 mutants 3 of 3 red.
