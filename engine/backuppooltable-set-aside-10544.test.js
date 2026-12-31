@@ -1,8 +1,8 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
-// kosmos#10544 poolup slice c2a: the name table's SET-ASIDE seals (engine/backuppooltable.js setAside / release / entry).
+// kosmos#10544 poolup slice c2a: the name table's SET-ASIDE seals (engine/backuppooltable.js setAside / entry).
 // At four seals, after a possibly-absent HEAD, the oldest seal is set aside so a new one can be added; a HEAD is still
-// compared against it, a proof clears it, and it survives a reload and a compaction.
+// compared against it, a proof or a drop clears it, and it survives a reload and a compaction.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -64,20 +64,7 @@ test('a HEAD 200 on a set-aside seal proves it, and the proof clears every set-a
   assert.equal('aside' in t.names.get(name(1)), false, 'no field left on the entry');
 });
 
-test('release drops the set-aside seals only', async () => {
-  const t = await pt.startTable(...ids(), block());
-  assert.equal(await t.release(name(1)), false, 'no entry');
-  await full(t, name(1));
-  assert.equal(await t.release(name(1)), false, 'nothing set aside');
-  await t.setAside(name(1));
-  assert.equal(await t.release(name(1)), true);
-  const e = await t.entry(name(1));
-  assert.deepEqual(e.aside, []);
-  assert.equal(e.seals.length, 3, 'the other seals stay');
-  assert.equal(await t.prove(name(1), { md5: md5(2), size: 102, lock: 3_000_000_000_000 }), false, 'a released seal proves nothing');
-});
-
-test('the journal reads back a set-aside and a release, and both are on disk when they resolve', async () => {
+test('the journal reads back a set-aside, on disk when it resolves', async () => {
   const [org, member] = ids();
   const b = block();
   const t = await pt.startTable(org, member, b);
@@ -87,8 +74,7 @@ test('the journal reads back a set-aside and a release, and both are on disk whe
   await t.addSeal(name(1), seal(9));
   await full(t, name(2));
   await t.setAside(name(2));
-  await t.release(name(2));
-  assert.deepEqual(lines(org, member).at(-1), { t: 'r', n: name(2) });
+  await t.drop(name(2));
   const back = await pt.loadTable(org, member, b);
   assert.deepEqual(await back.entry(name(1)), await t.entry(name(1)));
   assert.deepEqual(await back.entry(name(2)), await t.entry(name(2)));
@@ -128,5 +114,4 @@ test('entry answers a copy: changing it changes nothing in the table', async () 
   assert.deepEqual((await t.entry(name(1))).seals, [seal(1)]);
   await assert.rejects(t.entry('zz'), /entry needs/);
   await assert.rejects(t.setAside('zz'), /setAside needs/);
-  await assert.rejects(t.release('zz'), /release needs/);
 });
