@@ -121,8 +121,16 @@ cf="$(_kosmos_machine_claim_file)"
 ( KOSMOS_MACHINE_CLAIM_MINUTES=1 kosmos_claim_machine ) >/dev/null 2>&1   # a claim one minute from lapsing, the cut's
 ck=""; exp1=0; read -r ck _ exp1 _ < "$cf" 2>/dev/null
 [ -n "$ck" ] && [ "$exp1" -gt 0 ] && pass "2c CONTROL: the cut's claim is written" || fail "2c FIXTURE: no claim written, so the renewal arms prove nothing"
+# kosmos#12042 review 2: the poll that renews the claim also touches the cut's marker (the queue's sign that this cut
+# still renews), never creating one. _cut_marker_touch is lifted from release.sh, like _rel_prepush.
+eval "$(awk '/^_cut_marker_touch\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$rel")"
+command -v _cut_marker_touch >/dev/null 2>&1 && pass "2c release.sh defines _cut_marker_touch" || fail "2c release.sh has no _cut_marker_touch to run"
+mf="$KOSMOS_RUN_MARKER_DIR/cut.$$"; printf 'c\nx\n' > "$mf"; perl -e '$t = time - 600; utime $t, $t, shift' "$mf"
 out="$(KOSMOS_MACHINE_CLAIM_COOKIE="$ck" _rel_prepush 2>&1)"
 exp2=0; read -r _ _ exp2 _ < "$cf" 2>/dev/null
+mage=$(( $(date +%s) - $(stat -f %m "$mf" 2>/dev/null || stat -c %Y "$mf") ))
+[ "$mage" -le 5 ] && pass "2c a poll that renews also touches the cut's marker" || fail "2c the cut's marker was left $mage s old"
+rm -f "$mf"
 [ "$exp2" -ge $(( $(date +%s) + 25 * 60 )) ] && pass "2c a poll renews the cut's own claim to 30 minutes (it was a minute from lapsing)" || fail "2c not renewed: expiry $exp2, before $exp1"
 printf 'someone-else %s %s otherhost queued run (not a cut): theirs\n' "$$" "$(( $(date +%s) + 120 ))" > "$cf"
 before="$(cat "$cf")"

@@ -6,13 +6,15 @@
 # 9,643 s against 9,000 s of cover), so for 5 to 11 minutes the claim file was gone while release.sh ran. queued-heavy.sh
 # honoured a live cut only before going BESIDE a holder; an ordinary take on a box with no claim did not ask, so a queued
 # full suite could start beside the cut's own suite. _qh_clear now asks _qh_cut_fresh: a cut marker that is not this
-# run's own (by cookie), whose pid still runs the recorded command, touched within one claim length (release.sh touches
-# it at each step and renewal, so a hung cut frees the queue when its claim would have lapsed).
+# run's own (by cookie), whose pid still runs the recorded command, touched within one claim length plus a margin
+# (release.sh touches it at each step and renewal, so a step that outruns its renewals is still covered, and a hung cut
+# frees the queue a bounded time after its last renewal).
 #
 # Everything runs against a private marker dir and HOME inside this test's folder, with a stand-in process for the cut,
 # so no real cut is needed and a real one is never seen. Every wrapper run has a deadline, so a hang reads BAD.
 unset KOSMOS_MACHINE_CLAIM_COOKIE KOSMOS_LIGHT_SIDE_COOKIE KOSMOS_ANNOUNCED_RUN KOSMOS_QUEUE_CLASS KOSMOS_NO_WAIT \
-  KOSMOS_WAIT_MAX_S KOSMOS_SIDE_AWARE KOSMOS_SIDE_CAPABLE KOSMOS_RUN_COOKIE_CUT QUEUED_HEAVY_CLAIM_MIN 2>/dev/null
+  KOSMOS_WAIT_MAX_S KOSMOS_SIDE_AWARE KOSMOS_SIDE_CAPABLE KOSMOS_RUN_COOKIE_CUT QUEUED_HEAVY_CLAIM_MIN \
+  KOSMOS_MACHINE_CLAIM_MINUTES KOSMOS_CUT_FRESH_MARGIN_MIN KOSMOS_IGNORE_MACHINE_CLAIM 2>/dev/null
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(dirname "$HERE")"
 REAL_QH="$HERE/queued-heavy.sh"
 S=$(mktemp -d "${TMPDIR:-/tmp}/qhcutlapse-12042.XXXXXX") || exit 1
@@ -45,8 +47,11 @@ mark
 # 1. The defect: a renewing cut, no claim on the box, an ordinary run. It is held (KOSMOS_NO_WAIT=1 gives up at once),
 #    its command never runs and it leaves no claim. Before kosmos#12042 it ran.
 rm -f "$S/ran"; o=$(KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
-ok "an ordinary run is held by a renewing cut with no claim (rc=$rc), and says so" '[ "$rc" != 0 ] && [ ! -e "$S/ran" ] && printf "%s" "$o" | grep -q "a release cut is running on this Mac (pid $OTHER)"'
-ok "the held run left no machine claim" '[ ! -e "$S/m/machine-claim" ]'
+ok "an ordinary run is held by a renewing cut with no claim (rc=$rc), and says so" '[ "$rc" != 0 ] && [ ! -e "$S/ran" ] && grep -qF "a release cut is running on this Mac (pid $OTHER)" <<<"$o"'
+# 1b. The claim's own override passes this hold too, as the claim's refusal says (review 2).
+rm -f "$S/ran"; o=$(KOSMOS_IGNORE_MACHINE_CLAIM=1 KOSMOS_NO_WAIT=1 qh "override" touch "$S/ran" 2>&1); rc=$?
+ok "KOSMOS_IGNORE_MACHINE_CLAIM=1 runs anyway (rc=$rc)" '[ "$rc" = 0 ] && [ -e "$S/ran" ]'
+rm -f "$S/m/machine-claim"
 
 # 2. The cut's own run carries its cookie, so its own cut does not hold it.
 rm -f "$S/ran"; o=$(KOSMOS_RUN_COOKIE_CUT="$COOKIE" KOSMOS_NO_WAIT=1 qh "the cut's suite" touch "$S/ran" 2>&1); rc=$?
@@ -56,14 +61,15 @@ ok "a run the cut started goes (rc=$rc)" '[ "$rc" = 0 ] && [ -e "$S/ran" ]'
 rm -f "$S/ran"; o=$(KOSMOS_RUN_COOKIE_CUT="not-the-cut" KOSMOS_NO_WAIT=1 qh "stale cookie" touch "$S/ran" 2>&1); rc=$?
 ok "a cookie that is not the live cut's is held (rc=$rc)" '[ "$rc" != 0 ] && [ ! -e "$S/ran" ]'
 
-# 4. The bound: with a one-minute claim, a cut last renewed 30 s ago still holds the queue (CONTROL), and one last
-#    renewed 2 minutes ago (a hung step whose renewer has given up) does not.
-age 30 "$S/m/cut.$OTHER"
-rm -f "$S/ran"; o=$(QUEUED_HEAVY_CLAIM_MIN=1 KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
-ok "CONTROL: a cut renewed 30 s ago holds a one-minute queue (rc=$rc)" '[ "$rc" != 0 ] && [ ! -e "$S/ran" ]'
-age 120 "$S/m/cut.$OTHER"
-rm -f "$S/ran"; o=$(QUEUED_HEAVY_CLAIM_MIN=1 KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
-ok "a cut not renewed for 2 minutes no longer holds a one-minute queue (rc=$rc)" '[ "$rc" = 0 ] && [ -e "$S/ran" ]'
+# 4. The bound, with a one-minute claim and a one-minute margin (two minutes in all): a cut last renewed 90 s ago, past
+#    its claim (the card's case: a step that outran its renewals), still holds the queue; one last renewed 150 s ago (a
+#    hung step whose renewer gave up) does not. The CONTROL is the 90 s arm: without the margin it would not hold.
+age 90 "$S/m/cut.$OTHER"
+rm -f "$S/ran"; o=$(KOSMOS_MACHINE_CLAIM_MINUTES=1 KOSMOS_CUT_FRESH_MARGIN_MIN=1 KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
+ok "a cut renewed 90 s ago, past its one-minute claim, still holds (rc=$rc)" '[ "$rc" != 0 ] && [ ! -e "$S/ran" ]'
+age 150 "$S/m/cut.$OTHER"
+rm -f "$S/ran"; o=$(KOSMOS_MACHINE_CLAIM_MINUTES=1 KOSMOS_CUT_FRESH_MARGIN_MIN=1 KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
+ok "a cut not renewed for 150 s no longer holds a two-minute window (rc=$rc)" '[ "$rc" = 0 ] && [ -e "$S/ran" ]'
 rm -f "$S/m/machine-claim"; mark
 
 # 5. A marker whose pid now runs another command (a recycled pid) is no cut.

@@ -319,7 +319,8 @@ n11c="$(renew_count ':' 12)"
 [ "$n11c" = 12 ] && pass "#12042 CONTROL: KOSMOS_CUT_RENEW_MAX=12 gives 12" || fail "#12042 CONTROL: KOSMOS_CUT_RENEW_MAX=12 gave ${n11c:-none}"
 
 # Arm 12 (kosmos#12042): step() and each renewal touch the cut's marker, which is the queue's sign that the cut still
-# renews (queued-heavy.sh _qh_cut_fresh). The marker is set 10 minutes old before each look. CONTROL: touching never
+# renews (queued-heavy.sh _qh_cut_fresh). The marker is set 10 minutes old before each look; the renewal's look
+# polls up to 60 s, so it fails only when no renewal ever touches it. CONTROL: touching never
 # creates a marker the cut did not write.
 rm -f "$CLAIM"
 cut_run '
@@ -328,7 +329,8 @@ cut_run '
   old() { perl -e "\$t = time - 600; utime \$t, \$t, shift" "$mf"; }
   age() { echo $(( $(date +%s) - $(stat -f %m "$mf" 2>/dev/null || stat -c %Y "$mf") )); }
   old; step "== 1 =="; a1=$(age)
-  old; sleep 2.5; a2=$(age)
+  # Review 2: polled, not timed (a loaded box can take seconds over a renewal); 60 s at most.
+  old; a2=$(age); for _ in $(seq 1 300); do [ "$a2" -le 5 ] && break; sleep 0.2; a2=$(age); done
   rm -f "$mf"; _cut_marker_touch; [ -e "$mf" ] && c=created || c=none
   echo "$a1 $a2 $c" > "'"$T"'/arm12"
   cut_record_done 0
