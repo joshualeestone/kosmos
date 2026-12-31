@@ -663,7 +663,7 @@ function parsePoolGrant(data, entries, owner, runBucket, epoch) {
     minExpiresS = Math.min(minExpiresS, c.expiresS);
     uploads.push(Object.assign(c.upload, { retainMs: c.retainMs }));
   }
-  if (runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, because: `the pool grant names another bucket (${bucketPrefix}) than this run's first (${runBucket.prefix})` };
+  if (runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, otherBucket: true, because: `the pool grant names another bucket (${bucketPrefix}) than this run's first (${runBucket.prefix})` };
   const ep = epochProblem(data, uploads.map((u) => u.key), epoch, 'the pool grant');
   if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
   // period and remaining (kosmos-relay#1178, when sent) are passed on for the walk's running charge (plan section 3).
@@ -779,7 +779,7 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
     unknown.add(n);
   }
   if (extensions.size + unknown.size !== asked.size) return { ok: false, because: 'the extend answer leaves a name out' };
-  if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, because: `the extend answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
+  if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, otherBucket: true, because: `the extend answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
   return { ok: true, expiresAtMs, retainMs: Number.isFinite(retainMs) ? retainMs : null, extensions, unknown, bucketPrefix, owner: answerOwner,
     period: typeof data.period === 'string' ? data.period : null, remaining: remainingOf(data.remaining),
     poolListsRemaining: countOf(data.pool_lists_remaining), manifestsRemaining: countOf(data.manifests_remaining) };
@@ -881,7 +881,7 @@ function parsePoolHead(data, names, owner, runBucket, epoch) {
     unknown.add(n);
   }
   if (heads.size + unknown.size !== asked.size) return { ok: false, because: 'the pool-head answer leaves a name out' };
-  if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, because: `the pool-head answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
+  if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, otherBucket: true, because: `the pool-head answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
   return { ok: true, expiresAtMs, heads, unknown, bucketPrefix, owner: answerOwner };
 }
 

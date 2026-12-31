@@ -34,3 +34,9 @@ its PR waits for b1 to merge. b3 (/manifest-pool) and c (the walk) follow.
 ## Weakest premise
 That the relay's iso() stays whole seconds with a Z. The body is compared byte for byte, so any change to that format
 on the relay refuses every extension (loudly: the run falls through to weekly), and is a change to ISO_SECONDS here.
+
+## Accepted residuals (reviewed)
+- A refused /extend answer always reads grantSpent: true (askSigned's rule), also when every name came back unknown and
+  the relay charged nothing (review b2 r1 N6). It errs toward the safe side: the walk counts room it still has as spent.
+- The otherBucket flag is now set on every pool parser's another-bucket refusal (extend, pool grant, pool head), so
+  slice c can tell a bucket change (rotation, plan section 1) from an access fault without reading the text (r1 W3).

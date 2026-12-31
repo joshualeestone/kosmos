@@ -119,6 +119,12 @@ const REFUSALS = [
   ['no retain_until', (d) => { delete d.retain_until; }, /retain_until in the coordinator's form/],
   ['no expires_at', (d) => { delete d.expires_at; }, /no readable expires_at/],
   ['no unknown list', (d) => { delete d.unknown; }, /no extensions and unknown lists/],
+  // Review b2 r1 W1 and N4, N5.
+  ['two buckets in one answer', (d) => { d.extensions[1].url = d.extensions[1].url.replace('/bucket/', '/other/'); }, /not under the answer's bucket path/],
+  ['a name twice in unknown', (d) => d.unknown.push(d.unknown[0]), /lists a name twice/],
+  ['content-md5 listed twice in two cases', (d) => { d.extensions[0].headers['Content-MD5'] = d.extensions[0].headers['content-md5']; }, /lists content-md5 twice/],
+  ['no headers', (d) => { delete d.extensions[0].headers; }, /has no headers/],
+  ['a header that is not text', (d) => { d.extensions[0].headers['content-length'] = { n: 1 }; }, /header that is not text/],
 ];
 for (const [what, tamper, why] of REFUSALS) {
   test(`an extend answer with ${what} is refused`, async () => {
@@ -160,6 +166,7 @@ test('an answer under another key epoch reads as a moved member, and another buc
   const elsewhere = await ask(coordinator({ rows: names }), names, { runBucket: { prefix: '127.0.0.1:9/other/' } });
   assert.equal(elsewhere.ok, false);
   assert.match(elsewhere.out.because, /names another bucket/);
+  assert.equal(elsewhere.out.otherBucket, true, 'slice c tells a bucket change from an access fault by this flag (review b2 r1 W3)');
   const same = await ask(coordinator({ rows: names }), names, { runBucket: { prefix: '127.0.0.1:9/bucket/' } });
   assert.equal(same.ok, true, same.out && same.out.because);
 });
@@ -293,4 +300,35 @@ test('putRetention sends the extension exactly as the answer gave it and classif
   // A bucket that is not listening: the request never connected, so it is a retry.
   const gone = await up.putRetention(fetch, { url: 'http://127.0.0.1:9/bucket/k?retention=', headers: {}, body: up.retentionXml(iso(Date.now())) }, 2000);
   assert.equal(gone.kind, 'retry');
+});
+
+test('with no owner given, one answer still has one owner: two accounts in one extend answer are refused (review b2 r1 W2)', async () => {
+  const names = [pname(50), pname(51)];
+  const tamper = (d) => { const x = d.extensions[1]; const n = x.key.split('/')[4]; x.key = keyOf(n, 'org1/acct2'); x.url = x.url.replace('/acct1/', '/acct2/'); };
+  const r = await up.askExtend(coordinator({ rows: names, tamper }).macRequest, names, null, null, '1', FLOOR);
+  assert.equal(r.ok, false);
+  assert.match(r.out.because, /is not under org1\/acct1/);
+  // CONTROL: the same answer without the second account is accepted, and its owner is read from it.
+  const ok = await up.askExtend(coordinator({ rows: names }).macRequest, names, null, null, '1', FLOOR);
+  assert.equal(ok.ok, true, ok.out && ok.out.because);
+  assert.equal(ok.owner, OWNER);
+});
+
+test('a pool grant or pool-head answer in another bucket than the run\'s says otherBucket too (review b2 r1 W3)', async () => {
+  const now = Date.now();
+  const n = pname(60), key = keyOf(n);
+  const hexp = now + 5 * 60 * 1000, hAt = Math.floor(hexp / 1000) * 1000 - 5 * 60 * 1000;
+  const head = { epoch: 1, expires_at: iso(hexp), heads: [{ key, url: linkFor(BASE, key, hAt, 300, 'host', '') }], unknown: [] };
+  const h = up.parsePoolHead(head, [n], OWNER, { prefix: '127.0.0.1:9/other/' }, '1');
+  assert.equal(h.ok, false);
+  assert.equal(h.otherBucket, true);
+  const obj = crypto.randomBytes(up.MIN_OBJECT);
+  const expMs = now + 15 * 60 * 1000, signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
+  const grant = { epoch: 1, expires_at: iso(expMs), uploads: [], pool_uploads: [{ key, url: linkFor(BASE, key, signedAt, 900, 'content-length%3Bcontent-md5%3Bhost%3Bif-none-match%3Bx-amz-object-lock-mode%3Bx-amz-object-lock-retain-until-date', ''),
+    headers: { 'content-md5': md5b64(obj), 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': iso(signedAt + 33 * 86400 * 1000) } }] };
+  const g = up.parsePoolGrant(grant, [{ name: n, object: obj }], OWNER, { prefix: '127.0.0.1:9/other/' }, '1');
+  assert.equal(g.ok, false);
+  assert.equal(g.otherBucket, true);
+  // CONTROL: the run's own bucket is accepted.
+  assert.equal(up.parsePoolGrant(grant, [{ name: n, object: obj }], OWNER, { prefix: '127.0.0.1:9/bucket/' }, '1').ok, true);
 });
