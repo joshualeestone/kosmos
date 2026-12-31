@@ -2103,14 +2103,15 @@ function connect(dir, opts) {
     const policyDir = last.account ? last.account.dir : undefined;
     const allowed = create.policyAllows(create.runnerProvider(runner), keepModel || '', policyDir);
     /* kosmos#8305: a Found row has no chooser, so "choose one of them" left the person nowhere. When the model it ran on is
-       not on the list, or no model is known for it, it starts on one that is (the usual default, then the least costly, since
+       not on the list, or no model is known for it, it starts on one that is (the usual default, then its own family newest first (#9793), then the least costly, since
        a smaller plan may not run the largest), and the row says which. Refused only when the list allows nothing on the menu. */
     let pick = null;
     if (!allowed.ok && !runner) {
       const menu = create.modelsFor('anthropic');
       const usual = create.defaultModelKeyFor('anthropic');
-      /* kosmos#9793: then the default's own family, newest first, before the least costly. A list written before a new
-         default (Sonnet 5.6) names the old one (Sonnet 5), and without this step it fell through to Haiku. */
+      /* kosmos#9793: then the default's own family, newest first (the menu is newest first within a tier, pinned by the
+         #2140 order test), before the least costly. A list written before a new default (Sonnet 5.6) names the old one
+         (Sonnet 5), and without this step a list that also named a Haiku fell through to the Haiku. */
       const family = (m) => (/^claude-([a-z]+)-/.exec(m.arg) || [])[1] || null;
       const usualFamily = family(menu.find((m) => m.key === usual) || {});
       const kin = (m) => m.key !== usual && usualFamily && family(m) === usualFamily;
