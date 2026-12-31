@@ -118,7 +118,7 @@ const LOCK_MIN_MS = 29 * 86400 * 1000, LOCK_MAX_MS = 39 * 86400 * 1000;
 const MAX_KEY_LEN = 1024;                // S3's own limit on a key, in bytes of UTF-8 (counted as S3 counts it, review b1 r8)
 const MIN_LINK_S = 60;                   // a presigned link lasting under this is refused (checkLink says why)
 const SIGNED_SLACK_MS = 60 * 1000;       // how far a link's signed end may sit from its answer's expires_at
-const HEAD_TIMEOUT_MS = 30 * 1000;       // one pool HEAD's timeout (headPool)
+const HEAD_TIMEOUT_MS = 30 * 1000;       // one pool HEAD's timeout (headPool), and one retention PUT's (putRetention)
 // Mirrors the coordinator's retain_until_for (coordinator/src/backup.rs): period_end + RETAIN_AFTER_PERIOD_SECS (30 d)
 // + GRANT_SECS (15 min). If either changes there, change MANIFEST_LOCK_FLOOR_MS and GRANT_WINDOW_MS here, or a correct
 // manifest is refused before its grant (fail-closed; the exact check after the grant stays the real guard).
@@ -754,6 +754,8 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
   if (data.extensions.length) {
     if (!Number.isFinite(expiresAtMs)) return { ok: false, because: 'the extend answer has no readable expires_at' };
     if (!Number.isFinite(retainMs)) return { ok: false, because: 'the extend answer has no retain_until in the coordinator\'s form' };
+    // A probe (floorMs null, plan section 2b) asks about names that have no row: an extension in its answer is refused.
+    if (floorMs === null) return { ok: false, because: 'the extend probe answer extends a name, but a probe names only unused ones' };
     if (retainMs < floorMs) return { ok: false, because: `the extend answer locks until ${retainUntil}, before this run's manifest lock` };
   }
   const asked = new Set(names);
@@ -782,13 +784,13 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
   if (extensions.size + unknown.size !== asked.size) return { ok: false, because: 'the extend answer leaves a name out' };
   if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, otherBucket: true, because: `the extend answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
   // lifetimeMs, as a pool grant's: the shortest link's signed life, for a deadline on this Mac's own clock (review b2 r2 N8).
-  return { ok: true, expiresAtMs, lifetimeMs: Number.isFinite(minExpiresS) ? minExpiresS * 1000 : null, retainMs: Number.isFinite(retainMs) ? retainMs : null, extensions, unknown, bucketPrefix, owner: answerOwner,
+  return { ok: true, expiresAtMs: Number.isFinite(expiresAtMs) ? expiresAtMs : null, lifetimeMs: Number.isFinite(minExpiresS) ? minExpiresS * 1000 : null, retainMs: Number.isFinite(retainMs) ? retainMs : null, extensions, unknown, bucketPrefix, owner: answerOwner,
     period: typeof data.period === 'string' ? data.period : null, remaining: remainingOf(data.remaining),
     poolListsRemaining: countOf(data.pool_lists_remaining), manifestsRemaining: countOf(data.manifests_remaining) };
 }
 
 /* Ask /extend about 1 to 500 distinct pool names. `floorMs` is this run's manifest lock: an answer locking earlier is
-   refused. Resolves as askSigned; a 429 backup_quota reads retryLater, and the walk decides what it means (plan
+   refused. null is the free probe of plan section 2b (names never used, so an answer extending any is refused). Resolves as askSigned; a 429 backup_quota reads retryLater, and the walk decides what it means (plan
    section 3: the pool run ends and falls through to weekly). Each known name spends one object of the allowance, so a
    refused answer keeps askSigned's grantSpent. */
 async function askExtend(macRequest, names, owner, runBucket, epoch, floorMs) {
@@ -796,7 +798,8 @@ async function askExtend(macRequest, names, owner, runBucket, epoch, floorMs) {
   if (!Array.isArray(names) || names.length < 1 || names.length > MAX_PER_GRANT || !names.every((n) => typeof n === 'string' && POOL_NAME.test(n)) || new Set(names).size !== names.length) {
     return { ok: false, out: { grantSpent: false, because: `an extend request names 1 to ${MAX_PER_GRANT} distinct pool names` } };
   }
-  if (!Number.isFinite(floorMs)) return { ok: false, out: { grantSpent: false, because: "an extend request needs this run's manifest lock to check its date against" } };
+  // floorMs null is the probe (plan section 2b), made before the period's manifest lock is known: no name may be extended.
+  if (floorMs !== null && !Number.isFinite(floorMs)) return { ok: false, out: { grantSpent: false, because: "an extend request needs this run's manifest lock to check its date against, or null for a probe" } };
   return askSigned(macRequest, EXTEND_ROUTE, () => ({ names: names.slice(), nonce: freshNonce() }), (d) => parseExtend(d, names, owner, runBucket, epoch, floorMs));
 }
 

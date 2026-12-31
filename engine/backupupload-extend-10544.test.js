@@ -439,3 +439,42 @@ test('review b2 r3: RequestTimeTooSkewed is a retry only on a 400 or 403; a redi
   assert.equal((await up.putRetention(fake(301), ext)).kind, 'refused');
   assert.equal((await up.putRetention(fake(404), ext)).kind, 'refused');
 });
+
+test('review b2 r4: the free probe (floor null) accepts an all-unknown answer, even one with no dates, and refuses one that extends a name', async () => {
+  const n = pname(90);
+  const probe = await up.askExtend(coordinator({ rows: [], tamper: (d) => { delete d.expires_at; delete d.retain_until; } }).macRequest, [n], OWNER, null, '1', null);
+  assert.equal(probe.ok, true, probe.out && probe.out.because);
+  assert.equal(probe.expiresAtMs, null, 'absent reads null, as retainMs and lifetimeMs do');
+  assert.equal(probe.retainMs, null);
+  assert.equal(probe.lifetimeMs, null);
+  assert.deepEqual([...probe.unknown], [n]);
+  const known = await up.askExtend(coordinator({ rows: [n] }).macRequest, [n], OWNER, null, '1', null);
+  assert.equal(known.ok, false);
+  assert.match(known.out.because, /probe names only unused ones/);
+});
+
+test('review b2 r4: lifetimeMs is the SHORTEST link\'s signed life', async () => {
+  const names = [pname(91), pname(92)];
+  // The second link signed 300 s later for 600 s: it ends at the same expires_at, and lives 600 s.
+  const tamper = (d) => {
+    const x = d.extensions[1];
+    const u = new URL(x.url);
+    const at = Date.parse(d.expires_at) - 600 * 1000;
+    u.searchParams.set('X-Amz-Date', amzDate(at));
+    u.searchParams.set('X-Amz-Expires', '600');
+    x.url = u.toString().replace('retention=&', 'retention=&');
+  };
+  const r = await ask(coordinator({ rows: names, tamper }), names);
+  assert.equal(r.ok, true, r.out && r.out.because);
+  assert.equal(r.lifetimeMs, 600 * 1000);
+});
+
+test('review b2 r4: putRetention refuses what fetch itself refuses (an undici argument code), and a 403 RequestTimeout', async () => {
+  const ext = { url: 'http://127.0.0.1:9/bucket/k?retention=', headers: {}, body: up.retentionXml(iso(Date.now())) };
+  const local = async () => { const e = new Error('bad argument'); e.cause = { code: 'UND_ERR_INVALID_ARG' }; throw e; };
+  assert.equal((await up.putRetention(local, ext)).kind, 'refused');
+  const t403 = async () => new Response('<Error><Code>RequestTimeout</Code></Error>', { status: 403 });
+  assert.equal((await up.putRetention(t403, ext)).kind, 'refused');
+  const t400 = async () => new Response('<Error><Code>RequestTimeout</Code></Error>', { status: 400 });
+  assert.equal((await up.putRetention(t400, ext)).kind, 'retry');   // CONTROL
+});
