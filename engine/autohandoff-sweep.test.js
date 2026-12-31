@@ -144,12 +144,11 @@ test('kosmos#12016: cannotRestartNote says why Kosmos cannot restart the agent, 
   assert.equal(cannotRestartNote('Dana', 'it is not a Claude agent'), 'Auto-save cannot restart Dana by itself:'
     + ' it is not a Claude agent. To start it fresh without losing its place, open Dana\u2019s AI Settings in Kosmos on'
     + ' your computer, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.');
-  /* The restart dialog needs a window Kosmos started and its launch job, so those reasons are not sent to it. */
   assert.equal(cannotRestartNote('Ada', 'its swarm is paused'), '', 'a paused swarm (a wait by design) was told as a failed restart');
+  /* kosmos#12048 (Josh 12-31: "messages in here that I shouldn't see"): Kosmos has no launch of its own to repeat for these,
+     so the person can do nothing from Kosmos, and is told nothing; the agent's own prompt says it instead. */
   for (const why of ['Kosmos did not start it.', 'Kosmos cannot find how it was started', 'Kosmos cannot read it']) {
-    const n = cannotRestartNote('', why);
-    assert.match(n, /^Auto-save cannot restart this agent by itself: (Kosmos did not start it|Kosmos cannot find how it was started|Kosmos cannot read it)\. To start it fresh, start it again yourself the way it was first started\.$/, n);
-    assert.doesNotMatch(n, /AI Settings|Write a handoff/, 'a reason the dialog refuses too was sent to it');
+    assert.equal(cannotRestartNote('Splinter', why), '', 'a person was told about an agent Kosmos has no launch for: ' + why);
   }
   assert.match(cannotRestartNote('Dana', 'Kosmos does not restart agents on Windows'), /open Dana\u2019s AI Settings/, 'CONTROL: a reason the dialog can handle keeps its steps');
   assert.equal(cannotRestartNote('Dana', ''), '', 'a note posted for an agent Kosmos restarts itself');
@@ -207,4 +206,24 @@ test('kosmos#11999 review 3: a given-up climb is not promised a restart; the mar
   assert.equal(gaveUp.has(key), false, 'the give-up outlived its climb');
   const two = run([row(90)], new Map());
   assert.equal(two.prompted[0].restarts, true, 'a new climb was not promised a restart');
+});
+
+test('kosmos#12048: an agent Kosmos has no launch for is told in its own prompt, never promised a restart', () => {
+  const sent = [];
+  const deliver = (k, text) => { sent.push(text); return { state: DELIVERY.PLACED }; };
+  const ours = (k) => ({ ...agentAt(k, 92), runner: 'claude', isNamedOurs: true });
+  const run = (card, opts) => { sent.length = 0; sweepOnce({ setting: { enabled: true, threshold: 85 }, roster: [card], lastBand: new Map(), deliver,
+    pathFor: () => '/h.md', autohandoff, DELIVERY, ...opts }); return sent[0]; };
+  const NOTE = /Kosmos cannot restart you by itself \(it cannot find how you were started\)/;
+  assert.match(run({ ...ours('splinter'), isNamedOurs: false }, { restarts: true, hasJob: () => true }), NOTE, 'not started by Kosmos: the agent was not told');
+  assert.match(run(ours('baron'), { restarts: true, hasJob: () => false }), NOTE, 'no launch job: the agent was not told');
+  assert.match(run(agentAt('bare', 92), { restarts: true, hasJob: () => true }), NOTE, 'a row with no Kosmos card fields: the agent was not told');
+  /* CONTROLS: a restart Kosmos can make keeps its promise, and a reason the person can act on keeps the plain line. */
+  const can = run(ours('dana'), { restarts: true, hasJob: () => true });
+  assert.match(can, /Kosmos restarts you/);
+  assert.doesNotMatch(can, NOTE);
+  const off = run(ours('ada'), { restarts: false, hasJob: () => true });
+  assert.match(off, /Keep working after this, and refresh the handoff as the work moves\.$/);
+  assert.doesNotMatch(off, NOTE);
+  for (const t of [can, off, run(ours('baron'), { restarts: true, hasJob: () => false })]) assert.doesNotMatch(t, /\u2014|~/);
 });

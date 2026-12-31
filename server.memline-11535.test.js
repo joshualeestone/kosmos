@@ -166,8 +166,9 @@ test('kosmos#12016: autosaveMemoryText: no line when Kosmos restarts the agent, 
   const can = { restarts: true, hasJob: () => true, givenUp: new Map(), pending: new Map() };
   assert.equal(t(ours, true, can), '', 'a line for an agent Kosmos restarts by itself (Josh 12-30)');
   assert.equal(t(ours, false, can), null, 'auto-save off did not fall back to #11535 words');
-  assert.equal(t({ ...ours, isNamedOurs: false }, true, can), sweep.cannotRestartNote('Dana', 'Kosmos did not start it'));
-  assert.match(t(ours, true, { ...can, hasJob: () => false }), /by itself: Kosmos cannot find how it was started\./);
+  // kosmos#12048: an agent Kosmos has no launch of its own for gets no line in the direct conversation.
+  assert.equal(t({ ...ours, isNamedOurs: false }, true, can), '', 'a line for an agent Kosmos did not start');
+  assert.equal(t(ours, true, { ...can, hasJob: () => false }), '', 'a line for an agent Kosmos cannot find how it was started');
   assert.match(t(ours, true, { ...can, restarts: false }), /cannot restart Dana by itself: /);
 });
 
@@ -222,5 +223,7 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   /* A restart on track is not second-guessed by a fresh job read that fails for a moment. */
   const flaky = { ...base, hasJob: () => { throw new Error('EACCES'); } };
   assert.equal(t(idle, true, { ...flaky, pending: asked(1, { lastFailingWhy: null }) }), '', 'a restart on track was told as impossible');
-  assert.match(t(idle, true, flaky), /^Auto-save cannot restart Dana by itself: Kosmos cannot find how it was started\./, 'CONTROL: with nothing pending the same read is told');
+  // kosmos#12048: with nothing pending the same read finds no launch job, which is now told to nobody.
+  assert.equal(t(idle, true, flaky), '', 'an agent whose launch job cannot be read was told');
+  assert.match(t(idle, true, { ...flaky, restarts: false }), /^Auto-save cannot restart Dana by itself: /, 'CONTROL: a reason the person can act on is still told');
 });
