@@ -738,3 +738,31 @@ test('round 10: a table another table wrote past refuses, whatever the sizes; a 
   assert.equal(await a.addSeal(name(4), seal(4)), 'added', 'control: the table that wrote retries');
   assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()], [name(4)]);
 });
+
+test('round 11: a start waits for a write in flight on the path; the new table writes and the old one is stale', { timeout: 10000 }, async () => {
+  const [org, member] = ids();
+  const b = block();
+  const a = await pt.startTable(org, member, b);
+  const proto = await fileHandleProto();
+  const realWrite = proto.write;
+  const f = pt.fileFor(org, member);
+  let replacedUnder = null;
+  proto.write = async function (...args) {
+    await new Promise((r) => setTimeout(r, 50));
+    const out = await realWrite.apply(this, args);
+    replacedUnder = fs.lstatSync(f, { bigint: true }).ino !== a.ino;   // was the file swapped while this write ran?
+    return out;
+  };
+  let fresh;
+  try {
+    const writing = a.addSeal(name(1), seal(1));
+    await new Promise((r) => setTimeout(r, 10));
+    const starting = pt.startTable(org, member, b);
+    assert.equal(await writing, 'added');
+    assert.equal(replacedUnder, false, 'the start had not run under the write');
+    fresh = await starting;
+  } finally { proto.write = realWrite; }
+  assert.equal(await fresh.addSeal(name(2), seal(2)), 'added', 'the started table is the current one');
+  await assert.rejects(a.addSeal(name(3), seal(3)), (e) => e.cause && e.cause.code === 'ESTALE');
+  assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()], [name(2)]);
+});
