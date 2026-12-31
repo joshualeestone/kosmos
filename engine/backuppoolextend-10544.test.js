@@ -1,0 +1,207 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10544 poolup slice c1: the extend pass (engine/backuppoolextend.js, plan section 3). A real name table in a
+ * sandbox; a stub macRequest answers /extend as kosmos-relay does (the coordinator below is b2's test stub); a stub fetch
+ * answers each retention PUT by key. Nothing leaves the machine. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-poolextpass-10544-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+const bs = require('./backupstate');
+const pt = require('./backuppooltable');
+const up = require('./backupupload');
+const xp = require('./backuppoolextend');
+up.allowHttpForTests(true);
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+const md5b64 = (b) => crypto.createHash('md5').update(b).digest('base64');
+const pname = (i) => crypto.createHash('sha256').update(`pool ${i}`).digest('hex');
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const amzDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+const OWNER = 'org1/acct1';
+const BASE = 'http://127.0.0.1:9';   // never contacted: only the answer checks run against these links
+const keyOf = (name, owner = OWNER, epoch = 1) => `${owner}/${epoch}/pool/${name}`;
+const linkFor = (base, key, signedAt, expires, signed, extraQuery) => `${base}/bucket/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=${expires}&X-Amz-SignedHeaders=${signed}${extraQuery === undefined ? '&retention=' : extraQuery}&X-Amz-Signature=abc`;
+const FLOOR = Date.now() + 20 * 86400 * 1000;   // a manifest lock 20 days out: a 33-day extension is past it
+/* The coordinator's /extend: an extension for each name with a row, unknown for the rest. `tamper(data)` edits the
+   answer before it is returned. */
+function coordinator(opts) {
+  const o = opts || {};
+  const bodies = [];
+  const rows = new Set(o.rows || []);
+  const macRequest = async (method, route, body) => {
+    bodies.push([route, body]);
+    assert.equal(method, 'POST');
+    if (o.answer) return o.answer(route, body, bodies.length);
+    assert.equal(route, up.EXTEND_ROUTE);
+    const now = o.now || Date.now();
+    const expMs = now + 15 * 60 * 1000;
+    const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
+    const retain = iso(signedAt + 33 * 86400 * 1000);
+    const xml = up.retentionXml(retain);
+    const extensions = [], unknown = [];
+    for (const n of body.names) {
+      if (!rows.has(n)) { unknown.push(n); continue; }
+      const key = keyOf(n, o.owner || OWNER, o.keyEpoch || 1);
+      extensions.push({ key, url: linkFor(o.base || BASE, key, signedAt, 900, 'content-length%3Bcontent-md5%3Bhost'), headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml });
+    }
+    const data = { epoch: o.keyEpoch || 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), extensions, unknown,
+      allowance: { objects: 1000, bytes: null }, remaining: { objects: 990, bytes: null }, pool_lists_remaining: 39, manifests_remaining: 20 };
+    if (o.tamper) o.tamper(data);
+    return { ok: true, data };
+  };
+  return { macRequest, bodies };
+}
+
+const MK = 'ab'.repeat(16);
+let tn = 0;
+const DAY = 86400 * 1000;
+const md5h = (i) => crypto.createHash('md5').update(`seal ${i}`).digest('hex');
+/* A table with pool names i in `ids`, each sealed and proved with lock `lockOf(i)`. */
+async function tableWith(ids, lockOf) {
+  tn += 1;
+  const block = bs.forEpoch({}, '1', { memberKeyId: MK });
+  const t = await pt.startTable(`o${tn}`, `m${tn}`, block);
+  for (const i of ids) {
+    await t.addSeal(pname(i), { md5: md5h(i), size: 100 + i, period: '2026-W52' });
+    await t.prove(pname(i), { md5: md5h(i), size: 100 + i, lock: lockOf(i) });
+  }
+  return { t, org: `o${tn}`, member: `m${tn}`, block };
+}
+const SHORT = () => Date.now() + 5 * DAY;    // before FLOOR: to be extended
+const LONG = () => FLOOR + 2 * DAY;          // past FLOOR: already listed, nothing spent
+/* A fetch answering each retention PUT by its key's name: `by(name)` returns [status, body] (default 200). */
+function bucket(by) {
+  const seen = [];
+  const fetch = async (url, init) => {
+    const name = decodeURIComponent(new URL(url).pathname.split('/').pop());
+    seen.push({ name, init });
+    const [status, body] = (by && by(name)) || [200, ''];
+    return new Response(body, { status });
+  };
+  return { fetch, seen };
+}
+const ctx = { owner: OWNER, bucket: null, epoch: '1', floorMs: FLOOR };
+const run = (c, b, t, names, extra) => xp.extendPass(Object.assign({ macRequest: c.macRequest, fetch: b.fetch }, extra || {}), t, names, ctx);
+const denied = [403, '<Error><Code>AccessDenied</Code></Error>'];
+const lockOf = (t, i) => (t.names.get(pname(i)).proved || {}).lock;
+
+test('short proved names are extended and journaled; long, unproved, unknown-to-the-table and repeated names are not asked', async () => {
+  const { t, org, member, block } = await tableWith([1, 2, 3], (i) => (i === 3 ? LONG() : SHORT()));
+  await t.addSeal(pname(4), { md5: md5h(4), size: 104, period: '2026-W53' });   // a candidate, never proved
+  const c = coordinator({ rows: [pname(1), pname(2)] });
+  const b = bucket();
+  const r = await run(c, b, t, [pname(1), pname(2), pname(2), pname(3), pname(4), pname(5)]);
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(c.bodies.map(([, x]) => x.names), [[pname(1), pname(2)]]);
+  assert.deepEqual(r.extended, [pname(1), pname(2)]);
+  assert.deepEqual(r.demoted, []);
+  assert.equal(b.seen.length, 2);
+  for (const i of [1, 2]) assert.ok(lockOf(t, i) >= FLOOR, 'the new lock reaches the manifest lock');
+  const back = await pt.loadTable(org, member, block);
+  for (const i of [1, 2]) assert.equal(back.names.get(pname(i)).proved.lock, lockOf(t, i), 'journaled');
+});
+
+test('unknown and NoSuchKey become candidates keeping their proved seal; a 403 on SOME names of an answer is read as missing', async () => {
+  const { t } = await tableWith([1, 2, 3, 4], SHORT);
+  const c = coordinator({ rows: [pname(1), pname(2), pname(3)] });   // pname(4): unknown
+  const b = bucket((n) => (n === pname(2) ? [404, '<Error><Code>NoSuchKey</Code></Error>'] : n === pname(3) ? denied : null));
+  const r = await run(c, b, t, [1, 2, 3, 4].map(pname));
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(r.extended, [pname(1)]);
+  assert.deepEqual(r.demoted.sort(), [pname(2), pname(3), pname(4)].sort());
+  for (const i of [2, 3, 4]) {
+    const e = t.names.get(pname(i));
+    assert.equal(e.proved, null);
+    assert.deepEqual(e.seals.map((s) => s.md5), [md5h(i)], 'the proved seal kept, for the walk to HEAD');
+  }
+});
+
+test('a 403 on EVERY retention request of an answer is an access fault, and none of them is demoted', async () => {
+  const { t } = await tableWith([1, 2, 3], SHORT);
+  const c = coordinator({ rows: [pname(1), pname(2)] });   // pname(3) unknown: still demoted, a fact from the relay
+  const b = bucket(() => denied);
+  const r = await run(c, b, t, [1, 2, 3].map(pname));
+  assert.equal(r.ok, false);
+  assert.equal(r.end, 'access');
+  assert.match(r.because, /every retention request/);
+  for (const i of [1, 2]) assert.ok(t.names.get(pname(i)).proved, 'not demoted');
+  assert.deepEqual(r.demoted, [pname(3)]);
+});
+
+test('a transient mid-answer ends the run as weekly, keeping what was done and changing nothing for that name', async () => {
+  const { t } = await tableWith([1, 2, 3], SHORT);
+  const c = coordinator({ rows: [1, 2, 3].map(pname) });
+  const b = bucket((n) => (n === pname(2) ? [503, '<Error><Code>SlowDown</Code></Error>'] : null));
+  const before = lockOf(t, 2);
+  const r = await run(c, b, t, [1, 2, 3].map(pname));
+  assert.equal(r.ok, false);
+  assert.equal(r.end, 'weekly');
+  assert.deepEqual(r.extended, [pname(1)]);
+  assert.equal(lockOf(t, 2), before);
+  assert.equal(b.seen.length, 2, 'nothing sent after the transient');
+});
+
+test('the relay\'s refusals map to the run\'s endings', async () => {
+  const cases = [
+    [{ answer: () => ({ ok: false, because: 'over', refusal: { status: 429, code: 'backup_quota' } }) }, 'weekly'],
+    [{ answer: () => ({ ok: false, because: 'off', refusal: { status: 400, code: 'backup_pool_off' } }) }, 'poolOff'],
+    [{ answer: () => ({ ok: false, because: 'lineage', refusal: { status: 409, code: 'own_lineage' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'the tunnel is down' }) }, 'weekly'],
+    [{ keyEpoch: 2 }, 'moved'],
+    [{ tamper: (d) => { d.extensions[0].body += ' '; } }, 'access'],
+  ];
+  for (const [opts, end] of cases) {
+    const { t } = await tableWith([1], SHORT);
+    const r = await run(coordinator(Object.assign({ rows: [pname(1)] }, opts)), bucket(), t, [pname(1)]);
+    assert.equal(r.ok, false);
+    assert.equal(r.end, end, JSON.stringify(Object.keys(opts)) + ' ' + r.because);
+    assert.ok(t.names.get(pname(1)).proved, 'nothing changed');
+  }
+});
+
+test('a retention PUT refused (a 3xx, another 4xx) is an access fault', async () => {
+  for (const resp of [[301, ''], [400, '<Error><Code>InvalidRequest</Code></Error>']]) {
+    const { t } = await tableWith([1], SHORT);
+    const r = await run(coordinator({ rows: [pname(1)] }), bucket(() => resp), t, [pname(1)]);
+    assert.equal(r.end, 'access', String(resp[0]));
+  }
+});
+
+test('more than 500 short names go in calls of at most 500, each answer sent before the next call', async () => {
+  const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const order = [];
+  const c = coordinator({ rows: ids.map(pname) });
+  const ask = c.macRequest;
+  c.macRequest = async (...a) => { order.push('ask'); return ask(...a); };
+  const b = bucket();
+  const f = b.fetch;
+  const r = await xp.extendPass({ macRequest: c.macRequest, fetch: async (...a) => { order.push('put'); return f(...a); } }, t, ids.map(pname), ctx);
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(c.bodies.map(([, x]) => x.names.length), [500, 1]);
+  assert.equal(order.indexOf('ask', 1), 501, 'the second call after all 500 PUTs');
+  assert.equal(r.extended.length, 501);
+});
+
+test('a link in its last minute on this Mac\'s clock is not used: the run ends as weekly before sending it', async () => {
+  const { t } = await tableWith([1, 2], SHORT);
+  let clock = Date.now();
+  const b = bucket(() => { clock += 15 * 60 * 1000; return null; });   // each PUT takes the link's whole life
+  const r = await xp.extendPass({ macRequest: coordinator({ rows: [pname(1), pname(2)] }).macRequest, fetch: b.fetch, now: () => clock }, t, [pname(1), pname(2)], ctx);
+  assert.equal(r.end, 'weekly');
+  assert.match(r.because, /links ran out/);
+  assert.equal(b.seen.length, 1);
+  assert.deepEqual(r.extended, [pname(1)]);
+});
+
+test('nothing short: no request at all', async () => {
+  const { t } = await tableWith([1], LONG);
+  const c = coordinator({ rows: [pname(1)] });
+  const r = await run(c, bucket(), t, [pname(1)]);
+  assert.equal(r.ok, true);
+  assert.equal(c.bodies.length, 0);
+});
