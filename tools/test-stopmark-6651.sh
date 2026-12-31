@@ -231,7 +231,8 @@ fi
 # guards only against a future return to reading the mount point from hdiutil's output: with it in place, that would
 # give "/Volumes/s6651-<pid> 1" and fail the full-disk case on every run.
 # It is optional: if it cannot be mounted, a SKIP line says so and the full-disk case and the #7127 check still run,
-# without the collision. (A killed run leaks the decoy at /Volumes/s6651-<pid> as well as its own image; neither can
+# without the collision, unless the bound stopped one of its calls (#12060): then hdiutil is taken as wedged and the
+# full-disk case SKIPs too. (A killed run leaks the decoy at /Volumes/s6651-<pid> as well as its own image; neither can
 # affect where a later run writes.)
 if command -v hdiutil >/dev/null 2>&1; then
   # The same name as the image below on purpose: it is what WOULD collide if the mount point were parsed again.
