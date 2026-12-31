@@ -180,6 +180,10 @@ test('kosmos#12016: restartBlocker names each reason, and is empty exactly when 
     /* kosmos#12048 review 4: no launch job comes before the board's reason, so it stays silent with restarts off too. */
     [false, ours, () => false, 'Kosmos does not restart agents on Windows', 'Kosmos cannot find how it was started'],
     [false, ours, () => { throw new Error('EACCES'); }, undefined, 'Kosmos cannot find how it was started'],
+    /* kosmos#12048 review 5: and before the runner and the swarm, so a non-Claude or paused-swarm agent with no job is silent
+       too (the person has no "Write a handoff, then restart" to press for it); with its job, its own reason is still told. */
+    [true, { ...ours, runner: 'codex' }, () => false, undefined, 'Kosmos cannot find how it was started'],
+    [true, { ...ours, swarm: { active: false } }, () => false, undefined, 'Kosmos cannot find how it was started'],
   ];
   for (const [restarts, card, has, off, want] of cases) {
     assert.equal(restartBlocker(restarts, card, has, off), want, JSON.stringify([restarts, card, off]));
