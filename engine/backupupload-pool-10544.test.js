@@ -1,0 +1,284 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10544 poolup slice b1: the pool's grant, PUT and HEAD in engine/backupupload.js. A local HTTP server stands in
+ * for the bucket (write-once, MD5-checked, ETag = hex MD5 as S3 gives a single-part PUT under SSE-S3, HEAD answering
+ * ETag and Content-Length), and a stub macRequest for the coordinator's grant and pool-head routes, in the shape of
+ * kosmos-relay's coordinator/src/backup.rs (pool_uploads in request order) and of kosmos-relay#1177 (heads, unknown,
+ * five-minute links signing only host). Nothing leaves the machine. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const crypto = require('node:crypto');
+const up = require('./backupupload');
+up.allowHttpForTests(true);
+
+const md5b64 = (b) => crypto.createHash('md5').update(b).digest('base64');
+const md5hex = (b) => crypto.createHash('md5').update(b).digest('hex');
+const pname = (i) => crypto.createHash('sha256').update(`pool ${i}`).digest('hex');
+const entry = (i, size) => ({ name: pname(i), object: crypto.randomBytes(size || up.MIN_OBJECT + i) });
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const amzDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+const SIGNED = 'content-length;content-md5;host;if-none-match;x-amz-object-lock-mode;x-amz-object-lock-retain-until-date';
+
+/* PUT stores once (412 after) and answers its ETag; HEAD answers ETag and Content-Length, 404 when absent. `script`
+   (key -> [[status, headers]]) answers first, one entry per request of that key. */
+async function bucket() {
+  const stored = new Map();
+  const script = new Map();
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => {
+      const key = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/bucket\//, '');
+      seen.push([req.method, key]);
+      const q = script.get(key);
+      if (q && q.length) { const [status, headers] = q.shift(); res.writeHead(status, headers || {}); return res.end(); }
+      if (req.method === 'HEAD') {
+        const b = stored.get(key);
+        if (!b) { res.statusCode = 404; return res.end(); }
+        res.writeHead(200, { etag: `"${md5hex(b)}"`, 'content-length': String(b.length) });
+        return res.end();
+      }
+      const body = Buffer.concat(parts);
+      if (req.headers['content-md5'] !== md5b64(body)) { res.statusCode = 400; return res.end('<Error><Code>BadDigest</Code></Error>'); }
+      if (req.headers['if-none-match'] === '*' && stored.has(key)) { res.statusCode = 412; return res.end('<Error><Code>PreconditionFailed</Code></Error>'); }
+      stored.set(key, body); res.writeHead(200, { etag: `"${md5hex(body)}"` }); res.end();
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  return { stored, script, seen, base, close: () => new Promise((r) => { srv.closeAllConnections && srv.closeAllConnections(); srv.close(r); }) };
+}
+
+const OWNER = 'org1/acct1';
+const keyOf = (name, owner = OWNER, epoch = 1) => `${owner}/${epoch}/pool/${name}`;
+const urlFor = (b, key, signedAt, expires, signed) => `${b.base}/bucket/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=${expires}&X-Amz-SignedHeaders=${signed}&X-Amz-Signature=abc`;
+
+/* The coordinator: pool grants (pool_uploads in request order) and pool-head (heads for names it has rows for). */
+function coordinator(b, opts) {
+  const o = opts || {};
+  const bodies = [];
+  const rows = new Set(o.rows || []);
+  const macRequest = async (method, route, body) => {
+    bodies.push([route, body]);
+    assert.equal(method, 'POST');
+    const now = Date.now();
+    if (route === up.GRANT_ROUTE) {
+      const expMs = now + 15 * 60 * 1000;
+      const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
+      const retain = iso(signedAt + 33 * 86400 * 1000);
+      const pool_uploads = body.pool.map((p) => {
+        rows.add(p.name);
+        const key = keyOf(p.name, o.owner || OWNER, o.keyEpoch || 1);
+        return { key, url: urlFor(b, key, signedAt, 900, SIGNED), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
+      });
+      const data = { epoch: o.keyEpoch || 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), pool_uploads };
+      if (o.tamper) o.tamper(data, route);
+      return { ok: true, data };
+    }
+    if (route === up.POOL_HEAD_ROUTE) {
+      const expMs = now + 5 * 60 * 1000;
+      const signedAt = Math.floor(expMs / 1000) * 1000 - 5 * 60 * 1000;
+      const heads = [], unknown = [];
+      for (const n of body.names) {
+        if (rows.has(n)) { const key = keyOf(n, o.owner || OWNER, o.keyEpoch || 1); heads.push({ key, url: urlFor(b, key, signedAt, 300, 'host') }); } else unknown.push(n);
+      }
+      const data = { expires_at: iso(expMs), heads, unknown };
+      if (o.tamper) o.tamper(data, route);
+      return { ok: true, data };
+    }
+    throw new Error(`unexpected route ${route}`);
+  };
+  return { macRequest, bodies, rows };
+}
+
+test('a pool grant asks for pool chunks alone and each upload is checked against its name, MD5 and length', async () => {
+  const b = await bucket();
+  try {
+    const c = coordinator(b);
+    const es = [entry(1), entry(2)];
+    const g = await up.askPoolGrant(c.macRequest, es, OWNER, null, '1');
+    assert.equal(g.ok, true, g.out && g.out.because);
+    const [, body] = c.bodies[0];
+    assert.deepEqual(body.chunks, []);
+    assert.deepEqual(body.pool, es.map((e) => ({ name: e.name, size: e.object.length, md5: md5b64(e.object) })));
+    assert.deepEqual(g.uploads.map((u) => u.key), es.map((e) => keyOf(e.name)));
+    assert.equal(g.owner, OWNER);
+    for (const u of g.uploads) assert.ok(Number.isFinite(u.retainMs));
+  } finally { await b.close(); }
+});
+
+test('a pool grant answer that does not bind each name is refused', async () => {
+  const b = await bucket();
+  try {
+    const es = [entry(1), entry(2)];
+    const cases = {
+      'swapped order': (d) => { d.pool_uploads.reverse(); },
+      'another name': (d) => { const k = keyOf(pname(9)); d.pool_uploads[0].key = k; d.pool_uploads[0].url = d.pool_uploads[0].url.replace(encodeURIComponent(pname(1)), pname(9)); },
+      'not a pool key': (d) => { const u = d.pool_uploads[0]; const k = u.key.replace('/pool/', '/2026-W53/'); u.url = u.url.replace('/pool/', '/2026-W53/'); u.key = k; },
+      'another owner': (d) => { for (const u of d.pool_uploads) { u.url = u.url.replace('/org1/', '/org2/'); u.key = u.key.replace('org1/', 'org2/'); } },
+      'another epoch in the key': (d) => { for (const u of d.pool_uploads) { u.url = u.url.replace('/acct1/1/', '/acct1/2/'); u.key = u.key.replace('/1/pool/', '/2/pool/'); } },
+      'one upload short': (d) => { d.pool_uploads.pop(); },
+      'chunk uploads too': (d) => { d.uploads = [d.pool_uploads[0]]; },
+      'not write-once': (d) => { delete d.pool_uploads[1].headers['if-none-match']; },
+      'another MD5': (d) => { d.pool_uploads[1].headers['content-md5'] = md5b64(Buffer.from('x')); },
+      'a repeated url': (d) => { d.pool_uploads[1].url = d.pool_uploads[0].url; d.pool_uploads[1].key = d.pool_uploads[0].key; },
+    };
+    for (const [what, tamper] of Object.entries(cases)) {
+      const c = coordinator(b, { tamper });
+      const g = await up.askPoolGrant(c.macRequest, es, OWNER, null, '1');
+      assert.equal(g.ok, false, what);
+      assert.equal(g.out.grantSpent, true, `${what}: an answer we refuse still spent the grant`);
+    }
+    // With no owner known yet, one answer may not mix two.
+    const mixed = coordinator(b, { tamper: (d) => { const u = d.pool_uploads[1]; u.url = u.url.replace('/org1/', '/org2/'); u.key = u.key.replace('org1/', 'org2/'); } });
+    assert.equal((await up.askPoolGrant(mixed.macRequest, es, null, null, '1')).ok, false, 'two owners in one answer');
+    // CONTROL: the untampered answer passes with no owner known, and names it.
+    const ok = await up.askPoolGrant(coordinator(b).macRequest, es, null, null, '1');
+    assert.equal(ok.ok, true);
+    assert.equal(ok.owner, OWNER);
+  } finally { await b.close(); }
+});
+
+test('a pool grant is refused before anything is sent for a repeated name, a bad name, a non-chunk, or too many', async () => {
+  const c = coordinator({ base: 'http://127.0.0.1:1' });
+  const e = entry(1);
+  for (const [what, es] of [['repeated', [e, e]], ['bad name', [{ name: 'ABC', object: e.object }]], ['too small', [{ name: pname(1), object: Buffer.alloc(10) }]], ['none', []], ['too many', Array.from({ length: 501 }, (_, i) => entry(i, up.MIN_OBJECT))]]) {
+    const g = await up.askPoolGrant(c.macRequest, es, OWNER, null, '1');
+    assert.equal(g.ok, false, what);
+    assert.equal(g.out.grantSpent, undefined, `${what}: nothing asked`);
+  }
+  assert.equal(c.bodies.length, 0);
+});
+
+test('a regrant for the same name gives the same pool key, and that is not refused', async () => {
+  const b = await bucket();
+  try {
+    const c = coordinator(b);
+    const e = entry(1);
+    const g1 = await up.askPoolGrant(c.macRequest, [e], OWNER, null, '1');
+    const g2 = await up.askPoolGrant(c.macRequest, [e], OWNER, { prefix: g1.bucketPrefix }, '1');
+    assert.equal(g2.ok, true, g2.out && g2.out.because);
+    assert.equal(g2.uploads[0].key, g1.uploads[0].key);
+  } finally { await b.close(); }
+});
+
+test('a pool PUT: 200 gives the ETag (matching the MD5), and ANY 412 is "exists", never stored', async () => {
+  const b = await bucket();
+  try {
+    const c = coordinator(b);
+    const e = entry(1);
+    const g = await up.askPoolGrant(c.macRequest, [e], OWNER, null, '1');
+    const first = await up.putPool(fetch, g.uploads[0], e.object);
+    assert.equal(first.kind, 'stored');
+    assert.equal(up.storedMatches(first, md5hex(e.object)), true);
+    // The same name again, even with the very url that just stored it (a lost answer), reads as exists, not stored.
+    const again = await up.putPool(fetch, g.uploads[0], e.object);
+    assert.deepEqual([again.kind, again.status], ['exists', 412]);
+    // The circuit breaker: an ETag that is not the MD5 sent.
+    const e2 = entry(2);
+    const g2 = await up.askPoolGrant(c.macRequest, [e2], OWNER, null, '1');
+    b.script.set(g2.uploads[0].key, [[200, { etag: '"' + 'f'.repeat(32) + '"' }]]);
+    const bad = await up.putPool(fetch, g2.uploads[0], e2.object);
+    assert.equal(bad.kind, 'stored');
+    assert.equal(up.storedMatches(bad, md5hex(e2.object)), false);
+    assert.equal(up.storedMatches({ kind: 'stored', etag: null }, md5hex(e2.object)), false, 'no ETag never matches');
+  } finally { await b.close(); }
+});
+
+test('CONTROL: a chunk PUT keeps today\'s rules (412 on a first attempt is refused, after a possible landing present)', async () => {
+  const b = await bucket();
+  try {
+    const c = coordinator(b);
+    const e = entry(1);
+    const g = await up.askPoolGrant(c.macRequest, [e], OWNER, null, '1');
+    await up.putPool(fetch, g.uploads[0], e.object);
+    assert.equal((await up.putOne(fetch, g.uploads[0], e.object, false)).kind, 'refused');
+    assert.equal((await up.putOne(fetch, g.uploads[0], e.object, true)).kind, 'present');
+  } finally { await b.close(); }
+});
+
+test('pool-head: heads for names with a row, unknown for the rest, and a HEAD that proves a seal by ETag AND length', async () => {
+  const b = await bucket();
+  try {
+    const c = coordinator(b);
+    const e1 = entry(1), e2 = entry(2);
+    const g = await up.askPoolGrant(c.macRequest, [e1], OWNER, null, '1');
+    await up.putPool(fetch, g.uploads[0], e1.object);
+    const h = await up.askPoolHead(c.macRequest, [e1.name, e2.name], OWNER, { prefix: g.bucketPrefix }, '1');
+    assert.equal(h.ok, true, h.out && h.out.because);
+    assert.deepEqual([...h.heads.keys()], [e1.name]);
+    assert.deepEqual([...h.unknown], [e2.name]);
+    const found = await up.headPool(fetch, h.heads.get(e1.name).url);
+    assert.equal(found.kind, 'found');
+    const seal = { md5: md5hex(e1.object), size: e1.object.length, period: '2026-W53' };
+    const other = { md5: md5hex(e2.object), size: e2.object.length, period: '2026-W52' };
+    assert.equal(up.headProves(found, [other, seal]), seal, 'any of the seals');
+    assert.equal(up.headProves(found, [other]), null, 'none matching rotates (the caller)');
+    assert.equal(up.headProves(found, [Object.assign({}, seal, { size: seal.size + 1 })]), null, 'the ETag alone never proves');
+    assert.equal(up.headProves(Object.assign({}, found, { length: null }), [seal]), null, 'no length never proves');
+    assert.equal(up.headProves(Object.assign({}, found, { etag: null }), [seal]), null, 'no ETag never proves');
+    // The route spends nothing: only one grant was asked.
+    assert.deepEqual(c.bodies.map(([r]) => r), [up.GRANT_ROUTE, up.POOL_HEAD_ROUTE]);
+  } finally { await b.close(); }
+});
+
+test('a HEAD is classified: 403 denied, 404 absent, 5xx and 429 retry, a redirect refused and never followed', async () => {
+  const b = await bucket();
+  try {
+    const c = coordinator(b, { rows: [pname(1)] });
+    const h = await up.askPoolHead(c.macRequest, [pname(1)], OWNER, null, '1');
+    const url = h.heads.get(pname(1)).url;
+    const key = keyOf(pname(1));
+    assert.equal((await up.headPool(fetch, url)).kind, 'absent');
+    for (const [status, kind, headers] of [[403, 'denied'], [503, 'retry'], [429, 'retry'], [301, 'refused', { location: 'https://example.invalid/x' }], [400, 'refused']]) {
+      b.script.set(key, [[status, headers]]);
+      assert.equal((await up.headPool(fetch, url)).kind, kind, String(status));
+    }
+    assert.equal(b.seen.filter(([, k]) => k !== key).length, 0, 'the redirect was not followed');
+    assert.equal((await up.headPool(fetch, 'http://127.0.0.1:1/bucket/x', 2000)).kind, 'retry', 'a refused connection');
+  } finally { await b.close(); }
+});
+
+test('a pool-head answer that does not account for each name exactly, or whose links are not exact, is refused', async () => {
+  const b = await bucket();
+  try {
+    const names = [pname(1), pname(2)];
+    const rows = [pname(1)];
+    const cases = {
+      'a name left out': (d) => { d.unknown = []; },
+      'a name twice': (d) => { d.unknown.push(pname(1)); },
+      'a name nobody asked': (d) => { d.unknown.push(pname(7)); },
+      'a head for another key': (d) => { const h = d.heads[0]; h.key = h.key.replace(pname(1), pname(7)); h.url = h.url.replace(pname(1), pname(7)); },
+      'not a pool key': (d) => { const h = d.heads[0]; h.key = h.key.replace('/pool/', '/2026-W53/'); h.url = h.url.replace('/pool/', '/2026-W53/'); },
+      'another owner': (d) => { const h = d.heads[0]; h.key = h.key.replace('org1/', 'org2/'); h.url = h.url.replace('/org1/', '/org2/'); },
+      'signs more than host': (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-SignedHeaders=host', 'X-Amz-SignedHeaders=host%3Brange'); },
+      'an extra query parameter': (d) => { d.heads[0].url += '&x-id=GetObject'; },
+      'lasts past five minutes': (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-Expires=300', 'X-Amz-Expires=360'); d.expires_at = iso(Date.parse(d.expires_at) + 60 * 1000); },
+      'another epoch in the key': (d) => { const h = d.heads[0]; h.key = h.key.replace('/1/pool/', '/2/pool/'); h.url = h.url.replace('/acct1/1/', '/acct1/2/'); },
+      'expires_at disagrees': (d) => { d.expires_at = iso(Date.now() + 60 * 60 * 1000); },
+      'url without its key': (d) => { d.heads[0].url = d.heads[0].url.replace(encodeURIComponent(pname(1)), 'x'); },
+      'not lists': (d) => { delete d.unknown; },
+    };
+    for (const [what, tamper] of Object.entries(cases)) {
+      const c = coordinator(b, { rows, tamper });
+      const h = await up.askPoolHead(c.macRequest, names, OWNER, null, '1');
+      assert.equal(h.ok, false, what);
+    }
+    const ok = await up.askPoolHead(coordinator(b, { rows }).macRequest, names, OWNER, null, '1');
+    assert.equal(ok.ok, true, 'CONTROL: the untampered answer');
+    // Another bucket than the run's.
+    assert.equal((await up.askPoolHead(coordinator(b, { rows }).macRequest, names, OWNER, { prefix: 'elsewhere/bucket/' }, '1')).ok, false);
+    // Bad requests are refused before anything is sent.
+    const c = coordinator(b, { rows });
+    for (const bad of [[], [pname(1), pname(1)], ['ABC'], Array.from({ length: 501 }, (_, i) => pname(i))]) assert.equal((await up.askPoolHead(c.macRequest, bad, OWNER, null, '1')).ok, false);
+    assert.equal(c.bodies.length, 0);
+  } finally { await b.close(); }
+});
+
+test('pool-head refusals keep askSigned\'s reading: no read key is pool-off for the caller, a 409 is not retried', async () => {
+  const refusing = (because, refusal) => async () => ({ ok: false, because, refusal });
+  const off = await up.askPoolHead(refusing('refused (HTTP 400 on /v1/org/backup/pool-head, code backup_pool_off)'), [pname(1)], OWNER, null, '1');
+  assert.deepEqual([off.ok, off.out.status, off.out.code], [false, 400, 'backup_pool_off']);
+  const busy = await up.askPoolHead(refusing('x', { status: 409, code: 'read_needs_escrowd' }), [pname(1)], OWNER, null, '1');
+  assert.deepEqual([busy.out.status, busy.out.code], [409, 'read_needs_escrowd']);
+});
