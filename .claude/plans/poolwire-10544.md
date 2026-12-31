@@ -1,77 +1,92 @@
-# kosmos#10544 poolup slice c2b: the pool-mode walk in backupsnapshot (prediction, extend pass, re-gate, storeBatch)
+# kosmos#10544 poolup slice c2b: stat cache entries and prediction (spend nothing)
 
-Parent plan: `.claude/plans/poolup-10544.md` sections 3 (EXTEND PASS, RE-GATE, WALK) and 1 (prediction). Stacked on c2a
-(`poolwalk-10544`, PR #12068). Nothing passes `input.pool` until slice d (backuprun's section 2), and the coordinator's
-`KOSMOS_BACKUP_POOL` switch is off, so no backup changes.
+Parent plan: `.claude/plans/poolup-10544.md` section 1 (STAT CACHE, SCAN KEY) and 2d (PREDICTION). Stacked on c2a
+(`poolwalk-10544`, PR #12068). Nothing reads the new output until slice d, and nothing here sends a request.
+
+Plan review round 1 (opus) of the first draft found that one slice could not hold the stat entries, the prediction, the
+gate hooks and the pool-mode walk: the gate (2e) needs this run's listing and predictions, which exist only inside
+the snapshot, and the stat entries are built by the walk itself. So c2 is now three slices:
+- c2b (this): the walk BUILDS each listed file's stat entry, and the snapshot PREDICTS from the table. No spending.
+- c2c: pool mode (gate hook before the extend pass, extend pass, re-gate hook with per-file demotions that sets the
+  worst case, the walk through storeBatch). Its requirements from that review are listed below so they are not lost.
+- c3: the manifest phase, and the stat cache writes after a completed manifest.
 
 ## In this slice
-`takeSnapshot(input, deps)` gains POOL MODE, taken only when `input.pool` is given (with `input.poolNamingKey`):
-`input.pool = { table, scanKey, owner, bucket, run, regate }`
-- table: the loaded name table (the caller loads it, 2d).
-- scanKey: the hex scan-rules key the caller computes (section 1); a stat entry under another key predicts nothing.
-- owner, bucket: the member's `<org>/<account>` and the run's bucket (`{ prefix }` or null), as extendPass's ctx.
-- run: `{ charge, worstCase, weeklyCost }`, storeBatch's running charge (changed in place).
-- regate(r): the caller's re-gate (section 3), called once after the extend pass with `{ demoted, asked, remaining }`;
-  true goes on, anything else ends the run.
-
-In order, all before anything is uploaded except the extend pass's own spending:
-1. Today's listing, unchanged, except that each listed file also keeps its `mtimeNs` and `ctimeNs` (bigint strings
-   from the lstat the listing already takes).
-2. PREDICTION: a listed file whose stat entry matches its size, mtimeNs, ctimeNs, ino and the run's scanKey predicts
-   its entry's names (a SKIPPED entry predicts none). Everything else predicts nothing.
-3. EXTEND PASS: extendPass (c1) on the predicted names, before any file is read. Its asked count is charged to
-   run.charge.objects before the walk. Any ending ends the run.
-4. RE-GATE: pool.regate({ demoted, asked, remaining }); not true ends the run before any upload.
-5. WALK: today's reading, scanning and chunking, unchanged. Each chunk is named with the POOL naming key only (no weekly
-   name, no weekly index: pool mode refuses an input.index). A name not yet in this run goes into the current batch as
-   `{ name, seal }`, where seal() seals that piece under the pool naming key (sealNamedChunk), so a piece's bytes are
-   held only until its batch is stored. A batch is sent to storeBatch when its plaintext reaches batchBytes, and at
-   the end of the walk. Its ctx is `{ owner, bucket, epoch, floorMs: the manifest lock, period, demotedBefore }`, where
-   demotedBefore is the extend pass's demoted names (c2a round 9 N1: a name the step-3 pass demoted and storeBatch's
-   own extend demotes again is access at once). The bucket is fixed by the first answer naming one (storeBatch's
-   bucketPrefix) and passed on to later batches.
-6. Each proved name gives objects[name] = its key, its lock kept for the manifest's floor (the lowest lock).
-7. THE MANIFEST IS SLICE c3. In this slice a pool-mode walk that finishes returns `{ ok: false, pool: { end:
-   'noManifest' }, objects, lowestLockMs, files }` and asks for no manifest grant. c3 replaces that ending; it is
-   unreachable from backuprun until d.
-
-Every pool ending is `fail(because, { pool: { end, code? }, fallThrough: true })` with `end` one of storeBatch's or
-extendPass's (`weekly`, `access`, `breaker`, `rotate`, `budget`, `poolOff`, `moved`, `member`, `newPeriod`) or
-`regate`. fallThrough says the same tick runs today's weekly snapshot (P4). Mapping each `end` to the period's marks,
-accessFaultSince and pool-off is slice d.
-
-## storeBatch change (backuppoolwalk.js)
-`ctx.demotedBefore` (an iterable of names, optional): seeds `demotedOnce`, so a name a caller's earlier extend pass
-already demoted counts as demoted once.
+1. LISTING: each listed file also keeps `mtimeNs` and `ctimeNs` (decimal strings from the bigint lstat the listing
+   already takes) beside ino and size. The listing's other rules are unchanged.
+2. SCAN KEY, per file (section 1): sha256 over a fixed JSON array of
+   - the root's keepKeys for that file (sorted, or null),
+   - the file's lineBlocks flag (`!!f.lineBlocks`),
+   - maxText,
+   - the KNOWN-SECRETS SIGNATURE in force when that file is masked: HMAC-SHA256 under poolNamingKey of secretmask's
+     current set signature (a new export, `knownSecretsTag(key)`; secretmask already keeps a sha256 of the sorted set,
+     and only an HMAC of it under the pool key is ever stored, never the digest itself),
+   - the SCAN RULES HASH: sha256 of the bytes of the source files that decide the stored bytes (backupscan.js,
+     backuppdf.js, backupoffice.js, backupformat.js, secretmask.js, knownsecrets.js and backupsnapshot.js), read once
+     per process. A test asserts the list is every engine file scanFile and those modules require (a missing one fails).
+3. ENTRY BUILDING, when poolNamingKey is given (weekly or pool, every run that names pool chunks):
+   - a stored file: `{ path, size, mtimeNs, ctimeNs, ino, scanKey, chunks, sealedBytes, names }`. names are the file's pool
+     names in order (a per-file array beside `names`, review 17 of the parent). sealedBytes sums, for every piece,
+     reused or not, a new backupformat export `sealedSizeOf(n) = 4 + 32 + frameSize(n) + 16`, checked against a real
+     seal's length in a test.
+   - a deterministic skip (scanFile's refusal or compression; the walk's text over maxText, a line too long, a copy over
+     twice the size, a keepKeys file that does not read, a lineBlocks file with no whole line yet): `{ ..., skipped: true }`.
+   - a transient skip (grew, unreadable, replaced, too large for maxFile): no entry.
+   - no entry unless the known-secrets signature read before and after the file's scan is the same.
+   - every entry passes the table's statEntryOf (the entry the table will accept); one that does not is dropped.
+   Returned as `statEntries` (an array) on every answer, ok or not, beside poolNames. ANY throw while building entries
+   drops `statEntries` and never the backup (a catch around each file's entry building, and the run's answer then
+   carries `statEntriesDropped: true`).
+4. PREDICTION, `predictFiles(listedFiles, table, scanKeyOf)` exported from a new module engine/backuppoolpredict.js:
+   for each listed file, its stat entry PREDICTS when size, mtimeNs, ctimeNs, ino (compared as decimal strings) and its
+   scan key all match, and every name it lists has a table entry (a name with none predicts nothing for the whole file,
+   parent 2d). A SKIPPED entry predicts the file costs nothing and names nothing. Returns per file `{ path, names | null,
+   skipped }` and the distinct predicted names, yielding every 50,000 files. Nothing calls it from backuprun yet; c2c
+   calls it from inside the snapshot after today's pre-checks.
 
 ## Not in this slice
-- The manifest phase (pool naming key in the manifest, uploadManifest's floor, /manifest-pool, stale re-extends), the
-  stat cache writes after a completed manifest, the pending manifest: c3.
-- The probe, the gate, the run marks, the scanKey's computation, accessFaultSince, the 7-day pool-off, the fill: d.
+- c2c, pool mode, with what plan review 1 asked of it:
+  - B1: a `gate({ files, predictions })` hook after today's spend-nothing pre-checks and prediction, before the extend
+    pass, returning go and the worst case and weekly cost (arithmetic in d).
+  - B2: `regate` receives the per-file demotions and returns the re-gated worst case, which the walk's charge uses; a
+    test that a lower re-gated worst case ends a batch as budget.
+  - W3: the extend pass is charged BEFORE it is sent (its PROVED-short count checked against the worst case), unasked
+    names refunded.
+  - W4: the extend pass comes after today's pre-checks (overPlan, priorStop, allowance, manifest over).
+  - W5: a seal item copies its piece (Buffer.from), so a held closure never keeps a whole file's buffer alive; the test
+    counts retained bytes, not piece lengths.
+  - W6: the run's bucket is seeded from the extend pass's bucketPrefix before the first storeBatch.
+  - W9: every ending after the extend pass is a pool ending with fallThrough, throws included (a throwing regate, a
+    seal), and the snapshot's own endings (newPeriod, tooManyPieces, the estimate backstop) too.
+  - W10: every pool ending carries the run's pool bucketPrefix; state.bucket stays the weekly index's.
+  - storeBatch's ctx.demotedBefore (c2a round 9 N1), floorMs = ctxManifestLock for both extendPass and storeBatch,
+    the real pool key length charged into the estimate, input.index, lastSealed and handover refused in pool mode,
+    regate given null remaining when the pass sent nothing, noManifest with fallThrough.
+- c3: the manifest, uploadManifest's floor, /manifest-pool, the stat cache WRITES after a completed run.
+- d: the probe, the gate arithmetic, the run marks, accessFaultSince, pool-off, the fill.
 
 ## Decided
-- D1: pool mode names chunks with the pool naming key only. Weekly names are not computed: nothing in a pool run uses
-  them, and the fallback (a separate weekly snapshot in the same tick) names its own.
-  Rejected: computing both, as slice (i) does, which seals nothing more but doubles the HMAC work for no reader.
-- D2: the batch bound is the plaintext held by seal closures (batchBytes, 16 MiB today), not a count: storeBatch holds
-  at most 16 sealed objects at a time itself (c2a), so plaintext is the only unbounded thing (c2a's Decided N5).
-- D3: step 7's placeholder ending rather than a half-built manifest. Weakest premise: slice d could wire pool mode
-  before c3 lands; a test asserts the noManifest ending, and c3's must change it.
-- D4: the re-gate is a caller callback: the gate's arithmetic (2e) lives with the probe in d, and the snapshot only
-  knows what the extend pass demoted.
+- D1 (plan review 1, B1 and W11): split c2 into c2b, c2c and c3 as above. Rejected: one c2b with hooks, which the
+  review showed could not price a demotion or gate before spending.
+- D2: the scan rules hash is computed at run time from the shipped source files, not at build time. The app runs these
+  files as they are on disk, so their bytes are the build. Weakest premise: a packaged build that bundles or minifies
+  the engine would hash the bundle; today it does not (the engine ships as files).
+- D3: the known-secrets signature is an HMAC under the pool key of secretmask's existing sha256 of the sorted set, so
+  no digest of secret values is ever stored or returned.
 
 ## Checks to write
-- Prediction: a matching stat entry predicts its names; size, mtimeNs, ctimeNs, ino or scanKey different predicts
-  none; SKIPPED predicts none; a file not in the table predicts none.
-- The extend pass runs before any file is read (a read counter at zero when it is asked), its asked count is charged.
-- Re-gate false: no grant, no PUT, ending regate with fallThrough.
-- Two weeks, same files (with a fake relay and bucket): week 2 PUTs no chunk bytes; every name extended once.
-- A file read twice in one run (two paths, same content): one item per name.
-- A name demoted by the extend pass and again by storeBatch: access, no third extend (the r9 N1 case, end to end).
-- Batches: a walk past batchBytes sends more than one storeBatch call, and no call holds more than batchBytes of
-  plaintext (seal closures counted).
-- Every ending of storeBatch and extendPass reaches the caller as pool.end with fallThrough, nothing else changed.
-- Pool mode with an index refuses before anything is spent; weekly mode (no input.pool) unchanged (the existing suites).
-- noManifest: a finished walk asks no manifest grant.
+- Listing: mtimeNs and ctimeNs equal the lstat's, as decimal strings.
+- Scan key: changes with keepKeys, lineBlocks, maxText, the known-secrets set and a scan source byte; the same for the
+  same inputs; never contains the plain set signature.
+- Entries: a stored file's chunks and names match its manifest entry, its sealedBytes equals the sum of real seal
+  lengths of its pieces; each deterministic skip writes SKIPPED; each transient skip writes none; a set reloaded
+  mid-file writes none; a throw in entry building drops statEntries and the backup still completes (a weekly run).
+- Every entry passes statEntryOf.
+- Prediction: a match predicts; each of size, mtimeNs, ctimeNs, ino, scanKey different predicts none; a name with no
+  table entry predicts none for the file; SKIPPED predicts nothing at no cost; a file not in the table predicts none.
+- Without poolNamingKey nothing changes (the existing suites, and no statEntries on the answer).
 
 ## Review log
+- Plan round 1 (opus, first draft, 7478bb56bd): 2 BLOCKER, 9 WARNING, 0 CONVENTION, 8 NIT. Led to the split (D1); the
+  pool-mode findings are carried to c2c above; W7 (per-file scan key) and W8 (a name with no table entry predicts
+  nothing) and W11 (entries from the walk) are this slice. N12 (BATCH_BYTES is 64 MiB) noted for c2c.
