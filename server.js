@@ -9522,16 +9522,22 @@ const POST_FILE_HASH_MAX = 16 * 1024 * 1024;
    one without opening each by id: " (with 2 files: a.md, b.pdf)". The same files the one-post read lists (a valid id);
    at most three names, each cut to 40 characters, then how many more. It sits with the post's other notes, before the
    arrow, never after the words: the words come last and are the author's, so a note after them could be typed by
-   anyone. A name loses brackets, parentheses and arrows for the same reason. No files: ''. */
+   anyone. A name loses brackets, parentheses, angle brackets and arrow characters for the same reason (the
+   "cannot fake the arrow" test in server.roomfiles-12071.test.js). No files: ''. */
 const POST_FILES_NOTE_NAMES = 3;
 const POST_FILES_NOTE_NAME_MAX = 40;
-function postFilesNote(m) {
+// The files a post carries that the reads show: the one-post read's list and the room read's note both use this, so
+// they cannot disagree on the count.
+function postFilesShown(m) {
   const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
-  const shown = files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
+  return files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
+}
+function postFilesNote(m) {
+  const shown = postFilesShown(m);
   if (!shown.length) return '';
   const name = (f) => {
     const s = String(f.name == null ? '' : f.name).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/(?![\u200c\u200d])\p{Cf}/gu, '')
-      .replace(/[\[\]()«»]/g, '').replace(/->/g, '-').replace(/\s+/g, ' ').trim();
+      .replace(/[\[\]()«»<>\u2190-\u21ff\u27f0-\u27ff\u2900-\u297f\u2b00-\u2b2f\uff1c\uff1e]/g, '').replace(/\s+/g, ' ').trim();
     const chars = Array.from(s);
     return !chars.length ? 'a file with no name' : chars.length > POST_FILES_NOTE_NAME_MAX ? chars.slice(0, POST_FILES_NOTE_NAME_MAX - 3).join('') + '...' : s;
   };
@@ -9540,8 +9546,7 @@ function postFilesNote(m) {
   return ' (with ' + shown.length + (shown.length === 1 ? ' file: ' : ' files: ') + named.join(', ') + (more ? ' and ' + more + ' more' : '') + ')';
 }
 function postFileLines(m, when, project) {
-  const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
-  const shown = files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
+  const shown = postFilesShown(m);
   if (!shown.length) return [];
   const flat = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/(?![\u200c\u200d])\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
   const bytes = (n) => n.toLocaleString('en-US') + (n === 1 ? ' byte' : ' bytes');
