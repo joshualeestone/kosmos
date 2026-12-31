@@ -45,6 +45,10 @@
  * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per path, compaction
  *                                 included; memory is never ahead of the file)
  * table.setStat / dropStat / setManifestNames / setPending: memory only, written by compact
+ * table.peek(name): c2b, synchronous: the name's { proved, seals, aside } as copies, or null. Refuses as a job does
+ *                                 (broken 'deadline', unsettled 'deadline', stale 'io') and throws 'busy' while a job on
+ *                                 the path is queued or running
+ * table.statOf(path): c2b, synchronous: a copy of that path's stat entry, or null; the same refusals as peek
  * table.compact({ keepPaths?, evict?, deadlineMs, now }): the whole table, atomically. keepPaths, when given, keeps
  *                                 only the stat entries for those paths. evict { indexCap, keepNames? }, when given,
  *                                 applies the PROVED cap (plan section 1): past indexCap plus the names the kept stat

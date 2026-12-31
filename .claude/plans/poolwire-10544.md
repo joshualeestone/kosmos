@@ -154,7 +154,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Entries: for each stored file `names[i] === chunkName(poolNamingKey, piece i)`, a repeated piece included; its
   sealedBytes equals the sum of real seal lengths, with pieces around the 4096 frame floor and across a Padme step; each
   listed deterministic skip writes SKIPPED; each other skip, scanFile's catch-all included, writes none; a set reloaded
-  mid-file (a lineBlocks file over maxText, between blocks) writes none; a throw in entry building (a test seam on the
+  mid-file (a lineBlocks file over maxText, between blocks) writes none, through a NAMED seam: the walk's yielder is
+  injectable (deps.yielder, default backupsnapshot's yielder), and the test's yielder reloads the set on its first call
+  inside that file, so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (a test seam on the
   entry builder) drops statEntries and a weekly backup still completes.
 - The exact set of expected paths has an entry (so a builder that drops every entry fails).
 - statEntries on the stored, unchanged, failed and thrown answers; stripped from runBackup's result.
@@ -163,8 +165,11 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - A throw in the piece loop (a seam there) drops statEntries and the backup completes; a flush failing mid-file leaves
   no entry for that file.
 - The require test reads SOURCE TEXT with a pattern that also catches double-quoted, template-literal and `../engine/`
-  forms of require (plan review 7 N5), so the lazy requires count: backupscan's backuppdf, knownsecrets' store and
-  anthropiccompat); sourcehash.js is in its exempt list (it decides no bytes).
+  forms of require (plan review 7 N5), so the lazy requires count too: backupscan's backuppdf (a scan-rules module) and
+  knownsecrets' store and anthropiccompat. The exempt list holds, each with its reason: sourcehash.js (it decides no
+  bytes); store.js and anthropiccompat.js (they only decide WHICH values join the known-secrets set, and the set is in
+  the scan key through knownSecretsTag, so a change there already changes the key; plan review 8 N3); hpke.js and
+  backuppoolpredict.js as above.
 - knownSecretsTag is null after a build that threw, as before any set.
 - engine.reachable.test.js EXCUSES predictFiles only (not called until c2c); scanKeyOf is NOT excused, because the c2b
   entry builder calls it (an EXCUSED claim is not re-checked for a gained caller, so a false one would stay; plan review
@@ -175,8 +180,11 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   NAMED root unpredicts.
 - A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts).
 - Racy stat: a file rewritten within 2 seconds of its read writes no entry; a file whose stamp is in the future
-  (statClock behind it) writes none (plan review 7 N1).
-- predictFiles yields (a counter of turns across 5,000 files), and peek and statOf throw while a table job is queued.
+  (statClock behind it) writes none (plan review 7 N1); a file whose MTIME is set far in the past with utimes (its
+  ctime stays now) writes none with the real statClock, and the control with statClock far ahead writes one, so a
+  builder that checks only mtimeNs goes red (plan review 8 W1).
+- predictFiles yields (a counter of turns across 5,000 files; and a second case of 1,000 entries holding 8,000 names
+  in all must also take at least one turn, so the names-peeked trigger can go red; plan review 8 W2), and peek and statOf throw while a table job is queued.
 - Source hashes: a temporary module copy using the same recording helper is loaded, then its file rewritten: its
   recorded hash is still the old bytes'; AND, for a LISTED module, sourcehash's recorded value is set to a known
   value through a test seam and scanRulesHash must equal the hash built from that value and differ from one built
@@ -234,3 +242,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   (W2); scanKeyOf lives in backuppoolpredict.js, exempt from the require test, and only predictFiles is excused (W3);
   NITs: BigInt stamp compare and a future-stamp test, citations at one commit, a yield on names peeked too, the
   keepKeys narrowing named in D4, the require pattern's quote and path forms.
+- Plan round 8 (sonnet, a8656f292e): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 3 NIT, all folded: a utimes test so the
+  ctimeNs half of the racy rule can go red (W1); a names-peeked yield test (W2); NITs: an injectable yielder as the
+  mid-file reload seam, peek and statOf in the table's header (built), the exempt list's reasons for store and
+  anthropiccompat.
