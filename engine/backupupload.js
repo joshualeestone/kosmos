@@ -745,6 +745,9 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
   const allowHttp = httpForTests;
   if (!data || typeof data !== 'object') return { ok: false, because: 'the extend answer is not an object' };
   if (!Array.isArray(data.extensions) || !Array.isArray(data.unknown)) return { ok: false, because: 'the extend answer has no extensions and unknown lists' };
+  // The epoch first, as the pool-head answer's, before any date check (review b2 r3): `unknown` under another epoch says nothing about this one's objects.
+  const ep = epochProblem(data, data.extensions.map((x) => (x && typeof x.key === 'string' ? x.key : '')), epoch, 'the extend answer');
+  if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
   const expiresAtMs = expiryMs(data.expires_at);
   const retainUntil = data.retain_until;
   const retainMs = typeof retainUntil === 'string' && ISO_SECONDS.test(retainUntil) ? Date.parse(retainUntil) : NaN;
@@ -753,9 +756,6 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
     if (!Number.isFinite(retainMs)) return { ok: false, because: 'the extend answer has no retain_until in the coordinator\'s form' };
     if (retainMs < floorMs) return { ok: false, because: `the extend answer locks until ${retainUntil}, before this run's manifest lock` };
   }
-  // The epoch first, as the pool-head answer's: `unknown` under another epoch says nothing about this one's objects.
-  const ep = epochProblem(data, data.extensions.map((x) => (x && typeof x.key === 'string' ? x.key : '')), epoch, 'the extend answer');
-  if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
   const asked = new Set(names);
   const extensions = new Map(), unknown = new Set();
   let bucketPrefix = null, answerOwner = null, minExpiresS = Infinity;
@@ -823,7 +823,7 @@ async function putRetention(fetchFn, ext, timeoutMs = HEAD_TIMEOUT_MS) {
     if (s === 404 && code === 'NoSuchKey') return { kind: 'nosuchkey', status: s, code };
     if (s === 403 && code === 'AccessDenied' && /Request has expired/.test(text)) return { kind: 'expired', status: s, code };
     if (s === 403 && code === 'AccessDenied') return { kind: 'denied', status: s, code };
-    if (code === 'RequestTimeTooSkewed' || (s === 400 && (code === 'RequestTimeout' || code === 'IncompleteBody'))) return { kind: 'retry', status: s, code };
+    if (((s === 400 || s === 403) && code === 'RequestTimeTooSkewed') || (s === 400 && (code === 'RequestTimeout' || code === 'IncompleteBody'))) return { kind: 'retry', status: s, code };
     if (s === 429 || s === 409 || (s >= 500 && s !== 501)) return { kind: 'retry', status: s, code };
     return { kind: 'refused', status: s, code };
   } catch (err) {

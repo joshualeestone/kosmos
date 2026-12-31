@@ -399,3 +399,43 @@ test('review b2 r2: without the test switch a retention link must be https to an
     assert.equal(local.ok, false, 'a loopback link is refused outside a local coordinator');
   } finally { up.allowHttpForTests(true); }
 });
+
+test('review b2 r3: one key under another epoch than its answer is refused, though the answer names the right one', async () => {
+  const names = [pname(80), pname(81)];
+  const tamper = (d) => { const x = d.extensions[1]; x.key = x.key.replace('/1/pool/', '/2/pool/'); x.url = x.url.replace('/1/pool/', '/2/pool/'); };
+  const r = await ask(coordinator({ rows: names, tamper }), names);
+  assert.equal(r.ok, false);
+  assert.match(r.out.because, /is not under key epoch 1/);
+  assert.equal(r.out.otherEpoch, undefined, 'the answer itself names this epoch: a malformed answer, not a moved member');
+});
+
+test('review b2 r3: a moved member whose answer also fails a date check still reads as moved', async () => {
+  const r = await ask(coordinator({ rows: [pname(82)], keyEpoch: 2, tamper: (d) => { delete d.retain_until; } }), [pname(82)]);
+  assert.equal(r.ok, false);
+  assert.equal(r.out.otherEpoch, 2);
+});
+
+test("review b2 r3: the server's answer on a period's last day (a lock past 38 days, a week past the manifest lock) is accepted", async () => {
+  const names = [pname(83)];
+  // retain_until_at in a period's last 24 hours locks to the NEXT period's end: up to 38 days and 15 minutes after the
+  // link is signed, while the manifest lock (manifest_retain_until) is this period's, a week earlier.
+  const lastDay = (d) => {
+    const signedAt = Date.parse(d.expires_at) - 15 * 60 * 1000;
+    d.retain_until = iso(signedAt + (38 * 86400 + 15 * 60) * 1000);
+    d.extensions[0].body = up.retentionXml(d.retain_until);
+    d.extensions[0].headers['content-md5'] = md5b64(Buffer.from(d.extensions[0].body));
+  };
+  const floor = Date.now() + (31 * 86400 + 15 * 60) * 1000;
+  const r = await ask(coordinator({ rows: names, tamper: lastDay }), names, { floor });
+  assert.equal(r.ok, true, r.out && r.out.because);
+  assert.ok(r.retainMs - floor >= 7 * 86400 * 1000 - 60 * 1000);
+});
+
+test('review b2 r3: RequestTimeTooSkewed is a retry only on a 400 or 403; a redirect carrying it is refused', async () => {
+  const fake = (status) => async () => new Response(`<Error><Code>RequestTimeTooSkewed</Code></Error>`, { status, headers: status === 301 ? { location: 'https://x.example/' } : {} });
+  const ext = { url: 'http://127.0.0.1:9/bucket/k?retention=', headers: {}, body: up.retentionXml(iso(Date.now())) };
+  assert.equal((await up.putRetention(fake(403), ext)).kind, 'retry');
+  assert.equal((await up.putRetention(fake(400), ext)).kind, 'retry');
+  assert.equal((await up.putRetention(fake(301), ext)).kind, 'refused');
+  assert.equal((await up.putRetention(fake(404), ext)).kind, 'refused');
+});
