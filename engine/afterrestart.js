@@ -15,6 +15,8 @@
  *   delivered      the newest message from one agent to another (`kosmos msg`) that Kosmos typed and saw land
  *                  (`placed`, or a kept message typed later), without its text, with the names as their cards show
  *                  them and the time on this computer's clock. Room posts and the person's own threads are not read.
+ *   lastRun        kosmos#12055: when Kosmos was last alive before this start (its own once-a-minute beat), when it started
+ *                  again and who started it, and the computer's boot time, so a crash time can be told without logs.
  *
  * Nothing here registers, starts or stops anything (survey may prune its own list of hidden notices, as every survey
  * does). Every part fails on its own: a part that could not be read says so (known: false) and the others are still
@@ -145,6 +147,35 @@ function delivered(d) {
   return { known: true, last: Object.assign({}, last, { fromShown: shown(last.from), toShown: shown(last.to), atLocal }) };
 }
 
+/* kosmos#12055: when Kosmos was last alive before this start, from its own once-a-minute beat (engine/restartnote.js keeps
+   it in this start's entry, read before this run overwrote it), beside the computer's boot time and who started the
+   board. A Windows box's own reboot record was about 20 minutes stale after a crash; this beat is at most a minute old.
+   A time that is not a real ISO time is null. A last-alive time after this start (a clock moved) is dropped and flagged,
+   never presented as a crash time. */
+function lastRun(d) {
+  let s;
+  try { s = d.restartnote().thisStart(); } catch { return { known: false }; }
+  const iso = (x) => (typeof x === 'string' && Number.isFinite(Date.parse(x)) ? x : null);
+  if (!s || typeof s !== 'object' || !iso(s.at)) return { known: false };
+  const stamp = (x) => { if (!x) return null; try { return localStamp(x); } catch { return null; } };
+  let lastAliveAt = iso(s.lastAliveAt);
+  const unusable = lastAliveAt !== null && Date.parse(lastAliveAt) > Date.parse(s.at);
+  if (unusable) lastAliveAt = null;
+  const bootAt = iso(s.bootAt);
+  return {
+    known: true,
+    startedAt: s.at,
+    startedLocal: stamp(s.at),
+    startedBy: s.startedBy === 'person' || s.startedBy === 'supervisor' ? s.startedBy : 'unknown',
+    lastAliveAt,
+    lastAliveLocal: stamp(lastAliveAt),
+    lastAliveUnusable: unusable,
+    bootAt,
+    bootLocal: stamp(bootAt),
+    aliveBeforeBoot: lastAliveAt && bootAt ? Date.parse(lastAliveAt) < Date.parse(bootAt) : null,
+  };
+}
+
 /* deps: modules are injected for the tests; the board passes none and gets the real ones. */
 function gather(opts) {
   const o = opts || {};
@@ -154,6 +185,7 @@ function gather(opts) {
     storecheck: o.storecheck ? () => o.storecheck : () => require('./storecheck'),
     messages: o.messages ? () => o.messages : () => require('./messages'),
     create: o.create ? () => o.create : () => require('./create'),
+    restartnote: o.restartnote ? () => o.restartnote : () => require('./restartnote'),
   };
   const platform = o.platform || process.platform;
   if (platform === 'win32') d.deadline = Date.now() + taskBudget(d);   // one budget for every Task Scheduler read below
@@ -163,7 +195,8 @@ function gather(opts) {
     agents: agents(platform, d),
     store: store(d),
     delivered: delivered(d),
+    lastRun: lastRun(d),
   };
 }
 
-module.exports = { gather, lastDelivered, localStamp };
+module.exports = { gather, lastDelivered, localStamp, lastRun };

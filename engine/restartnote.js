@@ -140,6 +140,18 @@ function patchStart(atIso, fields) {
   all[i] = { ...all[i], ...fields };
   return writeJson(startsFile(), { starts: all.slice(-STARTS_MAX) });
 }
+/**
+ * kosmos#12055: this run's own start entry (when the board was last alive before it, the boot time, who started it), for
+ * `kosmos after-restart`. Null before atStart has run in this process, or when the entry was not kept. Only the entry
+ * whose `at` is this start's, so an older start's times are never presented as this one's.
+ */
+function thisStart() {
+  const atIso = isoOf(startedAt);
+  if (!atIso) return null;
+  const all = startsOf();
+  const i = all.map((s) => s.at).lastIndexOf(atIso);
+  return i < 0 ? null : { ...all[i] };
+}
 let startedAt = null;      // this run's start (ms), set by atStart
 let startedMono = 0;       // the same moment on a clock a clock change cannot move (performance.now())
 let remoteSettled = false; // the remote outcome for this start is kept, so later ticks do nothing
@@ -381,4 +393,4 @@ function dismiss() {
 function lastRoster(now = Date.now()) { const age = now - lastCardsAt; return lastCards && age >= 0 && age <= ROSTER_STALE_MS ? lastCards : null; }
 function resetForTests() { running = null; lastCards = null; lastCardsAt = 0; carried = null; carriedUntil = 0; startedAt = null; startedMono = 0; remoteSettled = false; }
 
-module.exports = { whyNoNote, noteRemote, remotePending, startsOf, STARTS_MAX, patternOf, PATTERN_COUNT, PATTERN_MS, resetForTests, noteFor, atStart, beat, startBeating, current, dismiss, noteRunning, lastRoster, runningOf, checksFor, publicNote, BEAT_MS, WINDOW_MS, SHOW_MS, _files: { aliveFile, noteFile, historyFile, startsFile } };
+module.exports = { whyNoNote, noteRemote, remotePending, startsOf, thisStart, STARTS_MAX, patternOf, PATTERN_COUNT, PATTERN_MS, resetForTests, noteFor, atStart, beat, startBeating, current, dismiss, noteRunning, lastRoster, runningOf, checksFor, publicNote, BEAT_MS, WINDOW_MS, SHOW_MS, _files: { aliveFile, noteFile, historyFile, startsFile } };

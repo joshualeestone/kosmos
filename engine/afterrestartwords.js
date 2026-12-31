@@ -110,6 +110,33 @@ function deliveredLines(d, mark) {
     + (m.kept === true ? ' (it was kept for a while and typed later).' : '.')];
 }
 
+/* kosmos#12055: when Kosmos was last alive before this start. Information only, so it never changes the code: a crash is
+   not called wrong (1), because it has already happened and nothing checked after the restart undoes it, and a time that
+   could not be read is not 4, because nothing a person checks after a restart depends on it. An older board sends no
+   such part: no line. */
+function lastRunLines(r) {
+  if (r === undefined) return [];
+  const p = obj(r);
+  if (p.known !== true) return ['Kosmos could not read when it was last alive before this start.'];
+  const t = (local, raw) => (typeof local === 'string' && local ? local : typeof raw === 'string' && raw ? raw : null);
+  const started = t(p.startedLocal, p.startedAt) || 'a time it did not record';
+  const alive = t(p.lastAliveLocal, p.lastAliveAt);
+  const boot = t(p.bootLocal, p.bootAt);
+  const by = p.startedBy === 'person' ? ' A person started it.'
+    : p.startedBy === 'supervisor' ? ' Its supervisor started it (the login item, or a relaunch after a stop).' : '';
+  if (!alive) {
+    return [(p.lastAliveUnusable === true
+      ? 'Kosmos has a last-alive time from before this start (at ' + started + ') that is later than the start itself, so this computer\'s clock moved and the time is not given.'
+      : 'Kosmos has no last-alive time from before this start (at ' + started + '): on a Mac, kosmos stop removes it on purpose; otherwise this is the first start Kosmos recorded here, or the record could not be read.') + by];
+  }
+  const precision = ' Kosmos notes this once a minute while it runs, so it stopped within about a minute after that time (later, if the computer was asleep then).';
+  let main;
+  if (p.aliveBeforeBoot === true && boot) main = 'Kosmos was last alive at ' + alive + '. The computer then restarted (it reports starting at ' + boot + '), and Kosmos started again at ' + started + '.';
+  else if (p.aliveBeforeBoot === false && boot) main = 'Kosmos was last alive at ' + alive + ' and started again at ' + started + '. The computer reports no restart in between (it last started at ' + boot + '), so Kosmos itself stopped: it crashed, or someone quit it.';
+  else main = 'Kosmos was last alive at ' + alive + ' and started again at ' + started + '.';
+  return [main + precision + by];
+}
+
 /** The exit with --check: `read` is renderLines' code (0, 1 or 4), `check` the agent check's exit. A wrong read is 1
     whatever the check says; then the check's own 2 and 3; a code it never gives is 1. install/kosmos
     _after_restart_code is the bash copy, held to this one by server.afterrestart-11825.test.js. */
@@ -125,6 +152,7 @@ function renderLines(j) {
   let code = 0;
   const mark = (c) => { if (c === 1) code = 1; else if (c === 4 && code === 0) code = 4; };
   const lines = ['Kosmos ' + (typeof j.version === 'string' && j.version ? j.version + ' ' : '') + 'is running and answered.'];
+  lines.push(...lastRunLines(j.lastRun));
   lines.push(...taskLines(obj(j.tasks), mark));
   lines.push(...agentLines(obj(j.agents), mark));
   storeMark(obj(j.store), mark);
