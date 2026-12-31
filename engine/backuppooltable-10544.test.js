@@ -551,7 +551,7 @@ test('round 5: NUL bytes from a power cut are a lost record, not corruption; a f
   const t2 = await pt.startTable(o2, m2, b);
   const proto = await fileHandleProto();
   const realStat = proto.stat;
-  proto.stat = async function (...a) { const st = await realStat.apply(this, a); return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { ino: st.ino + 1 }); };
+  proto.stat = async function (...a) { const st = await realStat.apply(this, a); return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { ino: typeof st.ino === 'bigint' ? st.ino + 1n : st.ino + 1 }); };
   try { await assert.rejects(t2.addSeal(name(3), seal(3)), (e) => e.code === 'io'); } finally { proto.stat = realStat; }
   assert.equal(await t2.addSeal(name(3), seal(3)), 'added', 'control');
   // A close that hangs.
@@ -574,4 +574,39 @@ test('round 5: NUL bytes from a power cut are a lost record, not corruption; a f
   await assert.rejects(t3.addSeal(name(5), seal(5)), (e) => e.code === 'deadline', 'retired');
   await assert.rejects(t3.drop('zz'), /drop needs a name/);
   await assert.rejects(t3.demote(5), /demote needs a name/);
+});
+
+test('round 6: a close that fails fails the write; a hung readFile is a deadline; a block dropped for a bad key with a table owes a rotation', { timeout: 10000 }, async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  const f = pt.fileFor(org, member);
+  const realOpen = fs.promises.open;
+  fs.promises.open = async (p, ...a) => {
+    const fh = await realOpen(p, ...a);
+    if (p !== f) return fh;
+    const close = fh.close.bind(fh);
+    fh.close = async () => { await close(); throw Object.assign(new Error('late write error'), { code: 'EIO' }); };
+    return fh;
+  };
+  try { await t.addSeal(name(1), seal(1)).then(() => assert.fail('the close failed'), (e) => assert.equal(e.code, 'io')); } finally { fs.promises.open = realOpen; }
+  assert.equal(t.names.has(name(1)), false, 'memory did not take a write whose close failed');
+  assert.equal(await t.addSeal(name(1), seal(1)), 'added', 'and the next write cuts back and lands');
+  assert.equal((await pt.loadTable(org, member, b)).names.size, 1);
+  // A hung readFile.
+  const realRead = fs.promises.readFile;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  fs.promises.readFile = async (p, ...a) => { if (p === f) await gate; return realRead(p, ...a); };
+  try { await assert.rejects(pt.loadTable(org, member, b, { deadlineMs: Date.now() + 50 }), (e) => e.code === 'deadline'); } finally { fs.promises.readFile = realRead; release(); }
+  // A block dropped for a bad key field, with a table there: UNKNOWN at parse.
+  const [o2, m2] = ids();
+  bs.writeState(o2, m2, bs.withPool({ job: {}, periods: [] }, b));
+  const raw = JSON.parse(fs.readFileSync(bs.fileFor(o2, m2), 'utf8'));
+  raw.pool.namingKeyId = 'ff'.repeat(16);
+  fs.writeFileSync(bs.fileFor(o2, m2), JSON.stringify(raw), { mode: 0o600 });
+  await pt.startTable(o2, m2, b);
+  const r = bs.readState(o2, m2);
+  assert.equal('pool' in r.state, false);
+  assert.equal(r.state.poolUnknown, true);
 });
