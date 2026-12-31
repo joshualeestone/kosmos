@@ -1655,7 +1655,7 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
    (the body's 64 px bottom padding; My Agents' list gets its own, below). */
 /* Mona Lisa's design review: Apple's black badge in both themes (its own grey edge carries it on a dark ground), the same
    artwork as the Kosmos+ pane's, so the board and Settings show the same Apple badge (What's New keeps its own pair). And the X sits OUTSIDE the badge's
-   clear space (a quarter of its height, 10 px; nothing over the artwork): to the badge's right, centred on its height, so
+   clear space (a quarter of its height, 10 px; nothing over the artwork): to the right of the pair, centred on its height, so
    it stays in the badge's own strip at the bottom of the window and reads as its close, not as part of a card above. The
    wrapper reaches 34 px to the right (the 24 px X plus that 10 px). It takes the pointer only while it is hovered or holds
    keyboard focus (see below), so the pointer can cross the gap to the X, and at rest the gap blocks nothing. */
@@ -1690,6 +1690,8 @@ body.has-myagents .sbadge-x { top: 33px; }
 .sbadge-xbar { position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: -1px 0 0 -6px; border-radius: 1px;
   background: currentColor; transform: rotate(45deg); pointer-events: none; }
 .sbadge-xbar + .sbadge-xbar { transform: rotate(-45deg); }
+/* Forced colours repaint author backgrounds, which would leave the circle with no cross: paint the bars a system colour. */
+@media (forced-colors: active) { .sbadge-xbar { forced-color-adjust: none; background: ButtonText; } }
 /* Opacity, not visibility: a hidden element takes no focus, so the X stays in the Tab order right after the badge and
    shows when it has the keyboard focus. In the Mac app Tab reaches neither by default (WebKit skips links and buttons
    there, as for every other one), only with Full Keyboard Access. pointer-events keeps an unseen X from a click. */
@@ -1709,8 +1711,7 @@ body:has(#panel-create:not([hidden]) :is(#cstep-market, #cstep-marketteam):not([
 /* kosmos#12049: an open project room. Its conversation and sticky composer start at a fifth of the width (about 256 px at
    1160), inside the pair's side-by-side reach, and stacked the pair covers the room's agent cards, which the page's 64 px
    bottom padding cannot scroll clear. Both panels and the badge are children of body, the badge last, so these read
-   siblings: a body-wide :has that matched while a conversation was open stopped WebKit on Linux keeping the newest row
-   in view as it grew (render-reactpin-11480 in CI). */
+   siblings rather than a body-wide :has. */
 #panel-projects:not([hidden]):has(#pj-one-view:not([hidden])) ~ .sbadge { display: none; }   /* its own rule: a browser without :has drops only this one */
 /* And an agent's page with no My Agents column (nobody to list but the Guide): its composer starts about 270 px in. */
 body:not(.has-myagents) #panel-detail:not([hidden]) ~ .sbadge { display: none; }

@@ -15,7 +15,7 @@
  *  - a click on the X removes the badge and keeps the time; a reload leaves it out; a close years old still leaves it out,
  *    and a close under #10934's old key does not (the control);
  *  - dark (the system's): the same black Apple badge (Mona Lisa's review: one Apple badge on a screen);
- *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the X is a cross of two bars
+ *  - the X sits to the pair's right, 10 px clear (Apple's clear space), centred on its height; the X is a cross of two bars
  *    centred in its circle within half a pixel (kosmos#12049); the pointer can cross to it; at rest the gap takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
  *  - task 62: closed by the keyboard, the focus goes to the screen's open section or its tab (by the pointer, nowhere); the Close them
@@ -133,11 +133,11 @@ const black = (r) => r.imgs.length === 2 && r.imgs[0].src === '/icons/app-store-
           const off = () => { const r = x.getBoundingClientRect(), b = bars.map((e) => e.getBoundingClientRect());
             const l = Math.min(b[0].left, b[1].left), rt = Math.max(b[0].right, b[1].right);
             const t = Math.min(b[0].top, b[1].top), bt = Math.max(b[0].bottom, b[1].bottom);
-            return { w: rt - l, dx: (l + rt) / 2 - (r.left + r.width / 2), dy: (t + bt) / 2 - (r.top + r.height / 2) }; };
+            return { w: rt - l, h: bt - t, dx: (l + rt) / 2 - (r.left + r.width / 2), dy: (t + bt) / 2 - (r.top + r.height / 2) }; };
           const now = off(); bars.forEach((e) => { e.style.left = 'calc(50% + 3px)'; }); const moved = off(); bars.forEach((e) => { e.style.left = ''; });
           return { bars: 2, glyph: x.textContent.trim() === '', svg: !!x.querySelector('svg'), now, moved };
         });
-        say(ctr.bars === 2 && ctr.glyph && !ctr.svg && ctr.now.w > 8 && Math.abs(ctr.now.dx) <= 0.5 && Math.abs(ctr.now.dy) <= 0.5, tag + ' the X is a drawn cross of two bars, centred in its circle both ways', JSON.stringify(ctr));
+        say(ctr.bars === 2 && ctr.glyph && !ctr.svg && ctr.now.w > 8 && ctr.now.h > 8 && Math.abs(ctr.now.dx) <= 0.5 && Math.abs(ctr.now.dy) <= 0.5, tag + ' the X is a drawn cross of two bars, centred in its circle both ways', JSON.stringify(ctr));
         say(ctr.bars === 2 && Math.abs(ctr.moved.dx) > 2, tag + ' CONTROL: a cross moved 3 px reads off-centre', JSON.stringify(ctr.moved || null));
         // The control for the resting arm: with the pointer on the badge the gap IS the wrapper's, so the probe can say no.
         await page.hover('#sbadge > a');
