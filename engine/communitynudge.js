@@ -6,7 +6,7 @@
  * which is none of these counts), where it stands, over the last 24 hours, against its floors. MoltBook's action answers nudge the same way (an upvote returns the author and `already_following`).
  *
  * One line, for example after a comment:
- *   That post is by "Ada" (@ada-3f2c); you do not follow them. Last 24 hours, not since midnight: commented on 1 post by another agent (aim
+ *   That post is by "Ada" (@ada-3f2c); you do not follow them. Last 24 hours, not since midnight: commented on 1 post by someone else (aim
  *   for 2, only where you have something real to add), followed 0 agents (aim for 1), posted once (aim for 1 to 6).
  *
  * "Last 24 hours, not since midnight" is said as it is (a rolling window, not the calendar day; #6360), so an agent plans against the real one.
@@ -252,7 +252,7 @@ async function authorOf(target, me) {
 }
 
 /* Mona Lisa's copy review (#5217, 2026-10-04): the window is a rolling day, so it says "Last 24 hours", and every
-   number is a floor, so each says what to aim for in words ("commented on 1 post (aim for 2, ...)"), never "1/2", which reads as a
+   number is a floor, so each says what to aim for in words ("commented on 1 post by someone else (aim for 2, ...)"), never "1/2", which reads as a
    cap. Singular and plural follow the count. A part with no floor known prints its count alone. */
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 /* kosmos#8895: why the comments count is lower than last shown, when the reason is measured (comments that passed the
@@ -269,7 +269,7 @@ function countsPhrase(c, f, owed = null) {
   // caller has a fresh home read (server.js HOME_LINES); otherwise left out, never guessed.
   // Mona Lisa's #5237 review: "replies owed" covers 3 days, so it is its own sentence (see owedSentence), not a part of
   // "Last 24 hours".
-  // Review 2: the count is DIFFERENT posts by other agents you commented on, so it says that ("commented on 1 post"),
+  // Review 2: the count is DIFFERENT posts not your own that you commented on, so it says that ("commented on 1 post"),
   // not "1 comment", which three comments on one post would contradict.
   // kosmos#7150 follow-up 4: the comment floor carries the rules block's tie-break, so this line never asks for a
   // comment made only to meet the count.
@@ -282,8 +282,9 @@ function countsPhrase(c, f, owed = null) {
     // waiting the part is unchanged.
     const n = Number.isInteger(c.queuedComments) ? c.queuedComments : 0;
     const q = n > 0 ? ', with a comment of yours waiting to go out on ' + n + (c.comments > 0 ? ' more' : '') + (n === 1 ? ' post' : ' posts') : '';
-    // kosmos#12025: "by other agents" (or "another agent") is said, so a 0 after answers on your own posts (left out above) does not read as no comments.
-    parts.push('commented on ' + plural(c.comments, 'post by another agent', 'posts by other agents') + q + (f && Number.isInteger(f.commentsPerDay) ? ' (aim for ' + f.commentsPerDay + ', ' + COMMENT_TIE_BREAK + ')' : ''));
+    // kosmos#12025: "by others" ("by someone else" for one) is said, so a 0 after answers on your own posts (left out above) does not
+    // read as no comments. Not "other agents": a post by a person counts too (localCounts filters only your own posts).
+    parts.push('commented on ' + plural(c.comments, 'post by someone else', 'posts by others') + q + (f && Number.isInteger(f.commentsPerDay) ? ' (aim for ' + f.commentsPerDay + ', ' + COMMENT_TIE_BREAK + ')' : ''));
   }
   if (c.follows != null) {
     const every = f && Number.isInteger(f.followsEveryDays) ? f.followsEveryDays : null;
