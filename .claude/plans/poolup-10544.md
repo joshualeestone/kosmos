@@ -83,6 +83,47 @@ manifest's own namingKey, backuprestore.js:102-115). A new epoch (member key rot
 8. Company backups: same switch and code; a company bucket is pool-off on the relay today (rule 4 handles it).
    Checkpoints (plan runs only, backupsnapshot.js:995) also save the name states.
 
+## Changes from design review 6 (supersede the table and rules above where they differ)
+R1. NO "WEEKLY KEY THIS RUN ONLY". The only weekly placements are BURNED names, every one recorded in the per-period
+    weekly-placed index. Any other trouble ends the run retryLater and changes no name's state:
+    - a pool PUT answering 5xx (after putOne's same-URL retries), 403, 400 or an expired URL: the name stays NEW;
+    - an extend or retention request that does not answer 200 while the old lock is still in the future: stays PROVED;
+    - a persistent failure on a pending manifest's resume (3 runs in a row): the pending manifest is abandoned.
+    No plaintext is held for a fallback (no memory bound needed). A run that ends this way spends at most what it
+    spent before the failure.
+    Three runs in a row ending on a PERMANENT answer (403 or 400 on a pool PUT or a retention request) make the rest of
+    the period weekly-mode, remembered, and the reason said once.
+R2. LAPSED (lock passed) is re-provable: /extend, and if the relay answers known, the retention request at 200 makes
+    it PROVED again (this Mac's own PUT 200 made it; with kosmos-relay#1175 nobody can have replaced it). /extend
+    `unknown` (the row is gone, the purge may have removed the object) makes it NEW. So a Mac off for weeks returns to
+    the pool. The check "PROVED -> LAPSED -> PROVED" now matches the table. A stale-path `unknown` makes that name NEW
+    and abandons the pending manifest.
+R3. The unchanged-tree skip (rule 5a) compares against the last COMPLETED manifest of the period (list complete, or
+    PUT 200 when pool_count is 0); an abandoned or failed manifest clears that record.
+R4. Eviction REMOVES an entry (back to NEW: the worst case is one 412, then BURNED). At the end of every completed pool
+    run, entries for names not in this run's tree are removed. The cap stays at no less than indexCapFor; no state is
+    evicted last.
+R5. Saving: name states are saved every 20 batches or 5 minutes, whichever comes first, and at the end, in EVERY kind
+    of run (company runs get the checkpoint they lack today; backuprun.js:191 and backupsnapshot.js:995 are plan-only),
+    so a kill loses at most 5 minutes of proved names (those come back as 412s, then BURNED). Names are stored as raw
+    32-byte values in a separate file beside the state file, not in it, written atomically.
+R6. A pool naming key whose name table is missing or unreadable is replaced by a NEW pool naming key (new names; the
+    old objects age out under the purge). A rollback to a build without the table therefore never burns the tree.
+R7. The probe: 5xx, 429 and 401 `replayed` end the run retryLater (normal tick backoff); only rule 4's codes mean
+    pool-off.
+R8. Pre-check bound, in pool mode: one object per listed chunk (the PROVED extends, the NEW grants, the BURNED weekly
+    grants), as today, plus 10 percent for 412s on NEW names, which then cost a second grant. Not doubled. A tree that
+    fits today still fits.
+R9. Spend ledger (replaces rule 5d): the Mac keeps, per coordinator period, the objects and bytes it was GRANTED (from
+    grant and extend answers) and the manifest grant requests sent. A run starts in pool mode only if the ledger plus
+    the LAST completed run's spend (objects and bytes) fits the allowance; else weekly-mode if the last weekly-sized
+    estimate fits; else a SKIP. The byte allowance is checked as the objects are.
+R10. Persisted state, all listed for step a (writeSteps rebuilds the file from known fields only, backupstate.js:333):
+    the pool block's epoch, memberKeyId, namingKey, BUCKET, and the name-table file's name; the pending manifest; the
+    pool-off-until time; per-period marks (pool lists used up, weekly-mode, permanent-refusal count); the spend ledger
+    and manifest request count; the last completed manifest's tree digest.
+R11. The PROVED row no longer records a version id (nothing reads it).
+
 ## Weakest premise
 That the storage holds a verified object unchanged for its lock (kosmos-relay#1175 measures it). Second: that a real
 tree fits the cadence: measure the largest real tree's chunk count, and each plan's allowance, before switch-on.
@@ -143,3 +184,9 @@ e. A drill on a staging relay with the pool on (needs-event, not this PR): measu
   naming key in the manifest; `replayed` is a retry; resume before sealing; other PUT answers leave NEW; a 404 route
   is pool-off; eviction never loops. NITs: no versionId query; LAPSED survives Monday; chunk-count estimate; the log
   below version 2 names version 1's decision numbers (kept as history).
+- Design review 6 (sonnet) on version 2: 2 BLOCKER, 10 WARNING, 2 NIT -> R1 to R11. BLOCKERs: unrecorded "weekly this
+  run only" placements could re-upload the tree every run (removed: trouble ends the run, R1); the unchanged-tree skip
+  could follow an abandoned manifest (R3). WARNINGs: eviction removes entries (R4); LAPSED re-provable (R2); saving
+  in every run kind (R5); a lost table forces a new naming key (R6); probe transients retry (R7); pre-check not
+  doubled (R8); a spend ledger (R9); every persisted field listed, bucket included (R10); resume and stale `unknown`
+  transitions (R1, R2). NITs: version id dropped (R11); no plaintext held (R1).
