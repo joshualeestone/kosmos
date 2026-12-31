@@ -13,7 +13,7 @@
  *   { t: 'x', n }                      the name's seals are dropped (the relay answered unknown: no row, no object)
  *   { t: 's', path, ... }              a stat cache entry (statEntryOf), written by compaction
  *   { t: 'm', n }                      one name of the last completed manifest, written by compaction
- *   { t: 'q', ... }                    the pending manifest (section 5), written by compaction; DISCARDED by every load
+ *   { t: 'q', pending }                the pending manifest (section 5), written by compaction; DISCARDED by every load
  *                                      (it exists only inside the run that saved it)
  * A name is raw 32 bytes, written as 64 hex. A seal is { md5 (32 hex), size (bytes), period (ISO week) }; a name holds
  * at most MAX_SEALS, never two with the same md5 and size (a retry of the same sealed bytes adds nothing), and an
@@ -34,7 +34,8 @@
  * startTable(org, member, block)  an empty table for the block (header only), replacing any file there: FRESH, MOVED and
  *                                 STRAY. The caller records tableKeyId only after it resolves
  * loadTable(org, member, block, { deadlineMs, now }) -> table: the MATCH case. Throws coded errors as above
- * table.addSeal / prove / demote / drop: change memory and append the record (one append at a time per table)
+ * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per table, compaction
+ *                                 included; memory is never ahead of the file)
  * table.setStat / dropStat / setManifestNames / setPending: memory only, written by compact
  * table.compact({ keepPaths?, deadlineMs, now }): the whole table, atomically. keepPaths, when given, keeps only the
  *                                 stat entries for those paths
@@ -138,35 +139,50 @@ class Table {
     this.manifestNames = new Set();
     this.pending = null;
     this.discardedPending = false; // a load found one (and dropped it)
-    this.tornAt = null;            // the file ends mid-line: the byte length before that torn tail, cut off at the next append
-    this.queue = Promise.resolve();
+    this.goodLen = 0;              // bytes of the file that are whole lines this table wrote or read
+    this.tornAt = null;            // the file may hold more than goodLen (a torn tail, a failed append): cut at the next append
+    this.queue = Promise.resolve(); // every change and every compaction, one at a time
   }
 
-  /* Memory changes; each answers whether it changed anything (and so whether a record is appended). */
-  applySeal(name, seal) {
-    const e = this.names.get(name) || { seals: [], proved: null };
-    if (e.seals.some((s) => s.md5 === seal.md5 && s.size === seal.size)) return false;
-    if (e.proved && e.proved.md5 === seal.md5 && e.proved.size === seal.size) return false;
+  /* Memory changes, each with its check first: a change is made in memory only after its record is on disk (or, in a
+     load, read from it), so memory is never ahead of the file. */
+  sealCheck(name, seal) {
+    const e = this.names.get(name);
+    if (!e) return 'ok';
+    if (e.seals.some((x) => x.md5 === seal.md5 && x.size === seal.size)) return 'known';
+    if (e.proved && e.proved.md5 === seal.md5 && e.proved.size === seal.size) return 'known';
     if (e.seals.length + (e.proved ? 1 : 0) >= MAX_SEALS) return 'full';
+    return 'ok';
+  }
+  applySeal(name, seal) {
+    const r = this.sealCheck(name, seal);
+    if (r !== 'ok') return r === 'full' ? 'full' : false;
+    const e = this.names.get(name) || { seals: [], proved: null };
     e.seals.push(seal);
     this.names.set(name, e);
     return true;
   }
-  applyProof(name, proof) {
+  proofCheck(name, proof) {
     const e = this.names.get(name);
     if (!e) return false;
-    const was = e.proved && e.proved.md5 === proof.md5 && e.proved.size === proof.size;
-    const seal = was ? null : e.seals.find((s) => s.md5 === proof.md5 && s.size === proof.size);
-    if (!was && !seal) return false;
-    if (was && e.proved.lock >= proof.lock) return false;   // a lock never moves back
+    const was = !!e.proved && e.proved.md5 === proof.md5 && e.proved.size === proof.size;
+    if (!was && !e.seals.some((x) => x.md5 === proof.md5 && x.size === proof.size)) return false;
+    return !(was && e.proved.lock >= proof.lock);   // a lock never moves back
+  }
+  applyProof(name, proof) {
+    if (!this.proofCheck(name, proof)) return false;
+    const e = this.names.get(name);
+    const was = !!e.proved && e.proved.md5 === proof.md5 && e.proved.size === proof.size;
+    const period = was ? e.proved.period : e.seals.find((x) => x.md5 === proof.md5 && x.size === proof.size).period;
     // In memory the proof keeps the period its seal was written in (for a demotion and compaction).
-    e.proved = Object.assign({}, proof, { period: was ? e.proved.period : seal.period });
+    e.proved = Object.assign({}, proof, { period });
     e.seals = [];                  // the proof says which object S3 holds
     return true;
   }
+  demoteCheck(name) { const e = this.names.get(name); return !!(e && e.proved); }
   applyDemote(name) {
+    if (!this.demoteCheck(name)) return false;
     const e = this.names.get(name);
-    if (!e || !e.proved) return false;
     e.seals.push({ md5: e.proved.md5, size: e.proved.size, period: e.proved.period });
     e.proved = null;
     return true;
@@ -187,46 +203,72 @@ class Table {
     throw coded('corrupt', 'a line of the name table is not a record');
   }
 
-  /* Appends run one after another, so two records never interleave. */
-  append(record, { flush } = {}) {
-    const run = async () => {
-      const f = fileFor(this.org, this.member);
-      const line = JSON.stringify(record) + '\n';
-      let fh;
-      try {
-        fh = await fs.promises.open(f, fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW || 0));
-        // A torn tail is cut off first: left in place, the next newline would make it a whole line that never parses.
-        if (this.tornAt !== null) { await fh.truncate(this.tornAt); this.tornAt = null; }
-        await fh.write(line);
-        if (flush) await fh.sync();
-      } catch (err) {
-        throw coded('io', 'the name table could not be written', err);
-      } finally { if (fh) await fh.close().catch(() => {}); }
-    };
-    const mine = this.queue.then(run);
+  /* Every change and every compaction is one job in this queue, so none lands in the middle of another (review a2 round
+     1: a compaction that yields would otherwise snapshot around a change and rename it away). */
+  serial(job) {
+    const mine = this.queue.then(job);
     this.queue = mine.catch(() => {});
     return mine;
   }
 
-  /* A seal, flushed to disk before the caller's PUT. Answers 'added', 'known' (the same sealed bytes) or 'full'. */
-  async addSeal(name, seal) {
+  /* One record on disk. On any failure the file may hold part of the line: tornAt is set to the last whole line, and the
+     next append cuts back to it, so a write error never becomes a line that reads as corrupt. */
+  async appendLine(record, flush) {
+    const f = fileFor(this.org, this.member);
+    const line = Buffer.from(JSON.stringify(record) + '\n', 'utf8');
+    let fh;
+    try {
+      // A link at the path is refused on every platform (O_NOFOLLOW is undefined on Windows).
+      const st = await fs.promises.lstat(f);
+      if (!st.isFile()) throw Object.assign(new Error('the name table is not a file'), { code: 'ENOTFILE' });
+      fh = await fs.promises.open(f, fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW || 0));
+      if (this.tornAt !== null) { await fh.truncate(this.tornAt); this.tornAt = null; }
+      const { bytesWritten } = await fh.write(line, 0, line.length);
+      if (bytesWritten !== line.length) throw Object.assign(new Error('a short write'), { code: 'ESHORT' });
+      if (flush) await fh.sync();
+      this.goodLen += line.length;
+    } catch (err) {
+      this.tornAt = this.goodLen;
+      throw coded('io', 'the name table could not be written', err);
+    } finally { if (fh) await fh.close().catch(() => {}); }
+  }
+
+  /* A seal, flushed to disk before the caller's PUT. Answers 'added', 'known' (the same sealed bytes) or 'full'. A seal
+     whose append failed is not in memory, so a retry appends it again. */
+  addSeal(name, seal) {
     const s = isStr(NAME_RE, name) ? sealOf(seal) : null;
-    if (!s) throw new TypeError('backuppooltable: addSeal needs a name and a seal { md5, size, period }');
-    const r = this.applySeal(name, s);
-    if (r === 'full') return 'full';
-    if (!r) return 'known';
-    await this.append(Object.assign({ t: 'c', n: name }, s), { flush: true });
-    return 'added';
+    if (!s) return Promise.reject(new TypeError('backuppooltable: addSeal needs a name and a seal { md5, size, period }'));
+    return this.serial(async () => {
+      const r = this.sealCheck(name, s);
+      if (r !== 'ok') return r;
+      await this.appendLine(Object.assign({ t: 'c', n: name }, s), true);
+      this.applySeal(name, s);
+      return 'added';
+    });
   }
-  async prove(name, proof) {
+  prove(name, proof) {
     const p = isStr(NAME_RE, name) ? proofOf(proof) : null;
-    if (!p) throw new TypeError('backuppooltable: prove needs a name and { md5, size, lock }');
-    if (!this.applyProof(name, p)) return false;
-    await this.append(Object.assign({ t: 'p', n: name }, p));
-    return true;
+    if (!p) return Promise.reject(new TypeError('backuppooltable: prove needs a name and { md5, size, lock }'));
+    return this.serial(async () => {
+      if (!this.proofCheck(name, p)) return false;
+      await this.appendLine(Object.assign({ t: 'p', n: name }, p), false);
+      return this.applyProof(name, p);
+    });
   }
-  async demote(name) { if (!this.applyDemote(name)) return false; await this.append({ t: 'd', n: name }); return true; }
-  async drop(name) { if (!this.applyDrop(name)) return false; await this.append({ t: 'x', n: name }); return true; }
+  demote(name) {
+    return this.serial(async () => {
+      if (!this.demoteCheck(name)) return false;
+      await this.appendLine({ t: 'd', n: name }, false);
+      return this.applyDemote(name);
+    });
+  }
+  drop(name) {
+    return this.serial(async () => {
+      if (!this.names.has(name)) return false;
+      await this.appendLine({ t: 'x', n: name }, false);
+      return this.applyDrop(name);
+    });
+  }
 
   setStat(entry) {
     const s = statEntryOf(entry);
@@ -241,8 +283,11 @@ class Table {
   }
   setPending(pending) { this.pending = pending && typeof pending === 'object' ? JSON.parse(JSON.stringify(pending)) : null; }
 
-  /* The whole table, atomically. Bounded turns; past its deadline it throws 'deadline' and the file is as it was. */
-  async compact(opts = {}) {
+  /* The whole table, atomically, as a job in the queue (no change lands mid-snapshot). Bounded turns; past its deadline
+     it throws 'deadline' and the file is as it was. Residual, stated: the final join and the write are one synchronous
+     step over the whole body. */
+  compact(opts = {}) { return this.serial(() => this.compactNow(opts)); }
+  async compactNow(opts) {
     const clock = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
@@ -250,25 +295,31 @@ class Table {
     let n = 0;
     const step = async () => { if (++n % LINES_PER_TURN === 0) { await turn(); if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline'); } };
     for (const [name, e] of this.names) {
-      for (const s of e.seals) { lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, s))); await step(); }
       if (e.proved) {
-        // A proof applies to a seal it matches, so the proved seal is written first.
+        // The proved seal and its proof first: a proof read back clears the seals before it (review a2 round 1), so
+        // seals added after the proof must come after it.
         const { md5, size, lock, period } = e.proved;
         lines.push(JSON.stringify({ t: 'c', n: name, md5, size, period }));
         lines.push(JSON.stringify({ t: 'p', n: name, md5, size, lock }));
-        await step();
       }
+      for (const x of e.seals) { lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, x))); await step(); }
+      await step();
     }
-    for (const [p, s] of this.stats) {
-      if (keep && !keep.has(p)) { this.stats.delete(p); continue; }
-      lines.push(JSON.stringify(Object.assign({ t: 's' }, s))); await step();
+    const stats = [...this.stats];   // setStat is memory only and not queued: this compaction writes what it saw
+    const pruned = [];
+    for (const [p, x] of stats) {
+      if (keep && !keep.has(p)) { pruned.push(p); continue; }
+      lines.push(JSON.stringify(Object.assign({ t: 's' }, x))); await step();
     }
-    for (const name of this.manifestNames) { lines.push(JSON.stringify({ t: 'm', n: name })); await step(); }
-    if (this.pending) lines.push(JSON.stringify(Object.assign({ t: 'q' }, this.pending)));
+    for (const name of [...this.manifestNames]) { lines.push(JSON.stringify({ t: 'm', n: name })); await step(); }
+    if (this.pending) lines.push(JSON.stringify({ t: 'q', pending: this.pending }));
     if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline');
-    // Wait for appends in flight: their records are already in memory, so in `lines`.
-    await this.queue;
-    writeFile(fileFor(this.org, this.member), lines.join('\n') + '\n');
+    const body = lines.join('\n') + '\n';
+    writeFile(fileFor(this.org, this.member), body);
+    // A pruned entry leaves memory too, unless setStat replaced it while this compaction ran.
+    const seen = new Map(stats);
+    for (const p of pruned) if (this.stats.get(p) === seen.get(p)) this.stats.delete(p);
+    this.goodLen = Buffer.byteLength(body, 'utf8');
     this.tornAt = null;
   }
 }
@@ -282,36 +333,42 @@ function writeFile(f, body) {
 
 async function startTable(org, member, block) {
   const header = headerFor(block);
-  writeFile(fileFor(org, member), JSON.stringify(header) + '\n');
-  return new Table(org, member, header);
+  const body = JSON.stringify(header) + '\n';
+  writeFile(fileFor(org, member), body);
+  const t = new Table(org, member, header);
+  t.goodLen = Buffer.byteLength(body, 'utf8');
+  return t;
 }
 
 async function loadTable(org, member, block, opts = {}) {
   const clock = typeof opts.now === 'function' ? opts.now : Date.now;
   const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
   const f = fileFor(org, member);
-  let raw;
+  let buf;
   try {
     const st = await fs.promises.lstat(f);
     if (!st.isFile()) throw coded('corrupt', 'the name table is not a file');
-    raw = await fs.promises.readFile(f, { encoding: 'utf8', flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) });
+    buf = await fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) });
   } catch (err) {
     if (err && err.code === 'corrupt') throw err;
     throw coded('io', 'the name table could not be read', err);
   }
   await turn();
   if (clock() > deadline) throw coded('deadline', 'the name table load passed its deadline');
-  const lines = raw.split('\n');
-  const torn = lines[lines.length - 1] !== '';
-  const tornAt = torn ? Buffer.byteLength(raw, 'utf8') - Buffer.byteLength(lines[lines.length - 1], 'utf8') : null;
-  raw = null;
-  lines.pop();                     // '' after the last newline, or the torn tail (dropped)
+  // The whole lines end at the last newline BYTE (review a2 round 1: counted in decoded text, a stray invalid UTF-8 byte
+  // would move the cut). What follows it is a torn tail, dropped here and cut off at the next append.
+  const goodLen = buf.lastIndexOf(0x0a) + 1;
+  const tornAt = goodLen < buf.length ? goodLen : null;
+  const lines = buf.subarray(0, goodLen).toString('utf8').split('\n');
+  buf = null;
+  lines.pop();                     // the '' after the last newline
   let first;
   try { first = JSON.parse(lines[0]); } catch { first = null; }
   const header = headerOf(first);
   // A header that is not this block's is a reading (MISMATCH), never a table: the caller takes readings first.
   if (!header || !sameHeader(header, headerFor(block))) throw coded('mismatch', 'the name table is not this pool key\'s');
   const t = new Table(org, member, header);
+  t.goodLen = goodLen;
   t.tornAt = tornAt;
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
