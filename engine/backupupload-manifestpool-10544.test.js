@@ -145,7 +145,7 @@ test('askManifestPool refuses bad requests before sending anything', async () =>
 
 test('the manifest grant sends pool_count only when there is one, and a hand-over or a bad count is refused before asking', async () => {
   const sent = [];
-  const macRequest = async (method, route, body) => { sent.push([route, body]); return refusal(429, 'backup_quota', "refused: this period's pool lists are used up (0 left) (HTTP 429 on /v1/org/backup/manifest, code backup_quota)"); };
+  const macRequest = async (method, route, body) => { sent.push([route, body]); return refusal(429, 'backup_quota', "refused: this period's pool lists are used up (0 left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)"); };
   const bytes = crypto.randomBytes(up.MIN_OBJECT + 10);
   const chunks = [{ key: `org1/acct1/1/pool/${pname(1)}`, lockedUntilMs: Date.now() + 33 * 86400 * 1000 }];
   const opts = (extra) => Object.assign({ bucket: '127.0.0.1:9/bucket/', chunks, epoch: '1' }, extra);
@@ -173,7 +173,7 @@ test('the manifest grant sends pool_count only when there is one, and a hand-ove
 });
 
 test('poolListsUsedUp tells the pool-lists 429 from a manifests or bytes 429', () => {
-  assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's pool lists are used up (3 left)" }), true);
+  assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's pool lists are used up (3 left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)" }), true);
   // The relay's own other 429 sentences (backup.rs), as the tunnel passes them on.
   assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's manifest allowance is used up (0 left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)" }), false);
   assert.equal(up.poolListsUsedUp({ status: 429, because: "refused: this period's backup bytes are used up (0 bytes left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)" }), false);
@@ -210,4 +210,13 @@ test('review b3 r2: parseManifestPool without a batch size refuses (it would los
   assert.equal(up.poolBatchesOf(big), null);
   big.pop();
   assert.equal(up.poolBatchesOf(big).length, Math.ceil(up.MAX_POOL_PER_MANIFEST / up.MAX_POOL_BATCH));   // CONTROL: the edge itself
+});
+
+test('review b3 r3: parseManifestPool refuses a missing or bad declared count or count-before (a NaN ceiling would pass any answer)', () => {
+  const d = { pool_count: 10, recorded: 10 };
+  for (const [decl, before] of [[10, undefined], [10, -1], [10, 10], [10, '0'], [undefined, 0], [0, 0]]) {
+    assert.equal(up.parseManifestPool(d, decl, before, 1).ok, false, JSON.stringify([decl, before]));
+  }
+  assert.equal(up.parseManifestPool({ pool_count: 2.5, recorded: 2 }, 2.5, 0, 5).ok, false, 'a fractional count, refused by the declared guard alone');
+  assert.equal(up.parseManifestPool(d, 10, 9, 1).ok, true);   // CONTROL
 });
