@@ -635,3 +635,46 @@ test('review b1 r9: one key rule for every link, at its exact limit; the shortes
     assert.equal(p5.period, null);
   } finally { await b.close(); }
 });
+
+test('review b1 r10: a link signed to end after expires_at is refused too; an empty chunk key; the accepted edges; safe integers', async () => {
+  const b = await bucket();
+  try {
+    up.allowHttpForTests(true);
+    // Both directions of the signed-time check: expires_at two minutes BEFORE the links end (the older tests move it after).
+    const early = (d) => { d.expires_at = iso(Date.parse(d.expires_at) - 120 * 1000); };
+    const g = await up.askPoolGrant(coordinator(b, { tamper: early }).macRequest, [entry(1)], OWNER, null, '1');
+    assert.equal(g.ok, false, 'a pool grant whose links outlast expires_at');
+    assert.match(g.out.because, /signed time/);
+    const h = await up.askPoolHead(coordinator(b, { rows: [pname(1)], tamper: early }).macRequest, [pname(1)], OWNER, null, '1');
+    assert.equal(h.ok, false, 'a head link that outlasts expires_at');
+    assert.match(h.out.because, /signed time/);
+    const within = (d) => { d.expires_at = iso(Date.parse(d.expires_at) - 50 * 1000); };
+    assert.equal((await up.askPoolGrant(coordinator(b, { tamper: within }).macRequest, [entry(1)], OWNER, null, '1')).ok, true, 'CONTROL: 50 s, inside the slack');
+    // A chunk grant's key that is empty, with a url ending at the bucket, is refused (pool keys have a second check).
+    const c = { object: crypto.randomBytes(up.MIN_OBJECT) };
+    const md5 = crypto.createHash('md5').update(c.object).digest('base64');
+    const chunk = (key) => ({ expires_at: '2030-01-01T00:15:00Z', uploads: [{ key, url: `http://bucket.example/b/${key}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=c&X-Amz-Date=20300101T000000Z&X-Amz-Expires=900&X-Amz-SignedHeaders=${encodeURIComponent(SIGNED)}&X-Amz-Signature=00`, headers: { 'Content-MD5': md5, 'If-None-Match': '*', 'X-Amz-Object-Lock-Mode': 'COMPLIANCE', 'X-Amz-Object-Lock-Retain-Until-Date': '2030-02-03T00:00:00Z' } }] });
+    assert.equal(up.parseGrant(chunk('a/k'), [c]).ok, true, 'CONTROL: a chunk key');
+    const empty = up.parseGrant(chunk(''), [c]);
+    assert.equal(empty.ok, false, 'an empty chunk key');
+    assert.match(empty.because, /no usable key/);
+    // The accepted edges: 500 entries and 500 names, objects of exactly MIN_OBJECT and MAX_OBJECT bytes.
+    const cc = coordinator(b);
+    const many = Array.from({ length: up.MAX_PER_GRANT }, (_, i) => entry(i, up.MIN_OBJECT));
+    await up.askPoolGrant(cc.macRequest, many, OWNER, null, '1');
+    assert.equal(cc.bodies.length, 1, '500 entries are sent');
+    const hc = coordinator(b, { rows: [] });
+    await up.askPoolHead(hc.macRequest, many.map((e) => e.name), OWNER, null, '1');
+    assert.equal(hc.bodies.length, 1, '500 names are sent');
+    const ec = coordinator(b);
+    await up.askPoolGrant(ec.macRequest, [{ name: pname(1), object: Buffer.alloc(up.MIN_OBJECT) }, { name: pname(2), object: Buffer.alloc(up.MAX_OBJECT) }], OWNER, null, '1');
+    assert.equal(ec.bodies.length, 1, 'objects of MIN_OBJECT and MAX_OBJECT bytes are sent');
+    // Safe integers: a length past 2^53 is unreadable (never a rotation), and remaining of 2^53 is no reading.
+    const seal = { md5: 'a'.repeat(32), size: 5 };
+    assert.deepEqual(up.headProves({ kind: 'found', etag: 'a'.repeat(32), length: 1e20 }, [seal]), { verdict: 'unreadable' });
+    const rem = await up.askPoolGrant(coordinator(b, { tamper: (d) => { d.remaining = { objects: 2 ** 53, bytes: 1 }; } }).macRequest, [entry(1)], OWNER, null, '1');
+    assert.equal(rem.remaining, null, 'remaining of 2^53');
+    // Unexpected chunk uploads in a pool grant, in a shape that is not an array.
+    assert.equal((await up.askPoolGrant(coordinator(b, { tamper: (d) => { d.uploads = {}; } }).macRequest, [entry(1)], OWNER, null, '1')).ok, false, 'uploads: {}');
+  } finally { await b.close(); }
+});
