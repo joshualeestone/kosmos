@@ -480,7 +480,7 @@ test('a write that hangs past its deadline is abandoned, the table refuses every
   const [org, member] = ids();
   const b = block();
   const t = await pt.startTable(org, member, b);
-  t.appendTimeoutMs = 50;
+  t.appendTimeoutMs = 500;   // room for lstat, open and stat on a slow runner; the gate holds the write itself (review a2 round 16)
   const proto = await fileHandleProto();
   const realWrite = proto.write;
   let release;
@@ -566,7 +566,7 @@ test('round 5: NUL bytes from a power cut are a lost record, not corruption; a f
   // A close that hangs.
   const [o3, m3] = ids();
   const t3 = await pt.startTable(o3, m3, b);
-  t3.appendTimeoutMs = 50;
+  t3.appendTimeoutMs = 500;   // room for lstat, open and stat on a slow runner; the gate holds the write itself (review a2 round 16)
   // close is each handle's own property, so the handle open returns is wrapped.
   const realOpen = fs.promises.open;
   const f3 = pt.fileFor(o3, m3);
@@ -625,7 +625,7 @@ test('round 7: a second table on the path refuses to write while the first one\'
   const b = block();
   const a = await pt.startTable(org, member, b);
   const other = await pt.loadTable(org, member, b);   // two tables on one path, at the same length
-  a.appendTimeoutMs = 50;
+  a.appendTimeoutMs = 500;   // room for lstat, open and stat on a slow runner; the gate holds the write itself (review a2 round 16)
   const proto = await fileHandleProto();
   const realWrite = proto.write;
   let release, calls = 0;
