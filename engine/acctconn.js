@@ -9,7 +9,7 @@
  *
  * WHY A CACHE, AND WHY IT IS NOT THE SHELF'S RULE. `claude mcp list` health-checks every server it prints, so it is
  * never run because the tab opened (Splinter, 12-30 17:58). The page reads what was last saved here; a fresh read runs
- * only on a Refresh press or on the board's slow timer (REFRESH_MS). That is the opposite of readConnectionsShelf,
+ * only on a Refresh press or on the board's slow timer (due(): REFRESH_MS, or once RETRY_MS after a failed read). That is the opposite of readConnectionsShelf,
  * which keeps no window because a stale "not connected" there would be a false claim about a key. Here the saved list
  * carries the time it was read, and the page shows it, so an old answer says it is old.
  *
@@ -40,8 +40,8 @@
  * or one that records a connector, makes an empty answer could-not-read. A person who removed every connector they once
  * had sees "Could not read", never a false "None".
  *
- * NAMES ONLY. A server URL can carry a key, so only the name and its state are kept; the URL never reaches the disk
- * or the page. An output whose shape we do not recognise reads as "could not read", never as "none": the format is
+ * NAMES ONLY. A server URL can carry a key, so only the name and its state key are kept; a line whose name still looks
+ * like it holds a URL is refused (lineOf says which shapes), so no URL of a shape we know reaches the disk or the page. An output whose shape we do not recognise reads as "could not read", never as "none": the format is
  * Claude Code's human-readable text, not a contract, and a parser that silently matched nothing would say the person
  * has no connectors.
  *
@@ -85,7 +85,7 @@ function stateOf(words) {
   const w = String(words || '').replace(/^[^A-Za-z]+/, '').toLowerCase();
   if (/^disabled\b/.test(w)) return 'off';
   if (/^needs\b/.test(w)) return 'needs-sign-in';
-  if (/^failed\b|^error\b|^disconnected\b/.test(w)) return 'failed';
+  if (/^failed\b|^error\b|^disconnected\b|\bfail/.test(w)) return 'failed';   // "Connected · tools fetch failed" too
   if (/^connected\b/.test(w)) return 'on';
   return 'unknown';
 }
@@ -128,11 +128,11 @@ function parse(text) {
   return { ok: true, rows };
 }
 
-/* What the page reads: the saved list, never a fresh run. { at, accounts } or { at: null, accounts: [] }. */
-function read() {
+/* The saved list with its bookkeeping (failStreak), never a fresh run. { at, accounts, failStreak }, at null when none. */
+function readSaved() {
   try {
     const j = JSON.parse(fs.readFileSync(file(), 'utf8'));
-    if (!j || typeof j.at !== 'number' || !Array.isArray(j.accounts)) return { at: null, accounts: [] };
+    if (!j || typeof j.at !== 'number' || !Array.isArray(j.accounts)) return { at: null, accounts: [], failStreak: 0 };
     /* Only well-formed accounts and rows: a hand-edited or older file must not break the page. */
     const accounts = j.accounts.filter((a) => a && typeof a === 'object' && typeof a.ok === 'boolean' && Array.isArray(a.rows)).map((a) => ({
       label: typeof a.label === 'string' ? a.label : null,
@@ -141,12 +141,18 @@ function read() {
       rows: a.rows.filter((r) => r && typeof r.name === 'string' && Object.prototype.hasOwnProperty.call(STATES, r.state))
         .map((r) => ({ name: r.name, state: r.state })),
     }));
-    return { at: j.at, accounts };
-  } catch { return { at: null, accounts: [] }; }
+    return { at: j.at, accounts, failStreak: Number.isInteger(j.failStreak) && j.failStreak >= 0 ? j.failStreak : 1 };
+  } catch { return { at: null, accounts: [], failStreak: 0 }; }
 }
 
 /* What GET /api/connections/account answers: the saved list, and whether this computer has a Claude account at all (a
    disk read: accounts.list() reads each folder's config, never the network), so a computer with none shows no box. */
+/* What the page reads: the saved list without the bookkeeping. */
+function read() {
+  const r = readSaved();
+  return { at: r.at, accounts: r.accounts };
+}
+
 function view(deps) {
   let hasAccount = false;
   try {
@@ -156,13 +162,16 @@ function view(deps) {
   return { ...read(), hasAccount };
 }
 
-/* Due when never read, after REFRESH_MS, or after RETRY_MS when some account could not be read last time (a network
-   blip at the 6-hour tick should not hold "Could not read" for six hours). */
+/* Due when never read, after REFRESH_MS, or after RETRY_MS when some account could not be read by the first failing
+   read in a row (a network blip at the 6-hour tick should not hold "Could not read" for six hours). Once: an account
+   that keeps failing (a lapsed sign-in, a trusted home on Windows) falls back to REFRESH_MS, so the healthy accounts
+   are not health-checked every half hour forever (review 6). */
 function due(now) {
-  const r = read();
+  const r = readSaved();
   if (r.at == null) return true;
   const age = (now == null ? Date.now() : now) - r.at;
-  return age >= (r.accounts.some((a) => !a.ok) ? RETRY_MS : REFRESH_MS);
+  const retry = r.accounts.some((a) => !a.ok) && r.failStreak <= 1;
+  return age >= (retry ? RETRY_MS : REFRESH_MS);
 }
 
 /* The same test as engine/claudesignout.js mayRunForReal (see NOT ON A TEST BOARD above). Unreadable answers no. */
@@ -293,7 +302,9 @@ function refresh(deps) {
     } catch { rows = []; }
     const accounts = [];
     for (const r of rows) accounts.push(await readAccount(r, deps));   // one at a time: each run is a health check
-    const saved = { at: deps && typeof deps.now === 'function' ? deps.now() : Date.now(), accounts };
+    /* How many reads in a row had an account that could not be read (due() retries only after the first). */
+    const failStreak = accounts.some((a) => !a.ok) ? readSaved().failStreak + 1 : 0;
+    const saved = { at: deps && typeof deps.now === 'function' ? deps.now() : Date.now(), accounts, failStreak };
     try {
       fs.mkdirSync(path.dirname(file()), { recursive: true });
       const tmp = file() + '.' + process.pid + '.tmp';
@@ -301,7 +312,7 @@ function refresh(deps) {
       fs.writeFileSync(tmp, JSON.stringify(saved), { mode: 0o600, flag: 'wx' });
       fs.renameSync(tmp, file());
     } catch { /* the page keeps the last saved list */ }
-    return saved;
+    return { at: saved.at, accounts: saved.accounts };   // the page's shape, as read() gives it
   })().finally(() => { inflight = null; });
   return inflight;
 }

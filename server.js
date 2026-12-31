@@ -37062,8 +37062,8 @@ function start(port = PORT) {
       if (runnerUpgradeFirst && typeof runnerUpgradeFirst.unref === 'function') runnerUpgradeFirst.unref();
       const runnerUpgradeSweep = setInterval(runnerUpgradeTick, 30 * 60 * 1000);
       if (runnerUpgradeSweep && typeof runnerUpgradeSweep.unref === 'function') runnerUpgradeSweep.unref();
-      /* kosmos#12022: the Claude account connectors are read again when the saved list is older than six hours, checked
-         every half hour (engine/acctconn.js REFRESH_MS), once live execution is on. What keeps a test board from running
+      /* kosmos#12022: the Claude account connectors are read again when engine/acctconn.js due() says so (six hours, or
+         once after 30 minutes when an account could not be read), checked every half hour once live execution is on. What keeps a test board from running
          `claude mcp list` is mayRunForReal inside engine/acctconn.js runList, not this check. */
       const acctconnTick = () => {
         try {
