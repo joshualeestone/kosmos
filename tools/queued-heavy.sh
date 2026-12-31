@@ -374,8 +374,16 @@ if [ "${1:-}" = --status ]; then
     { [ -n "$_qsst" ] && [ "$_qsst" = "$(_qh_pid_start "$_qsp")" ]; } || continue   # gone, or the pid was reused
     if [ "$(sed -n 2p "$_qsf" 2>/dev/null)" = waiting ]; then _qswait=$((_qswait + 1)); else _qsrun=$((_qsrun + 1)); fi
   done
-  echo "queue: $_qsrun running, $_qswait waiting (--where \"<label>\" for one run's place)"
-  { [ "$_qswait" = 0 ] && [ "$_qsrun" = 0 ]; } || _qsrc=1
+  _qsdr=0   # #10865: runs waiting outside the queue for the lib to move
+  for _qsf in "$_qsd"/qh-drain.*; do
+    [ -e "$_qsf" ] || continue
+    _qsp="${_qsf##*/qh-drain.}"; case "$_qsp" in ''|*[!0-9]*) continue ;; esac
+    _qsst="$(sed -n 1p "$_qsf" 2>/dev/null)"
+    { [ -n "$_qsst" ] && [ "$_qsst" = "$(_qh_pid_start "$_qsp")" ]; } && _qsdr=$((_qsdr + 1))
+  done
+  _qsdrs=""; [ "$_qsdr" = 0 ] || _qsdrs=", $_qsdr waiting outside it for the lib to move (#10865)"
+  echo "queue: $_qsrun running, $_qswait waiting${_qsdrs} (--where \"<label>\" for one run's place)"
+  { [ "$_qswait" = 0 ] && [ "$_qsrun" = 0 ] && [ "$_qsdr" = 0 ]; } || _qsrc=1
   exit "$_qsrc"
 fi
 if [ "${1:-}" = --light ]; then export KOSMOS_QUEUE_CLASS=light; shift; fi
@@ -552,7 +560,7 @@ _qh_lib_fetch() {
 # and #10676 installs a copy beside it. Both read this one list.
 QH_QUEUE_FILES="tools/lib/cut-guard.sh tools/lib/process-fixture.sh"
 _qh_lib_check() {
-  local files="$QH_QUEUE_FILES" f head main diff="" why="" p="" g=_qh_libgit
+  local files="$QH_QUEUE_FILES" f head main diff="" why="" p="" g=_qh_libgit busy=""
   local rh; rh="$(eval "printf '%s' ~$(id -un)" 2>/dev/null)"   # the account's home, by name (not $HOME)
   rh="$(CDPATH= cd -- "$rh" 2>/dev/null && pwd -P)"   # both resolved, so a trailing slash or a symlinked spelling still matches
   if [ -z "$rh" ] || [ "$(CDPATH= cd -- "${HOME:-/}" 2>/dev/null && pwd -P)" = "$rh" ]; then   # the real home (or unknown): no test seams
@@ -569,6 +577,7 @@ _qh_lib_check() {
   done
   if [ -z "$diff" ]; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9}: the queue's files match origin/main ${main:0:9} (#5923)"
+    [ -z "${QUEUED_HEAVY_LIB:-}" ] && [ -z "$QH_LIB_FALLBACK" ] && rm -f "$(_qh_marker_dir_raw)/qh-libdrift"
     return 0
   fi
   if [ -n "${QUEUED_HEAVY_LIB:-}" ] || [ -n "$QH_LIB_FALLBACK" ]; then why="it is not the default shared checkout"
@@ -576,9 +585,15 @@ _qh_lib_check() {
   elif [ -n "$($g status --porcelain --untracked-files=no 2>/dev/null)" ]; then why="it has local changes"
   elif ! $g merge-base --is-ancestor "$head" "$main" 2>/dev/null; then why="its commit is not behind origin/main (ahead or diverged)"
   else
-    local d m; d="$(_qh_marker_dir_raw)"
+    local d m wp ke; d="$(_qh_marker_dir_raw)"
     for m in "$d"/suitewait.* "$d/machine-claim" "$d/light-side-claim"; do   # an unmatched glob stays literal, so -e is false
-      [ -e "$m" ] && { why="a queue marker is present (${m##*/})"; break; }
+      [ -e "$m" ] || continue
+      # #10865: the marker of a waiter whose pid is gone (ESRCH, not a refused probe) holds no lib. While joins drain
+      # (below) no lib is loaded, so nothing else would remove it and the drain could never end. Only a name that is
+      # exactly suitewait.<digits>: a half-written marker (.tmp.) still blocks.
+      wp="${m##*/}"; wp="${wp#suitewait.}"
+      case "$wp" in ''|*[!0-9]*) ;; *) ke="$(LC_ALL=C kill -0 "$wp" 2>&1)" || case "$ke" in *"No such process"*) continue ;; esac ;; esac
+      why="a queue marker is present (${m##*/})"; busy=1; break
     done
     if [ -z "$why" ]; then
       local out=""
@@ -587,11 +602,19 @@ _qh_lib_check() {
       if [ -z "$out" ]; then
         why="could not list processes"
       else
-        p="$(printf '%s\n' "$out" | awk -v me="$$" -v nm="${QH_TEST_PS_NAME:-queued-heavy.sh}" '
+        # #10865: a run waiting OUTSIDE the queue for this move (a valid qh-drain.<pid>) holds no lib, nor do its subshells.
+        local ex=" " df dp ds
+        for df in "$d"/qh-drain.*; do
+          [ -e "$df" ] || continue
+          dp="${df##*/qh-drain.}"; case "$dp" in ''|*[!0-9]*) continue ;; esac
+          ds="$(sed -n 1p "$df" 2>/dev/null)"
+          [ -n "$ds" ] && [ "$ds" = "$(_qh_pid_start "$dp")" ] && ex="$ex$dp "
+        done
+        p="$(printf '%s\n' "$out" | awk -v me="$$" -v ex="$ex" -v nm="${QH_TEST_PS_NAME:-queued-heavy.sh}" '
           function isq(w) { return w == nm || (length(w) > length(nm) && substr(w, length(w) - length(nm)) == "/" nm) }
-          $1 != me && $2 != me && (isq($3) || ($3 ~ /(^|\/)(ba|z|da|k)?sh$/ && isq($4))) { print $1; exit }')"
+          $1 != me && $2 != me && index(ex, " " $1 " ") == 0 && index(ex, " " $2 " ") == 0 && (isq($3) || ($3 ~ /(^|\/)(ba|z|da|k)?sh$/ && isq($4))) { print $1; exit }')"
       fi
-      [ -n "$p" ] && why="another queued-heavy.sh is live (pid $p)"
+      [ -n "$p" ] && { why="another queued-heavy.sh is live (pid $p)"; busy=1; }
     fi
     # A move replaces the whole tree, so nothing may be working inside it: a process whose working directory is in the
     # checkout (a browser check or a board started there by hand) blocks it. An empty answer blocks it too.
@@ -665,6 +688,7 @@ _qh_lib_check() {
       trap - INT TERM HUP; [ -n "$qtraps" ] && eval "$qtraps"
       [ "$gerr" = /dev/null ] || rm -f "$gerr"   # never remove /dev/null (the fallback when mktemp fails)
       echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT moved ${head:0:9} -> origin/main ${main:0:9}: ${diff} differed and no queue waiter, claim or process inside it was live (#5923; back with: git -C '$LIB_CHECKOUT' checkout --detach $head)"
+      rm -f "$(_qh_marker_dir_raw)/qh-libdrift"
       return 0
     fi
     local gmsg; gmsg="$(head -c 300 "$gerr" 2>/dev/null | tr '\n' ' ')"; [ "$gerr" = /dev/null ] || rm -f "$gerr"
@@ -693,8 +717,55 @@ _qh_lib_check() {
       return 0
     fi
   fi
-  echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9} DIFFERS from origin/main ${main:0:9} (${diff}); not moved ($why), so this run joins on the lib as it is (#5923)"
+  QH_DRIFT_NOTE=""
+  [ -n "$busy" ] && _qh_drift "$head" "$why"
+  [ -n "$QH_DRAIN" ] && return 0   # draining: _qh_drift said it, and the caller polls again
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9} DIFFERS from origin/main ${main:0:9} (${diff}); not moved ($why)${QH_DRIFT_NOTE}, so this run joins on the lib as it is (#5923)"
 }
+# #10865: on a busy Mac the check above found the queue busy on every join for hours after a lib merge (4h14m on 12-11),
+# so the lib, and the installed copy's update (#10676), waited for a quiet moment that a steady stream of joins never
+# left. _qh_drift is called, under the lib lock, when the ONLY reason not to move is that the queue is busy. It keeps
+# <marker dir>/qh-libdrift, "<key> <epoch>": when a join first saw this lib (key: its HEAD's blobs of the queue files)
+# differ from origin/main. Under QUEUED_HEAVY_LIB_DRAIN_S (default 1800 s) of drift the join goes on as before, the age
+# added to its line. Past it the join DRAINS: it waits OUTSIDE the queue (no marker, no claim), registered in
+# qh-drain.<pid> (its start time, so the scan above skips it and a reused pid is not skipped), and polls every
+# QUEUED_HEAVY_LIB_DRAIN_POLL_S (default 15 s): the runs already queued finish on the lib they loaded, later joins
+# drain too, and the first poll that finds the queue empty moves the lib; every drain waiter then joins on the new lib.
+# A drain that lasts QUEUED_HEAVY_LIB_DRAIN_MAX_S (default 10800 s: a stuck holder, a claim that never ends) gives up:
+# that waiter restarts the drift clock at now and joins on the old lib, and the others follow at their next poll (their
+# drift is then under the bound). Sets QH_DRAIN (wait and poll again) and QH_DRIFT_NOTE (added to the not-moved line).
+QH_DRAIN=""; QH_DRAIN_T0=""; QH_DRAIN_SAID=""; QH_DRIFT_NOTE=""
+_qh_drain_num() { case "$1" in ''|*[!0-9]*) printf '%s' "$2" ;; *) printf '%s' "$1" ;; esac; }
+_qh_drift() {
+  local head="$1" why="$2" g=_qh_libgit f k="" b fk="" ft="" now age bound cap df
+  df="$(_qh_marker_dir_raw)/qh-libdrift"; now="$(date +%s)"
+  bound="$(_qh_drain_num "${QUEUED_HEAVY_LIB_DRAIN_S:-}" 1800)"; cap="$(_qh_drain_num "${QUEUED_HEAVY_LIB_DRAIN_MAX_S:-}" 10800)"
+  for f in $QH_QUEUE_FILES; do b="$($g rev-parse --verify -q "$head:$f" 2>/dev/null)" || b=none; k="${k:+$k,}${b:0:12}"; done
+  read -r fk ft _ < "$df" 2>/dev/null || true
+  case "$ft" in ''|*[!0-9]*) fk="" ;; esac
+  if [ "$fk" != "$k" ] || [ "$ft" -gt "$now" ]; then ft="$now"; printf '%s %s\n' "$k" "$ft" > "$df" 2>/dev/null; fi   # a stamp from the future restarts too
+  age=$((now - ft))
+  QH_DRIFT_NOTE="; it has differed for $((age / 60)) min, and past $((bound / 60)) min joins wait outside the queue until it can move (#10865)"
+  [ "$age" -ge "$bound" ] || return 0
+  if [ -n "$QH_DRAIN_T0" ] && [ $((now - QH_DRAIN_T0)) -ge "$cap" ]; then
+    printf '%s %s\n' "$k" "$now" > "$df" 2>/dev/null
+    QH_DRIFT_NOTE="; this run waited $(( (now - QH_DRAIN_T0) / 60 )) min outside the queue for it to empty and it never did, so the drift clock starts again and the waiting runs join (#10865)"
+    return 0
+  fi
+  QH_DRAIN=1
+  if [ -z "$QH_DRAIN_T0" ]; then
+    QH_DRAIN_T0="$now"
+    _qh_pid_start "$$" > "$(_qh_marker_dir_raw)/qh-drain.$$" 2>/dev/null
+    trap '_qh_drain_end; exit 130' INT; trap '_qh_drain_end; exit 143' TERM; trap '_qh_drain_end; exit 129' HUP
+  fi
+  if [ -z "$QH_DRAIN_SAID" ] || [ $((now - QH_DRAIN_SAID)) -ge 600 ]; then
+    QH_DRAIN_SAID="$now"
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9} has differed from origin/main for $((age / 60)) min and the queue was never quiet ($why): this run waits OUTSIDE the queue, $(( (now - QH_DRAIN_T0) / 60 )) min so far, for the runs already in it to finish; then the lib moves and it joins (#10865; at most $((cap / 60)) min; see: queued-heavy.sh --status)"
+  fi
+  return 0
+}
+# Ends a drain: the registration goes, and the signal traps it set (none are set before this point otherwise).
+_qh_drain_end() { [ -n "$QH_DRAIN_T0" ] || return 0; rm -f "$(_qh_marker_dir_raw)/qh-drain.$$"; trap - INT TERM HUP; QH_DRAIN_T0=""; return 0; }
 # #10676: the INSTALLED copy brings itself up to origin/main's tools/queued-heavy.sh. Nothing else ever updated it, so
 # merged queue fixes reached no agent until someone reinstalled it by hand. Run under the lib lock, right after
 # _qh_lib_check, only when this run IS the installed copy, the lib is the default shared checkout, the lib's queue
@@ -764,6 +835,9 @@ if ! command -v git >/dev/null 2>&1; then
 elif [ ! -w "$(_qh_marker_dir_raw)" ]; then
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') the marker dir $(_qh_marker_dir_raw) is not writable, so the lib is loaded unchecked (#5923)"
 else
+  # #10865: a run that must drain (_qh_drift) gives the lock up, waits a poll, and takes it again to check once more.
+  while :; do
+  QH_DRAIN=""
   QH_LIB_LOCK="$(_qh_marker_dir_raw)/queued-heavy-lib.lock"
   _qh_i=0; _qh_empty=0; _qh_gone=""
   # As _qh_take's lock: a dead holder's lock is taken over, and so is one with no pid for 20 CONSECUTIVE reads (a new
@@ -818,12 +892,17 @@ else
     ps -ww -o command= -p "$$" > "$QH_LIB_LOCK/cmd" 2>/dev/null
     echo "$$" > "$QH_LIB_LOCK/pid"
     _qh_lib_check
-    _qh_self_update   # #10676: after the lib check, so it sees where the lib now is
+    [ -n "$QH_DRAIN" ] || _qh_self_update   # #10676: after the lib check, so it sees where the lib now is (#10865: not each drain poll)
   elif [ -n "${_qh_gone:-}" ]; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') the queue marker dir went away while waiting for the lib check's lock; loading the lib unchecked (#5923)"
   else
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') the lib check's lock stayed taken for 5 min (holder pid ${_qh_op:-?}); loading the lib unchecked, possibly in the middle of a move (#5923)"
   fi
+  [ -n "$QH_DRAIN" ] || break
+  _qh_lib_unlock; QH_LIB_LOCK=""
+  sleep "$(_qh_drain_num "${QUEUED_HEAVY_LIB_DRAIN_POLL_S:-}" 15)" & wait $! 2>/dev/null   # in the background, so a TERM is acted on at once
+  done
+  _qh_drain_end
   unset _qh_i _qh_op _qh_oc _qh_empty _qh_ino _qh_ino2 _qh_lastino _qh_gp _qh_gl _qh_gc _qh_gd _qh_gone
 fi
 . "$LIB_CHECKOUT/tools/lib/cut-guard.sh" || {
