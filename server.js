@@ -22933,7 +22933,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/connections/account/refresh' && req.method === 'POST') {
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
-    require('./engine/acctconn').refresh().then((saved) => sendJson(res, 200, saved), () => sendJson(res, 200, require('./engine/acctconn').read()));
+    require('./engine/acctconn').refresh().then((saved) => sendJson(res, 200, saved), () => sendJson(res, 200, { ...require('./engine/acctconn').read(), checked: false }));
     return;
   }
   if (pathname === '/api/connections' && (req.method === 'GET' || req.method === 'HEAD')) {

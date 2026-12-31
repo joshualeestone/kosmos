@@ -147,6 +147,25 @@ test('due: a clock set back since the last read or attempt does not stall the ti
   assert.equal(ac.due(10 * ac.REFRESH_MS + 1), false, 'CONTROL: just after the saved time, not due');
 });
 
+test('due: an attempt stamped in the future (the clock set back since) does not hold the timer', async () => {
+  reset();
+  await ac.refresh({ now: () => 10 * ac.REFRESH_MS, accounts: () => [{ dir: '/a', isDefault: true }], run: () => ({ stdout: UNTRUSTED }) });
+  fs.rmSync(ac.file(), { force: true });   // so only the in-memory hold can say no
+  assert.equal(ac.due(ac.REFRESH_MS), true, 'the hold from a future attempt does not apply');
+  assert.equal(ac.due(10 * ac.REFRESH_MS + 1), false, 'CONTROL: just after the attempt, held');
+});
+
+test('refresh: no account to ask saves nothing and answers unchecked', async () => {
+  fs.writeFileSync(ac.file(), JSON.stringify({ at: 8, accounts: [{ label: null, isDefault: true, ok: true, rows: [] }] }));
+  const r = await ac.refresh({ now: () => 60000, accounts: () => [] });
+  assert.deepEqual(r, { at: 8, accounts: [{ label: null, isDefault: true, ok: true, rows: [] }], checked: false });
+  assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).at, 8, 'nothing saved over it');
+  fs.rmSync(ac.file(), { force: true });
+  const r2 = await ac.refresh({ now: () => 70000, accounts: () => [] });
+  assert.deepEqual(r2, { at: null, accounts: [], checked: false });
+  assert.equal(fs.existsSync(ac.file()), false, 'and nothing saved when there was nothing');
+});
+
 test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {
   assert.equal(ac.view({ accounts: () => [] }).hasAccount, false);
   assert.equal(ac.view({ accounts: () => [{ dir: '/k', apiKey: true }] }).hasAccount, false);

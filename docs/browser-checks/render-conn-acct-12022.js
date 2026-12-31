@@ -155,6 +155,13 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
       await ctx.close();
     }
     {
+      const { ctx, page, errs } = await open(browser, 1280, 900, 'light', { hasAccount: true, at: NOW - 600e3, accounts: [] });
+      const e = await page.evaluate(() => ({ at: document.getElementById('conn-acct-at').textContent, rows: document.querySelectorAll('#conn-acct .cf-acts li').length }));
+      chk(e.at === '' && e.rows === 0, 'a saved read with no account in it shows no "Checked" time', JSON.stringify(e));
+      chk(errs.length === 0, 'no page errors (empty read)', errs.join(' | '));
+      await ctx.close();
+    }
+    {
       const { ctx, page, errs } = await open(browser, 1280, 900, 'light', NONE);
       const hidden = await page.evaluate(() => document.getElementById('conn-acct').hidden);
       chk(hidden, 'CONTROL: no Claude account, the box stays hidden');

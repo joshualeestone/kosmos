@@ -142,3 +142,11 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   - NIT the early return did not set lastAttempt: FIXED (test: due() held after it). NIT a clock set back stalled the
     timer: FIXED, a saved time or attempt in the future counts as due (test with a control; mutation red). NIT the
     missing-field retry arm could not fail alone: FIXED with a RETRY_MS - 1 arm after forgetAttempt().
+- R10 (sonnet, at 2659d0f148): 0 BLOCKER, 2 WARNING, 1 CONVENTION.
+  - W a read with no account to ask was saved as a checked empty list, later shown as "Checked <when>" with no rows
+    (measured by the reviewer): FIXED, no account means nothing saved or stamped and an unchecked answer; the page shows
+    no time for a saved read with no account. Engine test both ways, browser arm; mutations red.
+  - W CORRECTION TO MY R9 LOG: I wrote that the clock guard's mutation was red for "a saved time or attempt"; it was red
+    only for the saved time. The future-attempt half had no test (the reviewer measured the mutant green). FIXED: a test
+    with a future attempt and a control; the mutant is now red.
+  - C the POST's rejection branch answered without checked:false: FIXED.

@@ -56229,7 +56229,8 @@ function caPaint(j) {
   const at = document.getElementById('conn-acct-at');
   if (!list || !at) return;
   list.innerHTML = caHtml(j);
-  CA_AT = j && typeof j.at === 'number' ? j.at : null;
+  /* A saved read with no account in it vouches for nothing, so it shows no time (review 10). */
+  CA_AT = j && typeof j.at === 'number' && Array.isArray(j.accounts) && j.accounts.length ? j.at : null;
   at.textContent = CA_AT != null ? 'Checked ' + cfAgo(CA_AT) : '';
 }
 async function paintConnAcct() {
