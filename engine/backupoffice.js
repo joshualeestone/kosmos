@@ -1,4 +1,5 @@
 'use strict';
+require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 /**
  * kosmos#10780: an office file (Word, Excel, PowerPoint, and their OpenDocument kin) in a backup. They are zips, and
  * engine/backupscan.js skipped every zip because its secret scan cannot read deflated bytes, so no office file was

@@ -1,4 +1,5 @@
 'use strict';
+require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 
 /**
  * #3769 (Ice Cream Kitty's review): the secret values this board actually holds, so the setup guide's

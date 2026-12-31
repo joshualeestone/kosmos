@@ -20,6 +20,7 @@
  *
  * Every open/verify returns null on ANY failure and never throws, as hpke.js and fedseal.js do.
  */
+require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 const crypto = require('crypto');
 const { hpkeSeal, hpkeOpen } = require('./hpke');
 
@@ -153,6 +154,9 @@ function sealChunk(memberPk, name, plaintext) {
   const { enc, ct } = hpkeSeal(memberPk, chunkInfo(), Buffer.from(name), frame(plaintext));
   return Buffer.concat([CHUNK_MAGIC, enc, ct]);
 }
+/* kosmos#10544 c2b: the length of a sealed chunk of n plaintext bytes, without sealing it (a reused chunk is never
+   sealed, yet the stat cache records every piece's sealed size): magic, the HPKE encapsulation, the frame, the tag. */
+const sealedSizeOf = (n) => CHUNK_MAGIC.length + ENC_LEN + frameSize(n) + 16;
 /** The uploader's entry: derive the chunk's name from its content, seal it. Returns { name, object }. */
 function sealNamedChunk(memberPk, namingKey, plaintext) {
   const name = chunkName(namingKey, plaintext);
@@ -336,6 +340,7 @@ module.exports = {
   createChunker,
   chunkName,
   padme,
+  sealedSizeOf,
   sealNamedChunk,
   openVerifiedChunk,
   canonicalJson,
