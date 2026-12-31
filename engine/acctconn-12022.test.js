@@ -85,8 +85,14 @@ test('read: nothing saved reads as never read, and refresh saves what it read, p
     { label: 'work', isDefault: false, ok: false, rows: [] },
   ] });
   assert.ok(!fs.readFileSync(ac.file(), 'utf8').includes('/home/x'), 'no folder path is saved');
+  /* One account could not be read ('work'), so it is retried after RETRY_MS, not REFRESH_MS. */
+  assert.equal(ac.due(1000 + ac.RETRY_MS - 1), false);
+  assert.equal(ac.due(1000 + ac.RETRY_MS), true);
+  /* Every account read: REFRESH_MS. */
+  fs.writeFileSync(ac.file(), JSON.stringify({ at: 1000, accounts: [{ label: null, isDefault: true, ok: true, rows: [] }] }));
   assert.equal(ac.due(1000 + ac.REFRESH_MS - 1), false);
   assert.equal(ac.due(1000 + ac.REFRESH_MS), true);
+  assert.ok(ac.RETRY_MS < ac.REFRESH_MS);
 });
 
 test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {
@@ -158,7 +164,7 @@ test('mayRunForReal: never under the test runner', () => {
 
 test('the real run: default account without CLAUDE_CONFIG_DIR, another with its own, each in a fresh folder that is removed', async () => {
   const bin = path.join(SB, 'fakeclaude');
-  fs.writeFileSync(bin, '#!/bin/sh\necho "Checking MCP server health…"\necho\necho "claude.ai CFG=${CLAUDE_CONFIG_DIR:-unset}: https://x - ✔ Connected"\ncase "$(pwd -P)" in "$EXPECT_TMP"/kosmos-acctconn-*) W=cwd-ok ;; *) W=cwd-bad ;; esac\n[ -z "$(ls -A)" ] && E=empty || E=notempty\necho "claude.ai $W $E $*: https://x - ✔ Connected"\n', { mode: 0o755 });
+  fs.writeFileSync(bin, '#!/bin/sh\necho "Checking MCP server health…"\necho\necho "claude.ai CFG ${CLAUDE_CONFIG_DIR:-unset}: https://x - ✔ Connected"\ncase "$(pwd -P)" in "$EXPECT_TMP"/kosmos-acctconn-*) W=cwd-ok ;; *) W=cwd-bad ;; esac\n[ -z "$(ls -A)" ] && E=empty || E=notempty\necho "claude.ai $W $E $*: https://x - ✔ Connected"\n', { mode: 0o755 });
   const tmp = fs.mkdtempSync(path.join(SB, 'tmp-'));
   const before = process.env.AGENT_WORKFORCE_CLAUDE_BIN;
   const beforeCcd = process.env.CLAUDE_CONFIG_DIR;
@@ -170,8 +176,8 @@ test('the real run: default account without CLAUDE_CONFIG_DIR, another with its 
     const accounts = () => [{ dir: '/nohome-12022/.claude', isDefault: true }, { dir: '/nohome-12022/.claude-w', label: 'w' }];
     const r = await ac.refresh({ accounts, mayRun: true, tmp });
     assert.deepEqual(r.accounts.map((a) => a.rows.map((x) => x.name)), [
-      ['CFG=unset', 'cwd-ok empty mcp list'],
-      ['CFG=/nohome-12022/.claude-w', 'cwd-ok empty mcp list'],
+      ['CFG unset', 'cwd-ok empty mcp list'],
+      ['CFG /nohome-12022/.claude-w', 'cwd-ok empty mcp list'],
     ]);
     assert.deepEqual(fs.readdirSync(tmp), [], 'each run folder is removed');
     /* The gate: not allowed, nothing runs. */
@@ -274,6 +280,13 @@ test('parse: free text in the state never carries the URL into the name (review 
     assert.ok(!JSON.stringify(r).includes('SECRET'), line);
   }
   assert.deepEqual(ac.parse(H + 'claude.ai odd ftp://x name: - ✔ Connected\n'), { ok: false }, 'a name holding a URL is refused');
+  for (const bad of ['claude.ai Foo: //x.com/?k=SECRET: - ✓ Connected', 'claude.ai Foo: example.com/m?key=SECRET: - ✓ Connected',
+    'claude.ai Foo: - Bar: https://x/?token=SECRET - ✓ Connected']) {
+    assert.deepEqual(ac.parse(H + bad + '\n'), { ok: false }, bad);
+  }
+  assert.deepEqual(ac.parse(H + 'claude.ai Docs: https://a - ✔ Connected\nclaude.ai docs: https://b - ⊘ Disabled\n').rows,
+    [{ name: 'docs', state: 'off' }, { name: 'Docs', state: 'on' }].sort((a, b) => a.name.localeCompare(b.name)), 'names differing in case are two rows');
+  assert.equal(ac.stateOf('✘ Failed to connect: authentication service unavailable'), 'failed');
 });
 
 test('parse: a name holding ": " keeps it whole; more rows than the cap is could-not-read', () => {

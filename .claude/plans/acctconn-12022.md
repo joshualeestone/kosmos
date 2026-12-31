@@ -91,3 +91,15 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     ignores SIGTERM. NIT no test for the 6-hour tick: not taken; the tick is two lines calling due() and refresh(),
     both tested, and a board-level timer test would need a fake clock across server start. NIT saved rows not matched to
     the current accounts after an account switch: not taken; "Checked <when>" shows the age and Refresh corrects it.
+- R5 (opus, at a0dea39b30): 0 BLOCKER, 2 WARNING, 4 NIT.
+  - W "the URL never reaches a name" was broader than the code (a scheme-less or protocol-relative URL followed by
+    ": - " landed in the name; measured by the reviewer): FIXED, a name holding "//", "?" or "=", or a state holding
+    "://", is refused (could-not-read); the comment now says it catches the URL shapes we know. Mutation red.
+  - W the real run path was never run against the real claude: MEASURED. One real refresh() through runList on this
+    computer (default account, a temp data folder): 2.4 s, both real connectors read (Claude Docs on, Ramp on), no
+    temp folder left; the open stdin did not hang it. And `claude mcp list` exits 0 when a server fails its check
+    (throwaway config, failing marker server), so one dead connector does not sink the account.
+  - NIT name with ": - " cut short: FIXED by the state "://" refusal. NIT case-folded de-duplication: FIXED, exact names.
+    NIT stateOf "authenticat" anywhere: FIXED, only a state starting "Needs". NIT a failed read resets the clock for 6 h:
+    FIXED in part, an account that could not be read is retried after 30 minutes (RETRY_MS); the failed answer is still
+    saved as could-not-read with its time (the honest direction). Mutation (no retry) red.
