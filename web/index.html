@@ -4552,6 +4552,7 @@ body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, 
 .cf-words { font-size: .8125rem; color: var(--label); text-align: right; }
 .cf-words.cf-ok { color: var(--label-2); }
 .cf-meta { grid-column: 1 / -1; font-size: .75rem; color: var(--label-2); overflow-wrap: anywhere; }
+.ca-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 @media (max-width: 520px) { .cf-acts li { grid-template-columns: minmax(0, 1fr); } .cf-words { text-align: left; } }
 .boardrow { display: flex; gap: 8px; flex-wrap: wrap; }
 .boardname { font-size: .875rem; font-weight: 600; color: var(--k-ink-2);
@@ -20985,6 +20986,14 @@ window.kosmosMeasureScrollbarWidth();
         listed.
       </p>
       <div id="conn-found-list"></div>
+    </section>
+    <!-- kosmos#12022: the connectors in the person's own Claude account, as `claude mcp list` last reported them
+         (engine/acctconn.js). The list is saved; opening the tab never runs it, Refresh does. No action on a row:
+         Kosmos does not add or remove them. -->
+    <section class="dbox" id="conn-acct">
+      <h3 class="dlab">From your Claude account</h3>
+      <div id="conn-acct-list"></div>
+      <div class="ca-foot"><span class="cf-meta" id="conn-acct-at"></span><button class="btn" type="button" id="conn-acct-refresh">Refresh</button></div>
     </section>
   </section>
   <!-- Global Skills (#478): the user-level skills folder every agent loads,
@@ -55660,7 +55669,7 @@ function settingsOpen(sec, opts) {
   settingsGo(sec, opts);
   if (sec === 'gskills') loadSkills('/api/skills', 'g-skills-list', 'g-skills-msg');
   if (sec === 'policy') { paintPolicy(); paintHoldSwitch(); }
-  if (sec === 'connect') { paintConnLive(); paintConnShelf(); paintConnFound(); }
+  if (sec === 'connect') { paintConnLive(); paintConnShelf(); paintConnFound(); paintConnAcct(); }
   if (sec === 'usage') paintUsage();
   if (sec === 'text') paintTextSize();
 }
@@ -56197,6 +56206,47 @@ async function paintConnFound() {
   list.innerHTML = (ours.length ? '<h4 class="con-group">Connections in Kosmos</h4>' + ours.map(cfServiceHtml).join('') : '')
     + (other.length ? '<h4 class="con-group">Services your agents use outside Kosmos</h4>' + other.map(cfServiceHtml).join('') : '');
   box.hidden = false;
+}
+/* kosmos#12022: the connectors in the person's Claude account. GET reads the saved list only; Refresh runs
+   `claude mcp list` once per account (POST), which health-checks each connector, so it is never run on opening. An
+   account whose answer could not be read says so, never "None". */
+const CA_WORDS = { on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unknown' };
+function caHtml(j) {
+  const accts = (j && Array.isArray(j.accounts)) ? j.accounts : [];
+  const many = accts.length > 1;
+  return accts.map((a) => {
+    const head = many ? '<h4 class="con-group">' + esc(a.isDefault ? 'Main account' : (a.label || 'Account')) + '</h4>' : '';
+    const rows = !a.ok ? '<li><span class="cf-act">Could not read</span></li>'
+      : !(a.rows || []).length ? '<li><span class="cf-act">None</span></li>'
+      : a.rows.map((r) => '<li><span class="cf-act">' + esc(r.name) + '</span><span class="cf-words' + (r.state === 'on' ? ' cf-ok' : '') + '">'
+        + esc(CA_WORDS[r.state] || CA_WORDS.unknown) + '</span></li>').join('');
+    return head + '<ul class="cf-acts">' + rows + '</ul>';
+  }).join('');
+}
+function caPaint(j) {
+  const list = document.getElementById('conn-acct-list');
+  const at = document.getElementById('conn-acct-at');
+  if (!list || !at) return;
+  list.innerHTML = caHtml(j);
+  at.textContent = j && typeof j.at === 'number' ? 'Checked ' + cfAgo(j.at) : '';
+}
+async function paintConnAcct() {
+  const btn = document.getElementById('conn-acct-refresh');
+  if (btn && !btn.dataset.wired) {
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/connections/account/refresh', { method: 'POST', cache: 'no-store' });
+        if (res.ok) caPaint(await res.json());
+      } catch { /* the saved list stays on screen */ }
+      btn.disabled = false;
+    });
+  }
+  try {
+    const res = await fetch('/api/connections/account', { cache: 'no-store' });
+    if (res.ok) caPaint(await res.json());
+  } catch { /* the box keeps what it showed */ }
 }
 function conShelfDoor(api, st) {
   if (!CON_SHELF.doors) CON_SHELF.doors = {};

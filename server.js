@@ -22920,6 +22920,22 @@ const server = http.createServer(async (req, res) => {
       .catch(() => sendJson(res, 400, { recorded: false, because: 'that request is not something we can read' }));
     return;
   }
+  /* kosmos#12022: the connectors in the person's own Claude account (engine/acctconn.js). The read is the saved list
+     only, never `claude mcp list`, which health-checks every connector: opening the tab costs nothing. A fresh read
+     runs on the Refresh press (the POST) or on the slow timer at start(). Both behind the same cross-site refusal as
+     the sweep below, since the POST makes a real run. */
+  if (pathname === '/api/connections/account' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    sendJson(res, 200, require('./engine/acctconn').read());
+    return;
+  }
+  if (pathname === '/api/connections/account/refresh' && req.method === 'POST') {
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    require('./engine/acctconn').refresh().then((saved) => sendJson(res, 200, saved), () => sendJson(res, 200, require('./engine/acctconn').read()));
+    return;
+  }
   if (pathname === '/api/connections' && (req.method === 'GET' || req.method === 'HEAD')) {
     /* 🛑 #1636: REFUSED BEFORE THE SWEEP, BECAUSE THE SWEEP IS THE COST. A page the
        person merely visits can `fetch()` this in a loop. It learns nothing - CORS
@@ -37046,6 +37062,20 @@ function start(port = PORT) {
       if (runnerUpgradeFirst && typeof runnerUpgradeFirst.unref === 'function') runnerUpgradeFirst.unref();
       const runnerUpgradeSweep = setInterval(runnerUpgradeTick, 30 * 60 * 1000);
       if (runnerUpgradeSweep && typeof runnerUpgradeSweep.unref === 'function') runnerUpgradeSweep.unref();
+      /* kosmos#12022: the Claude account connectors are read again when the saved list is older than six hours, checked
+         every half hour (engine/acctconn.js REFRESH_MS). Behind the same live-execution gate as the runner upgrade above,
+         so a test board never runs `claude mcp list`. */
+      const acctconnTick = () => {
+        try {
+          if (!liveExecution.liveExecutionAllowed()) return;
+          const ac = require('./engine/acctconn');
+          if (ac.due()) ac.refresh().catch(() => {});
+        } catch { /* the next tick */ }
+      };
+      const acctconnFirst = setTimeout(acctconnTick, 3 * 60 * 1000);
+      if (acctconnFirst && typeof acctconnFirst.unref === 'function') acctconnFirst.unref();
+      const acctconnSweep = setInterval(acctconnTick, 30 * 60 * 1000);
+      if (acctconnSweep && typeof acctconnSweep.unref === 'function') acctconnSweep.unref();
       /* kosmos#8598: after that swap, a running older Codex that starts its code-mode host gets the NEW tree's host and
          every code-mode call fails until it restarts (measured on the card). Once a minute, restart at its next idle
          point a managed Codex agent whose process predates the swap and has no code-mode host from before it
