@@ -267,29 +267,33 @@ class Table {
       // A link at the path is refused on every platform (O_NOFOLLOW is undefined on Windows), and so is any file but the
       // one this table read or wrote, or one whose size is not what it knows: a write there would leave a gap or land on
       // another writer's lines (review a2 round 3).
-      const st = await fs.promises.lstat(f);
+      // Inodes as BigInt: an NTFS file id can pass 2^53, where two files could round to one Number (review a2 round 6).
+      const st = await fs.promises.lstat(f, { bigint: true });
       stop();
       if (!st.isFile()) throw Object.assign(new Error('the name table is not a file'), { code: 'ENOTFILE' });
       if (ino !== null && st.ino !== ino) throw Object.assign(new Error('the name table was replaced'), { code: 'EREPLACED' });
-      if (st.size < pos || (tornAt === null && st.size !== pos)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
+      if (Number(st.size) < pos || (tornAt === null && Number(st.size) !== pos)) throw Object.assign(new Error('the name table changed size'), { code: 'ESIZE' });
       // Written at goodLen, not with O_APPEND: on Windows an append handle cannot be truncated (review a2 round 2), and
       // there is one writer per table (one run at a time).
       fh = await fs.promises.open(f, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
       stop();
       // The same checks on the file actually opened (on Windows O_NOFOLLOW is 0, so one could be swapped in between).
-      const fst = await fh.stat();
+      const fst = await fh.stat({ bigint: true });
       stop();
-      if (!fst.isFile() || (ino !== null && fst.ino !== ino) || fst.size < pos || (tornAt === null && fst.size !== pos)) throw Object.assign(new Error('the name table changed under the write'), { code: 'EREPLACED' });
+      if (!fst.isFile() || (ino !== null && fst.ino !== ino) || Number(fst.size) < pos || (tornAt === null && Number(fst.size) !== pos)) throw Object.assign(new Error('the name table changed under the write'), { code: 'EREPLACED' });
       if (tornAt !== null) { attempted = true; await fh.truncate(tornAt); cut = true; stop(); }
       attempted = true;
       const { bytesWritten } = await fh.write(line, 0, line.length, pos);
       if (bytesWritten !== line.length) throw Object.assign(new Error('a short write'), { code: 'ESHORT' });
       if (flush) { try { await fh.sync(); } catch (err) { if (!noFlush(err)) throw err; } }
     })();
-    const settled = work.then(() => {}, () => {}).then(async () => { if (fh) await fh.close().catch(() => {}); });
+    // The close is part of the write: a disk that reports a failed write only at close (a network mount) fails it too.
+    let closeErr = null;
+    const settled = work.then(() => {}, () => {}).then(async () => { if (fh) await fh.close().catch((e) => { closeErr = e || new Error('close failed'); }); });
+    const OWN_TIMEOUT = new Error('the write passed its deadline');   // our deadline, never a filesystem ETIMEDOUT
     let timer;
     const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error('the write passed its deadline'), { code: 'ETIMEDOUT' })), this.appendTimeoutMs);
+      timer = setTimeout(() => reject(OWN_TIMEOUT), this.appendTimeoutMs);
       if (timer.unref) timer.unref();
     });
     try {
@@ -298,17 +302,18 @@ class Table {
       // close that hangs is a hung write (review a2 round 5).
       await Promise.race([settled, deadline]);
       clearTimeout(timer);
+      if (closeErr) { attempted = true; throw closeErr; }
       this.goodLen = pos + line.length;
       this.tornAt = null;
     } catch (err) {
       clearTimeout(timer);
-      if (err && err.code === 'ETIMEDOUT') {
+      if (err === OWN_TIMEOUT) {
         abandoned = true;
         this.broken = err;
         markUnsettled(f, settled);
         throw coded('deadline', 'a write to the name table passed its deadline', err);
       }
-      try { await Promise.race([settled, new Promise((_, reject) => { const t2 = setTimeout(() => reject(new Error('close hung')), this.appendTimeoutMs); if (t2.unref) t2.unref(); })]); } catch {
+      try { await within(settled, Date.now() + this.appendTimeoutMs, Date.now, 'close'); } catch {
         abandoned = true; this.broken = err; markUnsettled(f, settled);
         throw coded('deadline', 'a write to the name table did not settle', err);
       }
@@ -421,7 +426,7 @@ function writeFile(f, body) {
   try {
     fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
     require('./securewrite').writeSecret(f, body, 0o600, { atomicOnly: true });
-    return fs.lstatSync(f).ino;    // the file just renamed in: appends refuse any other
+    return fs.lstatSync(f, { bigint: true }).ino;    // the file just renamed in: appends refuse any other
   } catch (err) { throw coded('io', 'the name table could not be written', err); }
 }
 
@@ -444,7 +449,7 @@ async function loadTable(org, member, block, opts = {}) {
   let buf, ino = null;
   try {
     // The reads themselves race the deadline: a hung disk ends as a caught 'deadline' (review a2 round 4).
-    const st = await within(fs.promises.lstat(f), deadline, clock, 'load');
+    const st = await within(fs.promises.lstat(f, { bigint: true }), deadline, clock, 'load');
     if (!st.isFile()) throw coded('corrupt', 'the name table is not a file');
     ino = st.ino;
     buf = await within(fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) }), deadline, clock, 'load');
