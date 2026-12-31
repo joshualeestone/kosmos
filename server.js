@@ -9522,8 +9522,9 @@ const POST_FILE_HASH_MAX = 16 * 1024 * 1024;
    one without opening each by id: " (with 2 files: a.md, b.pdf)". The same files the one-post read lists (a valid id);
    at most three names, each cut to 40 characters, then how many more. It sits with the post's other notes, before the
    arrow, never after the words: the words come last and are the author's, so a note after them could be typed by
-   anyone. A name loses brackets, parentheses, angle brackets and arrow characters for the same reason (the
-   "cannot fake the arrow" test in server.roomfiles-12071.test.js). No files: ''. */
+   anyone. For the same reason a name cannot end the note early or make a second arrow: it loses square brackets,
+   guillemets, angle brackets and arrow characters, and keeps a parenthesis only in a pair it closes itself, so
+   "report (2).pdf" stays as it is (the tests in server.roomfiles-12071.test.js). No files: ''. */
 const POST_FILES_NOTE_NAMES = 3;
 const POST_FILES_NOTE_NAME_MAX = 40;
 // The files a post carries that the reads show: the one-post read's list and the room read's note both use this, so
@@ -9532,14 +9533,27 @@ function postFilesShown(m) {
   const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (m.attachment && typeof m.attachment === 'object' ? [m.attachment] : []);
   return files.filter((f) => f && typeof f === 'object' && /^[0-9a-f]{24}$/.test(String(f.id || '')));
 }
+// Drop every parenthesis that is not part of a pair opened and closed in order within chars.
+function keepPairedParens(chars) {
+  const drop = new Set();
+  const open = [];
+  chars.forEach((c, i) => {
+    if (c === '(') open.push(i);
+    else if (c === ')') { if (open.length) open.pop(); else drop.add(i); }
+  });
+  open.forEach((i) => drop.add(i));
+  return chars.filter((c, i) => !drop.has(i));
+}
 function postFilesNote(m) {
   const shown = postFilesShown(m);
   if (!shown.length) return '';
   const name = (f) => {
     const s = String(f.name == null ? '' : f.name).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/(?![\u200c\u200d])\p{Cf}/gu, '')
-      .replace(/[\[\]()«»<>\u2190-\u21ff\u27f0-\u27ff\u2900-\u297f\u2b00-\u2b2f\uff1c\uff1e]/g, '').replace(/\s+/g, ' ').trim();
-    const chars = Array.from(s);
-    return !chars.length ? 'a file with no name' : chars.length > POST_FILES_NOTE_NAME_MAX ? chars.slice(0, POST_FILES_NOTE_NAME_MAX - 3).join('') + '...' : s;
+      .replace(/[\[\]«»<>\u2190-\u21ff\u2794-\u27bf\u27f0-\u27ff\u2900-\u297f\u2b00-\u2bff\uff1c\uff1e\u{1f800}-\u{1f8ff}]/gu, '').replace(/\s+/g, ' ').trim();
+    let chars = Array.from(s);
+    if (chars.length > POST_FILES_NOTE_NAME_MAX) chars = chars.slice(0, POST_FILES_NOTE_NAME_MAX - 3).concat(['.', '.', '.']);
+    const out = keepPairedParens(chars).join('').replace(/\s+/g, ' ').trim();   // after the cut, so it cannot leave half a pair
+    return out || 'a file with no name';
   };
   const named = shown.slice(0, POST_FILES_NOTE_NAMES).map(name);
   const more = shown.length - named.length;
