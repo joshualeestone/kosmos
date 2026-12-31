@@ -1,13 +1,10 @@
 {
-  "version": "0.8.82",
+  "version": "0.8.83",
   "highlights": [
     {
-      "icon": "chat",
-      "title": "Auto-save restarts agents for you",
-      "line": "With Auto-save on, Kosmos now restarts a Claude agent for you once it has saved its place, and tells you only if that fails.",
-      "platforms": [
-        "mac"
-      ]
+      "icon": "spark",
+      "title": "See your Claude account connectors",
+      "line": "Connections now shows the connectors in your Claude account and whether each is on, off or needs signing in. Press Refresh to check again."
     },
     {
       "icon": "chat",

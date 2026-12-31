@@ -6473,6 +6473,14 @@
       "shipped": {
         "mac": "0.8.82"
       }
+    },
+    {
+      "title": "See your Claude account connectors",
+      "line": "Connections now shows the connectors in your Claude account and whether each is on, off or needs signing in. Press Refresh to check again.",
+      "icon": "spark",
+      "rank": 1,
+      "since": "0.8.83",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.79",
