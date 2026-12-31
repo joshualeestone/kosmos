@@ -110,7 +110,8 @@ test('#5711: the real pool builds a window the cut accepts, without the held con
       const next = ma + '.' + mi + '.' + (pa + 1);
       // After a promote every pending highlight can be tagged for one platform (0.8.82 left a Windows-only one). The
       // build writes one file for every platform, so it then refuses, because a platform would have no highlight. That
-      // refusal is the LAST check build makes, so its own message (not a bare 3, which other refusals share) is asserted.
+      // refusal is in build's final batch, after every early-return refusal, so its own message (not a bare 3, which other
+      // refusals share) is asserted.
       const per = whatsnew.countsByPlatform({ highlights: chosen });
       const missing = whatsnew.PLATFORMS.filter((p) => !per[p]);
       const out = path.join(dir, 'wn.json');
