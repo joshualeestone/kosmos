@@ -195,8 +195,11 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
 - Validation 1 (after R16, rebased on main): 5 repo guards red, all mine, none seen by my own tests:
   - engine.reachable: forgetAttempt is a test-only export: excused by file in SEAMS_5548 with its reason.
   - rawwrites-8718: a new raw writeFileSync: the save now goes through store.saveFlushed (the board's atomic write,
-    which cleans its own temps). The file is now at the umask default like the board's other data, not 0600; it holds
+    which cleans its own temps). A newly created file is now at the umask default like the board's other data (saveFlushed keeps an existing file's mode); it holds
     connector names and states only, nothing secret.
   - browser-checks-wired: render-conn-acct-12022 added to gated.txt (sorted).
   - web.conn-shelf: its arrival regex now includes paintConnAcct().
-  - web.memory-words: the page may render "Unknown" only through memUnknown(); the connector word is now "Unclear".
+  - web.memory-words: the page may render "Unknown" only through memUnknown(); the connector word became "Unclear", then "Could not tell" (R17).
+- R17 (opus, at d472e36eac): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 2 NIT. Clean.
+  - NIT "Unclear" judges the connector; the page already says "Could not tell" for this meaning: TAKEN.
+  - NIT my Validation 1 line overstated the mode change: CORRECTED above.

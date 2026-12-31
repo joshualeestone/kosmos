@@ -71,7 +71,7 @@ const MAX_ACCOUNTS = 20;
 
 /* The states a row can have, and their words. Keep the keys fixed: the page keeps the same words (CA_WORDS) and
    server.acctconn-12022.test.js checks the two agree. */
-const STATES = Object.freeze({ on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unclear' });
+const STATES = Object.freeze({ on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Could not tell' });
 
 function file() { return path.join(store.ROOT, 'acctconn.json'); }
 
