@@ -191,6 +191,11 @@ const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', N
    restartBlocker's clause; '' (Kosmos restarts it) gives '' and nothing is posted. Kosmos's own words, never the
    agent's (messages.roomNote writes it as Kosmos). The manual steps are Mona Lisa's words from PR 11538: "Kosmos on
    your computer" covers the board and the desktop app; rst-handoff-go reads "Write a handoff, then restart". */
+/* kosmos#12048: whether `why` is one of the reasons Kosmos tells nobody (no launch of its own to repeat). Not a paused swarm:
+   that is temporary, so the tick lets a later prompt decide again. */
+function silentReason(why) {
+  return NO_DIALOG.has(String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, ''));
+}
 function cannotRestartNote(name, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   if (!said || said === SWARM_PAUSED || NO_DIALOG.has(said)) return '';
@@ -272,4 +277,4 @@ function promptLogLine(p) {
     + (p.advanced ? '' : '; asked again on the next sweep while it stays over the threshold') + '\n';
 }
 
-module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, cannotRestartNote, restartsAgent, restartBlocker, linkedBlocker };
+module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, cannotRestartNote, restartsAgent, restartBlocker, linkedBlocker, silentReason };

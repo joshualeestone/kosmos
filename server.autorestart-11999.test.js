@@ -243,10 +243,15 @@ test('a card not ours (or switched off) is asked with the old closing line and n
     assert.equal(sent.length, 1, why + ': the prompt was not sent');
     assert.equal(pending.size, 0, why + ': a restart was waited on');
     assert.match(sent[0], /Keep working after this/, why + ': the prompt promised a restart');
-    /* kosmos#12048: nothing to tell (no Kosmos launch, or a paused swarm), so no room is asked, and the climb stays decided
-       so its later prompts do not read the reason again. */
-    assert.deepEqual(tells, [], why + ': the rooms were asked to tell a reason with no words');
-    assert.equal(told.has(row()[0].sessionName), true, why + ': the silent climb was left undecided');
+    if (why === 'not ours') {
+      /* kosmos#12048: no Kosmos launch to repeat, so no room is asked, and the climb stays decided so its later prompts do
+         not read the reason again. */
+      assert.deepEqual(tells, [], why + ': the rooms were asked to tell a reason Kosmos tells nobody');
+      assert.equal(told.has(row()[0].sessionName), true, why + ': the silent climb was left undecided');
+    } else {
+      // CONTROL: a paused swarm is temporary, so it still goes to tell (whose words say nothing) and can be decided again.
+      assert.equal(tells.length, 1, why + ': a paused swarm skipped tell, so a resumed swarm would never be told');
+    }
   }
   /* CONTROL: the same card as ours is waited on. */
   assert.equal(require('./engine/autohandoff-sweep').restartsAgent(true, card('quiet', 90)), true, 'fixture: the fleet card is not ours');
@@ -262,6 +267,7 @@ test('an agent Kosmos has no launch job for is never promised a restart (the res
     await ahTick(new Map(), new Map(), async () => row(), () => row(), ON, (s, text) => { sent.push(text); return { state: chat.DELIVERY.PLACED }; }, () => 1, new Map(), pending, true);
     assert.equal(pending.size, 0, 'a restart was waited on for an agent with no job');
     assert.match(sent[0], /Keep working after this/, 'the prompt promised a restart Kosmos cannot make');
+    assert.match(sent[0], /Kosmos cannot restart you by itself\./, 'kosmos#12048: the agent was not told in its own prompt');
   } finally { seedJob(S.quiet); }
   assert.equal(require('./engine/create').hasJob(S.quiet), true, 'the job was not put back');
 });
