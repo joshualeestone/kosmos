@@ -155,6 +155,12 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     [{ answer: () => ({ ok: false, because: 'the tunnel is down' }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'db', refusal: { status: 503, code: null } }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'busy', notSent: true }) }, 'weekly'],
+    [{ answer: () => ({ ok: false, because: 'replay', refusal: { status: 401, code: 'replayed' } }) }, 'weekly'],
+    [{ answer: () => ({ ok: false, because: 'clock', refusal: { status: 401, code: 'timestamp_window' } }) }, 'weekly'],
+    [{ answer: () => ({ ok: false, because: 'timeout', refusal: { status: 408, code: null } }) }, 'weekly'],
+    [{ answer: () => ({ ok: false, because: 'off', refusal: { status: 404, code: 'backup_off' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'words', refusal: { status: 409, code: 'backup_not_in_words' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'key', refusal: { status: 409, code: 'personal_backup_key_pending' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'forbidden', refusal: { status: 403, code: 'forbidden' } }) }, 'access'],
     [{ answer: () => ({ ok: false, because: 'moved', refusal: { status: 302, code: null } }) }, 'access'],
     [{ keyEpoch: 2 }, 'moved'],
@@ -165,6 +171,7 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     const r = await run(coordinator(Object.assign({ rows: [pname(1)] }, opts)), bucket(), t, [pname(1)]);
     assert.equal(r.ok, false);
     assert.equal(r.end, end, JSON.stringify(Object.keys(opts)) + ' ' + r.because);
+    if (end === 'member') assert.match(String(r.code), /^(own_lineage|org_consent_changed|backup_not_member|backup_off|backup_not_in_words|personal_backup_key_pending)$/, 'with its code');
     assert.ok(t.names.get(pname(1)).proved, 'nothing changed');
   }
 });
@@ -259,4 +266,65 @@ test('review c1 r1: a journal write that fails ends the run as weekly with what 
   assert.equal(r.end, 'weekly');
   assert.match(r.because, /could not be written/);
   assert.deepEqual(r.extended, [pname(1)]);
+});
+
+test('review c1 r2: an answer whose every request is 403 ends access at once, so a later transient cannot hide it', async () => {
+  const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const c = coordinator({ rows: ids.map(pname) });
+  const r = await run(c, bucket((n) => (n === pname(501) ? [503, ''] : denied)), t, ids.map(pname));
+  assert.equal(r.end, 'access');
+  assert.equal(c.bodies.length, 1, 'no second /extend spent');
+  assert.deepEqual(r.demoted, []);
+});
+
+test('review c1 r2: bad input to the pass is weekly, never access', async () => {
+  const { t } = await tableWith([1], SHORT);
+  const c = coordinator({ rows: [pname(1)] });
+  for (const [deps, tbl, cx] of [[{}, t, ctx], [{ macRequest: c.macRequest }, null, ctx], [{ macRequest: c.macRequest }, t, Object.assign({}, ctx, { floorMs: NaN })]]) {
+    const r = await xp.extendPass(deps, tbl, [pname(1)], cx);
+    assert.equal(r.end, 'weekly', r.because);
+  }
+  assert.equal(c.bodies.length, 0);
+});
+
+test('review c1 r2: with no bucket given, the first answer fixes it: a later answer in another bucket ends moved', async () => {
+  const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const c = coordinator({ rows: ids.map(pname) });
+  const ask = c.macRequest;
+  let n = 0;
+  c.macRequest = async (...a) => {
+    const r = await ask(...a);
+    if (++n === 2) for (const x of r.data.extensions) x.url = x.url.replace('/bucket/', '/other/');
+    return r;
+  };
+  const r = await run(c, bucket(), t, ids.map(pname));
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.bucketPrefix, '127.0.0.1:9/bucket/');
+  assert.equal(r.extended.length, 500);
+});
+
+test('review c1 r2: unknown is demoted at once, before a later transient in the same answer', async () => {
+  const { t } = await tableWith([1, 2], SHORT);
+  const r = await run(coordinator({ rows: [pname(1)] }), bucket(() => [503, '']), t, [pname(1), pname(2)]);
+  assert.equal(r.end, 'weekly');
+  assert.deepEqual(r.demoted, [pname(2)]);
+  assert.equal(t.names.get(pname(2)).proved, null);
+});
+
+test('review c1 r2: a failing demote ends weekly too; a lost answer counts its names as asked; this Mac refusing its own fetch is weekly', async () => {
+  const { t } = await tableWith([1, 2], SHORT);
+  t.demote = () => Promise.reject(new Error('EIO'));
+  const r = await run(coordinator({ rows: [pname(1)] }), bucket(), t, [pname(1), pname(2)]);
+  assert.equal(r.end, 'weekly');
+  assert.match(r.because, /could not be written/);
+  const { t: t2 } = await tableWith([1], SHORT);
+  const lost = await run(coordinator({ answer: () => ({ ok: false, because: 'the tunnel is down' }) }), bucket(), t2, [pname(1)]);
+  assert.deepEqual(lost.asked, [pname(1)]);
+  const never = await run(coordinator({ answer: () => ({ ok: false, because: 'busy', notSent: true }) }), bucket(), t2, [pname(1)]);
+  assert.deepEqual(never.asked, []);   // CONTROL
+  const { t: t3 } = await tableWith([1], SHORT);
+  const local = await xp.extendPass({ macRequest: coordinator({ rows: [pname(1)] }).macRequest, fetch: async () => { throw new TypeError('bad header'); } }, t3, [pname(1)], ctx);
+  assert.equal(local.end, 'weekly', local.because);
 });

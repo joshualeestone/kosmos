@@ -7,7 +7,7 @@
  * extendPass(deps, table, predicted, ctx) -> Promise of
  *   { ok: true, asked, extended, demoted }                 every short name was asked about, in order
  *   { ok: false, end, because, code?, asked, extended, demoted }   the run ends (the caller falls through to weekly)
- *   asked holds every name the relay was asked about and counted, including those of an answer refused by its checks.
+ *   asked holds every name the relay may have counted: answered, refused, or lost (all but a request never sent).
  * deps   { macRequest, fetch, now }       (now defaults to Date.now)
  * table  a loaded backuppooltable table (prove and demote are journaled, flushed for a demotion)
  * predicted  the names this run predicts it lists (any iterable of pool names; repeats are asked once)
@@ -17,9 +17,10 @@
  * Per /extend answer (at most 500 names), every retention request is sent, one at a time, before the next call:
  *   retention 200: the proof's new lock is journaled (table.prove), `extended`.
  *   `unknown`, NoSuchKey: the name becomes a CANDIDATE, keeping its proved seal (table.demote), `demoted`; the walk HEADs it.
- *   403 AccessDenied (not expiry) on SOME retention requests of the pass: those are read as missing too, demoted when
- *     the pass ends (S3 refuses a missing key with 403 when the key cannot list the bucket). On EVERY request of the
- *     pass: an access fault, and none of them is demoted. An ending before the pass is over demotes none of them.
+ *   403 AccessDenied (not expiry): while EVERY retention request of the pass so far answered 403, an access fault at the
+ *     end of that answer, and none of them demoted. Once any answered otherwise, a 403 is read as missing and demoted
+ *     when the pass ends (S3 refuses a missing key with 403 when the key cannot list the bucket). An ending before the
+ *     pass is over demotes none of them.
  * The run ends (`end`), with what was done so far kept:
  *   'weekly'  a transient (askSigned's retryLater, a coordinator 5xx, putRetention's retry or expired, a link in its
  *             last minute on this Mac's clock), the extend allowance used up (429 backup_quota), a request that never
@@ -30,29 +31,40 @@
  *             accessFaultSince.
  *   'moved'   the answer is under another key epoch (otherEpoch) or bucket (otherBucket): rotation is the caller's.
  *   'poolOff' the relay says the pool is not on here (backup_pool_off).
- *   'member'  own_lineage, org_consent_changed, backup_not_member: `code` says which, for today's reason.
+ *   'member'  the member's or relay's state: own_lineage, org_consent_changed, backup_not_member, backup_off,
+ *             backup_not_in_words, personal_backup_key_pending. `code` says which, for today's reason.
+ * Also weekly: a coordinator 408, replayed after askSigned's fresh signature, timestamp_window (this Mac's clock), and a
+ * request this Mac's own fetch refused. `bucketPrefix` is returned when the caller gave no bucket: the first answer's,
+ * which every later answer of the pass must share.
  * The re-gate (plan section 3, RE-GATE) is the caller's: `demoted` are the names that now cost today's cost.
  */
 const up = require('./backupupload');
 
 const EXTEND_BATCH = 500;          // kosmos-relay's most names in one /extend
 const LINK_MARGIN_MS = 60 * 1000;  // a link is not used in its last minute (plan section 3: within 60 seconds of expiry)
-const MEMBER_CODES = new Set(['own_lineage', 'org_consent_changed', 'backup_not_member']);
+// The member's or the relay's state, not access: ended with today's reason for the code (plan section 5's member codes,
+// and the relay's switch and consent states, review c1 r2).
+const STATE_CODES = new Set(['own_lineage', 'org_consent_changed', 'backup_not_member', 'backup_off', 'backup_not_in_words', 'personal_backup_key_pending']);
+// Transient by code: a replay refused after askSigned's one fresh signature, and this Mac's clock outside the relay's
+// window (as S3's RequestTimeTooSkewed is read).
+const WEEKLY_CODES = new Set(['replayed', 'timestamp_window']);
 
 function endOf(out) {
   const code = out && out.code ? out.code : (up.refusalOfAnswer(out || {}) || {}).code || null;
   if (out && out.otherEpoch !== undefined) return { end: 'moved', code: null };
   if (out && out.otherBucket) return { end: 'moved', code: null };
   if (code === 'backup_pool_off') return { end: 'poolOff', code };
-  if (code && MEMBER_CODES.has(code)) return { end: 'member', code };
+  if (code && STATE_CODES.has(code)) return { end: 'member', code };
+  if (code && WEEKLY_CODES.has(code)) return { end: 'weekly', code };
   // A transient, and the extend allowance used up: askSigned reads a 429 or backup_quota as retryLater (backupupload.js).
   if (out && out.retryLater) return { end: 'weekly', code };
   // A coordinator 5xx is a lost answer (as backupsnapshot's lostAnswer reads it), not an access fault (review c1 r1).
-  if (out && Number.isInteger(out.status) && out.status >= 500) return { end: 'weekly', code };
+  if (out && Number.isInteger(out.status) && (out.status >= 500 || out.status === 408)) return { end: 'weekly', code };
   // Nothing reached the relay: the board refused before sending (busy, not connected) or askExtend's own input checks
   // refused it. Neither says anything about access (review c1 r1).
   if (out && out.status === undefined && !out.grantSpent) return { end: 'weekly', code };
-  // What is left is an access fault: an answer that failed section 4's checks (grantSpent: true), a 3xx, any other 4xx.
+  // What is left is an access fault: an answer that failed section 4's checks (grantSpent: true), a 3xx, any other 4xx
+  // (plan section 3).
   return { end: 'access', code };
 }
 
@@ -61,16 +73,19 @@ async function extendPass(deps, table, predicted, ctx) {
   const fetchFn = (deps && deps.fetch) || globalThis.fetch;
   const done = { asked: [], extended: [], demoted: [] };
   const stop = (end, because, code) => Object.assign({ ok: false, end, because }, code ? { code } : {}, done);
-  if (!deps || typeof deps.macRequest !== 'function') return stop('access', 'no signed-request function');
-  if (!table || !(table.names instanceof Map)) return stop('access', 'no pool name table');
-  if (!ctx || !Number.isFinite(ctx.floorMs)) return stop('access', "no manifest lock to extend to");
-  // A journal write that fails (the table is then broken, every later job refused) ends the run as weekly with what was
+  // The caller's own input, checked before any request: nothing reached the relay, so never an access fault (review c1 r2).
+  if (!deps || typeof deps.macRequest !== 'function') return stop('weekly', 'the extend pass: no signed-request function');
+  if (!table || !(table.names instanceof Map)) return stop('weekly', 'the extend pass: no pool name table');
+  if (!ctx || !Number.isFinite(ctx.floorMs)) return stop('weekly', 'the extend pass: no manifest lock to extend to');
+  // A journal write that fails ends the run as weekly with what was
   // done so far, never a rejected promise (review c1 r1). journal resolves the job's answer, or null on a failure.
   const journalBroke = 'the extend pass: the pool name table could not be written';
+  // (A failed append leaves the table to cut its torn tail at the next write, or, past its deadline, broken.)
   const journal = async (job) => { try { return await job(); } catch { return null; } };
   const demote = async (name) => { const ok = await table.demote(name); if (ok) done.demoted.push(name); return true; };
   const denied = [];
   let sent = 0;
+  let runBucket = ctx && ctx.bucket ? ctx.bucket : null;
   const short = [];
   const seen = new Set();
   for (const n of predicted || []) {
@@ -82,14 +97,18 @@ async function extendPass(deps, table, predicted, ctx) {
   for (let i = 0; i < short.length; i += EXTEND_BATCH) {
     const names = short.slice(i, i + EXTEND_BATCH);
     const askedAt = now();
-    const a = await up.askExtend(deps.macRequest, names, ctx.owner, ctx.bucket, ctx.epoch, ctx.floorMs);
+    const a = await up.askExtend(deps.macRequest, names, ctx.owner, runBucket, ctx.epoch, ctx.floorMs);
     if (!a.ok) {
-      // A refused answer that the relay counted (grantSpent) was still asked about: the running charge counts it.
-      if (a.out && a.out.grantSpent) done.asked.push(...names);
+      // Anything that may have reached the relay may have been counted: the running charge counts it (review c1 r2).
+      // Only a request refused before sending (no status, no answer, not a lost one) is left out.
+      const o = a.out || {};
+      if (o.grantSpent || o.status !== undefined || o.retryLater) done.asked.push(...names);
       const { end, code } = endOf(a.out);
       return stop(end, `the extend pass: ${(a.out && a.out.because) || 'refused'}`, code);
     }
     done.asked.push(...names);
+    // The first answer fixes the run's bucket when the caller had none: every later answer must be in the same one.
+    if (!runBucket) { runBucket = { prefix: a.bucketPrefix }; done.bucketPrefix = a.bucketPrefix; }
     // This Mac's own deadline for the answer's links: when it asked plus the shortest link's signed life.
     const deadline = askedAt + (a.lifetimeMs || 0) - LINK_MARGIN_MS;
     // `unknown` and NoSuchKey are facts about S3 and the relay: demoted at once, so a later transient in the same answer
@@ -107,13 +126,17 @@ async function extendPass(deps, table, predicted, ctx) {
       } else if (r.kind === 'nosuchkey') { if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke); }
       else if (r.kind === 'denied') denied.push(name);
       else if (r.kind === 'retry' || r.kind === 'expired') return stop('weekly', `the extend pass: ${r.because || r.kind} for ${name}`);
+      // A refusal by this Mac's own fetch (status null) never reached S3: not access (review c1 r2).
+      else if (r.status === null) return stop('weekly', `the extend pass: this Mac refused the request for ${name} (${r.code})`);
       else return stop('access', `the extend pass: ${r.because || 'refused'} for ${name}`);
     }
+    // Every request so far answered 403: an access fault now, so a later transient cannot hide it and no further
+    // /extend is spent (review c1 r2). A lone 403 after earlier 200s is still read as missing.
+    if (denied.length && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
   }
-  // 403 on every retention request of the WHOLE pass: an access fault, none of them demoted. On some: read as missing.
-  // Judged over the pass, not one answer, so a batch boundary cannot turn a missing object into an access fault
-  // (review c1 r1). A pass of one request answered 403 is the residual: S3 gives this key no other sign of a missing object.
-  if (denied.length && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
+  // The pass is over and some requests answered other than 403: those 403s are read as missing (review c1 r1: judged
+  // over the pass, so a batch boundary cannot turn a missing object into an access fault). A pass whose only request
+  // answered 403 is the residual: S3 gives this key no other sign of a missing object.
   for (const name of denied) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
   return Object.assign({ ok: true }, done);
 }
