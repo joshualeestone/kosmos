@@ -581,3 +581,18 @@ test('review c1 r11 N: a throwing predicted iterator or clock ends weekly, never
   assert.equal(r2.end, 'weekly');
   assert.match(r2.because, /clock/);
 });
+
+test('review c1 r12: a proved lock exactly at the manifest lock is not asked; a later answer without figures clears them', async () => {
+  const { t } = await tableWith([1, 2], (i) => (i === 1 ? FLOOR : SHORT()));
+  const c = coordinator({ rows: [pname(1), pname(2)] });
+  const r = await run(c, bucket(), t, [pname(1), pname(2)]);
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(c.bodies.map(([, x]) => x.names), [[pname(2)]]);
+  const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+  const { t: t2 } = await tableWith(ids, SHORT);
+  let n = 0;
+  const r2 = await run(coordinator({ rows: ids.map(pname), tamper: (d) => { if (++n === 2) { delete d.remaining; delete d.pool_lists_remaining; } } }), bucket(), t2, ids.map(pname));
+  assert.equal(r2.ok, true, r2.because);
+  assert.equal(r2.remaining, null);
+  assert.equal(r2.poolListsRemaining, null);
+});
