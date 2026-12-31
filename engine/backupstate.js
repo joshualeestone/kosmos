@@ -33,8 +33,10 @@
  *           written null and rotationOwed is set; a block whose KEY fields (epoch, memberKeyId, namingKey) do not
  *           validate is left out of the write. Read, a malformed non-key field reads null and sets rotationOwed; a key
  *           field that does not read drops the block, as before. A block read with any of these fields ABSENT (written
- *           by an older build) carries `legacy: true` in memory only, which the name table reads as UNKNOWN when a
- *           table file exists (section 1); it is never written.
+ *           by an older build) carries `legacy: true` in memory only; it is never written. The UNKNOWN reading
+ *           (legacy or no block, and a table file present) must be taken WHEN THE FILE IS PARSED and turned into
+ *           rotationOwed there (the name table slice does it), never judged later: the run's first write puts every
+ *           field in and erases the evidence (plan section 1, review 23).
  *
  * forEpoch(state, epoch, { memberKeyId, newKey? }) -> the pool block for that epoch and member key: the kept block WHOLE
  *   when both match; else a new naming key and a null bucket, carrying every other field of the stored block (the marks,
@@ -431,7 +433,11 @@ function* writeSteps(org, member, state) {
     let keys = null;
     try { keys = { epoch: sp.epoch, memberKeyId: sp.memberKeyId, namingKey: b64(sp.namingKey), namingKeyId: backupkeys.namingKeyId(sp.namingKey) }; } catch { keys = null; }
     if (keys && poolOf(Object.assign({}, keys, Object.fromEntries(POOL_FIELDS.map((k) => [k, null])))) !== undefined) {
-      pool = Object.assign(keys, poolFieldsForWrite(sp));
+      // Caught too (review a1 W1): a value no JSON could hold (a Symbol) makes a cleaner throw; the fields are then
+      // written null with rotationOwed, never a failed write.
+      let f;
+      try { f = poolFieldsForWrite(sp); } catch { f = Object.assign(Object.fromEntries(POOL_FIELDS.map((k) => [k, null])), { rotationOwed: true }); }
+      pool = Object.assign(keys, f);
     }
   }
   const body = JSON.stringify(Object.assign({ v: 1, org, member, job: cleanJob(state && state.job), periods }, stop ? { stop } : {}, pool ? { pool } : {}));

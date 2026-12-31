@@ -166,8 +166,26 @@ test('forEpoch keeps a matching block whole, and as a copy', () => {
   assert.ok(kept.namingKey.equals(pool.namingKey));
   kept.marks[0].fillDone = null;
   kept.rotations.push('2026-W01');
-  assert.equal(state.pool.marks[0].fillDone, pool.marks[0].fillDone, 'changing the answer leaves the state as it was');
+  assert.equal(state.pool.marks[0].fillDone, true, 'changing the answer leaves the state as it was');
   assert.equal(state.pool.rotations.length, 2);
+  // withPool and a new-epoch forEpoch copy too (review a1 NIT 1).
+  const placed = bs.withPool({ job: {}, periods: [] }, pool);
+  placed.pool.marks[0].fillDone = null;
+  assert.equal(pool.marks[0].fillDone, true, 'withPool copies the marks');
+  const next = bs.forEpoch(state, '9', { memberKeyId: MK });
+  next.marks[0].fillDone = null;
+  next.runStarted.kind = 'run';
+  assert.equal(state.pool.marks[0].fillDone, true, 'a new epoch copies the marks');
+  assert.equal(state.pool.runStarted.kind, 'fill');
+});
+
+test('a value no cleaner can read (a Symbol) never fails the write: fields null, rotation owed', () => {
+  const [org, member] = ids();
+  bs.writeState(org, member, bs.withPool({ job: {}, periods: [] }, Object.assign(fullPool(), { tableKeyId: Symbol('x') })));
+  const p = bs.readState(org, member).state.pool;
+  assert.ok(p, 'the block was written');
+  assert.equal(p.rotationOwed, true);
+  assert.equal(p.tableKeyId, null);
 });
 
 test('forEpoch for a new epoch makes a new key and no bucket, and carries every other field', () => {
