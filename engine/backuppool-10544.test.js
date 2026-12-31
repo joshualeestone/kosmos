@@ -70,7 +70,7 @@ test('a later run keeps the pool block: withRun and withPeriod carry it', () => 
   assert.ok(bs.withPeriod(state, Object.assign(period(), { label: '2026-W42' })).pool.namingKey.equals(pool.namingKey));
 });
 
-test('a pool block that does not read is dropped and the periods still read; a bad one is never written', () => {
+test('a pool block that does not read is dropped and the periods still read; a bad one is never written', async () => {
   const [org, member] = ids();
   const pool = bs.forEpoch({}, '5', { memberKeyId: MK });
   bs.writeState(org, member, bs.withPool({ job: {}, periods: [period()] }, pool));
@@ -92,13 +92,13 @@ test('a pool block that does not read is dropped and the periods still read; a b
   // kosmos#10544 poolup (plan review 25): a block whose key fields would not read back never fails the write; it is
   // left out, so the periods are written and the next run's forEpoch makes a new block.
   const bad = bs.withPool({ job: {}, periods: [period()] }, Object.assign({}, pool, { epoch: '0' }));
-  bs.writeState(org, member, bad);
+  assert.deepEqual(bs.writeState(org, member, bad), { poolLeftOut: true });
   const after = bs.readState(org, member);
   assert.equal(after.ok, true);
   assert.equal(after.state.periods.length, 1, 'the rest of the write went ahead');
   assert.equal('pool' in after.state, false, 'the bad block was left out, not written');
   const badKey = bs.withPool({ job: {}, periods: [] }, Object.assign({}, pool, { namingKey: Buffer.alloc(5) }));
-  bs.writeState(org, member, badKey);
+  assert.deepEqual(await bs.writeStateAsync(org, member, badKey), { poolLeftOut: true }, 'the async write says so too');
   assert.equal('pool' in bs.readState(org, member).state, false, 'a naming key that is not 32 bytes: left out too');
 });
 
