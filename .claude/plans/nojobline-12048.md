@@ -40,6 +40,11 @@ It was seen on 0.8.82 in the operator's direct conversation with one fleet agent
   listing cannot be read and the query answers "unknown", a Kosmos-started agent used to get the Windows line and now
   gets nothing; its steps would have needed the job that could not be found. What would change it: a Windows report of
   a slow conversation page on an over-threshold agent.
+- **A failed read silences a climb's room note (review 7, accepted):** NO_JOB also covers a job that could not be read,
+  and a failed register survey makes a linked window look unlinked. The tick keeps a silent reason decided for the climb,
+  so a one-off read failure on its first prompt sends no room note for that climb. The direct conversation recomputes on
+  each read and recovers. Accepted because retrying would ask again on every prompt of every climb of every launchd agent
+  Kosmos did not start, which is the common silent case; the next climb is decided afresh.
 
 **Weakest premise:** that a person whose agent Kosmos did not start never needs Kosmos to tell them. Someone who started
 an agent by hand in a terminal may not know Auto-save will not restart it. The handoff still gets written, and the
