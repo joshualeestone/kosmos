@@ -1,4 +1,5 @@
 'use strict';
+require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 /**
  * kosmos#10780, second slice: a PDF in a backup. backupscan.compressed() skipped every PDF with deflated streams
  * (nearly all of them), because its secret scan cannot read compressed bytes. This reads one IN MEMORY, scans what is

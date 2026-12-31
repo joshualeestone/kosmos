@@ -1,4 +1,5 @@
 'use strict';
+require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 /**
  * kosmos#5535 (E0.6) build-order step 3: the snapshot walker. One snapshot of a work Kosmos, composed from the
  * reviewed parts on main:
@@ -319,7 +320,9 @@ async function listFiles(root, fs = nodeFs, { maxFiles = MAX_FILES, maxSkipped =
       const problem = pathProblem(r);
       if (problem) { skip({ path: r, why: `${problem}: restore cannot write it` }); continue; }
       // Number: exact up to 2^53 bytes, far past maxFile, so the cap test stays right.
-      files.push(w ? { path: r, dev: st.dev, ino: st.ino, size: Number(st.size), compressedOk: true } : { path: r, dev: st.dev, ino: st.ino, size: Number(st.size) });
+      // kosmos#10544 c2b: mtimeNs and ctimeNs (decimal strings of the same bigint lstat) for the stat cache's prediction.
+      const stamp = { mtimeNs: String(st.mtimeNs), ctimeNs: String(st.ctimeNs) };
+      files.push(w ? Object.assign({ path: r, dev: st.dev, ino: st.ino, size: Number(st.size), compressedOk: true }, stamp) : Object.assign({ path: r, dev: st.dev, ino: st.ino, size: Number(st.size) }, stamp));
       if (files.length > maxFiles) over = true;
     }
   };

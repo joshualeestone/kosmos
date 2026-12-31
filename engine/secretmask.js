@@ -1,4 +1,5 @@
 'use strict';
+require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 
 /**
  * #3769: mask anything shaped like a secret in text the setup guide says, before it reaches the
@@ -55,6 +56,14 @@ const PATTERNS = [
 let knownForms = [];
 let knownSignature = null;
 let indexBuilds = 0;   // for tests: how many times the index was rebuilt
+/* kosmos#10544 c2b (plan section 1, the KNOWN-SECRETS SIGNATURE in a backup's scan key): an HMAC under the given key
+   of the current set's signature, so no digest of secret values is ever stored. null while no set is loaded or after
+   a build that threw (knownSignature null): a backup then writes no stat entry, since an unloaded and a half-built
+   index mask differently. */
+function knownSecretsTag(key) {
+  if (knownSignature === null || !Buffer.isBuffer(key) || key.length !== 32) return null;
+  return require('crypto').createHmac('sha256', key).update(knownSignature).digest('hex');
+}
 function setKnownSecrets(values) {
   /* The board reloads the held set every few minutes; an unchanged set keeps its index (review round 23: a rebuild
      at the value cap took about 2 seconds of the event loop). */
@@ -1654,4 +1663,4 @@ function describeFired(fired) {
 
 /* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
 function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds, maskCacheEntries: maskCache.size }; }
-module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };
+module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretsTag, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };

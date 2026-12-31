@@ -35,6 +35,7 @@
  * What is recorded: per file, the action, and for a redaction the kinds and counts of what was removed. Never a
  * value, and never where in the file it sat (a position plus the file is a hint at the value).
  */
+require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 const path = require('path');
 const zlib = require('zlib');
 const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
