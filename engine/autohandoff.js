@@ -79,7 +79,8 @@ const HANDOFF_CONTENTS = [
 /* kosmos#11999: `restarts` is true when Kosmos will restart this agent once the handoff is written and it is idle with
    nothing running (engine/autorestart.js). The closing line then says so, instead of telling it to keep working. */
 /* kosmos#12048: `notStarted` is true when Kosmos has no launch of its own to repeat for this agent (it did not start it), so
-   the closing line says Kosmos cannot restart it; the person is told nothing (autohandoff-sweep.cannotRestartNote). */
+   the closing line says Kosmos cannot restart it. The person is told nothing, except for a window linked by hand, which
+   can be set up from the Restart dialog (autohandoff-sweep.cannotRestartNote, linkedBlocker). */
 function handoffPrompt(fillPct, path, community, restarts, notStarted) {
   const post = communityAsk(community);
   return [

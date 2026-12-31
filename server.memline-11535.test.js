@@ -196,7 +196,7 @@ test('kosmos#12048: a window linked by hand has no job but can be set up from th
     const tells = [];
     await app._autohandoffTickForTest(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }),
       (...a) => { tells.push(a); return 1; }, told, new Map(), true, new Map(), new Map(), () => isLinked);
-    if (want) assert.equal(tells.length === 1 && tells[0][2], want, 'the rooms of a linked window were not told it can be set up');
+    if (want) { assert.equal(tells.length, 1, 'the rooms of a linked window were not asked'); assert.equal(tells[0][2], want, 'the rooms of a linked window were not told it can be set up'); }
     else { assert.deepEqual(tells, [], 'a room was asked about an agent Kosmos has no launch for'); assert.equal(told.has('linkd'), true); }
   }
 });
@@ -254,5 +254,7 @@ test('kosmos#12016: a given-up or stuck automatic restart is told in the direct 
   assert.equal(t(idle, true, { ...flaky, pending: asked(1, { lastFailingWhy: null }) }), '', 'a restart on track was told as impossible');
   // kosmos#12048: with nothing pending the same read finds no launch job, which is now told to nobody.
   assert.equal(t(idle, true, flaky), '', 'an agent whose launch job cannot be read was told');
-  assert.match(t(idle, true, { ...flaky, restarts: false }), /^Auto-save cannot restart Dana by itself: /, 'CONTROL: a reason the person can act on is still told');
+  // kosmos#12048 review 4: no launch job wins on a board that restarts nobody too.
+  assert.equal(t(idle, true, { ...flaky, restarts: false }), '', 'an agent with no launch job was told on a board with restarts off');
+  assert.match(t(idle, true, { ...base, restarts: false }), /^Auto-save cannot restart Dana by itself: /, 'CONTROL: with its job, restarts off is still told');
 });
