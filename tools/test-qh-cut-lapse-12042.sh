@@ -91,5 +91,13 @@ mark; ( sleep 3; rm -f "$S/m/cut.$OTHER" ) & ENDER=$!
 rm -f "$S/ran"; t0=$(date +%s); o=$(qh "waiting run" touch "$S/ran" 2>&1); rc=$?; t1=$(date +%s)
 ok "a waiting run starts after the cut ends, not before (rc=$rc, waited $((t1 - t0)) s)" '[ "$rc" = 0 ] && [ -e "$S/ran" ] && [ $((t1 - t0)) -ge 2 ]'
 
+# 8. A step-8 rerun (release-step8-rerun.sh) marks itself a cut; its step() touches that marker, so it holds the queue
+#    the same bounded way (review 3). Its step() is lifted from the script and run against a marker 10 minutes old.
+S8="$(awk '/^step\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$HERE/release-step8-rerun.sh")"
+o=$(bash -c '. "$1/lib/cut-guard.sh"; eval "$2"; f="$(_kosmos_marker_dir)/cut.$$"; printf "c\nx\n" > "$f"
+  perl -e "\$t = time - 600; utime \$t, \$t, shift" "$f"; step "== 8r. x ==" >/dev/null
+  echo $(( $(date +%s) - $(perl -e "print((stat shift)[9])" "$f") )); rm -f "$f"' _ "$HERE" "$S8" 2>&1)
+ok "a step-8 rerun's step() touches its cut marker (age after: ${o:-?} s)" '[ -n "$S8" ] && [ "${o:-999}" -le 5 ] 2>/dev/null'
+
 echo "test-qh-cut-lapse-12042: $oks ok, $bads bad"
 [ "$bads" -eq 0 ]

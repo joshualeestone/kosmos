@@ -119,7 +119,7 @@ _step_emit_duration() {
 # lapses one claim length after the renewer gives up. kosmos#12042: it was 12 (2 h, then the 30 min claim, 2 h 30 min),
 # sized when step 3+3b ran about 67 minutes; by 0.8.78 to 0.8.83 that step took 9,311 to 9,643 s, so the claim lapsed for
 # its last 5 to 11 minutes on every cut. 18 gives 3 h 30 min of cover against 2 h 41 min measured; a hung step frees the
-# fleet an hour later than before. The queue also waits out a cut with no claim now (queued-heavy.sh _qh_cut_fresh), but
+# claim an hour later than before (3 h 30 min, not 2 h 30 min) and the queue 2 h later (4 h 30 min: the margin below). The queue also waits out a cut with no claim now (queued-heavy.sh _qh_cut_fresh), but
 # only while the cut's marker is fresh: step(), every renewal and the prepush wait touch it (_cut_marker_touch), and the
 # queue honours it for one claim length plus KOSMOS_CUT_FRESH_MARGIN_MIN (60) after the last touch.
 _CUT_RENEWER=""
@@ -209,7 +209,7 @@ _cut_renew_restart_if_ours() {
   # while the second run still works, and the cut then carries on unclaimed. It gets KOSMOS_CUT_RERUN_RENEW_MAX
   # renewals (default 24: 4 h, then the claim), or the step's own number when that is larger. The cost: a hang anywhere
   # from here to the next step() (the rerun, then the short verdict handling) frees the machine after about 4 h 30 min,
-  # not 3 h 30 min (the step's own figure since kosmos#12042). Set here, in the cut's own shell, because the rerun
+  # not 3 h 30 min (the step's own figure since kosmos#12042); the queue, about 5 h 30 min (claim plus margin). Set here, in the cut's own shell, because the rerun
   # runs in a command substitution, where a renewer could not be stopped by the next step or at exit.
   local _rr_max="${KOSMOS_CUT_RERUN_RENEW_MAX:-24}" _rr_step="${KOSMOS_CUT_RENEW_MAX:-18}"
   # More than 4 digits is read as the default: a number too long for the shell's arithmetic would give NO renewals.

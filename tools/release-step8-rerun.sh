@@ -68,7 +68,14 @@ PKG_NAMES_PUBLISHED=""   # nothing is published by this run; 9c reads every name
 . "$REPO/tools/lib/release-step8-rerun.sh"
 LINUX_POINTER_FILE="$(release_linux_pointer_file "$CUT_CHANNEL")"   # kosmos#7281: latest-linux-staging.json
 
-step() { echo "$1" || true; }
+# kosmos#12042: each step also touches this run's cut marker, as release.sh's step() does, so the queue (queued-heavy.sh
+# _qh_cut_fresh) holds an ordinary turn while this rerun moves on, and lets go a bounded time after its last step.
+step() {
+  echo "$1" || true
+  local _s8f; _s8f="$(_kosmos_marker_dir 2>/dev/null)/cut.$$"
+  [ -f "$_s8f" ] && touch "$_s8f" 2>/dev/null
+  return 0
+}
 
 step "== 8r. refuse unless the kept build is the tested one and the site still names it (kosmos#9686) =="
 # Never beside a running cut: it may be deploying this very site.
