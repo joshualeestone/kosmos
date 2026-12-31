@@ -8,7 +8,8 @@
  *   { ok: true, asked, charged, extended, demoted, remaining?, poolListsRemaining?, manifestsRemaining? }
  *   { ok: false, end, because, code?, asked, charged, extended, demoted, ... }   the run ends (the caller falls through to weekly)
  *   asked holds every name sent to the relay that it may have counted: answered, refused, or lost (all but a request
- *   never sent, or one refused as replayed, which the relay checks before it charges). It is an UPPER bound on the charge: the relay charges only names it has a row for, and a name answered
+ *   never sent). A request refused as replayed is counted too: an earlier delivery of the same body may have been
+ *   charged (review c1 r10, measured: a double replay reads status 401). It is an UPPER bound on the charge: the relay charges only names it has a row for, and a name answered
  *   unknown for having no row is not charged (kosmos-relay backup.rs take_quota(known)). charged counts the passing
  *   answers' extensions, a LOWER bound (a row forgotten between the relay's read and write is unknown yet charged).
  *   remaining, poolListsRemaining and manifestsRemaining are the last passing answer's, the relay's own figures, for the
@@ -32,9 +33,10 @@
  *     cannot list the bucket): a single 403 never ends the pass early. An ending before the pass is over demotes none.
  * The run ends (`end`), with what was done so far kept:
  *   'weekly'  a transient (askSigned's retryLater, a coordinator 5xx, putRetention's retry or expired, a link in its
- *             last minute on this Mac's clock), the extend allowance used up (429 backup_quota), a request that never
+ *             last minute on this Mac's clock unless two or more requests so far are all 403), the extend allowance used up (429 backup_quota), a request that never
  *             reached the relay (the board busy or not connected, or askExtend's own input checks), or a journal write
- *             that failed. Nothing changed for the name it was on.
+ *             that failed. Nothing changed for the name it was on. Inside an answer, any of these is access instead
+ *             once the pass has a 403 and a NoSuchKey (the third 403 rule).
  *   'access'  an access fault: an answer that failed section 4's checks, a 3xx or any other 4xx from the coordinator,
  *             a retention request refused, or a 403 by the rules above. The caller sets accessFaultSince.
  *   'moved'   the answer is under another key epoch (otherEpoch) or bucket (otherBucket): rotation is the caller's.
@@ -141,14 +143,14 @@ async function extendPass(deps, table, predicted, ctx) {
     const deadline = askedAt + (a.lifetimeMs || 0) - LINK_MARGIN_MS;
     // `unknown` and NoSuchKey are facts about S3 and the relay: demoted at once, so a later transient in the same answer
     // cannot leave them proved. A 403 waits for the whole answer (some or every).
-    for (const name of a.unknown) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
-    let deniedHere = 0;
-    // A transient inside an answer ends the pass as weekly, unless an access fault is already certain (review c1 r6
-    // N3): a 403 in a pass that also answered NoSuchKey is a denial whatever the rest would have answered. "Every
+    // A transient or a failed journal write inside an answer ends the pass as weekly, unless an access fault is already certain (review c1 r6
+    // N3, r10 N4): a 403 in a pass that also answered NoSuchKey is a denial whatever the rest would have answered. "Every
     // request so far answered 403" is NOT certain mid-answer: a later 200 would make those 403s missing (review c1 r1).
     const weekly = (because) => (denied.length && sawNoSuchKey
       ? stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial')
       : stop('weekly', because));
+    for (const name of a.unknown) if (!(await journal(() => demote(name)))) return weekly(journalBroke);
+    let deniedHere = 0;
     for (const [name, ext] of a.extensions) {
       // Links running out with two or more requests so far ALL 403 is access: a removed policy on a slow uplink would
       // otherwise end weekly every week and spend the allowance each time (review c1 r7 N3).
@@ -164,10 +166,10 @@ async function extendPass(deps, table, predicted, ctx) {
         if (!e || !e.proved) continue;
         const p = e.proved;
         const ok = await journal(() => table.prove(name, { md5: p.md5, size: p.size, lock: a.retainMs }));
-        if (ok === null) return stop('weekly', journalBroke);
+        if (ok === null) return weekly(journalBroke);
         if (ok) done.extended.push(name);
       } else if (r.kind === 'nosuchkey') {
-        sawNoSuchKey = true; if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke); }
+        sawNoSuchKey = true; if (!(await journal(() => demote(name)))) return weekly(journalBroke); }
       else if (r.kind === 'denied') { denied.push(name); deniedHere++; }
       else if (r.kind === 'retry' || r.kind === 'expired') return weekly(`the extend pass: ${r.because || r.kind} for ${name}`);
       // A refusal by this Mac's own fetch (status null) never reached S3: not access (review c1 r2).

@@ -515,3 +515,46 @@ test('review c1 r7 N4: a predicted value that is not a list ends weekly, never a
   }
   assert.equal(c.bodies.length, 0);
 });
+
+test('review c1 r10 W1: a request refused as replayed counts its names as asked', async () => {
+  const { t } = await tableWith([1], SHORT);
+  const r = await run(coordinator({ rows: [pname(1)], answer: () => ({ ok: false, because: 'replay', refusal: { status: 401, code: 'replayed' } }) }), bucket(), t, [pname(1)]);
+  assert.equal(r.end, 'weekly', r.because);
+  assert.deepEqual(r.asked, [pname(1)]);
+  assert.equal(r.charged, 0);
+});
+
+test('review c1 r10 W2: one 403 in each of two answers, nothing else sent, is access after the second answer', async () => {
+  const ids = Array.from({ length: 1001 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const c = coordinator({ rows: [1, 501, 1001].map(pname) });   // answers 1 and 2: one extension each, the rest unknown
+  const r = await run(c, bucket(() => denied), t, ids.map(pname));
+  assert.equal(r.end, 'access', r.because);
+  assert.equal(c.bodies.length, 2, 'no third /extend spent');
+  assert.ok(t.names.get(pname(1)).proved && t.names.get(pname(501)).proved, 'neither 403 name demoted');
+});
+
+test('review c1 r10 N1: a 403 and a NoSuchKey make links running out, or this Mac refusing its fetch, access too', async () => {
+  const nsk = [404, '<Error><Code>NoSuchKey</Code></Error>'];
+  // links out after the 403 and the NoSuchKey
+  const { t } = await tableWith([1, 2, 3], SHORT);
+  let clock = Date.now();
+  const b = bucket((n) => { if (n === pname(2)) clock += 3600 * 1000; return n === pname(1) ? nsk : denied; });
+  const r = await xp.extendPass({ macRequest: coordinator({ rows: [1, 2, 3].map(pname) }).macRequest, fetch: b.fetch, now: () => clock }, t, [1, 2, 3].map(pname), ctx);
+  assert.equal(r.end, 'access', r.because);
+  // this Mac's own fetch refusing the third request
+  const { t: t2 } = await tableWith([1, 2, 3], SHORT);
+  const b2 = bucket((n) => (n === pname(1) ? nsk : denied));
+  const fetch2 = async (url, init) => { if (decodeURIComponent(new URL(url).pathname.split('/').pop()) === pname(3)) throw new TypeError('bad header'); return b2.fetch(url, init); };
+  const r2 = await xp.extendPass({ macRequest: coordinator({ rows: [1, 2, 3].map(pname) }).macRequest, fetch: fetch2 }, t2, [1, 2, 3].map(pname), ctx);
+  assert.equal(r2.end, 'access', r2.because);
+});
+
+test('review c1 r10 N4: a failed journal write after a 403 and a NoSuchKey is access, not weekly', async () => {
+  const { t } = await tableWith([1, 2, 3], SHORT);
+  const real = t.prove.bind(t);
+  t.prove = (...a) => (a[0] === pname(3) ? Promise.reject(new Error('EIO')) : real(...a));
+  const b = bucket((n) => (n === pname(1) ? [404, '<Error><Code>NoSuchKey</Code></Error>'] : n === pname(2) ? denied : null));
+  const r = await run(coordinator({ rows: [1, 2, 3].map(pname) }), b, t, [1, 2, 3].map(pname));
+  assert.equal(r.end, 'access', r.because);
+});
