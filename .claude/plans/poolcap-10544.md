@@ -30,3 +30,11 @@ item a: the table's CAPS from plan section 1.
 ## Weakest premise
 That a proof's `lock` is a fair age to evict by. A proof extended last week reads as young even if its file is long
 gone from the tree; the stat cache, not the lock, is what knows that, and its names enlarge the cap.
+
+## Accepted residuals (reviewed)
+- counts() and oldestSealNames() check no wall-clock deadline: both are in-memory walks that yield every LINES_PER_TURN
+  entries and do no I/O (review a3 round 2).
+- No test can tell leastK's bounded selection from a full sort at the sizes a test builds (the walk around it yields
+  either way); leastK's ORDER is tested through eviction, where its mutants are red (review a3 round 2).
+- The protection recheck and the in-memory demotions after the write run in one turn (about 20 ms and 36 ms measured at
+  500,000 names), next to the accepted synchronous join and write.

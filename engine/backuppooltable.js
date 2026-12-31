@@ -534,7 +534,7 @@ class Table {
     // setManifestNames and setPending are not queued, so either may have run during the walk's turns. Their names are
     // protected from eviction from the moment they are set: a victim protected NOW is written proved, as it was, and
     // stays so in memory (review a3 round 1). Synchronous from here to the write, so nothing can run in between.
-    const nowProtected = this.protectedNames(evict);
+    const nowProtected = victims.size ? this.protectedNames(evict) : new Set();
     for (const name of [...victims]) {
       if (!nowProtected.has(name)) continue;
       const e = this.names.get(name);
@@ -574,7 +574,8 @@ class Table {
      Fewer than the excess when too many are protected: the cap is a bound on what may be evicted, not a promise. */
   async victims(evict, keptStats, manifestNames, pending, step) {
     const statNames = new Set();
-    for (const [, x] of keptStats) { for (const nm of x.names) statNames.add(nm); await step(); }
+    // A SKIPPED entry (a file the pool does not take) has no names (review a3 round 2).
+    for (const [, x] of keptStats) { if (x.names) for (const nm of x.names) statNames.add(nm); await step(); }
     const cap = evict.indexCap + statNames.size;
     const protectedNames = namesOf(manifestNames, pending, evict.keepNames);
     let proved = 0;
