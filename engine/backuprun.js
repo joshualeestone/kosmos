@@ -300,8 +300,9 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
         ref.state = moved;
         result = Object.assign({}, result, { manifestAsks: 0 });
         // This week's slot keeps the time, so a clock behind the coordinator's still waits its 4 hours (review 6).
-        // Its kept hash is dropped too: a request was sent from it (review 7, the safe side).
-        if (Number.isSafeInteger(result.askedAt) && result.askedAt > 0) { p = Object.assign({}, p, { askedAt: result.askedAt, askedFor }); delete p.sealed; }
+        // Its kept hash is dropped too, whatever the time: a request was sent from it (reviews 7 and 8, the safe side).
+        p = Object.assign({}, p, Number.isSafeInteger(result.askedAt) && result.askedAt > 0 ? { askedAt: result.askedAt, askedFor } : {});
+        delete p.sealed;
       } catch { /* a period backupstate does not read: counted where the run ran, the safe side of nothing */ }
     }
     const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });

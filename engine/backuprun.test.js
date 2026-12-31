@@ -619,6 +619,9 @@ test('#12032: the reservation drops the kept hash, so a run killed after its req
 
 test('#12032: a manifest granted in the coordinator\'s next week is counted in that week (Baron\'s review)', async () => {
   wipe();
+  // A stored manifest first, so this week's slot holds a kept hash the move must drop (review 8).
+  await run.runBackup({ roots: [] }, deps({ now: () => NOW - run.PACE_MS, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: async () => ({ ok: true, manifestKey: 'm', added: added(WEEK), bucket: 'b1', manifestAsks: 1, askedAt: NOW - run.PACE_MS, sealedHash: 'a'.repeat(64) }) }));
+  assert.equal(backupstate.readState(A.org, A.member).state.periods[0].sealed, 'a'.repeat(64), 'CONTROL: the hash is kept');
   const clock = () => NOW;
   const take = async (input, sd) => {
     assert.equal(sd.now, clock, 'the snapshot is handed the run\'s clock');
@@ -630,7 +633,8 @@ test('#12032: a manifest granted in the coordinator\'s next week is counted in t
   const at = (l) => periods.find((x) => x.label === l) || {};
   assert.equal(at(NEXT).manifestAsks, 2, 'charged to the week the coordinator named');
   assert.equal(at(NEXT).askedAt, NOW);
-  assert.equal(at(WEEK).manifestAsks, undefined, 'and not to the week the run started in (its reservation undone)');
+  assert.equal(at(WEEK).manifestAsks, 1, 'and not to the week the run started in (its reservation undone; the first run\'s 1 stands)');
+  assert.equal(at(WEEK).sealed, undefined, 'the move drops this week\'s kept hash');
   // A clock still in the old week waits its 4 hours (review 6): this week's slot keeps the time.
   assert.equal(at(WEEK).askedAt, NOW);
   const again = await run.runBackup({ roots: [] }, deps({ now: () => NOW + 60 * 1000, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: async () => { throw new Error('paced'); } }));
