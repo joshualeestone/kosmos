@@ -126,13 +126,13 @@ function lastRunLines(r) {
     : p.startedBy === 'supervisor' ? ' Its supervisor started it (the login item, or a relaunch after a stop).' : '';
   if (!alive) {
     return [(p.lastAliveUnusable === true
-      ? 'Kosmos has a last-alive time from before this start (at ' + started + ') that is later than the start itself, so this computer\'s clock moved and the time is not given.'
+      ? 'The last time Kosmos noted it was alive is later than this start (at ' + started + '), so this computer\'s clock moved and that time is not given.'
       : 'Kosmos has no last-alive time from before this start (at ' + started + '): on a Mac, kosmos stop removes it on purpose; otherwise this is the first start Kosmos recorded here, or the record could not be read.') + by];
   }
   const precision = ' Kosmos notes this once a minute while it runs, so it stopped within about a minute after that time (later, if the computer was asleep then).';
   let main;
   if (p.aliveBeforeBoot === true && boot) main = 'Kosmos was last alive at ' + alive + '. The computer then restarted (it reports starting at ' + boot + '), and Kosmos started again at ' + started + '.';
-  else if (p.aliveBeforeBoot === false && boot) main = 'Kosmos was last alive at ' + alive + ' and started again at ' + started + '. The computer reports no restart in between (it last started at ' + boot + '), so Kosmos itself stopped: it crashed, or someone quit it.';
+  else if (p.aliveBeforeBoot === false && boot) main = 'Kosmos was last alive at ' + alive + ' and started again at ' + started + '. The computer reports no restart in between (it last started at ' + boot + '), so Kosmos stopped while the computer stayed on: a crash, an update, a switch to another Kosmos, or someone quitting it.';
   else main = 'Kosmos was last alive at ' + alive + ' and started again at ' + started + '.';
   return [main + precision + by];
 }
