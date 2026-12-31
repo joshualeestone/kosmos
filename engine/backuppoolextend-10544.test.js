@@ -416,3 +416,46 @@ test('review c1 r6: a pass of one request answered 403 is access, and nothing is
   assert.deepEqual(r.demoted, []);
   assert.ok(t.names.get(pname(1)).proved);
 });
+
+test('review c1 r6 N3: a 403 and a NoSuchKey already in the answer make a later transient access, not weekly', async () => {
+  const { t } = await tableWith([1, 2, 3], SHORT);
+  const b = bucket((n) => (n === pname(1) ? [404, '<Error><Code>NoSuchKey</Code></Error>'] : n === pname(2) ? denied : [503, '']));
+  const r = await run(coordinator({ rows: [1, 2, 3].map(pname) }), b, t, [1, 2, 3].map(pname));
+  assert.equal(r.end, 'access', r.because);
+  assert.match(r.because, /also answered NoSuchKey/);
+  assert.ok(t.names.get(pname(2)).proved, 'the 403 name is not demoted');
+  // Control: the same answer without the NoSuchKey stays weekly (a lone 403 before a transient is not yet a fault).
+  const { t: t2 } = await tableWith([1, 2, 3], SHORT);
+  const r2 = await run(coordinator({ rows: [1, 2, 3].map(pname) }), bucket((n) => (n === pname(2) ? denied : n === pname(3) ? [503, ''] : null)), t2, [1, 2, 3].map(pname));
+  assert.equal(r2.end, 'weekly', r2.because);
+});
+
+test('review c1 r6 N4: a bucket holder with no prefix is fixed by the first answer, so a later answer in another bucket ends moved', async () => {
+  const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const c = coordinator({ rows: ids.map(pname) });
+  const ask = c.macRequest;
+  let n = 0;
+  c.macRequest = async (...a) => {
+    const r = await ask(...a);
+    if (++n === 2) for (const x of r.data.extensions) x.url = x.url.replace('/bucket/', '/other/');
+    return r;
+  };
+  const r = await xp.extendPass({ macRequest: c.macRequest, fetch: bucket().fetch }, t, ids.map(pname), Object.assign({}, ctx, { bucket: {} }));
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.bucketPrefix, '127.0.0.1:9/bucket/');
+});
+
+test('review c1 r6 N5: a name demoted between the shortlist and its answer is neither extended nor journaled', async () => {
+  const { t, org, member, block } = await tableWith([1, 2], SHORT);
+  const c = coordinator({ rows: [pname(1), pname(2)] });
+  const ask = c.macRequest;
+  c.macRequest = async (...a) => { await t.demote(pname(1)); return ask(...a); };   // a compaction meanwhile
+  const b = bucket();
+  const r = await run(c, b, t, [pname(1), pname(2)]);
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(r.extended, [pname(2)]);
+  assert.equal(t.names.get(pname(1)).proved, null, 'not proved again');
+  const back = await pt.loadTable(org, member, block);
+  assert.equal(back.names.get(pname(1)).proved, null, 'nothing journaled for it');
+});

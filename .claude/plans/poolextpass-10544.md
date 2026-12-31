@@ -34,6 +34,11 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 - `unknown` and NoSuchKey demotions are kept when the pass then ends (any ending, an access fault too): they are facts
   from the relay and S3 about that name, and the walk's free HEAD settles them (plan section 3's "nothing changed" is
   read as nothing changed for the names the fault is about).
+- Review c1 r6 N3: a transient inside an answer still ends weekly, except when a 403 and a NoSuchKey have both been
+  seen in the pass: that access fault is certain whatever the rest answers, so it is reported. REJECTED: also treating
+  "every request so far answered 403" as access at a mid-answer transient. A later 200 would have made those 403s
+  missing (the r1 rule), so it is not yet certain, and the r1 test (a lone 403, then a 503, ends weekly) keeps it.
+- Review c1 r6 N4: a bucket holder with no prefix counts as no bucket, so the first answer naming one fixes it.
 
 ## Weakest premise
 - That a 403 on every retention request of the PASS means access, and on some means missing (judged over the pass, not

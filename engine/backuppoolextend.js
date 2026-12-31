@@ -95,7 +95,8 @@ async function extendPass(deps, table, predicted, ctx) {
   const denied = [];
   let sent = 0;
   let sawNoSuchKey = false;
-  let runBucket = ctx && ctx.bucket ? ctx.bucket : null;
+  // A bucket holder with no prefix is no bucket: the first answer that names one fixes it (review c1 r6 N4).
+  let runBucket = ctx && ctx.bucket && ctx.bucket.prefix ? ctx.bucket : null;
   const short = [];
   const seen = new Set();
   for (const n of predicted || []) {
@@ -119,15 +120,21 @@ async function extendPass(deps, table, predicted, ctx) {
     done.asked.push(...names);
     // The first answer fixes the run's bucket when the caller had none: every later answer must be in the same one.
     // Only an answer that names a bucket fixes it: an all-unknown answer has none (review c1 r3).
-    if (!runBucket && a.bucketPrefix) { runBucket = { prefix: a.bucketPrefix }; done.bucketPrefix = a.bucketPrefix; }
+    if (!(runBucket && runBucket.prefix) && a.bucketPrefix) { runBucket = { prefix: a.bucketPrefix }; done.bucketPrefix = a.bucketPrefix; }
     // This Mac's own deadline for the answer's links: when it asked plus the shortest link's signed life.
     const deadline = askedAt + (a.lifetimeMs || 0) - LINK_MARGIN_MS;
     // `unknown` and NoSuchKey are facts about S3 and the relay: demoted at once, so a later transient in the same answer
     // cannot leave them proved. A 403 waits for the whole answer (some or every).
     for (const name of a.unknown) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
     let deniedHere = 0;
+    // A transient inside an answer ends the pass as weekly, unless an access fault is already certain (review c1 r6
+    // N3): a 403 in a pass that also answered NoSuchKey is a denial whatever the rest would have answered. "Every
+    // request so far answered 403" is NOT certain mid-answer: a later 200 would make those 403s missing (review c1 r1).
+    const weekly = (because) => (denied.length && sawNoSuchKey
+      ? stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial')
+      : stop('weekly', because));
     for (const [name, ext] of a.extensions) {
-      if (now() >= deadline) return stop('weekly', `the extend pass: the links ran out before ${name} was sent`);
+      if (now() >= deadline) return weekly(`the extend pass: the links ran out before ${name} was sent`);
       const r = await up.putRetention(fetchFn, ext);
       sent++;
       if (r.kind === 'extended') {
@@ -141,9 +148,9 @@ async function extendPass(deps, table, predicted, ctx) {
       } else if (r.kind === 'nosuchkey') {
         sawNoSuchKey = true; if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke); }
       else if (r.kind === 'denied') { denied.push(name); deniedHere++; }
-      else if (r.kind === 'retry' || r.kind === 'expired') return stop('weekly', `the extend pass: ${r.because || r.kind} for ${name}`);
+      else if (r.kind === 'retry' || r.kind === 'expired') return weekly(`the extend pass: ${r.because || r.kind} for ${name}`);
       // A refusal by this Mac's own fetch (status null) never reached S3: not access (review c1 r2).
-      else if (r.status === null) return stop('weekly', `the extend pass: this Mac refused the request for ${name} (${r.code})`);
+      else if (r.status === null) return weekly(`the extend pass: this Mac refused the request for ${name} (${r.code})`);
       else return stop('access', `the extend pass: ${r.because || 'refused'} for ${name}`);
     }
     // Every request so far answered 403: an access fault now, so a later transient cannot hide it and no further
