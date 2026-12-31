@@ -1,6 +1,6 @@
 {
   "name": "agent-workforce",
-  "version": "0.8.84",
+  "version": "0.8.85",
   "engines": {
     "node": ">=26"
   },
