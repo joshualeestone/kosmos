@@ -610,3 +610,26 @@ test('round 6: a close that fails fails the write; a hung readFile is a deadline
   assert.equal('pool' in r.state, false);
   assert.equal(r.state.poolUnknown, true);
 });
+
+test('round 7: a second table on the path refuses to write while the first one\'s write is in flight; a deadline past the timer limit races nothing', { timeout: 10000 }, async () => {
+  const [org, member] = ids();
+  const b = block();
+  const a = await pt.startTable(org, member, b);
+  const other = await pt.loadTable(org, member, b);   // two tables on one path, at the same length
+  a.appendTimeoutMs = 50;
+  const proto = await fileHandleProto();
+  const realWrite = proto.write;
+  let release, calls = 0;
+  const gate = new Promise((resolve) => { release = resolve; });
+  proto.write = async function (...args) { if (++calls === 1) await gate; return realWrite.apply(this, args); };   // only A's write hangs
+  try {
+    await assert.rejects(a.addSeal(name(1), seal(1)), (e) => e.code === 'deadline');
+    await assert.rejects(other.addSeal(name(2), seal(2)), (e) => e.code === 'deadline', 'no write lands where the hung one will');
+    await assert.rejects(other.compact(), (e) => e.code === 'deadline', 'nor a compaction');
+    assert.equal(other.names.has(name(2)), false);
+  } finally { proto.write = realWrite; release(); }
+  const next = await settledLoad(org, member, b);
+  assert.deepEqual([...next.names.keys()], [name(1)], 'the hung write landed whole, alone');
+  const t = await pt.loadTable(org, member, b, { deadlineMs: Date.now() + 2 ** 31 + 1000 });
+  assert.deepEqual([...t.names.keys()], [name(1)], 'a far deadline is not an instant one');
+});
