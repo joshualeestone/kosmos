@@ -3439,7 +3439,7 @@ test('the roles payload serves the models list, and the mark family map is whole
   assert.ok(Array.isArray(payload.models) && payload.models.length >= 3, 'no models list came back');
   const defaults = payload.models.filter((m) => m.default);
   assert.equal(defaults.length, 1, 'exactly one model must be preselected');
-  assert.equal(defaults[0].key, 'sonnet', 'the preselected model is not the documented default');
+  assert.equal(defaults[0].key, 'sonnet56', 'the preselected model is not the documented default (#9793)');
   for (const m of payload.models) {
     // key/label/default ONLY: the payload deliberately does not carry the
     // model args -- the client sends a key and the engine owns the mapping,
