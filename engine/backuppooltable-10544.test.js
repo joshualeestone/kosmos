@@ -210,14 +210,24 @@ test('a stat cache entry is whole or refused', () => {
   }
 });
 
+/* A link at `at` to `target`. Links exist on Windows, and the link refusal is the Windows guard (O_NOFOLLOW is 0 there),
+   so these tests run there too (review a2 round 15): a file symlink where the runner allows one, else a junction (to the
+   target's folder: a junction needs no admin rights, and it is a link the table must refuse just the same). */
+function linkAt(target, at) {
+  try { fs.symlinkSync(target, at); } catch (err) {
+    if (process.platform !== 'win32' || !err || err.code !== 'EPERM') throw err;
+    fs.symlinkSync(path.dirname(target), at, 'junction');
+  }
+  assert.equal(fs.lstatSync(at).isFile(), false, 'the path is a link, not a file');
+}
+
 test('a link at the table path is never followed', async () => {
-  if (process.platform === 'win32') return;
   const [org, member] = ids();
   const b = block();
   const [o2, m2] = ids();
   await pt.startTable(o2, m2, b);
   fs.mkdirSync(path.dirname(pt.fileFor(org, member)), { recursive: true });
-  fs.symlinkSync(pt.fileFor(o2, m2), pt.fileFor(org, member));
+  linkAt(pt.fileFor(o2, m2), pt.fileFor(org, member));
   assert.deepEqual(await pt.readHeader(org, member), { exists: true, header: null }, 'it reads as a header no key owns');
   await assert.rejects(pt.loadTable(org, member, b), (e) => e.code === 'corrupt');
 });
@@ -333,14 +343,13 @@ test('the torn-tail cut counts bytes, so a multibyte path before it is kept whol
 });
 
 test('an append refuses a link put at the table path', async () => {
-  if (process.platform === 'win32') return;
   const [org, member] = ids();
   const b = block();
   const t = await pt.startTable(org, member, b);
   const [o2, m2] = ids();
   await pt.startTable(o2, m2, b);
   fs.rmSync(pt.fileFor(org, member));
-  fs.symlinkSync(pt.fileFor(o2, m2), pt.fileFor(org, member));
+  linkAt(pt.fileFor(o2, m2), pt.fileFor(org, member));
   await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'io');
   assert.equal(fs.readFileSync(pt.fileFor(o2, m2), 'utf8').split('\n').length, 2, 'the other file was not written');
 });
