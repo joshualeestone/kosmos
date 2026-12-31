@@ -64,3 +64,16 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - NIT plan's undercount disclosure: corrected above.
   - NIT no two-pass test with pacing fields: DECLINED, the reviewer read it correct and each pass reads, paces and
     reserves its own week through the same code the tested pass uses.
+- R3 (opus): 1 BLOCKER, 0 WARNING, 0 CONVENTION, 4 NIT.
+  - BLOCKER the reservation was written over `p`'s index and bucket (the checkpoint closure writes to disk without
+    updating ref.state), erasing every chunk row a personal run's checkpoints had kept; a run killed in its manifest
+    step would upload everything again. Measured by the reviewer (5 rows, then 0). FIXED: takeSnapshot hands the
+    hook its cumulative `added` and bucket, and the reservation writes them (withRun). Test: rows after the hook =
+    the checkpoint's + the new ones, bucket kept; the stub now shares one map as takeSnapshot does (line 1023).
+    Mutation (hook writes {}): red.
+  - NIT the paced reason said "backed up" for a run that may have failed: reworded.
+  - NIT a non-object answer after the reservation dropped it: FIXED (the reserved count and time are carried). Test;
+    mutation red.
+  - NIT contentHash leaves out the device and proof keys (an unchanged tree after a key change keeps the older
+    manifest): DECLINED, as in R1; that manifest still opens under the key it was sealed with.
+  - NIT hand-over answers carry manifestAsks: harmless, nothing reads it there.

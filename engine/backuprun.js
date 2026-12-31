@@ -239,7 +239,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // At the cap the week's allowance is used: answered as the coordinator's own refusal would be (overAllowance), so the
     // tick pauses until the week starts and the panel says it waits (review 2), and nothing is asked.
     if ((p.manifestAsks || 0) >= ASK_CAP) return { ok: false, overAllowance: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
-    if (p.askedFor === askedFor && sinceAsk >= 0 && sinceAsk < PACE_MS) return { ok: false, paced: true, because: 'backed up less than four hours ago' };
+    if (p.askedFor === askedFor && sinceAsk >= 0 && sinceAsk < PACE_MS) return { ok: false, paced: true, because: 'the last backup was asked for less than four hours ago' };
     const dk = (deps.deviceKey || require('./backupdevicekey').deviceKey)();
     if (!dk || !dk.ok) return deviceKeyRefusal(dk);
     // kosmos#12032: the requests are counted in memory and kept with the run's own write. So that a run killed in its
@@ -249,10 +249,12 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // the reservation). A run that dies after it overcounts and waits, the safe way to be wrong; one that dies before
     // (a long first upload) reserved nothing.
     let cur = p;
-    const beforeManifest = async () => {
+    // The chunks this run uploaded (and their bucket) go into the same write: the reservation is written over `p`'s
+    // index, so without them it would erase what the checkpoints kept (review 3).
+    const beforeManifest = async (added, bucket) => {
       const reserved = Object.assign({}, p, { manifestAsks: (p.manifestAsks || 0) + MANIFEST_RESERVE, askedAt: now(), askedFor });
       try {
-        const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, {}, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
+        const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
         await backupstate.writeStateAsync(pair.org, pair.member, kept);
         ref.state = kept; cur = reserved;
         return true;
@@ -278,6 +280,8 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
       } catch { ref.checkpointsLost++; /* the run's own write comes after; the count rides the answer (kosmos#7746) */ }
     }, beforeManifest));
     if (!result || typeof result !== 'object') result = { ok: false, because: 'the snapshot failed unexpectedly' };
+    // kosmos#12032: an answer without its count after the reservation keeps the reservation (never undercounts).
+    if (cur !== p && !Number.isSafeInteger(result.manifestAsks)) result = Object.assign({}, result, { manifestAsks: MANIFEST_RESERVE, askedAt: cur.askedAt });
     // "Ran" means a snapshot was stored (review 4): a refused or failed pass took none.
     if (result.ok === true) ref.took = true;
     // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.

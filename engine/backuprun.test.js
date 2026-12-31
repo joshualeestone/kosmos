@@ -507,12 +507,16 @@ test('#12032: a run that sent a manifest request paces the next for 4 hours; one
   const d = (take) => deps({ now: () => t, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take });
   // The snapshot calls beforeManifest just before its first request (review 2: not before the walk).
   const disk = () => backupstate.readState(A.org, A.member).state.periods[0];
-  let before, during, kept0;
+  let before, during, kept0, atHook;
   const sent = async (input, sd) => {
     before = disk();
-    await sd.checkpoint(added(WEEK, 1), 'b1');
+    // As takeSnapshot does: one map of everything this run uploaded, handed to each checkpoint and to the hook.
+    const up = added(WEEK, 1);
+    await sd.checkpoint(up, 'b1');
     kept0 = disk();
-    assert.equal(await sd.beforeManifest(), true);
+    for (const [n, e] of added(WEEK, 2)) up.set(n, e);
+    assert.equal(await sd.beforeManifest(up, 'b1'), true);
+    atHook = disk();
     await sd.checkpoint(added(WEEK, 1), 'b1');
     during = disk();
     return { ok: true, manifestKey: 'm1', added: added(WEEK), bucket: 'b1', files: 3, manifestAsks: 1, askedAt: NOW, sealedHash: hash };
@@ -520,6 +524,11 @@ test('#12032: a run that sent a manifest request paces the next for 4 hours; one
   assert.equal((await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, Object.assign(d(sent), { planGb: 25 }))).ok, true);
   assert.equal(before.manifestAsks, undefined, 'nothing reserved before the walk: a run killed in its uploads waits for nothing');
   assert.equal(kept0.manifestAsks, undefined, 'nor by a checkpoint before the manifest step');
+  // The reservation keeps every chunk the checkpoint kept, plus what the hook was handed (review 3: it erased them).
+  assert.equal(atHook.bucket, 'b1');
+  assert.equal(kept0.index.size, 1, 'the checkpoint kept its row');
+  assert.equal(atHook.index.size, kept0.index.size + 2, 'no checkpointed row lost by the reservation');
+  assert.equal(atHook.manifestAsks, require('./backupupload').MAX_REGRANTS + 1);
   // What a run killed in its manifest step leaves: the most one run can send, reserved with the time, kept by checkpoints.
   assert.deepEqual([during.manifestAsks, during.askedAt, during.askedFor], [require('./backupupload').MAX_REGRANTS + 1, NOW, `1:${MKID}`]);
   const kept = backupstate.readState(A.org, A.member).state.periods[0];
@@ -578,4 +587,13 @@ test('#12032: the cap boundary (39 runs, 40 does not), and another member key is
   assert.equal(r.paced, undefined, 'a new epoch is not paced by the old one');
   assert.equal(other.calls.length, 1);
   assert.equal(other.calls[0].input.lastSealed, undefined, 'nor handed the old epoch\'s hash');
+});
+
+test('#12032: an answer without its count after the reservation keeps the reservation (never undercounts)', async () => {
+  wipe();
+  const take = async (input, sd) => { assert.equal(await sd.beforeManifest(new Map(), null), true); return null; };
+  const r = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take }));
+  assert.equal(r.ok, false);
+  const kept = backupstate.readState(A.org, A.member).state.periods[0];
+  assert.deepEqual([kept.manifestAsks, kept.askedAt], [require('./backupupload').MAX_REGRANTS + 1, NOW]);
 });
