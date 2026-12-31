@@ -23,15 +23,14 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
   release bumps it once). The count is the versions after Windows's, up to and including the Mac prod
   version, that the Mac actually published (a bump that was never cut has no Mac manifest and does
   not count; review 1). A Windows version missing from that list is could-not-tell for Windows.
-- Hours behind: from the later of two clocks. One is the Mac manifest of the first version Windows
-  lacks (`built.at`; a version with no Mac manifest is skipped, up to prod). The other is when this
-  alarm first saw that Windows version behind, kept in the state file as `winBehind` (review 7):
-  `built.at` is the STAGING cut, a build can soak in staging for days, and Windows is promoted on its
-  own after the Mac, so the cut time alone would alarm on the first run after almost every promote of
-  a soaked build. The clock restarts only once Windows has caught up, not when it moves forward while
-  still behind (review 8: a lag ratcheting one version at a time would otherwise never alarm). The
-  cost: a first run starts the hours at zero, so a one-version lag older than the alarm's own memory
-  waits up to 24 h. More than one version behind alarms at once either way.
+- Hours behind: from when this alarm first saw Windows behind, kept in the state file as
+  `winBehind`. Not from a Mac manifest's `built.at`: that is the STAGING cut, a build can soak in
+  staging for days, and Windows is promoted on its own after the Mac, so the cut time would alarm on
+  the first run after almost every promote of a soaked build (review 7). An earlier version took the
+  later of the two clocks; the final reader showed a newly cut build then pulls the hours back down,
+  so a lag ratcheting one version at a time never alarmed. The clock restarts only once Windows has
+  caught up. The cost: a first run starts the hours at zero, so a one-version lag older than the
+  alarm's own memory waits up to 24 h. More than one version behind alarms at once either way.
 - Thresholds: `winVersions: 1`, `winHours: 24`. A one-version lag for a few hours is the normal state
   during a cut (Windows is published after the Mac), so neither alone alarms at one version within a
   day. Three versions over two days, today's case, alarms.
@@ -47,7 +46,7 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
 
 Cost of review 1's fix: one Mac manifest read per version Windows lacks (one to three in practice).
 Review 2: at most 10 such reads a run; a version past that, or one whose manifest read fails other
-than by 404 (no built.at included), counts as published with no cut time. Both lean toward alarming,
+than by 404 (no built.at included), counts as published. Both lean toward alarming,
 and the message says how many were counted unread (review 6), so a count inflated by a CDN outage is
 visible.
 
@@ -56,19 +55,21 @@ visible.
 Was: a Windows read that keeps failing would only be said when something else posted. Reviews 2 and 3
 both raised it, so I reversed that: a Windows reading could-not-tell for more than 24 h is the reason
 `windows-unknown` (its start is kept in the state file as `winUnknownSince`), and it posts, repeats
-and clears like the others. It still never makes the Mac verdict could-not-tell. `--check` reads no
+and clears like the others. It still never makes the Mac verdict could-not-tell. `--check` writes no
 state, so it never shows windows-unknown.
 
-What is weakest now: the hours behind come from the first Mac build Windows lacks whose manifest
-reads. When an earlier one fails, the hours are a floor and the message says "at least". A version on
+What is weakest now: the hours are the alarm's own memory, so a lag that began before the alarm was
+installed, or while it could not keep state, is under-counted; with no state kept only more than one
+version behind can alarm, and the once-a-day post says so. A version on
 main with no Mac manifest is skipped as never cut, which a pruned or renamed manifest looks the same
 as; the message names how many were skipped (review 5), so a count that leans low is visible. A
 Windows read that fails only some hours restarts the 24 h windows-unknown clock at each good read:
-each good read is a real measurement. Would change
-my mind: the release owner wanting the alarm to hold off until the count is exact.
+each good read is a real measurement. Would change my mind: the release owner wanting a promote time
+written on the prod pointer, which would give a measured clock instead of a remembered one.
 
 ## Validation
 
 `node --test tools.gap-alarm.test.js` (run by name), then the full suite through the challenge loop's
 validation, which includes the guards that read every test file. The full suite waited for the 0.8.83
-lift (Liu Kang m11599, lifted m11619).
+lift (Liu Kang m11599, lifted m11619). The final reader's findings (after the 8-round cap) were fixed
+with the test file and the full suite, without a further review round.

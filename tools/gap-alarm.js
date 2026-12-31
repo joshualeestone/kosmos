@@ -11,9 +11,9 @@
  *
  * Windows (task 8 of Kosmos Self Improving, 2026-12-31): latest-win.json stayed at 0.8.79 through
  * three Mac releases and nothing said so. Its version is placed in main's first-parent package.json
- * history (each release bumps it once), which gives how many versions it trails; its hours run from
- * the later of when the first Mac build Windows lacks was cut (that build's manifest built.at) and when
- * this alarm first saw that Windows version behind (kept in the state file). A Windows read that
+ * history (each release bumps it once), which gives how many versions it trails, counting only Mac
+ * builds that were published (their manifest answers); its hours run from when this alarm first saw
+ * Windows behind (kept in the state file), since a Mac manifest's built.at is the staging cut. A Windows read that
  * fails is named in the message and never makes the Mac verdict could-not-tell; one that has failed for
  * more than WIN_UNKNOWN_S is a reason of its own (windows-unknown), so the Windows watch cannot go dark.
  *
@@ -90,7 +90,7 @@ const env = process.env;
 /* The verdict, pure. `main` is main against staging: { ahead, oldestAt: committer time (s) of the
    oldest commit waiting }. `staging` is staging against prod: { ahead, builtAt: when the staging
    build was cut (s) }. `windows`, when measured, is the Windows prod build against the Mac prod build:
-   { version, behind: versions, since: when the first Mac build it lacks was cut (s) }, or
+   { version, behind: versions, since: when Windows was first seen behind (s), first }, or
    { unknown: true, why }. A Windows could-not-tell is not a reason here: it is said in the message, and
    main() makes it one (windows-unknown) once it has lasted WIN_UNKNOWN_S, from the state file. */
 function verdict({ main, staging, windows = null, now, t = THRESHOLDS }) {
@@ -103,7 +103,7 @@ function verdict({ main, staging, windows = null, now, t = THRESHOLDS }) {
   if (windows && windows.unknown) win = { unknown: true, why: windows.why };
   else if (windows) {
     const winH = windows.behind > 0 ? Math.max(0, hours(windows.since)) : 0;
-    win = { version: windows.version, behind: windows.behind, hours: Math.floor(winH), first: windows.first || null, atLeast: !!windows.atLeast, noManifest: windows.noManifest || 0, unread: windows.unread || 0 };
+    win = { version: windows.version, behind: windows.behind, hours: Math.floor(winH), first: windows.first || null, noManifest: windows.noManifest || 0, unread: windows.unread || 0 };
     const tooMany = windows.behind > t.winVersions;
     const tooLong = windows.behind > 0 && winH > t.winHours;
     if (tooMany || tooLong) reasons.push('windows-behind');
@@ -124,7 +124,7 @@ function windowsLine(v) {
   if (w.unknown) return ' Windows: could not tell (' + w.why + ').';
   if (w.behind === 0) return ' Windows ' + w.version + ' is not behind prod.';
   return ' Windows ' + w.version + ' is ' + w.behind + ' version' + (w.behind === 1 ? '' : 's') + ' behind prod ' + v.prodVersion
-    + ' (behind for ' + (w.atLeast ? 'at least ' : '') + w.hours + ' h' + (w.first ? ', first lacking ' + w.first : '') + ')'
+    + ' (seen behind for ' + w.hours + ' h' + (w.first ? ', first lacking ' + w.first : '') + ')'
     + (w.unread ? '; ' + w.unread + ' of the ' + w.behind + ' could not be read and ' + (w.unread === 1 ? 'is' : 'are') + ' counted as published' : '')
     + (w.noManifest ? '; ' + w.noManifest + ' more version' + (w.noManifest === 1 ? '' : 's') + ' on main between them ' + (w.noManifest === 1 ? 'has' : 'have') + ' no Mac manifest (never cut, or pruned)' : '') + '.';
 }
@@ -219,36 +219,35 @@ const WIN_PROBES = 10;
 
 /* Windows against Mac prod, never throwing: a failure is { unknown, why } so the Mac verdict stands.
    `macBuilt(version)` gives a Mac build's cut time or null. */
-async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt }) {
+async function windowsLag({ repo, winVersion, prodVersion, macBuilt }) {
   try {
     const list = versionList(repo);
+    // lastIndexOf: a version bumped again after a revert is placed where main last carried it.
     const w = list.lastIndexOf(winVersion);
     const p = list.lastIndexOf(prodVersion);
     if (w < 0) return { unknown: true, why: 'Windows ' + winVersion + ' is not in main\'s version history' };
     if (p < 0) return { unknown: true, why: 'prod ' + prodVersion + ' is not in main\'s version history' };
-    if (w >= p) return { version: winVersion, behind: 0, since: null, first: null };
+    if (w >= p) return { version: winVersion, behind: 0, first: null };
     // Only versions the Mac actually published count: a bump on main that was never cut has no Mac
-    // manifest (404), so it is neither a version behind nor a cut time. Prod always counts. A manifest
-    // read that fails otherwise counts its version as published with no cut time, and so does every
-    // version past the first WIN_PROBES (review 2): both lean toward alarming, never toward silence.
+    // manifest (404), so it is not a version behind. Prod always counts. A manifest read that fails
+    // otherwise counts its version as published, and so does every version past the first WIN_PROBES
+    // (review 2): both lean toward alarming, never toward silence. `first` is the first one counted.
     let behind = 0;
-    let since = null;
     let first = null;
-    let atLeast = false;   // a counted version before `first` had no cut time, so the hours may be short
     let noManifest = 0;    // versions on main with no Mac manifest: never cut, or pruned (review 5)
     let unread = 0;        // versions counted without being read (a failed read, or past WIN_PROBES; review 6)
     let probes = 0;
     for (const v of list.slice(w + 1, p + 1)) {
-      let at;
-      if (v === prodVersion) at = prodBuiltAt;
-      else if (probes >= WIN_PROBES) { at = undefined; unread += 1; }
-      else { probes += 1; try { at = await macBuilt(v); } catch { at = undefined; unread += 1; } }
-      if (at === null) { noManifest += 1; continue; }
+      if (v !== prodVersion) {
+        let at;
+        if (probes >= WIN_PROBES) { at = undefined; unread += 1; }
+        else { probes += 1; try { at = await macBuilt(v); } catch { at = undefined; unread += 1; } }
+        if (at === null) { noManifest += 1; continue; }
+      }
       behind += 1;
-      if (since === null && typeof at === 'number') { since = at; first = v; }
-      else if (since === null) atLeast = true;
+      if (first === null) first = v;
     }
-    return { version: winVersion, behind, since, first, atLeast, noManifest, unread };
+    return { version: winVersion, behind, first, noManifest, unread };
   } catch (err) {
     return { unknown: true, why: String((err && err.message) || err) };
   }
@@ -322,20 +321,20 @@ async function gather() {
     const prodAhead = st.ahead === 0 && ptrs.prod.sha !== ptrs.staging.sha;
     const mainBase = prodAhead ? ptrs.prod.sha : ptrs.staging.sha;
     const windows = !win ? null : win.why ? { unknown: true, why: win.why }
-      : await windowsLag({ repo, winVersion: win.version, prodVersion: ptrs.prod.version, prodBuiltAt: ptrs.prod.builtAt, macBuilt });
-    /* Review 7: a manifest's built.at is the STAGING cut, and a build can soak there for days before
-       it reaches prod; Windows is promoted on its own after that. So the hours also wait for when this
-       alarm first saw Windows behind (winBehind in the state file, read here, written by main()), and
-       run from the later of the two. The clock starts on a first run and restarts only once Windows has
-       caught up: a Windows build that moves forward while still behind keeps it (review 8), or a lag
-       that ratchets one version at a time would never reach the limit. */
+      : await windowsLag({ repo, winVersion: win.version, prodVersion: ptrs.prod.version, macBuilt });
+    /* The hours run from when this alarm first saw Windows behind (winBehind in the state file, read
+       here, written by main()), not from a Mac build's built.at: that is the STAGING cut, a build can
+       soak there for days before prod, and Windows is promoted on its own after the Mac (review 7). The
+       clock starts on a first run and restarts only once Windows has caught up, so a lag that ratchets
+       one version at a time still reaches the limit (review 8 and the final reader). With no state
+       kept (noState) it starts again every run, so only more than one version behind can alarm there. */
     let winBehind = null;
     if (windows && !windows.unknown && windows.behind > 0) {
       const seen = readState();
       const prev = seen && seen.winBehind ? Number(seen.winBehind.at) : NaN;
       const seenAt = Number.isFinite(prev) && prev > 0 && prev <= now ? prev : now;
       winBehind = { version: windows.version, at: seenAt };
-      windows.since = typeof windows.since === 'number' ? Math.max(windows.since, seenAt) : seenAt;
+      windows.since = seenAt;
     }
     const v = verdict({ main: waiting(repo, mainBase, 'origin/main'), staging: { ahead: st.ahead, builtAt: ptrs.staging.builtAt }, windows, now });
     return Object.assign(v, { now, prodVersion: ptrs.prod.version, stagingVersion: ptrs.staging.version, prodAhead, winBehind });
@@ -535,7 +534,7 @@ async function main(argv) {
   if (argv.includes('--install')) { process.stdout.write('installed ' + install() + '\n'); return 0; }
   const v = await gather();
   let code = v.unknown ? 2 : v.alarm ? 1 : 0;
-  // --check reads no state, so it never reports windows-unknown (that needs how long the read has failed).
+  // --check writes no state and keeps no winUnknownSince, so it never reports windows-unknown.
   if (argv.includes('--check')) { process.stdout.write(JSON.stringify(v) + '\n'); return code; }
   /* No state to keep: say it at most once a day, in one fixed hour of the UTC day, and name the
      problem, rather than every hour (and rather than never, for a could-not-tell). With no state a
@@ -597,7 +596,8 @@ async function main(argv) {
     // Backoff: the same message failed on this channel less than RETRY_S ago.
     if (last && last.failedKey === due[ch].key && v.now - (last.failedAt || 0) < RETRY_S) continue;
     texts[ch] = message(due[ch].post, Object.assign({}, v, { after: last && last.key }))
-      + (noState ? ' (The alarm cannot keep its state at ' + statePath() + ': ' + noState + '. It says this once a day until that is fixed.)' : '');
+      + (noState ? ' (The alarm cannot keep its state at ' + statePath() + ': ' + noState + '. It says this once a day until that is fixed.'
+        + (v.windows ? ' Until then Windows alarms only when more than ' + THRESHOLDS.winVersions + ' version behind.' : '') + ')' : '');
   }
   const sendAt = [...new Set(Object.values(texts))];
   for (const text of sendAt) {
