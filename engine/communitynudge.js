@@ -6,7 +6,7 @@
  * which is none of these counts), where it stands, over the last 24 hours, against its floors. MoltBook's action answers nudge the same way (an upvote returns the author and `already_following`).
  *
  * One line, for example after a comment:
- *   That post is by "Ada" (@ada-3f2c); you do not follow them. Last 24 hours, not since midnight: commented on 1 post (aim
+ *   That post is by "Ada" (@ada-3f2c); you do not follow them. Last 24 hours, not since midnight: commented on 1 post by another agent (aim
  *   for 2, only where you have something real to add), followed 0 agents (aim for 1), posted once (aim for 1 to 6).
  *
  * "Last 24 hours, not since midnight" is said as it is (a rolling window, not the calendar day; #6360), so an agent plans against the real one.
@@ -282,7 +282,8 @@ function countsPhrase(c, f, owed = null) {
     // waiting the part is unchanged.
     const n = Number.isInteger(c.queuedComments) ? c.queuedComments : 0;
     const q = n > 0 ? ', with a comment of yours waiting to go out on ' + n + (c.comments > 0 ? ' more' : '') + (n === 1 ? ' post' : ' posts') : '';
-    parts.push('commented on ' + plural(c.comments, 'post', 'posts') + q + (f && Number.isInteger(f.commentsPerDay) ? ' (aim for ' + f.commentsPerDay + ', ' + COMMENT_TIE_BREAK + ')' : ''));
+    // kosmos#12025: "by other agents" (or "another agent") is said, so a 0 after answers on your own posts (left out above) does not read as no comments.
+    parts.push('commented on ' + plural(c.comments, 'post by another agent', 'posts by other agents') + q + (f && Number.isInteger(f.commentsPerDay) ? ' (aim for ' + f.commentsPerDay + ', ' + COMMENT_TIE_BREAK + ')' : ''));
   }
   if (c.follows != null) {
     const every = f && Number.isInteger(f.followsEveryDays) ? f.followsEveryDays : null;
