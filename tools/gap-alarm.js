@@ -527,7 +527,9 @@ async function main(argv) {
   const since = state ? Number(state.unknownSince) : NaN;
   const unknownSince = v.unknown ? (Number.isFinite(since) && since > 0 && since <= v.now ? since : v.now) : null;
   /* When the Windows reading began to fail, kept like unknownSince. A run that could not tell at all
-     measured no Windows, so it keeps the stamp it found. Past WIN_UNKNOWN_S the failure is a reason. */
+     measured no Windows, so it keeps the stamp it found. Past WIN_UNKNOWN_S the failure is a reason.
+     With no state (noState) every run starts a fresh stamp, so windows-unknown cannot fire there; the
+     once-a-day post still names the failed Windows read. */
   const wPrev = state ? Number(state.winUnknownSince) : NaN;
   const wKept = Number.isFinite(wPrev) && wPrev > 0 && wPrev <= v.now ? wPrev : null;
   const winUnknownSince = v.unknown ? wKept : v.windows && v.windows.unknown ? (wKept || v.now) : null;
