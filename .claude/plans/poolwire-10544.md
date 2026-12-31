@@ -59,25 +59,27 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    - no entry unless the known-secrets signature read before and after the file's scan is the same.
    - a stored file's entry is PUSHED beside `files.push(entry)`, after the tooManyPieces check, never during the piece
      loop, so a flush that fails mid-file leaves no entry for that file.
-   - the per-piece work (the pool name and the sealed size of each piece, inside the piece loop, backupsnapshot.js:1069-1088 at 9fe6d7d59a)
+   - the per-piece work (the pool name and the sealed size of each piece, inside the piece loop, backupsnapshot.js:1072-1091 at 9fe6d7d59a)
      runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
      catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES (500,000); one scan key
      string per distinct input tuple (most files under a root share one) and the listing's own mtimeNs and ctimeNs
      strings reused; measured at MAX_FILES during the build and recorded here (plan review 5 W5).
    - RACY STAT (plan review 5 N1, git's racy-clean rule): an entry is written only when BOTH mtimeNs and ctimeNs are
-     before readStartMs - 2000, where readStartMs is read from `deps.statClock` (the real wall clock by default, never
+     before readStartMs - 2000, compared as BigInt (`BigInt(mtimeNs) < BigInt(readStartMs - 2000) * 1000000n`, the
+     stamps are nanosecond decimal strings and readStartMs is milliseconds; plan review 7 N1), where readStartMs is read from `deps.statClock` (the real wall clock by default, never
      deps.now, which tests fake) when the file's read begins. A stamp in the future fails the same test. Tests pass a
      statClock far ahead so a freshly written tree is not racy, and a statClock at the file's own stamp for the racy case.
    - every entry passes the table's statEntryOf (the entry the table will accept); one that does not is dropped.
    Kept on takeSnapshot's `state` object (so its catch sees them too) and returned as `statEntries` on EVERY answer
    when poolNamingKey is given: the stored-manifest answer, the unchanged answer, every fail, and a thrown run (poolNames
-   today rides only the stored answer, backupsnapshot.js:1186). ANY throw while building entries drops them all and
+   today rides only the stored answer, backupsnapshot.js:1189 at 9fe6d7d59a). ANY throw while building entries drops them all and
    never the backup (a catch around each file's entry building; the answer then OMITS statEntries and carries
    `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`).
    backuprun's stripState removes statEntries (and statEntriesDropped) from runBackup's result as it removes poolNames
    (backuprun.js:175-180), with a test: production already passes poolNamingKey when the switch is on (:270).
 4. PREDICTION, `predictFiles(listedFiles, table, { tag, rulesHash, maxText, floorMs, nowMs, deadlineMs, now })`
-   exported from a new module engine/backuppoolpredict.js. It builds each file's scan key ITSELF with the same exported
+   exported from a new module engine/backuppoolpredict.js, which also holds and exports scanKeyOf (plan review 7 W3);
+   backupsnapshot requires it for the entry builder. It builds each file's scan key ITSELF with the same exported
    `scanKeyOf(f, { tag, rulesHash, maxText })` the entry builder uses, reading keepKeys and lineBlocks from the LISTED
    FILE (f.keepKeys, f.lineBlocks, which listRoots already sets), never from a root config, whose keepKeys are keyed by
    the path within the root while f.path carries the root name (plan review 6 W3), so prediction and entries cannot
@@ -102,7 +104,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    throw right after `await table.demote(...)`). This catches a job queued during a yield; one that starts and
    finishes within a single yield is not seen, which is safe while c2c runs no concurrent table writer (stated, not
    claimed as a guarantee). predictFiles CATCHES every throw (a busy, stale, unsettled or broken table, or any other)
-   and answers `{ ok: false, why: 'table' }`; it yields every 2,000 files and answers `{ ok: false, why: 'deadline' }`
+   and answers `{ ok: false, why: 'table' }`; it yields every 2,000 files or every 5,000 names peeked, whichever comes first (the parent asks for a yield every
+   few thousand lines or names; 2,000 large files can hold far more names; plan review 7 N3), and answers `{ ok: false, why: 'deadline' }`
    when now() passes deadlineMs (parent 1: bounded work, a wall-clock deadline). It never throws.
 
 ## Not in this slice
@@ -146,7 +149,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 (a recorded hash stays put, below); the same for the same inputs. knownSecretsTag
   equals HMAC-SHA256(key, domain label + set signature), as D3 states, differs from the signature and between two keys, and is null with no set
   loaded (then no entry). The scan-rules list holds every direct require of the seven modules except
-  the test's exempt list.
+  the test's exempt list. backuppoolpredict.js is in that exempt list: it shapes the scan key, never stored bytes,
+  and a change to it can only unpredict a file (a different key), never store a different one (plan review 7 W3).
 - Entries: for each stored file `names[i] === chunkName(poolNamingKey, piece i)`, a repeated piece included; its
   sealedBytes equals the sum of real seal lengths, with pieces around the 4096 frame floor and across a Padme step; each
   listed deterministic skip writes SKIPPED; each other skip, scanFile's catch-all included, writes none; a set reloaded
@@ -158,18 +162,25 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   forced in a test writes no entry; each listed walk skip writes SKIPPED.
 - A throw in the piece loop (a seam there) drops statEntries and the backup completes; a flush failing mid-file leaves
   no entry for that file.
-- The require test reads SOURCE TEXT (so the lazy requires count: backupscan's backuppdf, knownsecrets' store and
+- The require test reads SOURCE TEXT with a pattern that also catches double-quoted, template-literal and `../engine/`
+  forms of require (plan review 7 N5), so the lazy requires count: backupscan's backuppdf, knownsecrets' store and
   anthropiccompat); sourcehash.js is in its exempt list (it decides no bytes).
 - knownSecretsTag is null after a build that threw, as before any set.
-- engine.reachable.test.js EXCUSES predictFiles and scanKeyOf (not called until c2c) and its storeBatch line says c2c.
-- peek and statOf refuse a stale, unsettled and broken table; an entry statEntryOf rejects is dropped; a dropped run
+- engine.reachable.test.js EXCUSES predictFiles only (not called until c2c); scanKeyOf is NOT excused, because the c2b
+  entry builder calls it (an EXCUSED claim is not re-checked for a gained caller, so a false one would stay; plan review
+  7 W3). Its storeBatch line says c2c.
+- peek and statOf refuse a stale, unsettled and broken table, each case its own test (unsettled: a path in the
+  unsettled set after a write raced past a short deadline, both throw code 'deadline'; plan review 7 W2); an entry statEntryOf rejects is dropped; a dropped run
   omits statEntries, a run with no files carries []; the deadline through an injected now; keepKeys changed through a
   NAMED root unpredicts.
 - A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts).
-- Racy stat: a file rewritten within 2 seconds of its read writes no entry.
+- Racy stat: a file rewritten within 2 seconds of its read writes no entry; a file whose stamp is in the future
+  (statClock behind it) writes none (plan review 7 N1).
 - predictFiles yields (a counter of turns across 5,000 files), and peek and statOf throw while a table job is queued.
 - Source hashes: a temporary module copy using the same recording helper is loaded, then its file rewritten: its
-  recorded hash is still the old bytes' (so a read at scan-key time fails the test); the scan rules hash requires a
+  recorded hash is still the old bytes'; AND, for a LISTED module, sourcehash's recorded value is set to a known
+  value through a test seam and scanRulesHash must equal the hash built from that value and differ from one built
+  from the file's bytes on disk (so a scanRulesHash that re-reads files at call time fails; plan review 7 W1); the scan rules hash requires a
   listed module not yet loaded before reading its hash; a null makes no entry.
 - Round trip: snapshot a tree with a plain, a redacted, a lineBlocks-cut, a keepKeys and a SKIPPED file, load the
   statEntries into a table, list again: every one predicts (catches a size, ino or scan key formed differently on
@@ -184,7 +195,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 ## Review log
 - D4: every scanner refusal writes NO entry, a second DEPARTURE from the parent (section 1 says scanFile's "compressed or
   refused" file writes SKIPPED), on the safe side: a refusal can come from a transient failure inside a scanner's own
-  catch (plan review 3 B3), and an unpredicted file costs its upper bound, never a wrong zero.
+  catch (plan review 3 B3), and an unpredicted file costs its upper bound, never a wrong zero. A THIRD departure from
+  the same parent sentence: its "keepKeys file that could not be read" (SKIPPED) is narrowed to a parse that fails
+  with a SyntaxError or gives a non-object; any other throw writes no entry, for the same reason (plan review 7 N4).
 - Plan round 1 (opus, first draft, 7478bb56bd): 2 BLOCKER, 9 WARNING, 0 CONVENTION, 8 NIT. Led to the split (D1); the
   pool-mode findings are carried to c2c above; W7 (per-file scan key) and W8 (a name with no table entry predicts
   nothing) and W11 (entries from the walk) are this slice. N12 (BATCH_BYTES is 64 MiB) noted for c2c.
@@ -216,3 +229,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   every throw (W2); keepKeys and lineBlocks read from the listed file (W3); the stale HMAC check line (W4); D4 names the
   refusal departure (C1); predictFiles and scanKeyOf excused in engine.reachable, its storeBatch line fixed (C2); NITs:
   the yield claim stated as safe-while, a deadline clock, tests for the refusals and the dropped entry, dropped vs [].
+- Plan round 7 (opus, 8c98f0b22b): 0 BLOCKER, 3 WARNING, 0 CONVENTION, 5 NIT, all folded: a listed module's recorded
+  hash tested through a seam so a call-time read goes red (W1); the unsettled refusal gets its own peek/statOf test
+  (W2); scanKeyOf lives in backuppoolpredict.js, exempt from the require test, and only predictFiles is excused (W3);
+  NITs: BigInt stamp compare and a future-stamp test, citations at one commit, a yield on names peeked too, the
+  keepKeys narrowing named in D4, the require pattern's quote and path forms.
