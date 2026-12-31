@@ -545,7 +545,7 @@ test('#12032: a run that sent a manifest request paces the next for 4 hours; one
   assert.equal(later.calls.length, 1, 'CONTROL: after 4 hours it runs');
   assert.equal(later.calls[0].input.lastSealed, hash, 'the completed manifest\'s hash is handed on');
   t += 60 * 1000;
-  const next = taker(() => ({ ok: false, because: 'again', manifestAsks: 0 }));
+  const next = taker(() => ({ ok: false, because: 'again', manifestAsks: 0, askedAt: t }));
   await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(next));
   assert.equal(next.calls.length, 1, 'a run that sent no request starts no 4-hour wait');
 });
@@ -564,9 +564,10 @@ test('#12032: no run starts once 40 manifest requests were sent in the period', 
   assert.equal(after.calls.length, 0);
 });
 
-test('#12032: the cap boundary (39 runs, 40 does not), and another member key is not paced by the old key\'s time', async () => {
+test('#12032: the cap boundary (36 runs, 37 does not: 36 + the reservation of 4 is 40), and another member key is not paced by the old key\'s time', async () => {
   const H = 3600 * 1000;
-  for (const [asks, paced] of [[run.ASK_CAP - 1, false], [run.ASK_CAP, true]]) {
+  const R = require('./backupupload').MAX_REGRANTS + 1;
+  for (const [asks, paced] of [[run.ASK_CAP - R, false], [run.ASK_CAP - R + 1, true]]) {
     wipe();
     let t = NOW;
     const d = (take, key = okKey(A)) => deps({ now: () => t, ensureMemberKey: ensurer(key), takeSnapshot: take });
@@ -614,4 +615,30 @@ test('#12032: the reservation drops the kept hash, so a run killed after its req
   }));
   assert.equal(atHook.sealed, undefined, 'what a kill after the request leaves');
   assert.equal(backupstate.readState(A.org, A.member).state.periods[0].sealed, undefined);
+});
+
+test('#12032: a manifest granted in the coordinator\'s next week is counted in that week (Baron\'s review)', async () => {
+  wipe();
+  const take = async (input, sd) => {
+    assert.equal(await sd.beforeManifest(new Map(), null), true);
+    return { ok: false, newPeriod: true, grantSpent: true, chargedPeriod: NEXT, because: 'stored under the next week', manifestAsks: 2, askedAt: NOW };
+  };
+  await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take }));
+  const periods = backupstate.readState(A.org, A.member).state.periods;
+  const at = (l) => periods.find((x) => x.label === l) || {};
+  assert.equal(at(NEXT).manifestAsks, 2, 'charged to the week the coordinator named');
+  assert.equal(at(NEXT).askedAt, NOW);
+  assert.equal(at(WEEK).manifestAsks, undefined, 'and not to the week the run started in (its reservation undone)');
+});
+
+test('#12032: a time before the last request (a clock set back) never paces', async () => {
+  wipe();
+  let t = NOW;
+  const d = (take) => deps({ now: () => t, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take });
+  await run.runBackup({ roots: [] }, d(taker(() => ({ ok: false, because: 'x', manifestAsks: 1, askedAt: NOW }))));
+  t = NOW - 60 * 1000;
+  const back = taker(() => ({ ok: false, because: 'x', manifestAsks: 0 }));
+  const r = await run.runBackup({ roots: [] }, d(back));
+  assert.equal(r.paced, undefined);
+  assert.equal(back.calls.length, 1);
 });

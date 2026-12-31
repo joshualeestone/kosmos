@@ -190,6 +190,7 @@ function keepPointer(pair, deps) {
 
 function snapshotDeps(deps, checkpoint, beforeManifest) {
   const out = { macRequest: deps.macRequest || ((m, r, b) => require('./remote').macRequest(m, r, b)), beforeManifest };
+  if (typeof deps.now === 'function') out.now = deps.now;   // so the snapshot's askedAt is the run's clock (review)
   if (deps.planGb) { out.planGb = deps.planGb; out.checkpoint = checkpoint; }
   return out;
 }
@@ -238,7 +239,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     const sinceAsk = now() - (p.askedAt || 0);
     // At the cap the week's allowance is used: answered as the coordinator's own refusal would be (overAllowance), so the
     // tick pauses until the week starts and the panel says it waits (review 2), and nothing is asked.
-    if ((p.manifestAsks || 0) >= ASK_CAP) return { ok: false, overAllowance: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
+    if ((p.manifestAsks || 0) + MANIFEST_RESERVE > ASK_CAP) return { ok: false, overAllowance: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
     if (p.askedFor === askedFor && sinceAsk >= 0 && sinceAsk < PACE_MS) return { ok: false, paced: true, because: 'the last backup was asked for less than four hours ago' };
     const dk = (deps.deviceKey || require('./backupdevicekey').deviceKey)();
     if (!dk || !dk.ok) return deviceKeyRefusal(dk);
@@ -288,6 +289,16 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.
     if (result.measuredStop) ref.state = Object.assign({}, ref.state, { stop: result.measuredStop });
     else if (result.ok === true && ref.state.stop) { const { stop, ...rest } = ref.state; ref.state = rest; }
+    // kosmos#12032 (Baron's review): a manifest granted in the coordinator's NEXT week (Monday 00:00 UTC passed as it
+    // was granted) was charged to that week: its requests are counted in that week's slot, not this one.
+    if (typeof result.chargedPeriod === 'string' && result.chargedPeriod !== label && Number.isSafeInteger(result.manifestAsks) && result.manifestAsks > 0) {
+      try {
+        const pn = backupstate.forPeriod(ref.state, result.chargedPeriod, { memberKeyId, nowMs: now() });
+        const { leftOut: lo, ...moved } = backupstate.withRun(ref.state, pn, { manifestAsks: result.manifestAsks, askedAt: result.askedAt }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
+        ref.state = moved;
+        result = Object.assign({}, result, { manifestAsks: 0 });
+      } catch { /* a period backupstate does not read: counted where the run ran, the safe side of nothing */ }
+    }
     const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
     ref.leftOut += after.leftOut || 0;
     const { leftOut, ...kept } = after;
