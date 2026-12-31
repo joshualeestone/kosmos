@@ -42,6 +42,9 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 
 ## Weakest premise
 - That a 403 on every retention request of the PASS means access, and on some means missing (judged over the pass, not
-  one answer, review c1 r1). A pass of a single request answered 403 reads as access though it may be one missing
-  object: S3 gives a key that cannot list no other sign. The drill (order of work
-  e) confirms what S3 answers for a missing key; until then it rests on deploy/backup-account-setup.sh's policy.
+  one answer, review c1 r1). Two or more 403s with nothing else so far end the pass as access at the end of their
+  answer, or when the links run out; a single 403 waits for the pass end (review c1 r7 W1, N3). The residual: a pass
+  whose ONLY request answered 403 reads as access though it may be one missing object, because S3 gives a key that
+  cannot list no other sign. So do two 403s that are the first two requests of a pass when every later name would have
+  answered 200: unlikely, and it costs one week of the pool, never data. The drill (order of work e) confirms what S3
+  answers for a missing key; until then it rests on deploy/backup-account-setup.sh's policy.

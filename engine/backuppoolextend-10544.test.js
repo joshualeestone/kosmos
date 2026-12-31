@@ -459,3 +459,53 @@ test('review c1 r6 N5: a name demoted between the shortlist and its answer is ne
   const back = await pt.loadTable(org, member, block);
   assert.equal(back.names.get(pname(1)).proved, null, 'nothing journaled for it');
 });
+
+test('review c1 r7 W1: one 403 in a short first answer waits for the pass end, where later 200s make it missing', async () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const rows = [1, ...ids.slice(500)].map(pname);   // answer 1: name 1 an extension, 499 unknown; answer 2: 500 extensions
+  const c = coordinator({ rows });
+  const r = await run(c, bucket((n) => (n === pname(1) ? denied : null)), t, ids.map(pname));
+  assert.equal(r.ok, true, r.because);
+  assert.equal(c.bodies.length, 2, 'the second answer is asked');
+  assert.ok(r.demoted.includes(pname(1)), 'the 403 is read as missing');
+  assert.equal(r.extended.length, 500);
+  // Control: two 403s that make up all the requests of a first answer still end access at once.
+  const { t: t2 } = await tableWith(ids, SHORT);
+  const c2 = coordinator({ rows: [1, 2, ...ids.slice(500)].map(pname) });
+  const r2 = await run(c2, bucket((n) => (n === pname(1) || n === pname(2) ? denied : null)), t2, ids.map(pname));
+  assert.equal(r2.end, 'access', r2.because);
+  assert.equal(c2.bodies.length, 1);
+});
+
+test('review c1 r7 W2: charged counts extensions, not row-less unknowns; the last answer\'s remaining figures are returned', async () => {
+  const { t } = await tableWith([1, 2, 3, 4, 5], SHORT);
+  const r = await run(coordinator({ rows: [pname(1)] }), bucket(), t, [1, 2, 3, 4, 5].map(pname));
+  assert.equal(r.ok, true, r.because);
+  assert.equal(r.asked.length, 5);
+  assert.equal(r.charged, 1);
+  assert.deepEqual(r.remaining, { objects: 990, bytes: null });
+  assert.equal(r.poolListsRemaining, 39);
+  assert.equal(r.manifestsRemaining, 20);
+});
+
+test('review c1 r7 N3: links running out with two or more requests, all 403, is access; with one, weekly', async () => {
+  for (const [n403, want] of [[2, 'access'], [1, 'weekly']]) {
+    const { t } = await tableWith([1, 2, 3], SHORT);
+    let clock = Date.now();
+    const b = bucket((n) => { if (n === pname(n403)) clock += 3600 * 1000; return denied; });   // the clock jumps past the links after n403 sends
+    const r = await xp.extendPass({ macRequest: coordinator({ rows: [1, 2, 3].map(pname) }).macRequest, fetch: b.fetch, now: () => clock }, t, [1, 2, 3].map(pname), ctx);
+    assert.equal(r.end, want, `${n403}: ${r.because}`);
+    assert.deepEqual(r.demoted, []);
+  }
+});
+
+test('review c1 r7 N4: a predicted value that is not a list ends weekly, never a rejected promise', async () => {
+  const { t } = await tableWith([1], SHORT);
+  const c = coordinator({ rows: [pname(1)] });
+  for (const bad of [{}, 5]) {
+    const r = await run(c, bucket(), t, bad);
+    assert.equal(r.end, 'weekly', r.because);
+  }
+  assert.equal(c.bodies.length, 0);
+});
