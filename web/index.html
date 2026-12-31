@@ -1685,8 +1685,7 @@ body.has-myagents .sbadge-x { top: 33px; }
   cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }
 /* kosmos#12049 (Josh 12-31): the X is drawn, not the &times; glyph, whose ink sits off the centre of its line box in every
    font (high and to one side), so the circle read as off. Two 12 by 2 px bars turned 45 degrees about the circle's centre
-   draw the 10 px cross. They are spans, not #12050's inline <svg>: CI's WebKit on Linux failed
-   render-reactpin-11480 with that version on the page and passed with it reverted (kosmos#12067). */
+   draw the 10 px cross. */
 .sbadge-xbar { position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: -1px 0 0 -6px; border-radius: 1px;
   background: currentColor; transform: rotate(45deg); pointer-events: none; }
 .sbadge-xbar + .sbadge-xbar { transform: rotate(-45deg); }
