@@ -126,7 +126,7 @@ test('a large table is walked in turns: the event loop runs during counts, oldes
   const t = await pt.startTable(org, member, block());
   for (let i = 0; i < 12000; i++) {                            // memory only, as a load leaves it: no 12000 appends
     t.applySeal(name(i), seal(i));
-    t.applyProof(name(i), { md5: md5(i), size: 100 + i, lock: LOCK + i });
+    if (i % 2 === 0) t.applyProof(name(i), { md5: md5(i), size: 100 + i, lock: LOCK + i });   // half stay candidates
   }
   for (const [what, call] of [['counts', () => t.counts()], ['oldestSealNames', () => t.oldestSealNames(5)], ['compact', () => t.compact({ evict: { indexCap: 100 } })]]) {
     let turned = false;
@@ -135,6 +135,27 @@ test('a large table is walked in turns: the event loop runs during counts, oldes
     assert.equal(turned, true, `${what}: the loop turned before it finished (a walk that never yields ends first)`);
   }
   assert.equal((await t.counts()).proved, 100);
+});
+
+test('round 2: a skipped stat entry (no names) neither breaks an evicting compaction nor widens the cap', async () => {
+  const { t, org, member, b } = await provedTable(3);
+  const { names: _n, chunks: _c, sealedBytes: _s, ...bare } = stat('/a.zip', []);
+  t.setStat(Object.assign(bare, { skipped: true }));
+  assert.deepEqual(await t.compact({ evict: { indexCap: 2 } }), { evicted: 1 }, 'cap 2 + 0 names');
+  assert.equal((await pt.loadTable(org, member, b)).stats.get('/a.zip').skipped, true, 'the entry is kept');
+});
+
+test('round 2: when the write of an evicting compaction fails, nothing is demoted in memory and the file is as it was', async () => {
+  const { t, org, member, b } = await provedTable(3);
+  const before = fs.readFileSync(pt.fileFor(org, member));
+  const sw = require('./securewrite');
+  const real = sw.writeSecret;
+  sw.writeSecret = () => { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); };
+  try { await assert.rejects(t.compact({ evict: { indexCap: 1 } }), (e) => e.code === 'io'); } finally { sw.writeSecret = real; }
+  assert.equal((await t.counts()).proved, 3, 'memory is not ahead of disk');
+  assert.deepEqual(fs.readFileSync(pt.fileFor(org, member)), before);
+  assert.deepEqual(await t.compact({ evict: { indexCap: 1 } }), { evicted: 2 }, 'control: the retry evicts');
+  assert.equal((await pt.loadTable(org, member, b)).names.size, 3);
 });
 
 /* 12000 proved names in memory, as a load leaves them (no 12000 appends), name i locked at LOCK + i. */
