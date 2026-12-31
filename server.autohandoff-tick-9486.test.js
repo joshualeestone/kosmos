@@ -33,8 +33,8 @@ const BASE = (() => {
   try { return { a: { ...b.card('a') }, b: { ...b.card('b') } }; } finally { b.restore(); }
 })();
 const S = { a: BASE.a.sessionName, b: BASE.b.sessionName };
-/* kosmos#12048: Kosmos tells about an agent only when it has its launch job (an agent with none is the agent's to save, and
-   says nothing), so each test agent gets its job as this platform keeps it, as in server.autorestart-11999.test.js. Under
+/* kosmos#12048: Kosmos tells the rooms about an agent only when it has the agent's launch job (with none, the agent's own
+   handoff prompt says it, and no room is told), so each test agent gets its job as this platform keeps it, as in server.autorestart-11999.test.js. Under
    tests the board restarts nobody, so the reason these tests read is the board's own. */
 const jobfix = require('./test-support/jobfixture');
 for (const s of Object.values(S)) fs.writeFileSync(jobfix.jobPath(s), jobfix.jobFor(s, '/bin/claude', '/bin/tmux', 'opus', mk('acct-' + s), 'claude'));

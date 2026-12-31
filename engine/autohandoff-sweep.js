@@ -148,19 +148,20 @@ function restartsAgent(restarts, card, hasJob) {
    itself: <clause>."), or '' when it can. restartsAgent is this returning ''. `offWhy`: the caller's clause for a board that
    restarts nobody (autorestartOn false), since only the server knows which of its reasons applies. */
 function restartBlocker(restarts, card, hasJob, offWhy) {
-  /* The agent's own reasons come before the board's, so a paused swarm stays silent and an agent Kosmos did not start,
-     or has no launch job for, is told nobody on a board that restarts nobody too (kosmos#12048). */
+  /* kosmos#12048: the reasons with no launch of Kosmos's own to repeat (NO_DIALOG, silent) come first, then the agent's
+     other reasons, then the board's. So an agent Kosmos did not start, or has no launch job for, is told to nobody
+     whatever its runner or swarm, and whether or not this board restarts agents (reviews 4 and 5). */
   if (!card) return 'Kosmos cannot read it';
   if (card.isNamedOurs !== true) return 'Kosmos did not start it';
-  if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
-  if (card.swarm && card.swarm.active === false) return SWARM_PAUSED;
-  /* Synchronous: a stat on Mac and Linux, a listing (memoised) on Windows. Called per prompt, per room tell, and on each
-     read of an over-threshold agent's direct conversation (kosmos#12016). kosmos#12048 review 4: before the board's
-     reason, so an agent with no launch job is told nobody on a board that restarts nobody too. */
+  /* Synchronous: a stat on Mac and Linux; on Windows the memoised task listing, or a per-name schtasks query for an agent
+     the listing lacks. Called per prompt, per room tell, and on each read of an over-threshold agent's direct
+     conversation (kosmos#12016). */
   const has = typeof hasJob === 'function' ? hasJob : (session) => require('./create').hasJob(session);
   let ok = false;
   try { ok = has(card.sessionName) === true; } catch { ok = false; }
   if (!ok) return NO_JOB;   // also when the job could not be read: it says it cannot find it, not that there is none
+  if (!(card.runner == null || String(card.runner) === 'claude')) return 'it is not a Claude agent';
+  if (card.swarm && card.swarm.active === false) return SWARM_PAUSED;
   if (restarts !== true) return String(offWhy || '').trim() || 'automatic restarts are off on this computer';
   return '';
 }
@@ -186,6 +187,11 @@ const SWARM_PAUSED = 'its swarm is paused';
    prompt says it instead (autohandoff.handoffPrompt's `notStarted`). */
 const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', NO_JOB]);
 
+/* kosmos#12048: whether `why` is one of the reasons Kosmos tells nobody (no launch of its own to repeat). Not a paused swarm:
+   that is temporary, so the tick lets a later prompt decide again. */
+function silentReason(why) {
+  return NO_DIALOG.has(String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, ''));
+}
 /* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
    background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY
    when Kosmos cannot restart the agent itself and the person can do something about it from Kosmos (kosmos#12048: not
@@ -194,11 +200,6 @@ const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', N
    restartBlocker's clause; '' (Kosmos restarts it) gives '' and nothing is posted. Kosmos's own words, never the
    agent's (messages.roomNote writes it as Kosmos). The manual steps are Mona Lisa's words from PR 11538: "Kosmos on
    your computer" covers the board and the desktop app; rst-handoff-go reads "Write a handoff, then restart". */
-/* kosmos#12048: whether `why` is one of the reasons Kosmos tells nobody (no launch of its own to repeat). Not a paused swarm:
-   that is temporary, so the tick lets a later prompt decide again. */
-function silentReason(why) {
-  return NO_DIALOG.has(String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, ''));
-}
 function cannotRestartNote(name, why) {
   const said = String(why || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
   if (!said || said === SWARM_PAUSED || NO_DIALOG.has(said)) return '';
