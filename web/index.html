@@ -56224,12 +56224,13 @@ function caHtml(j) {
     return head + '<ul class="cf-acts">' + rows + '</ul>';
   }).join('');
 }
-function caPaint(j) {
+function caPaint(j, fromOpen) {
   const list = document.getElementById('conn-acct-list');
   const at = document.getElementById('conn-acct-at');
   if (!list || !at) return;
-  /* The tab-open GET can answer after a Refresh that already painted a newer list: an older answer is not painted. */
-  if (j && j.checked !== false && typeof j.at === 'number' && CA_AT != null && j.at < CA_AT) return;
+  /* The tab-open GET can answer after a Refresh that already painted a newer list: an older GET answer is not painted.
+     Only the GET: a Refresh answer is always the latest, even if the clock was set back since the list on screen. */
+  if (fromOpen && j && typeof j.at === 'number' && CA_AT != null && j.at < CA_AT) return;
   const box = document.getElementById('conn-acct');
   if (box && j && typeof j.hasAccount === 'boolean') box.hidden = !j.hasAccount;
   list.innerHTML = caHtml(j);
@@ -56254,7 +56255,7 @@ async function paintConnAcct() {
   }
   try {
     const res = await fetch('/api/connections/account', { cache: 'no-store' });
-    if (res.ok) caPaint(await res.json());   // caPaint shows or hides the box by hasAccount
+    if (res.ok) caPaint(await res.json(), true);   // caPaint shows or hides the box by hasAccount
   } catch { /* the box keeps what it showed */ }
 }
 function conShelfDoor(api, st) {

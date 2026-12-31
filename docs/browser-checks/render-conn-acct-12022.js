@@ -173,6 +173,16 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
       await ctx.close();
     }
     {
+      // The clock was set back: a Refresh answer stamped before the list on screen is still painted.
+      const { ctx, page, errs } = await open(browser, 1280, 900, 'light', { ...ONE, at: NOW + 3600e3 }, { ...TWO, hasAccount: true });
+      await page.click('#conn-acct-refresh');
+      await page.waitForTimeout(300);
+      const c = await page.evaluate(() => document.querySelectorAll('#conn-acct .cf-acts li').length);
+      chk(c === 4, 'a Refresh answer older than the list on screen (clock set back) is still painted', String(c));
+      chk(errs.length === 0, 'no page errors (clock set back)', errs.join(' | '));
+      await ctx.close();
+    }
+    {
       // The last Claude account went while the tab was open: the Refresh answer hides the box.
       const { ctx, page, errs } = await open(browser, 1280, 900, 'light', TWO, { ...NONE, checked: false });
       await page.click('#conn-acct-refresh');
