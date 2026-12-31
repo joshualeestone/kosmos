@@ -631,7 +631,8 @@ function parsePoolGrant(data, entries, owner, runBucket, epoch) {
   if (runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, because: `the pool grant names another bucket (${bucketPrefix}) than this run's first (${runBucket.prefix})` };
   const ep = epochProblem(data, uploads.map((u) => u.key), epoch, 'the pool grant');
   if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
-  return { ok: true, expiresAtMs, lifetimeMs: minExpiresS * 1000, uploads, bucketPrefix, owner: answerOwner };
+  // period and remaining (kosmos-relay#1178, when sent) are passed on for the walk's running charge (plan section 3).
+  return { ok: true, expiresAtMs, lifetimeMs: minExpiresS * 1000, uploads, bucketPrefix, owner: answerOwner, period: typeof data.period === 'string' ? data.period : null, remaining: data.remaining !== undefined ? data.remaining : null };
 }
 
 /* Ask for a pool grant. Resolves as askSigned: the parsed grant, or { ok: false, out }. Entries are checked first, and a
@@ -775,6 +776,8 @@ async function headPool(fetchFn, url, timeoutMs = 30 * 1000) {
      { verdict: 'unreadable' }    not a 200, or its ETag or length cannot be read: never a rotation (review b1 r3) */
 function headProves(found, seals) {
   if (!found || found.kind !== 'found' || typeof found.etag !== 'string' || !Number.isSafeInteger(found.length)) return { verdict: 'unreadable' };
+  // No seal to compare with proves nothing either way: never a rotation (review b1 r4).
+  if (!Array.isArray(seals) || seals.length === 0) return { verdict: 'unreadable' };
   const etag = found.etag.toLowerCase();
   if (!MD5_HEX.test(etag)) return { verdict: 'unreadable' };
   for (const s of seals || []) if (s && s.md5 === etag && s.size === found.length) return { verdict: 'proved', seal: s };

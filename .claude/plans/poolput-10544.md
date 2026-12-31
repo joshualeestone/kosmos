@@ -32,3 +32,7 @@ requests; this branch is its first part, b1. Independent of slice a (based on ma
 ## Weakest premise
 That kosmos-relay#1177's answer shape (heads with key and url, unknown, expires_at) is what merges: it is an open PR
 (#1180). A change there is a change to parsePoolHead and its tests only.
+
+## Accepted residuals (reviewed)
+- askSigned's own refusal texts say "grant" ("the grant answer could not be read") for a pool-head request too: the
+  text is shared with today's grants and only a message (review b1 round 4).

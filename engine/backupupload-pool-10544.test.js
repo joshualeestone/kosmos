@@ -254,6 +254,7 @@ test('a pool-head answer that does not account for each name exactly, or whose l
       'another owner': (d) => { const h = d.heads[0]; h.key = h.key.replace('org1/', 'org2/'); h.url = h.url.replace('/org1/', '/org2/'); },
       'signs more than host': (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-SignedHeaders=host', 'X-Amz-SignedHeaders=host%3Brange'); },
       'an extra query parameter': (d) => { d.heads[0].url += '&x-id=GetObject'; },
+      'a parameter swapped for another': (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-Signature=abc', 'x-id=GetObject'); },
       'lasts past five minutes': (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-Expires=300', 'X-Amz-Expires=360'); d.expires_at = iso(Date.parse(d.expires_at) + 60 * 1000); },
       'another epoch in the key': (d) => { const h = d.heads[0]; h.key = h.key.replace('/1/pool/', '/2/pool/'); h.url = h.url.replace('/acct1/1/', '/acct1/2/'); },
       'expires_at disagrees': (d) => { d.expires_at = iso(Date.now() + 60 * 60 * 1000); },
@@ -392,4 +393,43 @@ test('review b1 r3: a local coordinator\'s head link may have no bucket segment,
   const url = `http://127.0.0.1:9/${key}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abc`;
   const r = up.parsePoolHead({ epoch: 1, expires_at: iso(expMs), heads: [{ key, url }], unknown: [] }, [pname(1)], OWNER, null, '1');
   assert.equal(r.ok, true, r.because);
+});
+
+test('review b1 r4: exactness cases that keep the count right, and an extra upload', async () => {
+  const b = await bucket();
+  try {
+    const names = [pname(1), pname(2)];
+    const cases = {
+      'a repeated head (count kept)': [[pname(1)], (d) => { d.heads.push(d.heads[0]); }],
+      'unknown swapped for an unasked name': [[], (d) => { d.unknown = [pname(1), pname(7)]; }],
+      'unknown twice (count kept)': [[], (d) => { d.unknown = [pname(1), pname(2), pname(2)]; }],
+      'two path segments before the key': [[pname(1)], (d) => { d.heads[0].url = d.heads[0].url.replace('/bucket/', '/bucket/extra/'); }],
+    };
+    up.allowHttpForTests(true);
+    for (const [what, [rows, tamper]] of Object.entries(cases)) {
+      assert.equal((await up.askPoolHead(coordinator(b, { rows, tamper }).macRequest, names, OWNER, null, '1')).ok, false, what);
+    }
+    const extra = coordinator(b, { tamper: (d) => { d.pool_uploads.push(d.pool_uploads[0]); } });
+    assert.equal((await up.askPoolGrant(extra.macRequest, [entry(1)], OWNER, null, '1')).ok, false, 'an extra pool upload');
+    const g = await up.askPoolGrant(coordinator(b).macRequest, [entry(1)], OWNER, null, '1');
+    assert.equal(g.period, '2026-W53', 'the period is passed on');
+  } finally { await b.close(); }
+});
+
+test('review b1 r4: no seals is unreadable; storedMatches needs a stored kind; Content-Length must be digits; any 5xx retries', async () => {
+  const found = { kind: 'found', etag: 'a'.repeat(32), length: 5000 };
+  assert.deepEqual(up.headProves(found, []), { verdict: 'unreadable' });
+  assert.deepEqual(up.headProves(found, undefined), { verdict: 'unreadable' });
+  assert.equal(up.storedMatches({ kind: 'exists', etag: 'a'.repeat(32) }, 'a'.repeat(32)), false);
+  const b = await bucket();
+  try {
+    const c = coordinator(b, { rows: [pname(1)] });
+    const h = await up.askPoolHead(c.macRequest, [pname(1)], OWNER, null, '1');
+    const url = h.heads.get(pname(1)).url;
+    const fake = async () => ({ status: 200, body: null, headers: { get: (n) => ({ etag: '"' + 'a'.repeat(32) + '"', 'content-length': '0x10' })[n] } });
+    assert.equal((await up.headPool(fake, url)).length, null, 'a non-digit length is unreadable');
+    b.script.set(keyOf(pname(1)), [[502], [504]]);
+    assert.equal((await up.headPool(fetch, url)).kind, 'retry', '502');
+    assert.equal((await up.headPool(fetch, url)).kind, 'retry', '504');
+  } finally { await b.close(); }
 });
