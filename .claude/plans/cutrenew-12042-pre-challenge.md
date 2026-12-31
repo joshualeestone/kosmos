@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: cutrenew-12042
-diff_hash: 0e0dbfddb2ce292b0e3e5fce505254acc35141677d3e20d0011594655d25b210
-validation: passed (yarn test:pre-pr PREPR_RC=0, 903 tests, 901 pass, 0 fail, on 9820579438)
+diff_hash: 90a75757b1b7d0e40f4f5fc780ab60501416ea79bca94b21ce08c7b4d14d32ff
+validation: passed (yarn test:pre-pr PREPR_RC=0, 903 tests, 0 fail, on f60a6a12d9)
 subdir_audit: passed (no subdir CLAUDE.md in the diff)
-timestamp: 2026-12-31T12:37:37Z
+timestamp: 2026-12-31T13:01:04Z
 iterations: 4
 converged: true
 ---
@@ -22,7 +22,7 @@ Scope: kosmos#12042. release.sh's step renewer gives a step 18 renewals (was 12)
 no claim, while the cut's marker was touched within its claim length plus a 60 minute margin; release.sh touches it at
 each step, renewal and prepush poll, and release-step8-rerun.sh at each of its steps.
 
-Validation: yarn test:pre-pr PREPR_RC=0, 903 tests, 901 pass, 0 fail, run on 9820579438.
+Validation: yarn test:pre-pr PREPR_RC=0, 903 tests, 0 fail, run on f60a6a12d9.
 
 ### Accepted residuals
 - Only the first other live cut marker is read; two live cuts need an override (each refuses a second).
