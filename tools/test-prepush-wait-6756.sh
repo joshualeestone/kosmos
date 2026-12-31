@@ -67,6 +67,9 @@ missing=""; for fn in $QFNS; do qfn_in_lib "$T/cut-guard-renamed.sh" "$fn" || mi
 # check, so they answer go here.
 kosmos_refuse_if_machine_claimed() { return 0; }; kosmos_refuse_if_light_side_live() { return 0; }
 kosmos_refuse_if_suite_live() { return 0; }; kosmos_refuse_if_harness_live() { return 0; }
+# kosmos#12042: _qh_clear asks for a live cut too. Stubbed like the rest, so this test does not see a real cut on this Mac
+# (it runs inside the cut's own step 3 suite, with a private marker dir its own-cut exception cannot read).
+kosmos_refuse_if_cut_live() { return 0; }; _qh_own_cut() { return 1; }
 
 LOCKF=/usr/bin/lockf
 if [ ! -x "$LOCKF" ]; then

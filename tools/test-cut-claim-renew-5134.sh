@@ -289,5 +289,29 @@ if [ "${c10:-}" = foreign-cookie ] && [ "${r10:-}" = none ] && grep -q "held by 
 else fail "#9713 mid-step restart over a foreign claim (cookie ${c10:-?}, renewer ${r10:-?}, said: $(cat "$T/arm10o" 2>/dev/null))"; fi
 rm -f "$CLAIM"
 
+# Arm 11 (kosmos#12042): with no KOSMOS_CUT_RENEW_MAX set, a step gets 18 renewals, not 12. Step 3+3b ran 9,311 to
+# 9,643 s on the 0.8.78 to 0.8.83 cuts, past 12 renewals and the claim (9,000 s), so the claim lapsed for its last
+# minutes. With a 1 s interval: the expiry still moves between about 14 s and 16.5 s (12 would have stopped at 12 s),
+# and the CONTROL, same arm: it stops, holding between about 26 s and 29 s, so the default is still a limit. The
+# gaps are wide because a renewal is a fork and runs late on a loaded machine.
+rm -f "$CLAIM"
+cut_run '
+  unset KOSMOS_CUT_RENEW_MAX
+  step "== 3+3b =="
+  sleep 14;  e14=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 2.5; e16=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 9.5; e26=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 3;   e29=$(awk "{print \$3}" "'"$CLAIM"'")
+  echo "$e14 $e16 $e26 $e29" > "'"$T"'/arm11"
+  cut_record_done 0
+  kosmos_release_machine
+'
+read -r e14 e16 e26 e29 < "$T/arm11" 2>/dev/null || true
+if [ -n "${e16:-}" ] && [ "${e16:-0}" -gt "${e14:-0}" ]; then pass "#12042 the default renews past 12 (expiry $e14 -> $e16 after 14 s)"
+else fail "#12042 the default stopped renewing by 14 s (expiry ${e14:-?} -> ${e16:-?}): still 12 renewals"; fi
+if [ -n "${e29:-}" ] && [ "$e29" = "$e26" ]; then pass "#12042 CONTROL: the default still stops (expiry holds at $e29 from 26 s to 29 s)"
+else fail "#12042 the default renewals did not stop by 26 s (expiry ${e26:-?} -> ${e29:-?})"; fi
+rm -f "$CLAIM"
+
 if [ "$fails" -eq 0 ]; then echo "test-cut-claim-renew-5134: all passed"; else echo "test-cut-claim-renew-5134: $fails failed"; fi
 [ "$fails" -eq 0 ]
