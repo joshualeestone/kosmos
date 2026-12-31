@@ -1,0 +1,138 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+// kosmos#10544 poolup (plan section 1): the name table's caps. The PROVED cap is applied by compaction (eviction keeps
+// the seal as a candidate); the seal cap is counted, and the HEAD pass at it asks about the oldest seals.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-poolcap-10544-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+const bs = require('./backupstate');
+const pt = require('./backuppooltable');
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+
+const MK = 'ab'.repeat(16);
+let n = 0;
+const ids = () => { n += 1; return [`o${n}`, `m${n}`]; };
+const name = (i) => crypto.createHash('sha256').update(`name ${i}`).digest('hex');
+const md5 = (i) => crypto.createHash('md5').update(`seal ${i}`).digest('hex');
+const seal = (i, period = '2026-W52') => ({ md5: md5(i), size: 100 + i, period });
+const block = () => bs.forEpoch({}, '4', { memberKeyId: MK });
+const LOCK = 3_000_000_000_000;
+const stat = (p, names) => ({ path: p, size: 10, mtimeNs: '1798000000000000000', ctimeNs: '1798000000000000001', ino: '1', scanKey: 'aa'.repeat(32), chunks: names.length, sealedBytes: 70, names });
+
+/* A table with names 1..k, each sealed and proved, name i locked at LOCK + i (so 1 is the oldest lock). */
+async function provedTable(k) {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  for (let i = 1; i <= k; i++) {
+    await t.addSeal(name(i), seal(i));
+    await t.prove(name(i), { md5: md5(i), size: 100 + i, lock: LOCK + i });
+  }
+  return { t, org, member, b };
+}
+const provedNames = (t) => [...t.names].filter(([, e]) => e.proved).map(([nm]) => nm).sort();
+
+test('past the cap, a compaction evicts the oldest-lock PROVED entries and keeps each seal as a candidate', async () => {
+  const { t, org, member, b } = await provedTable(5);
+  assert.deepEqual(await t.compact({ evict: { indexCap: 3 } }), { evicted: 2 });
+  assert.deepEqual(provedNames(t), [name(3), name(4), name(5)].sort(), 'the two oldest locks were evicted');
+  for (const i of [1, 2]) {
+    const e = t.names.get(name(i));
+    assert.equal(e.proved, null);
+    assert.deepEqual(e.seals, [seal(i)], 'the seal is kept as a candidate');
+  }
+  const back = await pt.loadTable(org, member, b);
+  assert.deepEqual(provedNames(back), provedNames(t), 'on disk as in memory');
+  assert.deepEqual(back.names.get(name(1)).seals, [seal(1)]);
+  // An evicted name can be proved again (a later run's extension or HEAD).
+  assert.equal(await back.prove(name(1), { md5: md5(1), size: 101, lock: LOCK + 9 }), true);
+  // CONTROL: at or under the cap, nothing is evicted; with no evict option, nothing either.
+  assert.deepEqual(await back.compact({ evict: { indexCap: 4 } }), { evicted: 0 });
+  assert.deepEqual(await back.compact(), { evicted: 0 });
+  assert.equal((await back.counts()).proved, 4);
+});
+
+test('a name of the last manifest, the pending manifest or this run\'s predictions is never evicted; the next oldest goes instead', async () => {
+  const { t, org, member, b } = await provedTable(6);
+  t.setManifestNames([name(1)]);
+  t.setPending({ names: [name(2)] });
+  assert.deepEqual(await t.compact({ evict: { indexCap: 3, keepNames: new Set([name(3)]) } }), { evicted: 3 });
+  assert.deepEqual(provedNames(t), [name(1), name(2), name(3)].sort(), 'the protected stay; 4, 5 and 6 are the oldest left');
+  assert.deepEqual(provedNames(await pt.loadTable(org, member, b)), provedNames(t));
+  // When too many are protected, fewer than the excess are evicted: the cap is never met by evicting a protected name.
+  const { t: u } = await provedTable(3);
+  assert.deepEqual(await u.compact({ evict: { indexCap: 0, keepNames: new Set([name(1), name(2), name(3)]) } }), { evicted: 0 });
+  assert.equal((await u.counts()).proved, 3);
+});
+
+test('the cap grows by the distinct names the kept stat entries use, and pruned entries do not count', async () => {
+  const { t } = await provedTable(5);
+  t.setStat(stat('/a', [name(1), name(2)]));
+  t.setStat(stat('/b', [name(2), name(9)]));                 // name(2) once; name(9) has no entry and still counts
+  assert.deepEqual(await t.compact({ evict: { indexCap: 2 } }), { evicted: 0 }, 'cap 2 + 3 stat names = 5');
+  assert.deepEqual(await t.compact({ keepPaths: new Set(['/a']), evict: { indexCap: 2 } }), { evicted: 1 }, 'cap 2 + 2 once /b is pruned');
+  assert.equal(t.names.get(name(1)).proved, null, 'the oldest lock');
+});
+
+test('equal locks break by name, so every run evicts the same entries', async () => {
+  const [org, member] = ids();
+  const t = await pt.startTable(org, member, block());
+  for (const i of [7, 3, 5]) { await t.addSeal(name(i), seal(i)); await t.prove(name(i), { md5: md5(i), size: 100 + i, lock: LOCK }); }
+  await t.compact({ evict: { indexCap: 2 } });
+  const evicted = [7, 3, 5].map(name).filter((nm) => !t.names.get(nm).proved);
+  assert.deepEqual(evicted, [[7, 3, 5].map(name).sort()[0]]);
+});
+
+test('an evict option that is not whole is refused before anything is written', async () => {
+  const { t, org, member, b } = await provedTable(2);
+  const before = fs.readFileSync(pt.fileFor(org, member));
+  for (const bad of [{ indexCap: -1 }, { indexCap: 1.5 }, { indexCap: '2' }, {}, { indexCap: 1, keepNames: [name(1)] }]) {
+    await assert.rejects(t.compact({ evict: bad }), TypeError);
+  }
+  assert.deepEqual(fs.readFileSync(pt.fileFor(org, member)), before);
+  assert.equal((await pt.loadTable(org, member, b)).names.size, 2);
+});
+
+test('counts, the seal cap, and the names the HEAD pass asks about: no proof, oldest seal period first', async () => {
+  const [org, member] = ids();
+  const t = await pt.startTable(org, member, block());
+  await t.addSeal(name(1), seal(1, '2026-W50'));
+  await t.addSeal(name(1), seal(11, '2026-W40'));            // its oldest seal is W40
+  await t.addSeal(name(2), seal(2, '2026-W45'));
+  await t.addSeal(name(3), seal(3, '2026-W30'));
+  await t.prove(name(3), { md5: md5(3), size: 103, lock: LOCK });   // proved: never offered,
+  await t.addSeal(name(3), seal(33, '2026-W01'));                   // even with a later seal older than every other
+  await t.addSeal(name(4), seal(4, '2026-W45'));
+  assert.deepEqual(await t.counts(), { names: 4, proved: 1, seals: 6 });
+  const order = [name(1), ...[name(2), name(4)].sort()];
+  assert.deepEqual(await t.oldestSealNames(10), order);
+  assert.deepEqual(await t.oldestSealNames(1), [name(1)]);
+  assert.deepEqual(await t.oldestSealNames(0), []);
+  await assert.rejects(t.oldestSealNames(-1), TypeError);
+  assert.equal(pt.sealCapFor(10), 40);
+  // An `unknown` answer for a name is then a drop, which the next load keeps.
+  assert.equal(await t.drop(name(1)), true);
+  assert.deepEqual(await t.oldestSealNames(10), [name(2), name(4)].sort());
+});
+
+test('a large table is walked in turns: the event loop runs during counts, oldestSealNames and an evicting compaction', { timeout: 60000 }, async () => {
+  const [org, member] = ids();
+  const t = await pt.startTable(org, member, block());
+  for (let i = 0; i < 12000; i++) {                            // memory only, as a load leaves it: no 12000 appends
+    t.applySeal(name(i), seal(i));
+    t.applyProof(name(i), { md5: md5(i), size: 100 + i, lock: LOCK + i });
+  }
+  for (const [what, call] of [['counts', () => t.counts()], ['oldestSealNames', () => t.oldestSealNames(5)], ['compact', () => t.compact({ evict: { indexCap: 100 } })]]) {
+    let turned = false;
+    setImmediate(() => { turned = true; });
+    await call();
+    assert.equal(turned, true, `${what}: the loop turned before it finished (a walk that never yields ends first)`);
+  }
+  assert.equal((await t.counts()).proved, 100);
+});
