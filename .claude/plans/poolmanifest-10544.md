@@ -9,12 +9,14 @@ stacked on b1 (#12045). Server: kosmos-relay `coordinator/src/backup.rs` (`Manif
   it as `pool_count` on the manifest grant. A bad count, or a hand-over pack with one, is refused before any grant.
 - `poolListsUsedUp(out)`: a manifest grant's 429 whose message says the period's pool lists are used up (the relay
   gives it the same code as a manifests or bytes 429, so plan section 5 tells them apart by message).
-- `poolBatchesOf(names)`: batches of at most 900 names, in order.
+- `poolBatchesOf(names)`: batches of at most 900 names, in order; null for anything but an array of 1 to 1,000,000
+  distinct pool names.
 - `askManifestPool(macRequest, manifestKey, names, declared, recordedBefore)`: one batch, signed afresh (askSigned
   signs a `replayed` one again once). Refuses before sending: no owner-shaped key, a count outside 1 to 1,000,000, a
   complete list, names not 1 to 900 distinct pool names, more names than are left, a body past 64 KiB.
-- `parseManifestPool(data, declared, recordedBefore)`: `pool_count` equals the declared count, `recorded` an integer
-  from recordedBefore to the count (a retried, recorded batch is answered as it was), `complete` when it reaches it.
+- `parseManifestPool(data, declared, recordedBefore, batchLen)`: `pool_count` equals the declared count, `recorded` an
+  integer from recordedBefore to recordedBefore + batchLen and never past the count (a batch whose answer was lost and
+  is sent again reads the same), `complete` when it reaches the count. No batchLen: refused.
   Refusals carry the relay's code for the walk; a batch spends no allowance, so no `grantSpent`.
 
 ## Not in this slice

@@ -200,3 +200,14 @@ test('review b3 r1: poolBatchesOf refuses what could never reach its count: a Se
   assert.equal(up.poolBatchesOf('abc'), null);
   assert.deepEqual(up.poolBatchesOf(all).map((b) => b.length), [900, 100]);   // CONTROL
 });
+
+test('review b3 r2: parseManifestPool without a batch size refuses (it would lose its ceiling), and poolBatchesOf refuses past 1,000,000', () => {
+  assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 0).ok, false);
+  assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 0, 0).ok, false);
+  assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 0, 10).ok, true);   // CONTROL
+  const big = new Array(up.MAX_POOL_PER_MANIFEST + 1);
+  for (let i = 0; i < big.length; i++) big[i] = i.toString(16).padStart(64, '0');
+  assert.equal(up.poolBatchesOf(big), null);
+  big.pop();
+  assert.equal(up.poolBatchesOf(big).length, Math.ceil(up.MAX_POOL_PER_MANIFEST / up.MAX_POOL_BATCH));   // CONTROL: the edge itself
+});
