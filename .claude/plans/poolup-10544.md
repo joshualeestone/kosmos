@@ -1,10 +1,18 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 3, written whole after seven design reviews. It replaces versions 1 and 2 entirely; the review log at the end
-keeps their history (its decision numbers refer to those versions). Nothing below is superseded by anything else.
+VERSION 4, written whole after eight design reviews. It replaces versions 1 to 3; the review log at the end keeps their
+history. WHY A FOURTH VERSION: every round of versions 2 and 3 found new failure paths in two features, a pool run that
+also placed some chunks at weekly keys (BURNED), and extends sent during the walk after a chunk's plaintext was gone.
+Version 4 has neither. Three properties replace them:
+- P1. A pool manifest names ONLY pool keys. Any anomaly a run cannot settle ROTATES the pool naming key; the next run is
+  a full upload into the pool under the new key, which costs exactly what a weekly run costs today.
+- P2. Every extend happens BEFORE the walk, from the last completed manifest's list, so nothing in the walk waits on a
+  chunk whose plaintext is gone.
+- P3. So a pool run never spends more objects or bytes than a weekly run of the same tree (a reused chunk costs one
+  object and no bytes instead of one object and its bytes). Today's allowance checks stay correct as they are.
 
-Behind KOSMOS_BACKUP_POOL (off by default; the relay refuses pool fields with `backup_pool_off` while its own switch is
-off). PREREQUISITES, all before this is switched on anywhere:
+Behind KOSMOS_BACKUP_POOL (off by default; the relay refuses pool fields with `backup_pool_off` while its switch is off).
+PREREQUISITES, all before this is switched on anywhere:
 - relay#1172 (pool routes) and relay#1173 (connector signs /extend and /manifest-pool), merged;
 - kosmos PR #12031 (Mac restore reads pool keys), kosmos-relay#1174 (Work screen reads pool keys);
 - kosmos#12032 (Renet: unchanged-tree skip, 4-hour pacing, per-period manifest-grant-request counter);
@@ -12,132 +20,133 @@ off). PREREQUISITES, all before this is switched on anywhere:
 - kosmos-relay#1176 (a period's pool lists charge distinct names, not every manifest's whole count).
 
 ## What finished looks like
-With the switch on, a week whose files did not change uploads no chunk bytes: each reused chunk this Mac proved is
-extended (one object, no bytes), new chunks go into the pool, and the manifest names every chunk with the epoch's pool
-naming key. Restore (#12031) and Work (relay#1174) read it.
+With the switch on, a week whose files did not change uploads no chunk bytes: each chunk is extended (one object, no
+bytes) and the manifest names it at its pool key. Restore (#12031) and Work (relay#1174) read it.
 
-## 1. The pool block (in the state file) and the name table (its own file)
-Pool block: epoch, memberKeyId, namingKey, namingKeyId, bucket, the name table's file name. A NEW pool naming key (and
-an empty name table) whenever: the epoch or member key changes; the name table is missing or unreadable (a rollback to a
-build without it); the bucket in a grant or /extend answer differs from the block's bucket (the relay's pool row has no
-bucket in it, backuppool.rs:25, so a moved bucket would sign retention against an object that is not there). Old pool
-objects then age out under the purge.
-Name table: its own file beside the state file, mode 0600, written as an append-only journal (one line per batch's
-results, appended after that batch's answers) and compacted every 5 minutes and at the end of a run. It holds, per name
-(raw 32 bytes): PROVED {lock, version id from the PUT, kept until kosmos-relay#1175 is settled} | LAPSED (no data) |
-BURNED; absence is NEW. It also holds the per-period WEEKLY-PLACED index (name -> weekly key, lock) for BURNED names.
-At the end of a run the name table is compacted BEFORE the state file records the run's completed manifest.
-Cap: PROVED and BURNED at no less than indexCapFor; LAPSED marks are capped separately and the oldest are dropped
-(to NEW) past it. Bad entries are dropped one at a time, never the whole table.
+## 1. What the Mac keeps
+In the state file, the POOL BLOCK: epoch, memberKeyId, namingKey, namingKeyId, bucket (set from the first grant or
+/extend answer under this key), the name table's file name, and rotationsThisPeriod.
+The NAME TABLE, its own file beside the state file (mode 0600; older builds never touch it): an append-only journal,
+every append starting on a fresh line (a torn last line is dropped, never joined), compacted every 5 minutes and at the
+end of a run, BEFORE the state file records the run's completed manifest. Per name (raw 32 bytes):
+- PROVED {lock, version id from the PUT, kept until kosmos-relay#1175 is settled}: this Mac's own pool PUT answered 200;
+- INTENT: a pool grant for this name was answered and its PUT sent, with no 200 seen yet (written before the PUT).
+Absence means not in the pool. It also holds the per-period SPEND LEDGER (objects and bytes granted, from grant and
+/extend answers), the period's transient-ending count, and the last completed manifest's distinct pool names.
+Cap at indexCapFor; past it the oldest PROVED entries are dropped (a dropped name is uploaded fresh: see 3, an INTENT-free
+412 rotates, so the cap is set at no less than the largest tree the allowance admits).
+ROTATE means: a new pool naming key, an empty name table, rotationsThisPeriod + 1, and the run ends (no manifest). A
+second rotation in one period instead marks the rest of the period WEEKLY-MODE (today's path). Rotation happens when:
+the epoch or member key changes; the name table is missing or unreadable; a grant or /extend answer names another bucket
+or epoch than the block (checked on the FIRST answer of the run, before anything is recorded); or 3 below says so.
+A new period starts its ledger at zero (the ledger is keyed by the coordinator's period string). A ledger that is
+missing for the current period while the table exists cannot happen except by tampering; it is read as spent in full.
 
-## 2. One chunk name in one run
-Every chunk the walk seals is named with the pool naming key. "Lasting refusal" below means 400, 403 or 404 from S3 on
-that request. "Transient" means 5xx after putOne's same-URL retries, a timeout, or a lost answer.
+## 2. Before the walk: extend what the last manifest used
+From the last completed manifest's distinct pool names, those PROVED with a lock before this week's manifest lock are
+extended (/extend in calls of at most 500; every retention request of an answer is sent before the next call):
+- retention 200 (with every check of section 4): the new lock is journaled.
+- /extend `unknown`: the entry is dropped (the purge forgot it; the walk uploads it fresh if it is still in the tree).
+- retention answered NoSuchKey: the entry is dropped (same).
+- expired, RequestTimeTooSkewed, RequestTimeout, IncompleteBody, 5xx, 429, a timeout, a lost answer: TRANSIENT.
+- AccessDenied (not expiry), any other 4xx, a 3xx: an ACCESS fault.
+A transient or access fault ends the run retryLater with NOTHING changed for that name (it keeps its old lock), after
+the answer's other requests are sent and journaled. Three such endings in one period mark it weekly-mode. /extend
+answering 429 `backup_quota` ends the run as today's quota refusals do.
+Names the last manifest did not use are never extended (they lapse; a folder that comes back is uploaded fresh, at a
+pool PUT that answers 200 once the purge removed the old object, or 412, see 3).
 
-| state now | what the run does | outcome |
-|---|---|---|
-| NEW | pool grant (`pool` entry), PUT to `<org>/<member>/<epoch>/pool/<name>` | 200: PROVED. 412: BURNED, and a weekly upload now (the plaintext is in hand). A request the grant deadline cut off before it was sent (`left`, backupupload.js:503): granted again, same name. Transient or lasting after a send: stays NEW, the run ends retryLater. |
-| PROVED, lock at or after this week's manifest lock | nothing | listed at its pool key |
-| PROVED with a short lock, or LAPSED | /extend (in calls of at most 500), then EVERY retention request in that answer is sent before anything else happens | 200: PROVED with the new lock. `unknown` from /extend: NEW. Lasting: BURNED. Transient: no change (PROVED keeps its old lock). Any outcome but 200 ends the run retryLater once all that answer's requests are sent, since its plaintext is not kept; the next run handles the name in its new state. |
-| BURNED | if the weekly-placed index has it for this period: nothing; else a weekly upload at a random key `<org>/<member>/<epoch>/<period>/<random>`, the weekly 412 rule as today, recorded in the index | listed at its weekly key |
+## 3. The walk
+Every chunk is named with the pool naming key.
+- PROVED with a lock at or after this week's manifest lock: listed at its pool key; nothing spent.
+- Otherwise: INTENT journaled, pool grant (`pool` entry), PUT to `<org>/<member>/<epoch>/pool/<name>` with putOne's
+  classes (backupupload.js:336-372):
+  - stored (200): PROVED.
+  - retry: the same URL while the grant lasts, as today; then TRANSIENT (end the run, as in 2).
+  - expired: a new grant for the same name, as today's uploader does.
+  - 412 on a name with INTENT from an EARLIER run (a killed run's PUT may have landed): /extend that name and send its
+    retention request; 200 makes it PROVED (accepted residual below); anything else ROTATES.
+  - 412 with no earlier INTENT: ROTATE (an object this Mac never sent is at its key).
+  - refused (any other): an ACCESS fault, as in 2.
+Accepted residual, stated for the reviewer: a 412 on an earlier-INTENT name is trusted after a retention 200 without
+reading the bytes. Only the holder of the upload key could have written that key first (kosmos-relay#1175 closes later
+overwrites); if it did, restore's openVerifiedChunk refuses the chunk, so the harm is unavailability, which that holder
+can cause anyway by deleting, never a silent wrong file. Without this, every kill would rotate (a full re-upload).
 
-Why this is safe: an object counts only if this Mac's own PUT answered 200 and its lock never lapsed unrenewed, or a
-lapsed one is renewed by retention 200 while the relay still has its row (with #1175 nobody else can have written a
-newer version). A 412 on a pool key never counts (someone else, or an earlier killed run, may have written it).
-Why it cannot loop: every non-200 either changes the name's state (NEW, BURNED) or is transient; transient endings set
-the tick's pool backoff (an hour, doubling to 6 hours, cleared by a completed run), and 3 transient endings in a row in
-a period make the rest of that period weekly-mode.
-A name missing from this run's tree is NOT removed: it keeps its state (a PROVED name lapses on its own and becomes a
-LAPSED mark). So a folder that is gone for a while (left out to fit, unmounted, a branch switch) comes back to its own
-objects, not to 412s.
-
-## 3. Exact checks on a retention request
+## 4. Exact checks on a retention request
 The expected XML is built byte for byte from `retain_until` (backup.rs:1508), Mode COMPLIANCE; content-md5 is that
 body's MD5; RetainUntilDate at or after this week's manifest lock and within the PUT ceiling (backupupload.js checkOne,
-29 to 39 days); the url's host and bucket are the pool block's bucket and its path the exact pool key; the signed
-headers exactly content-md5, content-length, host; the query exactly the SigV4 set plus `retention` (no versionId).
-Extensions are matched by key, never by position. Each answer's requests live GRANT_SECS.
+29 to 39 days); the url's host and bucket are the block's bucket and its path the exact pool key; signed headers exactly
+content-md5, content-length, host; the query exactly the SigV4 set plus `retention`. Matched by key, never by position.
 
-## 4. The manifest and its pool list
-The manifest carries the POOL naming key and its id (restore checks every name against it, backuprestore.js:102-115).
-Its pool list and `pool_count` hold only DISTINCT names whose object is at a pool key (the relay counts distinct names,
-db.rs:17271); weekly-placed names are ordinary chunks of the grant. The manifest PUT answers 200 before the first
-/manifest-pool batch. Before that batch the PENDING MANIFEST is saved: { manifestKey, period, epoch, memberKeyId,
-bucket, the distinct pool names from the SEALED manifest, poolCount, lastRecordedBatch }. Batches of at most 900 names
-(64 KiB signed-body cap; a test asserts the largest body fits), one in flight; every send is signed again with a fresh
-nonce; `replayed` means sign again and send. A resume starts after lastRecordedBatch.
-Outcomes of a batch:
-- recorded: lastRecordedBatch moves on; complete when the relay counts the list complete.
-- `backup_pool_stale`: extend that batch's names, send every retention request, retry the batch once. A name that
-  answers `unknown` or a lasting refusal changes state as in section 2 and the pending manifest is ABANDONED; a
-  transient answer keeps it pending and ends the run retryLater.
-- `backup_pool_budget`, `backup_bad_size`, `backup_bad_hash`: abandon THIS manifest only; the next run seals a new one.
-- `backup_pool_off`: abandon, pool-off remembered for a day.
-- transient: keep it pending, end the run retryLater.
-A pool run resumes a pending manifest before sealing a new one. A pending manifest older than 24 hours is abandoned. It
-never blocks a weekly-mode run.
+## 5. The manifest and its pool list
+The manifest carries the POOL naming key and its id (backuprestore.js:102-115). `pool_count` and the list are its
+DISTINCT pool names (db.rs:17271). The manifest PUT answers 200 before the first /manifest-pool batch. Before that batch
+the PENDING MANIFEST is saved in the name table: { manifestKey, period, epoch, memberKeyId, bucket, the distinct names
+of the manifest object this run sealed, poolCount, lastRecordedBatch }. Batches of at most 900 names (64 KiB
+signed-body cap; a test asserts the largest fits), one in flight, each signed afresh; `replayed` means sign again and
+send. A resume starts after lastRecordedBatch. Outcomes:
+- recorded: lastRecordedBatch moves on; COMPLETE when the relay counts the list complete. Only then does the table
+  record "last completed manifest" (its names drive section 2 next run, and #12032's unchanged skip).
+- `backup_pool_stale`: extend that batch's names (in two /extend calls: 900 > 500), send every retention request,
+  retry once. 200 for all: go on. Any name `unknown` or NoSuchKey, or a second stale: ABANDON.
+- `backup_pool_budget`, `backup_bad_size`, `backup_bad_hash`: ABANDON (the next run seals a new manifest).
+- `backup_pool_off`, or a connector that does not sign /manifest-pool: ABANDON, pool-off for a day.
+- `own_lineage`, `org_consent_changed`, `backup_not_member`: ABANDON and end the run with the reason today's weekly
+  path gives for that code.
+- transient: keep it pending, end the run retryLater (counted as in 2).
+ABANDON drops the pending manifest; nothing records it as completed. A pool run resumes a pending manifest before
+sealing a new one; one older than 24 hours is abandoned; it never blocks a weekly-mode run.
 
-## 5. Mode, cadence and allowance for each run
-Kept per coordinator period (in the state file): the spend ledger (objects and bytes granted, read from grant and
-/extend answers); #12032's manifest-grant-request counter (counted before sending, shared with the weekly path);
-marks: pool lists used up, weekly-mode, transient-ending count; the last completed manifest's tree digest and its spend.
-If the current period's ledger is MISSING (a rollback, an older build), it is read as already spent by one weekly-mode
-run of the tree's size.
-Before the walk, in order:
-a. #12032's rules: the unchanged skip (against the last COMPLETED manifest only), the 4-hour pacing, at most 40 grant
-   requests a period.
-b. Pool-off probe (spends nothing): /extend of one fresh random 64-hex name (answered `unknown`). Pool-off for a day
-   only on code `backup_pool_off`, the tunnel's exact refusal `does not sign POST "/v1/org/backup/extend"`
-   (crates/tunnel/src/coordinator.rs:882), or a 404 with no `backup_off` code. 5xx, 429, a timeout: retryLater.
-   `replayed`: signed again once, then retryLater. Any other refusal (409 org_consent_changed, say) ends the run with
-   the reason today's weekly path gives for that code.
-c. The estimate of this run's spend: the last completed pool run's objects and bytes in this period, or, with none,
-   every chunk treated as NEW: the sum of each file's chunk count, and its bytes.
-d. Pool mode if the period is not marked weekly-mode or pool-lists-used-up and ledger + estimate fits the allowance
-   (objects and bytes; the allowance is the standard 200,000 objects and 64 GiB, or for a personal account from the
-   status answer's backupWeeklyGb, the larger of 200,000 and 1,200 per GB). Else weekly mode if a weekly-sized run
-   fits. Else a SKIP: its own result flag (not ok, not a failure, no backoff), said once as "next backup at <time>".
-The pre-check inside the snapshot keeps today's bound of one object per listed chunk, plus 10 percent for 412s on NEW
-names, which then cost a second grant.
-The manifest grant's 429s are told apart by message, never by status alone: pool lists used up marks the period and
-the run ends with the delay said (it cannot reseal: reused chunks' plaintext is gone); manifests or bytes are
-overAllowance as today.
+## 6. Mode for each run, before anything is read or spent
+a. #12032's rules: the unchanged skip (against the last COMPLETED manifest), the 4-hour pacing, at most 40 manifest
+   grant requests a period.
+b. Weekly mode (today's path, unchanged) if: the switch is off; the period is marked weekly-mode; pool-off is
+   remembered; or the pool-lists-used-up mark is set.
+c. The pool-off probe, spending nothing: /extend of one fresh random 64-hex name (answered `unknown`). Pool-off for a
+   day only on code `backup_pool_off`, the tunnel's exact refusal `does not sign POST "/v1/org/backup/extend"`
+   (crates/tunnel/src/coordinator.rs:882), or a 404 with no `backup_off` code; that run goes on in weekly mode.
+   Transient: retryLater (counted). `replayed`: signed again once. Any other refusal ends the run with today's reason
+   for that code.
+d. Otherwise pool mode. No separate estimate: by P3 today's pre-check (one object per listed chunk, its bytes, against
+   the plan's caps) is an upper bound on a pool run, plus one object per earlier-INTENT name.
+The manifest grant's 429s are told apart by message, never by status alone: pool lists used up sets the mark and the
+run ends with the delay said (the next run is weekly mode); manifests or bytes are overAllowance as today.
 
-## 6. Company backups
-Same switch and code. A company bucket is pool-off on the relay today (5b handles it). Company runs get the name-table
-journal like every run (they have no checkpoint today; backupsnapshot.js:995 is plan-only).
+## 7. Company backups
+Same switch and code. A company bucket is pool-off on the relay today (6c handles it). Company runs journal the name
+table like every run.
 
 ## Weakest premise
-That the storage holds a verified object unchanged for its lock (kosmos-relay#1175). Second: that a real tree fits the
-cadence: measure the largest real tree's chunk count, and each plan's allowance, before switch-on.
+That the storage holds a verified object unchanged for its lock (kosmos-relay#1175). Second: the accepted residual in 3.
+Third: that rotation is rare; if a real fleet rotates weekly, the pool saves nothing and should stay off.
 
 ## Order of work
-a. backupstate: the pool block, the period entry's new fields, the name-table file (journal, compaction, caps, bad
-   entries); writeSteps keeps every new field.
-b. backupupload: pool grant entries and pool_uploads (deterministic key check; 412 is BURNED, never "present"), /extend
-   and retention with section 3, /manifest-pool batches and their outcomes.
-c. backupsnapshot: pool mode (section 2, the manifest of section 4), the pending manifest.
-d. backuprun and backuptick: the switch, section 5 (probe, estimate, mode, skip, 429s), the pool backoff.
-e. A drill on a staging relay with the pool on (needs-event, not this PR): retention to the same date under
-   COMPLIANCE, and what a retention request answers for a missing key.
+a. backupstate: the pool block; the name table file (journal, fresh-line appends, compaction, cap, ledger, pending
+   manifest); writeSteps keeps the pool block.
+b. backupupload: pool grant entries and pool_uploads (deterministic key check; 412 handled by section 3, never
+   "present"), /extend and retention with section 4, /manifest-pool batches and their outcomes.
+c. backupsnapshot: pool mode (sections 2, 3, 5), rotation.
+d. backuprun and backuptick: the switch, section 6.
+e. A drill on a staging relay with the pool on (needs-event): retention to the same date under COMPLIANCE, and what a
+   retention request answers for a missing key.
 
 ## Checks to write
-- Two weeks, same files: week 2 uploads no chunk bytes, extends each PROVED name once, records the list; restore of
-  week 2 byte for byte.
-- Every row of section 2's table, both arms; a mixed manifest (pool and weekly keys) restores; the list holds only
-  distinct pool-keyed names (two files sharing a chunk count it once).
-- A retention 404 for a PROVED name makes it BURNED and the next run completes (the review 7 blocker).
-- A changed bucket makes a new naming key; a missing name table makes a new naming key.
-- A name absent from one run's tree and back the next is still PROVED (no 412).
-- A kill after N batches: the journal keeps every name proved before it.
-- BURNED costs bytes once a period, not once a run.
-- Pending manifest: a lost answer resumes after lastRecordedBatch; stale; budget abandons only that manifest;
-  replayed re-signs; 24 hours; never blocks weekly.
-- Probe: spends nothing; each of its outcomes, the tunnel text stubbed from the tunnel with a control on another route.
-- Mode: a missing ledger reads as spent; a too-big run skips with nothing spent; 3 transient endings make weekly mode.
-- Mutants: success before the last batch; a 412 counted as proved; an extend ANSWER counted as proof (no retention
-  200); recording before the manifest PUT's 200; matching extensions by position; a weekly-placed name in the pool
-  list; a BURNED name uploaded every run; poolCount counting references.
+- Two weeks, same files: week 2 uploads no chunk bytes, extends each name once before the walk, records the list;
+  restore of week 2 byte for byte.
+- Every outcome of sections 2, 3 and 5, both arms; a manifest never lists a non-pool key.
+- A killed run: its INTENT names answer 412 next run and become PROVED after retention 200; a 412 with no INTENT rotates.
+- Rotation: a second one in a period makes weekly mode; a bucket or epoch mismatch on the first answer rotates with
+  nothing recorded; a missing name table rotates.
+- A retention NoSuchKey drops the entry and the walk uploads it; AccessDenied ends the run with nothing changed; three
+  endings make weekly mode.
+- A new period's ledger starts at zero (a big tree is not skipped on Monday).
+- Pending manifest: resumes after lastRecordedBatch; stale; budget abandons; replayed re-signs; 24 hours; never blocks
+  weekly.
+- Probe: spends nothing; each outcome; the tunnel text stubbed from the tunnel with a control on another route.
+- Mutants: success before the last batch; a 412 trusted with no INTENT; an extend answer counted as proof (no retention
+  200); recording before the manifest PUT's 200; matching extensions by position; a weekly key in a pool manifest;
+  poolCount counting references; extending names the last manifest did not use.
 
 ## Review log
 - Design review 1 (opus): 2 BLOCKER, 8 WARNING, 5 NIT, all folded in above. BLOCKER: an /extend answer is not a lock
@@ -181,3 +190,12 @@ e. A drill on a staging relay with the pool on (needs-event, not this PR): reten
   (section 4); every retention request in an answer is sent, transient endings counted (section 2); the weekly-placed
   index is in the name table (section 1); a missing ledger reads as spent (section 5). NITs: replayed one way;
   distinct poolCount; `left` regranted; write order and 0600; version id kept for #1175; first-run estimate (5c).
+- Design review 8 (sonnet) on version 3: 4 BLOCKER, 5 WARNING, 3 NIT -> VERSION 4 (P1-P3: pool manifests list only
+  pool keys, anomalies rotate the naming key, extends before the walk). BLOCKERs: a new week read as a rollback (a new
+  period's ledger starts at zero, section 1); ending at each /extend non-200 took 100 runs to converge (unknown and
+  NoSuchKey drop the entry and the run goes on, section 2); 400/403/404 burned good names on passing faults (putOne's
+  classes: expiry, skew, timeouts are transient; AccessDenied is an access fault that changes nothing); a lasting
+  refusal on a NEW PUT ended every run (access faults count toward weekly mode). WARNINGs: estimate after a reset or a
+  partial run (no estimate needed, P3); the pre-check plus 10 percent (today's bound plus INTENT names); bucket or epoch
+  mid-run (checked on the first answer, rotates); missing outcomes (section 5 lists them); the personal byte cap
+  (today's pre-check already applies it, P3). NITs: torn journal line; past-cap PROVED; "from the sealed manifest".
