@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#10934 (Josh, 12-12 16:56): Apple's "Download on the App Store" badge, kept up at the bottom left of the desktop
- * app, with an X on hover that hides it. A close is a rest of SBADGE_BACK_MS, then it comes back. Never on a phone or in
+ * app, with an X on hover that hides it. kosmos#12049: Google Play's badge beside it, and a close is kept for good. Never on a phone or in
  * the iPhone app. The page's own functions are lifted and run against a small stand-in document; each test has an arm
  * that can fail.
  */
@@ -15,7 +15,8 @@ const page = require('./test-support/page');
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
 const STORE = 'https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543';
-const DAY = 24 * 60 * 60 * 1000;
+const PLAY = 'https://play.google.com/store/apps/details?id=io.kosmos.app';
+const KEY = 'kosmos.storeBadges.closedAt';
 const constOf = (name) => { const m = SCRIPT.match(new RegExp('\\nconst ' + name + ' = ([^;]+);')); return m && m[1]; };
 
 /* A stand-in for the few document calls the badge makes: enough to see what it adds, where, and what the X does. */
@@ -66,33 +67,34 @@ function fakeStorage(init) {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m };
 }
 function lift(env) {
-  const names = ['sbadgeClosedRecently', 'sbadgeClose', 'sbadgeInit'];
+  const names = ['sbadgeClosed', 'sbadgeClose', 'sbadgeInit'];
   const src = page.liftAll(SCRIPT, names);
-  return new Function('document', 'localStorage', 'WN_APP_STORE', 'SBADGE_KEY', 'SBADGE_BACK_MS', 'wnOnPhone', 'Date', 'focusBoardHome',
+  return new Function('document', 'localStorage', 'WN_APP_STORE', 'PLAY_STORE', 'SBADGE_KEY', 'wnOnPhone', 'Date', 'focusBoardHome',
     src + '\nreturn { ' + names.join(', ') + ' };')(
-    env.document, env.localStorage, STORE, 'kosmos.storeBadge.closedAt', 30 * DAY, env.wnOnPhone, env.Date || Date, env.home);
+    env.document, env.localStorage, STORE, PLAY, KEY, env.wnOnPhone, env.Date || Date, env.home);
 }
 
-test('kosmos#10934: the constants: the key, 30 days, and the same App Store address as What\'s New', () => {
-  assert.equal(constOf('SBADGE_KEY'), "'kosmos.storeBadge.closedAt'");
-  assert.equal(constOf('SBADGE_BACK_MS'), '30 * 24 * 60 * 60 * 1000');
+test('kosmos#10934, kosmos#12049: the constants: a new key, no rest period, and the same store addresses as elsewhere', () => {
+  assert.equal(constOf('SBADGE_KEY'), "'" + KEY + "'");
+  assert.equal(constOf('SBADGE_BACK_MS'), null, 'the 30-day rest is back');
   assert.equal(constOf('WN_APP_STORE'), "'" + STORE + "'");
+  assert.equal(constOf('PLAY_STORE'), "'" + PLAY + "'");
+  // PLAY_STORE is declared before the line that may run sbadgeInit at once (a const read before it is set throws).
+  assert.ok(SCRIPT.indexOf('\nconst PLAY_STORE = ') < SCRIPT.indexOf("\nif (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sbadgeInit)"),
+    'PLAY_STORE is set after sbadgeInit can run');
 });
 
-test('kosmos#10934: a close rests the badge for 30 days, then it comes back; a bad or future time is no close', () => {
-  const now = Date.UTC(2026, 11, 12, 23, 0, 0);
-  const at = (v) => lift({ document: fakeDom().document, localStorage: fakeStorage(v === undefined ? {} : { 'kosmos.storeBadge.closedAt': v }) }).sbadgeClosedRecently(now);
-  assert.equal(at(undefined), false, 'never closed');
-  assert.equal(at(String(now - DAY)), true, 'closed yesterday');
-  assert.equal(at(String(now - 29 * DAY)), true, 'closed 29 days ago');
-  assert.equal(at(String(now - 30 * DAY)), false, 'CONTROL: 30 days on, it is back');
-  assert.equal(at(String(now + DAY)), false, 'a time in the future (a clock set back) is no close');
-  assert.equal(at('soon'), false, 'an unreadable value is no close');
+test('kosmos#12049: a close is kept for good; the old 30-day key does not hide the pair', () => {
+  const at = (init) => lift({ document: fakeDom().document, localStorage: fakeStorage(init) }).sbadgeClosed();
+  assert.equal(at({}), false, 'never closed');
+  assert.equal(at({ [KEY]: String(Date.UTC(2026, 11, 31)) }), true, 'closed');
+  assert.equal(at({ [KEY]: String(Date.UTC(2020, 0, 1)) }), true, 'closed years ago: still closed');
+  assert.equal(at({ 'kosmos.storeBadge.closedAt': String(Date.now()) }), false, 'a close of the App Store badge alone (#10934) hid the pair');
   const throwing = { getItem() { throw new Error('blocked'); } };
-  assert.equal(lift({ document: fakeDom().document, localStorage: throwing }).sbadgeClosedRecently(now), false, 'storage that throws: shown');
+  assert.equal(lift({ document: fakeDom().document, localStorage: throwing }).sbadgeClosed(), false, 'storage that throws: shown');
 });
 
-test('kosmos#10934: on a desktop it adds one badge, Apple\'s artwork linked to the App Store, with its X', () => {
+test('kosmos#10934, kosmos#12049: on a desktop it adds the App Store badge, then Google Play\'s, with one X', () => {
   const dom = fakeDom();
   const f = lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false });
   f.sbadgeInit();
@@ -100,12 +102,17 @@ test('kosmos#10934: on a desktop it adds one badge, Apple\'s artwork linked to t
   const el = dom.body.children[0];
   assert.equal(el.id, 'sbadge'); assert.equal(el.className, 'sbadge');
   assert.ok(dom.classes.has('has-sbadge'));
-  assert.match(el.innerHTML, new RegExp('^<a href="' + STORE.replace(/[.?/]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener">'));
+  assert.match(el.innerHTML, new RegExp('^<a href="' + STORE.replace(/[.?/]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener" aria-label="Download on the App Store \\(opens in your browser\\)">'));
   // Mona Lisa's review: Apple's black badge in both themes, the only artwork (the same as the Kosmos+ pane's).
   assert.match(el.innerHTML, /<img src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
-  assert.equal((el.innerHTML.match(/<img /g) || []).length, 1);
+  // kosmos#12049: Google's artwork (the Kosmos+ pane's), linked to the Play listing, after Apple's.
+  assert.match(el.innerHTML, new RegExp('</a><a class="sbadge-play" href="' + PLAY.replace(/[.?/]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener" aria-label="Get it on Google Play \\(opens in your browser\\)"><img src="/icons/google-play-badge\\.png" alt="Get it on Google Play" height="60"><span class="vh"> \\(opens in your browser\\)</span></a><button '));
+  assert.equal((el.innerHTML.match(/<img /g) || []).length, 2);
+  assert.equal((el.innerHTML.match(/<button /g) || []).length, 1, 'one X for the pair');
   assert.doesNotMatch(el.innerHTML, /app-store-white/);
-  assert.match(el.innerHTML, /<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge">&times;<\/button>$/);
+  // kosmos#12049: the X is a drawn cross of two bars, hidden from assistive tech, so the button's label is its only name.
+  assert.match(el.innerHTML, /<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the store badges"><span class="sbadge-xbar" aria-hidden="true"><\/span><span class="sbadge-xbar" aria-hidden="true"><\/span><\/button>$/);
+  assert.doesNotMatch(el.innerHTML, /&times;|<svg/, 'neither the old text glyph nor an inline svg');
   f.sbadgeInit();
   assert.equal(dom.body.children.length, 1, 'a second run adds no second badge');
 });
@@ -122,10 +129,10 @@ test('kosmos#10934: the X hides it and keeps the time; the next launch then leav
   x.listeners.click();
   assert.equal(dom.body.children.length, 0, 'the badge is still there after its X');
   assert.ok(!dom.classes.has('has-sbadge'));
-  assert.equal(store.map.get('kosmos.storeBadge.closedAt'), String(now));
+  assert.equal(store.map.get(KEY), String(now));
   const next = fakeDom();
   lift({ document: next.document, localStorage: store, wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
-  assert.equal(next.body.children.length, 0, 'the next launch showed it again inside the 30 days');
+  assert.equal(next.body.children.length, 0, 'the next launch showed it again');
   const fresh = fakeDom();
   lift({ document: fresh.document, localStorage: fakeStorage(), wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
   assert.equal(fresh.body.children.length, 1, 'CONTROL: never closed, shown');
@@ -148,7 +155,7 @@ test('kosmos#10934: never on a phone or in the iPhone app, in the script and in 
   // The CSS hides it whatever the script did: the iPhone app's mark, a narrow window, a screen with no hover.
   assert.match(PAGE, /\nhtml\.kapptabs \.sbadge, body\.myagents-folded \.sbadge \{ display: none; \}\n/);
   assert.match(PAGE, /\n@media not all and \(min-width: 1160px\), not all and \(hover: hover\) \{ \.sbadge \{ display: none; \} \}\n/);
-  assert.match(PAGE, /\n@media \(min-width: 1160px\) and \(hover: hover\) \{ html:not\(\.kapptabs\) body\.has-sbadge[^\n]*padding-bottom: 72px/, 'the hide is the exact complement of this rule, in width and in hover');
+  assert.match(PAGE, /\n@media \(min-width: 1160px\) and \(hover: hover\) \{ html:not\(\.kapptabs\) body\.has-sbadge[^\n]*padding-bottom: 122px/, 'the hide is the exact complement of this rule, in width and in hover');
   // The width is the board's own for a side column; if that moves, this one is asked about.
   assert.match(SCRIPT, /\nconst MY_AGENTS_MIN_WIDTH = 1160;/);
   // The X shows on hover and keyboard focus only.
@@ -171,6 +178,14 @@ test('kosmos#10934 design review: the pinned badge is the black one in both them
   assert.doesNotMatch(PAGE, /\.sbadge:focus-within/);
   // Review 6: not in the one-screen layout, nor over the Tasks page's sticky Close them bar.
   assert.match(PAGE, /\nbody\.consolidated \.sbadge \{ display: none; \}\nbody:has\(#panel-tasks:not\(\[hidden\]\) #tsk-bulk:not\(\[hidden\]\)\) \.sbadge \{ display: none; \}/);
+  // kosmos#12049: Google's badge drawn as in the Kosmos+ pane, 10 px from Apple's; stacked where My Agents is too narrow.
+  assert.match(PAGE, /\n\.sbadge > a \+ a \{ margin-left: 10px; \}\n\.sbadge > a\.sbadge-play img \{ height: 60px; margin: -10px; pointer-events: none; \}/);
+  assert.match(PAGE, /\n#s-sec-plus \.plus-store-play img \{ height: 60px; margin: -10px; \}\n/, 'the pane and the board draw Google\'s badge differently');
+  assert.match(PAGE, /\nbody\.has-myagents \.sbadge > a \{ display: block; width: max-content; \}\nbody\.has-myagents \.sbadge > a \+ a \{ margin: 10px 0 0; \}\nbody\.has-myagents \.sbadge-x \{ top: 33px; \}\n/);
+  // Not in an open project room (its composer is inside the pair's reach), in a rule of its own.
+  assert.ok(PAGE.includes('\n#panel-projects:not([hidden]):has(#pj-one-view:not([hidden])) ~ .sbadge { display: none; }'), 'the badges show in a project room');
+  // Nor on an agent's page without My Agents, where nothing stacks them.
+  assert.ok(PAGE.includes('\nbody:not(.has-myagents) #panel-detail:not([hidden]) ~ .sbadge { display: none; }'), 'the badges show beside an agent\'s composer');
   assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
 
