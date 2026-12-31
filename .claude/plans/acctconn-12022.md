@@ -158,3 +158,7 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   - NIT a late tab-open GET could replace a newer Refresh paint: FIXED, caPaint ignores an answer older than the list on
     screen unless it is an unchecked one (browser arm; mutation red).
   - NIT two unwrapped header lines: FIXED.
+- R12 (sonnet, at 1be0498a9a): 0 BLOCKER, 1 WARNING (reasoned), 0 CONVENTION.
+  - W (introduced by my R11 skip) after the clock was set back, a real Refresh answer stamped before the list on screen
+    was not painted, nor its hide applied: FIXED, the older-answer skip applies only to the tab-open GET (caPaint's
+    fromOpen); a Refresh answer is always painted. Browser arm with a future-stamped list on screen; mutation red.
