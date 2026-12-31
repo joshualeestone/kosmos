@@ -12,7 +12,7 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
 2. Windows trailing by more than one version, or by any version for more than 24 h, is an alarm reason
    of its own (`windows-behind`), so it posts, repeats daily and clears like the other reasons.
 3. A Windows read that fails never turns the Mac verdict into could-not-tell; it is named in the
-   Windows line instead.
+   Windows line instead, and after 24 h of failing it is the reason `windows-unknown`.
 
 ## Design
 
@@ -44,9 +44,15 @@ than by 404 (no built.at included), counts as published with no cut time. Both l
 
 ## Weakest part
 
-A Windows read that keeps failing is only said when something else posts (an alarm, a clear, or the
-weekly still-watching line on the card), because it is not a reason of its own. Would change my mind:
-the release owner wanting a broken Windows read to page on its own.
+Was: a Windows read that keeps failing would only be said when something else posted. Reviews 2 and 3
+both raised it, so I reversed that: a Windows reading could-not-tell for more than 24 h is the reason
+`windows-unknown` (its start is kept in the state file as `winUnknownSince`), and it posts, repeats
+and clears like the others. It still never makes the Mac verdict could-not-tell. `--check` reads no
+state, so it never shows windows-unknown.
+
+What is weakest now: the hours behind come from the first Mac build Windows lacks whose manifest
+reads. When an earlier one fails, the hours are a floor and the message says "at least". Would change
+my mind: the release owner wanting the alarm to hold off until the count is exact.
 
 ## Validation
 

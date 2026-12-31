@@ -13,10 +13,12 @@
  * three Mac releases and nothing said so. Its version is placed in main's first-parent package.json
  * history (each release bumps it once), which gives how many versions it trails; its hours run from
  * when the first Mac build Windows lacks was cut (that build's manifest built.at). A Windows read that
- * fails is named in the message and never makes the Mac verdict could-not-tell.
+ * fails is named in the message and never makes the Mac verdict could-not-tell; one that has failed for
+ * more than WIN_UNKNOWN_S is a reason of its own (windows-unknown), so the Windows watch cannot go dark.
  *
- * Cuts and promotes stay manual. This never cuts, promotes, or touches a pointer: it reads the two
- * served pointers (latest-staging.json, latest.json) and their manifests' app.commit and built.at,
+ * Cuts and promotes stay manual. This never cuts, promotes, or touches a pointer: it reads the three
+ * served pointers (latest-staging.json, latest.json and latest-win.json), the two Mac pointers'
+ * manifests' app.commit and built.at, and up to WIN_PROBES older Mac manifests for the Windows count,
  * counts with git, and posts. Main's hours run from the OLDEST commit not yet in staging, read on
  * main's FIRST-PARENT line only: its committer time there is when the work landed on main, whether it
  * was squashed or merged with a merge commit (a side branch's own commits can be days older than their
@@ -49,7 +51,8 @@
  * Exit: 0 no alarm, 1 alarm, 2 could not tell. EXIT 2 IS NOT A PASS.
  *
  * SEAMS (tests): GAP_ALARM_POINTERS (JSON {prod:{version,sha},staging:{version,sha}}, skips the
- * network; an optional win:{version} with macBuilt:{version: epoch s} measures Windows too),
+ * network; an optional win:{version} with macBuilt:{version: epoch s} measures Windows too, and
+ * win:{why} stands for a Windows pointer that could not be read),
  * KOSMOS_DIST_BASE, KOSMOS_DIST_ARCH, KOSMOS_REPO_DIR, GAP_ALARM_NO_FETCH=1, GAP_ALARM_NOW
  * (epoch seconds), GAP_ALARM_STATE, GAP_ALARM_MSG_CMD, GAP_ALARM_TO, GAP_ALARM_GH_CMD,
  * GAP_ALARM_ISSUE, GAP_ALARM_REDRAW (a stand-in for claude-redraw.js). Under the test runner it posts only through seams a test supplies.
@@ -83,16 +86,23 @@ const env = process.env;
    oldest commit waiting }. `staging` is staging against prod: { ahead, builtAt: when the staging
    build was cut (s) }. `windows`, when measured, is the Windows prod build against the Mac prod build:
    { version, behind: versions, since: when the first Mac build it lacks was cut (s) }, or
-   { unknown: true, why }. A Windows could-not-tell is never a reason: it is said in the message. */
+   { unknown: true, why }. A Windows could-not-tell is not a reason here: it is said in the message, and
+   main() makes it one (windows-unknown) once it has lasted WIN_UNKNOWN_S, from the state file. */
 function verdict({ main, staging, windows = null, now, t = THRESHOLDS }) {
   const hours = (at) => (typeof at === 'number' ? (now - at) / 3600 : 0);
   const reasons = [];
   if (main.ahead > t.mainCommits) reasons.push('main-commits');
   if (main.ahead > 0 && hours(main.oldestAt) > t.mainHours) reasons.push('main-hours');
   if (staging.ahead > 0 && hours(staging.builtAt) > t.stagingHours) reasons.push('staging-hours');
-  const win = !windows ? null : windows.unknown ? { unknown: true, why: windows.why }
-    : { version: windows.version, behind: windows.behind, hours: windows.behind > 0 ? Math.floor(hours(windows.since)) : 0, first: windows.first || null };
-  if (win && !win.unknown && (win.behind > t.winVersions || (win.behind > 0 && hours(windows.since) > t.winHours))) reasons.push('windows-behind');
+  let win = null;
+  if (windows && windows.unknown) win = { unknown: true, why: windows.why };
+  else if (windows) {
+    const winH = windows.behind > 0 ? hours(windows.since) : 0;
+    win = { version: windows.version, behind: windows.behind, hours: Math.floor(winH), first: windows.first || null, atLeast: !!windows.atLeast };
+    const tooMany = windows.behind > t.winVersions;
+    const tooLong = windows.behind > 0 && winH > t.winHours;
+    if (tooMany || tooLong) reasons.push('windows-behind');
+  }
   return {
     alarm: reasons.length > 0,
     reasons,
@@ -109,7 +119,7 @@ function windowsLine(v) {
   if (w.unknown) return ' Windows: could not tell (' + w.why + ').';
   if (w.behind === 0) return ' Windows ' + w.version + ' is not behind prod.';
   return ' Windows ' + w.version + ' is ' + w.behind + ' version' + (w.behind === 1 ? '' : 's') + ' behind prod ' + v.prodVersion
-    + (w.first ? ' (' + w.hours + ' h since ' + w.first + ' was cut).' : ' (when the first one it lacks was cut is unknown).');
+    + (w.first ? ' (' + (w.atLeast ? 'at least ' : '') + w.hours + ' h since ' + w.first + ' was cut).' : ' (when the first one it lacks was cut is unknown).');
 }
 
 /* Whether to post now, and what kind, from the verdict and the last post. Pure. */
@@ -137,7 +147,7 @@ function message(kind, v) {
   return 'gap alarm (kosmos#1050): ' + v.reasons.join(', ') + '. ' + line
     + ' Limits: main ' + THRESHOLDS.mainCommits + ' commits or ' + THRESHOLDS.mainHours + ' h past ' + (v.prodAhead ? 'prod' : 'staging') + '; staging '
     + THRESHOLDS.stagingHours + ' h past prod; Windows more than ' + THRESHOLDS.winVersions + ' version, or any for '
-    + THRESHOLDS.winHours + ' h, behind prod. Cuts are manual: cut or promote, or say on #1050 why not.';
+    + THRESHOLDS.winHours + ' h, behind prod, or unreadable for ' + WIN_UNKNOWN_S / 3600 + ' h. Cuts are manual: cut or promote, or say on #1050 why not.';
 }
 
 async function readPointer(base, arch, file) {
@@ -167,7 +177,8 @@ async function readWinVersion(base) {
 
 /* A Mac build's cut time (s) from its manifest, or null when it was never published on the Mac (404).
    The name is the one release.sh publishes and readPointer falls back to; if it ever changed, every
-   older version would read as never cut and only prod would count. */
+   older version would read as never cut and only prod would count. A manifest dist retention has
+   pruned reads the same as one never cut. */
 async function readMacBuilt(base, arch, version) {
   const r = await fetch(base + '/kosmos-' + version + '-' + arch + '.manifest.json', { signal: AbortSignal.timeout(12000) });
   if (r.status === 404) return null;
@@ -196,6 +207,8 @@ function versionList(repo, ref = 'origin/main') {
 /* Mac manifests read per run for the Windows count, at most (each read has a 12 s timeout, and the
    job is hourly). */
 const WIN_PROBES = 10;
+/* A Windows reading that has been could-not-tell this long is the reason windows-unknown (review 3). */
+const WIN_UNKNOWN_S = 24 * 3600;
 
 /* Windows against Mac prod, never throwing: a failure is { unknown, why } so the Mac verdict stands.
    `macBuilt(version)` gives a Mac build's cut time or null. */
@@ -214,6 +227,7 @@ async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt
     let behind = 0;
     let since = null;
     let first = null;
+    let atLeast = false;   // a counted version before `first` had no cut time, so the hours may be short
     let probes = 0;
     for (const v of list.slice(w + 1, p + 1)) {
       let at;
@@ -223,8 +237,9 @@ async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt
       if (at === null) continue;
       behind += 1;
       if (since === null && typeof at === 'number') { since = at; first = v; }
+      else if (since === null) atLeast = true;
     }
-    return { version: winVersion, behind, since, first };
+    return { version: winVersion, behind, since, first, atLeast };
   } catch (err) {
     return { unknown: true, why: String((err && err.message) || err) };
   }
@@ -492,7 +507,8 @@ async function main(argv) {
   if (argv.includes('--plist')) { process.stdout.write(plist()); return 0; }
   if (argv.includes('--install')) { process.stdout.write('installed ' + install() + '\n'); return 0; }
   const v = await gather();
-  const code = v.unknown ? 2 : v.alarm ? 1 : 0;
+  let code = v.unknown ? 2 : v.alarm ? 1 : 0;
+  // --check reads no state, so it never reports windows-unknown (that needs how long the read has failed).
   if (argv.includes('--check')) { process.stdout.write(JSON.stringify(v) + '\n'); return code; }
   /* No state to keep: say it at most once a day, in one fixed hour of the UTC day, and name the
      problem, rather than every hour (and rather than never, for a could-not-tell). With no state a
@@ -510,9 +526,19 @@ async function main(argv) {
   // otherwise v.now - unknownSince stays negative and could-not-tell is never said (review 10).
   const since = state ? Number(state.unknownSince) : NaN;
   const unknownSince = v.unknown ? (Number.isFinite(since) && since > 0 && since <= v.now ? since : v.now) : null;
+  /* When the Windows reading began to fail, kept like unknownSince. A run that could not tell at all
+     measured no Windows, so it keeps the stamp it found. Past WIN_UNKNOWN_S the failure is a reason. */
+  const wPrev = state ? Number(state.winUnknownSince) : NaN;
+  const wKept = Number.isFinite(wPrev) && wPrev > 0 && wPrev <= v.now ? wPrev : null;
+  const winUnknownSince = v.unknown ? wKept : v.windows && v.windows.unknown ? (wKept || v.now) : null;
+  if (!v.unknown && winUnknownSince !== null && v.now - winUnknownSince > WIN_UNKNOWN_S) {
+    v.reasons.push('windows-unknown');
+    v.alarm = true;
+    code = 1;
+  }
   if (!noState && v.unknown && v.now - unknownSince < UNKNOWN_GRACE_S) {
     // Not yet: record the run and when this spell began, and say nothing.
-    writeState({ pane: lastFor(state, 'pane', v.now), card: lastFor(state, 'card', v.now), lastRunAt: v.now, unknownSince });
+    writeState({ pane: lastFor(state, 'pane', v.now), card: lastFor(state, 'card', v.now), lastRunAt: v.now, unknownSince, winUnknownSince });
     return code;
   }
   const next = {};
@@ -561,7 +587,7 @@ async function main(argv) {
     process.stdout.write(new Date(v.now * 1000).toISOString() + ' ' + (sentTo.length ? 'posted to ' + sentTo.join(' and ') : 'posted NOWHERE') + ': ' + text + '\n');
   }
   // Every run writes, so lastRunAt shows the job is alive (review 7).
-  writeState({ pane: next.pane, card: next.card, lastRunAt: v.now, unknownSince });
+  writeState({ pane: next.pane, card: next.card, lastRunAt: v.now, unknownSince, winUnknownSince });
   return code;
 }
 
