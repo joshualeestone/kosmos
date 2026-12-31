@@ -8,8 +8,8 @@
  *   { ok: true, asked, charged, extended, demoted, remaining?, poolListsRemaining?, manifestsRemaining? }
  *   { ok: false, end, because, code?, asked, charged, extended, demoted, ... }   the run ends (the caller falls through to weekly)
  *   asked holds every name sent to the relay that it may have counted: answered, refused, or lost (all but a request
- *   never sent). A request refused as replayed is counted too: an earlier delivery of the same body may have been
- *   charged (review c1 r10, measured: a double replay reads status 401). It is an UPPER bound on the charge: the relay charges only names it has a row for, and a name answered
+ *   never sent). A request refused as replayed is counted too, even when its retry was never sent: an earlier delivery
+ *   of the same body may have been charged (review c1 r10, r11; askSigned marks it reached). It is an UPPER bound on the charge: the relay charges only names it has a row for, and a name answered
  *   unknown for having no row is not charged (kosmos-relay backup.rs take_quota(known)). charged counts the passing
  *   answers' extensions, a LOWER bound (a row forgotten between the relay's read and write is unknown yet charged).
  *   remaining, poolListsRemaining and manifestsRemaining are the last passing answer's, the relay's own figures, for the
@@ -35,8 +35,7 @@
  *   'weekly'  a transient (askSigned's retryLater, a coordinator 5xx, putRetention's retry or expired, a link in its
  *             last minute on this Mac's clock unless two or more requests so far are all 403), the extend allowance used up (429 backup_quota), a request that never
  *             reached the relay (the board busy or not connected, or askExtend's own input checks), or a journal write
- *             that failed. Nothing changed for the name it was on. Inside an answer, any of these is access instead
- *             once the pass has a 403 and a NoSuchKey (the third 403 rule).
+ *             that failed. Nothing changed for the name it was on.
  *   'access'  an access fault: an answer that failed section 4's checks, a 3xx or any other 4xx from the coordinator,
  *             a retention request refused, or a 403 by the rules above. The caller sets accessFaultSince.
  *   'moved'   the answer is under another key epoch (otherEpoch) or bucket (otherBucket): rotation is the caller's.
@@ -48,6 +47,9 @@
  * Also weekly: a coordinator 408, replayed after askSigned's fresh signature, a 401 with no code (this Mac's clock or
  * identity), and a request this Mac's own fetch refused. `bucketPrefix` is returned when the caller gave no bucket: the first answer's,
  * which every later answer of the pass must share.
+ * Inside an answer, an ending that would be weekly (a retry or expired retention answer, the links running out, this
+ * Mac's own fetch refusing a request, a failed journal write of a prove or a NoSuchKey demotion) is access instead once
+ * the pass has a 403 and a NoSuchKey (the third 403 rule).
  * The re-gate (plan section 3, RE-GATE) is the caller's: `demoted` are the names that now cost today's cost.
  */
 const up = require('./backupupload');
@@ -101,97 +103,105 @@ async function extendPass(deps, table, predicted, ctx) {
   if (typeof ctx.owner !== 'string' || !/^[^/]+\/[^/]+$/.test(ctx.owner)) return stop('weekly', 'the extend pass: no member <org>/<account> to check keys against');
   // A predicted list that is not iterable would throw in for...of and reject the promise (review c1 r7 N4).
   if (predicted != null && typeof predicted[Symbol.iterator] !== 'function') return stop('weekly', 'the extend pass: the predicted names are not a list');
-  // A journal write that fails ends the run as weekly with what was
-  // done so far, never a rejected promise (review c1 r1). journal resolves the job's answer, or null on a failure.
-  // Any refusal by the table, I/O or a code error alike, reads as this: the ending (weekly) is safe either way (review c1 r9).
-  const journalBroke = 'the extend pass: the pool name table could not be written';
-  // (A failed append leaves the table to cut its torn tail at the next write, or, past its deadline, broken.)
-  const journal = async (job) => { try { return await job(); } catch { return null; } };
-  const demote = async (name) => { const ok = await table.demote(name); if (ok) done.demoted.push(name); return true; };
-  const denied = [];
-  let sent = 0;
-  let sawNoSuchKey = false;
-  // A bucket holder with no prefix is no bucket: the first answer that names one fixes it (review c1 r6 N4).
-  let runBucket = ctx && ctx.bucket && ctx.bucket.prefix ? ctx.bucket : null;
-  const short = [];
-  const seen = new Set();
-  for (const n of predicted || []) {
-    if (seen.has(n)) continue;
-    seen.add(n);
-    const e = table.names.get(n);
-    if (e && e.proved && e.proved.lock < ctx.floorMs) short.push(n);
-  }
-  for (let i = 0; i < short.length; i += EXTEND_BATCH) {
-    const names = short.slice(i, i + EXTEND_BATCH);
-    const askedAt = now();
-    const a = await up.askExtend(deps.macRequest, names, ctx.owner, runBucket, ctx.epoch, ctx.floorMs);
-    if (!a.ok) {
-      // Anything that may have reached the relay may have been counted: the running charge counts it (review c1 r2).
-      // Only a request refused before sending (no status, no answer, not a lost one) is left out.
-      const o = a.out || {};
-      if (o.grantSpent || o.status !== undefined || o.retryLater) done.asked.push(...names);
-      const { end, code } = endOf(a.out);
-      return stop(end, `the extend pass: ${(a.out && a.out.because) || 'refused'}`, code);
+  // Anything that throws past the input checks (a predicted iterator, this Mac's clock) ends weekly with what was done,
+  // never a rejected promise (review c1 r11).
+  try {
+    // A journal write that fails ends the run as weekly with what was
+    // done so far, never a rejected promise (review c1 r1). journal resolves the job's answer, or null on a failure.
+    // Any refusal by the table, I/O or a code error alike, reads as this: the ending (weekly) is safe either way (review c1 r9).
+    const journalBroke = 'the extend pass: the pool name table could not be written';
+    // (A failed append leaves the table to cut its torn tail at the next write, or, past its deadline, broken.)
+    const journal = async (job) => { try { return await job(); } catch { return null; } };
+    const demote = async (name) => { const ok = await table.demote(name); if (ok) done.demoted.push(name); return true; };
+    const denied = [];
+    let sent = 0;
+    let sawNoSuchKey = false;
+    // A bucket holder with no prefix is no bucket: the first answer that names one fixes it (review c1 r6 N4).
+    let runBucket = ctx && ctx.bucket && ctx.bucket.prefix ? ctx.bucket : null;
+    const short = [];
+    const seen = new Set();
+    for (const n of predicted || []) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      const e = table.names.get(n);
+      if (e && e.proved && e.proved.lock < ctx.floorMs) short.push(n);
     }
-    done.asked.push(...names);
-    done.charged += a.extensions.size;
-    for (const k of ['remaining', 'poolListsRemaining', 'manifestsRemaining']) if (a[k] !== undefined && a[k] !== null) done[k] = a[k];
-    // The first answer fixes the run's bucket when the caller had none: every later answer must be in the same one.
-    // Only an answer that names a bucket fixes it: an all-unknown answer has none (review c1 r3).
-    if (!(runBucket && runBucket.prefix) && a.bucketPrefix) { runBucket = { prefix: a.bucketPrefix }; done.bucketPrefix = a.bucketPrefix; }
-    // This Mac's own deadline for the answer's links: when it asked plus the shortest link's signed life.
-    const deadline = askedAt + (a.lifetimeMs || 0) - LINK_MARGIN_MS;
-    // `unknown` and NoSuchKey are facts about S3 and the relay: demoted at once, so a later transient in the same answer
-    // cannot leave them proved. A 403 waits for the whole answer (some or every).
-    // A transient or a failed journal write inside an answer ends the pass as weekly, unless an access fault is already certain (review c1 r6
-    // N3, r10 N4): a 403 in a pass that also answered NoSuchKey is a denial whatever the rest would have answered. "Every
-    // request so far answered 403" is NOT certain mid-answer: a later 200 would make those 403s missing (review c1 r1).
-    const weekly = (because) => (denied.length && sawNoSuchKey
-      ? stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial')
-      : stop('weekly', because));
-    for (const name of a.unknown) if (!(await journal(() => demote(name)))) return weekly(journalBroke);
-    let deniedHere = 0;
-    for (const [name, ext] of a.extensions) {
-      // Links running out with two or more requests so far ALL 403 is access: a removed policy on a slow uplink would
-      // otherwise end weekly every week and spend the allowance each time (review c1 r7 N3).
-      if (now() >= deadline) {
-        if (denied.length >= 2 && denied.length === sent) return stop('access', `the extend pass: every retention request so far was refused (403 AccessDenied, ${denied.length}) when the links ran out`);
-        return weekly(`the extend pass: the links ran out before ${name} was sent`);
+    for (let i = 0; i < short.length; i += EXTEND_BATCH) {
+      const names = short.slice(i, i + EXTEND_BATCH);
+      const askedAt = now();
+      const a = await up.askExtend(deps.macRequest, names, ctx.owner, runBucket, ctx.epoch, ctx.floorMs);
+      if (!a.ok) {
+        // Anything that may have reached the relay may have been counted: the running charge counts it (review c1 r2).
+        // Only a request refused before sending (no status, no answer, not a lost one) is left out.
+        const o = a.out || {};
+        if (o.grantSpent || o.status !== undefined || o.retryLater || o.reached) done.asked.push(...names);
+        const { end, code } = endOf(a.out);
+        return stop(end, `the extend pass: ${(a.out && a.out.because) || 'refused'}`, code);
       }
-      const r = await up.putRetention(fetchFn, ext);
-      sent++;
-      if (r.kind === 'extended') {
-        const e = table.names.get(name);
-        // Gone or demoted since the shortlist (a compaction meanwhile): nothing to journal (review c1 r5).
-        if (!e || !e.proved) continue;
-        const p = e.proved;
-        const ok = await journal(() => table.prove(name, { md5: p.md5, size: p.size, lock: a.retainMs }));
-        if (ok === null) return weekly(journalBroke);
-        if (ok) done.extended.push(name);
-      } else if (r.kind === 'nosuchkey') {
-        sawNoSuchKey = true; if (!(await journal(() => demote(name)))) return weekly(journalBroke); }
-      else if (r.kind === 'denied') { denied.push(name); deniedHere++; }
-      else if (r.kind === 'retry' || r.kind === 'expired') return weekly(`the extend pass: ${r.because || r.kind} for ${name}`);
-      // A refusal by this Mac's own fetch (status null) never reached S3: not access (review c1 r2).
-      else if (r.status === null) return weekly(`the extend pass: this Mac refused the request for ${name} (${r.code})`);
-      else return stop('access', `the extend pass: ${r.because || 'refused'} for ${name}`);
+      done.asked.push(...names);
+      done.charged += a.extensions.size;
+      for (const k of ['remaining', 'poolListsRemaining', 'manifestsRemaining']) if (a[k] !== undefined && a[k] !== null) done[k] = a[k];
+      // The first answer fixes the run's bucket when the caller had none: every later answer must be in the same one.
+      // Only an answer that names a bucket fixes it: an all-unknown answer has none (review c1 r3).
+      if (!(runBucket && runBucket.prefix) && a.bucketPrefix) { runBucket = { prefix: a.bucketPrefix }; done.bucketPrefix = a.bucketPrefix; }
+      // This Mac's own deadline for the answer's links: when it asked plus the shortest link's signed life.
+      const deadline = askedAt + (a.lifetimeMs || 0) - LINK_MARGIN_MS;
+      // `unknown` and NoSuchKey are facts about S3 and the relay: demoted at once, so a later transient in the same answer
+      // cannot leave them proved. A 403 waits for the whole answer (some or every).
+      // A transient or a failed journal write inside an answer ends the pass as weekly, unless an access fault is already certain (review c1 r6
+      // N3, r10 N4): a 403 in a pass that also answered NoSuchKey is a denial whatever the rest would have answered. "Every
+      // request so far answered 403" is NOT certain mid-answer: a later 200 would make those 403s missing (review c1 r1).
+      const weekly = (because) => (denied.length && sawNoSuchKey
+        ? stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial')
+        : stop('weekly', because));
+      // (Plain weekly here: at the start of an answer no 403 and NoSuchKey pair can be standing, since the end of every
+      // answer already ends the pass on one, review c1 r11.)
+      for (const name of a.unknown) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
+      let deniedHere = 0;
+      for (const [name, ext] of a.extensions) {
+        // Links running out with two or more requests so far ALL 403 is access: a removed policy on a slow uplink would
+        // otherwise end weekly every week and spend the allowance each time (review c1 r7 N3).
+        if (now() >= deadline) {
+          if (denied.length >= 2 && denied.length === sent) return stop('access', `the extend pass: every retention request so far was refused (403 AccessDenied, ${denied.length}) when the links ran out`);
+          return weekly(`the extend pass: the links ran out before ${name} was sent`);
+        }
+        const r = await up.putRetention(fetchFn, ext);
+        sent++;
+        if (r.kind === 'extended') {
+          const e = table.names.get(name);
+          // Gone or demoted since the shortlist (a compaction meanwhile): nothing to journal (review c1 r5).
+          if (!e || !e.proved) continue;
+          const p = e.proved;
+          const ok = await journal(() => table.prove(name, { md5: p.md5, size: p.size, lock: a.retainMs }));
+          if (ok === null) return weekly(journalBroke);
+          if (ok) done.extended.push(name);
+        } else if (r.kind === 'nosuchkey') {
+          sawNoSuchKey = true; if (!(await journal(() => demote(name)))) return weekly(journalBroke); }
+        else if (r.kind === 'denied') { denied.push(name); deniedHere++; }
+        else if (r.kind === 'retry' || r.kind === 'expired') return weekly(`the extend pass: ${r.because || r.kind} for ${name}`);
+        // A refusal by this Mac's own fetch (status null) never reached S3: not access (review c1 r2).
+        else if (r.status === null) return weekly(`the extend pass: this Mac refused the request for ${name} (${r.code})`);
+        else return stop('access', `the extend pass: ${r.because || 'refused'} for ${name}`);
+      }
+      // Every request so far answered 403: an access fault now, so a later transient cannot hide it and no further
+      // /extend is spent (review c1 r2). A lone 403 after earlier 200s is still read as missing.
+      // So is an answer of two or more requests all answered 403 (a policy removed mid-pass, review c1 r5), and any 403
+      // in a pass that also got NoSuchKey: S3 answers NoSuchKey only to a key that can list, so its 403 is a denial.
+      if (deniedHere >= 2 && deniedHere === a.extensions.size) return stop('access', `the extend pass: every retention request of an answer was refused (403 AccessDenied, ${deniedHere})`);
+      if (denied.length && sawNoSuchKey) return stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial');
+      // Two or more, so one missing object in a short first answer cannot end the pass before later answers (review c1 r7 W1).
+      if (denied.length >= 2 && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
     }
-    // Every request so far answered 403: an access fault now, so a later transient cannot hide it and no further
-    // /extend is spent (review c1 r2). A lone 403 after earlier 200s is still read as missing.
-    // So is an answer of two or more requests all answered 403 (a policy removed mid-pass, review c1 r5), and any 403
-    // in a pass that also got NoSuchKey: S3 answers NoSuchKey only to a key that can list, so its 403 is a denial.
-    if (deniedHere >= 2 && deniedHere === a.extensions.size) return stop('access', `the extend pass: every retention request of an answer was refused (403 AccessDenied, ${deniedHere})`);
-    if (denied.length && sawNoSuchKey) return stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial');
-    // Two or more, so one missing object in a short first answer cannot end the pass before later answers (review c1 r7 W1).
-    if (denied.length >= 2 && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
+    // The pass is over. Its only request answered 403: access, the residual (S3 gives a key that cannot list no other
+    // sign of a missing object). Otherwise some requests answered other than 403, and those 403s are read as missing:
+    // judged over the pass, and a single 403 never ends it early, so a batch boundary cannot turn one missing object into
+    // an access fault (review c1 r1, r7 W1).
+    if (denied.length && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
+    for (const name of denied) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
+    return Object.assign({ ok: true }, done);
+  } catch (err) {
+    return stop('weekly', `the extend pass: ${(err && err.message) || err}`);
   }
-  // The pass is over. Its only request answered 403: access, the residual (S3 gives a key that cannot list no other
-  // sign of a missing object). Otherwise some requests answered other than 403, and those 403s are read as missing:
-  // judged over the pass, and a single 403 never ends it early, so a batch boundary cannot turn one missing object into
-  // an access fault (review c1 r1, r7 W1).
-  if (denied.length && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
-  for (const name of denied) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
-  return Object.assign({ ok: true }, done);
 }
 
 module.exports = { extendPass, EXTEND_BATCH, LINK_MARGIN_MS };

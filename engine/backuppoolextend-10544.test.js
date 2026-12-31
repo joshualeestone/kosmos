@@ -558,3 +558,26 @@ test('review c1 r10 N4: a failed journal write after a 403 and a NoSuchKey is ac
   const r = await run(coordinator({ rows: [1, 2, 3].map(pname) }), b, t, [1, 2, 3].map(pname));
   assert.equal(r.end, 'access', r.because);
 });
+
+test('review c1 r11 W: a replayed first attempt whose retry is never sent still counts its names as asked', async () => {
+  const { t } = await tableWith([1], SHORT);
+  const answers = [{ ok: false, because: 'replay', refusal: { status: 401, code: 'replayed' } }, { ok: false, because: 'busy', notSent: true }];
+  const r = await run(coordinator({ rows: [pname(1)], answer: (route, body, n) => answers[n - 1] }), bucket(), t, [pname(1)]);
+  assert.equal(r.end, 'weekly', r.because);
+  assert.deepEqual(r.asked, [pname(1)]);
+  // Control: a request never sent at all counts nothing.
+  const { t: t2 } = await tableWith([1], SHORT);
+  const never = await run(coordinator({ rows: [pname(1)], answer: () => ({ ok: false, because: 'busy', notSent: true }) }), bucket(), t2, [pname(1)]);
+  assert.deepEqual(never.asked, []);
+});
+
+test('review c1 r11 N: a throwing predicted iterator or clock ends weekly, never a rejected promise', async () => {
+  const { t } = await tableWith([1], SHORT);
+  const boom = { [Symbol.iterator]: function* () { throw new Error('boom'); } };
+  const r = await run(coordinator({ rows: [pname(1)] }), bucket(), t, boom);
+  assert.equal(r.end, 'weekly');
+  assert.match(r.because, /boom/);
+  const r2 = await xp.extendPass({ macRequest: coordinator({ rows: [pname(1)] }).macRequest, fetch: bucket().fetch, now: () => { throw new Error('clock'); } }, t, [pname(1)], ctx);
+  assert.equal(r2.end, 'weekly');
+  assert.match(r2.because, /clock/);
+});
