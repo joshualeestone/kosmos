@@ -13,9 +13,8 @@
  *   { t: 'x', n }                      the name's seals are dropped (the relay answered unknown: no row, no object)
  *   { t: 'a', n, md5, size }           that seal of a FULL candidate is SET ASIDE (c2a, plan section 3): it no longer
  *                                      counts toward MAX_SEALS, so a new seal can be added, but a HEAD is still compared
- *                                      against it; a proof clears it
- *   { t: 'r', n }                      the name's set-aside seals are RELEASED (dropped): its replacing PUT answered 200,
- *                                      or a HEAD settled it
+ *                                      against it. A proof clears it (the replacing PUT's 200, or a HEAD that settled the
+ *                                      name), and a drop drops it with the name
  *   { t: 's', path, ... }              a stat cache entry (statEntryOf), written by compaction
  *   { t: 'm', n }                      one name of the last completed manifest, written by compaction
  *   { t: 'q', pending }                the pending manifest (section 5), written by compaction; DISCARDED by every load
@@ -42,7 +41,7 @@
  *                                 STRAY. The caller records tableKeyId only after it resolves
  * loadTable(org, member, block, { deadlineMs, now }) -> table: the MATCH case. Throws coded errors as above
  * table.entry(name) -> Promise of a copy { proved: proof | null, seals: [seal], aside: [seal] }, or null for no entry
- * table.setAside(name) / release(name): c2a's set-aside, answering the seal set aside (or false) / whether any was released
+ * table.setAside(name): c2a's set-aside, answering the seal set aside, or false
  * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per path, compaction
  *                                 included; memory is never ahead of the file)
  * table.setStat / dropStat / setManifestNames / setPending: memory only, written by compact
@@ -336,12 +335,6 @@ class Table {
     e.aside = asideOf(e).concat(e.seals.splice(at, 1));
     return true;
   }
-  applyRelease(name) {
-    const e = this.names.get(name);
-    if (!e || !asideOf(e).length) return false;
-    delete e.aside;
-    return true;
-  }
 
   /* One record from the file, already parsed. Throws 'corrupt' when it does not validate. */
   applyRecord(x) {
@@ -358,7 +351,6 @@ class Table {
       if (!s) throw coded('corrupt', 'a set-aside seal does not read');
       this.applyAside(x.n, s); return;
     }
-    if (x.t === 'r') { this.applyRelease(x.n); return; }
     if (x.t === 'm') { this.manifestNames.add(x.n); return; }
     throw coded('corrupt', 'a line of the name table is not a record');
   }
@@ -512,15 +504,6 @@ class Table {
       await this.appendLine({ t: 'a', n: name, md5, size }, true);
       this.applyAside(name, { md5, size });
       return { md5, size, period };
-    });
-  }
-  release(name) {
-    if (!isStr(NAME_RE, name)) return Promise.reject(new TypeError('backuppooltable: release needs a name'));
-    return this.serial(async () => {
-      const e = this.names.get(name);
-      if (!e || !asideOf(e).length) return false;
-      await this.appendLine({ t: 'r', n: name }, true);
-      return this.applyRelease(name);
     });
   }
   entry(name) {

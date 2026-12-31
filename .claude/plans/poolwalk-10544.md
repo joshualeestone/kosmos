@@ -28,8 +28,8 @@ It returns `{ ended?, proved: Map name -> { key, lockedUntilMs }, spent }`. `end
 ## Table change (backuppooltable.js)
 A new record `{ t: 'a', n, md5, size }`, SET ASIDE. At four seals, and only after a POSSIBLY ABSENT answer, the oldest
 seal is moved to the name's set-aside list. It no longer counts toward MAX_SEALS, but a HEAD 200 is still compared
-against it. Set-aside seals are dropped (a 'x'-style record for that seal) only once the replacing PUT answered 200 or a
-HEAD settled the name. Compaction keeps them. A load accepts the record.
+against it. A proof clears the set-aside seals: the replacing PUT's 200, or a HEAD that settled the name, is a proof, so no
+separate release record is needed. Compaction keeps them. A load accepts the record.
 
 ## Not in this slice
 - Wiring into the walk, the re-gate after the extend pass, accessFaultSince and the 7-day pool-off: c2b and d.

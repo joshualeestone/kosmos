@@ -205,4 +205,4 @@ async function extendPass(deps, table, predicted, ctx) {
   }
 }
 
-module.exports = { extendPass, EXTEND_BATCH, LINK_MARGIN_MS };
+module.exports = { extendPass, EXTEND_BATCH, LINK_MARGIN_MS, endOfAnswer: endOf };
