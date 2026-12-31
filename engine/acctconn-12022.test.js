@@ -194,3 +194,56 @@ test('the real run: default account without CLAUDE_CONFIG_DIR, another with its 
     delete process.env.EXPECT_TMP;
   }
 }, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });
+
+test('the real run, round 2: sign-in variables stripped, the first untrusted base used, an empty list after a connected one is could-not-read, and no run without the gate', async () => {
+  const marker = path.join(SB, 'r2-ran.txt');
+  const bin = path.join(SB, 'fakeclaude2');
+  const write = (body) => fs.writeFileSync(bin, '#!/bin/sh\necho ran >> "' + marker + '"\necho "Checking MCP server health…"\necho\n' + body, { mode: 0o755 });
+  const saved = {};
+  for (const k of ['AGENT_WORKFORCE_CLAUDE_BIN', ...ac.AUTH_ENV]) saved[k] = process.env[k];
+  process.env.AGENT_WORKFORCE_CLAUDE_BIN = bin;
+  for (const k of ac.AUTH_ENV) process.env[k] = 'leak-' + k;
+  try {
+    /* 1. Every AUTH_ENV variable is gone in the run. */
+    write('for v in ' + ac.AUTH_ENV.join(' ') + '; do eval "x=\\${$v:-}"; [ -n "$x" ] && echo "claude.ai LEAK $v: https://x - ✔ Connected"; done\necho "claude.ai Docs: https://x - ✔ Connected"\n');
+    const tmp = fs.mkdtempSync(path.join(SB, 'r2tmp-'));
+    let r = await ac.refresh({ accounts: () => [{ dir: '/nohome-12022/.claude-a', label: 'a' }], mayRun: true, tmp });
+    assert.deepEqual(r.accounts[0].rows, [{ name: 'Docs', state: 'on' }], 'no sign-in variable reached the run');
+    /* 2. The first base a trusted folder covers is skipped; the next is used. */
+    const acct = path.join(SB, 'acct-b');
+    fs.mkdirSync(acct, { recursive: true });
+    const trustedBase = fs.mkdtempSync(path.join(SB, 'trusted-'));
+    const okBase = fs.mkdtempSync(path.join(SB, 'okbase-'));
+    fs.writeFileSync(path.join(acct, '.claude.json'), JSON.stringify({ projects: { [trustedBase]: { hasTrustDialogAccepted: true } } }));
+    write('case "$(pwd -P)" in "' + fs.realpathSync(okBase) + '"/*) echo "claude.ai in-ok-base: https://x - ✔ Connected" ;; *) echo "claude.ai elsewhere: https://x - ✔ Connected" ;; esac\n');
+    r = await ac.refresh({ accounts: () => [{ dir: acct, label: 'b' }], mayRun: true, tmp: [trustedBase, okBase] });
+    assert.deepEqual(r.accounts[0].rows.map((x) => x.name), ['in-ok-base']);
+    assert.deepEqual([fs.readdirSync(trustedBase), fs.readdirSync(okBase)], [[], []], 'both run folders are removed');
+    fs.rmSync(marker, { force: true });
+    r = await ac.refresh({ accounts: () => [{ dir: acct, label: 'b' }], mayRun: true, tmp: [trustedBase] });
+    assert.equal(r.accounts[0].ok, false, 'every base covered: refused');
+    assert.equal(fs.existsSync(marker), false, 'and nothing started');
+    /* 3. An empty list is None only for an account that never had a connected connector. */
+    write('');
+    r = await ac.refresh({ accounts: () => [{ dir: acct, label: 'b' }], mayRun: true, tmp: okBase });
+    assert.deepEqual(r.accounts[0], { label: 'b', isDefault: false, ok: true, rows: [] }, 'never had one: None');
+    fs.writeFileSync(path.join(acct, '.claude.json'), JSON.stringify({ claudeAiMcpEverConnected: ['claude.ai Gmail'] }));
+    r = await ac.refresh({ accounts: () => [{ dir: acct, label: 'b' }], mayRun: true, tmp: okBase });
+    assert.equal(r.accounts[0].ok, false, 'had one, now an empty list: could-not-read, never None');
+    /* 4. Without an explicit mayRun the real gate decides, and under the test runner it says no. */
+    fs.rmSync(marker, { force: true });
+    r = await ac.refresh({ accounts: () => [{ dir: '/nohome-12022/.claude-a', label: 'a' }], tmp: okBase });
+    assert.equal(r.accounts[0].ok, false);
+    assert.equal(fs.existsSync(marker), false, 'the gate kept claude from starting');
+    await ac.refresh({ accounts: () => [{ dir: '/nohome-12022/.claude-a', label: 'a' }], mayRun: true, tmp: okBase });
+    assert.equal(fs.existsSync(marker), true, 'CONTROL: the same fake starts when the gate allows');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+}, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });
+
+test('runBases: the system temp folder last, and on Windows ProgramData and Public first', () => {
+  const b = ac.runBases();
+  assert.equal(b[b.length - 1], os.tmpdir());
+  if (process.platform !== 'win32') assert.equal(b.length, 1);
+});

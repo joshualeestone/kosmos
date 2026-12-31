@@ -34,7 +34,11 @@ process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_HOME = HOME;
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+/* A claude that leaves a mark if anything starts it, so "a test board starts nothing" is a measurement. */
+const MARK = path.join(SANDBOX, 'claude-started');
+const FAKE = path.join(SANDBOX, 'fakeclaude');
+fs.writeFileSync(FAKE, '#!/bin/sh\necho started >> "' + MARK + '"\necho "Checking MCP server health…"\necho\necho "claude.ai Docs: https://x - ✔ Connected"\n', { mode: 0o755 });
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = FAKE;
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const hostClis = require('./test-support/nohostcli').sandboxHostClis(SANDBOX);
@@ -79,12 +83,13 @@ test('opening the tab reads the saved list and runs nothing; Refresh runs it onc
   assert.equal(runs(), 1, 'and still runs nothing');
 });
 
-test('without the stand-in, a test board starts nothing and saves could-not-read', async () => {
+test('without the stand-in, a test board starts nothing and saves could-not-read', { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false }, async () => {
   const ac = require('./engine/acctconn');
   ac.setRunner(null);
   try {
     const j = await (await fetch(base + '/api/connections/account/refresh', { method: 'POST' })).json();
     assert.deepEqual(j.accounts.map((a) => a.ok), [false]);
+    assert.equal(fs.existsSync(MARK), false, 'claude was never started');
   } finally { ac.setRunner(() => { RUNS += 1; return { stdout: OUT, err: null }; }); }
 });
 
@@ -106,4 +111,12 @@ test('the page paints the saved list, and the Refresh button posts', () => {
   assert.match(html, /fetch\('\/api\/connections\/account\/refresh', \{ method: 'POST', cache: 'no-store' \}\)/);
   assert.match(html, /!a\.ok \? '<li><span class="cf-act">Could not read<\/span><\/li>'/, 'an unread answer is never painted as None');
   assert.match(html, /at\.textContent = 'Could not check';/, 'a failed Refresh says so');
+});
+
+test('the page words each state as the engine does', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const m = /const CA_WORDS = (\{[^}]*\});/.exec(html);
+  assert.ok(m, 'CA_WORDS found');
+  const words = Function('return ' + m[1])();
+  assert.deepEqual(words, { ...require('./engine/acctconn').STATES });
 });

@@ -47,3 +47,16 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     red. The POST is also behind the global write guard, which is fine.
   - NIT temp file mode: FIXED (rm then flag wx). NIT 20 accounts x 60 s worst case: not taken (accounts are few).
   - Mutations: err ignored, trust check off, bad line skipped, gate off, GET cross-site off: each red; restored green.
+- R2 (sonnet, at 52183ebb5b): 0 BLOCKER, 3 WARNING, 2 CONVENTION, 2 NIT.
+  - W Windows temp folder is under the home folder, so a trusted home refuses every run: FIXED, runBases() tries
+    ProgramData\Kosmos and Public\Kosmos first on Windows, then the temp folder; the first base no trusted folder
+    covers is used; all covered -> refused, nothing started (tested with a trusted and an untrusted base).
+  - W an empty list after a failed fetch reads as None; inherited sign-in variables: FIXED, AUTH_ENV stripped from the
+    run (tested: none reaches it); an empty list is None only when claudeAiMcpEverConnected is empty, else
+    could-not-read (weakest premise: a person who removed every connector sees "Could not read", the safe direction).
+  - W no test fails with the gate replaced by true: FIXED, the server test's fake claude leaves a mark and the test
+    asserts none; an engine test without mayRun asserts no mark, with a control that the same fake starts when allowed.
+  - C "the CLI reads" (no CLI does): FIXED. C timer comment credited the wrong gate: FIXED, it names mayRunForReal.
+  - NIT user-scope stdio servers from an untrusted folder: MEASURED with a throwaway config and a marker server: not
+    started untrusted, started when trusted (control). NIT STATES vs CA_WORDS: test now checks they agree.
+  - Mutations: gate always true, auth env kept, ever rule off, first base regardless: each red; restored 20/20.

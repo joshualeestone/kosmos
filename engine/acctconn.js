@@ -17,13 +17,25 @@
  * local (stdio) server, user or plugin, and marks them "Not checked"; only the account's remote connectors are checked.
  * In a trusted folder it starts every plugin server (the Discord plugin among them) as a side effect, and reports
  * "Disabled for this project" for a connector the person only turned off in that one folder. Trust is inherited: a
- * fresh empty folder under a home folder the person once trusted started the Discord plugin (all measured 12-30,
- * Claude Code 2.1.358). So each run gets a new empty folder under the system temp folder, removed afterwards, and is
- * refused when the account's config marks that folder or any folder above it trusted (trustedAbove).
+ * fresh empty folder under a home folder the person once trusted started the Discord plugin; from an untrusted folder a
+ * user-scope stdio server was not started, and in a trusted one it was (marker-file server, a throwaway config; all
+ * measured 12-30, Claude Code 2.1.358). So each run gets a new empty folder, removed afterwards, in the first base
+ * folder (runBases) no trusted folder covers. On a Mac and Linux the system temp folder is outside the home folder; on
+ * Windows it is inside it (AppData), so ProgramData and the Public folder are tried first. When every base is covered,
+ * the run is refused and the account reads could-not-read.
  *
  * WHICH ACCOUNT. One read per Claude account Kosmos knows (accounts.list()). The default account runs with
  * CLAUDE_CONFIG_DIR REMOVED, never set to ~/.claude: that path makes Claude read a decoy config inside the folder
  * (engine/accounts.js, the note at checkLive). Any other account runs with its own folder.
+ *
+ * WHOSE SIGN-IN. The run gets the board's environment minus the variables that would make `claude` use another sign-in
+ * or turn account connectors off (AUTH_ENV), so each account answers for itself.
+ *
+ * "NONE" ONLY WHEN IT IS KNOWN. When the connector list cannot be fetched (a lapsed sign-in, a network blip), Claude
+ * Code prints the header and no `claude.ai` line, exactly as for an account with none. So an empty answer reads as
+ * "None" only when the account's config has never recorded a connected account connector (claudeAiMcpEverConnected);
+ * otherwise it is could-not-read. A person who removed every connector they once had sees "Could not read", never a
+ * false "None".
  *
  * NAMES ONLY. A server URL can carry a key, so only the name and its state are kept; the URL never reaches the disk
  * or the page. An output whose shape we do not recognise reads as "could not read", never as "none": the format is
@@ -51,7 +63,8 @@ const MAX_ROWS = 60;
 const MAX_NAME = 80;
 const MAX_ACCOUNTS = 20;
 
-/* The states a row can have, as the page words them. Keep the keys fixed: the page and the tests switch on them. */
+/* The states a row can have, and their words. Keep the keys fixed: the page keeps the same words (CA_WORDS) and
+   server.acctconn-12022.test.js checks the two agree. */
 const STATES = Object.freeze({ on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unknown' });
 
 function file() { return path.join(store.ROOT, 'acctconn.json'); }
@@ -105,7 +118,7 @@ function parse(text) {
   return { ok: true, rows };
 }
 
-/* What the page and the CLI read: the saved list, never a fresh run. { at, accounts } or { at: null, accounts: [] }. */
+/* What the page reads: the saved list, never a fresh run. { at, accounts } or { at: null, accounts: [] }. */
 function read() {
   try {
     const j = JSON.parse(fs.readFileSync(file(), 'utf8'));
@@ -162,6 +175,29 @@ function trustedAbove(dir, configFile) {
   return false;
 }
 
+/* Variables that would make the run use a sign-in other than the account's own, or turn account connectors off. */
+const AUTH_ENV = Object.freeze(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ENABLE_CLAUDEAI_MCP_SERVERS',
+  'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX']);
+
+/* The base folders a run folder may go in, in order. Windows puts the temp folder under the home folder (AppData). */
+function runBases() {
+  const out = [];
+  if (process.platform === 'win32') {
+    if (process.env.ProgramData) out.push(path.join(process.env.ProgramData, 'Kosmos'));
+    if (process.env.PUBLIC) out.push(path.join(process.env.PUBLIC, 'Kosmos'));
+  }
+  out.push(os.tmpdir());
+  return out;
+}
+
+/* Whether the account has ever had a connected account connector (Claude Code records their names). */
+function everConnected(configFile) {
+  try {
+    const j = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    return Array.isArray(j && j.claudeAiMcpEverConnected) && j.claudeAiMcpEverConnected.length > 0;
+  } catch { return false; }
+}
+
 /* Run `claude mcp list` once for one account. Resolves { stdout, err }; never rejects. `deps.run` stands in for the
    whole run; `deps.mayRun` and `deps.tmp` let a test drive the real path with a fake claude. */
 function runList(row, deps) {
@@ -173,14 +209,22 @@ function runList(row, deps) {
     const done = (out) => { if (cwd) { try { fs.rmSync(cwd, { recursive: true, force: true }); } catch { /* temp */ } } resolve(out); };
     try {
       const bin = require('./runners').resolveBin('claude').bin;
-      cwd = fs.mkdtempSync(path.join(deps && deps.tmp ? deps.tmp : os.tmpdir(), 'kosmos-acctconn-'));
       const cfg = require('./accounts').configFile(row.dir);
-      if (trustedAbove(cwd, cfg)) { done({ stdout: '', err: new Error('a folder above the run folder is trusted') }); return; }
+      const bases = deps && deps.tmp ? [].concat(deps.tmp) : runBases();
+      for (const base of bases) {
+        let d = null;
+        try { fs.mkdirSync(base, { recursive: true }); d = fs.mkdtempSync(path.join(base, 'kosmos-acctconn-')); } catch { d = null; }
+        if (!d) continue;
+        if (!trustedAbove(d, cfg)) { cwd = d; break; }
+        try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* temp */ }
+      }
+      if (!cwd) { done({ stdout: '', err: new Error('every folder a run could use is trusted') }); return; }
       const env = { ...process.env };
+      for (const k of AUTH_ENV) envDelete(env, k);
       envDelete(env, 'CLAUDE_CONFIG_DIR');
       if (!row.isDefault) envSet(env, 'CLAUDE_CONFIG_DIR', row.dir);
       execFile(bin, ['mcp', 'list'], { env, cwd, timeout: RUN_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (err, stdout) => {
-        done({ stdout: String(stdout || ''), err: err || null });
+        done({ stdout: String(stdout || ''), err: err || null, ever: everConnected(cfg) });
       });
     } catch (err) { done({ stdout: '', err }); }
   });
@@ -194,7 +238,8 @@ function setRunner(fn) { runner = typeof fn === 'function' ? fn : null; }
 async function readAccount(row, deps) {
   const out = await runList(row, runner && !(deps && deps.run) ? { ...(deps || {}), run: runner } : deps);
   /* A run that failed (a timeout, a signal, a non-zero exit) can leave a partial list: never shown as the whole one. */
-  const p = out && out.err ? { ok: false } : parse(out && out.stdout);
+  let p = out && out.err ? { ok: false } : parse(out && out.stdout);
+  if (p.ok && !p.rows.length && out.ever === true) p = { ok: false };   // see "NONE" ONLY WHEN IT IS KNOWN
   return {
     label: row.isDefault ? null : clean(row.label, MAX_NAME) || null,
     isDefault: row.isDefault === true,
@@ -228,4 +273,4 @@ function refresh(deps) {
   return inflight;
 }
 
-module.exports = { REFRESH_MS, STATES, file, parse, stateOf, trustedAbove, mayRunForReal, read, view, due, refresh, setRunner };
+module.exports = { REFRESH_MS, STATES, AUTH_ENV, file, parse, runBases, stateOf, trustedAbove, mayRunForReal, read, view, due, refresh, setRunner };
