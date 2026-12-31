@@ -21,8 +21,8 @@ never called that route, so a person who reads and answers holds on the phone le
   sends only while the person is present (the page on screen, the app in front, a touch in the last two
   minutes, the same gate as the seen mark), on a task still on their computer, and not while their own
   hold change is in the air or a saved hold has not been read back (the hold's lines are not drawn then).
-  It runs after the activity read, so the first open of a task never waits on it. It sends once per
-  (task, question).
+  It runs after the activity read, so the first open of a task never waits on it. An answered
+  (task, question) is not sent again for a minute, then once more if no record has been read back.
 - `server.ios-routes-6838.test.js`: the route is added to the taskRoute callers and to the taskPost SITES
   entry, so the board must keep answering it.
 - `ios/LogicTests/taskpage/main.swift`: `holdShownModelTests`, driven through the real `tick`.
@@ -70,3 +70,7 @@ in this PR, so it gets its own card.
   - the comment claimed `holdShown` meant "being saved"; added `!holding` and corrected the comment.
   - the mark delayed the first activity read; the call moved after it.
 - NITs taken: `!gone`, a parsed-page premise on each control, the resend test.
+- Round 2 (opus): 1 BLOCKER, reasoned: `project`/`number` were read before the same scope's local `let
+  (project, number)`, which Swift rejects. The let now comes first. 1 CONVENTION: the `!holding` reason
+  (the lines ARE drawn then); the comment now says why. NITs taken: a real nil "no answer" in the retry
+  test; the plan's "once" wording.

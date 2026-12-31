@@ -1021,20 +1021,21 @@ final class TaskPageModel: ObservableObject {
     }
 
     // kosmos#12072: tell the Mac this page showed a for-you hold's question (the board's holdShownSweep), only while the
-    // person is there (present), on a task still on their computer (not gone), and not while a hold of their own is in the
-    // air (holding) or a saved one has not been read back (holdShown): then the hold's lines are not drawn. The question
+    // person is there (present), on a task still on their computer (not gone), and not while a saved hold has not been read
+    // back (holdShown: the hold's lines are not drawn then) or the person's own hold change is in the air (holding: the hold
+    // on screen may be about to come off or change, so it is left for the next tick). The question
     // sent is the one read, so a hold whose question changed since records nothing (a 409). A 2xx or 409 settles that
     // (task, question) for holdShownAgain; any other answer, or none, is tried at a later tick, at most holdShownTriesMax.
     // A page that has read the record back sends nothing (holdShownQuestion is nil), so a repeat costs the Mac nothing.
     func markHoldShown() async {
         guard current, present, !gone, !holding, holdShown == nil, !holdShownBusy, let p = page, let question = p.holdShownQuestion else { return }
+        let (project, number) = (self.project, self.number)
         let key = "\(project)#\(number)\n" + question
         let tried = holdShownTries[key] ?? (at: nil, fails: 0)
         guard tried.fails < Board.holdShownTriesMax else { return }
         if let at = tried.at, now().timeIntervalSince(at) < Board.holdShownAgain { return }
         holdShownBusy = true
         defer { holdShownBusy = false }
-        let (project, number) = (self.project, self.number)
         let answer = await send { Board.taskHoldShownRequest(mac: $0, project: project, number: number, question: question) }
         let status = answer?.1.statusCode ?? 0
         if Board.holdShownAnswered(status: status) { holdShownTries[key] = (at: now(), fails: 0) }

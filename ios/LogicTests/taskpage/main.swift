@@ -3880,7 +3880,7 @@ func holdShownModelTests() async {
     // A failure is tried again at a later tick, at most twice; a 409 is an answer.
     mac = FakeMac()
     mac.projects = tasks(forYou)
-    mac.holdShownAnswers = [(503, "{}"), (0, "{}"), (200, "{}")]
+    mac.holdShownAnswers = [(503, "{}"), nil, (200, "{}")]   // nil: no answer at all, as a lost request
     m = model(mac)
     await m.tick(first: true, returning: true, names: [:])
     await m.tick(first: false, returning: false, names: [:])
