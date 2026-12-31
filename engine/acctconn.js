@@ -85,7 +85,7 @@ function stateOf(words) {
   const w = String(words || '').replace(/^[^A-Za-z]+/, '').toLowerCase();
   if (/^disabled\b/.test(w)) return 'off';
   if (/^needs\b/.test(w)) return 'needs-sign-in';
-  if (/^failed\b|^error\b|^disconnected\b|\bfail/.test(w)) return 'failed';   // "Connected · tools fetch failed" too
+  if (/^error\b|^disconnected\b|\bfail/.test(w)) return 'failed';   // "Connected · tools fetch failed" too
   if (/^connected\b/.test(w)) return 'on';
   return 'unknown';
 }
@@ -141,18 +141,20 @@ function readSaved() {
       rows: a.rows.filter((r) => r && typeof r.name === 'string' && Object.prototype.hasOwnProperty.call(STATES, r.state))
         .map((r) => ({ name: r.name, state: r.state })),
     }));
-    return { at: j.at, accounts, failStreak: Number.isInteger(j.failStreak) && j.failStreak >= 0 ? j.failStreak : 1 };
+    /* A file without the field (hand-edited, or an earlier build) counts one failing read when it shows a failed account, none otherwise. */
+    const streak = Number.isInteger(j.failStreak) && j.failStreak >= 0 ? j.failStreak : (accounts.some((a) => !a.ok) ? 1 : 0);
+    return { at: j.at, accounts, failStreak: streak };
   } catch { return { at: null, accounts: [], failStreak: 0 }; }
 }
 
-/* What GET /api/connections/account answers: the saved list, and whether this computer has a Claude account at all (a
-   disk read: accounts.list() reads each folder's config, never the network), so a computer with none shows no box. */
 /* What the page reads: the saved list without the bookkeeping. */
 function read() {
   const r = readSaved();
   return { at: r.at, accounts: r.accounts };
 }
 
+/* What GET /api/connections/account answers: the saved list, and whether this computer has a Claude account at all (a
+   disk read: accounts.list() reads each folder's config, never the network), so a computer with none shows no box. */
 function view(deps) {
   let hasAccount = false;
   try {
@@ -165,11 +167,17 @@ function view(deps) {
 /* Due when never read, after REFRESH_MS, or after RETRY_MS when some account could not be read by the first failing
    read in a row (a network blip at the 6-hour tick should not hold "Could not read" for six hours). Once: an account
    that keeps failing (a lapsed sign-in, a trusted home on Windows) falls back to REFRESH_MS, so the healthy accounts
-   are not health-checked every half hour forever (review 6). */
+   are not health-checked every half hour forever (review 6). A Refresh press counts as a read like any other: it can
+   use up the one retry, which only moves the next automatic read later, and the person can press again.
+   lastAttempt (this process only) holds the timer back for RETRY_MS after any read, so a save that keeps failing (a
+   full disk) cannot turn the half-hour tick into a health check every tick (review 7). */
+let lastAttempt = null;
 function due(now) {
+  const t = now == null ? Date.now() : now;
+  if (lastAttempt != null && t - lastAttempt < RETRY_MS) return false;
   const r = readSaved();
   if (r.at == null) return true;
-  const age = (now == null ? Date.now() : now) - r.at;
+  const age = t - r.at;
   const retry = r.accounts.some((a) => !a.ok) && r.failStreak <= 1;
   return age >= (retry ? RETRY_MS : REFRESH_MS);
 }
@@ -304,6 +312,7 @@ function refresh(deps) {
     for (const r of rows) accounts.push(await readAccount(r, deps));   // one at a time: each run is a health check
     /* How many reads in a row had an account that could not be read (due() retries only after the first). */
     const failStreak = accounts.some((a) => !a.ok) ? readSaved().failStreak + 1 : 0;
+    lastAttempt = deps && typeof deps.now === 'function' ? deps.now() : Date.now();
     const saved = { at: deps && typeof deps.now === 'function' ? deps.now() : Date.now(), accounts, failStreak };
     try {
       fs.mkdirSync(path.dirname(file()), { recursive: true });
