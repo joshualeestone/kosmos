@@ -605,3 +605,33 @@ test('review b1 r8: with the test seam off, a loopback link is accepted only whe
     await b.close();
   }
 });
+
+test('review b1 r9: one key rule for every link, at its exact limit; the shortest link sets the lifetime; period only as text', async () => {
+  const b = await bucket();
+  try {
+    up.allowHttpForTests(true);
+    // A key of exactly 1024 bytes is accepted and 1025 refused; an org of 946 characters makes 1024 with /acct1/1/pool/<64 hex>.
+    const at = (orgLen, ch = 'o') => `${ch.repeat(orgLen)}/acct1`;
+    assert.equal(Buffer.byteLength(keyOf(pname(1), at(946))), 1024, 'FIXTURE: the 1024-byte key');
+    assert.equal((await up.askPoolGrant(coordinator(b, { owner: at(946) }).macRequest, [entry(1)], null, null, '1')).ok, true, 'CONTROL: 1024 bytes');
+    const over = await up.askPoolGrant(coordinator(b, { owner: at(947) }).macRequest, [entry(1)], null, null, '1');
+    assert.equal(over.ok, false, '1025 bytes');
+    assert.match(over.out.because, /no usable key/);
+    // Bytes, not characters, in a grant too: 678 characters, 1278 bytes.
+    const wide = await up.askPoolGrant(coordinator(b, { owner: `${'\u00e9'.repeat(600)}/acct1` }).macRequest, [entry(1)], null, null, '1');
+    assert.equal(wide.ok, false, 'a wide key in a grant');
+    assert.match(wide.out.because, /no usable key/);
+    // The shortest link sets the grant's lifetime: one link signed for 840 s (still within the slack of expires_at).
+    // The short one is first, so neither "the last wins" nor "the first wins" can pass for the minimum.
+    const short = (d) => { d.pool_uploads[1].url = d.pool_uploads[1].url.replace('X-Amz-Expires=900', 'X-Amz-Expires=840'); };
+    const shortFirst = (d) => { d.pool_uploads[0].url = d.pool_uploads[0].url.replace('X-Amz-Expires=900', 'X-Amz-Expires=840'); };
+    const g = await up.askPoolGrant(coordinator(b, { tamper: short }).macRequest, [entry(1), entry(2)], OWNER, null, '1');
+    assert.equal(g.ok, true, g.out && g.out.because);
+    assert.equal(g.lifetimeMs, 840 * 1000);
+    const g0 = await up.askPoolGrant(coordinator(b, { tamper: shortFirst }).macRequest, [entry(1), entry(2)], OWNER, null, '1');
+    assert.equal(g0.lifetimeMs, 840 * 1000, 'the short link first');
+    // period is handed on only as text.
+    const p5 = await up.askPoolGrant(coordinator(b, { tamper: (d) => { d.period = 5; } }).macRequest, [entry(1)], OWNER, null, '1');
+    assert.equal(p5.period, null);
+  } finally { await b.close(); }
+});
