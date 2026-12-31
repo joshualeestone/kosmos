@@ -119,8 +119,17 @@ _step_emit_duration() {
 # lapses one claim length after the renewer gives up. kosmos#12042: it was 12 (2 h, then the 30 min claim, 2 h 30 min),
 # sized when step 3+3b ran about 67 minutes; by 0.8.78 to 0.8.83 that step took 9,311 to 9,643 s, so the claim lapsed for
 # its last 5 to 11 minutes on every cut. 18 gives 3 h 30 min of cover against 2 h 41 min measured; a hung step frees the
-# fleet an hour later than before. The queue also waits out a live cut with no claim now (queued-heavy.sh _qh_clear).
+# fleet an hour later than before. The queue also waits out a cut with no claim now (queued-heavy.sh _qh_cut_fresh), but
+# only while the cut's marker is fresh: step() and every renewal touch it (_cut_marker_touch), so a hung step frees the
+# queue when its claim would have lapsed, one claim length after the last renewal, never later.
 _CUT_RENEWER=""
+# kosmos#12042: mark this cut as alive now. Only a marker kosmos_mark_run wrote is touched (touch never creates one).
+_cut_marker_touch() {
+  command -v _kosmos_marker_dir >/dev/null 2>&1 || return 0
+  local _cmt_f; _cmt_f="$(_kosmos_marker_dir)/cut.${1:-$$}"
+  [ -f "$_cmt_f" ] && touch "$_cmt_f" 2>/dev/null
+  return 0
+}
 _cut_renew_stop() {
   if [ -n "$_CUT_RENEWER" ]; then
     kill "$_CUT_RENEWER" 2>/dev/null || true
@@ -164,6 +173,7 @@ _cut_renew_start() {
       # The temp file kosmos_claim_machine writes is named for $$, the same as the cut's; safe because step() and
       # cut_record_done stop and reap this renewer before the cut itself claims or releases.
       KOSMOS_CLAIM_KEEP_LABEL=1 kosmos_claim_machine >/dev/null 2>&1 || true
+      _cut_marker_touch "$_crs_cut" || true   # kosmos#12042: the queue's own sign that this cut still renews
       _crs_n=$((_crs_n + 1))
     done
   ) &
@@ -175,6 +185,7 @@ step() {
   echo "$1" || true                     # || true so a broken stdout cannot abort before the machine-claim renewal (the same gap the timing echoes guard)
   _cut_renew_stop
   command -v kosmos_claim_machine >/dev/null 2>&1 && kosmos_claim_machine >/dev/null 2>&1 || true
+  _cut_marker_touch || true             # kosmos#12042
   _cut_renew_start || true              # #5134: and keep it renewed while this step runs
 }
 # kosmos#9713: a fresh set of renewals in the MIDDLE of a step (step 3's isolation rerun, which can add a shell part of
@@ -198,7 +209,7 @@ _cut_renew_restart_if_ours() {
   # while the second run still works, and the cut then carries on unclaimed. It gets KOSMOS_CUT_RERUN_RENEW_MAX
   # renewals (default 24: 4 h, then the claim), or the step's own number when that is larger. The cost: a hang anywhere
   # from here to the next step() (the rerun, then the short verdict handling) frees the machine after about 4 h 30 min,
-  # not 2 h 30 min. Set here, in the cut's own shell, because the rerun
+  # not 3 h 30 min (the step's own figure since kosmos#12042). Set here, in the cut's own shell, because the rerun
   # runs in a command substitution, where a renewer could not be stopped by the next step or at exit.
   local _rr_max="${KOSMOS_CUT_RERUN_RENEW_MAX:-24}" _rr_step="${KOSMOS_CUT_RENEW_MAX:-18}"
   # More than 4 digits is read as the default: a number too long for the shell's arithmetic would give NO renewals.

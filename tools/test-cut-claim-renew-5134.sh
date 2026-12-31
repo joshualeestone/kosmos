@@ -291,26 +291,53 @@ rm -f "$CLAIM"
 
 # Arm 11 (kosmos#12042): with no KOSMOS_CUT_RENEW_MAX set, a step gets 18 renewals, not 12. Step 3+3b ran 9,311 to
 # 9,643 s on the 0.8.78 to 0.8.83 cuts, past 12 renewals and the claim (9,000 s), so the claim lapsed for its last
-# minutes. With a 1 s interval: the expiry still moves between about 14 s and 16.5 s (12 would have stopped at 12 s),
-# and the CONTROL, same arm: it stops, holding between about 26 s and 29 s, so the default is still a limit. The
-# gaps are wide because a renewal is a fork and runs late on a loaded machine.
+# minutes. Counted, not timed (review 1: a loaded box delays each renewal, so a timed window read 12 as more): every
+# renewal appends a line, and the step waits for the renewer to give up on its own. 11b: a mid-step rerun with
+# KOSMOS_CUT_RERUN_RENEW_MAX below the step's default gets the step's 18 (plus its own one re-claim). 11c: the CONTROL,
+# an explicit KOSMOS_CUT_RENEW_MAX=12 gives 12, so the count reads the setting.
+renew_count() {   # $1 = what to do after the step starts; prints the renewals counted
+  rm -f "$CLAIM" "$T/renewals" "$T/arm11r"
+  RENEW_MAX="${2:-}" cut_run '
+    [ -n "'"${2:-}"'" ] || unset KOSMOS_CUT_RENEW_MAX
+    eval "$(declare -f kosmos_claim_machine | sed "1s/kosmos_claim_machine/_real_claim_machine/")"
+    kosmos_claim_machine() { [ "${KOSMOS_CLAIM_KEEP_LABEL:-0}" = 1 ] && echo r >> "'"$T"'/renewals"; _real_claim_machine "$@"; }
+    step "== 3+3b =="
+    '"$1"'
+    for _ in $(seq 1 600); do kill -0 "$_CUT_RENEWER" 2>/dev/null || break; sleep 0.2; done
+    kill -0 "$_CUT_RENEWER" 2>/dev/null && echo still > "'"$T"'/arm11r" || true
+    cut_record_done 0
+    kosmos_release_machine
+  '
+  [ -e "$T/arm11r" ] && echo "still-running" && return
+  wc -l < "$T/renewals" 2>/dev/null | tr -d ' ' || echo 0
+}
+n11="$(renew_count ':' '')"
+[ "$n11" = 18 ] && pass "#12042 the default gives a step 18 renewals" || fail "#12042 the default gave ${n11:-none} renewals, not 18"
+n11b="$(KOSMOS_CUT_RERUN_RENEW_MAX=5 renew_count '_cut_renew_restart_if_ours >/dev/null' '')"
+[ "$n11b" = 19 ] && pass "#12042 a rerun below the step default gets the step's 18 (and its one re-claim)" || fail "#12042 the rerun floor gave ${n11b:-none} renewals, not 19"
+n11c="$(renew_count ':' 12)"
+[ "$n11c" = 12 ] && pass "#12042 CONTROL: KOSMOS_CUT_RENEW_MAX=12 gives 12" || fail "#12042 CONTROL: KOSMOS_CUT_RENEW_MAX=12 gave ${n11c:-none}"
+
+# Arm 12 (kosmos#12042): step() and each renewal touch the cut's marker, which is the queue's sign that the cut still
+# renews (queued-heavy.sh _qh_cut_fresh). The marker is set 10 minutes old before each look. CONTROL: touching never
+# creates a marker the cut did not write.
 rm -f "$CLAIM"
 cut_run '
-  unset KOSMOS_CUT_RENEW_MAX
-  step "== 3+3b =="
-  sleep 14;  e14=$(awk "{print \$3}" "'"$CLAIM"'")
-  sleep 2.5; e16=$(awk "{print \$3}" "'"$CLAIM"'")
-  sleep 9.5; e26=$(awk "{print \$3}" "'"$CLAIM"'")
-  sleep 3;   e29=$(awk "{print \$3}" "'"$CLAIM"'")
-  echo "$e14 $e16 $e26 $e29" > "'"$T"'/arm11"
+  kosmos_mark_run cut
+  mf="$(_kosmos_marker_dir)/cut.$$"
+  old() { perl -e "\$t = time - 600; utime \$t, \$t, shift" "$mf"; }
+  age() { echo $(( $(date +%s) - $(stat -f %m "$mf" 2>/dev/null || stat -c %Y "$mf") )); }
+  old; step "== 1 =="; a1=$(age)
+  old; sleep 2.5; a2=$(age)
+  rm -f "$mf"; _cut_marker_touch; [ -e "$mf" ] && c=created || c=none
+  echo "$a1 $a2 $c" > "'"$T"'/arm12"
   cut_record_done 0
   kosmos_release_machine
 '
-read -r e14 e16 e26 e29 < "$T/arm11" 2>/dev/null || true
-if [ -n "${e16:-}" ] && [ "${e16:-0}" -gt "${e14:-0}" ]; then pass "#12042 the default renews past 12 (expiry $e14 -> $e16 after 14 s)"
-else fail "#12042 the default stopped renewing by 14 s (expiry ${e14:-?} -> ${e16:-?}): still 12 renewals"; fi
-if [ -n "${e29:-}" ] && [ "$e29" = "$e26" ]; then pass "#12042 CONTROL: the default still stops (expiry holds at $e29 from 26 s to 29 s)"
-else fail "#12042 the default renewals did not stop by 26 s (expiry ${e26:-?} -> ${e29:-?})"; fi
+read -r a1 a2 c12 < "$T/arm12" 2>/dev/null || true
+[ -n "${a1:-}" ] && [ "$a1" -le 5 ] && pass "#12042 step() touches the cut's marker" || fail "#12042 step() left the marker ${a1:-?} s old"
+[ -n "${a2:-}" ] && [ "$a2" -le 5 ] && pass "#12042 a renewal touches the cut's marker" || fail "#12042 the renewals left the marker ${a2:-?} s old"
+[ "${c12:-}" = none ] && pass "#12042 CONTROL: touching creates no marker" || fail "#12042 touching created a marker (${c12:-?})"
 rm -f "$CLAIM"
 
 if [ "$fails" -eq 0 ]; then echo "test-cut-claim-renew-5134: all passed"; else echo "test-cut-claim-renew-5134: $fails failed"; fi

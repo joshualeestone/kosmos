@@ -11,29 +11,35 @@ asks whether a cut is live. No collision has been recorded yet.
 1. tools/release.sh: KOSMOS_CUT_RENEW_MAX defaults to 18, not 12 (3 h of renewals, then the 30 minute claim: 3 h
    30 min against 2 h 41 min measured). The mid-step restart (_cut_renew_restart_if_ours) uses the same default as
    its floor. A hung step now frees the fleet an hour later than before.
-2. tools/queued-heavy.sh: _qh_clear (an ordinary TAKE) also asks kosmos_refuse_if_cut_live, except for a run the cut
-   started. That exception is _qh_own_cut: KOSMOS_RUN_COOKIE_CUT (exported by the cut's kosmos_mark_run, inherited
-   by its children) is line 1 of a cut marker whose pid is alive. It is needed because the guard's name arm sees
-   release.sh itself, so the cut's own step 3 suite would otherwise be refused by its own cut and the cut would hang.
+2. tools/queued-heavy.sh: _qh_clear (an ordinary TAKE) also asks _qh_cut_fresh (review 1 reworked it). It reads the
+   cut from its marker only (_kosmos_marker_other_live: pid alive running the recorded command, cookie not this run's)
+   and holds only while the marker was touched within one claim length. release.sh touches the marker at each step()
+   and each renewal (_cut_marker_touch). So a hung cut frees the queue when its claim would have lapsed, the same bound
+   #5134 set, and a test with a private marker dir never sees a real cut. A run started inside the cut's environment
+   carries KOSMOS_RUN_COOKIE_CUT and is not held; no cut path reaches the queue today (run-tests.sh has its own wait),
+   so that is defence.
 
 ## Tests
-- tools/test-cut-claim-renew-5134.sh arm 11: with KOSMOS_CUT_RENEW_MAX unset, the claim still renews after 14 s
-  (12 would stop at 12 s), and it stops by 26 s (the control: the default is still a limit). Red with the default
-  set back to 12.
-- tools/test-qh-cut-lapse-12042.sh (new, in test:shell): a live cut with no claim holds an ordinary run; a run with
-  the cut's cookie and a live marker goes; a stale cookie and a dead marker pid are held; with no cut the run goes
-  (control); a waiting run starts after the cut ends. Red when the new check is removed, when the own-cut exception
-  is removed, and when the marker pid liveness check is removed.
+- tools/test-cut-claim-renew-5134.sh arm 11: renewals counted, not timed (review 1: a timed window passed with 12 on
+  a loaded box). Unset gives 18; a rerun with KOSMOS_CUT_RERUN_RENEW_MAX=5 gives the step's 18 plus its re-claim;
+  control: 12 set gives 12. Arm 12: step() and a renewal touch the marker; touching never creates one.
+- tools/test-qh-cut-lapse-12042.sh (new, in test:shell): a renewing cut with no claim holds an ordinary run and leaves
+  no claim; the cut's own cookie goes; another cookie is held; with a one-minute claim a marker 30 s old holds
+  (control) and 2 min old does not; a recycled pid does not hold; no marker goes even with release.sh named live
+  (control, and the cut-night property); a waiter starts after the cut ends.
+- tools/test-prepush-wait-6756.sh lifts _qh_clear alone, so it stubs _qh_cut_fresh like the other refusers.
 
 ## Rejected
 - The card's option 2, renewing while release.sh lives: a hung step would hold the box until a person kills the
-  cut, which #5134's cap exists to prevent.
+  cut, which #5134's cap exists to prevent. Round 1 of review found my first queue check had the same cost (it asked
+  kosmos_refuse_if_cut_live, whose name arm has no bound); hence the marker freshness.
+- Honouring KOSMOS_HARNESS_IGNORE_CUT in the queue: the guard's message named it, but the queue now prints its own
+  line with no override, since the hold is bounded.
 - Exempting any run that merely has KOSMOS_RUN_COOKIE_CUT set: a stale export would bypass the check. The cookie must
   match a live marker.
 
 ## Weakest premise
-That every run the cut starts carries KOSMOS_RUN_COOKIE_CUT. kosmos_mark_run exports it in release.sh's own shell
-before any step, so children inherit it unless something clears the environment (env -i, a launchd job). A run the
-cut starts that way would wait for the cut and the cut would wait for it: a hang, the loud direction, not a silent
-collision. The step renewal number rests on step 3+3b's length; if it keeps growing, 18 runs out too, and the queue
-check is what then keeps the box safe.
+That a live cut always has a marker. kosmos_mark_run writes it before the cut claims anything, but it is best effort
+(a full disk or an unwritable dir leaves none). With no marker and a lapsed claim the queue would not wait: the
+defect as it was, not a new one. The renewal number rests on step 3+3b's length; if it keeps growing, 18 runs out too,
+and the marker check is then what keeps the box safe, for as long as the renewer lives.
