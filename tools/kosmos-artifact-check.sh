@@ -92,9 +92,15 @@ minos_all() {
 head_ "Release pointer"
 PTR="$(curl -fsSL -m 20 "$BASE/latest.json?nocache=$$" 2>/dev/null)"
 VER="$(printf '%s' "$PTR" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
-[ -n "$WANT_VER" ] && VER="$WANT_VER"
-if [ -z "$VER" ]; then bad "the pointer names no version (got: ${PTR:-<nothing>})"; echo; echo "cannot continue without a version"; exit 1; fi
-ok "pointer names $VER"
+# #12037: --version is how a staging cut audits the build it served; latest.json is prod's. Say which one is audited,
+# and never "pointer names" a version the pointer does not name.
+if [ -n "$WANT_VER" ]; then
+  ok "auditing $WANT_VER, as --version asks (the prod pointer names ${VER:-no version})"
+  VER="$WANT_VER"
+else
+  if [ -z "$VER" ]; then bad "the pointer names no version (got: ${PTR:-<nothing>})"; echo; echo "cannot continue without a version"; exit 1; fi
+  ok "pointer names $VER"
+fi
 
 head_ "The tarball is really served (not a soft 404)"
 TGZ_URL="$BASE/kosmos-$VER-arm64.tar.gz"
@@ -104,7 +110,7 @@ if serves_gzip "$BASE/kosmos-0.0.0-arm64.tar.gz"; then
 elif serves_gzip "$TGZ_URL"; then
   ok "control fired (a bogus version is correctly not-served); $VER is served as gzip"
 else
-  bad "$VER is NOT served as gzip at $TGZ_URL (pointer promises a build that is not there)"
+  bad "$VER is NOT served as gzip at $TGZ_URL (the version audited names a build that is not there)"
   echo; exit 1
 fi
 
