@@ -1,0 +1,33 @@
+# kosmos#12060: bound every hdiutil call in tools/test-stopmark-6651.sh
+
+## Problem
+An unbounded hdiutil call (create, attach or info) in the full-disk case hung 35 minutes on a self-hosted macOS
+runner and silenced the whole `suite (shell macOS)` job until its 45-minute limit cancelled it (PR #12059).
+
+## Decision
+Port the relay's bounded helper (kosmos-relay deploy/test-evidence-snapshot.sh, #6834 and #7090) into the test:
+`hdi`, `hdi_to`, `hdi_stop`, `hdi_create` (one retry on 124 only). Every hdiutil call in the test goes through it,
+the cleanup included, and the EXIT cleanup stops a call in flight (an INT/TERM/HUP trap makes a cancel reach it).
+
+When a call is stopped by the bound, the image steps SKIP with a line naming the stopped call (Splinter's ask, and
+the test already SKIPs when hdiutil cannot make an image). Rejected: failing the test on a stopped call, as the
+relay does. The hang is the runner's diskimages-helper, not the code under test, and a red there reddens unrelated PRs,
+which is the harm the card reports. Weakest premise: a runner whose hdiutil always hangs now SKIPs the full-disk case
+on every run, and a SKIP line is easy to miss; the line names the stopped call so a reader can tell it from "not macOS".
+
+Polling is five times a second, since a once-a-second poll tripled the test's run time.
+
+## Controls (section 1b, a fake hdiutil on PATH, 1 s bound)
+- a create that hangs once: stopped, retried once, succeeds, no process left
+- a create that always hangs: 124 after exactly two calls, named in HDI_STOPPED, no process left
+- a create that fails outright: not retried, not reported as stopped
+- an attach that hangs: 124, named, no process left
+- end to end: the test's own image steps re-run (STOPMARK_6651_IMAGES_ONLY) with every attach hanging, under an outer
+  90 s alarm, must finish and print both SKIP lines naming the stopped attach
+
+## Measured
+- origin/main's test with a hanging attach: killed by the 60 s alarm (exit 142), last line the dash CONTROL line,
+  the same last line as the CI log on #12059.
+- this branch, same fake, HDI_TIMEOUT=5: exit 0 in 39 s, both SKIP lines, no fake process left.
+- mutant (bound disabled): all four bound controls FAIL, the outright-failure arm stays green; restored by cmp.
+- real hdiutil on this Mac: all 83 PASS, full-disk case and #7127 check PASS; run time 5 s on main, 24 s here.

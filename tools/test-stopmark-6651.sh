@@ -24,14 +24,59 @@ DECOY=""
 # The device holding one of THIS run's images, by the image file's path in hdiutil's own list (matched on the temp
 # folder's random name, since hdiutil prints /private/var/... and $TMP is /var/...): a device node is reused once its
 # image goes, so cleanup detaches only nodes it can tie to its own file, never a bare remembered one.
-img_dev() { hdiutil info 2>/dev/null | awk -v want="$(basename "$TMP")/$1" '/^image-path/ { on = (index($0, want) > 0) } on && /^\/dev\/disk[0-9]+[[:space:]]/ { print $1; exit }'; }
+# kosmos#12060: every hdiutil call is bounded, ported from the relay's helper (kosmos#6834, #7090). An unbounded create
+# or attach hung 35 minutes on a CI runner and silenced the whole macOS shell suite until its job limit cancelled it.
+# Each call runs in the background, polled five times a second (a once-a-second poll tripled this test's run time) for
+# HDI_TIMEOUT seconds (60; anything but 1 to 99999 written
+# without a leading zero is 60), then stopped (up to 7 s more) and fails with 124, and HDI_STOPPED names it, so the
+# image steps below SKIP saying which call did not answer instead of holding the run. A create is tried once more.
+case "${HDI_TIMEOUT:-}" in '' | *[!0-9]* | 0* | ??????*) HDI_TIMEOUT=60 ;; esac
+HDI_STOPPED=""
+_hdi_pid=""
+# Stops the call in flight: TERM, KILL if it is still there after 2 s, then at most 5 s more for it to go (a process
+# stuck in the kernel can take KILL and not exit). The EXIT cleanup calls it too, so an interrupted run leaves none.
+hdi_stop() {
+  [ -n "$_hdi_pid" ] || return 0
+  kill -0 "$_hdi_pid" 2>/dev/null && kill -TERM "$_hdi_pid" 2>/dev/null
+  _hdi_s=0; while kill -0 "$_hdi_pid" 2>/dev/null && [ "$_hdi_s" -lt 10 ]; do sleep 0.2; _hdi_s=$((_hdi_s + 1)); done
+  kill -0 "$_hdi_pid" 2>/dev/null && kill -KILL "$_hdi_pid" 2>/dev/null
+  _hdi_s=0; while kill -0 "$_hdi_pid" 2>/dev/null && [ "$_hdi_s" -lt 25 ]; do sleep 0.2; _hdi_s=$((_hdi_s + 1)); done
+  kill -0 "$_hdi_pid" 2>/dev/null && echo "NOTE  hdiutil ($_hdi_pid) did not exit after KILL; left it" >&2
+  _hdi_pid=""
+}
+hdi() {
+  hdiutil "$@" > "${_hdi_out:-/dev/null}" 2>/dev/null &
+  _hdi_pid=$!; _hdi_w=0
+  while kill -0 "$_hdi_pid" 2>/dev/null; do
+    if ! [ "$_hdi_w" -lt "$((HDI_TIMEOUT * 5))" ] 2>/dev/null; then
+      hdi_stop
+      HDI_STOPPED="${HDI_STOPPED:+$HDI_STOPPED, }hdiutil ${1:-}"
+      echo "NOTE  hdiutil ${1:-} did not finish in ${HDI_TIMEOUT}s; stopped it (#12060)" >&2
+      return 124
+    fi
+    sleep 0.2; _hdi_w=$((_hdi_w + 1))
+  done
+  wait "$_hdi_pid"; _hdi_r=$?; _hdi_pid=""; return "$_hdi_r"
+}
+# hdi, with its stdout kept in the file $1.
+hdi_to() { _hdi_out=$1; shift; hdi "$@"; _hdi_r=$?; _hdi_out=""; return "$_hdi_r"; }
+# A create stopped by the bound is tried once more (relay #7090: a one-off diskimages-helper hang); only on 124, so a
+# create that failed outright is not retried. -ov lets the retry reuse a path the stopped call may have started.
+hdi_create() {
+  hdi create -ov "$@"; _hdi_c=$?
+  [ "$_hdi_c" = 124 ] || return "$_hdi_c"
+  echo "NOTE  hdiutil create was stopped by the bound; trying it once more (#12060)" >&2
+  hdi create -ov "$@"
+}
+img_dev() { hdi_to "$TMP/hdi-info.out" info || return 0; awk -v want="$(basename "$TMP")/$1" '/^image-path/ { on = (index($0, want) > 0) } on && /^\/dev\/disk[0-9]+[[:space:]]/ { print $1; exit }' "$TMP/hdi-info.out"; }
 cleanup() {
+  hdi_stop
   [ -n "${LIVE:-}" ] && kill "$LIVE" 2>/dev/null
   command -v hdiutil >/dev/null 2>&1 || { rm -rf "${TMP:?}"; return; }
   # Each image is found by its own file, so one that attached but never mounted is detached too; a busy one is forced.
   for img in full.dmg decoy.dmg; do
     dev="$(img_dev "$img")"
-    [ -n "$dev" ] && { hdiutil detach -quiet "$dev" || hdiutil detach -quiet -force "$dev"; } >/dev/null 2>&1
+    [ -n "$dev" ] && { hdi detach -quiet "$dev" || hdi detach -quiet -force "$dev"; } 2>/dev/null
   done
   # Never delete a folder that still backs an attached image, or through a live mount.
   still=""; for img in full.dmg decoy.dmg; do dev="$(img_dev "$img")"; [ -n "$dev" ] && still="$still $img=$dev"; done
@@ -49,6 +94,8 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+# A background job ignores SIGINT, so an interrupt must end the run for the EXIT cleanup to stop a call in flight.
+trap 'exit 130' INT TERM HUP
 
 block() { awk '/^# BEGIN kosmos#6651 shared block/ { on=1 } on { print } /^# END kosmos#6651 shared block/ { exit }' "$1"; }
 B_SETUP="$(block install/setup.sh)"; B_CLI="$(block install/kosmos)"; B_WD="$(block bin/board-watchdog.sh)"
@@ -164,14 +211,14 @@ fi
 # affect where a later run writes.)
 if command -v hdiutil >/dev/null 2>&1; then
   # The same name as the image below on purpose: it is what WOULD collide if the mount point were parsed again.
-  if hdiutil create -quiet -size 4m -fs APFS -volname "s6651-$$" "$TMP/decoy.dmg" >/dev/null 2>&1; then
+  if hdi_create -quiet -size 4m -fs APFS -volname "s6651-$$" "$TMP/decoy.dmg"; then
     # $DECOY only records THAT the decoy mounted (the SKIP line and the PASS wording); cleanup finds and detaches it by
     # its own file (img_dev), never by this node, which macOS can reuse once the image goes.
-    DECOY="$(hdiutil attach -nobrowse "$TMP/decoy.dmg" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+    DECOY=""; hdi_to "$TMP/decoy-attach.out" attach -nobrowse "$TMP/decoy.dmg" && DECOY="$(awk 'NR == 1 { print $1 }' "$TMP/decoy-attach.out")"
     # Anything but a device node means the output was not what this expects: treat the decoy as not mounted.
     case "$DECOY" in /dev/disk*) ;; *) DECOY="" ;; esac
   fi
-  [ -n "$DECOY" ] || echo "SKIP  #7127 collision check: the decoy volume could not be mounted"
+  [ -n "$DECOY" ] || echo "SKIP  #7127 collision check: the decoy volume could not be mounted${HDI_STOPPED:+ ($HDI_STOPPED did not answer in ${HDI_TIMEOUT}s and was stopped, #12060)}"
 fi
 # What the old parse may have left in this checkout before this run ("N/board.stopped", N being macOS's suffix): named
 # in a NOTE below, never counted against this run. The #7127 check's new-file arm only flags an N/ file this run newly
@@ -181,8 +228,8 @@ fi
 is_debris() { [ -e "$1/fill" ] || [ -e "$1/logs" ] || ls "$1"/board.stopped* >/dev/null 2>&1; }
 debris_before=""; for n in 1 2 3 4 5 6 7 8 9; do is_debris "$n" && debris_before="$debris_before $n"; done
 if command -v hdiutil >/dev/null 2>&1 && mkdir -p "$TMP/mnt" \
-   && hdiutil create -quiet -size 8m -fs APFS -volname "s6651-$$" "$TMP/full.dmg" >/dev/null 2>&1 \
-   && hdiutil attach -quiet -nobrowse -mountpoint "$TMP/mnt" "$TMP/full.dmg" >/dev/null 2>&1 && DISK="$TMP/mnt"; then
+   && { HDI_STOPPED=""; hdi_create -quiet -size 8m -fs APFS -volname "s6651-$$" "$TMP/full.dmg"; } \
+   && hdi attach -quiet -nobrowse -mountpoint "$TMP/mnt" "$TMP/full.dmg" && DISK="$TMP/mnt"; then
   # Bounded (twice the 8 MB image), never "until the disk is full": if DISK were ever the wrong path, an unbounded dd
   # fills the real disk (kosmos#7127: a wrong mount-point parse once pointed it at a folder named "1").
   dd if=/dev/zero of="$DISK/fill" bs=1m count=16 2>/dev/null; dd if=/dev/zero of="$DISK/fill2" bs=4k count=4096 2>/dev/null
@@ -208,13 +255,74 @@ if command -v hdiutil >/dev/null 2>&1 && mkdir -p "$TMP/mnt" \
       || bad "the full-disk case wrote somewhere other than its own image (#7127)${new_debris:+: it wrote into${new_debris}}"
   fi
 else
-  echo "SKIP  full-disk case: hdiutil could not make or attach a disk image here (macOS only)"
+  if [ -n "$HDI_STOPPED" ]; then
+    echo "SKIP  full-disk case: $HDI_STOPPED did not answer in ${HDI_TIMEOUT}s and was stopped, so no disk image here (#12060)"
+  else
+    echo "SKIP  full-disk case: hdiutil could not make or attach a disk image here (macOS only)"
+  fi
 fi
 # Not this run's doing: an older run with the old parse wrote here, possibly a huge N/fill. Named whether or not this
 # Mac could mount an image, and never failed on.
 for n in $debris_before; do
   echo "NOTE  ./$n/ in $(pwd) is left over from an older run of this test (#7127): $(du -sh "$n" 2>/dev/null | awk '{ print $1 }'); remove it by hand"
 done
+
+# kosmos#12060: the nested run in 1b stops here, after the image steps, so it never recurses into 1b.
+[ -n "${STOPMARK_6651_IMAGES_ONLY:-}" ] && exit "$fails"
+
+# --- 1b. the hdiutil bound (kosmos#12060) -------------------------------------------------------------------------
+# A fake hdiutil, on every platform: info and detach answer at once; create counts its calls and, by HDI_FAKE, hangs on
+# the first only (once), on every one (always), or fails at once (fail); attach hangs when HDI_FAKE is attach-hang.
+# A hung call sleeps 30 s, not forever, so one this test failed to stop still ends by itself.
+mkdir -p "$TMP/hdi-bin"
+printf '#!/bin/sh\ncase "${1:-}" in info|detach) exit 0 ;; esac\necho $$ >> "%s/hdi.pid"\nif [ "${1:-}" = attach ]; then [ "$HDI_FAKE" = attach-hang ] && exec sleep 30; exit 0; fi\nn=$(cat "%s/hdi.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "%s/hdi.n"\ncase "$HDI_FAKE" in once) [ "$n" -ge 2 ] && exit 0 ;; fail) exit 1 ;; attach-hang) exit 0 ;; esac\nexec sleep 30\n' \
+  "$TMP" "$TMP" "$TMP" > "$TMP/hdi-bin/hdiutil"; chmod +x "$TMP/hdi-bin/hdiutil"
+# $1 = HDI_FAKE, $2 = create or attach. Sets _brc (the call's exit code), _bn (create calls made), _bstop (HDI_STOPPED),
+# _blive (fake pids still running); stderr in hdi.err. Its own EXIT trap stops a call in flight, as the cleanup does.
+bound_arm() {
+  rm -f "$TMP/hdi.n" "$TMP/hdi.pid" "$TMP/hdi.stopped"; _brc=0
+  ( trap 'hdi_stop' EXIT; PATH="$TMP/hdi-bin:$PATH"; HDI_TIMEOUT=1; HDI_STOPPED=""; HDI_FAKE=$1; export HDI_FAKE
+    if [ "$2" = create ]; then hdi_create -quiet "$TMP/fake.dmg"; else hdi attach -quiet "$TMP/fake.dmg"; fi
+    _r=$?; printf '%s' "$HDI_STOPPED" > "$TMP/hdi.stopped"; exit "$_r" ) 2> "$TMP/hdi.err" || _brc=$?
+  _bn=$(cat "$TMP/hdi.n" 2>/dev/null || echo 0); _bstop=$(cat "$TMP/hdi.stopped" 2>/dev/null)
+  _bpids=$(cat "$TMP/hdi.pid" 2>/dev/null); _blive=""
+  for _bp in $_bpids; do kill -0 "$_bp" 2>/dev/null && _blive="$_blive $_bp"; done
+  for _bp in $_blive; do kill -KILL "$_bp" 2>/dev/null; done
+}
+bound_arm once create
+{ [ "$_brc" = 0 ] && [ "$_bn" = 2 ] && [ -z "$_blive" ] && grep -q 'trying it once more (#12060)' "$TMP/hdi.err"; } \
+  && ok "a create that hangs once is stopped, tried once more and succeeds, with the stopped call gone" \
+  || bad "a create that hangs once: rc $_brc after $_bn call(s), still running [$_blive] (want 0 after 2, none): $(tr '\n' ' ' < "$TMP/hdi.err")"
+bound_arm always create
+{ [ "$_brc" = 124 ] && [ "$_bn" = 2 ] && [ "$(printf '%s\n' $_bpids | grep -c .)" = 2 ] && [ -z "$_blive" ] \
+  && [ "$_bstop" = "hdiutil create, hdiutil create" ]; } \
+  && ok "a create that always hangs fails (124) after exactly one retry, names itself, and leaves no process behind" \
+  || bad "a create that always hangs: rc $_brc after $_bn call(s), pids [$_bpids], running [$_blive], stopped '$_bstop' (want 124 after 2, none running)"
+bound_arm fail create
+{ [ "$_brc" = 1 ] && [ "$_bn" = 1 ] && [ -z "$_bstop" ] && ! grep -q 'trying it once more' "$TMP/hdi.err"; } \
+  && ok "a create that fails outright is not retried and is not reported as stopped" \
+  || bad "a create that fails outright: rc $_brc after $_bn call(s), stopped '$_bstop' (want 1 after 1, no retry)"
+bound_arm attach-hang attach
+{ [ "$_brc" = 124 ] && [ -z "$_blive" ] && [ "$_bstop" = "hdiutil attach" ]; } \
+  && ok "an attach that hangs is stopped at the bound (124), named, and leaves no process behind" \
+  || bad "an attach that hangs: rc $_brc, running [$_blive], stopped '$_bstop' (want 124, none running)"
+# The card's own case, end to end: this test's image steps, run again with every attach hanging, must finish (an outer
+# 90 s alarm, so a return to unbounded calls reds here instead of holding the suite) with both SKIP lines naming the
+# stopped attach. Without the bound this nested run never ends, which is what silenced the shard for 35 minutes.
+if command -v perl >/dev/null 2>&1; then
+  rm -f "$TMP/hdi.pid"
+  PATH="$TMP/hdi-bin:$PATH" HDI_TIMEOUT=1 HDI_FAKE=attach-hang STOPMARK_6651_IMAGES_ONLY=1 \
+    perl -e 'alarm 90; exec @ARGV or exit 127' bash "$0" > "$TMP/nested.out" 2>&1; _nrc=$?
+  _blive=""; for _bp in $(cat "$TMP/hdi.pid" 2>/dev/null); do kill -0 "$_bp" 2>/dev/null && _blive="$_blive $_bp"; done
+  for _bp in $_blive; do kill -KILL "$_bp" 2>/dev/null; done
+  { [ "$_nrc" = 0 ] && [ -z "$_blive" ] \
+    && grep -q '^SKIP  full-disk case: hdiutil attach did not answer in 1s and was stopped, so no disk image here (#12060)$' "$TMP/nested.out" \
+    && grep -q '^SKIP  #7127 collision check: the decoy volume could not be mounted (hdiutil attach did not answer in 1s and was stopped, #12060)$' "$TMP/nested.out"; } \
+    && ok "with every attach hanging, the image steps finish and SKIP, naming the stopped attach, with no process left" \
+    || bad "with every attach hanging: exit $_nrc (142 is the 90 s alarm), running [$_blive]: $(grep -E '^(SKIP|FAIL)' "$TMP/nested.out" | tr '\n' ' ')"
+else
+  echo "SKIP  the nested hung-attach run: no perl here for its outer alarm"
+fi
 
 # --- 2. the clear -----------------------------------------------------------------------------------------------
 reset; : > "$M"; name "$DEAD" "$LTOK"; mkdir -p "$KOSMOS_HOME/logs"
