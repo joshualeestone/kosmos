@@ -114,6 +114,7 @@ const QUERY_ALLOWED = ['X-Amz-Algorithm', 'X-Amz-Credential', 'X-Amz-Date', 'X-A
 // locks to the end of the week plus 30 days plus the window, or the next week's end in a week's last day, so about
 // 31 days 15 minutes to 38 days 15 minutes. Outside [29, 39] days is a coordinator bug that would lock for the wrong time.
 const LOCK_MIN_MS = 29 * 86400 * 1000, LOCK_MAX_MS = 39 * 86400 * 1000;
+const MAX_KEY_LEN = 1024;                // S3's own limit on a key, in bytes of UTF-8 (checked as characters, which is stricter)
 const MIN_LINK_S = 60;                   // a presigned link lasting under this is refused (checkLink says why)
 const SIGNED_SLACK_MS = 60 * 1000;       // how far a link's signed end may sit from its answer's expires_at
 const HEAD_TIMEOUT_MS = 30 * 1000;       // one pool HEAD's timeout (headPool)
@@ -226,6 +227,8 @@ const manifestBind = (bytes) => ({ header: 'x-amz-checksum-sha256', value: sha25
    `maxMs` and at least MIN_LINK_S that ends at `expiresAtMs`. `longWhat` and `whose` name the limit and the answer in
    a refusal. Returns { ok: true, url, pre, signedAtMs, xe } or { ok: false, because }. */
 function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, whose) {
+  // Every caller reads expires_at first; this keeps a NaN from passing the signed-time check below (review b1 r6).
+  if (!Number.isFinite(expiresAtMs)) return { ok: false, because: `${label} has no readable expires_at to check against` };
   let url;
   try { url = new URL(String(rawUrl)); } catch { return { ok: false, because: `${label} has no usable url` }; }
   if (!(url.protocol === 'https:' || (allowHttp && url.protocol === 'http:'))) return { ok: false, because: `${label} is not https` };
@@ -272,7 +275,7 @@ function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, 
    What spans uploads (a repeated key or url, one bucket per grant and per run) is the caller's. */
 function checkOne(u, label, bytes, bind, expiresAtMs, allowHttp, locked = true) {
   if (!u || typeof u !== 'object') return { ok: false, because: `${label} is not an object` };
-  if (typeof u.key !== 'string' || !u.key || u.key.length > 1024) return { ok: false, because: `${label} has no usable key` };
+  if (typeof u.key !== 'string' || !u.key || u.key.length > MAX_KEY_LEN) return { ok: false, because: `${label} has no usable key` };
   const l = checkLink(u.key, u.url, label, expiresAtMs, allowHttp, GRANT_WINDOW_MS, 'a grant', "the grant's");
   if (!l.ok) return l;
   const { url, pre, signedAtMs, xe } = l;
@@ -614,13 +617,6 @@ function poolKeyProblem(key, name, owner) {
   return null;
 }
 
-/* Check a pool grant answer against the entries it was asked for: one `pool_uploads` entry per name, in order, each
-   bound to that chunk's MD5 and length, write-once and locked 29 to 39 days (checkOne, as a chunk's), at that name's
-   exact pool key, under the run's owner, epoch and bucket. No `uploads` (the request named no chunks). A key an
-   earlier grant in this run gave is ALLOWED, unlike a chunk's: a regrant for the same name on expiry returns the same
-   pool key (plan c), and a pool 412 is never read as stored, so the uniqueness a chunk's 412 rule rests on is not
-   needed. Returns { ok, expiresAtMs, lifetimeMs, uploads: [{ key, url, headers, retainMs }], bucketPrefix } or
-   { ok: false, because, otherEpoch? }. */
 /* A pool grant's `remaining` allowance (kosmos-relay#1178): { objects, bytes }, each a non-negative safe integer or
    null (no limit). Anything else reads as null, unknown, so the walk never charges against a number it invented. */
 function remainingOf(r) {
@@ -629,6 +625,13 @@ function remainingOf(r) {
   return ok(r.objects) && ok(r.bytes) ? { objects: r.objects, bytes: r.bytes } : null;
 }
 
+/* Check a pool grant answer against the entries it was asked for: one `pool_uploads` entry per name, in order, each
+   bound to that chunk's MD5 and length, write-once and locked 29 to 39 days (checkOne, as a chunk's), at that name's
+   exact pool key, under the run's owner, epoch and bucket. No `uploads` (the request named no chunks). A key an
+   earlier grant in this run gave is ALLOWED, unlike a chunk's: a regrant for the same name on expiry returns the same
+   pool key (plan c), and a pool 412 is never read as stored, so the uniqueness a chunk's 412 rule rests on is not
+   needed. Returns { ok, expiresAtMs, lifetimeMs, uploads: [{ key, url, headers, retainMs }], bucketPrefix } or
+   { ok: false, because, otherEpoch? }. */
 function parsePoolGrant(data, entries, owner, runBucket, epoch) {
   const allowHttp = httpForTests;
   if (!data || typeof data !== 'object') return { ok: false, because: 'the pool grant answer is not an object' };
@@ -682,7 +685,7 @@ const putPool = (fetchFn, up, bytes, timeoutMs) => putOne(fetchFn, up, bytes, fa
    `host`, lasting at most the route's five minutes and agreeing with expires_at. Returns { ok, url, prefix } or
    { ok: false, because }. */
 function checkHead(h, label, expiresAtMs, allowHttp) {
-  if (!h || typeof h !== 'object' || typeof h.key !== 'string' || !h.key) return { ok: false, because: `${label} has no key` };
+  if (!h || typeof h !== 'object' || typeof h.key !== 'string' || !h.key || h.key.length > MAX_KEY_LEN) return { ok: false, because: `${label} has no key` };
   const l = checkLink(h.key, h.url, label, expiresAtMs, allowHttp, POOL_HEAD_WINDOW_MS, 'a pool-head link', "the answer's");
   if (!l.ok) return l;
   const { url, pre } = l;

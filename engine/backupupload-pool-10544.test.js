@@ -465,3 +465,57 @@ test('review b1 r5: only readable seals are compared; a virtual-hosted head link
     }
   } finally { await b.close(); }
 });
+
+test('review b1 r6: a pool grant outside tests sends only to S3 over https; expires_at, the five-segment key, the HEAD timeout and edges', async () => {
+  const b = await bucket();
+  try {
+    const e = entry(1);
+    const answer = async () => (await coordinator(b).macRequest('POST', up.GRANT_ROUTE, up.poolGrantBody([e]))).data;
+    const rehost = (d, base) => { const u = d.pool_uploads[0]; u.url = base + u.url.slice(b.base.length); return d; };
+    up.allowHttpForTests(false);
+    try {
+      assert.equal(up.parsePoolGrant(rehost(await answer(), 'https://s3.us-east-1.amazonaws.com'), [e], OWNER, null, '1').ok, true, 'CONTROL: https to S3');
+      for (const base of ['https://evil.example.com', 'http://evil.example.com', 'http://s3.us-east-1.amazonaws.com', 'https://s3.us-east-1.amazonaws.com:8443']) {
+        assert.equal(up.parsePoolGrant(rehost(await answer(), base), [e], OWNER, null, '1').ok, false, base);
+      }
+    } finally { up.allowHttpForTests(true); }
+    for (const exp of ['soon', undefined, null]) {
+      const d = await answer(); d.expires_at = exp;
+      assert.equal(up.parsePoolGrant(d, [e], OWNER, null, '1').ok, false, `pool grant expires_at ${exp}`);
+    }
+    const six = (d, list) => { const u = d[list][0]; u.key += '/extra'; const i = u.url.indexOf('?'); u.url = u.url.slice(0, i) + '/extra' + u.url.slice(i); };
+    const g6 = await answer(); six(g6, 'pool_uploads');
+    assert.equal(up.parsePoolGrant(g6, [e], OWNER, null, '1').ok, false, 'a six-segment pool key in a grant');
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)], tamper: (d) => six(d, 'heads') }).macRequest, [pname(1)], OWNER, null, '1')).ok, false, 'a six-segment pool key in a head');
+    // A long key: refused by length before anything else.
+    const longOrg = 'o'.repeat(1100);
+    const hl = await up.askPoolHead(coordinator(b, { rows: [pname(1)], owner: `${longOrg}/acct1` }).macRequest, [pname(1)], null, null, '1');
+    assert.equal(hl.ok, false, 'a head key over the key limit');
+    // MIN_LINK_S at its edge: 60 s is accepted, 59 s refused.
+    const life = (s) => (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-Expires=300', `X-Amz-Expires=${s}`); d.expires_at = iso(Date.parse(d.expires_at) - (300 - s) * 1000); };
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)], tamper: life(60) }).macRequest, [pname(1)], OWNER, null, '1')).ok, true, 'CONTROL: 60 s');
+    assert.equal((await up.askPoolHead(coordinator(b, { rows: [pname(1)], tamper: life(59) }).macRequest, [pname(1)], OWNER, null, '1')).ok, false, '59 s');
+    // Each request carries its own nonce.
+    const c = coordinator(b, { rows: [pname(1)] });
+    await up.askPoolHead(c.macRequest, [pname(1)], OWNER, null, '1'); await up.askPoolHead(c.macRequest, [pname(1)], OWNER, null, '1');
+    await up.askPoolGrant(c.macRequest, [e], OWNER, null, '1'); await up.askPoolGrant(c.macRequest, [entry(2)], OWNER, null, '1');
+    const nonces = c.bodies.map(([, body]) => body.nonce);
+    assert.ok(nonces.every((n) => typeof n === 'string' && /^[0-9a-f]{32}$/.test(n)), 'a nonce on every request');
+    assert.equal(new Set(nonces).size, nonces.length, 'never the same nonce twice');
+    const url = (await up.askPoolHead(coordinator(b, { rows: [pname(1)] }).macRequest, [pname(1)], OWNER, null, '1')).heads.get(pname(1)).url;
+    // A HEAD that never answers ends at its timeout as a retry.
+    const hang = (u, opts) => new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+    // Raced with the test's own timer: a HEAD that never times out fails here and the bucket still closes (finally).
+    let timer;
+    const stalled = new Promise((r) => { timer = setTimeout(() => r('stalled'), 2000); });
+    const timed = await Promise.race([up.headPool(hang, url, 50), stalled]);
+    clearTimeout(timer);
+    assert.deepEqual(timed, { kind: 'retry', status: null, code: 'timeout' });
+    // An uppercase ETag is read as the same MD5; a 204 is not a found object.
+    const md5 = 'a'.repeat(32);
+    const answering = (status) => async () => ({ status, body: null, headers: { get: (n) => ({ etag: '"' + md5.toUpperCase() + '"', 'content-length': '5' })[n] } });
+    const f = await up.headPool(answering(200), url);
+    assert.deepEqual(up.headProves(f, [{ md5, size: 5 }]).verdict, 'proved', 'an uppercase ETag');
+    assert.equal((await up.headPool(answering(204), url)).kind, 'refused', 'a 204');
+  } finally { await b.close(); }
+});
