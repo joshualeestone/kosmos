@@ -418,7 +418,17 @@ class Table {
     if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline');
     let body;
     try { body = lines.join('\n') + '\n'; } catch (err) { throw coded('toolarge', 'the name table is too large to write', err); }
-    this.ino = writeFile(fileFor(this.org, this.member), body);
+    // The same guards as an append, read synchronously right before the synchronous write (nothing can run between): a
+    // compaction never renames over a file another writer replaced or grew, nor over a path with a write in flight
+    // (review a2 round 8).
+    const f = fileFor(this.org, this.member);
+    refuseUnsettled(f);
+    let st;
+    try { st = fs.lstatSync(f, { bigint: true }); } catch (err) { throw coded('io', 'the name table could not be checked', err); }
+    if (!st.isFile() || (this.ino !== null && st.ino !== this.ino) || Number(st.size) < this.goodLen || (this.tornAt === null && Number(st.size) !== this.goodLen)) {
+      throw coded('io', 'the name table changed under the compaction', Object.assign(new Error('changed'), { code: 'EREPLACED' }));
+    }
+    this.ino = writeFile(f, body);
     // A pruned entry leaves memory too, unless setStat replaced it while this compaction ran.
     const seen = new Map(stats);
     for (const p of pruned) if (this.stats.get(p) === seen.get(p)) this.stats.delete(p);
