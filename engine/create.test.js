@@ -6473,7 +6473,7 @@ test('#1356: the picker offers Claude Opus 4.8 and Claude Fable 5.1, and the boa
     assert.ok(row, `${w.arg} is not offered by the picker`);
     assert.equal(row.provider, 'anthropic', `${w.arg} must be an anthropic model`);
     assert.equal(row.label, w.label, `${w.arg} is offered as "${row.label}", not "${w.label}"`);
-    assert.ok(!row.default, `${w.arg} must not be the default (Sonnet 5 is)`);
+    assert.ok(!row.default, `${w.arg} must not be the default (Sonnet 5.6 is, since #9793)`);
     assert.ok(row.why && row.why.length > 10, `${w.arg} needs a why line a person can choose by`);
     // The board must name it the same as the picker offers it (the overlap the
     // create.test.js:1947 guard protects, asserted here for the two new ids).
@@ -6482,7 +6482,7 @@ test('#1356: the picker offers Claude Opus 4.8 and Claude Fable 5.1, and the boa
   }
 });
 
-test('#4439: the picker offers Claude Sonnet 5.5 by its verified id, and the default stays Sonnet 5', () => {
+test('#4439: the picker offers Claude Sonnet 5.5 by its verified id, and it is not the default', () => {
   const create = require('./create');
   const status = require('./status');
   const row = create.MODELS.find((m) => m.arg === 'claude-sonnet-5-5');
@@ -6497,7 +6497,7 @@ test('#4439: the picker offers Claude Sonnet 5.5 by its verified id, and the def
   assert.equal(row.why, 'The Sonnet before 5.6, with knowledge to June 2026. Quick, and good at most work.');
   assert.equal(status.modelDisplayName('claude-sonnet-5-5'), 'Claude Sonnet 5.5', 'the board names it as the picker does');
   const def = create.MODELS.filter((m) => m.default);
-  assert.deepEqual(def.map((m) => m.arg), ['claude-sonnet-5'], 'CONTROL: Sonnet 5 is still the one default');
+  assert.deepEqual(def.map((m) => m.arg), ['claude-sonnet-5-6'], 'CONTROL: Sonnet 5.6 is the one default (#9793)');
 });
 
 test('#9793: the picker offers Opus 5.6 and Sonnet 5.6 by their published ids, each leading its tier, named and priced', () => {
@@ -6510,7 +6510,8 @@ test('#9793: the picker offers Opus 5.6 and Sonnet 5.6 by their published ids, e
     assert.ok(row, key + ' is not offered by the picker');
     assert.equal(row.arg, arg);
     assert.equal(row.label, label);
-    assert.ok(!row.default, label + ' became the default here: the default is decided on #9793, not by adding the row');
+    // #9793's default call: Sonnet 5.6 is the one default, Opus 5.6 is not.
+    assert.equal(Boolean(row.default), key === 'sonnet56', label + (key === 'sonnet56' ? ' is not the default' : ' became the default'));
     assert.equal(create.modelFor('anthropic', arg), row, 'the full id does not land on the same row as the key');
     assert.equal(args.indexOf(arg) + 1, args.indexOf(older), label + ' does not sit directly ahead of its 5.5 row');
     assert.equal(status.modelDisplayName(arg), label, 'the board does not name it as the picker does');
@@ -6534,7 +6535,7 @@ test('#9793: an agent created on Opus 5.6 launches with claude-opus-5-6', WIN_LA
   assert.equal(plannedModel('opusfivesix'), 'claude-opus-5-6', 'an agent created on Opus 5.6 does not launch with its id');
 });
 
-test('#5626: the picker offers Claude Haiku 5.5 by its published id, keeps Haiku 4.5 and every other model, and the default stays Sonnet 5', () => {
+test('#5626: the picker offers Claude Haiku 5.5 by its published id, keeps Haiku 4.5 and every other model, and it is not the default', () => {
   const create = require('./create');
   const status = require('./status');
   const row = create.MODELS.find((m) => m.arg === 'claude-haiku-5-5');
@@ -6551,7 +6552,7 @@ test('#5626: the picker offers Claude Haiku 5.5 by its published id, keeps Haiku
   for (const kept of ['claude-fable-5-1', 'claude-fable-5', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-haiku-4-5-20251001']) {
     assert.ok(create.MODELS.some((m) => m.arg === kept), kept + ' was removed from the picker');
   }
-  assert.deepEqual(create.MODELS.filter((m) => m.default).map((m) => m.arg), ['claude-sonnet-5'], 'CONTROL: Sonnet 5 is still the one default');
+  assert.deepEqual(create.MODELS.filter((m) => m.default).map((m) => m.arg), ['claude-sonnet-5-6'], 'CONTROL: Sonnet 5.6 is the one default (#9793)');
 });
 
 test('#8461: the picker offers Claude Fable 5.2 first, the board names a running one, and its usage is priced', () => {
@@ -6561,7 +6562,7 @@ test('#8461: the picker offers Claude Fable 5.2 first, the board names a running
   assert.equal(first.label, 'Claude Fable 5.2');
   assert.ok(first.why && !/newest/.test(create.MODELS.find((m) => m.arg === 'claude-fable-5-1').why), 'Fable 5.1 still calls itself the newest');
   assert.ok(create.modelsFor('anthropic').some((m) => m.arg === 'claude-fable-5-2'), 'the picker does not offer it');
-  assert.deepEqual(create.MODELS.filter((m) => m.default).map((m) => m.arg), ['claude-sonnet-5'], 'CONTROL: the default is unchanged');
+  assert.deepEqual(create.MODELS.filter((m) => m.default).map((m) => m.arg), ['claude-sonnet-5-6'], 'CONTROL: the one default is Sonnet 5.6 (#9793)');
   const fs = require('fs');
   const path = require('path');
   const status = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
@@ -6601,7 +6602,7 @@ test('#2140: the Claude picker is ordered most-powerful-first in Josh\'s exact o
   // The reorder must NOT have changed the default: Sonnet 5 stays pre-selected.
   const defaults = create.MODELS.filter((m) => m.default);
   assert.equal(defaults.length, 1, 'exactly one default');
-  assert.equal(defaults[0].arg, 'claude-sonnet-5', 'the default stays Sonnet 5 (order changed, default did not)');
+  assert.equal(defaults[0].arg, 'claude-sonnet-5-6', 'the default is Sonnet 5.6 (#9793 moved it from Sonnet 5; the #2140 reorder did not)');
 });
 
 test('#1026: modelFor refuses a real model belonging to the OTHER provider', () => {
@@ -6614,16 +6615,16 @@ test('#1026: modelFor refuses a real model belonging to the OTHER provider', () 
   assert.equal(create.modelFor('anthropic', 'no-such-model'), null);
 });
 
-test('#2453: defaultModelKeyFor returns the provider default key -- sonnet for Claude, null for OpenAI', () => {
+test('#2453: defaultModelKeyFor returns the provider default key -- sonnet56 for Claude (#9793), null for OpenAI', () => {
   // The same model the create form pre-selects, so an import default cannot drift from it.
   const anthDefault = create.MODELS.find((m) => m.provider === 'anthropic' && m.default);
   assert.ok(anthDefault, 'the anthropic list has a default model (the control for the assertions below)');
   assert.equal(create.defaultModelKeyFor('anthropic'), anthDefault.key, 'anthropic default is the list default');
-  assert.equal(create.defaultModelKeyFor('anthropic'), 'sonnet', 'and it is sonnet today');
+  assert.equal(create.defaultModelKeyFor('anthropic'), 'sonnet56', 'and it is sonnet56 today (#9793)');
   // 'claude' is the provider hint import returns; it maps to the anthropic models.
-  assert.equal(create.defaultModelKeyFor('claude'), 'sonnet', 'the claude hint resolves to the anthropic default');
+  assert.equal(create.defaultModelKeyFor('claude'), 'sonnet56', 'the claude hint resolves to the anthropic default');
   // A null/absent provider (an unrecognized .md) means anthropic -- the connected-Claude case.
-  assert.equal(create.defaultModelKeyFor(null), 'sonnet', 'a null provider defaults to the anthropic default');
+  assert.equal(create.defaultModelKeyFor(null), 'sonnet56', 'a null provider defaults to the anthropic default');
   // OpenAI has no static models (codex picks its own), so there is no default to hand a form.
   assert.equal(create.defaultModelKeyFor('openai'), null, 'openai has no static default -- codex picks its own');
 });

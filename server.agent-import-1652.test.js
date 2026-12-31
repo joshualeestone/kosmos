@@ -68,12 +68,12 @@ test('#1652 ROUND TRIP over HTTP: a valid exported file parses into create-form 
 // #2453: the parse response carries the provider's DEFAULT model key, so the
 // import-prefilled create form lands the agent ON a model rather than creating it
 // model-less and showing 'unknown model' + not reachable (Josh, 0.6.47 re-test).
-test('#2453: a Claude import returns the default model key (sonnet) for the form to pre-select', async () => {
+test('#2453: a Claude import returns the default model key (sonnet56) for the form to pre-select', async () => {
   const file = exportedFile('modelimp', '# You are Modelled\n\nYou do one thing.\n', 'claude');
   const { status, json } = await post('/api/agent-import', { file });
   assert.equal(status, 200);
   assert.equal(json.ok, true, json.because);
-  assert.equal(json.model, 'sonnet',
+  assert.equal(json.model, 'sonnet56',   // #9793 moved the default from sonnet
     'a Claude import must carry the provider default model, so the created agent is not model-less');
 });
 
@@ -85,7 +85,7 @@ test('#2453: a raw CLAUDE.md import (no provider hint) still carries a default m
   const { status, json } = await post('/api/agent-import', { file: claudeMd });
   assert.equal(status, 200);
   assert.equal(json.ok, true, json.because);
-  assert.equal(json.model, 'sonnet',
+  assert.equal(json.model, 'sonnet56',   // #9793 moved the default from sonnet
     'a provider-less import (an unrecognized .md) defaults to the anthropic base, the connected-Claude case');
 });
 
@@ -173,8 +173,8 @@ test('#2453: the FILE route also returns the default model key, so the second ca
   // (the plan flags the two-call-site gap).
   const { status, json } = await post('/api/agent-import-file', { file: SHARED });
   assert.equal(status, 200);
-  assert.equal(json.model, 'sonnet',
-    `the file import route should default a Claude agent to sonnet, got ${JSON.stringify(json.model)}`);
+  assert.equal(json.model, 'sonnet56',   // #9793 moved the default from sonnet
+    `the file import route should default a Claude agent to sonnet56, got ${JSON.stringify(json.model)}`);
 });
 
 test('#1652 PR2 SECURITY: an arbitrary path the scan never returned is REFUSED, not read', async () => {

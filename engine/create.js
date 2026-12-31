@@ -111,9 +111,10 @@ const launchidentity = require('./launchidentity'); // #1704: the per-Kosmos lau
    Sonnet 5.5, Sonnet 5, Haiku 5.5, Haiku 4.5. The array order IS the display order (the picker
    renders MODELS in sequence), so this list is the single source of that order;
    create.test.js and model-sort-order-2284.test.js assert it exactly. The DEFAULT
-   is unchanged (Sonnet 5,
-   `default: true` below) -- Josh asked to reorder the menu, not to change which
-   model is pre-selected; that is a separate call. */
+   (`default: true` below) was Sonnet 5 until #9793 (2026-12-31) moved it to Sonnet 5.6:
+   the same per-token price, half the cache-hit price, and newer. The call and its
+   weakest premise are written on #9793. Only new agents and imports take the default;
+   an agent that exists keeps the model written into its job. */
 const MODELS = [
   // #8461: Fable 5.2 (Josh asked, 2026-11-12), id pinned from the installed Claude Code's
   // own model list (2.1.322 names claude-fable-5-2, "Fable 5.2"). It leads the menu as the
@@ -150,8 +151,9 @@ const MODELS = [
   { key: 'opus48', provider: 'anthropic', label: 'Claude Opus 4.8', arg: 'claude-opus-4-8',
     why: 'The previous Opus generation, with a very large context for long, involved work.' },
   // #9793: Sonnet 5.6, the newest Sonnet (source and placement in the Opus 5.6 note above).
-  { key: 'sonnet56', provider: 'anthropic', label: 'Claude Sonnet 5.6', arg: 'claude-sonnet-5-6',
-    why: 'The newest Sonnet. Quick, and good at most work.' },
+  // #9793 (12-31): the default since this card's default call (the note above MODELS).
+  { key: 'sonnet56', provider: 'anthropic', label: 'Claude Sonnet 5.6', arg: 'claude-sonnet-5-6', default: true,
+    why: 'The newest Sonnet, and the everyday choice. Quick, and good at most work.' },
   // #4439 (Josh, 2026-09-28): add Sonnet 5.5, then the newest Sonnet. Id claude-sonnet-5-5
   // verified from the installed Claude Code 2.1.284's own model catalog (no date suffix;
   // SONNET_ID there), posted on the card with the source. Placed ahead of Sonnet 5 as the
@@ -160,8 +162,8 @@ const MODELS = [
   // MODEL_NAMES and priced in web/index.html USAGE_MODEL_PRICES too.
   { key: 'sonnet55', provider: 'anthropic', label: 'Claude Sonnet 5.5', arg: 'claude-sonnet-5-5',
     why: 'The Sonnet before 5.6, with knowledge to June 2026. Quick, and good at most work.' },
-  { key: 'sonnet', provider: 'anthropic', label: 'Claude Sonnet 5', arg: 'claude-sonnet-5', default: true,
-    why: 'The everyday choice. Quick, and good at most work.' },
+  { key: 'sonnet', provider: 'anthropic', label: 'Claude Sonnet 5', arg: 'claude-sonnet-5',
+    why: 'The everyday choice until Sonnet 5.6. Quick, and good at most work.' },
   // #5626 (Josh, 2026-10-08): add Haiku 5.5, the newest Haiku. Id claude-haiku-5-5, as Anthropic's models page and
   // models API list it (released 2026-10-07; dateless, its own pinned snapshot). Placed ahead of Haiku 4.5 as the
   // newest of its tier. Haiku 4.5 STAYS (Josh: "let's not delete any other Claude models"), and the DEFAULT stays
@@ -249,7 +251,7 @@ function pickModelWords(provider) {
  * The `default: true` model of the provider -- the same one the create form
  * pre-selects. Used to give an IMPORTED agent a model to land on, so it is not
  * created model-less and shown as 'unknown model' + not reachable (Josh, 0.6.47
- * re-test). Anthropic returns 'sonnet'; OpenAI has no static models (codex picks
+ * re-test). Anthropic returns 'sonnet56' (#9793; 'sonnet' before); OpenAI has no static models (codex picks
  * its own), so it answers null -- an openai import carries no model key, which is
  * the intended 'let codex choose' state. A null/absent provider means anthropic
  * (modelsFor's own default), the connected-Claude case the re-test hit. Single
