@@ -637,13 +637,13 @@ function parsePoolGrant(data, entries, owner, runBucket, epoch) {
 /* Ask for a pool grant. Resolves as askSigned: the parsed grant, or { ok: false, out }. Entries are checked first, and a
    repeated name is refused before anything is sent (the coordinator would refuse it 400 backup_bad_hash). */
 async function askPoolGrant(macRequest, entries, owner, runBucket, epoch) {
-  if (!isKeyEpoch(epoch) || typeof epoch !== 'string') return { ok: false, out: { because: 'a pool grant needs the key epoch its chunks were sealed under, as a context id' } };
-  if (!Array.isArray(entries) || entries.length < 1 || entries.length > MAX_PER_GRANT) return { ok: false, out: { because: `a pool grant names 1 to ${MAX_PER_GRANT} chunks` } };
+  if (!isKeyEpoch(epoch) || typeof epoch !== 'string') return { ok: false, out: { grantSpent: false, because: 'a pool grant needs the key epoch its chunks were sealed under, as a context id' } };
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > MAX_PER_GRANT) return { ok: false, out: { grantSpent: false, because: `a pool grant names 1 to ${MAX_PER_GRANT} chunks` } };
   const seen = new Set();
   for (let i = 0; i < entries.length; i++) {
     const p = poolEntryProblem(entries[i], i);
-    if (p) return { ok: false, out: { because: p } };
-    if (seen.has(entries[i].name)) return { ok: false, out: { because: `pool entry ${i} repeats a name` } };
+    if (p) return { ok: false, out: { grantSpent: false, because: p } };
+    if (seen.has(entries[i].name)) return { ok: false, out: { grantSpent: false, because: `pool entry ${i} repeats a name` } };
     seen.add(entries[i].name);
   }
   return askSigned(macRequest, GRANT_ROUTE, () => poolGrantBody(entries), (d) => parsePoolGrant(d, entries, owner, runBucket, epoch));
@@ -670,7 +670,7 @@ function checkHead(h, label, expiresAtMs, allowHttp) {
   const virtualHosted = /\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(url.hostname);
   if (virtualHosted ? pre !== '/' : !/^\/[^/]+\/$/.test(pre)) return { ok: false, because: `${label}'s url path is not its key under one bucket` };
   const qnames = [...url.searchParams.keys()];
-  if (new Set(qnames).size !== qnames.length) return { ok: false, because: `${label}'s url repeats a parameter` };
+  // Exactly the six, each once: a repeated one makes seven.
   if (qnames.length !== QUERY_ALLOWED.length || !QUERY_ALLOWED.every((q) => url.searchParams.get(q))) return { ok: false, because: `${label}'s query is not exactly the SigV4 set` };
   if (String(url.searchParams.get('X-Amz-SignedHeaders')).toLowerCase() !== 'host') return { ok: false, because: `${label} signs more than host` };
   const dm = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(url.searchParams.get('X-Amz-Date'));
@@ -730,7 +730,10 @@ async function askPoolHead(macRequest, names, owner, runBucket, epoch) {
   if (!Array.isArray(names) || names.length < 1 || names.length > MAX_PER_GRANT || !names.every((n) => POOL_NAME.test(String(n))) || new Set(names).size !== names.length) {
     return { ok: false, out: { because: `a pool-head request names 1 to ${MAX_PER_GRANT} distinct pool names` } };
   }
-  return askSigned(macRequest, POOL_HEAD_ROUTE, () => ({ names: names.slice(), nonce: crypto.randomBytes(16).toString('hex') }), (d) => parsePoolHead(d, names, owner, runBucket, epoch));
+  const r = await askSigned(macRequest, POOL_HEAD_ROUTE, () => ({ names: names.slice(), nonce: crypto.randomBytes(16).toString('hex') }), (d) => parsePoolHead(d, names, owner, runBucket, epoch));
+  // The route spends nothing, so askSigned's grantSpent (set on every answer it refuses) does not apply (review b1 r2).
+  if (!r.ok && r.out) delete r.out.grantSpent;
+  return r;
 }
 
 /* One HEAD of a pool object. Never thrown; returns { kind, status, etag?, length? }:
