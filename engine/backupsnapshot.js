@@ -685,7 +685,10 @@ function upperBound(f, maxFile) {
 
 /**
  * Take one snapshot.
- *   input: { root | roots, memberPk, namingKey, namingKeyId, deviceKey, ctx, index?, bucket?, exclude?, priorStop?, poolNamingKey? }
+ *   input: { root | roots, memberPk, namingKey, namingKeyId, deviceKey, ctx, index?, bucket?, exclude?, priorStop?, poolNamingKey?, lastSealed? }
+ *   lastSealed (kosmos#12032): the content hash of the period's last COMPLETED manifest; the same content again answers
+ *   { ok: true, unchanged: true, sealedHash, files, skipped, skippedList, uploaded, reused, added, bucket } (no manifestKey:
+ *   nothing was sealed or granted). A hand-over always seals.
  *     poolNamingKey (kosmos#10544) the chunk pool's epoch naming key (32 bytes): each chunk's pool name is computed
  *                  beside its weekly name and answered as poolNames. Nothing else reads it in this slice.
  *     priorStop    (kosmos#7746) the measuredStop a plan's earlier run stopped on, as the caller kept it
@@ -705,6 +708,8 @@ function upperBound(f, maxFile) {
  *                  bucket; memberKeyId binds each to the member key it was sealed to (an entry for another is stale)
  *   deps: { macRequest, fetch?, now?, sleep?, fs?, uploadChunks?, uploadManifest?, batchBytes?, maxFile?, maxManifestJson?, planGb?, checkpoint?, planExpectNothing? (tests only: skips the expectation, to reach the measured stop) }
  *     planGb       a personal backup's plan in GB of files: sizes the run to it (see PLAN_BYTES_PER_GB)
+ * Every answer carries manifestAsks (kosmos#12032: manifest grant requests sent, each charged by the coordinator) and,
+ * when one was sent, askedAt (when the first was). A stored manifest also carries sealedHash.
  * Resolves { ok: true, manifestKey, files, skipped, skippedList (at most SKIPS_REPORTED { path, why }), uploaded, reused, added, bucket, poolNames? } or
  * { ok: false, because, code?, status? (an upload's refusal code and HTTP status), retryLater?, newPeriod?, grantedPeriod?, staleIndex?, tooLarge?, overAllowance?, grantSpent?, unsure?, otherEpoch?, added, bucket }.
  *   otherEpoch: a grant named another key epoch than ctx.epoch (the uploaders' otherEpoch): nothing was sent under it.

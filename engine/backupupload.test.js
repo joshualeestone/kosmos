@@ -1774,7 +1774,10 @@ test('#12032: onManifestAsk is called once per manifest grant request, re-grants
     assert.strictEqual(r.ok, false);
     assert.ok(mc.bodies.length > 1, 'the CONTROL re-granted');
     assert.strictEqual(n, mc.bodies.length, 'each request counted');
-    const thrown = await up.uploadManifest(deps(manifestCoordinator(b), { onManifestAsk: () => { throw new Error('x'); } }), manifestBytes(), mOpts(b));
-    assert.ok('ok' in thrown, 'a throwing counter never stops the run');
   } finally { await b.close(); }
+  const b2 = await bucket();   // a bucket of its own: the manifest's key is already stored in the first
+  try {
+    const thrown = await up.uploadManifest(deps(manifestCoordinator(b2), { onManifestAsk: () => { throw new Error('x'); } }), manifestBytes(), mOpts(b2));
+    assert.strictEqual(thrown.ok, true, 'a throwing counter never stops the run: ' + thrown.because);
+  } finally { await b2.close(); }
 });

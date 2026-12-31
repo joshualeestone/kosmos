@@ -31,6 +31,8 @@
  *   the key step's (waiting, pendingEpoch, unreadableKeyFile, refusal ...) when no snapshot was taken;
  *   the device key's missing (remote access never set up on this computer: a person acts, not a retry) and retry;
  *   refusedState (the state file is not this computer's; the caller may discardState it), retry (a passing error),
+ *   paced (kosmos#12032: no run this hour, under the manifest pacing; neither a backup nor a failure), unchanged (an ok
+ *   run whose content matched the period's last manifest: nothing sealed or granted),
  *   pairChanged (Kosmos+ named another pair twice in one run). leftOut: index rows withRun could not keep (a bug shows).
  *   pair { org, member }: the pair the run worked under (the one refusedState is about), whenever it knew one; only
  *   ever this, never the key step's own copy.
@@ -238,6 +240,16 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     if (p.askedFor === askedFor && sinceAsk >= 0 && sinceAsk < PACE_MS) return { ok: false, paced: true, because: 'backed up less than four hours ago' };
     const dk = (deps.deviceKey || require('./backupdevicekey').deviceKey)();
     if (!dk || !dk.ok) return deviceKeyRefusal(dk);
+    // kosmos#12032: the requests are counted in memory and kept with the run's own write. So that a run killed in its
+    // manifest step (or whose write fails) cannot undercount what the coordinator charged, the most one run can send
+    // is reserved on disk first, with the time; the run's own write then keeps the real count (withRun from `p`, the
+    // period before the reservation). A run that dies here overcounts, and waits, which is the safe way to be wrong.
+    const reserved = Object.assign({}, p, { manifestAsks: (p.manifestAsks || 0) + MANIFEST_RESERVE, askedAt: now(), askedFor });
+    ref.state = backupstate.withPeriod(ref.state, reserved);
+    try { await backupstate.writeStateAsync(pair.org, pair.member, ref.state); } catch (err) {
+      ref.unwritable = true;
+      return Object.assign({ ok: false, because: 'this computer could not keep the backup state, so no backup was taken' + fixed(err) }, err && err.retry ? { retry: true } : {}, err && err.code === 'refused' && !err.retry ? { refusedState: true } : {});
+    }
     result = await take({
       roots: input.roots, memberPk: k.memberPk, namingKey: p.namingKey, namingKeyId: backupkeys.namingKeyId(p.namingKey),
       deviceKey: dk.privateKey, index: p.index, bucket: p.bucket, ...(k.proofKey ? { proofKey: k.proofKey } : {}),
@@ -253,7 +265,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     }, snapshotDeps(deps, async (added, bucket) => {
       // Never stops the run: a checkpoint that cannot be kept only loses what a kill would have lost anyway.
       try {
-        const { leftOut, ...kept } = backupstate.withRun(ref.state, p, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
+        const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
         await backupstate.writeStateAsync(pair.org, pair.member, kept);
       } catch { ref.checkpointsLost++; /* the run's own write comes after; the count rides the answer (kosmos#7746) */ }
     }));
@@ -280,6 +292,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
 /* kosmos#12032: at most one manifest-sending run every 4 hours (42 a week), and none after 40 requests in a period, of
    the coordinator's 50 (kosmos-relay backup.rs MEMBER_MANIFESTS_PER_PERIOD), so retries always have room. */
 const PACE_MS = 4 * 60 * 60 * 1000;
+const MANIFEST_RESERVE = require('./backupupload').MAX_REGRANTS + 1;   // the most manifest requests one run sends
 const ASK_CAP = 40;
 function poolOn(deps) { return deps && typeof deps.pool === 'boolean' ? deps.pool : String(process.env.KOSMOS_BACKUP_POOL || '').trim() === '1'; }
 

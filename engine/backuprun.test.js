@@ -425,8 +425,9 @@ test('#7746 item 5: checkpoints that could not be kept are counted on the run\'s
     const real = backupstate.writeStateAsync;
     let inCheckpoint = 0;
     backupstate.writeStateAsync = async (...a) => {
-      // The run writes once before the snapshot and once after it; the two in between are the checkpoints.
-      if (failing && ++inCheckpoint > 1 && inCheckpoint <= 3) throw new Error('disk full');
+      // The run writes twice before the snapshot (the period, then the kosmos#12032 reservation) and once after it;
+      // the two in between are the checkpoints.
+      if (failing && ++inCheckpoint > 2 && inCheckpoint <= 4) throw new Error('disk full');
       return real(...a);
     };
     let r;
@@ -507,6 +508,11 @@ test('#12032: a run that sent a manifest request paces the next for 4 hours; one
   const d = (take) => deps({ now: () => t, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take });
   const sent = taker(() => ({ ok: true, manifestKey: 'm1', added: added(WEEK), bucket: 'b1', files: 3, manifestAsks: 1, askedAt: NOW, sealedHash: hash }));
   assert.equal((await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(sent))).ok, true);
+  // What a run killed in its snapshot leaves: the most one run can send, reserved with the time (review 1).
+  const during = sent.calls[0].onDisk.state.periods[0];
+  assert.deepEqual([during.manifestAsks, during.askedAt, during.askedFor], [require('./backupupload').MAX_REGRANTS + 1, NOW, `1:${MKID}`]);
+  const kept = backupstate.readState(A.org, A.member).state.periods[0];
+  assert.deepEqual([kept.manifestAsks, kept.askedAt, kept.sealed], [1, NOW, hash], 'the run\'s own write keeps the real count');
   t = NOW + H;
   const early = taker(() => { throw new Error('a paced run must not take a snapshot'); });
   const r2 = await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(early));
@@ -535,4 +541,29 @@ test('#12032: no run starts once 40 manifest requests were sent in the period', 
   const r = await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(after));
   assert.equal(r.paced, true, JSON.stringify(r));
   assert.equal(after.calls.length, 0);
+});
+
+test('#12032: the cap boundary (39 runs, 40 does not), and another member key is not paced by the old key\'s time', async () => {
+  const H = 3600 * 1000;
+  for (const [asks, paced] of [[run.ASK_CAP - 1, false], [run.ASK_CAP, true]]) {
+    wipe();
+    let t = NOW;
+    const d = (take, key = okKey(A)) => deps({ now: () => t, ensureMemberKey: ensurer(key), takeSnapshot: take });
+    await run.runBackup({ roots: [] }, d(taker(() => ({ ok: false, because: 'lost', manifestAsks: asks, askedAt: NOW }))));
+    t = NOW + run.PACE_MS;
+    const r = await run.runBackup({ roots: [] }, d(taker(() => ({ ok: false, because: 'x', manifestAsks: 0 }))));
+    assert.equal(r.paced === true, paced, `${asks} asks`);
+  }
+  wipe();
+  let t = NOW;
+  const d = (take, key) => deps({ now: () => t, ensureMemberKey: ensurer(key), takeSnapshot: take });
+  await run.runBackup({ roots: [] }, d(taker(() => ({ ok: true, manifestKey: 'm', added: added(WEEK), bucket: 'b1', manifestAsks: 1, askedAt: NOW, sealedHash: 'a'.repeat(64) })), okKey(A)));
+  t = NOW + H;
+  const same = await run.runBackup({ roots: [] }, d(taker(() => ({ ok: false, because: 'x' })), okKey(A)));
+  assert.equal(same.paced, true, 'CONTROL: the same key is paced');
+  const other = taker(() => ({ ok: false, because: 'x', manifestAsks: 0 }));
+  const r = await run.runBackup({ roots: [] }, d(other, okKey(A, 2)));
+  assert.equal(r.paced, undefined, 'a new epoch is not paced by the old one');
+  assert.equal(other.calls.length, 1);
+  assert.equal(other.calls[0].input.lastSealed, undefined, 'nor handed the old epoch\'s hash');
 });
