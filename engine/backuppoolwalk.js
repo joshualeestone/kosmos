@@ -15,8 +15,9 @@
  *          count may be null (no limit). A grant or extend that would take charge past worstCase is not asked for (ended
  *          'budget'), and an answer whose `remaining` is below weeklyCost ends the batch the same way once the links
  *          already granted are used, so a demotion in the walk never spends the fallback's room.
- * Answers { ok: true, proved } or { ok: false, end, because, code?, proved }, where proved is a Map name ->
- * { key, lockedUntilMs } of the names settled before it ended. end is one of:
+ * Answers { ok: true, proved, bucketPrefix } or { ok: false, end, because, code?, proved, bucketPrefix }, where proved
+ * is a Map name -> { key, lockedUntilMs } of the names settled before it ended, and bucketPrefix the run's bucket (ctx's,
+ * or the first answer's; null when none was named). end is one of:
  *   weekly   a transient (retry classes, a lost answer, a HEAD that cannot be read, the table not written): seals kept
  *   access   an access fault (plan section 3's rules; c1's for extends); the caller sets accessFaultSince
  *   breaker  code 'etag_mismatch': a PUT 200 whose ETag is not its seal's MD5 (plan section 1's CIRCUIT BREAKER). The name
@@ -89,7 +90,11 @@ function headLockOf(seal) {
 
 async function storeBatch(deps, table, items, ctx, run) {
   const proved = new Map();
-  const stop = (end, because, code) => Object.assign({ ok: false, end, because, proved }, code ? { code } : {});
+  // The run's bucket: ctx's, or fixed by the first answer that names one. Returned on every answer as bucketPrefix, so
+  // the caller can record it on a new pool block (plan section 1, review c2a r5 W1).
+  let runBucket = null;
+  const bucketOut = () => ({ bucketPrefix: runBucket ? runBucket.prefix : null });
+  const stop = (end, because, code) => Object.assign({ ok: false, end, because, proved }, code ? { code } : {}, bucketOut());
   const count = (v) => Number.isSafeInteger(v) && v >= 0;
   const limit = (v) => v === null || count(v);
   const pair = (x, ok) => x && typeof x === 'object' && ok(x.objects) && ok(x.bytes);
@@ -103,7 +108,7 @@ async function storeBatch(deps, table, items, ctx, run) {
   const fetchFn = deps.fetch || globalThis.fetch;
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const keyOf = (name) => `${ctx.owner}/${ctx.epoch}/pool/${name}`;
-  let runBucket = ctx.bucket && ctx.bucket.prefix ? ctx.bucket : null;
+  runBucket = ctx.bucket && ctx.bucket.prefix ? ctx.bucket : null;
   const fixBucket = (prefix) => { if (!runBucket && prefix) runBucket = { prefix }; };
   const journalBroke = 'the pool walk: the pool name table could not be written';
   const journal = async (job) => { try { return await job(); } catch { return null; } };
@@ -250,7 +255,8 @@ async function storeBatch(deps, table, items, ctx, run) {
         for (const { name, seal } of group) {
           // A name still PROVED that reaches a PUT (a HEAD found nothing there) loses that proof first: a proved entry
           // cannot set a seal aside, and its proof stands on bytes S3 did not show (review c2a r4 N3).
-          const was = await table.entry(name);
+          let was;
+          try { was = await table.entry(name); } catch { refund(group.length, bytes); return stop('weekly', journalBroke); }
           if (was && was.proved && (await journal(() => table.demote(name))) === null) { refund(group.length, bytes); return stop('weekly', journalBroke); }
           let added = await journal(() => table.addSeal(name, seal));
           if (added === 'full') {
@@ -344,7 +350,7 @@ async function storeBatch(deps, table, items, ctx, run) {
       if (r.s) return r.s;
     }
     for (const name of order) if (!proved.has(name)) return stop('weekly', `the pool walk: ${name} was not settled`);
-    return { ok: true, proved };
+    return Object.assign({ ok: true, proved }, bucketOut());
   } catch (err) {
     return stop('weekly', `the pool walk: ${(err && err.message) || err}`);
   }

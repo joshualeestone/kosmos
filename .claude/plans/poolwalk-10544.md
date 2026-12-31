@@ -5,14 +5,15 @@ is split: c2a (this) is a standalone module, `engine/backuppoolwalk.js`, that no
 `backupsnapshot.js`'s walk. The coordinator's `KOSMOS_BACKUP_POOL` switch is off.
 
 ## In this slice
-`storeBatch(deps, items, run)`: items are the walk's chunk names in listing order, each `{ name, seal }` (seal() gives the
-sealed bytes, called only for a name that is PUT). For each name, by its table entry:
+`storeBatch(deps, table, items, ctx, run)` (the module header in engine/backuppoolwalk.js is the contract; this list is
+its summary): items are the walk's chunk names in listing order, each `{ name, seal }` (seal() gives the sealed bytes,
+called only for a name that is PUT). For each name, by its table entry:
 - PROVED with a lock at or after the manifest lock: listed. Nothing spent.
-- PROVED with a shorter lock: an in-walk extend, batched at most 16 names with their sealed bytes held (64 MiB at 4 MiB
-  chunks). Outcomes as the extend pass (c1); `unknown` or NoSuchKey seal and upload from the held bytes.
-- A CANDIDATE with seals: HEAD first (askPoolHead, batches of at most 500; a URL within 60 s of `expires_at` fetched
-  again). A 200 matching any seal, set-aside ones included, proves it (then extended if short). `unknown` drops the
-  seals and goes on as a new name. 404, or 403 from a URL inside its life, is POSSIBLY ABSENT: a new seal and PUT.
+- PROVED with a shorter lock: every such name in ONE extend pass (c1), no bytes held; a name it demotes goes round once
+  more and is sealed then.
+- A CANDIDATE with seals: HEAD first (askPoolHead, batches of at most 500; a link past its deadline is fetched again).
+  A 200 matching any seal, set-aside ones included, proves it (then extended if short). `unknown` drops the seals and
+  goes on as a new name. Any other answer S3 gave is POSSIBLY ABSENT: a new seal and PUT.
 - Otherwise: seal, `addSeal` (flushed before the PUT), pool grant, PUT (If-None-Match).
   - 200: PROVED.
   - retry and expiry: the same URL while the grant lasts, then a new grant for the same name, as the uploader does.
@@ -122,3 +123,10 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
     nothing turns red on 2027-01-07.
   - N3: a name still proved that reaches a PUT is demoted first (a proved entry cannot set a seal aside).
   - N4: the plan's return shape matches the code.
+- Round 5 (sonnet, b86592a771): 1 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT. Fixed:
+  - B1: the set-aside tests' other seals take MID_WEEK (five weeks back) from the clock, between OLD_WEEK and now.
+  - W1: storeBatch returns bucketPrefix on every answer, so c2b can record a new block's bucket; tests for the bucket
+    fixed by the first answer and a later grant under another bucket (moved).
+  - N: the entry read before a demote is guarded and refunds; the plan's slice summary matches the code.
+  - NOT CHANGED: the demote before a re-PUT stays as defensive code with no test (no path reaches it after a pass that
+    succeeds); one extend pass per batch is the Decided line of round 2.
