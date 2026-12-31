@@ -89,6 +89,15 @@ test('read: nothing saved reads as never read, and refresh saves what it read, p
   assert.equal(ac.due(1000 + ac.REFRESH_MS), true);
 });
 
+test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {
+  assert.equal(ac.view({ accounts: () => [] }).hasAccount, false);
+  assert.equal(ac.view({ accounts: () => [{ dir: '/k', apiKey: true }] }).hasAccount, false);
+  assert.equal(ac.view({ accounts: () => { throw new Error('x'); } }).hasAccount, false);
+  const v = ac.view({ accounts: () => [{ dir: '/a', isDefault: true }] });
+  assert.equal(v.hasAccount, true);
+  assert.deepEqual({ at: v.at, accounts: v.accounts }, ac.read());
+});
+
 test('refresh: a run that throws reads as could-not-read for that account only', async () => {
   reset();
   await ac.refresh({

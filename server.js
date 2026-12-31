@@ -22927,7 +22927,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/connections/account' && (req.method === 'GET' || req.method === 'HEAD')) {
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
-    sendJson(res, 200, require('./engine/acctconn').read());
+    sendJson(res, 200, require('./engine/acctconn').view());
     return;
   }
   if (pathname === '/api/connections/account/refresh' && req.method === 'POST') {

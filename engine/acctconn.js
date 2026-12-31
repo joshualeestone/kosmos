@@ -96,6 +96,17 @@ function read() {
   } catch { return { at: null, accounts: [] }; }
 }
 
+/* What GET /api/connections/account answers: the saved list, and whether this computer has a Claude account at all (a
+   disk read: accounts.list() reads each folder's config, never the network), so a computer with none shows no box. */
+function view(deps) {
+  let hasAccount = false;
+  try {
+    const list = deps && typeof deps.accounts === 'function' ? deps.accounts() : require('./accounts').list();
+    hasAccount = (Array.isArray(list) ? list : []).some((r) => r && typeof r.dir === 'string' && r.dir && r.apiKey !== true);
+  } catch { hasAccount = false; }
+  return { ...read(), hasAccount };
+}
+
 function due(now) {
   const at = read().at;
   return at == null || (now == null ? Date.now() : now) - at >= REFRESH_MS;
@@ -154,4 +165,4 @@ function refresh(deps) {
   return inflight;
 }
 
-module.exports = { REFRESH_MS, STATES, file, runDir, parse, stateOf, read, due, refresh };
+module.exports = { REFRESH_MS, STATES, file, runDir, parse, stateOf, read, view, due, refresh };

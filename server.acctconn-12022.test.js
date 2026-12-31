@@ -63,7 +63,7 @@ const runs = () => { try { return fs.readFileSync(RUNS, 'utf8').split('\n').filt
 test('opening the tab reads the saved list and runs nothing; Refresh runs it once and saves names and states only', { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false }, async () => {
   const r0 = await fetch(base + '/api/connections/account');
   assert.equal(r0.status, 200);
-  assert.deepEqual(await r0.json(), { at: null, accounts: [] });
+  assert.deepEqual(await r0.json(), { at: null, accounts: [], hasAccount: true });
   await fetch(base + '/api/connections/account');
   assert.equal(runs(), 0, 'a GET never runs claude mcp list');
 
@@ -76,7 +76,7 @@ test('opening the tab reads the saved list and runs nothing; Refresh runs it onc
   assert.ok(!JSON.stringify(j1).includes('SECRETKEY123'), 'no URL reaches the page');
 
   const r2 = await fetch(base + '/api/connections/account');
-  assert.deepEqual(await r2.json(), j1, 'the next opening shows the saved answer');
+  assert.deepEqual(await r2.json(), { ...j1, hasAccount: true }, 'the next opening shows the saved answer');
   assert.equal(runs(), 1, 'and still runs nothing');
 });
 
@@ -91,7 +91,8 @@ test('a foreign page is refused before anything runs', async () => {
 
 test('the page paints the saved list, and the Refresh button posts', () => {
   const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
-  assert.match(html, /<section class="dbox" id="conn-acct">/);
+  assert.match(html, /<section class="dbox" id="conn-acct" hidden>/);
+  assert.match(html, /if \(box\) box\.hidden = !\(j && j\.hasAccount === true\);/, 'no Claude account, no box');
   assert.match(html, /paintConnFound\(\); paintConnAcct\(\); \}/, 'painted when the Connections tab opens');
   assert.match(html, /fetch\('\/api\/connections\/account', \{ cache: 'no-store' \}\)/);
   assert.match(html, /fetch\('\/api\/connections\/account\/refresh', \{ method: 'POST', cache: 'no-store' \}\)/);
