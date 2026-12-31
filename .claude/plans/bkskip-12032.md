@@ -118,3 +118,9 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
     boundary, still counts in the old week: DISCLOSED here; one request, the margin covers it.
   - NIT two comments said "none after 40": FIXED.
   - NIT deps.now to the snapshot untested: the next-week test asserts sd.now is the run's clock.
+- R7 (opus): 0 BLOCKER, 0 WARNING, 1 CONVENTION, 5 NIT (seven mutations of the last two commits all red, by the reviewer).
+  - CONVENTION chargedPeriod missing from takeSnapshot's documented answers: FIXED.
+  - NIT the comment said NEXT week; the move covers any other week (a clock ahead): FIXED.
+  - NIT a failed final write across the boundary also undercounts the next week: DISCLOSED here (as the kill case).
+  - NIT after a move this week's slot got p.sealed back: FIXED (dropped with the move, the safe side).
+  - NIT long comment lines rewrapped; the unused leftOut is named as unused.

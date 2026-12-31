@@ -233,8 +233,9 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     if (deps.requireProof && !k.proofKey) return { ok: false, because: 'the backup key on this computer gave no proof for this backup, so nothing was backed up' };
     // kosmos#12032: the coordinator grants 50 manifests a period, and charges each grant REQUEST. A run that would send
     // one starts at most every PACE_MS after the last run that sent one (for the same epoch and member key), and none
-    // starts when its reservation would take the period's count past ASK_CAP (the rest are left for retries). Checked before the walk, so a
-    // paced hour reads and uploads nothing. paced: neither a backup nor a failure (the tick neither clears nor backs off).
+    // starts when its reservation would take the period's count past ASK_CAP (the rest are left for retries). Checked
+    // before the walk, so a paced hour reads and uploads nothing. paced: neither a backup nor a failure (the tick
+    // neither clears nor backs off).
     const askedFor = `${k.epoch}:${memberKeyId}`;
     const sinceAsk = now() - (p.askedAt || 0);
     // At the cap the week's allowance is used: answered as the coordinator's own refusal would be (overAllowance), so the
@@ -289,16 +290,18 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.
     if (result.measuredStop) ref.state = Object.assign({}, ref.state, { stop: result.measuredStop });
     else if (result.ok === true && ref.state.stop) { const { stop, ...rest } = ref.state; ref.state = rest; }
-    // kosmos#12032 (Baron's review): a manifest granted in the coordinator's NEXT week (Monday 00:00 UTC passed as it
-    // was granted) was charged to that week: its requests are counted in that week's slot, not this one.
+    // kosmos#12032 (Baron's review): a manifest the coordinator granted in another week (the next, when Monday 00:00 UTC
+    // passed as it was granted; the previous, when this clock is ahead) was charged to that week: its requests are
+    // counted in that week's slot, not this one.
     if (typeof result.chargedPeriod === 'string' && result.chargedPeriod !== label && Number.isSafeInteger(result.manifestAsks) && result.manifestAsks > 0) {
       try {
         const pn = backupstate.forPeriod(ref.state, result.chargedPeriod, { memberKeyId, nowMs: now() });
-        const { leftOut: lo, ...moved } = backupstate.withRun(ref.state, pn, { manifestAsks: result.manifestAsks, askedAt: result.askedAt }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
+        const { leftOut: _none, ...moved } = backupstate.withRun(ref.state, pn, { manifestAsks: result.manifestAsks, askedAt: result.askedAt }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
         ref.state = moved;
         result = Object.assign({}, result, { manifestAsks: 0 });
         // This week's slot keeps the time, so a clock behind the coordinator's still waits its 4 hours (review 6).
-        if (Number.isSafeInteger(result.askedAt) && result.askedAt > 0) p = Object.assign({}, p, { askedAt: result.askedAt, askedFor });
+        // Its kept hash is dropped too: a request was sent from it (review 7, the safe side).
+        if (Number.isSafeInteger(result.askedAt) && result.askedAt > 0) { p = Object.assign({}, p, { askedAt: result.askedAt, askedFor }); delete p.sealed; }
       } catch { /* a period backupstate does not read: counted where the run ran, the safe side of nothing */ }
     }
     const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
