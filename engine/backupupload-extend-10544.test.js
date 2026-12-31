@@ -33,7 +33,7 @@ function coordinator(opts) {
     assert.equal(method, 'POST');
     if (o.answer) return o.answer(route, body, bodies.length);
     assert.equal(route, up.EXTEND_ROUTE);
-    const now = Date.now();
+    const now = o.now || Date.now();
     const expMs = now + 15 * 60 * 1000;
     const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
     const retain = iso(signedAt + 33 * 86400 * 1000);
@@ -75,6 +75,7 @@ test('an extend answer is read by key: extensions for names with a row, unknown 
   assert.deepEqual(r.remaining, { objects: 990, bytes: null });
   assert.equal(r.poolListsRemaining, 39);
   assert.equal(r.manifestsRemaining, 20);
+  assert.equal(r.lifetimeMs, 900 * 1000, 'the shortest link\'s signed life (review b2 r2 N8)');
 });
 
 test('an answer with every name unknown is the free probe: accepted with no extensions', async () => {
@@ -268,10 +269,12 @@ test('putRetention sends the extension exactly as the answer gave it and classif
     assert.equal(sent.headers['content-md5'], x.headers['content-md5']);
     assert.equal(sent.headers['content-length'], String(Buffer.byteLength(x.body)));
     assert.match(sent.url, /[?&]retention=(&|$)/);
+    assert.equal(sent.headers['content-type'], undefined, 'no header the answer did not list (review b2 r2 N4)');
     const cases = [
       [[404, 'NoSuchKey'], 'nosuchkey'],
       [[403, 'AccessDenied', 'Access Denied'], 'denied'],
       [[403, 'AccessDenied', 'Request has expired'], 'expired'],
+      [[403, 'SignatureDoesNotMatch', 'Request has expired'], 'refused'],   // expiry is AccessDenied's alone (review b2 r2 N7)
       [[403, 'RequestTimeTooSkewed', 'The difference between the request time and the current time is too large.'], 'retry'],
       [[400, 'RequestTimeout'], 'retry'],
       [[400, 'IncompleteBody'], 'retry'],
@@ -331,4 +334,68 @@ test('a pool grant or pool-head answer in another bucket than the run\'s says ot
   assert.equal(g.otherBucket, true);
   // CONTROL: the run's own bucket is accepted.
   assert.equal(up.parsePoolGrant(grant, [{ name: n, object: obj }], OWNER, { prefix: '127.0.0.1:9/bucket/' }, '1').ok, true);
+});
+
+test('review b2 r2: a lock date equal to the manifest lock is accepted (the usual case: both are the period end)', async () => {
+  const names = [pname(70)];
+  const now = Date.now();
+  const first = await ask(coordinator({ rows: names, now }), names);
+  assert.equal(first.ok, true, first.out && first.out.because);
+  const same = await ask(coordinator({ rows: names, now }), names, { floor: first.retainMs });
+  assert.equal(same.ok, true, same.out && same.out.because);
+  // CONTROL: one second later is refused, so the arm above tests the edge itself.
+  const after = await ask(coordinator({ rows: names, now }), names, { floor: first.retainMs + 1000 });
+  assert.equal(after.ok, false);
+  assert.match(after.out.because, /before this run's manifest lock/);
+});
+
+test('review b2 r2: an all-unknown answer under another key epoch still reads as a moved member', async () => {
+  const r = await ask(coordinator({ rows: [], keyEpoch: 2 }), [pname(71)]);
+  assert.equal(r.ok, false);
+  assert.equal(r.out.otherEpoch, 2);
+});
+
+test('review b2 r2: a listed content-length equal to the body\'s is accepted', async () => {
+  const names = [pname(72)];
+  const r = await ask(coordinator({ rows: names, tamper: (d) => { d.extensions[0].headers['content-length'] = String(Buffer.byteLength(d.extensions[0].body)); } }), names);
+  assert.equal(r.ok, true, r.out && r.out.because);
+});
+
+test('review b2 r2: counts that are not non-negative integers read as unknown (null), never passed on', async () => {
+  const names = [pname(73)];
+  const r = await ask(coordinator({ rows: names, tamper: (d) => { d.remaining = { objects: -1, bytes: null }; d.pool_lists_remaining = '39'; d.manifests_remaining = -1; } }), names);
+  assert.equal(r.ok, true, r.out && r.out.because);
+  assert.equal(r.remaining, null);
+  assert.equal(r.poolListsRemaining, null);
+  assert.equal(r.manifestsRemaining, null);
+});
+
+test('review b2 r2: fetch refusing the request itself is refused, not retried', async () => {
+  const fake = async () => { throw new TypeError('Invalid header value'); };
+  const r = await up.putRetention(fake, { url: 'http://127.0.0.1:9/bucket/k?retention=', headers: {}, body: up.retentionXml(iso(Date.now())) });
+  assert.equal(r.kind, 'refused');
+});
+
+test('review b2 r2: without the test switch a retention link must be https to an AWS S3 endpoint, path-style or virtual-hosted', () => {
+  const now = Date.now();
+  const expMs = now + 15 * 60 * 1000, signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
+  const retain = iso(signedAt + 33 * 86400 * 1000), xml = up.retentionXml(retain);
+  const n = pname(74), key = keyOf(n);
+  const q = `X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-md5%3Bhost&retention=&X-Amz-Signature=abc`;
+  const path = key.split('/').map(encodeURIComponent).join('/');
+  const answer = (url) => ({ epoch: 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), unknown: [], extensions: [{ key, url, headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml }] });
+  up.allowHttpForTests(false);
+  try {
+    const parse = (url) => up.parseExtend(answer(url), [n], OWNER, null, '1', FLOOR);
+    assert.equal(parse(`https://s3.us-east-1.amazonaws.com/kbucket/${path}?${q}`).ok, true, 'path-style');
+    assert.equal(parse(`https://kbucket.s3.us-east-1.amazonaws.com/${path}?${q}`).ok, true, 'virtual-hosted');
+    const plain = parse(`http://s3.us-east-1.amazonaws.com/kbucket/${path}?${q}`);
+    assert.equal(plain.ok, false);
+    assert.match(plain.because, /is not https/);
+    const other = parse(`https://storage.example.com/kbucket/${path}?${q}`);
+    assert.equal(other.ok, false);
+    assert.match(other.because, /not an AWS S3 endpoint/);
+    const local = parse(`http://127.0.0.1:9/bucket/${path}?${q}`);
+    assert.equal(local.ok, false, 'a loopback link is refused outside a local coordinator');
+  } finally { up.allowHttpForTests(true); }
 });

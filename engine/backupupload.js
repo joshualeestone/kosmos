@@ -739,7 +739,7 @@ function checkRetention(e, name, label, retainUntil, expiresAtMs, owner, allowHt
    exactly one of `extensions` (by key, never by position) and `unknown`, nothing else; the answer's epoch, and every key
    under it; one bucket, the run's if it has one; `retain_until` the coordinator's ISO form, at or after `floorMs` (this
    run's manifest lock) and 29 to 39 days from each link's signed start, the PUT ceiling (checkOne's). Returns
-   { ok, expiresAtMs, retainMs, extensions: Map name -> { key, url, headers, body }, unknown: Set, bucketPrefix, owner,
+   { ok, expiresAtMs, lifetimeMs, retainMs, extensions: Map name -> { key, url, headers, body }, unknown: Set, bucketPrefix, owner,
    period, remaining, poolListsRemaining, manifestsRemaining } or { ok: false, because, otherEpoch? }. */
 function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
   const allowHttp = httpForTests;
@@ -758,7 +758,7 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
   if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
   const asked = new Set(names);
   const extensions = new Map(), unknown = new Set();
-  let bucketPrefix = null, answerOwner = null;
+  let bucketPrefix = null, answerOwner = null, minExpiresS = Infinity;
   for (let i = 0; i < data.extensions.length; i++) {
     const x = data.extensions[i];
     const name = x && typeof x.key === 'string' ? x.key.split('/')[4] : undefined;
@@ -771,6 +771,7 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
     const lockFor = retainMs - c.signedAtMs;
     if (lockFor < LOCK_MIN_MS || lockFor > LOCK_MAX_MS) return { ok: false, because: `extension ${i}'s lock is not 29 to 39 days` };
     if (bucketPrefix === null) bucketPrefix = c.prefix; else if (c.prefix !== bucketPrefix) return { ok: false, because: `extension ${i}'s url is not under the answer's bucket path` };
+    minExpiresS = Math.min(minExpiresS, Number(new URL(c.ext.url).searchParams.get('X-Amz-Expires')));
     extensions.set(name, c.ext);
   }
   for (const n of data.unknown) {
@@ -780,7 +781,8 @@ function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
   }
   if (extensions.size + unknown.size !== asked.size) return { ok: false, because: 'the extend answer leaves a name out' };
   if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, otherBucket: true, because: `the extend answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
-  return { ok: true, expiresAtMs, retainMs: Number.isFinite(retainMs) ? retainMs : null, extensions, unknown, bucketPrefix, owner: answerOwner,
+  // lifetimeMs, as a pool grant's: the shortest link's signed life, for a deadline on this Mac's own clock (review b2 r2 N8).
+  return { ok: true, expiresAtMs, lifetimeMs: Number.isFinite(minExpiresS) ? minExpiresS * 1000 : null, retainMs: Number.isFinite(retainMs) ? retainMs : null, extensions, unknown, bucketPrefix, owner: answerOwner,
     period: typeof data.period === 'string' ? data.period : null, remaining: remainingOf(data.remaining),
     poolListsRemaining: countOf(data.pool_lists_remaining), manifestsRemaining: countOf(data.manifests_remaining) };
 }
@@ -810,7 +812,8 @@ async function putRetention(fetchFn, ext, timeoutMs = HEAD_TIMEOUT_MS) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), Math.max(1, timeoutMs));
   try {
-    const r = await fetchFn(ext.url, { method: 'PUT', headers: ext.headers, body: ext.body, redirect: 'manual', signal: ac.signal });
+    // The body as bytes: a string body makes fetch add a content-type the answer did not list (review b2 r2 N4).
+    const r = await fetchFn(ext.url, { method: 'PUT', headers: ext.headers, body: Buffer.from(ext.body), redirect: 'manual', signal: ac.signal });
     let text = '';
     if (r.status !== 200) { try { text = await headOf(r, 8192); } catch { /* the code is optional */ } }
     else { try { await r.body?.cancel(); } catch { /* nothing to read */ } }
