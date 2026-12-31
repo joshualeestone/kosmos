@@ -80,3 +80,14 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     caller in production; the POST is behind the cross-site guards and is the person's own press). NIT source-text
     page test: kept, the browser check covers behaviour.
   - Mutations: no hard timer, unreadable config -> no, silent cap, read unfiltered: each red; restored.
+- R4 (sonnet, at 7fd6b389dd): 1 BLOCKER, 1 WARNING, 3 NIT.
+  - BLOCKER (introduced by my R3 greedy name): a state holding ": " moved the split and carried the URL (key and all)
+    into the saved, served and painted name; MEASURED by the reviewer with parse(). FIXED: the regex is anchored on the
+    URL's scheme with a lazy name, and a name holding "://" is refused (could-not-read). Tests: the three reviewer lines
+    plus a no-URL one; none leaks SECRET. Mutations: the old regex red; allowing "://" red.
+  - W the strip test read its expectations from AUTH_ENV: FIXED, names written out in the test; dropping
+    ANTHROPIC_API_KEY from AUTH_ENV is red.
+  - NIT hard-timer comment overclaimed (execFile destroys the streams at timeout): FIXED, it says only a `claude` that
+    ignores SIGTERM. NIT no test for the 6-hour tick: not taken; the tick is two lines calling due() and refresh(),
+    both tested, and a board-level timer test would need a fake clock across server start. NIT saved rows not matched to
+    the current accounts after an account switch: not taken; "Checked <when>" shows the age and Refresh corrects it.
