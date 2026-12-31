@@ -421,6 +421,9 @@ function withRun(state, period, result, opts = {}) {
   if (r.staleIndex || (typeof r.bucket === 'string' && r.bucket && r.bucket !== period.bucket)) delete pace.sealed;
   const sent = Number.isSafeInteger(r.manifestAsks) && r.manifestAsks > 0 ? r.manifestAsks : 0;
   if (sent) {
+    // A request sent may have stored another manifest (a kill, an unsure answer): the kept hash no longer names the
+    // newest manifest, so it is dropped, and set again below only from a manifest known to be stored (review 4).
+    delete pace.sealed;
     pace.manifestAsks = (pace.manifestAsks || 0) + sent;
     if (isPosInt(r.askedAt) && typeof opts.askedFor === 'string' && ASKED_FOR_RE.test(opts.askedFor)) { pace.askedAt = r.askedAt; pace.askedFor = opts.askedFor; }
   }

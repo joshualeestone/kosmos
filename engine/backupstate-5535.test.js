@@ -412,7 +412,10 @@ test('#12032: sealed, manifestAsks and askedAt/askedFor survive a write and read
   assert.equal(st2.periods[0].sealed, 'a'.repeat(64), 'unchanged never replaces the kept hash');
   const p2 = bs.forPeriod(st2, '2026-W41', { memberKeyId: mk, nowMs: 7000 });
   const { leftOut: l3, ...st3 } = bs.withRun(st2, p2, { ok: false, sealedHash: 'c'.repeat(64), manifestAsks: 3, askedAt: 8000 }, { askedFor: `1:${mk}` });
-  assert.deepEqual([st3.periods[0].sealed, st3.periods[0].manifestAsks, st3.periods[0].askedAt], ['a'.repeat(64), 5, 8000]);
+  assert.deepEqual([st3.periods[0].sealed, st3.periods[0].manifestAsks, st3.periods[0].askedAt], [undefined, 5, 8000],
+    'a failed run that sent a request may have stored a manifest: the kept hash is dropped (review 4)');
+  const { leftOut: l4, ...st4 } = bs.withRun(st2, p2, { ok: false, manifestAsks: 0 }, { askedFor: `1:${mk}` });
+  assert.equal(st4.periods[0].sealed, 'a'.repeat(64), 'CONTROL: a failure that sent nothing keeps it');
 });
 
 test('#12032: a malformed pacing field makes the file not this module\'s (never read as a smaller count)', () => {

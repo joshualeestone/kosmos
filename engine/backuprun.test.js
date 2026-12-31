@@ -597,3 +597,21 @@ test('#12032: an answer without its count after the reservation keeps the reserv
   const kept = backupstate.readState(A.org, A.member).state.periods[0];
   assert.deepEqual([kept.manifestAsks, kept.askedAt], [require('./backupupload').MAX_REGRANTS + 1, NOW]);
 });
+
+test('#12032: the reservation drops the kept hash, so a run killed after its request never leaves a stale one', async () => {
+  wipe();
+  let t = NOW;
+  const d = (take) => deps({ now: () => t, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take });
+  await run.runBackup({ roots: [] }, d(async () => ({ ok: true, manifestKey: 'm', added: added(WEEK), bucket: 'b1', manifestAsks: 1, askedAt: NOW, sealedHash: 'a'.repeat(64) })));
+  assert.equal(backupstate.readState(A.org, A.member).state.periods[0].sealed, 'a'.repeat(64), 'CONTROL: kept after a stored manifest');
+  t = NOW + run.PACE_MS;
+  let atHook;
+  await run.runBackup({ roots: [] }, d(async (input, sd) => {
+    assert.equal(input.lastSealed, 'a'.repeat(64));
+    await sd.beforeManifest(new Map(), 'b1');
+    atHook = backupstate.readState(A.org, A.member).state.periods[0];
+    return { ok: false, because: 'killed', manifestAsks: 1, askedAt: t };
+  }));
+  assert.equal(atHook.sealed, undefined, 'what a kill after the request leaves');
+  assert.equal(backupstate.readState(A.org, A.member).state.periods[0].sealed, undefined);
+});

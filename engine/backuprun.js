@@ -253,6 +253,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // index, so without them it would erase what the checkpoints kept (review 3).
     const beforeManifest = async (added, bucket) => {
       const reserved = Object.assign({}, p, { manifestAsks: (p.manifestAsks || 0) + MANIFEST_RESERVE, askedAt: now(), askedFor });
+      delete reserved.sealed;   // a run killed after its request may have stored another manifest (review 4)
       try {
         const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
         await backupstate.writeStateAsync(pair.org, pair.member, kept);
