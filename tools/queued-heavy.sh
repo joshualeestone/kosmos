@@ -2,10 +2,10 @@
 # queued-heavy.sh "<what>" <command> [args...]
 # Run a heavy one-off (a browser-check proof, a pre-push cargo test) as a REAL TURN in the same FIFO queue the
 # suites use (Splinter 2026-09-30 02:10), instead of squeezing it in beside someone's suite:
-#   1. wait with kosmos_wait_until_clear --suite-queue, so it holds a queue place and goes when no suite, harness
-#      or machine claim is live and no earlier waiter is ahead (run-tests.sh's own check, _rt_box_clear, except that
-#      run-tests.sh may start beside KOSMOS_SUITE_MAX - 1 other suites, #6334; this script's own _qh_clear waits
-#      until none runs);
+#   1. wait with kosmos_wait_until_clear --suite-queue, so it holds a queue place and goes when no suite, harness,
+#      machine claim or renewing release cut (kosmos#12042) is live and no earlier waiter is ahead (run-tests.sh's
+#      own check, _rt_box_clear, except that run-tests.sh may start beside KOSMOS_SUITE_MAX - 1 other suites, #6334;
+#      this script's own _qh_clear waits until none runs);
 #   2. take kosmos_claim_machine for the run, so a waiting suite (which asks kosmos_refuse_if_machine_claimed on
 #      every poll) does not start beside it;
 #   3. keep that claim alive while the command runs (renewed every 10 minutes), then release it, whatever the
@@ -879,21 +879,22 @@ STOP_GRACE_S=$((10#$STOP_GRACE_S))   # #9118 review 1: 08 and 09 are not octal e
 # would let the claim lapse while the command is still being stopped, and another run start beside it.
 _qh_glim=$(( 10#$CLAIM_MIN * 60 - 10#$RENEW_SEC )); [ "$_qh_glim" -ge 1 ] || _qh_glim=1   # review 7: 10#, so 08 stays a number
 [ "$STOP_GRACE_S" -le "$_qh_glim" ] || STOP_GRACE_S=$_qh_glim
-# kosmos#12042: true when this run was started by a live release cut: KOSMOS_RUN_COOKIE_CUT, which release.sh exports
-# (kosmos_mark_run cut) and its children inherit, is line 1 of a cut marker whose pid is alive. A cookie with no live
-# marker (a stale export) is not enough, so such a run is held back like any other.
-_qh_own_cut() {
-  local own="${KOSMOS_RUN_COOKIE_CUT:-}" dir f pid
-  [ -n "$own" ] || return 1
-  dir="$(_kosmos_marker_dir 2>/dev/null)" || return 1
-  [ -n "$dir" ] && [ -d "$dir" ] || return 1
-  for f in "$dir"/cut.*; do
-    [ -e "$f" ] || continue
-    pid="${f##*.}"; case "$pid" in ''|*[!0-9]*) continue ;; esac
-    kill -0 "$pid" 2>/dev/null || continue
-    [ "$(sed -n '1p' "$f" 2>/dev/null)" = "$own" ] && return 0
-  done
-  return 1
+# kosmos#12042: true (and says so) while a release cut that is not this run's own is live and has shown it within one
+# claim length. The cut is read only from its marker (_kosmos_marker_other_live: the pid alive, running the command the
+# marker recorded, the cookie not this run's KOSMOS_RUN_COOKIE_CUT, which a run the cut started inherits). release.sh
+# touches its marker at every step and renewal (_cut_marker_touch), so a hung cut stops holding the queue when its claim
+# would have lapsed. No process-name arm: it has no such bound, and it would see a real cut from a test's private dir.
+_qh_cut_fresh() {
+  local found pid f age win
+  command -v _kosmos_marker_other_live >/dev/null 2>&1 || return 1
+  found="$(_kosmos_marker_other_live cut 2>/dev/null)"
+  pid="${found##*pid }"; pid="${pid%%)*}"
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  f="$(_kosmos_marker_dir)/cut.$pid"
+  age=$(( $(date +%s) - $(_qh_mtime "$f") )); win=$(( 10#$CLAIM_MIN * 60 ))
+  [ "$age" -le "$win" ] || return 1
+  echo "QUEUED-HEAVY: a release cut is running on this Mac (pid $pid) and holds no machine claim just now; $WHAT waits for it (kosmos#12042). It holds the queue while it keeps renewing: until ${CLAIM_MIN} min after its last renewal (${age} s ago)." >&2
+  return 0
 }
 _qh_clear() {
   kosmos_refuse_if_machine_claimed "$WHAT" || return 1
@@ -908,13 +909,10 @@ _qh_clear() {
   fi
   kosmos_refuse_if_suite_live "$WHAT" "" || return 1
   kosmos_refuse_if_harness_live "$WHAT" "" || return 1
-  # kosmos#12042: nor while a release cut runs with no live claim (its claim can lapse inside a long step, and any other
-  # cause, a sleep or a rerun path, does the same). The claim check above covers the rest of the cut. A run the cut itself
-  # started (its step 3 suite, its reruns) is the cut's own and is never held back by it: it carries the cut's marker
-  # cookie, proven against a live marker by _qh_own_cut, since kosmos_refuse_if_cut_live's name arm sees release.sh.
-  if ! _qh_own_cut && command -v kosmos_refuse_if_cut_live >/dev/null 2>&1; then
-    kosmos_refuse_if_cut_live "$WHAT" || return 1
-  fi
+  # kosmos#12042: nor while a release cut runs with no live claim (its claim can lapse inside a long step, or across a
+  # sleep). The claim check above covers the rest of the cut. A run started inside the cut's own environment carries its
+  # cookie and is not held by it; no cut path reaches here today (run-tests.sh has its own wait), so that is defence.
+  _qh_cut_fresh && return 1
   # kosmos#6756: nor beside a relay pre-push build (the queue's bound applies). A light turn is not held back: a light
   # run beside a heavy one is what a side turn already allows.
   if [ "${KOSMOS_QUEUE_CLASS:-heavy}" != light ] && command -v kosmos_refuse_if_prepush_build_live >/dev/null 2>&1; then
@@ -1164,7 +1162,7 @@ if [ -n "$QH_CAP_S" ]; then
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') waits at most ${QH_CAP_S}s for an ordinary holder, then runs beside it; a release cut is waited out (QUEUED_HEAVY_CAP_S, kosmos#9139): $WHAT"
 fi
 # Review 1: a cut with no claim (or a lapsed one) counts too when deciding to go BESIDE: kosmos_refuse_if_cut_live sees
-# the cut's own process. Since kosmos#12042 an ordinary TAKE asks too (_qh_clear), except for a run the cut started.
+# the cut's own process. Since kosmos#12042 an ordinary TAKE asks too, of the cut's marker only (_qh_cut_fresh).
 _qh_cut_holds() {
   case "$(kosmos_machine_claim_status 2>/dev/null)" in *"reserved for a release"*) return 0 ;; esac
   if command -v kosmos_refuse_if_cut_live >/dev/null 2>&1; then kosmos_refuse_if_cut_live "$WHAT" >/dev/null 2>&1 || return 0; fi
