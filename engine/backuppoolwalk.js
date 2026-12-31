@@ -6,7 +6,9 @@
  * storeBatch(deps, table, items, ctx, run) -> Promise, never rejected:
  *   deps   { macRequest, fetch?, now?, sleep? }
  *   items  the walk's chunk names in listing order, each { name, seal: () => Buffer } (seal() is called only for a name
- *          that is PUT, at most once per name, and at most IN_WALK_PUT sealed objects are held at once)
+ *          that is PUT, and at most IN_WALK_PUT sealed objects are held at once). It is called once per name, and a
+ *          second time only for a name PUT, then proved by a HEAD after a 412 and demoted by the extend that followed,
+ *          which goes round once more (review c2a r3 N1): so seal() must be callable again, never a one-shot
  *   ctx    { owner: '<org>/<account>', epoch, period, floorMs (the manifest lock), bucket? }
  *   run    the walk's RUNNING CHARGE, changed in place, in objects AND sealed bytes (plan section 3):
  *          { charge: { objects, bytes }, worstCase: { objects, bytes }, weeklyCost: { objects, bytes } }. A worstCase
@@ -113,6 +115,9 @@ async function storeBatch(deps, table, items, ctx, run) {
     const code = o.code || (up.refusalOfAnswer(o) || {}).code || null;
     const notOffered = code === 'read_needs_escrowd' || (o.status === 404 && !code) || (typeof o.because === 'string' && o.because.includes(`does not sign POST "${up.POOL_HEAD_ROUTE}"`));
     if (notOffered) return stop('poolOff', `the pool walk: ${o.because || 'the pool-head route is not offered'}`, code || undefined);
+    // An answer that failed its checks (a link under another key, host or life) is access, as c1 reads a bad /extend
+    // answer (review c2a r3 W1). otherEpoch and otherBucket stay moved, as endOfAnswer reads them.
+    if (o.badAnswer && o.otherEpoch === undefined && !o.otherBucket) return stop('access', `the pool walk: ${o.because || 'the pool-head answer was refused'}`, code || undefined);
     return refused(out, 'pool-head request');
   };
   // Anything that may have reached the relay may have been counted (c1's rule): only a request refused before sending is given back.
@@ -148,7 +153,11 @@ async function storeBatch(deps, table, items, ctx, run) {
       // Charged at what was asked, an upper bound on the relay's count (c1): unasked names are given back.
       refund(names.length - r.asked.length, 0);
       if (r.bucketPrefix) fixBucket(r.bucketPrefix);
-      if (!r.ok) return stop(r.end, r.because, r.code);
+      if (!r.ok) {
+        // What the pass extended before it ended is settled all the same: proved lists every name settled (review c2a r3 N2).
+        for (const name of r.extended) { const e = await table.entry(name); if (e && e.proved && e.proved.lock >= ctx.floorMs) settle(name, e.proved.lock); }
+        return stop(r.end, r.because, r.code);
+      }
       for (const name of names) {
         const e = await table.entry(name);
         if (e && e.proved && e.proved.lock >= ctx.floorMs) settle(name, e.proved.lock);

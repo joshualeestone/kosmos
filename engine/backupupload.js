@@ -902,7 +902,9 @@ async function askPoolHead(macRequest, names, owner, runBucket, epoch) {
   }
   const r = await askSigned(macRequest, POOL_HEAD_ROUTE, () => ({ names: names.slice(), nonce: freshNonce() }), (d) => parsePoolHead(d, names, owner, runBucket, epoch));
   // The route spends nothing, so askSigned's grantSpent (set on every answer it refuses) does not apply (review b1 r2).
-  if (!r.ok && r.out) delete r.out.grantSpent;
+  // It is kept as badAnswer: the relay ANSWERED and the answer failed its checks, which the walk reads as access
+  // (kosmos#10544 c2a review r3 W1), never as a request that did not reach it.
+  if (!r.ok && r.out && r.out.grantSpent) { delete r.out.grantSpent; r.out.badAnswer = true; }
   return r;
 }
 
