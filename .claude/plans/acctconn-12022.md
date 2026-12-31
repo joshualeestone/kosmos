@@ -171,3 +171,13 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   - C stateOf's comment said "the last ' - '"; it is everything after the first ' - ' past the URL: FIXED.
   - NIT an unreadable account list made hasAccount false and the box vanish on Refresh: FIXED, view() answers null
     when it cannot tell, and the page leaves the box as it is (test; mutation red).
+- R14 (sonnet, at 01449d0bc4): 1 BLOCKER, 1 WARNING, 0 CONVENTION, 2 NIT.
+  - B the three real-run tests passed their Windows skip AFTER the function, where node:test ignores it, so the nightly
+    windows-rest job would run shell-script stand-ins and fail (the reviewer measured the ignored skip): FIXED, the
+    options now come before the function; forcing the skip true skips all three (measured).
+  - W no test could fail if an arm of my copied run gate was removed (NODE_TEST_CONTEXT answers first): FIXED by
+    removing the copy. acctconn uses claudesignout's mayRunForReal, whose test checks every arm in a child process with
+    a positive control (removing the test-board arm there: red), and a new test asserts it is that same function (a
+    re-copy: red).
+  - NIT a URL inside a state line blanks the account: KEPT, it fails toward "Could not read", never a wrong state, and
+    2.1.358 was not seen printing one. NIT a long header line in the browser check: FIXED.

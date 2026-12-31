@@ -189,16 +189,9 @@ function due(now) {
   return age >= (retry ? RETRY_MS : REFRESH_MS);
 }
 
-/* The same test as engine/claudesignout.js mayRunForReal (see NOT ON A TEST BOARD above). Unreadable answers no. */
-function mayRunForReal() {
-  try {
-    if (process.env.NODE_TEST_CONTEXT || process.env.AGENT_WORKFORCE_DRY_RUN || process.env.AGENT_WORKFORCE_CLAUDE_CONFIG) return false;
-    if (!require('./live-execution').liveExecutionAllowed() || require('./testboardhome').isTestBoard()) return false;
-    const real = (p) => { const r = fs.realpathSync.native(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
-    const own = real(os.userInfo().homedir);
-    return real(os.homedir()) === own && real(process.env.AGENT_WORKFORCE_HOME || os.homedir()) === own;
-  } catch { return false; }
-}
+/* The same gate the Claude sign-out uses, not a copy of it: claudesignout-11291.test.js checks each of its arms in a
+   child process with a positive control, so removing any arm fails a test (review 14). */
+const { mayRunForReal } = require('./claudesignout');
 
 /* Whether the account's config marks `dir`, or any folder above it, trusted. Both spellings of the folder are tried
    (the temp folder is a symlink on a Mac). An unreadable config answers true: run only on a known answer. */
