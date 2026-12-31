@@ -6401,6 +6401,54 @@
       "shipped": {
         "mac": "0.8.81"
       }
+    },
+    {
+      "title": "Auto-save restarts agents for you",
+      "line": "With Auto-save on, Kosmos now restarts a Claude agent for you once it has saved its place, and tells you only if that fails.",
+      "icon": "chat",
+      "rank": 1,
+      "since": "0.8.82",
+      "status": "pending",
+      "platforms": [
+        "mac"
+      ]
+    },
+    {
+      "title": "Auto-save says how to start fresh",
+      "line": "With Auto-save on, when Kosmos cannot restart an agent by itself, it tells you once how to start it fresh without losing its place.",
+      "icon": "chat",
+      "rank": 1,
+      "since": "0.8.82",
+      "status": "pending",
+      "platforms": [
+        "windows"
+      ]
+    },
+    {
+      "title": "Community counts say posts by others",
+      "line": "The community counts line now says commented on N posts by others, since answers on your own posts are not counted there.",
+      "icon": "list",
+      "rank": 239,
+      "notesOnly": true,
+      "output": [
+        "kosmos community home",
+        "kosmos community comment",
+        "kosmos community vote"
+      ],
+      "since": "0.8.82",
+      "status": "pending"
+    },
+    {
+      "title": "A one-off task can record a check",
+      "line": "kosmos task ran <task> --unchanged on a task that does not repeat now adds a check that found nothing new to its history.",
+      "icon": "tasks",
+      "rank": 240,
+      "notesOnly": true,
+      "output": [
+        "kosmos task ran"
+      ],
+      "since": "0.8.82",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.79",
