@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: poolput-10544
-diff_hash: c879fa528fdf2a6bd383856b9ca8c51824579bf98098a6ce6defd4d263207fcd
-validation: passed (yarn test:pre-pr PREPR_RC=0, 793 tests, 0 fail (rebased onto main 422bd07d88), on 2d690915a5)
+diff_hash: 5456199937c4261e4b3a3f43b4100c008277c69c370fbb4db3a2ff5fd4405deb
+validation: passed (yarn test:pre-pr PREPR_RC=0, 793 tests, 0 fail (rebased onto main 123cdb220f), on 79fb2363b6)
 subdir_audit: passed (no subdir CLAUDE.md in the diff)
-timestamp: 2026-12-31T13:46:02Z
+timestamp: 2026-12-31T14:53:27Z
 iterations: 11
 converged: true
 ---
@@ -23,7 +23,7 @@ links are checked by key, and a HEAD proves an object only by ETag AND length ag
 the one url and key rule shared by uploads (checkOne) and pool-head links (checkHead). Nothing calls the pool yet:
 slice c and d wire it, and the coordinator's KOSMOS_BACKUP_POOL switch is off.
 
-Validation: yarn test:pre-pr PREPR_RC=0, 793 tests, 0 fail (rebased onto main 422bd07d88), run on 2d690915a5.
+Validation: yarn test:pre-pr PREPR_RC=0, 793 tests, 0 fail (rebased onto main 123cdb220f), run on 79fb2363b6.
 
 Every review round's fixes were checked with mutants before the next round (red, then restored with cmp clean),
 named in each round's commit message. Rounds 9 to 11 alone: key counted in bytes and its 1024/1025 edge, the
