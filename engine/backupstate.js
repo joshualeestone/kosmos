@@ -188,7 +188,25 @@ function* periodSteps(p) {
     index.set(name, { key, lockedUntilMs, memberKeyId });
   }
   if (index.size && p.bucket === null) return undefined;
-  return { label: p.label, namingKey, bucket: p.bucket, index };
+  const pace = paceOf(p);
+  if (pace === undefined) return undefined;
+  return Object.assign({ label: p.label, namingKey, bucket: p.bucket, index }, pace);
+}
+
+/* kosmos#12032: a period's pacing fields, each optional, as stored or carried. undefined when any is malformed.
+     sealed        the content hash of the period's last COMPLETED manifest (backupsnapshot contentHash)
+     manifestAsks  manifest grant requests sent this period (each is charged one of the coordinator's 50)
+     askedAt       when the last run that sent one started sending (ms), and askedFor "<epoch>:<memberKeyId>" it was for */
+const ASKED_FOR_RE = /^[0-9]{1,15}:[0-9a-f]{32}$/;
+function paceOf(p) {
+  const out = {};
+  if (p.sealed !== undefined) { if (typeof p.sealed !== 'string' || !/^[0-9a-f]{64}$/.test(p.sealed)) return undefined; out.sealed = p.sealed; }
+  if (p.manifestAsks !== undefined) { if (!Number.isSafeInteger(p.manifestAsks) || p.manifestAsks < 0) return undefined; out.manifestAsks = p.manifestAsks; }
+  if (p.askedAt !== undefined || p.askedFor !== undefined) {
+    if (!isPosInt(p.askedAt) || typeof p.askedFor !== 'string' || !ASKED_FOR_RE.test(p.askedFor)) return undefined;
+    out.askedAt = p.askedAt; out.askedFor = p.askedFor;
+  }
+  return out;
 }
 
 /* kosmos#10544 slice (i): the chunk pool's block, kept only while KOSMOS_BACKUP_POOL is on (backuprun) and kept through
@@ -316,7 +334,7 @@ function* writeSteps(org, member, state) {
     for (const [name, e] of p.index) {
       if (index.push([name, e.key, e.lockedUntilMs, e.memberKeyId]) % ROWS_PER_PAUSE === 0) yield;
     }
-    periods.push({ label: p.label, namingKey: b64(p.namingKey), namingKeyId: backupkeys.namingKeyId(p.namingKey), bucket: p.bucket, index });
+    periods.push(Object.assign({ label: p.label, namingKey: b64(p.namingKey), namingKeyId: backupkeys.namingKeyId(p.namingKey), bucket: p.bucket, index }, paceOf(p) || {}));
   }
   // Never write what would not read back: a file that read as "not ours" would stop every later run.
   let readsBack = periods.length <= SLOTS && new Set(periods.map((x) => x.label)).size === periods.length;
@@ -355,7 +373,7 @@ function forPeriod(state, label, opts = {}) {
   if (p) {
     const index = new Map();
     for (const [name, e] of p.index) if (e.memberKeyId === opts.memberKeyId && e.lockedUntilMs > opts.nowMs) index.set(name, e);
-    return { label, namingKey: p.namingKey, bucket: p.bucket, index };
+    return Object.assign({ label, namingKey: p.namingKey, bucket: p.bucket, index }, paceOf(p) || {});
   }
   const namingKey = opts.newKey ? opts.newKey() : backupkeys.newNamingKey();
   return { label, namingKey, bucket: null, index: new Map() };
@@ -395,7 +413,16 @@ function withRun(state, period, result, opts = {}) {
       else leftOut++;
     }
   }
-  return Object.assign(withPeriod(state, { label: period.label, namingKey: period.namingKey, bucket, index }), { leftOut });
+  // kosmos#12032: the pacing fields. Every grant request sent is added, whatever the run's outcome; sealed only from a run
+  // whose manifest was stored (ok and not unchanged: an unchanged run's hash is the one already kept).
+  const pace = Object.assign({}, paceOf(period) || {});
+  const sent = Number.isSafeInteger(r.manifestAsks) && r.manifestAsks > 0 ? r.manifestAsks : 0;
+  if (sent) {
+    pace.manifestAsks = (pace.manifestAsks || 0) + sent;
+    if (isPosInt(r.askedAt) && typeof opts.askedFor === 'string' && ASKED_FOR_RE.test(opts.askedFor)) { pace.askedAt = r.askedAt; pace.askedFor = opts.askedFor; }
+  }
+  if (r.ok === true && !r.unchanged && typeof r.sealedHash === 'string' && /^[0-9a-f]{64}$/.test(r.sealedHash)) pace.sealed = r.sealedHash;
+  return Object.assign(withPeriod(state, Object.assign({ label: period.label, namingKey: period.namingKey, bucket, index }, pace)), { leftOut });
 }
 
 /* The state with `period` in the first slot (replacing any slot of its label), the other slots after it, at most SLOTS
