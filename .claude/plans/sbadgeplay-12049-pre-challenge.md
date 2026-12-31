@@ -2,27 +2,29 @@
 pre_challenge: true
 method: challenge-loop
 branch: sbadgeplay-12049
-diff_hash: c0ff188e71954bb127029aec6adf69b7aa930bab098916ef2947b0a89f289149
+diff_hash: 5a67cf8b9e5bf3088f9b117dc159c8cc205fc616c403fb3f2e24d29a82750ed4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-31T19:51:50Z
-iterations: 6
+timestamp: 2026-12-31T22:39:11Z
+iterations: 11
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
-**Converged:** Yes
-**Total findings:** 22 (0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 26 NITs, plus 2 CI findings)
-**Fixed:** 3 WARNINGs (and 7 NITs taken) | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 11 (6 before the rebuild, 5 after)
+**Converged:** Yes (iteration 11, NITs only)
+**Total findings:** 0 BLOCKERs, 7 WARNINGs (3 review, 2 CI before the rebuild; 2 review after), 0 CONVENTIONs, plus 2 final-validation findings; NITs listed below
+**Fixed:** all 7 WARNINGs and both validation findings | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-Reviewed while stacked on sbadgex-12049 (PR #12050, part 1). #12050 merged 12:05; this branch was
-then rebased onto origin/main without part 1's commits: rebased clean, no line changed (patch-id
-89a2f8534e69 identical before and after), and diff_hash restamped for the new base. 6.0 note: the initial full validation
-was not run before iteration 1; the badge unit test (9 of 9, with a control on the old page failing
-7) and render-storebadge-10934 (92, both engines) ran instead. The full validation ran at 6j on the
-final HEAD and passed (5010 pass, 0 fail; hash 2585ec6209bc).
+Rebuild: #12050 (part 1, the X as an inline svg in a grid cell) merged, broke render-reactpin-11480 in CI's Linux WebKit,
+and was reverted by #12067. This branch was rebuilt on main after the revert as one commit (its 11 commits each
+conflicted with the reverted lines; the old head is 9bc3fb243f) and draws the X as two span bars. Iterations 7 to 11
+reviewed the whole branch diff, origin/main...HEAD, fresh.
+
+Correction to iteration 6 below: the body-wide :has hides were NOT the cause of the reactpin failure. Changing them
+(80a662bcd3) did not clear it; reversing #12050's page change did (runs 53034076462 and 53037622432). The sibling
+selectors stay, as reviewed. A comment that repeated the :has claim was cut in iteration 9.
 
 ### Per-Iteration Breakdown
 
@@ -80,6 +82,46 @@ CI's WebKit (Linux) failed render-reactpin-11480 on two runs with identical numb
 **Self-generated:** 0 of the above acted on (all NITs)
 **Converged** - re-reviewed 1 round on the changed lines.
 
+#### Iteration 7 (after the rebuild)
+**Reviewer model:** sonnet
+6.0 note: the initial validation on the rebuilt commit failed only on the browser-check surface gate (the flattening dropped the per-check trailers). The nine named checks then ran on eba6fd7ccc here and passed; honest trailers were written in iteration 8's commit.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [NIT] plan stale (said stacked on an unmerged #12050) --> taken in fd43e16f2e
+- [NIT] X comment blamed the svg alone; the revert removed svg and grid cell together --> taken in fd43e16f2e (states only what was measured)
+- [NIT] mobile-shots.js store-badge-hover comment named one badge --> taken in fd43e16f2e
+- [NIT] "no room for the badge" singular --> taken in fd43e16f2e
+
+#### Iteration 8
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] docs/browser-checks/render-storebadge-10934.js:85 - settle() waited on the first badge image only, while black() needs Google Play's PNG loaded too --> FIXED (96893a9f03: waits for every badge image)
+- [NIT] header bullet line too long --> taken in 96893a9f03
+- [NIT] sbadgeClosed comment "keeps the time" (never read); old key never removed; a test message wording
+
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above (the :has comment NIT; its claim was deleted, per 6e)
+- [WARNING] web/index.html:1700 - the bars are background-painted, so forced colours would leave the circle with no cross --> FIXED (4537676206: ButtonText under forced-colors)
+- [NIT] the centring check would pass two unrotated bars (a minus) --> taken in 4537676206 (box must be tall too)
+- [NIT] two "to the badge's right" leftovers --> taken in 4537676206
+- [NIT] a comment blamed a body-wide :has for reactpin, which was measured false --> taken in 4537676206 (claim cut)
+
+#### Iteration 10
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+Final validation (6j) on that head failed: the surface gate read the word "grid" in the X's comment as a layout change for render-allagents-4812, render-phone-offline-718 and render-star-6719. --> FIXED in 4efba19082 (the comment no longer names it), with two comment NITs taken (Tab order, where the X shows). Rebased onto origin/main ed7ba2c18d (a version bump only).
+- [NIT] dead vh spans under aria-label; old key never removed; branch behind main (fixed by the rebase)
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+**Converged** - no new actionable findings. Final validation passed (hash 5a67cf8b9e5b); render-storebadge-10934 all passed in chromium and webkit (104), the cross centred at 0 px both ways with the 3 px control reading off; render-reactpin-11480 passed in this computer's WebKit (9 of 9) on def0b81aeb, which is not CI's Linux WebKit. Only this PR's CI run shows that.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -89,12 +131,21 @@ CI's WebKit (Linux) failed render-reactpin-11480 on two runs with identical numb
 | 3 | 3 | WARNING | web/index.html:1678 | BRANCH | Agent page without My Agents: pair reaches the composer | FIXED | 2ba257dde0 |
 | 4 | CI | WARNING | web/index.html:56664 | BRANCH | Both badge links answer to the same accessible name | FIXED | 523ce1a89d |
 | 5 | CI | WARNING | web/index.html:1708 | BRANCH | Body-wide :has hides break reactpin pinning in Linux WebKit | FIXED | 80a662bcd3 |
+| 6 | 6.0 | BLOCKER | initial-validation | BRANCH | Surface gate: per-check trailers lost in the flattening | FIXED | 96893a9f03 |
+| 7 | 8 | WARNING | docs/browser-checks/render-storebadge-10934.js:85 | BRANCH | settle() waits for the first image only | FIXED | 96893a9f03 |
+| 8 | 9 | WARNING | web/index.html:1700 | BRANCH | Forced colours erase the drawn cross | FIXED | 4537676206 |
+| 9 | 10 | BLOCKER | final-validation | BRANCH | Surface gate read "grid" in a comment | FIXED | 4efba19082 |
+
+Row 5's description is corrected above: the :has hides were not the cause.
 
 ### NITs (non-blocking, left as PR follow-ups)
-- [NIT] render-storebadge-10934.js:2 - surface header could add has-myagents and panel-detail (iteration 4)
-- [NIT] render-storebadge-10934.js:13 - header bullet still says "Tab reaches the badge, then the X" (iteration 4)
-- [NIT] web/index.html - the old kosmos.storeBadge.closedAt key is never removed (iterations 2 and 4)
-- [NIT] plan: stacked on #12050; this PR's diff shrinks once it merges, proof may need a restamp (iteration 4)
+- [NIT] web/index.html - the old kosmos.storeBadge.closedAt key is never removed (iterations 2, 4, 8, 10)
+- [NIT] web/index.html - the vh "(opens in your browser)" spans are dead under each link's aria-label (iterations 5, 6, 10, 11)
+- [NIT] web/index.html - sbadgeClosed's comment says the close "keeps the time", which is never read (iteration 8)
+- [NIT] web.storebadge-10934.test.js:329 - assertion message wording (iteration 8)
+- [NIT] render check: the stacked layout's 10 px gap between the badges is not click-probed at rest (iteration 11)
+- [NIT] README row and check header still open with "Apple's App Store badge" (iteration 11)
+- [NIT] the 315 px reach: nothing checks other fixed controls on short windows beyond those swept in iteration 4 (iteration 11)
 - [NIT] web.storebadge-10934.test.js - ordering assertion vacuous alone (iteration 2)
 
 ### Strengths (across all iterations)
@@ -102,3 +153,4 @@ CI's WebKit (Linux) failed render-reactpin-11480 on two runs with identical numb
 - New key tested both ways, with an old-key control in unit and browser checks (iterations 1-4)
 - Geometry consistent and measured: 315 px side by side, 185 px stacked in 268, X top 33 px on a 90 px pair, list padding 122 px (iterations 2, 4)
 - Each hide rule has a shown control; click probes and an off-centre control can fail (iterations 3, 4)
+- The centring check measures the box the bars draw, with a 3 px control and now a minus-sign guard (iterations 8-11)
