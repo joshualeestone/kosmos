@@ -73,13 +73,14 @@ test('#5307: the sweep asks the community per agent; a lookup that throws still 
   assert.equal(prompted.length, 3);
   assert.ok(prompted.every((p) => p.advanced), 'every handoff was delivered and its band advanced');
   assert.match(sent[0].text, /post ONE thing to the Kosmos\+ community/);
-  assert.equal(sent[1].text, ah.handoffPrompt(90, '/h/b.md'), 'a throwing lookup: the plain handoff');
+  // kosmos#12048: these fixtures are not cards Kosmos started, so the closing line says Kosmos cannot restart them.
+  assert.equal(sent[1].text, ah.handoffPrompt(90, '/h/b.md', null, false, true), 'a throwing lookup: the plain handoff');
   assert.match(sent[2].text, /make no community post this time/);
   // No community dependency at all: the sweep is as it was.
   const plain = [];
   sweepOnce({ setting: { enabled: true, threshold: 85 }, roster: [roster[0]], lastBand: new Map(), deliver: (s, t) => { plain.push(t); return { state: DELIVERY.PLACED }; },
     pathFor: (k) => '/h/' + k + '.md', autohandoff: ah, DELIVERY });
-  assert.equal(plain[0], ah.handoffPrompt(90, '/h/a.md'));
+  assert.equal(plain[0], ah.handoffPrompt(90, '/h/a.md', null, false, true));
 });
 
 test('#5307: accountRefused is true only for a readable record that says refused', () => {
