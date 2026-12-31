@@ -11,6 +11,11 @@
  *                                      when it is extended
  *   { t: 'd', n }                      the PROVED name is a CANDIDATE again, keeping its proved seal (demoted, evicted)
  *   { t: 'x', n }                      the name's seals are dropped (the relay answered unknown: no row, no object)
+ *   { t: 'a', n, md5, size }           that seal of a FULL candidate is SET ASIDE (c2a, plan section 3): it no longer
+ *                                      counts toward MAX_SEALS, so a new seal can be added, but a HEAD is still compared
+ *                                      against it; a proof clears it
+ *   { t: 'r', n }                      the name's set-aside seals are RELEASED (dropped): its replacing PUT answered 200,
+ *                                      or a HEAD settled it
  *   { t: 's', path, ... }              a stat cache entry (statEntryOf), written by compaction
  *   { t: 'm', n }                      one name of the last completed manifest, written by compaction
  *   { t: 'q', pending }                the pending manifest (section 5), written by compaction; DISCARDED by every load
@@ -36,6 +41,8 @@
  * startTable(org, member, block)  an empty table for the block (header only), replacing any file there: FRESH, MOVED and
  *                                 STRAY. The caller records tableKeyId only after it resolves
  * loadTable(org, member, block, { deadlineMs, now }) -> table: the MATCH case. Throws coded errors as above
+ * table.entry(name) -> Promise of a copy { proved: proof | null, seals: [seal], aside: [seal] }, or null for no entry
+ * table.setAside(name) / release(name): c2a's set-aside, answering the seal set aside (or false) / whether any was released
  * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per path, compaction
  *                                 included; memory is never ahead of the file)
  * table.setStat / dropStat / setManifestNames / setPending: memory only, written by compact
@@ -45,7 +52,7 @@
  *                                 entries use, the PROVED entries with the OLDEST lock lose their proof and keep their seal
  *                                 as a candidate, never a name of the last completed manifest, the pending manifest or
  *                                 keepNames (this run's predictions). Answers { evicted }
- * table.counts() -> Promise { names, proved, seals } (seals counts each proved entry's proved seal too); sealCapFor(indexCap) is the seal cap (four times indexCap)
+ * table.counts() -> Promise { names, proved, seals } (seals counts each proved entry's proved seal and set-aside seals too); sealCapFor(indexCap) is the seal cap (four times indexCap)
  * table.oldestSealNames(n) -> Promise of up to n names with no proof, oldest seal period first: what the HEAD pass asks about at
  *                                 the seal cap (an `unknown` answer is then table.drop)
  */
@@ -71,6 +78,7 @@ const sealCapFor = (indexCap) => {
 const LINES_PER_TURN = 5000;
 const MAX_PATH = 32768;          // a Windows long path
 const isStr = (re, v) => typeof v === 'string' && re.test(v);
+const asideOf = (e) => e.aside || [];
 const isPosInt = (n) => Number.isSafeInteger(n) && n > 0;
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -242,7 +250,7 @@ function statEntryOf(x) {
 class Table {
   constructor(org, member, header) {
     this.org = org; this.member = member; this.header = header;
-    this.names = new Map();        // name -> { seals: [seal], proved: proof | null }
+    this.names = new Map();        // name -> { seals: [seal], proved: proof | null, aside: [seal] }
     this.stats = new Map();        // path -> stat entry
     this.manifestNames = new Set();
     this.pending = null;
@@ -265,6 +273,7 @@ class Table {
     if (!e) return 'ok';
     if (e.seals.some((x) => x.md5 === seal.md5 && x.size === seal.size)) return 'known';
     if (e.proved && e.proved.md5 === seal.md5 && e.proved.size === seal.size) return 'known';
+    if (asideOf(e).some((x) => x.md5 === seal.md5 && x.size === seal.size)) return 'known';
     if (e.seals.length + (e.proved ? 1 : 0) >= MAX_SEALS) return 'full';
     return 'ok';
   }
@@ -280,7 +289,8 @@ class Table {
     const e = this.names.get(name);
     if (!e) return false;
     const was = !!e.proved && e.proved.md5 === proof.md5 && e.proved.size === proof.size;
-    if (!was && !e.seals.some((x) => x.md5 === proof.md5 && x.size === proof.size)) return false;
+    const same = (x) => x.md5 === proof.md5 && x.size === proof.size;
+    if (!was && !e.seals.some(same) && !asideOf(e).some(same)) return false;
     return !(was && e.proved.lock >= proof.lock);   // a lock never moves back
   }
   applyProof(name, proof) {
@@ -290,10 +300,12 @@ class Table {
     // An extension of the proved seal raises only its lock: a seal added after the proof (a later PUT) is kept, since S3
     // may hold it (review a2 round 3).
     if (was) { e.proved = Object.assign({}, e.proved, { lock: proof.lock }); return true; }
-    const period = e.seals.find((x) => x.md5 === proof.md5 && x.size === proof.size).period;
+    const same = (x) => x.md5 === proof.md5 && x.size === proof.size;
+    const period = (e.seals.find(same) || asideOf(e).find(same)).period;
     // In memory the proof keeps the period its seal was written in (for a demotion and compaction).
     e.proved = Object.assign({}, proof, { period });
     e.seals = [];                  // a new proof says which object S3 holds
+    delete e.aside;                // so the set-aside seals are settled too (no field on an entry with none)
     return true;
   }
   demoteCheck(name) { const e = this.names.get(name); return !!(e && e.proved); }
@@ -305,6 +317,31 @@ class Table {
     return true;
   }
   applyDrop(name) { return this.names.delete(name); }
+  /* The seal to set aside: with no seal given (a change), the oldest (earliest period, then the first written) of a FULL
+     candidate, since only then is one set aside; with a seal (a record read back), that seal of a candidate, full or not,
+     since compaction writes each set-aside seal before the others. */
+  asideCheck(name, seal) {
+    const e = this.names.get(name);
+    if (!e || e.proved) return null;
+    if (seal) return e.seals.findIndex((x) => x.md5 === seal.md5 && x.size === seal.size);
+    if (e.seals.length < MAX_SEALS) return null;
+    let at = 0;
+    for (let i = 1; i < e.seals.length; i++) if (e.seals[i].period < e.seals[at].period) at = i;
+    return at;
+  }
+  applyAside(name, seal) {
+    const at = this.asideCheck(name, seal);
+    if (at === null || at < 0) return false;
+    const e = this.names.get(name);
+    e.aside = asideOf(e).concat(e.seals.splice(at, 1));
+    return true;
+  }
+  applyRelease(name) {
+    const e = this.names.get(name);
+    if (!e || !asideOf(e).length) return false;
+    delete e.aside;
+    return true;
+  }
 
   /* One record from the file, already parsed. Throws 'corrupt' when it does not validate. */
   applyRecord(x) {
@@ -316,6 +353,12 @@ class Table {
     if (x.t === 'p') { const p = proofOf(x); if (!p) throw coded('corrupt', 'a proof does not read'); this.applyProof(x.n, p); return; }
     if (x.t === 'd') { this.applyDemote(x.n); return; }
     if (x.t === 'x') { this.applyDrop(x.n); return; }
+    if (x.t === 'a') {
+      const s = sealOf(Object.assign({ period: '2000-W01' }, x));
+      if (!s) throw coded('corrupt', 'a set-aside seal does not read');
+      this.applyAside(x.n, s); return;
+    }
+    if (x.t === 'r') { this.applyRelease(x.n); return; }
     if (x.t === 'm') { this.manifestNames.add(x.n); return; }
     throw coded('corrupt', 'a line of the name table is not a record');
   }
@@ -459,6 +502,36 @@ class Table {
       return this.applyDrop(name);
     });
   }
+  /* c2a: set the oldest seal of a full candidate aside (flushed, as a demotion is), so a new seal can be added. */
+  setAside(name) {
+    if (!isStr(NAME_RE, name)) return Promise.reject(new TypeError('backuppooltable: setAside needs a name'));
+    return this.serial(async () => {
+      const at = this.asideCheck(name);
+      if (at === null) return false;
+      const { md5, size, period } = this.names.get(name).seals[at];
+      await this.appendLine({ t: 'a', n: name, md5, size }, true);
+      this.applyAside(name, { md5, size });
+      return { md5, size, period };
+    });
+  }
+  release(name) {
+    if (!isStr(NAME_RE, name)) return Promise.reject(new TypeError('backuppooltable: release needs a name'));
+    return this.serial(async () => {
+      const e = this.names.get(name);
+      if (!e || !asideOf(e).length) return false;
+      await this.appendLine({ t: 'r', n: name }, true);
+      return this.applyRelease(name);
+    });
+  }
+  entry(name) {
+    if (!isStr(NAME_RE, name)) return Promise.reject(new TypeError('backuppooltable: entry needs a name'));
+    return this.serial(() => {
+      const e = this.names.get(name);
+      if (!e) return null;
+      const copy = (x) => Object.assign({}, x);
+      return { proved: e.proved ? copy(e.proved) : null, seals: e.seals.map(copy), aside: asideOf(e).map(copy) };
+    });
+  }
 
   setStat(entry) {
     const s = statEntryOf(entry);
@@ -525,6 +598,13 @@ class Table {
         const { md5, size, lock, period } = e.proved;
         lines.push(JSON.stringify({ t: 'c', n: name, md5, size, period }));
         lines.push(JSON.stringify({ t: 'p', n: name, md5, size, lock }));
+      }
+      // Set-aside seals first, each as its seal then its set-aside record, so a load never reads the name as full before
+      // they leave the count (a proved entry has none: a proof clears them).
+      for (const x of asideOf(e)) {
+        lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, x)));
+        lines.push(JSON.stringify({ t: 'a', n: name, md5: x.md5, size: x.size }));
+        await step();
       }
       for (const x of e.seals) { lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, x))); await step(); }
       await step();
@@ -606,7 +686,7 @@ class Table {
     let proved = 0, seals = 0, i = 0;
     for (const e of this.names.values()) {
       if (e.proved) proved += 1;
-      seals += e.seals.length + (e.proved ? 1 : 0);
+      seals += e.seals.length + asideOf(e).length + (e.proved ? 1 : 0);
       if (++i % LINES_PER_TURN === 0) await turn();
     }
     return { names: this.names.size, proved, seals };
