@@ -40,16 +40,16 @@ const provedNames = (t) => [...t.names].filter(([, e]) => e.proved).map(([nm]) =
 
 test('past the cap, a compaction evicts the oldest-lock PROVED entries and keeps each seal as a candidate', async () => {
   const { t, org, member, b } = await provedTable(5);
+  await t.addSeal(name(1), seal(101, '2026-W53'));               // seals added after the proof (later PUTs) survive too
+  await t.addSeal(name(1), seal(102, '2026-W53'));
   assert.deepEqual(await t.compact({ evict: { indexCap: 3 } }), { evicted: 2 });
   assert.deepEqual(provedNames(t), [name(3), name(4), name(5)].sort(), 'the two oldest locks were evicted');
-  for (const i of [1, 2]) {
-    const e = t.names.get(name(i));
-    assert.equal(e.proved, null);
-    assert.deepEqual(e.seals, [seal(i)], 'the seal is kept as a candidate');
-  }
+  assert.deepEqual(t.names.get(name(1)).seals, [seal(101, '2026-W53'), seal(102, '2026-W53'), seal(1)], 'every seal kept, the proved one last');
+  assert.deepEqual(t.names.get(name(2)).seals, [seal(2)], 'the seal is kept as a candidate');
+  for (const i of [1, 2]) assert.equal(t.names.get(name(i)).proved, null);
   const back = await pt.loadTable(org, member, b);
   assert.deepEqual(provedNames(back), provedNames(t), 'on disk as in memory');
-  assert.deepEqual(back.names.get(name(1)).seals, [seal(1)]);
+  for (const i of [1, 2, 3]) assert.deepEqual(back.names.get(name(i)), t.names.get(name(i)), `name(${i}) reloads as it is in memory`);
   // An evicted name can be proved again (a later run's extension or HEAD).
   assert.equal(await back.prove(name(1), { md5: md5(1), size: 101, lock: LOCK + 9 }), true);
   // CONTROL: at or under the cap, nothing is evicted; with no evict option, nothing either.
@@ -173,15 +173,29 @@ async function bigTable() {
 test('round 1: a name set as protected while a compaction runs is never evicted, in memory or on disk', { timeout: 60000 }, async () => {
   for (const how of ['manifest', 'pending', 'keepNames']) {
     const { t, org, member, b } = await bigTable();
+    await t.addSeal(name(0), seal(90000, '2026-W53'));             // a later seal on the name protected in time
     const keep = new Set();
     const compacting = t.compact({ evict: { indexCap: 100, keepNames: keep } });
     await new Promise((r) => setImmediate(r));                 // the walk has yielded at least once
     if (how === 'manifest') t.setManifestNames([name(0)]); else if (how === 'pending') t.setPending({ names: [name(0)] }); else keep.add(name(0));
     assert.deepEqual(await compacting, { evicted: 11899 }, 'one fewer: name(0), the oldest lock, was protected in time');
     assert.ok(t.names.get(name(0)).proved, `${how}: still proved in memory`);
-    assert.ok((await pt.loadTable(org, member, b)).names.get(name(0)).proved, `${how}: still proved on disk`);
+    assert.deepEqual((await pt.loadTable(org, member, b)).names.get(name(0)), t.names.get(name(0)), `${how}: on disk as in memory, later seal included`);
+    assert.ok(t.names.get(name(0)).proved, `${how}: proved`);
     assert.equal(t.names.get(name(1)).proved, null, 'control: the next oldest was evicted');
   }
+});
+
+test('round 5: a name added to keepNames in another form during a compaction is refused, nothing written', { timeout: 60000 }, async () => {
+  const { t, org, member } = await bigTable();
+  const before = fs.readFileSync(pt.fileFor(org, member));
+  const keep = new Set();
+  const compacting = t.compact({ evict: { indexCap: 100, keepNames: keep } });
+  await new Promise((r) => setImmediate(r));
+  keep.add(name(0).toUpperCase());
+  await assert.rejects(compacting, TypeError);
+  assert.deepEqual(fs.readFileSync(pt.fileFor(org, member)), before);
+  assert.equal((await t.counts()).proved, 12000);
 });
 
 test('round 1: a stale table answers neither counts nor oldestSealNames', async () => {
