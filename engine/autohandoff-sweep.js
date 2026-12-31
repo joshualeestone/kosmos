@@ -163,13 +163,15 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
 }
 const NO_JOB = 'Kosmos cannot find how it was started';
 /* kosmos#12048 review 1: a window linked by hand (kosmos#8724) has no launch job either, but the restart dialog can set
-   one up ("Set up and restart"), so the person CAN act on it and is told, with those steps. `linked` is the server's
-   linkedWithoutJob for the card, asked only on NO_JOB (it reads the register); injectable for tests. */
+   one up ("Set up and restart"), so the person CAN act on it and is told, with those steps. `linked(card)` is the
+   server's register check, asked only on NO_JOB and only for a card whose own fields can be a linked window (ours, and
+   its window named as its session), so a launchd agent never pays for the register read; injectable for tests. */
 const NOT_SET_UP = 'Kosmos has not set it up to start on its own yet';
 function linkedBlocker(why, card, linked) {
   if (why !== NO_JOB || !card || typeof linked !== 'function') return why;
+  if (card.isNamedOurs !== true || !card.sessionName || card.session !== card.sessionName) return why;
   let yes = false;
-  try { yes = linked(card.sessionName) === true; } catch { yes = false; }
+  try { yes = linked(card) === true; } catch { yes = false; }
   return yes ? NOT_SET_UP : why;
 }
 /* A paused swarm (stopped by the person, or at its day's limit) is a wait by design, not a failed restart: Kosmos does not
@@ -194,8 +196,11 @@ function cannotRestartNote(name, why) {
   if (!said || said === SWARM_PAUSED || NO_DIALOG.has(said)) return '';
   const named = String(name || '').trim();
   const head = 'Auto-save cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.';
+  /* The dialog offers "Set up and restart" only once its plain Restart is refused for want of a job (web/index.html,
+     canWriteJob), so the steps go through that press. */
   if (said === NOT_SET_UP) return head + ' To start it fresh, open ' + (named ? named + '\u2019s' : 'its')
-    + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then press \u201cSet up and restart\u201d.';
+    + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then ' + (named ? 'Restart ' + named : 'the Restart button')
+    + ', then \u201cSet up and restart\u201d when Kosmos offers it.';
   return head + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
     + ' \u201cWrite a handoff, then restart\u201d.';

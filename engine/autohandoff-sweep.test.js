@@ -214,7 +214,7 @@ test('kosmos#12048: an agent Kosmos has no launch for is told in its own prompt,
   const ours = (k) => ({ ...agentAt(k, 92), runner: 'claude', isNamedOurs: true });
   const run = (card, opts) => { sent.length = 0; sweepOnce({ setting: { enabled: true, threshold: 85 }, roster: [card], lastBand: new Map(), deliver,
     pathFor: () => '/h.md', autohandoff, DELIVERY, ...opts }); return sent[0]; };
-  const NOTE = /Kosmos cannot restart you by itself \(it cannot find how you were started\)/;
+  const NOTE = /Kosmos cannot restart you by itself\. Keep working after this/;
   assert.match(run({ ...ours('splinter'), isNamedOurs: false }, { restarts: true, hasJob: () => true }), NOTE, 'not started by Kosmos: the agent was not told');
   assert.match(run(ours('baron'), { restarts: true, hasJob: () => false }), NOTE, 'no launch job: the agent was not told');
   assert.match(run(agentAt('bare', 92), { restarts: true, hasJob: () => true }), NOTE, 'a row with no Kosmos card fields: the agent was not told');
@@ -231,12 +231,18 @@ test('kosmos#12048: an agent Kosmos has no launch for is told in its own prompt,
 test('kosmos#12048 review 1: a window linked by hand has no job but can be set up, so the person is told, with those steps', () => {
   const { linkedBlocker, cannotRestartNote } = require('./autohandoff-sweep');
   const card = { ...agentAt('lin', 92), runner: 'claude', isNamedOurs: true };
+  card.session = card.sessionName;   // a window linked by hand is named as its session (server.js linkedCardWithoutJob)
   const NO_JOB = 'Kosmos cannot find how it was started';
   const set = linkedBlocker(NO_JOB, card, () => true);
   assert.equal(set, 'Kosmos has not set it up to start on its own yet');
   assert.equal(cannotRestartNote('Lin', set), 'Auto-save cannot restart Lin by itself: Kosmos has not set it up to start on'
     + ' its own yet. To start it fresh, open Lin\u2019s AI Settings in Kosmos on your computer, press Restart under Fresh start,'
-    + ' then press \u201cSet up and restart\u201d.');
+    + ' then Restart Lin, then \u201cSet up and restart\u201d when Kosmos offers it.');
+  /* A launchd agent's card is not named as its session, so the register is never read for it (a read per thread poll). */
+  const reads = [];
+  assert.equal(linkedBlocker(NO_JOB, { ...card, session: 'other-discord' }, (c) => { reads.push(c); return true; }), NO_JOB);
+  assert.equal(linkedBlocker(NO_JOB, { ...card, isNamedOurs: false }, (c) => { reads.push(c); return true; }), NO_JOB);
+  assert.deepEqual(reads, [], 'the register was read for a card that cannot be a linked window');
   /* CONTROLS: not linked, an unreadable register, or a reason that is not the missing job all stay as they were. */
   assert.equal(linkedBlocker(NO_JOB, card, () => false), NO_JOB);
   assert.equal(linkedBlocker(NO_JOB, card, () => { throw new Error('EACCES'); }), NO_JOB);
@@ -248,5 +254,5 @@ test('kosmos#12048 review 1: a window linked by hand has no job but can be set u
   assert.equal(linkedBlocker(NO_JOB, null, () => true), NO_JOB);
   assert.equal(linkedBlocker(NO_JOB, card), NO_JOB, 'no linked check given: unchanged');
   assert.doesNotMatch(cannotRestartNote('', set), /\u2014|~/);
-  assert.match(cannotRestartNote('', set), /open its AI Settings/);
+  assert.match(cannotRestartNote('', set), /open its AI Settings .* then the Restart button, then/);
 });

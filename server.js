@@ -3956,7 +3956,7 @@ function autosaveMemoryText(card, enabled, o = {}) {
   if (e && e.ended !== true) return '';   // a restart on track: its promise already passed restartsAgent, so no blocker is read again
   const restarts = 'restarts' in o ? o.restarts : autorestartOn();
   const why = autohandoffSweep.linkedBlocker(autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy()),
-    card, 'linked' in o ? o.linked : linkedWithoutJob);   // kosmos#12048: a linked window can be set up, so it is told
+    card, 'linked' in o ? o.linked : linkedCardWithoutJob);   // kosmos#12048: a linked window can be set up, so it is told
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
 }
 /* kosmos#12016: the clause for the person when autorestartOn is false ("Auto-save cannot restart Ada by itself: ..."). */
@@ -4219,8 +4219,11 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
            read that made the promise: if it now finds nothing in the way, the climb is left untold so a later prompt
            decides again, unless it was given up (the give-up line already said what failed). */
         let why = '';
-        try { why = autohandoffSweep.linkedBlocker(autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()), row, linkedWithoutJob); } catch { why = ''; }
+        try { why = autohandoffSweep.linkedBlocker(autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()), row, linkedCardWithoutJob); } catch { why = ''; }
         if (!why) { if (!(gaveUp && gaveUp.has(p.session))) told.delete(p.session); continue; }
+        /* kosmos#12048: a reason with nothing to tell (no Kosmos launch to repeat) is decided silent for the climb, so its
+           later prompts do not read it again. */
+        if (!autohandoffSweep.cannotRestartNote('', why)) continue;
         let wrote = 0;
         // No name: '' gives cannotRestartNote's nameless words ("its AI Settings"), never a tmux session id.
         try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', why); } catch { wrote = 0; }
@@ -5979,9 +5982,14 @@ function linkedWithoutJob(name) {
   /* Not on Windows: a link is refused there (engine/linkwindow.js), and nothing has shown that a Scheduled Task written
      and started while the agent's process is live adopts it rather than starting a second one. */
   if (process.platform === 'win32') return false;
+  try { return linkedCardWithoutJob(paneRoster().find((a) => a && a.sessionName === name)); } catch { return false; }
+}
+/* kosmos#12048: the same test for a card the caller already holds, so Auto-save's line asks no fresh tmux read. */
+function linkedCardWithoutJob(card) {
+  if (process.platform === 'win32') return false;
   try {
-    const card = paneRoster().find((a) => a && a.sessionName === name);
-    if (!card || card.isNamedOurs !== true || card.session !== name) return false;
+    const name = card && card.sessionName;
+    if (!name || card.isNamedOurs !== true || card.session !== name) return false;
     const seen = register.survey();
     return !!(seen && seen.ok && seen.agents.some((x) => x.name === name && x.profile && x.folder && !x.removed && x.job === false));
   } catch { return false; }
