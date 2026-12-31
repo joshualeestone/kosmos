@@ -81,7 +81,8 @@ function clean(v, max) {
     .replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-/* One state word from what follows the last " - " on a line. Disabled is tested before connected, and "needs" before
+/* One state word from what follows the first " - " after the URL (everything after it, so a later " - Connected"
+   cannot turn a failure into on). Disabled is tested before connected, and "needs" before
    both, so "Disabled", "Needs authentication" and "Failed to connect" never read as on. */
 function stateOf(words) {
   const w = String(words || '').replace(/^[^A-Za-z]+/, '').toLowerCase();
@@ -162,7 +163,7 @@ function view(deps) {
   try {
     const list = deps && typeof deps.accounts === 'function' ? deps.accounts() : require('./accounts').list();
     hasAccount = (Array.isArray(list) ? list : []).some((r) => r && typeof r.dir === 'string' && r.dir && r.apiKey !== true);
-  } catch { hasAccount = false; }
+  } catch { hasAccount = null; }   // not known: the page leaves the box as it is rather than hiding it (review 13)
   return { ...read(), hasAccount };
 }
 

@@ -57,7 +57,7 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
     window.fetch = (u, o) => {
       const s = String(u);
       if (s.includes('/api/connections/account/refresh')) { if (o && o.method === 'POST') window.__caPosts += 1; return r === 'fail' ? Promise.reject(new Error('down')) : json(r === 'unchecked' ? { ...window.__caAnswer, checked: false } : r); }
-      if (s.includes('/api/connections/account')) return json(window.__caAnswer);
+      if (s.includes('/api/connections/account')) { const v = window.__caAnswer; return window.__caGetHold ? window.__caGetHold.then(() => json(v)) : json(v); }
       return real(u, o);
     };
   }, [answer, refreshAnswer || answer]);
@@ -162,13 +162,18 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
       await ctx.close();
     }
     {
-      // A Refresh paints ONE (a minute old); a late tab-open GET answering the older TWO must not replace it.
+      // A tab-open GET is asked for, then a Refresh paints ONE; the GET's answer (TWO) arrives late and must not replace it.
       const { ctx, page, errs } = await open(browser, 1280, 900, 'light', TWO, ONE);
+      await page.evaluate(() => { window.__caGetHold = new Promise((r) => { window.__caRelease = r; }); window.__caLate = paintConnAcct(); });
       await page.click('#conn-acct-refresh');
       await page.waitForTimeout(300);
-      await page.evaluate(async (a) => { window.__caAnswer = a; await paintConnAcct(); }, TWO);
+      await page.evaluate(async () => { window.__caRelease(); window.__caGetHold = null; await window.__caLate; });
       const g = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#conn-acct .cf-acts li')].map((l) => l.textContent), at: document.getElementById('conn-acct-at').textContent }));
-      chk(JSON.stringify(g.rows) === '["RampOn"]' && g.at === 'Checked 1 minute ago', 'an older answer arriving late does not replace a newer list', JSON.stringify(g));
+      chk(JSON.stringify(g.rows) === '["RampOn"]' && g.at === 'Checked 1 minute ago', 'a tab-open answer asked for before a Refresh does not replace the Refresh list', JSON.stringify(g));
+      // The clock was set back: a later opening answers a newer list stamped earlier than the one on screen; it is painted.
+      await page.evaluate(async (a) => { window.__caAnswer = a; await paintConnAcct(); }, { ...TWO, at: NOW - 10 * 3600e3 });
+      const n = await page.evaluate(() => document.querySelectorAll('#conn-acct .cf-acts li').length);
+      chk(n === 4, 'a later opening is painted even when its time is earlier than the list on screen', String(n));
       chk(errs.length === 0, 'no page errors (late answer)', errs.join(' | '));
       await ctx.close();
     }
