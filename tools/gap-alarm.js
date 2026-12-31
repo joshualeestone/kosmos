@@ -327,7 +327,9 @@ async function gather() {
        soak there for days before prod, and Windows is promoted on its own after the Mac (review 7). The
        clock starts on a first run and restarts only once Windows has caught up, so a lag that ratchets
        one version at a time still reaches the limit (review 8 and the final reader). With no state
-       kept (noState) it starts again every run, so only more than one version behind can alarm there. */
+       kept (noState) nothing new is saved: a lag already on record keeps its clock (the file can still
+       be read), but a new one starts at now every run, so only more than one version behind can
+       alarm for it. The noState post says so. */
     let winBehind = null;
     if (windows && !windows.unknown && windows.behind > 0) {
       const seen = readState();
@@ -597,7 +599,7 @@ async function main(argv) {
     if (last && last.failedKey === due[ch].key && v.now - (last.failedAt || 0) < RETRY_S) continue;
     texts[ch] = message(due[ch].post, Object.assign({}, v, { after: last && last.key }))
       + (noState ? ' (The alarm cannot keep its state at ' + statePath() + ': ' + noState + '. It says this once a day until that is fixed.'
-        + (v.windows ? ' Until then Windows alarms only when more than ' + THRESHOLDS.winVersions + ' version behind.' : '') + ')' : '');
+        + (v.windows ? ' Until then a Windows lag not already on record alarms only when more than ' + THRESHOLDS.winVersions + ' version behind.' : '') + ')' : '');
   }
   const sendAt = [...new Set(Object.values(texts))];
   for (const text of sendAt) {

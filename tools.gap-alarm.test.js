@@ -715,6 +715,27 @@ test('windows: a Windows read that keeps failing becomes windows-unknown after a
   assert.equal(JSON.parse(fs.readFileSync(s.state, 'utf8')).winUnknownSince, null, 'a Windows read that worked did not reset the failure clock');
 });
 
+test('windows (post-cap NIT): a state file that can be read but not saved keeps a lag already on record, and the post says only new lags lose their clock', { skip: SKIP_SHEBANG_POSTS || (process.getuid && process.getuid() === 0) }, () => {
+  const { dir, shas } = repoWithVersions([['old', '0.1.0', NOW - 90 * H], ['prod', '0.1.1', NOW - 60 * H]]);
+  const s = stubs();
+  const ro = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-gapalarm-ro-'));
+  const state = path.join(ro, 'state.json');
+  fs.writeFileSync(state, JSON.stringify({ winBehind: { version: '0.1.0', at: NOW - 48 * H } }));
+  fs.chmodSync(ro, 0o555);
+  try {
+    const p = JSON.stringify({ prod: { version: '0.1.1', sha: shas.prod, builtAt: NOW - 60 * H }, staging: { version: '0.1.1', sha: shas.prod, builtAt: NOW - 60 * H }, win: { version: '0.1.0' } });
+    // In the first hour of the UTC day, when a no-state run may post.
+    const day = NOW - (NOW % 86400) + 86400 + 600;
+    const r = run([], { KOSMOS_REPO_DIR: dir, GAP_ALARM_STATE: state, GAP_ALARM_MSG_CMD: s.msg.bin, GAP_ALARM_GH_CMD: s.gh.bin, GAP_ALARM_TO: 'test-pane:0.0', TMUX: '', GAP_ALARM_NOW: String(day), GAP_ALARM_POINTERS: p });
+    assert.equal(r.code, 1, 'a one-version lag on record for over a day did not alarm with an unsavable state: ' + r.out + r.err);
+    const post = s.gh.read();
+    assert.match(post, /windows-behind/, 'the lag on record lost its clock');
+    assert.match(post, /cannot keep its state/, 'the post did not name the state problem');
+    assert.match(post, /a Windows lag not already on record alarms only when more than 1 version behind/, 'the note still claims every lag loses its clock');
+    assert.equal(JSON.parse(fs.readFileSync(state, 'utf8')).winBehind.at, NOW - 48 * H, 'the read-only state file changed');
+  } finally { fs.chmodSync(ro, 0o755); }
+});
+
 test('windows (review 7): hours wait for when the alarm first saw Windows behind, so a build that soaked in staging does not alarm on promote', { skip: SKIP_SHEBANG_POSTS }, () => {
   const { dir, shas } = repoWithVersions([['old', '0.1.0', NOW - 90 * H], ['prod', '0.1.1', NOW - 30 * H]]);
   const s = stubs();
