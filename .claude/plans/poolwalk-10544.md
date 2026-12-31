@@ -130,3 +130,11 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
   - N: the entry read before a demote is guarded and refunds; the plan's slice summary matches the code.
   - NOT CHANGED: the demote before a re-PUT stays as defensive code with no test (no path reaches it after a pass that
     succeeds); one extend pass per batch is the Decided line of round 2.
+- Round 6 (opus, c9b4550a4c): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 3 NIT. Fixed:
+  - W1: a test that parsePoolHead's lifetimeMs is the SHORTEST link's life (one link signed for 120 s beside 300 s).
+  - W2: tests that a pool-head answer and an extend answer each fix the run's bucket (a later grant under another is moved).
+  - N1: a regrant refused for budget or a low remaining leaves that name a CANDIDATE; the group's other counted links are
+    used before the batch ends.
+  - N2: a grant (or regrant) for another period than ctx.period ends 'newPeriod' before any PUT, as today's walk does.
+  - N3: oldestSealNames ranks by the oldest seal, set-aside ones included.
+  - 37 tests; round 6 mutants 6 of 6 red.
