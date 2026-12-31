@@ -6514,8 +6514,8 @@ test('#9793: the picker offers Opus 5.6 and Sonnet 5.6 by their published ids, e
     assert.equal(create.modelFor('anthropic', arg), row, 'the full id does not land on the same row as the key');
     assert.equal(args.indexOf(arg) + 1, args.indexOf(older), label + ' does not sit directly ahead of its 5.5 row');
     assert.equal(status.modelDisplayName(arg), label, 'the board does not name it as the picker does');
-    // A dated id is read into words only through MODEL_NAMES (readableModelId keeps a date part raw), so this arm
-    // fails without the row for Opus too, where the undated id alone would be read into the right words anyway.
+    // A dated id reaches the same MODEL_NAMES row once its date is stripped. (Both arms fail without the row:
+    // readableModelId keeps any dashed version raw.)
     assert.equal(status.modelDisplayName(arg + '-20261221'), label, arg + ' is not in MODEL_NAMES');
     assert.ok(price.modelPrice(arg), arg + ' has no price row, so its usage would be left out of the cost figure');
     // The published 5.6 rates equal the 5.5 ones (Anthropic pricing, read 2026-12-31).
