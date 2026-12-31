@@ -16,7 +16,7 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   A run that ended in an error, or any `claude.ai` line we cannot read, is could-not-read.
   Saved to store.ROOT/acctconn.json with the time; one refresh at a time.
 - server.js: GET /api/connections/account reads the saved list only; POST .../refresh runs it. Both behind
-  crossSiteRead. A 30-minute tick refreshes when the list is older than 6 h, behind liveExecutionAllowed.
+  crossSiteRead. A 5-minute tick refreshes when due() says so (6 h, or once after 30 min when an account could not be read), behind liveExecutionAllowed.
 - web/index.html: "From your Claude account" box under "What your agents found": rows name + state, "Checked <ago>",
   one Refresh button. No actions, no explainer (absolute simplification).
 
@@ -133,3 +133,12 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     of the four file-writing tests passes alone.
   - NIT an unreadable account list saved an empty list over the good one: FIXED, refresh() keeps the saved list;
     mutation red.
+- R9 (opus, at 41ff7f355c): 0 BLOCKER, 1 WARNING, 2 CONVENTION, 3 NIT.
+  - W (introduced by my R8 early return, and an older R7 save-fail path) a Refresh that checked nothing answered the old
+    list as fresh, so the page never said "Could not check" (measured by the reviewer): FIXED, both paths answer the
+    saved list with checked:false and the page paints it but says "Could not check. Checked <when>". Engine tests for
+    both paths, a browser check arm; mutations (marker removed, page ignoring it) red.
+  - C the hold comment still said half-hour tick: FIXED. C the plan's What still said a 30-minute tick: FIXED.
+  - NIT the early return did not set lastAttempt: FIXED (test: due() held after it). NIT a clock set back stalled the
+    timer: FIXED, a saved time or attempt in the future counts as due (test with a control; mutation red). NIT the
+    missing-field retry arm could not fail alone: FIXED with a RETRY_MS - 1 arm after forgetAttempt().
