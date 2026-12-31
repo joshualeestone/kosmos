@@ -3879,8 +3879,9 @@ async function sweepRosterWait({ person = false } = {}) {
 
 /* kosmos#11532, kosmos#12016: tell the rooms an agent is on that Kosmos cannot restart it after its Auto-save handoff,
    and why (`why`: autohandoff-sweep.restartBlocker's clause; the words are cannotRestartNote's). Returns how many rooms took
-   the note: an agent on no project, whose writes all failed, or with nothing to tell (kosmos#12048: no Kosmos launch to
-   repeat), gets 0, and the tick then leaves its climb untold, so a later prompt of the climb decides again. */
+   the note: an agent on no project, whose writes all failed, or with nothing to tell (a paused swarm) gets 0, and the
+   tick then leaves its climb untold, so a later prompt decides again. kosmos#12048: the reasons Kosmos tells nobody never
+   reach here (the tick keeps those climbs decided). */
 const autohandoffTold = new Map();   // kosmos#11532: climbs already decided for the rooms (autohandoff-sweep's told); kosmos#12016: decided includes left silent
 function autohandoffTellRooms(session, name, why) {
   const text = autohandoffSweep.cannotRestartNote(name, why);
@@ -4124,7 +4125,7 @@ let autohandoffBusy = false;
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp, held = autorestartHeld) {
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold, pending = autorestartPending, restarts = autorestartOn(), gaveUp = autorestartGivenUp, held = autorestartHeld, linked = linkedCardWithoutJob) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -4219,11 +4220,11 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
            read that made the promise: if it now finds nothing in the way, the climb is left untold so a later prompt
            decides again, unless it was given up (the give-up line already said what failed). */
         let why = '';
-        try { why = autohandoffSweep.linkedBlocker(autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()), row, linkedCardWithoutJob); } catch { why = ''; }
+        try { why = autohandoffSweep.linkedBlocker(autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()), row, linked); } catch { why = ''; }
         if (!why) { if (!(gaveUp && gaveUp.has(p.session))) told.delete(p.session); continue; }
-        /* kosmos#12048: a reason with nothing to tell (no Kosmos launch to repeat) is decided silent for the climb, so its
-           later prompts do not read it again. */
-        if (!autohandoffSweep.cannotRestartNote('', why)) continue;
+        /* kosmos#12048: a reason Kosmos tells nobody (no launch of its own to repeat) is decided silent for the climb, so its
+           later prompts do not read it again. A paused swarm is not one: it goes to tell, gets 0, and is decided again. */
+        if (autohandoffSweep.silentReason(why)) continue;
         let wrote = 0;
         // No name: '' gives cannotRestartNote's nameless words ("its AI Settings"), never a tmux session id.
         try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', why); } catch { wrote = 0; }

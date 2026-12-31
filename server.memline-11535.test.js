@@ -186,6 +186,19 @@ test('kosmos#12048: a window linked by hand has no job but can be set up from th
   const reads = [];
   assert.equal(t(dana, true, { ...can, linked: (c) => { reads.push(c); return true; } }), '', 'a launchd-shaped card was told');
   assert.deepEqual(reads, [], 'the register was read for a card whose window is not named as its session');
+
+  /* The rooms, through the Auto-save tick: the linked window's climb goes to tell with the set-up reason; the same card with
+     no register entry asks no room and stays decided. (Its fill comes from this card; the job check is the real one.) */
+  const ON = () => ({ autohandoff: { enabled: true, threshold: 85 } });
+  const row = () => [{ ...lin, context: { percent: 92 } }];
+  for (const [isLinked, want] of [[true, 'Kosmos has not set it up to start on its own yet'], [false, null]]) {
+    const told = new Map();
+    const tells = [];
+    await app._autohandoffTickForTest(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }),
+      (...a) => { tells.push(a); return 1; }, told, new Map(), true, new Map(), new Map(), () => isLinked);
+    if (want) assert.equal(tells.length === 1 && tells[0][2], want, 'the rooms of a linked window were not told it can be set up');
+    else { assert.deepEqual(tells, [], 'a room was asked about an agent Kosmos has no launch for'); assert.equal(told.has('linkd'), true); }
+  }
 });
 
 test('kosmos#12016: a given-up or stuck automatic restart is told in the direct conversation, with what failed', () => {
