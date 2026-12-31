@@ -113,10 +113,13 @@ const launchidentity = require('./launchidentity'); // #1704: the per-Kosmos lau
    create.test.js and model-sort-order-2284.test.js assert it exactly. The DEFAULT
    (`default: true` below) was Sonnet 5 until #9793 (2026-12-31) moved it to Sonnet 5.6:
    the same per-token price, half the cache-hit price, and newer. The call and its
-   weakest premise are written on #9793. New agents, imports and teams are offered the default,
-   and so is an agent switched onto Claude (the menu pre-selects it; the person confirms) and a
-   found agent a company policy moves (discover.js, the row says so). A running or restarted
-   agent keeps the model written into its job: no start path falls back to this row. */
+   weakest premise are written on #9793. The menus pre-select it (create, import, team, and an
+   agent switched onto Claude; the person confirms), and a found agent a company policy moves tries
+   it first, then its own family, then the least costly (discover.js). A create that names no model
+   still names none. A running or restarted agent keeps the model written into its job: no start
+   path falls back to this row. A company list written before 12-31 cannot name Sonnet 5.6, so the
+   menus there pre-select a model the list refuses; the refusal names it and the person picks
+   another, as for any refused model. */
 const MODELS = [
   // #8461: Fable 5.2 (Josh asked, 2026-11-12), id pinned from the installed Claude Code's
   // own model list (2.1.322 names claude-fable-5-2, "Fable 5.2"). It leads the menu as the

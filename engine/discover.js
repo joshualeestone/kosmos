@@ -2109,7 +2109,12 @@ function connect(dir, opts) {
     if (!allowed.ok && !runner) {
       const menu = create.modelsFor('anthropic');
       const usual = create.defaultModelKeyFor('anthropic');
-      pick = [...menu.filter((m) => m.key === usual), ...menu.filter((m) => m.key !== usual).reverse()]
+      /* kosmos#9793: then the default's own family, newest first, before the least costly. A list written before a new
+         default (Sonnet 5.6) names the old one (Sonnet 5), and without this step it fell through to Haiku. */
+      const family = (m) => (/^claude-([a-z]+)-/.exec(m.arg) || [])[1] || null;
+      const usualFamily = family(menu.find((m) => m.key === usual) || {});
+      const kin = (m) => m.key !== usual && usualFamily && family(m) === usualFamily;
+      pick = [...menu.filter((m) => m.key === usual), ...menu.filter(kin), ...menu.filter((m) => m.key !== usual && !kin(m)).reverse()]
         .find((m) => create.policyAllows(create.runnerProvider(runner), m.arg, policyDir).ok) || null;
     }
     if (!allowed.ok && !pick) {
