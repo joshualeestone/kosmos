@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.11 (written whole after nine design reviews, then rounds 10 to 20 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.12 (written whole after nine design reviews, then rounds 10 to 21 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -42,8 +42,8 @@ bytes) and the manifest names it at its pool key. Restore (#12031) and Work (rel
 
 ## 1. What the Mac keeps
 STATE FILE, pool block (every field listed, since writeSteps rebuilds from known fields only): epoch, memberKeyId,
-namingKey, namingKeyId, bucket (null until the first answer that carries a URL under this key sets it), the name
-table's file name, lastCompletedPeriod (the period of the last completed backup in either mode), and per relay period
+namingKey, namingKeyId, bucket (null until the first answer that carries a URL under this key sets it), TABLE KEY ID (the
+namingKeyId the table file was created for, written to the state only AFTER that file exists), lastCompletedPeriod (the period of the last completed backup in either mode), and per relay period
 (the period string from the probe's answer, or for a run that could not probe, from its manifest key; never the Mac's
 clock): rotations, the weekly-mode mark WITH ITS REASON (choice: 2e chose weekly; or failure: any other cause), the
 weekly-by-choice mark (this period's backup COMPLETED in weekly mode and the period's weekly-mode reason is choice,
@@ -59,14 +59,17 @@ a RUNNING CHARGE in memory: every chunk of a grant, every name sent to /extend t
 charges names its rows had even if they come back `unknown`, and keeps charging a name whose row vanished
 mid-request, backup.rs:1607-1608 and :1683-1690, so extend charges are never corrected down), and every manifest
 grant's bytes, each added BEFORE its request is sent.
-A pool block whose name table file name is null or absent (the slice (i) block, backupstate.js:201, as every Mac has
-it today, or a Mac whose first runs wrote marks before any table existed) reads as FRESH: the table is created the
-first time a run may write it, with no rotation and no weekly period. The table is MISSING (a rotation trigger) only
-when the file name is set and that file is absent. A pool block with a table file name but any of these keys ABSENT (a
-downgrade rebuilt it, backupstate.js:201-206 and :375-377; null is not absent) reads as UNKNOWN: the FIRST state write
-after reading it sets ROTATION OWED and that period's weekly-mode mark (reason failure) together, since every run
-writes the state before its snapshot (backuprun.js:239) and would otherwise erase the UNKNOWN reading; the next run
-that may rotate (a pool-capable run, never a weekly one) rotates once and clears ROTATION OWED in the same write.
+THE TABLE LIVES AT A FIXED PATH per org and member beside the state file (review 21: a downgrade's poolOf and
+withPool, backupstate.js:201-206 and :375-377, keep only epoch, memberKeyId and namingKey, so a file name kept in the
+block would be lost with everything else). Readings, from the file at that path and the block:
+- FRESH: no table file at the path and TABLE KEY ID null or absent (the slice (i) block as every Mac has it today, or a
+  Mac whose first runs wrote marks before any table existed). The table is created the first time a run may write it
+  (file first, then TABLE KEY ID in the state, so a crash between them reads FRESH again), with no rotation.
+- MISSING (a rotation trigger): TABLE KEY ID set and no file at the path.
+- UNKNOWN: a table file at the path while the block lacks any of the new keys (a downgrade rebuilt it; null is not
+  absent). The FIRST state write after reading it sets ROTATION OWED alone (every run writes the state before its
+  snapshot, backuprun.js:239, and would otherwise erase the reading; that write may have no relay period, so it sets no
+  period mark). ROTATION OWED is a rotation trigger (below), carried out at the start of 2d.
 NAME TABLE, its own file (mode 0600; older builds never touch it). A header names its namingKeyId, epoch and
 memberKeyId; a header that does not match the state file's block reads as an empty table. The new key is written to the
 state file BEFORE a new table is started. Body: an append-only journal, every append on a fresh line (a torn last line
@@ -107,14 +110,22 @@ a file skipped before chunking (:1016-1043) gets none. A
 weekly run thus records names it has PREDICTED, never PROVED: a name with no PROVED table entry costs today's cost in
 2e and is uploaded by the fill (found while folding review 17: without weekly entries the fill, judged by known cost,
 never starts; review 18: an entry must never read as all-PROVED for lack of names). An entry written with no naming key
-records its names as UNKNOWN: UNKNOWN affects only the names (no prediction, so the pool worst case charges the
-file's upper bound); the entry's count and bytes still give the full weekly cost as known cost. A deterministic skip verdict writes SKIPPED:
+cannot carry a scan key (its known-secrets signature needs poolNamingKey), so such an entry is UNPREDICTED: upper bound
+in both the worst case and the full weekly cost. Entries are recorded only when the signature read before and after
+the file's scan is the same (a lineBlocks file is masked block by block with await pause() between, :408). ENTRY
+BUILDING IN A WEEKLY RUN IS CAUGHT TOO: a throw while building entries (scan key, signature, seal sizes, the per-file
+name arrays) drops the run's entries, never its backup. A deterministic skip verdict writes SKIPPED:
 scanFile's (a compressed or refused file, engine/backupscan.js compressed()) and the walk's own (text over maxText,
-backupsnapshot.js:1033, MAX_TEXT 4 MiB at :74; a line too long, :405; a redacted copy over twice the size, :1043); a transient skip (grew, unreadable)
+backupsnapshot.js:1033, MAX_TEXT 4 MiB at :74; a line too long, :405; a redacted copy over twice the size, :1043; a keepKeys file that
+could not be read, :1027-1028; a lineBlocks file with no whole line yet, :1020); a transient skip (grew, unreadable)
 writes nothing. EVERY STAT CACHE AND TABLE STEP IN A RUN THAT IS WEEKLY BEFORE 2d (switch off, pool off, a failed probe, a period
 already weekly) IS ADVISORY AND COMES AFTER THE BACKUP. A run that reaches 2d loads the table for prediction and the
-gate under its POOL-RUN-STARTED mark (2a), caught: a throw there makes the run weekly (today's pre-check), a crash or
-hang is bounded by that mark (its period goes weekly); if 2e then chooses weekly, its ending clears the run mark in the
+gate under its POOL-RUN-STARTED mark (2a), caught: a throw there makes the run weekly (today's pre-check), a crash is
+bounded by that mark (its period goes weekly). A HANG is not (review 21: backuptick.js:189-191 skips every tick while
+state.running is true, with no timeout), so every pool and table step is asynchronous, does bounded work per turn
+(yielding every few thousand lines or names), and checks a wall-clock DEADLINE (table load and compaction 5 minutes
+each, the whole pre-gate stretch 10 minutes); a step past its deadline ends as a caught failure, and the run falls
+through to weekly. Residual, stated: a synchronous infinite loop in that code is bounded only by an app restart; if 2e then chooses weekly, its ending clears the run mark in the
 write that records the choice, and its own later cache writes follow the weekly rule below. Such a weekly run keeps its
 entries in memory and touches the table (load, write, compaction) only after the state file has recorded its completed
 manifest, so no table code can stand between a weekly run and its backup; each step is caught, and on any error the
@@ -138,7 +149,12 @@ manifest. Rotation
 happens only when: the member key id differs from the block's within the same epoch (a corrupt block; within an epoch it never changes); the table is missing or its header does not match; an answer carrying a URL
 (a grant, an extension, or the manifest grant, which answers otherBucket, backupupload.js:605) names another bucket
 than the block (checked before anything is recorded; the run ends and the rest of the period is weekly-mode); a HEAD
-that ANSWERED 200 with an ETag or length matching none of the name's seals (3); or the block reads UNKNOWN. An EPOCH
+that ANSWERED 200 with an ETag or length matching none of the name's seals (3); or ROTATION OWED is set (an UNKNOWN
+reading, above). Missing, a header mismatch and ROTATION OWED are acted on AT THE START OF 2d, before the table load,
+by any run that reaches 2d (a weekly run never rotates); like every rotation, that makes the rest of the period
+weekly, counts toward the 28-day breaker, and clears ROTATION OWED in the same write as the new key. A table load that
+THROWS under a matching header reads as MISSING for the next run that reaches 2d (a corrupt body never recovers
+otherwise). An EPOCH
 that differs from the block is not a rotation: it is today's otherEpoch case (the Mac's key step is stale), handled
 as today, and the run is weekly-mode. When the key step moves to a new epoch, forEpoch (backupstate.js:366-372) makes
 a new block with a new naming key and a NEW table whose header matches it: that is not a rotation and does not count
@@ -156,13 +172,13 @@ rotation the rest of the period is weekly-mode (P4); the full upload under the n
 
 ## 2. Before anything is spent, in order
 a. Weekly mode (today's path, unchanged in what it spends and decides) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
-   {period, started, kind: run or fill} is written to the state file right after the probe (2b, which gives the period) and before any
-   pool-only code runs (table load, prediction, compaction); every ending clears it IN THE SAME STATE WRITE that
+   {period, started, kind: run or fill} is written to the state file ONCE 2c PASSES (after the probe, 2b, which gives the period),
+   immediately before 2d's table load, by every run that reaches 2d, and by a fill (kind fill) as 2f says; every ending clears it IN THE SAME STATE WRITE that
    records its consequence (the weekly-mode mark of a fall-through included, so a kill between the two cannot lose
    either). A mark found at the start of a later run (a crash or kill no ending saw; one engine process runs, so it is
    never live, backuptick.js:188-191) is consumed in one state write: its period is marked weekly-mode with reason failure ONLY if the
-   period has no reason yet (a recorded choice is never replaced), and the mark is cleared. Only pool runs and fills
-   write the mark; a weekly run never does. It is NOT an
+   period has no reason yet (a recorded choice is never replaced), and the mark is cleared. Only runs that reach 2d, and
+   fills, write the mark; a run weekly before 2d never does. It is NOT an
    access fault (review 16: an app update or a shutdown mid-run would otherwise turn the pool off): a crash loop in
    pool code costs at most one run a period, after which the period is weekly, so the backup is never absent and no
    breaker is needed. A leftover mark from a fill (kind fill) only sets that period's fill-done mark. Nothing else
@@ -537,3 +553,12 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   before 2d); the manifest bound left out skip and redaction records (cost().manifest's shape); the walk's own
   deterministic skips wrote no entry (SKIPPED too). CONVENTION: compaction order scoped by run kind. NITs: poolNamingKey;
   signature per file; the cost sentence moved; prune by the writing run's listing; kind in the field list.
+- Design review 21 (opus) on 5.11: 0 BLOCKER, 7 WARNING, 5 NIT, edited in place (5.12). WARNINGs: a downgrade drops a
+  table file name kept in the block, so it read FRESH (a fixed table path, TABLE KEY ID written after the file); ROTATION
+  OWED had no trigger entry or step (a trigger, carried out at the start of 2d before the table load); the first write
+  may have no relay period (ROTATION OWED alone); a hang was not bounded by the run mark (async steps with deadlines;
+  a synchronous loop is a stated residual); when the run mark is written contradicted itself (once 2c passes, by every
+  run that reaches 2d); a table that throws under a matching header never recovered (reads MISSING); entry building
+  in weekly runs had no catch rule (caught, drops entries only). NITs: keepKeys and no-whole-line skips are SKIPPED; the
+  signature must match before and after a file's scan; a no-naming-key entry is unpredicted; file before state; an
+  owed rotation counts toward the breaker.
