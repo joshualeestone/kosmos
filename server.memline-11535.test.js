@@ -82,6 +82,15 @@ test.before(async () => {
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
   for (const n of NAMES) { fs.mkdirSync(create.workerDir(n), { recursive: true }); put(n, 'Done with the draft.'); }
+  /* kosmos#12048: the line is for an agent Kosmos has a launch job for (one with none says nothing), so each gets its job as
+     this platform keeps it (server.autorestart-11999.test.js). Not linkd: a window linked by hand has none. */
+  const jobfix = require('./test-support/jobfixture');
+  for (const n of NAMES) {
+    fs.mkdirSync(path.dirname(jobfix.jobPath(n)), { recursive: true });
+    const acct = path.join(SANDBOX, 'acct-' + n);
+    fs.mkdirSync(acct, { recursive: true });
+    fs.writeFileSync(jobfix.jobPath(n), jobfix.jobFor(n, '/bin/claude', '/bin/tmux', 'opus', acct, 'claude'));
+  }
 });
 test.after(() => {
   fleet.restore();
