@@ -402,7 +402,7 @@ function acrossLines(body, flag, opts = {}) {
   const doneTotal = everyState && Number.isInteger(body.doneCount) && body.doneCount >= doneSent ? body.doneCount : doneSent;
   const lines = shownRows.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + rowStateWords(x, wordOf(x), groupOf(x))
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x, now) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + lastSaidWords(x) + ')' : '')
-    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenAndStaleWords(x, now) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
+    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenAndStaleWords(x, now) + checkWords(x) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length + (doneTotal - doneSent);   // every task the list covers, the done ones the board did not send too
   // The project the board answered for, as builtMineWords names it (as typed, the Windows CLI may have narrowed it).
   const answeredFor = typeof body.project === 'string' && body.project ? body.project : opts.project;
@@ -585,6 +585,24 @@ function beforeAcceptOf(x, r) {
   if (!Number.isFinite(acc) || !r) return false;
   const at = typeof r.at === 'string' ? Date.parse(r.at) : NaN;
   return !(Number.isFinite(at) && at > acc);
+}
+/* kosmos#12070 (feedback: on the every-project built list, a built task with a check reported not met read exactly like one
+   with every check met): the done-when count a project's own list prints after a task's checks, in the same words, for a
+   row of --all/--every-project/--mine --built. Counted as install/kosmos and the Windows CLI count it (#8464 item 2):
+   a report made before a delivered file was replaced (kosmos#9803), or by the time the person accepted the last build
+   (kosmos#10725, beforeAcceptOf), is counted apart, never as met. Nothing when no check has been reported, as there. */
+function checkWords(x) {
+  if (!x || !Array.isArray(x.doneWhen) || !x.doneWhen.length || !Array.isArray(x.doneWhenResults)) return '';
+  const rs = x.doneWhenResults.slice(0, x.doneWhen.length).filter((r) => r && typeof r.met === 'boolean' && typeof r.how === 'string');
+  if (!rs.length) return '';
+  const acc = (r) => beforeAcceptOf(x, r);
+  const old = (r) => !acc(r) && !!(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.at === 'string' && r.replaced.at);
+  const met = rs.filter((r) => r.met === true && !old(r) && !acc(r)).length;
+  const not = rs.filter((r) => r.met === false && !old(r) && !acc(r)).length;
+  const rep = rs.filter(old).length;
+  const accd = rs.filter(acc).length;
+  return '  [' + met + ' of ' + x.doneWhen.length + ' checks reported met' + (not ? ', ' + not + ' reported not met' : '')
+    + (rep ? ', ' + rep + ' reported before a file was replaced' : '') + (accd ? ', ' + accd + ' reported before the build was accepted' : '') + ']';
 }
 /* kosmos#8259: whether the person was told about a hold that waits on them, and answered since, from the marks
    engine/holdtold.js keeps. Not told: says how to tell them so Kosmos sees it. */
@@ -1300,4 +1318,4 @@ if (require.main === module) {
   finish(out);
 }
 
-module.exports = { sweepLines, sinceMs, SINCE_WORDS, COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, staleBuiltPhrase, STALE_BUILT_DAYS, STALE_DAYS_DEFAULT: 7 };
+module.exports = { checkWords, sweepLines, sinceMs, SINCE_WORDS, COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, staleBuiltPhrase, STALE_BUILT_DAYS, STALE_DAYS_DEFAULT: 7 };
