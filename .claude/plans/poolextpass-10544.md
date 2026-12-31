@@ -7,8 +7,11 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 - `engine/backuppoolextend.js` `extendPass(deps, table, predicted, ctx)`: every predicted name PROVED with a lock before
   the run's manifest lock, asked once, in /extend calls of at most 500; every retention request of an answer sent, one
   at a time, before the next call. 200 journals the new lock (table.prove); `unknown` and NoSuchKey demote at once
-  (table.demote, keeping the proved seal); 403 on some requests of the pass demotes those when it ends, on every one
-  is an access fault with none of them demoted. Endings: weekly (askSigned's retryLater, which covers a 429 backup_quota; a retry or
+  (table.demote, keeping the proved seal); a 403 is
+  an access fault, none demoted, when two or more requests are every request of the pass so far and all 403; when
+  an answer of two or more is all 403, whatever came before; when the pass also got a NoSuchKey; or when the pass's only
+  request answered 403 (the four rules, as engine/backuppoolextend.js's header lists them). Any other 403 is read as
+  missing and demoted when the pass ends. Endings: weekly (askSigned's retryLater, which covers a 429 backup_quota; a retry or
   expired retention answer; a link in its last minute on this Mac's clock), access, moved (otherEpoch, otherBucket),
   poolOff, member (with its code). What was done before an ending is kept and reported.
 
@@ -23,8 +26,7 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
   minute, so a slow run never sends an expired link.
 
 - An access fault is a short explicit list (an answer failing section 4's checks, a coordinator 3xx or other 4xx, a
-  retention request refused, a 403 on two or more requests that are every request so far, or on the pass's only
-  request), never a fall-through: the relay's own switch and consent states
+  retention request refused, or a 403 by the four rules in the header), never a fall-through: the relay's own switch and consent states
   (backup_off, backup_not_in_words, personal_backup_key_pending, org_unpaid, backup_own_bucket_off) end as 'member'
   with their code, and replayed, a 401 with no code (the auth layer, clock included) and a 408 end weekly (review c1 r2
   to r5). Only codes in kosmos-relay's PUBLIC_CODES reach the Mac. Rejected: reading them all as "any other 4xx", which would set
@@ -43,9 +45,11 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 - Review c1 r6 N4: a bucket holder with no prefix counts as no bucket, so the first answer naming one fixes it.
 
 ## Weakest premise
-- That a 403 on every retention request of the PASS means access, and on some means missing (judged over the pass, not
-  one answer, review c1 r1). Two or more 403s with nothing else so far end the pass as access at the end of their
-  answer, or when the links run out; a single 403 waits for the pass end (review c1 r7 W1, N3). The residual: a pass
+- That the four 403 rules separate a broken policy from missing objects: a 403 is an access fault, none demoted, when two or more requests are every request of the pass so far and all 403; when
+  an answer of two or more is all 403, whatever came before; when the pass also got a NoSuchKey; or when the pass's only
+  request answered 403 (the four rules, as engine/backuppoolextend.js's header lists them). Any other 403 is read as
+  missing and demoted when the pass ends (judged over the pass, not one answer, review c1 r1, r5, r7 W1, N3).
+  A single 403 waits for the pass end. The residual: a pass
   whose ONLY request answered 403 reads as access though it may be one missing object, because S3 gives a key that
   cannot list no other sign. So do two 403s that are the first two requests of a pass when every later name would have
   answered 200: unlikely, and it costs one week of the pool, never data. The drill (order of work e) confirms what S3

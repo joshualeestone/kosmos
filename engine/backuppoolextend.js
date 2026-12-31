@@ -8,7 +8,7 @@
  *   { ok: true, asked, charged, extended, demoted, remaining?, poolListsRemaining?, manifestsRemaining? }
  *   { ok: false, end, because, code?, asked, charged, extended, demoted, ... }   the run ends (the caller falls through to weekly)
  *   asked holds every name sent to the relay that it may have counted: answered, refused, or lost (all but a request
- *   never sent). It is an UPPER bound on the charge: the relay charges only names it has a row for, and a name answered
+ *   never sent, or one refused as replayed, which the relay checks before it charges). It is an UPPER bound on the charge: the relay charges only names it has a row for, and a name answered
  *   unknown for having no row is not charged (kosmos-relay backup.rs take_quota(known)). charged counts the passing
  *   answers' extensions, a LOWER bound (a row forgotten between the relay's read and write is unknown yet charged).
  *   remaining, poolListsRemaining and manifestsRemaining are the last passing answer's, the relay's own figures, for the
@@ -101,6 +101,7 @@ async function extendPass(deps, table, predicted, ctx) {
   if (predicted != null && typeof predicted[Symbol.iterator] !== 'function') return stop('weekly', 'the extend pass: the predicted names are not a list');
   // A journal write that fails ends the run as weekly with what was
   // done so far, never a rejected promise (review c1 r1). journal resolves the job's answer, or null on a failure.
+  // Any refusal by the table, I/O or a code error alike, reads as this: the ending (weekly) is safe either way (review c1 r9).
   const journalBroke = 'the extend pass: the pool name table could not be written';
   // (A failed append leaves the table to cut its torn tail at the next write, or, past its deadline, broken.)
   const journal = async (job) => { try { return await job(); } catch { return null; } };
