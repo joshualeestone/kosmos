@@ -129,6 +129,12 @@ const SENDS = [
   // 15 digits, with leading zeros, is still sent (the board says whether the task exists).
   [['task', 'check', 'p5152', '3', '1', 'unmet', 'x', '--moved-to', '00' + '9'.repeat(15)], '/api/project/p5152/task/3/check',
     (b) => assert.equal(b.movedTo, 999999999999999)],
+  // kosmos#12069: task show prints an unmet report as "says not met", so not-met and "not met" send unmet, with every
+  // rule that follows the verdict (here --moved-to, which only an unmet check takes).
+  [['task', 'check', 'p5152', '3', '1', 'not-met', 'fails on Linux'], '/api/project/p5152/task/3/check',
+    (b) => assert.deepEqual([b.check, b.met, b.how], [1, false, 'fails on Linux'], 'not-met is unmet')],
+  [['task', 'check', 'p5152', '3', '2', 'not met', 'no box', '--moved-to', '4'], '/api/project/p5152/task/3/check',
+    (b) => assert.deepEqual([b.check, b.met, b.movedTo], [2, false, 4], '"not met" is unmet, and may move its part')],
   // #8668: 1000 characters of evidence reach the board whole (the board holds the limit).
   [['task', 'check', 'p5152', '3', '1', 'met', 'e'.repeat(1000)], '/api/project/p5152/task/3/check',
     (b) => assert.equal(b.how, 'e'.repeat(1000))],
@@ -153,6 +159,11 @@ const REFUSED = [
   [['task', 'check', 'p5152', '3', '10', 'met', 'x'], /check number must be/],
   [['task', 'check', 'p5152', '3', '1', 'yes', 'x'], /Say met or unmet/],
   [['task', 'check', 'p5152', '3', '1', 'Met', 'x'], /Say met or unmet/],
+  // kosmos#12069: only the two printed spellings are taken; near misses are still refused.
+  [['task', 'check', 'p5152', '3', '1', 'notmet', 'x'], /Say met or unmet/],
+  [['task', 'check', 'p5152', '3', '1', 'Not met', 'x'], /Say met or unmet/],
+  [['task', 'check', 'p5152', '3', '1', 'not  met', 'x'], /Say met or unmet/],
+  [['task', 'check', 'p5152', '3', '1', 'not-met', 'a', '--file', '/tmp/x'], /Only a check reported met can carry a file/],
   [['task', 'check', 'p5152', '3', '1', 'met', '  '], /how you checked it/],
   [['task', 'check', 'p5152', '3', '1', 'met', '--force'], /looks like an option/],
 ];
