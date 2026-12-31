@@ -22,6 +22,9 @@ asks whether a cut is live. No collision has been recorded yet.
    carries KOSMOS_RUN_COOKIE_CUT and is not held; no cut path reaches the queue today (run-tests.sh has its own wait),
    so that is defence.
 
+3. tools/release-step8-rerun.sh (review 3): it marks itself a cut and never claims, so with (2) it would have held the
+   queue for 90 minutes from its start and then let go mid-run. Its step() now touches its marker as release.sh's does.
+
 ## Tests
 - tools/test-cut-claim-renew-5134.sh arm 11: renewals counted, not timed (review 1: a timed window passed with 12 on
   a loaded box). Unset gives 18; a rerun with KOSMOS_CUT_RERUN_RENEW_MAX=5 gives the step's 18 plus its re-claim;

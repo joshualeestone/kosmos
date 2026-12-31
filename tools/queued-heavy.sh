@@ -886,8 +886,13 @@ _qh_glim=$(( 10#$CLAIM_MIN * 60 - 10#$RENEW_SEC )); [ "$_qh_glim" -ge 1 ] || _qh
 # (KOSMOS_MACHINE_CLAIM_MINUTES, as the cut claims) plus KOSMOS_CUT_FRESH_MARGIN_MIN (default 60): review 2 found that a
 # window of the claim alone goes stale at the same moment as the claim, so it would not cover the very case of the card
 # (a step that outruns its renewals), nor a renewal late after a sleep (the renewer counts slept slices, not wall time).
-# So a step up to an hour past its renewals is covered, and a hung cut frees the queue at most 90 minutes after its last
-# renewal. No process-name arm: it has no bound, and it would see a real cut from a test's private dir.
+# So a step up to an hour past its renewals is covered, and a hung cut frees the queue 90 minutes after its last
+# renewal (unless its marker's mtime cannot be read: _qh_mtime then answers "now", which holds, the safe side). The
+# claim length read is this process's KOSMOS_MACHINE_CLAIM_MINUTES; the cut's is the same unless one of them sets it.
+# A step-8 rerun (release-step8-rerun.sh) marks itself a cut and touches its marker at each of its steps, so it holds
+# the queue the same way. Only the first other live cut marker is read; two live cuts need an override, as release.sh
+# and the rerun each refuse a second. No process-name arm: it has no bound, and it would see a real cut from a test's
+# private dir.
 _qh_cut_fresh() {
   local found pid f age win cm mm
   cm="${KOSMOS_MACHINE_CLAIM_MINUTES:-30}"; case "$cm" in ''|*[!0-9]*|?????*) cm=30 ;; esac
@@ -899,7 +904,7 @@ _qh_cut_fresh() {
   f="$(_kosmos_marker_dir)/cut.$pid"
   age=$(( $(date +%s) - $(_qh_mtime "$f") )); win=$(( (10#$cm + 10#$mm) * 60 ))
   [ "$age" -le "$win" ] || return 1
-  echo "QUEUED-HEAVY: a release cut is running on this Mac (pid $pid) and holds no machine claim just now; $WHAT waits for it (kosmos#12042). It holds the queue until $((10#$cm + 10#$mm)) min after its last renewal (${age} s ago); KOSMOS_IGNORE_MACHINE_CLAIM=1 runs anyway." >&2
+  echo "QUEUED-HEAVY: a release cut is running on this Mac (pid $pid) and holds no machine claim just now; $WHAT waits for it (kosmos#12042). It holds the queue until $((10#$cm + 10#$mm)) min after its last renewal or step (${age} s ago); KOSMOS_IGNORE_MACHINE_CLAIM=1 runs anyway." >&2
   return 0
 }
 _qh_clear() {

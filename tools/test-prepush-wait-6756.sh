@@ -128,7 +128,7 @@ command -v _cut_marker_touch >/dev/null 2>&1 && pass "2c release.sh defines _cut
 mf="$KOSMOS_RUN_MARKER_DIR/cut.$$"; printf 'c\nx\n' > "$mf"; perl -e '$t = time - 600; utime $t, $t, shift' "$mf"
 out="$(KOSMOS_MACHINE_CLAIM_COOKIE="$ck" _rel_prepush 2>&1)"
 exp2=0; read -r _ _ exp2 _ < "$cf" 2>/dev/null
-mage=$(( $(date +%s) - $(stat -f %m "$mf" 2>/dev/null || stat -c %Y "$mf") ))
+mage=$(( $(date +%s) - $(perl -e 'print((stat shift)[9])' "$mf") ))   # review 3: perl, not BSD stat (GNU stat -f prints filesystem info)
 [ "$mage" -le 5 ] && pass "2c a poll that renews also touches the cut's marker" || fail "2c the cut's marker was left $mage s old"
 rm -f "$mf"
 [ "$exp2" -ge $(( $(date +%s) + 25 * 60 )) ] && pass "2c a poll renews the cut's own claim to 30 minutes (it was a minute from lapsing)" || fail "2c not renewed: expiry $exp2, before $exp1"
