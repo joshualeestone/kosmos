@@ -69,3 +69,20 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
     deps.now and assert run.charge.
   - NITs: a name demoted in step 4 ends as "not settled" (loop it back to the PUT); the extend residual now applies per
     group of 16; the test title claims "journaled before its PUT" but nothing asserts it.
+- Round 1 fixes (after b127436b1b):
+  - B1, W1: toPut goes in groups of IN_WALK_PUT (16): seal in memory, charge objects and bytes, journal the seals, one
+    grant, the PUTs, the group's 412 HEADs, then the buffers dropped. A group the budget refuses journals nothing.
+  - W2: each link keeps its own deadline; a regrant's link has its own grant's.
+  - W3, W4: one HEAD helper (headNames) for step 2 and after a 412. Every deadline is askedAt + lifetimeMs - 60 s on this
+    Mac's clock; parsePoolHead returns lifetimeMs (the shortest head link's signed life). Only the names not yet HEADed
+    are asked again; a fresh answer already past its deadline ends weekly.
+  - W5: run is { charge, worstCase, weeklyCost } each { objects, bytes } (worstCase counts may be null). remaining is
+    checked on every grant, regrant and extend answer. DECIDED: a low remaining ends the batch AFTER that grant's links
+    are used, not before: they are already counted, and dropping them wastes the allowance the check protects.
+  - W6: end 'breaker', code 'etag_mismatch'; the name stays a CANDIDATE.
+  - W7: a HEAD proof is journaled at headLockOf(seal) = periodEndMs(seal.period) + 30 d + 15 min, HEAD_LOCK when the
+    period does not read (a set-aside seal loaded from disk carries 2000-W01, so it is always extended: safe).
+  - W8 and NITs: tests for the regrant and its charge, a dead link never sent, the HEAD refetch, unknown after a 412, a
+    lost grant's refund, journaled before the grant, the group order; a name an extend demotes goes round once more.
+  - Weakest premise: that a seal's period is never later than the period of the grant its bytes were PUT under. A seal
+    is journaled just before its grant in the same run, so a run crossing Monday gets a LATER lock, never an earlier one.

@@ -849,13 +849,14 @@ function checkHead(h, label, expiresAtMs, allowHttp) {
   if (!l.ok) return l;
   const { url, pre } = l;
   if (String(url.searchParams.get('X-Amz-SignedHeaders')).toLowerCase() !== 'host') return { ok: false, because: `${label} signs more than host` };
-  return { ok: true, url: url.toString(), prefix: `${url.host}${pre}` };
+  return { ok: true, url: url.toString(), prefix: `${url.host}${pre}`, expiresS: l.xe };
 }
 
 /* Check a pool-head answer against the names asked: every name is in exactly one of `heads` (by key, never by
    position) and `unknown`, nothing else is, each head's key is that name's pool key under the run's owner and epoch,
-   one bucket, the run's if it has one. Returns { ok, expiresAtMs, heads: Map name -> { key, url }, unknown: Set } or
-   { ok: false, because }. */
+   one bucket, the run's if it has one. Returns { ok, expiresAtMs, lifetimeMs, heads: Map name -> { key, url }, unknown: Set } or
+   { ok: false, because }. lifetimeMs is the shortest link's signed life (null with no heads), for a deadline on this Mac's own
+   clock from when it asked (kosmos#10544 c2a review r1 W4), never expires_at against it. */
 function parsePoolHead(data, names, owner, runBucket, epoch) {
   const allowHttp = httpForTests;
   if (!data || typeof data !== 'object') return { ok: false, because: 'the pool-head answer is not an object' };
@@ -868,7 +869,7 @@ function parsePoolHead(data, names, owner, runBucket, epoch) {
   if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
   const asked = new Set(names);
   const heads = new Map(), unknown = new Set();
-  let bucketPrefix = null, answerOwner = null;
+  let bucketPrefix = null, answerOwner = null, minExpiresS = Infinity;
   for (let i = 0; i < data.heads.length; i++) {
     const h = data.heads[i];
     const name = h && typeof h.key === 'string' ? h.key.split('/')[4] : undefined;
@@ -880,6 +881,7 @@ function parsePoolHead(data, names, owner, runBucket, epoch) {
     const c = checkHead(h, `pool head ${i}`, expiresAtMs, allowHttp || localUploadOk(h));
     if (!c.ok) return c;
     if (bucketPrefix === null) bucketPrefix = c.prefix; else if (c.prefix !== bucketPrefix) return { ok: false, because: `pool head ${i}'s url is not under the answer's bucket path` };
+    if (c.expiresS < minExpiresS) minExpiresS = c.expiresS;
     heads.set(name, { key: h.key, url: c.url });
   }
   for (const n of data.unknown) {
@@ -889,7 +891,7 @@ function parsePoolHead(data, names, owner, runBucket, epoch) {
   }
   if (heads.size + unknown.size !== asked.size) return { ok: false, because: 'the pool-head answer leaves a name out' };
   if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, otherBucket: true, because: `the pool-head answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
-  return { ok: true, expiresAtMs, heads, unknown, bucketPrefix, owner: answerOwner };
+  return { ok: true, expiresAtMs, lifetimeMs: Number.isFinite(minExpiresS) ? minExpiresS * 1000 : null, heads, unknown, bucketPrefix, owner: answerOwner };
 }
 
 /* Ask the pool-head route about 1 to 500 distinct pool names (spends nothing). Resolves as askSigned. */
