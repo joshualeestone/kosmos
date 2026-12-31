@@ -105,9 +105,10 @@ const launchidentity = require('./launchidentity'); // #1704: the per-Kosmos lau
 /* #2140 (Josh, 0.6.35 feedback item 10): the Claude picker is ordered
    MOST-POWERFUL-FIRST, in Josh's exact order. #3459 (2026-09-23) added Opus 5.5
    ahead of Opus 5, #4439 (2026-09-28) added Sonnet 5.5 ahead of Sonnet 5,
-   and #5626 (2026-10-08) added Haiku 5.5 ahead of Haiku 4.5, so the order is
-   now: Fable 5.2 (#8461), Fable 5.1, Fable 5, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.5, Sonnet 5,
-   Haiku 5.5, Haiku 4.5. The array order IS the display order (the picker
+   #5626 (2026-10-08) added Haiku 5.5 ahead of Haiku 4.5, and #9793 (2026-12-31)
+   added Opus 5.6 and Sonnet 5.6 at the head of their tiers, so the order is
+   now: Fable 5.2 (#8461), Fable 5.1, Fable 5, Opus 5.6, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.6,
+   Sonnet 5.5, Sonnet 5, Haiku 5.5, Haiku 4.5. The array order IS the display order (the picker
    renders MODELS in sequence), so this list is the single source of that order;
    create.test.js and model-sort-order-2284.test.js assert it exactly. The DEFAULT
    is unchanged (Sonnet 5,
@@ -125,13 +126,20 @@ const MODELS = [
     why: 'The Fable before 5.2. Strong on code, and it reports progress as it works through a long task.' },
   { key: 'fable', provider: 'anthropic', label: 'Claude Fable 5', arg: 'claude-fable-5',
     why: 'The previous Fable. Very capable, and the most expensive to run. For work where being right matters more than being quick.' },
-  // #3459 (Josh, 2026-09-23): add Opus 5.5, the newest Opus. Id claude-opus-5-5
+  // #9793 (Splinter, 2026-12-31): Opus 5.6 and Sonnet 5.6 (released 2026-12-21). Ids claude-opus-5-6 and
+  // claude-sonnet-5-6 as Anthropic's models overview lists them (dateless), and both are in the installed
+  // Claude Code 2.1.358's own model catalog. Each leads its tier, as 5.5 did; every older row stays and the
+  // DEFAULT is decided on #9793, not here. Named in status.js MODEL_NAMES and priced in engine/usageprice.js and
+  // web/index.html USAGE_MODEL_PRICES too.
+  { key: 'opus56', provider: 'anthropic', label: 'Claude Opus 5.6', arg: 'claude-opus-5-6',
+    why: 'The newest Opus. For long, involved work.' },
+  // #3459 (Josh, 2026-09-23): add Opus 5.5, then the newest Opus. Id claude-opus-5-5
   // confirmed against Anthropic's current model list (no date suffix). Placed
   // ahead of Opus 5 per the most-powerful-first order; the existing Opus entries
   // stay unchanged. Named in status.js MODEL_NAMES too, so a running 5.5 agent is
   // not shown its raw id (the same pairing the Fable 5.1 entry documents).
   { key: 'opus55', provider: 'anthropic', label: 'Claude Opus 5.5', arg: 'claude-opus-5-5',
-    why: 'The newest Opus. For long, involved work.' },
+    why: 'The Opus before 5.6. For long, involved work.' },
   { key: 'opus', provider: 'anthropic', label: 'Claude Opus 5', arg: 'claude-opus-5',
     why: 'Slower, and it holds more of a long job in its head.' },
   // #1356: Josh asked to add Opus 4.8 (2026-08-28). The product already knew it
@@ -141,14 +149,17 @@ const MODELS = [
   // less -- that is Part 2 of #1356 and is not settled here.
   { key: 'opus48', provider: 'anthropic', label: 'Claude Opus 4.8', arg: 'claude-opus-4-8',
     why: 'The previous Opus generation, with a very large context for long, involved work.' },
-  // #4439 (Josh, 2026-09-28): add Sonnet 5.5, the newest Sonnet. Id claude-sonnet-5-5
+  // #9793: Sonnet 5.6, the newest Sonnet (source and placement in the Opus 5.6 note above).
+  { key: 'sonnet56', provider: 'anthropic', label: 'Claude Sonnet 5.6', arg: 'claude-sonnet-5-6',
+    why: 'The newest Sonnet. Quick, and good at most work.' },
+  // #4439 (Josh, 2026-09-28): add Sonnet 5.5, then the newest Sonnet. Id claude-sonnet-5-5
   // verified from the installed Claude Code 2.1.284's own model catalog (no date suffix;
   // SONNET_ID there), posted on the card with the source. Placed ahead of Sonnet 5 as the
   // newest of its tier, as Opus 5.5 leads the Opus tier. The DEFAULT stays Sonnet 5: the
   // card asked to add it, not to change which model is pre-selected. Named in status.js
   // MODEL_NAMES and priced in web/index.html USAGE_MODEL_PRICES too.
   { key: 'sonnet55', provider: 'anthropic', label: 'Claude Sonnet 5.5', arg: 'claude-sonnet-5-5',
-    why: 'The newest Sonnet, with more recent knowledge (to June 2026). Quick, and good at most work.' },
+    why: 'The Sonnet before 5.6, with knowledge to June 2026. Quick, and good at most work.' },
   { key: 'sonnet', provider: 'anthropic', label: 'Claude Sonnet 5', arg: 'claude-sonnet-5', default: true,
     why: 'The everyday choice. Quick, and good at most work.' },
   // #5626 (Josh, 2026-10-08): add Haiku 5.5, the newest Haiku. Id claude-haiku-5-5, as Anthropic's models page and

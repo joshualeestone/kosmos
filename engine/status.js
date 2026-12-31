@@ -9117,6 +9117,8 @@ function grokLastCompletionAt(agentName) {
  * ship often, and an unfamiliar accurate name beats a confident wrong one.
  */
 const MODEL_NAMES = {
+  'claude-opus-5-6': 'Claude Opus 5.6', // #9793: added to the picker; named here so a running 5.6 agent is not shown its raw id
+  'claude-sonnet-5-6': 'Claude Sonnet 5.6', // #9793: the same, for Sonnet 5.6
   'claude-opus-5-5': 'Claude Opus 5.5', // #3459: added to the picker; name it here too so a running 5.5 agent is not shown its raw id
   'claude-opus-5': 'Claude Opus 5',
   'claude-sonnet-5-5': 'Claude Sonnet 5.5', // #4439: added to the picker; named here so a running 5.5 agent is not shown its raw id
