@@ -26,9 +26,20 @@ It was seen on 0.8.82 in the operator's direct conversation with one fleet agent
   (`linkedBlocker` in engine/autohandoff-sweep.js; the register is read only for a card that can be such a window, so a
   launchd agent's thread poll never pays for it. server.js `linkedCardWithoutJob` uses the card the caller holds, no
   fresh tmux read.)
-- Unchanged: the line for the reasons where the person can act from Kosmos (restarts off on this computer, Windows, not
-  a Claude agent), with the Restart dialog steps; and the give-up and stuck lines for a restart Kosmos promised and could
-  not make.
+- Unchanged for an agent Kosmos HAS a launch job for: the line for the reasons where the person can act from Kosmos
+  (restarts off on this computer, Windows, not a Claude agent, a paused swarm stays silent as before), with the Restart
+  dialog steps; and the give-up and stuck lines for a restart Kosmos promised and could not make.
+- **Order in `restartBlocker` (reviews 4 and 5):** card unreadable, not ours, then the launch job, then the runner, the
+  swarm and the board. The dialog's "Write a handoff, then restart" needs a launch job whatever the other reason is, so
+  an agent with none is silent on a board with restarts off, and for a non-Claude or paused-swarm agent, too.
+- **Cost of that order on Windows (review 6, accepted):** a board that restarts nobody (every Windows board) now reads the
+  job before returning, where it used to return first. On Windows `jobPresence` answers from the memoised listing, and
+  only an agent the listing does not show (or an unreadable listing) costs a per-name `schtasks /Query`. Accepted because
+  the status snapshot already asks every agent's job presence on each poll (kosmos#9998), and win32job memoises a
+  per-name answer for 2 s, so the thread read asks the same question the poll just asked. Also on Windows: when the
+  listing cannot be read and the query answers "unknown", a Kosmos-started agent used to get the Windows line and now
+  gets nothing; its steps would have needed the job that could not be found. What would change it: a Windows report of
+  a slow conversation page on an over-threshold agent.
 
 **Weakest premise:** that a person whose agent Kosmos did not start never needs Kosmos to tell them. Someone who started
 an agent by hand in a terminal may not know Auto-save will not restart it. The handoff still gets written, and the

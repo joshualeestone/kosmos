@@ -150,7 +150,9 @@ function restartsAgent(restarts, card, hasJob) {
 function restartBlocker(restarts, card, hasJob, offWhy) {
   /* kosmos#12048: the reasons with no launch of Kosmos's own to repeat (NO_DIALOG, silent) come first, then the agent's
      other reasons, then the board's. So an agent Kosmos did not start, or has no launch job for, is told to nobody
-     whatever its runner or swarm, and whether or not this board restarts agents (reviews 4 and 5). */
+     whatever its runner or swarm, and whether or not this board restarts agents: the dialog's "Write a handoff, then
+     restart" needs that job. On a board that restarts nobody this reads the job it used to skip; on Windows that is the
+     question the status snapshot already asks of every agent, memoised (the plan weighs it). */
   if (!card) return 'Kosmos cannot read it';
   if (card.isNamedOurs !== true) return 'Kosmos did not start it';
   /* Synchronous: a stat on Mac and Linux; on Windows the memoised task listing, or a per-name schtasks query for an agent
@@ -184,7 +186,7 @@ const SWARM_PAUSED = 'its swarm is paused';
 /* The reasons where Kosmos has no launch of its own to repeat (the restart dialog's "Write a handoff, then restart" needs
    a window Kosmos started and its launch job). kosmos#12048 (Josh 12-31: "messages in here that I shouldn't see"): the
    person can do nothing about these from Kosmos, so cannotRestartNote says nothing for them; the agent's own handoff
-   prompt says it instead (autohandoff.handoffPrompt's `notStarted`). */
+   prompt says it instead (autohandoff.handoffPrompt's `noLaunch`). */
 const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', NO_JOB]);
 
 /* kosmos#12048: whether `why` is one of the reasons Kosmos tells nobody (no launch of its own to repeat). Not a paused swarm:
