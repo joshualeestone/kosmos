@@ -56241,7 +56241,7 @@ async function paintConnAcct() {
       let painted = false;
       try {
         const res = await fetch('/api/connections/account/refresh', { method: 'POST', cache: 'no-store' });
-        if (res.ok) { caPaint(await res.json()); painted = true; }
+        if (res.ok) { const j = await res.json(); caPaint(j); painted = !(j && j.checked === false); }   // checked:false: shown, but not fresh
       } catch { /* said below */ }
       if (!painted) { const at = document.getElementById('conn-acct-at'); if (at) at.textContent = 'Could not check' + (CA_AT != null ? '. Checked ' + cfAgo(CA_AT) : ''); }
       btn.disabled = false;

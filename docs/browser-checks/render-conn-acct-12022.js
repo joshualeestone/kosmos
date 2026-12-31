@@ -56,7 +56,7 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
     const json = (v) => Promise.resolve(new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } }));
     window.fetch = (u, o) => {
       const s = String(u);
-      if (s.includes('/api/connections/account/refresh')) { if (o && o.method === 'POST') window.__caPosts += 1; return r === 'fail' ? Promise.reject(new Error('down')) : json(r); }
+      if (s.includes('/api/connections/account/refresh')) { if (o && o.method === 'POST') window.__caPosts += 1; return r === 'fail' ? Promise.reject(new Error('down')) : json(r === 'unchecked' ? { ...window.__caAnswer, checked: false } : r); }
       if (s.includes('/api/connections/account')) return json(window.__caAnswer);
       return real(u, o);
     };
@@ -143,6 +143,15 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
         enabled: !document.getElementById('conn-acct-refresh').disabled }));
       chk(f.at === 'Could not check. Checked 2 hours ago' && f.rows === 4 && f.enabled, 'a failed Refresh says Could not check, keeps the list and its age', JSON.stringify(f));
       chk(errs.length === 0, 'no page errors (failed Refresh)', errs.join(' | '));
+      await ctx.close();
+    }
+    {
+      const { ctx, page, errs } = await open(browser, 1280, 900, 'light', TWO, 'unchecked');
+      await page.click('#conn-acct-refresh');
+      await page.waitForTimeout(300);
+      const f = await page.evaluate(() => ({ at: document.getElementById('conn-acct-at').textContent, rows: document.querySelectorAll('#conn-acct .cf-acts li').length }));
+      chk(f.at === 'Could not check. Checked 2 hours ago' && f.rows === 4, 'a Refresh answered checked:false says Could not check over the saved list', JSON.stringify(f));
+      chk(errs.length === 0, 'no page errors (unchecked Refresh)', errs.join(' | '));
       await ctx.close();
     }
     {

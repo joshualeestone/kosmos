@@ -169,17 +169,19 @@ function view(deps) {
    that keeps failing (a lapsed sign-in, a trusted home on Windows) falls back to REFRESH_MS, so the healthy accounts
    are not health-checked every half hour forever (review 6). A Refresh press counts as a read like any other: it can
    use up the one retry, which only moves the next automatic read later, and the person can press again.
-   lastAttempt (this process only) holds the timer back for RETRY_MS after any read, so a save that keeps failing (a
-   full disk) cannot turn the half-hour tick into a health check every tick (review 7). */
+   lastAttempt (this process only) holds the timer back for RETRY_MS after any attempt, a failed one included, so a
+   save that keeps failing (a full disk) is retried every 30 minutes, not on every 5-minute tick (review 7). A time in
+   the future (the computer's clock set back since) counts as due, so a clock correction cannot stall the timer. */
 let lastAttempt = null;
 /* Test seam: forget the in-memory hold, as a board start does, so a test can check the saved file's rule alone. */
 function forgetAttempt() { lastAttempt = null; }
 function due(now) {
   const t = now == null ? Date.now() : now;
-  if (lastAttempt != null && t - lastAttempt < RETRY_MS) return false;
+  if (lastAttempt != null && t >= lastAttempt && t - lastAttempt < RETRY_MS) return false;
   const r = readSaved();
   if (r.at == null) return true;
   const age = t - r.at;
+  if (age < 0) return true;
   const retry = r.accounts.some((a) => !a.ok) && r.failStreak <= 1;
   return age >= (retry ? RETRY_MS : REFRESH_MS);
 }
@@ -301,31 +303,35 @@ async function readAccount(row, deps) {
 }
 
 let inflight = null;
-/* Read every account again and save the answer. One run at a time: a second press while one runs joins it. */
+/* Read every account again and save the answer. One run at a time: a second press while one runs joins it. Answers the
+   page's shape; when nothing could be checked or saved it answers the saved list with `checked: false`, and the page
+   says "Could not check" rather than painting an old list as a fresh one (review 9). */
 function refresh(deps) {
   if (inflight) return inflight;
   inflight = (async () => {
+    const now = () => (deps && typeof deps.now === 'function' ? deps.now() : Date.now());
     let rows = [];
     try {
       const list = deps && typeof deps.accounts === 'function' ? deps.accounts() : require('./accounts').list();
       rows = (Array.isArray(list) ? list : []).filter((r) => r && typeof r.dir === 'string' && r.dir && r.apiKey !== true).slice(0, MAX_ACCOUNTS);
     } catch {
       /* Not knowing which accounts there are is not "no accounts": keep the saved list as it is (review 8). */
-      return read();
+      lastAttempt = now();
+      return { ...read(), checked: false };
     }
     const accounts = [];
     for (const r of rows) accounts.push(await readAccount(r, deps));   // one at a time: each run is a health check
     /* How many reads in a row had an account that could not be read (due() retries only after the first). */
     const failStreak = accounts.some((a) => !a.ok) ? readSaved().failStreak + 1 : 0;
-    lastAttempt = deps && typeof deps.now === 'function' ? deps.now() : Date.now();
-    const saved = { at: deps && typeof deps.now === 'function' ? deps.now() : Date.now(), accounts, failStreak };
+    lastAttempt = now();
+    const saved = { at: now(), accounts, failStreak };
     try {
       fs.mkdirSync(path.dirname(file()), { recursive: true });
       const tmp = file() + '.' + process.pid + '.tmp';
       try { fs.rmSync(tmp, { force: true }); } catch { /* none */ }   // a left-over temp would keep its own mode
       fs.writeFileSync(tmp, JSON.stringify(saved), { mode: 0o600, flag: 'wx' });
       fs.renameSync(tmp, file());
-    } catch { /* the page keeps the last saved list */ }
+    } catch { return { ...read(), checked: false }; }   // not saved: the answer is the list on disk, marked unchecked
     return { at: saved.at, accounts: saved.accounts };   // the page's shape, as read() gives it
   })().finally(() => { inflight = null; });
   return inflight;

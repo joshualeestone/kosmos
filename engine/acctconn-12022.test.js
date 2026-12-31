@@ -111,6 +111,8 @@ test('a saved file without failStreak: one failing read when it shows a failed a
   fs.writeFileSync(ac.file(), JSON.stringify({ at: 1000, accounts: [{ label: null, isDefault: true, ok: true, rows: [] }] }));
   await ac.refresh({ ...fails, now: () => 5000 });
   assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).failStreak, 1, 'an all-ok file without the field: this failure is the first');
+  ac.forgetAttempt();
+  assert.equal(ac.due(5000 + ac.RETRY_MS - 1), false, 'not before RETRY_MS');
   assert.equal(ac.due(5000 + ac.RETRY_MS), true, 'so the one retry still happens');
   fs.writeFileSync(ac.file(), JSON.stringify({ at: 1000, accounts: [{ label: null, isDefault: true, ok: false, rows: [] }] }));
   await ac.refresh({ ...fails, now: () => 6000 });
@@ -121,8 +123,9 @@ test('a save that fails still holds the timer back, so a full disk cannot make e
   reset();
   fs.mkdirSync(ac.file());   // the rename onto a folder fails, as a full or read-only disk would
   try {
-    await ac.refresh({ now: () => 9000, accounts: () => [{ dir: '/a', isDefault: true }], run: () => ({ stdout: UNTRUSTED }) });
+    const r = await ac.refresh({ now: () => 9000, accounts: () => [{ dir: '/a', isDefault: true }], run: () => ({ stdout: UNTRUSTED }) });
     assert.equal(ac.read().at, null, 'nothing was saved');
+    assert.equal(r.checked, false, 'and the answer says so, rather than a time that was never written');
     assert.equal(ac.due(9000 + 1), false, 'held right after the attempt');
     assert.equal(ac.due(9000 + ac.RETRY_MS), true, 'and due again after RETRY_MS');
   } finally { fs.rmSync(ac.file(), { recursive: true, force: true }); }
@@ -130,9 +133,18 @@ test('a save that fails still holds the timer back, so a full disk cannot make e
 
 test('refresh: an account list that cannot be read keeps the saved list as it is', async () => {
   fs.writeFileSync(ac.file(), JSON.stringify({ at: 7, accounts: [{ label: null, isDefault: true, ok: true, rows: [{ name: 'Ramp', state: 'on' }] }] }));
-  const r = await ac.refresh({ accounts: () => { throw new Error('unreadable'); }, run: () => { throw new Error('must not run'); } });
-  assert.deepEqual(r, { at: 7, accounts: [{ label: null, isDefault: true, ok: true, rows: [{ name: 'Ramp', state: 'on' }] }] });
+  const r = await ac.refresh({ now: () => 50000, accounts: () => { throw new Error('unreadable'); }, run: () => { throw new Error('must not run'); } });
+  assert.deepEqual(r, { at: 7, accounts: [{ label: null, isDefault: true, ok: true, rows: [{ name: 'Ramp', state: 'on' }] }], checked: false },
+    'the saved list, marked unchecked, so the page says Could not check');
+  assert.equal(ac.due(50000 + 1), false, 'the attempt holds the timer like any other');
   assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).at, 7, 'nothing was saved over it');
+});
+
+test('due: a clock set back since the last read or attempt does not stall the timer', () => {
+  fs.writeFileSync(ac.file(), JSON.stringify({ at: 10 * ac.REFRESH_MS, accounts: [{ label: null, isDefault: true, ok: true, rows: [] }] }));
+  ac.forgetAttempt();
+  assert.equal(ac.due(ac.REFRESH_MS), true, 'saved in the future: due');
+  assert.equal(ac.due(10 * ac.REFRESH_MS + 1), false, 'CONTROL: just after the saved time, not due');
 });
 
 test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {
