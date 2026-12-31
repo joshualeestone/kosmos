@@ -162,6 +162,16 @@ function restartBlocker(restarts, card, hasJob, offWhy) {
   return ok ? '' : NO_JOB;   // also when the job could not be read: it says it cannot find it, not that there is none
 }
 const NO_JOB = 'Kosmos cannot find how it was started';
+/* kosmos#12048 review 1: a window linked by hand (kosmos#8724) has no launch job either, but the restart dialog can set
+   one up ("Set up and restart"), so the person CAN act on it and is told, with those steps. `linked` is the server's
+   linkedWithoutJob for the card, asked only on NO_JOB (it reads the register); injectable for tests. */
+const NOT_SET_UP = 'Kosmos has not set it up to start on its own yet';
+function linkedBlocker(why, card, linked) {
+  if (why !== NO_JOB || !card || typeof linked !== 'function') return why;
+  let yes = false;
+  try { yes = linked(card.sessionName) === true; } catch { yes = false; }
+  return yes ? NOT_SET_UP : why;
+}
 /* A paused swarm (stopped by the person, or at its day's limit) is a wait by design, not a failed restart: Kosmos does not
    restart it, and cannotRestartNote says nothing for it (its own swarm notices say how it resumes). */
 const SWARM_PAUSED = 'its swarm is paused';
@@ -173,7 +183,8 @@ const NO_DIALOG = new Set(['Kosmos cannot read it', 'Kosmos did not start it', N
 
 /* kosmos#11532, changed by kosmos#12016 (Josh 12-30: a person never sees "memory is nearly full"; it all happens in the
    background). The line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, now ONLY
-   when Kosmos cannot restart the agent itself, so the person learns what failed and how to restart it by hand. It claims
+   when Kosmos cannot restart the agent itself and the person can do something about it from Kosmos (kosmos#12048: not
+   for the NO_DIALOG reasons), so the person learns what failed and how to restart it by hand. It claims
    no ask: the room gets it whatever the prompt's delivery, and the direct conversation shows it on a read, ask or not. `why` is
    restartBlocker's clause; '' (Kosmos restarts it) gives '' and nothing is posted. Kosmos's own words, never the
    agent's (messages.roomNote writes it as Kosmos). The manual steps are Mona Lisa's words from PR 11538: "Kosmos on
@@ -183,6 +194,8 @@ function cannotRestartNote(name, why) {
   if (!said || said === SWARM_PAUSED || NO_DIALOG.has(said)) return '';
   const named = String(name || '').trim();
   const head = 'Auto-save cannot restart ' + (named || 'this agent') + ' by itself: ' + said.slice(0, 200) + '.';
+  if (said === NOT_SET_UP) return head + ' To start it fresh, open ' + (named ? named + '\u2019s' : 'its')
+    + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then press \u201cSet up and restart\u201d.';
   return head + ' To start it fresh without losing its place, open ' + (named ? named + '\u2019s' : 'its')
     + ' AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
     + ' \u201cWrite a handoff, then restart\u201d.';
@@ -254,4 +267,4 @@ function promptLogLine(p) {
     + (p.advanced ? '' : '; asked again on the next sweep while it stays over the threshold') + '\n';
 }
 
-module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, cannotRestartNote, restartsAgent, restartBlocker };
+module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, cannotRestartNote, restartsAgent, restartBlocker, linkedBlocker };

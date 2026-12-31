@@ -3,7 +3,7 @@
 /**
  * kosmos#11535, through the route the page and the phones read (GET /api/agent/<name>/thread): while an agent's memory
  * is at or over auto-save's threshold, its direct conversation ends with one quiet Kosmos line. kosmos#12016: with
- * auto-save on, only when Kosmos cannot restart the agent itself, saying why. Derived, so never stored and gone once the fill drops. The fill is the card's real one: a registry entry
+ * auto-save on, only when Kosmos cannot restart the agent itself and the person can act on it, saying why (kosmos#12048). Derived, so never stored and gone once the fill drops. The fill is the card's real one: a registry entry
  * and the transcript it names, read by engine/status.js as on a real board.
  *
  *   node --test server.memline-11535.test.js
@@ -169,6 +169,8 @@ test('kosmos#12016: autosaveMemoryText: no line when Kosmos restarts the agent, 
   // kosmos#12048: an agent Kosmos has no launch of its own for gets no line in the direct conversation.
   assert.equal(t({ ...ours, isNamedOurs: false }, true, can), '', 'a line for an agent Kosmos did not start');
   assert.equal(t(ours, true, { ...can, hasJob: () => false }), '', 'a line for an agent Kosmos cannot find how it was started');
+  assert.match(t(ours, true, { ...can, hasJob: () => false, linked: () => true }), /by itself: Kosmos has not set it up to start on its own yet\. .*Set up and restart/,
+    'a window linked by hand (it can be set up from the dialog) was not told');
   assert.match(t(ours, true, { ...can, restarts: false }), /cannot restart Dana by itself: /);
 });
 

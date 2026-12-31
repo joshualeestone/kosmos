@@ -227,3 +227,26 @@ test('kosmos#12048: an agent Kosmos has no launch for is told in its own prompt,
   assert.doesNotMatch(off, NOTE);
   for (const t of [can, off, run(ours('baron'), { restarts: true, hasJob: () => false })]) assert.doesNotMatch(t, /\u2014|~/);
 });
+
+test('kosmos#12048 review 1: a window linked by hand has no job but can be set up, so the person is told, with those steps', () => {
+  const { linkedBlocker, cannotRestartNote } = require('./autohandoff-sweep');
+  const card = { ...agentAt('lin', 92), runner: 'claude', isNamedOurs: true };
+  const NO_JOB = 'Kosmos cannot find how it was started';
+  const set = linkedBlocker(NO_JOB, card, () => true);
+  assert.equal(set, 'Kosmos has not set it up to start on its own yet');
+  assert.equal(cannotRestartNote('Lin', set), 'Auto-save cannot restart Lin by itself: Kosmos has not set it up to start on'
+    + ' its own yet. To start it fresh, open Lin\u2019s AI Settings in Kosmos on your computer, press Restart under Fresh start,'
+    + ' then press \u201cSet up and restart\u201d.');
+  /* CONTROLS: not linked, an unreadable register, or a reason that is not the missing job all stay as they were. */
+  assert.equal(linkedBlocker(NO_JOB, card, () => false), NO_JOB);
+  assert.equal(linkedBlocker(NO_JOB, card, () => { throw new Error('EACCES'); }), NO_JOB);
+  assert.equal(cannotRestartNote('Lin', linkedBlocker(NO_JOB, card, () => false)), '', 'a launchd agent was told again');
+  const asked = [];
+  assert.equal(linkedBlocker('Kosmos did not start it', card, (s) => { asked.push(s); return true; }), 'Kosmos did not start it');
+  assert.equal(linkedBlocker('', card, (s) => { asked.push(s); return true; }), '');
+  assert.deepEqual(asked, [], 'the register was read for a reason other than the missing job');
+  assert.equal(linkedBlocker(NO_JOB, null, () => true), NO_JOB);
+  assert.equal(linkedBlocker(NO_JOB, card), NO_JOB, 'no linked check given: unchanged');
+  assert.doesNotMatch(cannotRestartNote('', set), /\u2014|~/);
+  assert.match(cannotRestartNote('', set), /open its AI Settings/);
+});
