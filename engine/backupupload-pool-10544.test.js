@@ -141,7 +141,7 @@ test('a pool grant answer that does not bind each name is refused', async () => 
 test('a pool grant is refused before anything is sent for a repeated name, a bad name, a non-chunk, or too many', async () => {
   const c = coordinator({ base: 'http://127.0.0.1:1' });
   const e = entry(1);
-  for (const [what, es] of [['repeated', [e, e]], ['bad name', [{ name: 'ABC', object: e.object }]], ['too small', [{ name: pname(1), object: Buffer.alloc(10) }]], ['none', []], ['too many', Array.from({ length: 501 }, (_, i) => entry(i, up.MIN_OBJECT))]]) {
+  for (const [what, es] of [['repeated', [e, e]], ['bad name', [{ name: 'ABC', object: e.object }]], ['name not a string', [{ name: [pname(1)], object: e.object }]], ['too small', [{ name: pname(1), object: Buffer.alloc(10) }]], ['none', []], ['too many', Array.from({ length: 501 }, (_, i) => entry(i, up.MIN_OBJECT))]]) {
     const g = await up.askPoolGrant(c.macRequest, es, OWNER, null, '1');
     assert.equal(g.ok, false, what);
     assert.equal(g.out.grantSpent, false, `${what}: nothing asked`);
@@ -211,11 +211,13 @@ test('pool-head: heads for names with a row, unknown for the rest, and a HEAD th
     assert.equal(found.kind, 'found');
     const seal = { md5: md5hex(e1.object), size: e1.object.length, period: '2026-W53' };
     const other = { md5: md5hex(e2.object), size: e2.object.length, period: '2026-W52' };
-    assert.equal(up.headProves(found, [other, seal]), seal, 'any of the seals');
-    assert.equal(up.headProves(found, [other]), null, 'none matching rotates (the caller)');
-    assert.equal(up.headProves(found, [Object.assign({}, seal, { size: seal.size + 1 })]), null, 'the ETag alone never proves');
-    assert.equal(up.headProves(Object.assign({}, found, { length: null }), [seal]), null, 'no length never proves');
-    assert.equal(up.headProves(Object.assign({}, found, { etag: null }), [seal]), null, 'no ETag never proves');
+    assert.deepEqual(up.headProves(found, [other, seal]), { verdict: 'proved', seal }, 'any of the seals');
+    assert.deepEqual(up.headProves(found, [other]), { verdict: 'mismatch' }, 'readable and matching none: rotate');
+    assert.deepEqual(up.headProves(found, [Object.assign({}, seal, { size: seal.size + 1 })]), { verdict: 'mismatch' }, 'the ETag alone never proves');
+    assert.deepEqual(up.headProves(Object.assign({}, found, { length: null }), [seal]), { verdict: 'unreadable' }, 'no length: never proved, never a rotation');
+    assert.deepEqual(up.headProves(Object.assign({}, found, { etag: null }), [seal]), { verdict: 'unreadable' }, 'no ETag: never proved, never a rotation');
+    assert.deepEqual(up.headProves(Object.assign({}, found, { etag: 'not-an-md5' }), [seal]), { verdict: 'unreadable' });
+    assert.deepEqual(up.headProves({ kind: 'denied' }, [seal]), { verdict: 'unreadable' });
     // The route spends nothing: only one grant was asked.
     assert.deepEqual(c.bodies.map(([r]) => r), [up.GRANT_ROUTE, up.POOL_HEAD_ROUTE]);
   } finally { await b.close(); }
@@ -271,7 +273,7 @@ test('a pool-head answer that does not account for each name exactly, or whose l
     assert.equal((await up.askPoolHead(coordinator(b, { rows }).macRequest, names, OWNER, { prefix: 'elsewhere/bucket/' }, '1')).ok, false);
     // Bad requests are refused before anything is sent.
     const c = coordinator(b, { rows });
-    for (const bad of [[], [pname(1), pname(1)], ['ABC'], Array.from({ length: 501 }, (_, i) => pname(i))]) assert.equal((await up.askPoolHead(c.macRequest, bad, OWNER, null, '1')).ok, false);
+    for (const bad of [[], [pname(1), pname(1)], ['ABC'], [[pname(1)]], Array.from({ length: 501 }, (_, i) => pname(i))]) assert.equal((await up.askPoolHead(c.macRequest, bad, OWNER, null, '1')).ok, false);
     assert.equal(c.bodies.length, 0);
   } finally { await b.close(); }
 });
@@ -322,7 +324,7 @@ test('review b1 r1: only a strong ETag proves or matches; a weak or half-quoted 
     const seal = { md5: md5hex(e.object), size: e.object.length };
     for (const [etag, proves] of [[`"${seal.md5}"`, true], [seal.md5, true], [`W/"${seal.md5}"`, false], [`"${seal.md5}`, false]]) {
       b.script.set(keyOf(e.name), [[200, { etag, 'content-length': String(seal.size) }]]);
-      assert.equal(up.headProves(await up.headPool(fetch, h.heads.get(e.name).url), [seal]) === seal, proves, etag);
+      assert.equal(up.headProves(await up.headPool(fetch, h.heads.get(e.name).url), [seal]).verdict === 'proved', proves, etag);
     }
     assert.equal(up.storedMatches({ kind: 'stored', etag: '' }, ''), false);
   } finally { await b.close(); }
@@ -381,4 +383,13 @@ test('review b1 r2: with http not allowed, a pool-head link must be https on an 
       [`https://s3-website.us-east-1.amazonaws.com/bkt/${key}${q}`, false],
     ]) assert.equal(up.parsePoolHead(answer(url), [pname(1)], OWNER, null, '1').ok, ok, url);
   } finally { up.allowHttpForTests(true); }
+});
+
+test('review b1 r3: a local coordinator\'s head link may have no bucket segment, as its uploads may', () => {
+  const expMs = Date.now() + 5 * 60 * 1000;
+  const signedAt = Math.floor(expMs / 1000) * 1000 - 5 * 60 * 1000;
+  const key = keyOf(pname(1));
+  const url = `http://127.0.0.1:9/${key}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abc`;
+  const r = up.parsePoolHead({ epoch: 1, expires_at: iso(expMs), heads: [{ key, url }], unknown: [] }, [pname(1)], OWNER, null, '1');
+  assert.equal(r.ok, true, r.because);
 });

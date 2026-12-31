@@ -579,7 +579,7 @@ const MD5_HEX = /^[0-9a-f]{32}$/;
 
 /* A pool entry: { name, object } (the sealed bytes) for a grant and its PUT. */
 function poolEntryProblem(e, i) {
-  if (!e || typeof e !== 'object' || !POOL_NAME.test(String(e.name))) return `pool entry ${i} has no pool name`;
+  if (!e || typeof e !== 'object' || typeof e.name !== 'string' || !POOL_NAME.test(e.name)) return `pool entry ${i} has no pool name`;
   if (!Buffer.isBuffer(e.object) || e.object.length < MIN_OBJECT || e.object.length > MAX_OBJECT) return `pool entry ${i} is not a sealed chunk`;
   return null;
 }
@@ -668,7 +668,8 @@ function checkHead(h, label, expiresAtMs, allowHttp) {
   if (!path.endsWith('/' + h.key)) return { ok: false, because: `${label}'s url does not carry its key` };
   const pre = path.slice(0, path.length - h.key.length);
   const virtualHosted = /\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(url.hostname);
-  if (virtualHosted ? pre !== '/' : !/^\/[^/]+\/$/.test(pre)) return { ok: false, because: `${label}'s url path is not its key under one bucket` };
+  // A local coordinator's bucket may be the host alone, as checkOne allows for its uploads (review b1 r3).
+  if (virtualHosted ? pre !== '/' : !(/^\/[^/]+\/$/.test(pre) || (allowHttp && pre === '/'))) return { ok: false, because: `${label}'s url path is not its key under one bucket` };
   const qnames = [...url.searchParams.keys()];
   // Exactly the six, each once: a repeated one makes seven.
   if (qnames.length !== QUERY_ALLOWED.length || !QUERY_ALLOWED.every((q) => url.searchParams.get(q))) return { ok: false, because: `${label}'s query is not exactly the SigV4 set` };
@@ -727,7 +728,7 @@ function parsePoolHead(data, names, owner, runBucket, epoch) {
 /* Ask the pool-head route about 1 to 500 distinct pool names (spends nothing). Resolves as askSigned. */
 async function askPoolHead(macRequest, names, owner, runBucket, epoch) {
   if (!isKeyEpoch(epoch) || typeof epoch !== 'string') return { ok: false, out: { because: 'a pool-head request needs the key epoch its names were sealed under, as a context id' } };
-  if (!Array.isArray(names) || names.length < 1 || names.length > MAX_PER_GRANT || !names.every((n) => POOL_NAME.test(String(n))) || new Set(names).size !== names.length) {
+  if (!Array.isArray(names) || names.length < 1 || names.length > MAX_PER_GRANT || !names.every((n) => typeof n === 'string' && POOL_NAME.test(n)) || new Set(names).size !== names.length) {
     return { ok: false, out: { because: `a pool-head request names 1 to ${MAX_PER_GRANT} distinct pool names` } };
   }
   const r = await askSigned(macRequest, POOL_HEAD_ROUTE, () => ({ names: names.slice(), nonce: crypto.randomBytes(16).toString('hex') }), (d) => parsePoolHead(d, names, owner, runBucket, epoch));
@@ -768,15 +769,16 @@ async function headPool(fetchFn, url, timeoutMs = 30 * 1000) {
   }
 }
 
-/* The seal a found HEAD proves: the first of `seals` ({ md5 hex, size }) whose MD5 equals the ETag AND whose size equals
-   the length. Null when none matches, or when the ETag or the length is missing (never proved on the ETag alone). */
+/* What a found HEAD says about a name's seals ({ md5 hex, size }), never on the ETag alone:
+     { verdict: 'proved', seal }  the first seal whose MD5 equals the ETag AND whose size equals the length
+     { verdict: 'mismatch' }      a readable MD5 ETag and length matching none: an object this Mac never sealed (ROTATE)
+     { verdict: 'unreadable' }    not a 200, or its ETag or length cannot be read: never a rotation (review b1 r3) */
 function headProves(found, seals) {
-  // A missing length (null) equals no seal's size, so it never proves either.
-  if (!found || found.kind !== 'found' || typeof found.etag !== 'string') return null;
+  if (!found || found.kind !== 'found' || typeof found.etag !== 'string' || !Number.isSafeInteger(found.length)) return { verdict: 'unreadable' };
   const etag = found.etag.toLowerCase();
-  if (!MD5_HEX.test(etag)) return null;
-  for (const s of seals || []) if (s && s.md5 === etag && s.size === found.length) return s;
-  return null;
+  if (!MD5_HEX.test(etag)) return { verdict: 'unreadable' };
+  for (const s of seals || []) if (s && s.md5 === etag && s.size === found.length) return { verdict: 'proved', seal: s };
+  return { verdict: 'mismatch' };
 }
 
 /* Whether a stored pool PUT's ETag is the MD5 of the bytes sent (hex). False is the circuit breaker (plan section 1). */
