@@ -152,6 +152,8 @@ test('the manifest grant sends pool_count only when there is one, and a hand-ove
   const deps = { macRequest, fetch: async () => { throw new Error('no PUT expected'); }, sleep: async () => {} };
   const withCount = await up.uploadManifest(deps, bytes, opts({ poolCount: 7 }));
   assert.equal(withCount.ok, false);
+  const most = await up.uploadManifest(deps, bytes, opts({ poolCount: 1000000 }));
+  assert.equal(sent[sent.length - 1][1].pool_count, 1000000, `the most a manifest may declare is sent: ${most.because}`);
   assert.equal(sent[0][0], up.MANIFEST_ROUTE);
   assert.equal(sent[0][1].pool_count, 7);
   assert.equal(up.poolListsUsedUp(withCount), true, `read as pool lists used up: ${withCount.because}`);
@@ -201,10 +203,7 @@ test('review b3 r1: poolBatchesOf refuses what could never reach its count: a Se
   assert.deepEqual(up.poolBatchesOf(all).map((b) => b.length), [900, 100]);   // CONTROL
 });
 
-test('review b3 r2: parseManifestPool without a batch size refuses (it would lose its ceiling), and poolBatchesOf refuses past 1,000,000', () => {
-  assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 0).ok, false);
-  assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 0, 0).ok, false);
-  assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 0, 10).ok, true);   // CONTROL
+test('review b3 r2, r5: poolBatchesOf refuses past 1,000,000', () => {
   const big = new Array(up.MAX_POOL_PER_MANIFEST + 1);
   for (let i = 0; i < big.length; i++) big[i] = i.toString(16).padStart(64, '0');
   assert.equal(up.poolBatchesOf(big), null);
@@ -212,13 +211,41 @@ test('review b3 r2: parseManifestPool without a batch size refuses (it would los
   assert.equal(up.poolBatchesOf(big).length, Math.ceil(up.MAX_POOL_PER_MANIFEST / up.MAX_POOL_BATCH));   // CONTROL: the edge itself
 });
 
-test('review b3 r3: parseManifestPool refuses a missing or bad declared count or count-before (a NaN ceiling would pass any answer)', () => {
-  const d = { pool_count: 10, recorded: 10 };
-  for (const [decl, before] of [[10, undefined], [10, -1], [10, 10], [10, '0'], [undefined, 0], [0, 0]]) {
-    assert.equal(up.parseManifestPool(d, decl, before, 1).ok, false, JSON.stringify([decl, before]));
-  }
-  assert.equal(up.parseManifestPool({ pool_count: 2.5, recorded: 2 }, 2.5, 0, 5).ok, false, 'a fractional count, refused by the declared guard alone');
-  assert.equal(up.parseManifestPool(d, 10, 9, 1).ok, true);   // CONTROL
+test('review b3 r5: parseManifestPool\'s argument guard refuses answers that would otherwise equal the sum', () => {
+  // Each case is ACCEPTED without the guard (the answer equals recordedBefore + batchLen), so only the guard refuses it.
+  const cases = [
+    [{ pool_count: 10, recorded: 3 }, 10, -1, 4, 'a count-before of -1'],
+    [{ pool_count: 10, recorded: 3 }, 10, 3, 0, 'a batch of 0'],
+    [{ pool_count: 2.5, recorded: 2 }, 2.5, 0, 2, 'a fractional declared count'],
+    [{ pool_count: 10, recorded: 4.5 }, 10, 3, 1.5, 'a fractional batch'],
+    [{ pool_count: 10, recorded: 4.5 }, 10, 3.5, 1, 'a fractional count-before'],
+    [{ pool_count: 0, recorded: 0 }, 0, 0, 0, 'a declared count of 0'],
+  ];
+  for (const [d, decl, before, len, what] of cases) assert.equal(up.parseManifestPool(d, decl, before, len).ok, false, what);
+  assert.equal(up.parseManifestPool({ pool_count: 10, recorded: 10 }, 10, 9, 1).ok, true);   // CONTROL
+});
+
+test('review b3 r5: the LAST batch sent again on a complete list (a lost answer, or a replayed re-sign) reads complete', async () => {
+  // The relay's complete-list path: a batch already all recorded is answered recorded = pool_count (has_all); any other
+  // name is refused backup_bad_size.
+  const all = names(6);
+  const recorded = new Set();
+  let sends = 0;
+  const macRequest = async (method, route, body) => {
+    sends++;
+    if (recorded.size >= 6) {
+      if (!body.names.every((n) => recorded.has(n))) return refusal(400, 'backup_bad_size');
+      return { ok: true, data: { pool_count: 6, recorded: recorded.size } };
+    }
+    for (const n of body.names) recorded.add(n);
+    return { ok: true, data: { pool_count: 6, recorded: recorded.size } };
+  };
+  assert.equal((await up.askManifestPool(macRequest, MKEY, all.slice(0, 4), 6, 0)).recorded, 4);
+  await up.askManifestPool(macRequest, MKEY, all.slice(4), 6, 4);   // its answer lost: the Mac still counts 4
+  const again = await up.askManifestPool(macRequest, MKEY, all.slice(4), 6, 4);
+  assert.equal(again.ok, true, again.out && again.out.because);
+  assert.equal(again.complete, true);
+  assert.equal(sends, 3);
 });
 
 test('review b3 r4: recorded must be exactly the count before plus this batch; a batch past the count and a Set are refused', async () => {

@@ -30,6 +30,11 @@ stacked on b1 (#12045). Server: kosmos-relay `coordinator/src/backup.rs` (`Manif
 - The batch function checks the answer against the Mac's own count, not the relay's: `pool_count` must be the count the
   Mac declared, so a relay answering for another manifest is refused.
 
+## For slice c
+- parseManifestPool needs recorded EXACTLY recordedBefore + batchLen, which a correct relay always gives while the walk
+  sends batches in order and resumes after lastRecordedBatch (plan section 5). Never restart a list from batch 0: the
+  relay would answer its whole count, which reads as a wrong answer (review b3 r5).
+
 ## Weakest premise
 - The pool-lists 429 is told apart by the words "pool lists are used up" in the relay's message. If the relay rewords
   it, the period is read as overAllowance (today's behaviour) rather than marked; nothing is lost but the mark. A test

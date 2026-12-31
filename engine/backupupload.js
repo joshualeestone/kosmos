@@ -989,7 +989,8 @@ function poolListsUsedUp(out) {
    Returns { ok, poolCount, recorded, complete } or { ok: false, because }. */
 function parseManifestPool(data, declared, recordedBefore, batchLen) {
   if (!data || typeof data !== 'object') return { ok: false, because: 'the pool list answer is not an object' };
-  // Each argument checked (review b3 r2, r3): a missing one makes the ceiling NaN, and every count passes a NaN compare.
+  // Each argument checked (review b3 r2, r3, r5): the exact compare below refuses a NaN sum, but a count-before of -1, a
+  // batch of 0 or a fractional count would make a wrong answer equal the sum and pass.
   if (!Number.isSafeInteger(declared) || declared < 1 || !Number.isSafeInteger(recordedBefore) || recordedBefore < 0 || recordedBefore >= declared
     || !Number.isSafeInteger(batchLen) || batchLen < 1) return { ok: false, because: 'a pool list answer is checked against its declared count, the count recorded before and its batch\'s size' };
   if (data.pool_count !== declared) return { ok: false, because: `the pool list answer counts ${JSON.stringify(data.pool_count)} pool chunks, not the ${declared} this manifest declared` };
