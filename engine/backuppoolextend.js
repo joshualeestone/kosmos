@@ -32,10 +32,10 @@
  *   'moved'   the answer is under another key epoch (otherEpoch) or bucket (otherBucket): rotation is the caller's.
  *   'poolOff' the relay says the pool is not on here (backup_pool_off).
  *   'member'  the member's or relay's state: own_lineage, org_consent_changed, backup_not_member, backup_off,
- *             backup_not_in_words, personal_backup_key_pending, org_unpaid, mac_retired, unknown_mac. `code` says
- *             which, for today's reason.
- * Also weekly: a coordinator 408, replayed after askSigned's fresh signature, timestamp_window (this Mac's clock), and a
- * request this Mac's own fetch refused. `bucketPrefix` is returned when the caller gave no bucket: the first answer's,
+ *             backup_not_in_words, personal_backup_key_pending, org_unpaid, org_seats_lapsed,
+ *             backup_own_bucket_off, backup_family. `code` says which, for today's reason.
+ * Also weekly: a coordinator 408, replayed after askSigned's fresh signature, a 401 with no code (this Mac's clock or
+ * identity), and a request this Mac's own fetch refused. `bucketPrefix` is returned when the caller gave no bucket: the first answer's,
  * which every later answer of the pass must share.
  * The re-gate (plan section 3, RE-GATE) is the caller's: `demoted` are the names that now cost today's cost.
  */
@@ -46,10 +46,12 @@ const LINK_MARGIN_MS = 60 * 1000;  // a link is not used in its last minute (pla
 // The member's or the relay's state, not access: ended with today's reason for the code (plan section 5's member codes,
 // and the relay's switch and consent states, review c1 r2).
 const STATE_CODES = new Set(['own_lineage', 'org_consent_changed', 'backup_not_member', 'backup_off', 'backup_not_in_words', 'personal_backup_key_pending',
-  'org_unpaid', 'mac_retired', 'unknown_mac']);   // a company unpaid, and this Mac's own identity (review c1 r3)
+  'org_unpaid', 'org_seats_lapsed', 'backup_own_bucket_off', 'backup_family']);   // company states (review c1 r3, r4)
+// Only codes in kosmos-relay's PUBLIC_CODES (error.rs) reach the Mac: the auth layer's (clock window, an unknown or
+// retired Mac) arrive as a 401 with no code (review c1 r4).
 // Transient by code: a replay refused after askSigned's one fresh signature, and this Mac's clock outside the relay's
 // window (as S3's RequestTimeTooSkewed is read).
-const WEEKLY_CODES = new Set(['replayed', 'timestamp_window']);
+const WEEKLY_CODES = new Set(['replayed']);
 
 function endOf(out) {
   const code = out && out.code ? out.code : (up.refusalOfAnswer(out || {}) || {}).code || null;
@@ -62,6 +64,9 @@ function endOf(out) {
   if (out && out.retryLater) return { end: 'weekly', code };
   // A coordinator 5xx is a lost answer (as backupsnapshot's lostAnswer reads it), not an access fault (review c1 r1).
   if (out && Number.isInteger(out.status) && (out.status >= 500 || out.status === 408)) return { end: 'weekly', code };
+  // A 401 with no code: the relay refused this Mac's signature or identity (its clock, or a retired or unknown Mac),
+  // never the bucket's access (review c1 r4).
+  if (out && out.status === 401 && !code) return { end: 'weekly', code };
   // Nothing reached the relay: the board refused before sending (busy, not connected) or askExtend's own input checks
   // refused it. Neither says anything about access (review c1 r1).
   if (out && out.status === undefined && !out.grantSpent) return { end: 'weekly', code };
@@ -79,6 +84,8 @@ async function extendPass(deps, table, predicted, ctx) {
   if (!deps || typeof deps.macRequest !== 'function') return stop('weekly', 'the extend pass: no signed-request function');
   if (!table || !(table.names instanceof Map)) return stop('weekly', 'the extend pass: no pool name table');
   if (!ctx || !Number.isFinite(ctx.floorMs)) return stop('weekly', 'the extend pass: no manifest lock to extend to');
+  // Without an owner, parseExtend would accept keys under any <org>/<account> (review c1 r4).
+  if (typeof ctx.owner !== 'string' || !/^[^/]+\/[^/]+$/.test(ctx.owner)) return stop('weekly', 'the extend pass: no member <org>/<account> to check keys against');
   // A journal write that fails ends the run as weekly with what was
   // done so far, never a rejected promise (review c1 r1). journal resolves the job's answer, or null on a failure.
   const journalBroke = 'the extend pass: the pool name table could not be written';
