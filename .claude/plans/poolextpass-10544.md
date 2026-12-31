@@ -7,8 +7,8 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 - `engine/backuppoolextend.js` `extendPass(deps, table, predicted, ctx)`: every predicted name PROVED with a lock before
   the run's manifest lock, asked once, in /extend calls of at most 500; every retention request of an answer sent, one
   at a time, before the next call. 200 journals the new lock (table.prove); `unknown` and NoSuchKey demote at once
-  (table.demote, keeping the proved seal); 403 on some requests of an answer demotes those, on every one is an access
-  fault with none of them demoted. Endings: weekly (askSigned's retryLater, which covers a 429 backup_quota; a retry or
+  (table.demote, keeping the proved seal); 403 on some requests of the pass demotes those when it ends, on every one
+  is an access fault with none of them demoted. Endings: weekly (askSigned's retryLater, which covers a 429 backup_quota; a retry or
   expired retention answer; a link in its last minute on this Mac's clock), access, moved (otherEpoch, otherBucket),
   poolOff, member (with its code). What was done before an ending is kept and reported.
 
@@ -23,5 +23,7 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
   minute, so a slow run never sends an expired link.
 
 ## Weakest premise
-- That a 403 on every retention request of an answer means access, and on some means missing. The drill (order of work
+- That a 403 on every retention request of the PASS means access, and on some means missing (judged over the pass, not
+  one answer, review c1 r1). A pass of a single request answered 403 reads as access though it may be one missing
+  object: S3 gives a key that cannot list no other sign. The drill (order of work
   e) confirms what S3 answers for a missing key; until then it rests on deploy/backup-account-setup.sh's policy.
