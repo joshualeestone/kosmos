@@ -3879,7 +3879,8 @@ async function sweepRosterWait({ person = false } = {}) {
 
 /* kosmos#11532, kosmos#12016: tell the rooms an agent is on that Kosmos cannot restart it after its Auto-save handoff,
    and why (`why`: autohandoff-sweep.restartBlocker's clause; the words are cannotRestartNote's). Returns how many rooms took
-   the note: an agent on no project, or whose writes all failed, gets 0, and the tick then leaves its climb untold. */
+   the note: an agent on no project, whose writes all failed, or with nothing to tell (kosmos#12048: no Kosmos launch to
+   repeat), gets 0, and the tick then leaves its climb untold, so a later prompt of the climb decides again. */
 const autohandoffTold = new Map();   // kosmos#11532: climbs already decided for the rooms (autohandoff-sweep's told); kosmos#12016: decided includes left silent
 function autohandoffTellRooms(session, name, why) {
   const text = autohandoffSweep.cannotRestartNote(name, why);
@@ -3924,7 +3925,7 @@ const autorestartHeld = new Map();
    again (a new baseline, and the room is told once more) and the restart then waits on a handoff written after that ask. */
 /* kosmos#12016: the words of Kosmos's memory line in a direct conversation (chat.withMemoryRow's `text`): null with
    Auto-save off (#11535's own words), '' with it on and Kosmos able to restart the agent (no line), otherwise why it
-   cannot, in cannotRestartNote's words. Failures of a restart Kosmos promised are told here too:
+   cannot, in cannotRestartNote's words ('' too when Kosmos has no launch of its own to repeat, kosmos#12048). Failures of a restart Kosmos promised are told here too:
    - given up on this climb: the give-up words with what failed, for an agent on a project (its rooms got the line; one
      on no project already has it stored in this conversation, so nothing is added);
    - promised and failing (autorestart.stuckFor: refused, or STUCK_MS of an idle failing stretch): stuckNote, with the
@@ -3954,7 +3955,8 @@ function autosaveMemoryText(card, enabled, o = {}) {
   if ((!e || e.ended === true) && h && Number.isFinite(h.since) && now - h.since >= autorestart.STUCK_MS) return autorestart.heldNote(name, (now - h.since) / 60000, h.input !== false);
   if (e && e.ended !== true) return '';   // a restart on track: its promise already passed restartsAgent, so no blocker is read again
   const restarts = 'restarts' in o ? o.restarts : autorestartOn();
-  const why = autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy());
+  const why = autohandoffSweep.linkedBlocker(autohandoffSweep.restartBlocker(restarts, card, o.hasJob, autorestartOffWhy()),
+    card, 'linked' in o ? o.linked : linkedWithoutJob);   // kosmos#12048: a linked window can be set up, so it is told
   return why ? autohandoffSweep.cannotRestartNote(name, why) : '';
 }
 /* kosmos#12016: the clause for the person when autorestartOn is false ("Auto-save cannot restart Ada by itself: ..."). */
@@ -4217,7 +4219,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
            read that made the promise: if it now finds nothing in the way, the climb is left untold so a later prompt
            decides again, unless it was given up (the give-up line already said what failed). */
         let why = '';
-        try { why = autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()); } catch { why = ''; }
+        try { why = autohandoffSweep.linkedBlocker(autohandoffSweep.restartBlocker(restarts, row, undefined, autorestartOffWhy()), row, linkedWithoutJob); } catch { why = ''; }
         if (!why) { if (!(gaveUp && gaveUp.has(p.session))) told.delete(p.session); continue; }
         let wrote = 0;
         // No name: '' gives cannotRestartNote's nameless words ("its AI Settings"), never a tmux session id.
