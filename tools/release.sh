@@ -120,8 +120,8 @@ _step_emit_duration() {
 # sized when step 3+3b ran about 67 minutes; by 0.8.78 to 0.8.83 that step took 9,311 to 9,643 s, so the claim lapsed for
 # its last 5 to 11 minutes on every cut. 18 gives 3 h 30 min of cover against 2 h 41 min measured; a hung step frees the
 # fleet an hour later than before. The queue also waits out a cut with no claim now (queued-heavy.sh _qh_cut_fresh), but
-# only while the cut's marker is fresh: step() and every renewal touch it (_cut_marker_touch), so a hung step frees the
-# queue when its claim would have lapsed, one claim length after the last renewal, never later.
+# only while the cut's marker is fresh: step(), every renewal and the prepush wait touch it (_cut_marker_touch), and the
+# queue honours it for one claim length plus KOSMOS_CUT_FRESH_MARGIN_MIN (60) after the last touch.
 _CUT_RENEWER=""
 # kosmos#12042: mark this cut as alive now. Only a marker kosmos_mark_run wrote is touched (touch never creates one).
 _cut_marker_touch() {
@@ -616,6 +616,7 @@ if [ "${KOSMOS_CUT_IGNORE_PREPUSH:-0}" != 1 ] && command -v kosmos_refuse_if_pre
     cur="$(_kosmos_machine_claim_active 2>/dev/null || true)"
     if [ -z "$cur" ] || [ "$(printf '%s' "$cur" | awk '{print $1}')" = "${KOSMOS_MACHINE_CLAIM_COOKIE:-}" ]; then
       KOSMOS_CLAIM_KEEP_LABEL=1 kosmos_claim_machine >/dev/null 2>&1 || true
+      _cut_marker_touch || true   # kosmos#12042 review 2: this wait can last 100 minutes
     else
       echo "   (#6756: the machine claim is held by someone else now, so this cut is not renewing it: $cur)" >&2
     fi

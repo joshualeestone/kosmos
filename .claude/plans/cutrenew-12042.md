@@ -13,9 +13,12 @@ asks whether a cut is live. No collision has been recorded yet.
    its floor. A hung step now frees the fleet an hour later than before.
 2. tools/queued-heavy.sh: _qh_clear (an ordinary TAKE) also asks _qh_cut_fresh (review 1 reworked it). It reads the
    cut from its marker only (_kosmos_marker_other_live: pid alive running the recorded command, cookie not this run's)
-   and holds only while the marker was touched within one claim length. release.sh touches the marker at each step()
-   and each renewal (_cut_marker_touch). So a hung cut frees the queue when its claim would have lapsed, the same bound
-   #5134 set, and a test with a private marker dir never sees a real cut. A run started inside the cut's environment
+   and holds only while the marker was touched within the cut's claim length (KOSMOS_MACHINE_CLAIM_MINUTES) plus
+   KOSMOS_CUT_FRESH_MARGIN_MIN (default 60). release.sh touches the marker at each step(), each renewal and each poll
+   of the prepush wait (_cut_marker_touch). Review 2: with no margin, claim and marker went stale together, so the
+   card's own case (a step that outruns its renewals) was not covered. With it, a step up to an hour past its renewals
+   is covered, and a hung cut frees the queue at most 90 minutes after its last renewal. KOSMOS_IGNORE_MACHINE_CLAIM
+   passes it, as the claim's refusal says. A test with a private marker dir never sees a real cut. A run started inside the cut's environment
    carries KOSMOS_RUN_COOKIE_CUT and is not held; no cut path reaches the queue today (run-tests.sh has its own wait),
    so that is defence.
 
@@ -27,7 +30,10 @@ asks whether a cut is live. No collision has been recorded yet.
   no claim; the cut's own cookie goes; another cookie is held; with a one-minute claim a marker 30 s old holds
   (control) and 2 min old does not; a recycled pid does not hold; no marker goes even with release.sh named live
   (control, and the cut-night property); a waiter starts after the cut ends.
-- tools/test-prepush-wait-6756.sh lifts _qh_clear alone, so it stubs _qh_cut_fresh like the other refusers.
+- tools/test-prepush-wait-6756.sh lifts _qh_clear alone, so it stubs _qh_cut_fresh like the other refusers; arm 2c
+  now also checks that a renewing poll touches the cut's marker.
+- Queue test arm 4 (review 2): with a one-minute claim and a one-minute margin, a marker 90 s old (past the claim)
+  holds, 150 s old does not. Arm 1b: KOSMOS_IGNORE_MACHINE_CLAIM=1 runs anyway.
 
 ## Rejected
 - The card's option 2, renewing while release.sh lives: a hung step would hold the box until a person kills the
@@ -41,5 +47,6 @@ asks whether a cut is live. No collision has been recorded yet.
 ## Weakest premise
 That a live cut always has a marker. kosmos_mark_run writes it before the cut claims anything, but it is best effort
 (a full disk or an unwritable dir leaves none). With no marker and a lapsed claim the queue would not wait: the
-defect as it was, not a new one. The renewal number rests on step 3+3b's length; if it keeps growing, 18 runs out too,
-and the marker check is then what keeps the box safe, for as long as the renewer lives.
+defect as it was, not a new one. The renewal number rests on step 3+3b's length; if it grows past 3 h 30 min, the
+margin covers one more hour, and past that the defect returns for that cut. The 60 minute margin is a judgement: a
+hung cut costs the queue up to 90 minutes, against an hour of cover for a slow step.

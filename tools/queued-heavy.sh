@@ -882,18 +882,24 @@ _qh_glim=$(( 10#$CLAIM_MIN * 60 - 10#$RENEW_SEC )); [ "$_qh_glim" -ge 1 ] || _qh
 # kosmos#12042: true (and says so) while a release cut that is not this run's own is live and has shown it within one
 # claim length. The cut is read only from its marker (_kosmos_marker_other_live: the pid alive, running the command the
 # marker recorded, the cookie not this run's KOSMOS_RUN_COOKIE_CUT, which a run the cut started inherits). release.sh
-# touches its marker at every step and renewal (_cut_marker_touch), so a hung cut stops holding the queue when its claim
-# would have lapsed. No process-name arm: it has no such bound, and it would see a real cut from a test's private dir.
+# touches its marker at every step and renewal (_cut_marker_touch). The window is the cut's claim length
+# (KOSMOS_MACHINE_CLAIM_MINUTES, as the cut claims) plus KOSMOS_CUT_FRESH_MARGIN_MIN (default 60): review 2 found that a
+# window of the claim alone goes stale at the same moment as the claim, so it would not cover the very case of the card
+# (a step that outruns its renewals), nor a renewal late after a sleep (the renewer counts slept slices, not wall time).
+# So a step up to an hour past its renewals is covered, and a hung cut frees the queue at most 90 minutes after its last
+# renewal. No process-name arm: it has no bound, and it would see a real cut from a test's private dir.
 _qh_cut_fresh() {
-  local found pid f age win
+  local found pid f age win cm mm
+  cm="${KOSMOS_MACHINE_CLAIM_MINUTES:-30}"; case "$cm" in ''|*[!0-9]*|?????*) cm=30 ;; esac
+  mm="${KOSMOS_CUT_FRESH_MARGIN_MIN:-60}"; case "$mm" in ''|*[!0-9]*|?????*) mm=60 ;; esac
   command -v _kosmos_marker_other_live >/dev/null 2>&1 || return 1
   found="$(_kosmos_marker_other_live cut 2>/dev/null)"
   pid="${found##*pid }"; pid="${pid%%)*}"
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   f="$(_kosmos_marker_dir)/cut.$pid"
-  age=$(( $(date +%s) - $(_qh_mtime "$f") )); win=$(( 10#$CLAIM_MIN * 60 ))
+  age=$(( $(date +%s) - $(_qh_mtime "$f") )); win=$(( (10#$cm + 10#$mm) * 60 ))
   [ "$age" -le "$win" ] || return 1
-  echo "QUEUED-HEAVY: a release cut is running on this Mac (pid $pid) and holds no machine claim just now; $WHAT waits for it (kosmos#12042). It holds the queue while it keeps renewing: until ${CLAIM_MIN} min after its last renewal (${age} s ago)." >&2
+  echo "QUEUED-HEAVY: a release cut is running on this Mac (pid $pid) and holds no machine claim just now; $WHAT waits for it (kosmos#12042). It holds the queue until $((10#$cm + 10#$mm)) min after its last renewal (${age} s ago); KOSMOS_IGNORE_MACHINE_CLAIM=1 runs anyway." >&2
   return 0
 }
 _qh_clear() {
@@ -912,7 +918,8 @@ _qh_clear() {
   # kosmos#12042: nor while a release cut runs with no live claim (its claim can lapse inside a long step, or across a
   # sleep). The claim check above covers the rest of the cut. A run started inside the cut's own environment carries its
   # cookie and is not held by it; no cut path reaches here today (run-tests.sh has its own wait), so that is defence.
-  _qh_cut_fresh && return 1
+  # KOSMOS_IGNORE_MACHINE_CLAIM, the claim's own override, passes this too (review 2), as its refusal says it does.
+  [ -n "${KOSMOS_IGNORE_MACHINE_CLAIM:-}" ] || ! _qh_cut_fresh || return 1
   # kosmos#6756: nor beside a relay pre-push build (the queue's bound applies). A light turn is not held back: a light
   # run beside a heavy one is what a side turn already allows.
   if [ "${KOSMOS_QUEUE_CLASS:-heavy}" != light ] && command -v kosmos_refuse_if_prepush_build_live >/dev/null 2>&1; then
