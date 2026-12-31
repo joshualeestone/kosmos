@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.20 (written whole after nine design reviews, then rounds 10 to 29 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.21 (written whole after nine design reviews, then rounds 10 to 30 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -16,7 +16,10 @@ Three properties carry it:
   is gated by the relay's reported remaining allowance (2e, kosmos-relay#1178) before anything is spent.
 - P4. THE POOL MAY MAKE A BACKUP CHEAPER, NEVER ABSENT. Every pool failure that is not settled within its run falls
   back to today's weekly path, unchanged in what it spends and what it decides, and needing none of the pool's routes: a failed probe of any kind makes
-  that run weekly; ONE pool run that ends without a completed manifest (transient, access, abandon, any cause) FALLS
+  that run weekly; an UNCHANGED answer (#12033: ok with unchanged, the walk's contentHash equal to the period's sealed
+  one, so no manifest is needed) is a SUCCESSFUL ending for a pool run and a weekly run alike: no fall-through, no
+  weekly mark, the run mark cleared and accessFaultSince handled as for a clean run (review 30); ONE pool run that
+  ends without a completed manifest or an unchanged answer (transient, access, abandon, any cause) FALLS
   THROUGH TO TODAY'S WEEKLY RUN IN THE SAME TICK (exempt from #12032's pacing and from the tick's backoff, since a
   laptop may never wake again that week; #12032 as built, PR #12033, has no such exemption: a run that sent a manifest
   request sets askedAt, so this slice adds an explicit fall-through flag that skips ONLY the 4-hour pacing, never the
@@ -168,7 +171,7 @@ through to weekly. If 2e then chooses weekly, its ending clears the run mark in 
 its own later cache writes follow the weekly rule below. Residual, stated: a synchronous infinite loop in that code is
 bounded only by an app restart. Such a weekly run keeps its
 entries in memory and touches the table (load, write, compaction) only after the state file has recorded its completed
-manifest, so no table code can stand between a weekly run and its backup; each step is caught, and on any error the
+manifest or its unchanged answer (that run's final state write), so no table code can stand between a weekly run and its backup; each step is caught, and on any error the
 run skips its cache writes. A WEEKLY-TABLE mark {period} is written before that table step and cleared after it; a
 leftover one turns off weekly table writes for the rest of its period (a hang, a crash or a kill there can repeat at
 most once a period). A WEEKLY RUN NEVER ROTATES: a missing table, a header mismatch or an UNKNOWN block makes it skip
@@ -257,8 +260,9 @@ b. The probe, spending nothing, on every run with the switch on (weekly runs inc
 c. #12032's rules, with the probe's period, which must EQUAL periodOf(now()) (#12033 keeps its count in the Mac
    clock's slot, backuprun.js:199-204; if the two differ, near Monday under skew, this run is weekly-mode and sets NO
    period mark and skips its cache writes (so no WEEKLY-TABLE mark either), so one skewed run never costs the week, and the count 2c reads is the one slot #12033 enforces,
-   review 23 and 24): the unchanged skip within the period only, the 4-hour pacing, at most 40
-   manifest grant requests a period; pool mode also needs the count plus 2 * (MAX_REGRANTS + 1) = 8
+   review 23 and 24): the 4-hour pacing, at most 40
+   manifest grant requests a period (the unchanged skip within the period is #12033's too, but it is not a pre-check:
+   it is decided after the walk, just before the seal, and is a successful ending, P4); pool mode also needs the count plus 2 * (MAX_REGRANTS + 1) = 8
    within the 40 (uploadManifest asks up to MAX_REGRANTS + 1 = 4 grants, backupupload.js:86 and :762; #12032 starts
    none at 40 or more), so the pool run and its fallback can each use all four.
 d. Listing as today. PREDICTION: every listed file whose stat and scan key match the stat cache predicts its cached names (UNKNOWN
@@ -485,6 +489,9 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   failure sets ROTATION OWED in its ending write.
   Review 29: a write that leaves the block out sets poolLeftOut and the snapshot gets no poolNamingKey, so the backup
   completes; the fill loads the table once, after its reading; a MATCH table is loaded as it is.
+  Review 30: two pool runs in one period over the same tree: the second answers unchanged, uploads nothing, writes its
+  stat entries and leaves the period in pool mode; an unchanged weekly run writes its stat entries after its final
+  state write.
 - Re-gate: a coordinator answering `unknown` for every extend name ends the run before any upload and the weekly run
   fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark of kind run, in a
   period with no reason, makes the period weekly. A new epoch keeps the period's marks.
@@ -701,3 +708,7 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   the block out still had the bad key in memory for the snapshot (poolLeftOut drops it, no poolNamingKey); the fill
   loaded the table for its residual test before its reading (reading first, one load, then the residual). NITs: the
   run mark at the start of 2d, before its triggers; a fill's parse failure in its ending write; the MATCH reading.
+- Design review 30 (sonnet) on 5.20: 0 BLOCKER, 1 WARNING, 0 NIT, edited in place (5.21). WARNING: #12033's unchanged
+  skip ends a run with no manifest after the walk, which P4 read literally as a failed pool run (a weekly re-upload
+  of the whole tree and the period marked failure); it is a successful ending for both kinds of run, moved out of the
+  2c pre-checks, and its run writes its stat entries.
