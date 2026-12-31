@@ -7063,11 +7063,36 @@ test('kosmos#11873: the fill is measured against where Claude Code compacts by i
     assert.equal(c.ceiling, 350000, 'a compaction appended after the first read was not found');
     assert.equal(c.percent, 50);
 
-    // A reading more than 25% past the point drops it.
-    appendTo('compactown', [turn(440000)]);
+    // A reading at the point is full, and still measured against it (the CONTROL for the case below).
+    appendTo('compactown', [turn(350000)]);
     c = ctx('compactown');
-    assert.equal(c.ceiling, 1000000, 'a disproved point was kept');
-    assert.equal(c.percent, 44);
+    assert.equal(c.ceiling, 350000, 'a reading at the point dropped it');
+    assert.equal(c.percent, 100);
+    assert.equal(c.ceilingAssumed, false);
+
+    // kosmos#12051: a reading past the point, inside the old 1.25 band, drops it at once and is not Full.
+    appendTo('compactown', [turn(380000)]);
+    c = ctx('compactown');
+    assert.equal(c.ceiling, 1000000, 'a reading past the point was measured against it');
+    assert.equal(c.percent, 38);
+    assert.equal(c.ceilingAssumed, true, 'the fallback figure was not called assumed');
+    assert.equal(scanOf('compactown').point, null, 'the passed point was kept for the next reading');
+
+    // The card's own numbers: a point at 201,491 and a reading of 216,339 is 22% of 1M, not 107%.
+    agentWith('compact12051', [turn(201000), boundary('auto', 201491), filler(), turn(150000)]);
+    assert.equal(ctx('compact12051').ceiling, 201491);
+    appendTo('compact12051', [turn(216339)]);
+    c = ctx('compact12051');
+    assert.equal(c.ceiling, 1000000, 'the 12-31 reading was measured against the passed point');
+    assert.equal(c.percent, 22);
+
+    // A dropped point stays dropped when the reading falls back under it, until a new compaction sets one.
+    appendTo('compact12051', [turn(190000)]);
+    assert.equal(ctx('compact12051').ceiling, 1000000, 'a passed point came back');
+    appendTo('compact12051', [turn(229000), boundary('auto', 230000), filler(), turn(115000)]);
+    c = ctx('compact12051');
+    assert.equal(c.ceiling, 230000, 'a new compaction after a dropped point was not used');
+    assert.equal(c.percent, 50);
 
     // A compaction under another model is not used for the model the agent switched to.
     agentWith('compactswitch', [turn(169000, 'claude-haiku-4-5-20251001'), boundary('auto', 170000), filler(), turn(100000, sonnet)]);
@@ -7200,11 +7225,13 @@ test('kosmos#11874: a compaction point far below the window is not used, and a t
     assert.equal(c.ceiling, 400000, 'a boundary with no known model replaced the kept point');
     assert.equal(c.percent, 50);
 
-    // A reading past the point is the moment the point is in doubt: it is again measured against an assumed limit.
+    // A reading past the point is the moment the point is in doubt: it is again measured against an assumed limit,
+    // and is not over it (kosmos#12051: it used to read over 100% until 1.25 times the point).
     agentWith('pastpoint', [turn(399000), boundary(400000), filler(), turn(450000)]);
     c = ctx('pastpoint');
-    assert.equal(c.ceiling, 400000);
-    assert.equal(c.overCeiling, true);
+    assert.equal(c.ceiling, 1000000, 'a reading past the point was measured against it');
+    assert.equal(c.percent, 45);
+    assert.notEqual(c.overCeiling, true, 'a reading past the point read Full');
     assert.equal(c.ceilingAssumed, true, 'a reading past the watched point was called watched');
 
     // Read in chunks smaller than its lines: the boundary is still found and the scan reaches the end.
