@@ -124,3 +124,12 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   - NIT a Refresh press counts toward the streak: kept deliberately, written into due()'s comment (it only moves the next
     automatic read later; the person can press again).
   - NIT redundant `^failed\b` beside `\bfail`: removed.
+- R8 (sonnet, at f6062a10cf): 0 BLOCKER, 2 WARNING, 1 CONVENTION, 1 NIT.
+  - W a tick period equal to RETRY_MS landed every read one tick late (retry at 60 min, refresh every 6.5 h; measured
+    by the reviewer): FIXED, the tick is every 5 minutes (due() is a file read), so a read lands within 5 minutes.
+  - W (introduced by my R7 hold) the retry-age assertion was answered by lastAttempt, so `retry ? 0` survived
+    (measured): FIXED with a forgetAttempt() seam before the age assertions; that mutation is now red.
+  - C three tests passed only after an earlier test created the data folder: FIXED, the folder is made at load; each
+    of the four file-writing tests passes alone.
+  - NIT an unreadable account list saved an empty list over the good one: FIXED, refresh() keeps the saved list;
+    mutation red.
