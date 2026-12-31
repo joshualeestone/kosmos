@@ -1,6 +1,7 @@
 # sbadgeplay-12049: Google Play badge beside the App Store badge, permanent close (#12049 part 2)
 
-Stacked on sbadgex-12049 (PR #12050, part 1: the centred X), which is not merged yet.
+Part 1 (#12050, the centred X as an inline svg in a grid cell) merged, then broke render-reactpin-11480 in CI's
+Linux WebKit and was reverted by #12067. This branch is rebuilt on main after the revert and carries the X too.
 
 ## Finished looks like
 On a desktop board the bottom-left corner shows Apple's App Store badge and Google's official
@@ -17,6 +18,9 @@ and 3: the pair reaches the composer there, and stacked it covers content that c
   sbadgeClosedRecently removed, sbadgeClosed added). PLAY_STORE moves above sbadgeInit.
   body.has-myagents stacks the pair; My Agents list padding 72 -> 122 px. Two :has hides, each its
   own rule: an open project room (#pj-one-view) and #panel-detail without has-myagents.
+- The X: the &times; glyph gives way to two 12 by 2 px spans (.sbadge-xbar) turned 45 degrees about the circle's centre,
+  not #12050's svg in a grid cell. The render check asserts the bars' box is centred within half a pixel, with a control
+  that bars moved 3 px read off-centre.
 - Unit test, render check and its README row updated.
 
 ## Decided
@@ -27,4 +31,5 @@ and 3: the pair reaches the composer there, and stacked it covers content that c
 
 ## Weakest premise
 That "beside" allows stacking on the one page where side by side does not fit. Josh sees the
-pictures before the pool.
+pictures before the pool. Also: that the spans, not some other part of #12050, avoid the reactpin failure. The two
+versions were not separated; only this branch's own CI run (reactpin's WebKit arms in the PR shard job) shows it.
