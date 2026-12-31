@@ -172,6 +172,8 @@ function view(deps) {
    lastAttempt (this process only) holds the timer back for RETRY_MS after any read, so a save that keeps failing (a
    full disk) cannot turn the half-hour tick into a health check every tick (review 7). */
 let lastAttempt = null;
+/* Test seam: forget the in-memory hold, as a board start does, so a test can check the saved file's rule alone. */
+function forgetAttempt() { lastAttempt = null; }
 function due(now) {
   const t = now == null ? Date.now() : now;
   if (lastAttempt != null && t - lastAttempt < RETRY_MS) return false;
@@ -307,7 +309,10 @@ function refresh(deps) {
     try {
       const list = deps && typeof deps.accounts === 'function' ? deps.accounts() : require('./accounts').list();
       rows = (Array.isArray(list) ? list : []).filter((r) => r && typeof r.dir === 'string' && r.dir && r.apiKey !== true).slice(0, MAX_ACCOUNTS);
-    } catch { rows = []; }
+    } catch {
+      /* Not knowing which accounts there are is not "no accounts": keep the saved list as it is (review 8). */
+      return read();
+    }
     const accounts = [];
     for (const r of rows) accounts.push(await readAccount(r, deps));   // one at a time: each run is a health check
     /* How many reads in a row had an account that could not be read (due() retries only after the first). */
@@ -326,4 +331,4 @@ function refresh(deps) {
   return inflight;
 }
 
-module.exports = { REFRESH_MS, RETRY_MS, STATES, AUTH_ENV, file, parse, runBases, stateOf, trustedAbove, mayRunForReal, read, view, due, refresh, setRunner };
+module.exports = { forgetAttempt, REFRESH_MS, RETRY_MS, STATES, AUTH_ENV, file, parse, runBases, stateOf, trustedAbove, mayRunForReal, read, view, due, refresh, setRunner };

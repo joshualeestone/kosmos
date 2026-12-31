@@ -13,6 +13,7 @@ process.env.AGENT_WORKFORCE_DATA = SB;
 const store = require('./store');
 const ac = require('./acctconn');
 test.after(() => { try { fs.rmSync(SB, { recursive: true, force: true }); } catch { /* best effort */ } });
+fs.mkdirSync(path.dirname(ac.file()), { recursive: true });   // so every test can run alone (review 8)
 
 function reset() { try { fs.rmSync(ac.file(), { force: true }); } catch { /* none */ } }
 
@@ -85,7 +86,9 @@ test('read: nothing saved reads as never read, and refresh saves what it read, p
     { label: 'work', isDefault: false, ok: false, rows: [] },
   ] });
   assert.ok(!fs.readFileSync(ac.file(), 'utf8').includes('/home/x'), 'no folder path is saved');
-  /* One account could not be read ('work'), so it is retried after RETRY_MS, not REFRESH_MS. */
+  /* One account could not be read ('work'), so it is retried after RETRY_MS, not REFRESH_MS. The in-memory hold is
+     forgotten first, so this checks the saved file's rule and not the hold (review 8). */
+  ac.forgetAttempt();
   assert.equal(ac.due(1000 + ac.RETRY_MS - 1), false);
   assert.equal(ac.due(1000 + ac.RETRY_MS), true);
   /* A second failing read in a row: back to REFRESH_MS, so a permanent failure is not retried every half hour. */
@@ -123,6 +126,13 @@ test('a save that fails still holds the timer back, so a full disk cannot make e
     assert.equal(ac.due(9000 + 1), false, 'held right after the attempt');
     assert.equal(ac.due(9000 + ac.RETRY_MS), true, 'and due again after RETRY_MS');
   } finally { fs.rmSync(ac.file(), { recursive: true, force: true }); }
+});
+
+test('refresh: an account list that cannot be read keeps the saved list as it is', async () => {
+  fs.writeFileSync(ac.file(), JSON.stringify({ at: 7, accounts: [{ label: null, isDefault: true, ok: true, rows: [{ name: 'Ramp', state: 'on' }] }] }));
+  const r = await ac.refresh({ accounts: () => { throw new Error('unreadable'); }, run: () => { throw new Error('must not run'); } });
+  assert.deepEqual(r, { at: 7, accounts: [{ label: null, isDefault: true, ok: true, rows: [{ name: 'Ramp', state: 'on' }] }] });
+  assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).at, 7, 'nothing was saved over it');
 });
 
 test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {

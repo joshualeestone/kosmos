@@ -37063,7 +37063,8 @@ function start(port = PORT) {
       const runnerUpgradeSweep = setInterval(runnerUpgradeTick, 30 * 60 * 1000);
       if (runnerUpgradeSweep && typeof runnerUpgradeSweep.unref === 'function') runnerUpgradeSweep.unref();
       /* kosmos#12022: the Claude account connectors are read again when engine/acctconn.js due() says so (six hours, or
-         once after 30 minutes when an account could not be read), checked every half hour once live execution is on. What keeps a test board from running
+         once after 30 minutes when an account could not be read), checked every five minutes once live execution is on: a
+         tick as long as the retry would land each read one tick late (review 8). due() itself is a file read. What keeps a test board from running
          `claude mcp list` is mayRunForReal inside engine/acctconn.js runList, not this check. */
       const acctconnTick = () => {
         try {
@@ -37074,7 +37075,7 @@ function start(port = PORT) {
       };
       const acctconnFirst = setTimeout(acctconnTick, 3 * 60 * 1000);
       if (acctconnFirst && typeof acctconnFirst.unref === 'function') acctconnFirst.unref();
-      const acctconnSweep = setInterval(acctconnTick, 30 * 60 * 1000);
+      const acctconnSweep = setInterval(acctconnTick, 5 * 60 * 1000);
       if (acctconnSweep && typeof acctconnSweep.unref === 'function') acctconnSweep.unref();
       /* kosmos#8598: after that swap, a running older Codex that starts its code-mode host gets the NEW tree's host and
          every code-mode call fails until it restarts (measured on the card). Once a minute, restart at its next idle
