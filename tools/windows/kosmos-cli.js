@@ -187,7 +187,7 @@ const USAGE = {
     '  kosmos task edit <project-id> <task-number> [--title "<new title>"] [--detail "<new detail>" | --clear-detail]  fix a task\'s title or detail',
     '  kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]  say what finished means for it, or --check <number> "<wording>" to change one (each check: up to 200 characters)',
     '      --clear                                                  take its checks off',
-    '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --file: a met one\'s proof, from your Files folder or this project\'s folder; --built: then mark it built)',
+    '  kosmos task check <project-id> <task-number> <check-number> met|unmet|not-met "<how you checked it>" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --file: a met one\'s proof, from your Files folder or this project\'s folder; --built: then mark it built)',
     '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out; a reason is up to 200 characters)',
     '      [--until-task <n> | --until <date or time> | --until-event "<words>" [--until <date>]]  ...and say what it waits for; Kosmos tells its owner when a task or time is met, or an event\'s date to ask again passes',
     '      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them',
@@ -3548,7 +3548,7 @@ async function taskDoneWhen(ctx, args) {
    token names who reported it; the board refuses a caller it cannot name. kosmos#10650, as install/kosmos: several
    checks in one line, and --built last; the line is read whole before anything is sent, then each check goes through
    the same route in turn, so the task's history is what as many single commands would write. */
-const CHECK_USAGE = 'Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [<check-number> met|unmet "<how>" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)';
+const CHECK_USAGE = 'Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet|not-met "<how you checked it>" [--moved-to <task-number>] [--file <path>] [<check-number> met|unmet "<how>" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)';
 const CHECK_FILE_CONTROL = 'That file\'s path has a line break or another control character in it, so it cannot be kept with the check. Rename the file, then send it again.';
 const MOVED_TO_NEEDS = '--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>.';
 /* kosmos#10650, as install/kosmos _task_check_whole: whether the words (after project and task) are whole checks, three
@@ -3576,7 +3576,9 @@ function checkGroups(words) {
   const seen = new Set();
   let i = 0;
   while (i < w.length) {
-    const [which, verdict, rawHow] = w.slice(i, i + 3);
+    const [which, said, rawHow] = w.slice(i, i + 3);
+    // kosmos#12069, as install/kosmos: task show prints a check reported unmet as "says not met", so those words are taken too.
+    const verdict = said === 'not-met' || said === 'not met' ? 'unmet' : said;
     i += 3;
     let movedToWord = null;
     let file = null;   // kosmos#10697: the path as typed; made whole in taskCheck, before anything is sent

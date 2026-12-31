@@ -9114,6 +9114,8 @@ _task_check_groups() {
   else _task_check_whole "${@:3}" || { say "$_kusage"; exit 2; }; fi
   while [ "$_i" -lt "$_n" ]; do
     _kn="${_w[$_i]}"; _kv="${_w[$((_i + 1))]}"; _kh="${_w[$((_i + 2))]}"; _kt=""; _kf=""; _kmt=0; _i=$((_i + 3))
+    # kosmos#12069: task show prints a check reported unmet as "says not met", so the printed words are taken too.
+    case "$_kv" in not-met|'not met') _kv=unmet ;; esac
     while [ "$_i" -lt "$_n" ] && { [ "${_w[$_i]}" = --moved-to ] || [ "${_w[$_i]}" = --file ]; }; do
       if [ "${_w[$_i]}" = --moved-to ]; then
         [ "$_kmt" = 0 ] || { say "--moved-to is given twice for check $_kn, so nothing was sent."; exit 2; }
@@ -9259,7 +9261,7 @@ cmd_task() {
       say "  kosmos task edit <project-id> <task-number> [--title \"<new title>\"] [--detail \"<new detail>\" | --clear-detail]  fix a task's title or detail"
       say "  kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]  say what finished means for it, or --check <number> \"<wording>\" to change one (each check: up to 200 characters)"
       say "      --clear                                                  take its checks off"
-      say "  kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one's part went to that task; --file: a met one's proof, from your Files folder or this project's folder; --built: then mark it built)"
+      say "  kosmos task check <project-id> <task-number> <check-number> met|unmet|not-met \"<how you checked it>\" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one's part went to that task; --file: a met one's proof, from your Files folder or this project's folder; --built: then mark it built)"
       say "  kosmos task hold <project-id> <task-number> [--because \"<why>\"]  put it on hold (Kosmos stops nudging anyone about it or handing it out; a reason is up to 200 characters)"
       say "      [--until-task <n> | --until <date or time> | --until-event \"<words>\" [--until <date>]]  ...and say what it waits for; Kosmos tells its owner when a task or time is met, or an event's date to ask again passes"
       say "      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them"
@@ -9496,7 +9498,7 @@ cmd_task() {
       # #8464 item 2: <project> <task-number> <check-number> met|unmet "<how>", checked before the board.
       # #8668: an unmet check can end --moved-to <task-number> (the board refuses the rest too).
       # kosmos#10650: several checks in one line, and --built last; the whole line is read before anything is sent.
-      local _kusage="Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [--file <path>] [<check-number> met|unmet \"<how>\" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)"
+      local _kusage="Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet|not-met \"<how you checked it>\" [--moved-to <task-number>] [--file <path>] [<check-number> met|unmet \"<how>\" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)"
       { [ "$#" -ge 5 ] && [ -n "${1:-}" ]; } || { say "$_kusage"; exit 2; }
       # The shape first, as the word count was before several checks: a line that is not whole checks is the usage.
       _task_check_built_last "${@:3}" || _task_check_whole "${@:3}" || { say "$_kusage"; exit 2; }
