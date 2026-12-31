@@ -5,8 +5,8 @@ is split: c2a (this) is a standalone module, `engine/backuppoolwalk.js`, that no
 `backupsnapshot.js`'s walk. The coordinator's `KOSMOS_BACKUP_POOL` switch is off.
 
 ## In this slice
-`storeBatch(deps, items, run)`: items are the walk's chunk names in listing order, each `{ name, piece }` (the plaintext
-piece, so a name can be sealed). For each name, by its table entry:
+`storeBatch(deps, items, run)`: items are the walk's chunk names in listing order, each `{ name, seal }` (seal() gives the
+sealed bytes, called only for a name that is PUT). For each name, by its table entry:
 - PROVED with a lock at or after the manifest lock: listed. Nothing spent.
 - PROVED with a shorter lock: an in-walk extend, batched at most 16 names with their sealed bytes held (64 MiB at 4 MiB
   chunks). Outcomes as the extend pass (c1); `unknown` or NoSuchKey seal and upload from the held bytes.
@@ -23,7 +23,7 @@ piece, so a name can be sealed). For each name, by its table entry:
   (`ended: 'budget'`), and a grant's `remaining` below `run.weeklyCost` ends it the same way.
 
 It returns `{ ended?, proved: Map name -> { key, lockedUntilMs }, spent }`. `ended` is one of `weekly` (transient),
-`access`, `rotate`, `budget`, `poolOff`, `quota`. The caller (c2b) maps each to section 3's period rules.
+`access`, `breaker`, `rotate`, `budget`, `poolOff`, `moved`, `member` (no `quota`: a 429 ends weekly). The caller (c2b) maps each to section 3's period rules.
 
 ## Table change (backuppooltable.js)
 A new record `{ t: 'a', n, md5, size }`, SET ASIDE. At four seals, and only after a POSSIBLY ABSENT answer, the oldest
@@ -81,8 +81,26 @@ separate release record is needed. Compaction keeps them. A load accepts the rec
     are used, not before: they are already counted, and dropping them wastes the allowance the check protects.
   - W6: end 'breaker', code 'etag_mismatch'; the name stays a CANDIDATE.
   - W7: a HEAD proof is journaled at headLockOf(seal) = periodEndMs(seal.period) + 30 d + 15 min, HEAD_LOCK when the
-    period does not read (a set-aside seal loaded from disk carries 2000-W01, so it is always extended: safe).
+    period does not read. (Corrected in round 2: a set-aside seal keeps its real period across a reload, since applyAside
+    moves the existing seal; the 2000-W01 default only fills a record with no period.)
   - W8 and NITs: tests for the regrant and its charge, a dead link never sent, the HEAD refetch, unknown after a 412, a
     lost grant's refund, journaled before the grant, the group order; a name an extend demotes goes round once more.
   - Weakest premise: that a seal's period is never later than the period of the grant its bytes were PUT under. A seal
     is journaled just before its grant in the same run, so a run crossing Monday gets a LATER lock, never an earlier one.
+- Round 2 (opus, 5d81cc490e): 0 BLOCKER, 5 WARNING, 0 CONVENTION, 7 NIT. Fixed:
+  - W1: no regrant once a remaining is low (a regrant is a new counted request).
+  - W2: the in-walk extend is ONE extendPass over all short names, so c1's pass-wide 403 rules hold. DECIDED: the plan's
+    "16 names with sealed bytes held" was for re-uploading from held bytes; this design holds none for an extend (a
+    demoted name goes round again and is sealed in a PUT group of 16), so the extend needs no group.
+  - W3: the pool-head route not offered (404 with no code, the tunnel not signing it) or 409 read_needs_escrowd ends
+    poolOff, never access.
+  - W4: any S3 answer to a candidate's HEAD that is not a 200 is POSSIBLY ABSENT (plan section 3); no answer at all
+    (network, or this Mac refusing) ends weekly.
+  - W5: tests for a set-aside seal matched by a HEAD, a low remaining on a regrant and on an extend, the single extend
+    pass, the set-aside journal refund. 28 tests; round 2 mutants 8 of 8 red.
+  - NITs fixed: a proof the table refuses is never reported; a PUT proof short of floorMs is extended, not listed; the
+    plan's end list and item shape; the 2000-W01 note.
+  - DECIDED (N4): a group's 16 seals are journaled together before its one grant, not one per PUT. A kill after the
+    journal leaves at most 16 seals never PUT; each is a CANDIDATE whose next HEAD answers 404 and is PUT then. Bounded,
+    and it lets one grant serve the group.
+  - DECIDED (N5): storeBatch puts no cap on items; c2b's batch size bounds the plaintext the seal closures keep alive.

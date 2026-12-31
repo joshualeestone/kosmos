@@ -21,15 +21,19 @@
  *            stays a CANDIDATE; the caller ends the run weekly and turns the pool off for 7 days
  *   rotate   a 200 HEAD matching no seal this Mac made: an object it never sealed is at the key
  *   budget   the running charge would pass the re-gated worst case, or the relay's remaining is below a weekly run
- *   moved, poolOff, member  as the extend pass (c1)
+ *   moved, poolOff, member  as the extend pass (c1). The pool-head route NOT OFFERED (a 404 with no code, the tunnel
+ *            not signing it) or 409 read_needs_escrowd is poolOff too (plan section 2b: pool-off for a day)
  *
  * Per name, by its table entry (plan section 3):
  *   PROVED, lock at or after floorMs     listed; nothing spent
- *   PROVED, shorter                      extended (c1's extendPass, groups of IN_WALK_EXTEND); a name it demotes goes on
- *                                        as a CANDIDATE or a new name, once more
+ *   PROVED, shorter                      extended, all of them in ONE extendPass (c1), so c1's pass-wide 403 rules are
+ *                                        judged over the whole step (review c2a r2 W2). No bytes are held for it: a name
+ *                                        it demotes goes round once more as a CANDIDATE or a new name and is sealed then
  *   CANDIDATE (seals or set-aside seals) HEAD first (free, batches of at most 500). A 200 matching any seal proves it;
- *                                        `unknown` drops the seals; 404, or 403 from a link inside its life, is POSSIBLY
- *                                        ABSENT: a new seal and PUT (at four seals the oldest is set aside first)
+ *                                        `unknown` drops the seals; any other answer S3 gave from a link inside its life
+ *                                        (404, 403, 5xx, any other status) is POSSIBLY ABSENT: a new seal and PUT, safe
+ *                                        under If-None-Match (at four seals the oldest is set aside first). No answer at
+ *                                        all (the network, or this Mac refusing the request) ends weekly
  *   none                                 in groups of IN_WALK_PUT: sealed, charged, the seals journaled (flushed), one
  *                                        pool grant, a PUT each (If-None-Match), then the buffers dropped:
  *     200        PROVED at the grant's lock if its ETag is the seal's MD5, else the circuit breaker; the proof clears any
@@ -48,8 +52,7 @@
 const up = require('./backupupload');
 const { extendPass, LINK_MARGIN_MS, endOfAnswer } = require('./backuppoolextend');
 
-const IN_WALK_EXTEND = 16;    // plan section 3: at most 16 names extended in the walk at once (64 MiB held at 4 MiB chunks)
-const IN_WALK_PUT = 16;       // the same bound for sealed bytes held for a grant and its PUTs (review c2a r1 B1)
+const IN_WALK_PUT = 16;       // plan section 3's bound: at most 16 sealed objects held (64 MiB at 4 MiB chunks), review c2a r1 B1
 const HEAD_BATCH = up.MAX_PER_GRANT;
 const PUT_TRIES = 3;
 const HEAD_LOCK = 1;          // a HEAD's proof with no readable period: the earliest the table takes, short of any manifest lock
@@ -103,6 +106,15 @@ async function storeBatch(deps, table, items, ctx, run) {
   const journalBroke = 'the pool walk: the pool name table could not be written';
   const journal = async (job) => { try { return await job(); } catch { return null; } };
   const refused = (out, what) => { const { end, code } = endOfAnswer(out); return stop(end, `the pool walk: ${(out && out.because) || `the ${what} was refused`}`, code); };
+  // The pool-head route not offered, or the relay unable to sign it while it holds an org key in process: pool-off for a
+  // day (plan section 2b), never an access fault (review c2a r2 W3). Anything else as endOfAnswer reads it.
+  const headRefused = (out) => {
+    const o = out || {};
+    const code = o.code || (up.refusalOfAnswer(o) || {}).code || null;
+    const notOffered = code === 'read_needs_escrowd' || (o.status === 404 && !code) || (typeof o.because === 'string' && o.because.includes(`does not sign POST "${up.POOL_HEAD_ROUTE}"`));
+    if (notOffered) return stop('poolOff', `the pool walk: ${o.because || 'the pool-head route is not offered'}`, code || undefined);
+    return refused(out, 'pool-head request');
+  };
   // Anything that may have reached the relay may have been counted (c1's rule): only a request refused before sending is given back.
   const reached = (out) => { const o = out || {}; return !!(o.grantSpent || o.status !== undefined || o.retryLater || o.reached); };
   const charge = (objects, bytes) => {
@@ -128,24 +140,22 @@ async function storeBatch(deps, table, items, ctx, run) {
     const settle = (name, lock) => { proved.set(name, { key: keyOf(name), lockedUntilMs: lock }); };
     const sealsOf = (e) => (e ? e.seals.concat(e.aside, e.proved ? [e.proved] : []) : []);
 
-    // Extend `names` IN_WALK_EXTEND at a time (c1's rules); a name left unproved goes to `cands` or `fresh`.
+    // Extend `names` in one extendPass (c1's rules, pass-wide); a name left unproved goes to `cands` or `fresh`.
     const extend = async (names, cands, fresh) => {
-      for (let i = 0; i < names.length; i += IN_WALK_EXTEND) {
-        const part = names.slice(i, i + IN_WALK_EXTEND);
-        if (!charge(part.length, 0)) return stop('budget', 'the pool walk: extending would pass the running charge');
-        const r = await extendPass({ macRequest: deps.macRequest, fetch: fetchFn, now }, table, part, { owner: ctx.owner, epoch: ctx.epoch, floorMs: ctx.floorMs, bucket: runBucket });
-        // Charged at what was asked, an upper bound on the relay's count (c1): unasked names are given back.
-        refund(part.length - r.asked.length, 0);
-        if (r.bucketPrefix) fixBucket(r.bucketPrefix);
-        if (!r.ok) return stop(r.end, r.because, r.code);
-        for (const name of part) {
-          const e = await table.entry(name);
-          if (e && e.proved && e.proved.lock >= ctx.floorMs) settle(name, e.proved.lock);
-          else if (e && (e.seals.length || e.aside.length || e.proved)) cands.push(name);
-          else fresh.push(name);
-        }
-        if (lowLeft(r.remaining)) return lowStop();
+      if (!names.length) return null;
+      if (!charge(names.length, 0)) return stop('budget', 'the pool walk: extending would pass the running charge');
+      const r = await extendPass({ macRequest: deps.macRequest, fetch: fetchFn, now }, table, names, { owner: ctx.owner, epoch: ctx.epoch, floorMs: ctx.floorMs, bucket: runBucket });
+      // Charged at what was asked, an upper bound on the relay's count (c1): unasked names are given back.
+      refund(names.length - r.asked.length, 0);
+      if (r.bucketPrefix) fixBucket(r.bucketPrefix);
+      if (!r.ok) return stop(r.end, r.because, r.code);
+      for (const name of names) {
+        const e = await table.entry(name);
+        if (e && e.proved && e.proved.lock >= ctx.floorMs) settle(name, e.proved.lock);
+        else if (e && (e.seals.length || e.aside.length || e.proved)) cands.push(name);
+        else fresh.push(name);
       }
+      if (lowLeft(r.remaining)) return lowStop();
       return null;
     };
 
@@ -156,7 +166,8 @@ async function storeBatch(deps, table, items, ctx, run) {
       const lock = was ? e.proved.lock : headLockOf(seal);
       if (!was) {
         if (e && e.proved && (await journal(() => table.demote(name))) === null) return false;
-        if ((await journal(() => table.prove(name, { md5: seal.md5, size: seal.size, lock }))) === null) return false;
+        // A proof the table refuses (null on a failure, false on a refusal) is never reported proved (review c2a r2 N3).
+        if (!(await journal(() => table.prove(name, { md5: seal.md5, size: seal.size, lock })))) return false;
       }
       if (lock >= ctx.floorMs) settle(name, lock); else short.push(name);
       return true;
@@ -171,7 +182,7 @@ async function storeBatch(deps, table, items, ctx, run) {
         const batch = names.slice(i, i + HEAD_BATCH);
         const askedAt = now();
         const a = await up.askPoolHead(deps.macRequest, batch, ctx.owner, runBucket, ctx.epoch);
-        if (!a.ok) return refused(a.out, 'pool-head request');
+        if (!a.ok) return headRefused(a.out);
         fixBucket(a.bucketPrefix);
         const deadline = deadlineOf(askedAt, a.lifetimeMs);
         let k = 0;
@@ -200,11 +211,11 @@ async function storeBatch(deps, table, items, ctx, run) {
             if (h.kind === 'denied') return stop('access', `the pool walk: ${name} exists (412) but its HEAD was refused (403)`);
             return stop('weekly', `the pool walk: the HEAD of ${name} after a 412 did not settle it (${h.code || h.status})`);
           }
-          // POSSIBLY ABSENT: a 404, or a 403 from a link inside its life (the deadline above). Safe to PUT: If-None-Match.
-          if (h.kind === 'absent' || h.kind === 'denied') { putList.push(name); continue; }
-          if (h.kind === 'retry') return stop('weekly', `the pool walk: the HEAD of ${name} failed (${h.code || h.status})`);
-          if (h.status === null) return stop('weekly', `the pool walk: this computer refused the HEAD of ${name} (${h.code})`);
-          return stop('access', `the pool walk: the HEAD of ${name} was refused (${h.status})`);
+          // POSSIBLY ABSENT: any answer S3 gave that is not a 200, from a link inside its life (the deadline above): plan
+          // section 3, safe to PUT under If-None-Match (review c2a r2 W4). No answer at all is not one.
+          if (h.status !== null) { putList.push(name); continue; }
+          if (h.kind === 'retry') return stop('weekly', `the pool walk: the HEAD of ${name} failed (${h.code})`);
+          return stop('weekly', `the pool walk: this computer refused the HEAD of ${name} (${h.code})`);
         }
         // A fresh answer whose links are already in their last minute: asking again would not help (review c2a r1 W4).
         if (k === 0 && batch.length) return stop('weekly', 'the pool walk: a pool-head answer came with no time left on its links');
@@ -255,14 +266,17 @@ async function storeBatch(deps, table, items, ctx, run) {
             const p = now() >= until ? { kind: 'expired', status: null, code: 'link in its last minute' } : await up.putPool(fetchFn, link, object);
             if (p.kind === 'stored') {
               if (typeof p.etag !== 'string' || p.etag.toLowerCase() !== seal.md5) return stop('breaker', `the pool walk: S3 stored ${name} with another ETag than its seal`, 'etag_mismatch');
-              if ((await journal(() => table.prove(name, { md5: seal.md5, size: seal.size, lock: link.retainMs }))) === null) return stop('weekly', journalBroke);
-              settle(name, link.retainMs);
+              if (!(await journal(() => table.prove(name, { md5: seal.md5, size: seal.size, lock: link.retainMs })))) return stop('weekly', journalBroke);
+              // A grant locks to its period's end and more, so at or past floorMs; a shorter one is extended, never listed.
+              if (link.retainMs >= ctx.floorMs) settle(name, link.retainMs); else short.push(name);
               break;
             }
             if (p.kind === 'exists') { after412.push(name); break; }
             const late = now() >= until;
             if (p.kind === 'retry' && tries + 1 < PUT_TRIES && !late) { await sleep(1000 * (tries + 1)); continue; }
             if ((p.kind === 'expired' || (p.kind === 'retry' && late)) && !regranted) {
+              // A regrant is a NEW request the relay counts: never asked for once the relay has said it is low (review c2a r2 W1).
+              if (low) return lowStop();
               if (!charge(1, object.length)) return stop('budget', 'the pool walk: a new grant would pass the running charge');
               const askedAt2 = now();
               const g2 = await up.askPoolGrant(deps.macRequest, [{ name, object }], ctx.owner, runBucket, ctx.epoch);
@@ -323,4 +337,4 @@ async function storeBatch(deps, table, items, ctx, run) {
   }
 }
 
-module.exports = { storeBatch, periodEndMs, headLockOf, IN_WALK_EXTEND, IN_WALK_PUT, PUT_TRIES, HEAD_LOCK };
+module.exports = { storeBatch, periodEndMs, headLockOf, IN_WALK_PUT, PUT_TRIES, HEAD_LOCK };

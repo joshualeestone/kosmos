@@ -90,7 +90,7 @@ function coordinator(b, opts) {
         return { key, url: link(b, key, signedAt, 900, SIGNED), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
       });
       const data = { epoch: 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
-      if (o.remaining) data.remaining = o.remaining;
+      if (o.remainingSeq && o.remainingSeq.length) data.remaining = o.remainingSeq.shift(); else if (o.remaining) data.remaining = o.remaining;
       return { ok: true, data };
     }
     if (route === up.POOL_HEAD_ROUTE) {
@@ -110,7 +110,7 @@ function coordinator(b, opts) {
         if (!rows.has(n) || gone.has(n)) { unknown.push(n); continue; }
         extensions.push({ key: keyOf(n), url: link(b, keyOf(n), signedAt, 900, 'content-length%3Bcontent-md5%3Bhost', '&retention='), headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml });
       }
-      return { ok: true, data: { epoch: 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), extensions, unknown, allowance: { objects: 1000, bytes: null }, remaining: { objects: 990, bytes: null }, pool_lists_remaining: 39, manifests_remaining: 20 } };
+      return { ok: true, data: { epoch: 1, period: '2026-W53', retain_until: retain, expires_at: iso(expMs), extensions, unknown, allowance: { objects: 1000, bytes: null }, remaining: o.extendRemaining || { objects: 990, bytes: null }, pool_lists_remaining: 39, manifests_remaining: 20 } };
     }
     throw new Error(`unexpected route ${route}`);
   };
@@ -314,9 +314,11 @@ test('bad input and a broken table end weekly, never a rejected promise', () => 
   assert.equal((await pw.storeBatch(deps(c), t, [{ name: 'zz', seal: () => object(1) }], ctx, runOf())).end, 'weekly');
   const broken = Object.create(t);
   broken.addSeal = () => Promise.reject(new Error('EIO'));
-  const r = await pw.storeBatch(deps(c), broken, [item(1)], ctx, runOf());
+  const run = runOf();
+  const r = await pw.storeBatch(deps(c), broken, [item(1)], ctx, run);
   assert.equal(r.end, 'weekly');
   assert.match(r.because, /could not be written/);
+  assert.deepEqual(run.charge, { objects: 0, bytes: 0 }, 'the group\'s charge given back: nothing was asked');
   assert.deepEqual(c.calls, [], 'nothing asked once the seal could not be journaled');
 }));
 
@@ -447,4 +449,103 @@ test('a name a HEAD proved and the extend then demotes goes round once more: HEA
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE, up.POOL_HEAD_ROUTE, up.GRANT_ROUTE]);
   assert.ok(b.stored.has(keyOf(pname(1))));
   assert.ok(r.proved.get(pname(1)).lockedUntilMs > FLOOR);
+}));
+
+test('a HEAD 200 matching a SET-ASIDE seal proves the name, never ROTATES', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { rows: [pname(1)] });
+  b.stored.set(keyOf(pname(1)), object(1));
+  // The stored bytes' seal is the oldest, set aside at four seals by an earlier possibly-absent answer.
+  await t.addSeal(pname(1), sealOf(1, '2026-W40'));
+  for (const n of [11, 12, 13]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`old ${n}`)), size: 5000 + n, period: '2026-W45' });
+  await t.setAside(pname(1));
+  assert.equal((await t.entry(pname(1))).aside[0].md5, md5hex(object(1)), 'the test premise: the match is set aside');
+  const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE]);
+  const e = await t.entry(pname(1));
+  assert.equal(e.proved.md5, md5hex(object(1)));
+  assert.deepEqual(e.aside, [], 'the HEAD settled it');
+}));
+
+test('a low remaining: never a regrant after it, and one on a regrant or an extend answer ends the batch too', () => at(async (b) => {
+  const expired = [403, {}, '<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>'];
+  // Low on the first grant, then its link expires: no regrant is asked for.
+  let t = await newTable(), c = coordinator(b, { remaining: { objects: 5, bytes: null } });
+  b.script.set(`PUT ${keyOf(pname(1))}`, [expired]);
+  let r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.end, 'budget');
+  assert.deepEqual(c.routes(), [up.GRANT_ROUTE]);
+  // Low on the regrant: its link is used, then the batch ends.
+  t = await newTable(); c = coordinator(b, { remainingSeq: [{ objects: 500, bytes: null }, { objects: 5, bytes: null }] });
+  b.script.set(`PUT ${keyOf(pname(2))}`, [expired]);
+  r = await pw.storeBatch(deps(c), t, [item(2), item(3)], ctx, runOf());
+  assert.equal(r.end, 'budget');
+  assert.deepEqual(c.routes(), [up.GRANT_ROUTE, up.GRANT_ROUTE], 'the group is not finished: one regrant, then the end');
+  assert.ok(r.proved.has(pname(2)));
+  // Low on an extend answer: what it extended is listed, then the batch ends.
+  t = await newTable(); c = coordinator(b, { rows: [pname(4)], extendRemaining: { objects: 5, bytes: null } });
+  b.stored.set(keyOf(pname(4)), object(4));
+  await t.addSeal(pname(4), sealOf(4)); await t.prove(pname(4), { md5: sealOf(4).md5, size: sealOf(4).size, lock: Date.now() + DAY });
+  r = await pw.storeBatch(deps(c), t, [item(4)], ctx, runOf());
+  assert.equal(r.end, 'budget');
+  assert.ok(r.proved.get(pname(4)).lockedUntilMs > FLOOR);
+}));
+
+test('every short lock is extended in ONE pass, charged at what was asked', () => at(async (b) => {
+  const names = [];
+  for (let i = 300; i < 317; i++) names.push(i);
+  const t = await newTable(), c = coordinator(b, { rows: names.map(pname) }), run = runOf();
+  for (const i of names) {
+    b.stored.set(keyOf(pname(i)), object(i));
+    await t.addSeal(pname(i), sealOf(i)); await t.prove(pname(i), { md5: sealOf(i).md5, size: sealOf(i).size, lock: Date.now() + DAY });
+  }
+  const r = await pw.storeBatch(deps(c), t, names.map((i) => item(i)), ctx, run);
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(c.routes(), [up.EXTEND_ROUTE]);
+  assert.equal(c.calls[0][1].names.length, names.length);
+  assert.deepEqual(run.charge, { objects: names.length, bytes: 0 });
+}));
+
+test('a CANDIDATE HEAD answering 5xx or 400 is POSSIBLY ABSENT; no answer at all ends weekly', () => at(async (b) => {
+  for (const status of [503, 400]) {
+    const i = 400 + status % 100, t = await newTable(), c = coordinator(b, { rows: [pname(i)] });
+    await t.addSeal(pname(i), sealOf(i));
+    b.script.set(`HEAD ${keyOf(pname(i))}`, [[status]]);
+    const r = await pw.storeBatch(deps(c), t, [item(i)], ctx, runOf());
+    assert.equal(r.ok, true, `${status}: ${r.because}`);
+    assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE, up.GRANT_ROUTE], `${status}`);
+  }
+  const t = await newTable(), c = coordinator(b, { rows: [pname(450)] });
+  await t.addSeal(pname(450), sealOf(450));
+  const noAnswer = async (url, opts) => { if (opts && opts.method === 'HEAD') { const e = new Error('fetch failed'); e.cause = { code: 'ECONNRESET' }; throw e; } return fetch(url, opts); };
+  const r = await pw.storeBatch(deps(c, { fetch: noAnswer }), t, [item(450)], ctx, runOf());
+  assert.equal(r.end, 'weekly');
+  assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE]);
+}));
+
+test('the pool-head route not offered, or read_needs_escrowd, is poolOff; another refusal is not', () => at(async (b) => {
+  const cases = [
+    [{ ok: false, because: 'refused (HTTP 409 on /v1/org/backup/pool-head, code read_needs_escrowd)', refusal: { status: 409, code: 'read_needs_escrowd' } }, 'poolOff'],
+    [{ ok: false, because: 'refused (HTTP 404 on /v1/org/backup/pool-head)', refusal: { status: 404 } }, 'poolOff'],
+    [{ ok: false, because: `the connector does not sign POST "${up.POOL_HEAD_ROUTE}"` }, 'poolOff'],
+    [{ ok: false, because: 'refused (HTTP 403 on /v1/org/backup/pool-head, code forbidden)', refusal: { status: 403, code: 'forbidden' } }, 'access'],
+  ];
+  for (const [answer, end] of cases) {
+    const t = await newTable(), c = coordinator(b, { refuse: { [up.POOL_HEAD_ROUTE]: answer } });
+    await t.addSeal(pname(1), sealOf(1));
+    const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+    assert.equal(r.end, end, answer.because);
+  }
+}));
+
+test('a set-aside that cannot be journaled gives the group\'s charge back and asks for nothing', () => at(async (b) => {
+  const t = await newTable(), c = coordinator(b, { rows: [pname(1)] }), run = runOf();
+  for (const n of [11, 12, 13, 14]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`old ${n}`)), size: 5000 + n, period: '2026-W45' });
+  const broken = Object.create(t);
+  broken.setAside = () => Promise.reject(new Error('EIO'));
+  const r = await pw.storeBatch(deps(c), broken, [item(1)], ctx, run);
+  assert.equal(r.end, 'weekly');
+  assert.match(r.because, /could not be written/);
+  assert.deepEqual(run.charge, { objects: 0, bytes: 0 });
+  assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE], 'no grant asked');
 }));
