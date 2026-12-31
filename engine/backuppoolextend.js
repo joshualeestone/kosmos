@@ -32,8 +32,8 @@
  *   'moved'   the answer is under another key epoch (otherEpoch) or bucket (otherBucket): rotation is the caller's.
  *   'poolOff' the relay says the pool is not on here (backup_pool_off).
  *   'member'  the member's or relay's state: own_lineage, org_consent_changed, backup_not_member, backup_off,
- *             backup_not_in_words, personal_backup_key_pending, org_unpaid, org_seats_lapsed,
- *             backup_own_bucket_off, backup_family. `code` says which, for today's reason.
+ *             backup_not_in_words, personal_backup_key_pending, org_unpaid, backup_own_bucket_off.
+ *             `code` says which, for today's reason.
  * Also weekly: a coordinator 408, replayed after askSigned's fresh signature, a 401 with no code (this Mac's clock or
  * identity), and a request this Mac's own fetch refused. `bucketPrefix` is returned when the caller gave no bucket: the first answer's,
  * which every later answer of the pass must share.

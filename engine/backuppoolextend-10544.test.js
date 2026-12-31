@@ -408,3 +408,11 @@ test('review c1 r5: an answer of two or more all 403 after earlier 200s is acces
   assert.equal(r2.end, 'access', r2.because);
   assert.match(r2.because, /also answered NoSuchKey/);
 });
+
+test('review c1 r6: a pass of one request answered 403 is access, and nothing is demoted', async () => {
+  const { t } = await tableWith([1], SHORT);
+  const r = await run(coordinator({ rows: [pname(1)] }), bucket(() => denied), t, [pname(1)]);
+  assert.equal(r.end, 'access', r.because);
+  assert.deepEqual(r.demoted, []);
+  assert.ok(t.names.get(pname(1)).proved);
+});
