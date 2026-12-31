@@ -62,6 +62,7 @@ const MANIFEST_ROUTE = '/v1/org/backup/manifest';
 const HANDOVER_GRANT_ROUTE = '/v1/mac/org/handover/grant';
 const HANDOVER_MANIFEST_ROUTE = '/v1/mac/org/handover/manifest';
 const POOL_HEAD_ROUTE = '/v1/org/backup/pool-head';   // kosmos-relay#1177
+const EXTEND_ROUTE = '/v1/org/backup/extend';        // kosmos#10544 step 4 (kosmos-relay PATH_EXTEND)
 const POOL_NAME = /^[0-9a-f]{64}$/;                  // the coordinator's pool_name_ok (crate backuppool POOL_NAME_LEN)
 const POOL_HEAD_WINDOW_MS = 5 * 60 * 1000;           // a pool-head link's lifetime (kosmos-relay#1177)
 const PLAIN_SEGMENT = /^[A-Za-z0-9._:-]+$/;
@@ -228,7 +229,7 @@ const manifestBind = (bytes) => ({ header: 'x-amz-checksum-sha256', value: sha25
    segment or a virtual-hosted bucket, the query exactly the SigV4 set (each once), and a signed lifetime of at most
    `maxMs` and at least MIN_LINK_S that ends at `expiresAtMs`. `longWhat` and `whose` name the limit and the answer in
    a refusal. Returns { ok: true, url, pre, signedAtMs, xe } or { ok: false, because }. */
-function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, whose) {
+function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, whose, emptyQuery = []) {
   // One key rule for every link (review b1 r9): text, not empty, and within S3's limit in UTF-8 bytes.
   if (typeof key !== 'string' || !key || Buffer.byteLength(key) > MAX_KEY_LEN) return { ok: false, because: `${label} has no usable key` };
   // Every caller reads expires_at first; this keeps a NaN from passing the signed-time check below (review b1 r6).
@@ -256,7 +257,9 @@ function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, 
   // A local coordinator's bucket may also be the host alone (review b1 r3); this is reached only by its urls.
   if (!(pre === '/' || /^\/[^/]+\/$/.test(pre))) return { ok: false, because: `${label}'s url path is not its key under one bucket segment` };
   const qnames = [...url.searchParams.keys()];
-  for (const q of qnames) if (!QUERY_ALLOWED.includes(q)) return { ok: false, because: `${label}'s url carries a parameter it may not (${q})` };
+  // `emptyQuery` (a retention link's `retention`, kosmos#10544 b2): names that must also be there, each with no value.
+  for (const q of qnames) if (!QUERY_ALLOWED.includes(q) && !emptyQuery.includes(q)) return { ok: false, because: `${label}'s url carries a parameter it may not (${q})` };
+  for (const q of emptyQuery) if (url.searchParams.get(q) !== '') return { ok: false, because: `${label}'s url has no empty ${q} parameter` };
   if (new Set(qnames).size !== qnames.length) return { ok: false, because: `${label}'s url repeats a parameter` };
   for (const q of QUERY_ALLOWED) if (!url.searchParams.get(q)) return { ok: false, because: `${label}'s url has no ${q}` };
   // The signing time is the one the url's signature covers; expires_at must agree with it, and a lock is measured
@@ -686,6 +689,149 @@ async function askPoolGrant(macRequest, entries, owner, runBucket, epoch) {
    MD5: a mismatch is the circuit breaker); { kind: 'exists' } on ANY 412, never 'present'; the rest as putOne. */
 const putPool = (fetchFn, up, bytes, timeoutMs) => putOne(fetchFn, up, bytes, false, timeoutMs, true);
 
+/* ---- kosmos#10544 poolup slice b2: /extend and the retention request (plan sections 3 and 4) ---- */
+
+/* The PutObjectRetention body for a COMPLIANCE lock until `retainUntil` (the coordinator's ISO string), byte for byte as
+   kosmos-relay's retention_xml builds and signs it. */
+const retentionXml = (retainUntil) =>
+  `<Retention xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Mode>COMPLIANCE</Mode><RetainUntilDate>${retainUntil}</RetainUntilDate></Retention>`;
+const RETENTION_SIGNED = 'content-length;content-md5;host';
+// The coordinator's iso(): whole seconds, UTC, a Z (backup.rs iso). Any other spelling is not the body it signed.
+const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/* An answer's count of what is left (kosmos-relay#1178): a non-negative safe integer, else null (unknown). */
+const countOf = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+
+/* Check one lock extension (plan section 4): the exact pool key of `name` under the run's owner; the url as every link
+   (https to S3, the key in the path, signed lifetime at most a grant's, agreeing with expires_at) with its query exactly
+   the SigV4 set plus an empty `retention`; signing exactly content-length, content-md5 and host; sending only
+   content-md5 (and content-length, if listed, equal to the body's); the body exactly retentionXml(retainUntil) and
+   content-md5 that body's MD5. The lock date is the answer's, checked once by parseExtend. Returns
+   { ok, ext: { key, url, headers, body }, prefix, signedAtMs } or { ok: false, because }. */
+function checkRetention(e, name, label, retainUntil, expiresAtMs, owner, allowHttp) {
+  if (!e || typeof e !== 'object') return { ok: false, because: `${label} is not an object` };
+  const kp = poolKeyProblem(e.key, name, owner);
+  if (kp) return { ok: false, because: `${label}'s key ${kp}` };
+  const l = checkLink(e.key, e.url, label, expiresAtMs, allowHttp, GRANT_WINDOW_MS, 'a grant', "the answer's", ['retention']);
+  if (!l.ok) return l;
+  const { url, pre, signedAtMs } = l;
+  if (String(url.searchParams.get('X-Amz-SignedHeaders')).toLowerCase() !== RETENTION_SIGNED) return { ok: false, because: `${label} does not sign exactly ${RETENTION_SIGNED}` };
+  const body = retentionXml(retainUntil);
+  if (e.body !== body) return { ok: false, because: `${label}'s body is not the COMPLIANCE lock until ${retainUntil}` };
+  if (!e.headers || typeof e.headers !== 'object' || Array.isArray(e.headers)) return { ok: false, because: `${label} has no headers` };
+  const headers = {};
+  const names = new Set();
+  for (const [k, v] of Object.entries(e.headers)) {
+    const lk = k.toLowerCase();
+    if (lk !== 'content-md5' && lk !== 'content-length') return { ok: false, because: `${label} asks to send a header it may not (${k})` };
+    if (names.has(lk)) return { ok: false, because: `${label} lists ${lk} twice` };
+    names.add(lk);
+    if (typeof v !== 'string' && typeof v !== 'number') return { ok: false, because: `${label} has a header that is not text` };
+    headers[k] = String(v);
+  }
+  if (headerOf(headers, 'content-md5') !== md5b64(Buffer.from(body))) return { ok: false, because: `${label} does not bind its body's MD5` };
+  const cl = headerOf(headers, 'content-length');
+  if (cl !== undefined && cl !== String(Buffer.byteLength(body))) return { ok: false, because: `${label} does not bind its body's length` };
+  return { ok: true, ext: { key: e.key, url: url.toString(), headers, body }, prefix: `${url.host}${pre}`, signedAtMs };
+}
+
+/* Check an /extend answer against the names asked (kosmos-relay coordinator/src/backup.rs ExtendResp): every name in
+   exactly one of `extensions` (by key, never by position) and `unknown`, nothing else; the answer's epoch, and every key
+   under it; one bucket, the run's if it has one; `retain_until` the coordinator's ISO form, at or after `floorMs` (this
+   run's manifest lock) and 29 to 39 days from each link's signed start, the PUT ceiling (checkOne's). Returns
+   { ok, expiresAtMs, retainMs, extensions: Map name -> { key, url, headers, body }, unknown: Set, bucketPrefix, owner,
+   period, remaining, poolListsRemaining, manifestsRemaining } or { ok: false, because, otherEpoch? }. */
+function parseExtend(data, names, owner, runBucket, epoch, floorMs) {
+  const allowHttp = httpForTests;
+  if (!data || typeof data !== 'object') return { ok: false, because: 'the extend answer is not an object' };
+  if (!Array.isArray(data.extensions) || !Array.isArray(data.unknown)) return { ok: false, because: 'the extend answer has no extensions and unknown lists' };
+  const expiresAtMs = expiryMs(data.expires_at);
+  const retainUntil = data.retain_until;
+  const retainMs = typeof retainUntil === 'string' && ISO_SECONDS.test(retainUntil) ? Date.parse(retainUntil) : NaN;
+  if (data.extensions.length) {
+    if (!Number.isFinite(expiresAtMs)) return { ok: false, because: 'the extend answer has no readable expires_at' };
+    if (!Number.isFinite(retainMs)) return { ok: false, because: 'the extend answer has no retain_until in the coordinator\'s form' };
+    if (retainMs < floorMs) return { ok: false, because: `the extend answer locks until ${retainUntil}, before this run's manifest lock` };
+  }
+  // The epoch first, as the pool-head answer's: `unknown` under another epoch says nothing about this one's objects.
+  const ep = epochProblem(data, data.extensions.map((x) => (x && typeof x.key === 'string' ? x.key : '')), epoch, 'the extend answer');
+  if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
+  const asked = new Set(names);
+  const extensions = new Map(), unknown = new Set();
+  let bucketPrefix = null, answerOwner = null;
+  for (let i = 0; i < data.extensions.length; i++) {
+    const x = data.extensions[i];
+    const name = x && typeof x.key === 'string' ? x.key.split('/')[4] : undefined;
+    if (!asked.has(name)) return { ok: false, because: `extension ${i} is for a name nobody asked about` };
+    if (extensions.has(name)) return { ok: false, because: `extension ${i} repeats a name` };
+    const c = checkRetention(x, name, `extension ${i}`, retainUntil, expiresAtMs, owner || answerOwner, allowHttp || localUploadOk(x));
+    if (!c.ok) return c;
+    answerOwner = ownerOf(x.key);
+    // The lock's length from this link's own signed start (the date is the answer's, one for all).
+    const lockFor = retainMs - c.signedAtMs;
+    if (lockFor < LOCK_MIN_MS || lockFor > LOCK_MAX_MS) return { ok: false, because: `extension ${i}'s lock is not 29 to 39 days` };
+    if (bucketPrefix === null) bucketPrefix = c.prefix; else if (c.prefix !== bucketPrefix) return { ok: false, because: `extension ${i}'s url is not under the answer's bucket path` };
+    extensions.set(name, c.ext);
+  }
+  for (const n of data.unknown) {
+    if (!asked.has(n)) return { ok: false, because: 'the extend answer lists unknown a name nobody asked about' };
+    if (extensions.has(n) || unknown.has(n)) return { ok: false, because: 'the extend answer lists a name twice' };
+    unknown.add(n);
+  }
+  if (extensions.size + unknown.size !== asked.size) return { ok: false, because: 'the extend answer leaves a name out' };
+  if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, because: `the extend answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
+  return { ok: true, expiresAtMs, retainMs: Number.isFinite(retainMs) ? retainMs : null, extensions, unknown, bucketPrefix, owner: answerOwner,
+    period: typeof data.period === 'string' ? data.period : null, remaining: remainingOf(data.remaining),
+    poolListsRemaining: countOf(data.pool_lists_remaining), manifestsRemaining: countOf(data.manifests_remaining) };
+}
+
+/* Ask /extend about 1 to 500 distinct pool names. `floorMs` is this run's manifest lock: an answer locking earlier is
+   refused. Resolves as askSigned; a 429 backup_quota reads retryLater, and the walk decides what it means (plan
+   section 3: the pool run ends and falls through to weekly). Each known name spends one object of the allowance, so a
+   refused answer keeps askSigned's grantSpent. */
+async function askExtend(macRequest, names, owner, runBucket, epoch, floorMs) {
+  if (!isKeyEpoch(epoch) || typeof epoch !== 'string') return { ok: false, out: { grantSpent: false, because: 'an extend request needs the key epoch its names were sealed under, as a context id' } };
+  if (!Array.isArray(names) || names.length < 1 || names.length > MAX_PER_GRANT || !names.every((n) => typeof n === 'string' && POOL_NAME.test(n)) || new Set(names).size !== names.length) {
+    return { ok: false, out: { grantSpent: false, because: `an extend request names 1 to ${MAX_PER_GRANT} distinct pool names` } };
+  }
+  if (!Number.isFinite(floorMs)) return { ok: false, out: { grantSpent: false, because: "an extend request needs this run's manifest lock to check its date against" } };
+  return askSigned(macRequest, EXTEND_ROUTE, () => ({ names: names.slice(), nonce: freshNonce() }), (d) => parseExtend(d, names, owner, runBucket, epoch, floorMs));
+}
+
+/* Send one lock extension (a PutObjectRetention). Never thrown; returns { kind, status, code }:
+     extended   200
+     nosuchkey  404 NoSuchKey (the object is gone; the walk makes the name a CANDIDATE)
+     denied     403 AccessDenied, not expiry (S3's answer for a missing key to a key that cannot list: the walk decides,
+                from the whole answer, whether it is possibly absent or an access fault)
+     expired    403 "Request has expired"
+     retry      RequestTimeTooSkewed, RequestTimeout, IncompleteBody, 409, 429, 5xx, a network failure or a timeout
+     refused    a redirect (never followed), any other 4xx, or fetch refusing the request itself */
+async function putRetention(fetchFn, ext, timeoutMs = HEAD_TIMEOUT_MS) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), Math.max(1, timeoutMs));
+  try {
+    const r = await fetchFn(ext.url, { method: 'PUT', headers: ext.headers, body: ext.body, redirect: 'manual', signal: ac.signal });
+    let text = '';
+    if (r.status !== 200) { try { text = await headOf(r, 8192); } catch { /* the code is optional */ } }
+    else { try { await r.body?.cancel(); } catch { /* nothing to read */ } }
+    const code = (/<Code>([A-Za-z]+)<\/Code>/.exec(text) || [])[1] || null;
+    const s = r.status;
+    if (s === 200) return { kind: 'extended', status: s, code };
+    if (s === 404 && code === 'NoSuchKey') return { kind: 'nosuchkey', status: s, code };
+    if (s === 403 && code === 'AccessDenied' && /Request has expired/.test(text)) return { kind: 'expired', status: s, code };
+    if (s === 403 && code === 'AccessDenied') return { kind: 'denied', status: s, code };
+    if (code === 'RequestTimeTooSkewed' || (s === 400 && (code === 'RequestTimeout' || code === 'IncompleteBody'))) return { kind: 'retry', status: s, code };
+    if (s === 429 || s === 409 || (s >= 500 && s !== 501)) return { kind: 'retry', status: s, code };
+    return { kind: 'refused', status: s, code };
+  } catch (err) {
+    const c = err && ((err.cause && err.cause.code) || err.code);
+    if (LOCAL_CODES.has(c) || (err && err.name === 'TypeError' && !err.cause && !ac.signal.aborted)) return { kind: 'refused', status: null, code: c || 'local' };
+    return { kind: 'retry', status: null, code: ac.signal.aborted ? 'timeout' : (c || 'network') };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 /* Check one pool-head link (plan section 3): https to an S3 host (a loopback coordinator's in tests), the exact pool key
    in the path under one bucket segment or a virtual-hosted bucket, the query exactly the SigV4 set, signing only
    `host`, lasting at most the route's five minutes and agreeing with expires_at. Returns { ok, url, prefix } or
@@ -1085,4 +1231,4 @@ async function eachLimited(items, n, fn) {
   if (failed) throw failed.err;
 }
 
-module.exports = { POOL_HEAD_ROUTE, poolGrantBody, parsePoolGrant, askPoolGrant, putPool, parsePoolHead, askPoolHead, headPool, headProves, storedMatches, allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, refusalOfAnswer, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
+module.exports = { EXTEND_ROUTE, retentionXml, parseExtend, askExtend, putRetention, POOL_HEAD_ROUTE, poolGrantBody, parsePoolGrant, askPoolGrant, putPool, parsePoolHead, askPoolHead, headPool, headProves, storedMatches, allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, refusalOfAnswer, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
