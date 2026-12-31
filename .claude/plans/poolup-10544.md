@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.18 (written whole after nine design reviews, then rounds 10 to 27 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.19 (written whole after nine design reviews, then rounds 10 to 28 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -218,10 +218,13 @@ starts from an empty table and gates on upper bounds; a tree too large for that 
 more and loses no backup (review 24).
 
 ## 2. Before anything is spent, in order
-EVERY POOL STEP BEFORE 2d IS CAUGHT (review 27): consuming a leftover run mark, reading poolOffUntil and the period's
-marks, the probe and the gate each run in a catch, and any throw makes this run weekly-mode (the run's backup goes on as
-today; a throw there would otherwise reach backuprun.js:166-167, no backup). Null period records read as no records,
-and a null mark as unset.
+EVERY POOL STEP BEFORE AND AT 2e IS CAUGHT (review 27 and 28): consuming a leftover run mark, reading poolOffUntil
+and the period's marks, the probe, 2d's table step and the gate each run in a catch, and any throw makes this run
+weekly-mode (the run's backup goes on as today; a throw there would otherwise reach backuprun.js:166-167, no backup); a
+throw after the run mark is written clears it and records weekly, reason failure, in one write. Null period records
+read as no records, and a null mark as unset. A state write that left the pool block out (a key field failed
+validation, a code bug, since forEpoch always builds valid ones) also left out the run mark and any rotation: such a
+run spends nothing on the pool and goes weekly (review 28).
 a. Weekly mode (today's path, unchanged in what it spends and decides) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
    {period, started, kind: run or fill} is written to the state file ONCE 2c PASSES (after the probe, 2b, which gives the period),
    immediately before 2d's table load, by every run that reaches 2d, and by a fill (kind fill) as 2f says; every ending clears it IN THE SAME STATE WRITE that
@@ -232,8 +235,8 @@ a. Weekly mode (today's path, unchanged in what it spends and decides) if the sw
    fills, write the mark; a run weekly before 2d never does. It is NOT an
    access fault (review 16: an app update or a shutdown mid-run would otherwise turn the pool off): a crash loop in
    pool code costs at most one run a period, after which the period is weekly, so the backup is never absent and no
-   breaker is needed. A leftover mark from a fill (kind fill) only sets that period's fill-done mark. Nothing else
-   reads it.
+   breaker is needed. A leftover mark from a fill (kind fill) is consumed with no further effect: its fill-done mark
+   was written before it (2f). Nothing else reads it.
 b. The probe, spending nothing, on every run with the switch on (weekly runs included, so each knows its period): /extend of one fresh random 64-hex name (answered `unknown`). Its answer gives the
    PERIOD this run uses everywhere; the marks are keyed by it. Then weekly
    mode if the period is marked weekly-mode or pool-lists-used-up; once a period runs weekly it stays weekly. The
@@ -288,16 +291,19 @@ f. FILL PASS (the bootstrap; review 14 showed weekly runs alone never create a p
    about half the allowance would never enter the pool). Only when ALL hold: the switch is on and the pool not off; this
    period's backup COMPLETED in weekly mode because 2e chose weekly (never in a period whose pool run failed, and never
    in a period marked weekly for any other reason); the period ends within 24 hours (the probe's period gives its end);
-   the tree is not one 2e's residual excludes (judged with every file's KNOWN cost, after the tick's backup has
-   recorded it); the period has no fill-done mark. Once, after that tick's backup, in this order: a SECOND PROBE (the
-   backup has spent since the run's probe), and no fill unless its period equals the eligible period (a tick ending
-   past Monday never fills the new period before its backup); then the fill-done mark, keyed to that period, in its
-   own state write, so a kill can never repeat the fill; it is written FIRST, before anything that touches the table (review 27: a crash in the table
-   step must not repeat every tick of the last day; the fill-done mark spends nothing); then the fill judges the
+   the period has no fill-done mark (all from the state file, none from the table). Once, after that tick's backup, in
+   this order: a SECOND PROBE (the backup has spent since the run's probe), and no fill unless its period equals the
+   eligible period (a tick ending past Monday never fills the new period before its backup); then the fill-done mark,
+   keyed to that period, in its own state write, so a kill can never repeat the fill; it is written FIRST, before
+   anything that touches the table (review 27 and 28: a crash in a table load, the residual test's included, must not
+   repeat every tick of the last day; the fill-done mark spends nothing); then, with the table loaded, the residual
+   test (the tree is not one 2e's residual excludes, judged with every file's KNOWN cost, after the tick's backup has
+   recorded it; if it is, no fill, nothing spent); then the fill judges the
    rotation triggers as 2d does (review 26): if ROTATION OWED is set, or the table reads MISSING or MISMATCH, it does
    not fill (nothing spent) and leaves the rotation to the next run that reaches 2d, since a fill under a key that run
    throws away would lock objects nobody can use; otherwise it takes the MOVED, FRESH, ADOPT or STRAY reading, loads the
-   table, and writes the run mark (kind fill) before the first spending request; then it
+   table, and writes the run mark (kind fill) before the first spending request (a table parse failure in the fill sets
+   ROTATION OWED in the write that ends the fill, since a fill records no weekly mark); then it
    seals and PUTs pool chunks for files that are not all PROVED, in listing order, exactly as the walk's "Otherwise" arm
    (seal journaled, pool grant, PUT, 412 to HEAD, HEAD-first on a CANDIDATE), and writes NO manifest; it writes stat
    cache entries (section 1). Its budget: the second probe's `remaining` minus one eighth of its `allowance` (#1178), in objects and
@@ -438,8 +444,9 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   figure; an answer without `remaining` is pool-off. Fill: writes stat cache entries so the next period predicts them;
   runs only in the last 24 hours of a weekly-by-choice period, never after a failed pool run, once; a fill rotation
   does not start a second key in the period; a fill access fault counts toward the access rule; a killed fill never
-  repeats; the fill re-probes after the backup. A leftover mark makes its period weekly, is consumed once, and is
-  never an access fault. Pool mode is refused unless 8 manifest grant
+  repeats; the fill re-probes after the backup. A leftover mark of kind run, in a period with no reason, makes its
+  period weekly; a leftover mark of kind fill has no further effect; either is consumed once and is never an access
+  fault. Pool mode is refused unless 8 manifest grant
   requests remain within the 40. A scan-rules change (an app update) makes every entry unpredicted; a weekly-only tree
   has known costs; a weekly-by-choice period interrupted once still fills; a fill whose second probe names the next
   period does nothing.
@@ -457,20 +464,23 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   Review 24: a kept block keeps every field through forEpoch and withPool (ROTATION OWED and bucket included); a new
   epoch's block keeps the period records and TABLE KEY ID; a member key change sets ROTATION OWED and a weekly run
   carries it unrotated; a skewed probe period sets no period mark.
-  Review 25: a member key change rotates at 2d with no table made first; a pool field that fails validation is written
-  null with ROTATION OWED and the backup completes; a malformed field reads null and the breakers survive; a missing
+  Review 25: a member key change rotates at 2d with no table made first; a non-key pool field that fails validation is
+  written null with ROTATION OWED and the backup completes; a malformed field reads null and the breakers survive; a missing
   block with a table reads UNKNOWN; a new epoch copies every period's records; a skewed run writes no WEEKLY-TABLE mark.
   Review 26: a block with an unreadable namingKey (or epoch, or memberKeyId) is dropped and a weekly run before 2d
-  completes its backup; a missing block with a table keeps ROTATION OWED through the writes at :141 and :156; a fill with
-  ROTATION OWED, MISSING or MISMATCH spends nothing and writes no mark; a fill after a new epoch takes MOVED first; period
+  completes its backup; a missing block with a table has ROTATION OWED found again by the parse after the writes at :141
+  and :156; a fill with ROTATION OWED, MISSING or MISMATCH spends nothing (its fill-done mark is already written); a fill after a new epoch takes MOVED first; period
   records are capped at 8.
   Review 27: a namingKeyId that does not match namingKey drops the block; a key field that fails validation on a write
   leaves the block out; a throw in any pool step before 2d (a corrupt run mark, a null period record) leaves the backup
   complete in weekly mode; a fill that crashes in its table step does not run again that period; a malformed non-key
   field found at read sets ROTATION OWED.
+  Review 28: a fill whose table load crashes runs once (fill-done written before the load); a throw at the gate clears
+  the run mark and records weekly; a write that left the block out spends nothing on the pool; a fill's table parse
+  failure sets ROTATION OWED in its ending write.
 - Re-gate: a coordinator answering `unknown` for every extend name ends the run before any upload and the weekly run
-  fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark makes the period
-  weekly. A new epoch keeps the period's marks.
+  fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark of kind run, in a
+  period with no reason, makes the period weekly. A new epoch keeps the period's marks.
 - Probe: spends nothing; gives the period and lock; each outcome; the tunnel text stubbed with a control route.
 - Two killed runs on one name (three seals; the HEAD matches the first); a transient HEAD keeps the seals and does not
   rotate; a Sunday run does not re-extend this week's locks; a run crossing Monday ends as newPeriod; a lasting access fault falls through to weekly in the same tick; a bucket change rotates once, not every period.
@@ -675,3 +685,8 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   key check was lost (it is one now); pool steps before 2d had no catch rule while nulls became normal (every one is
   caught, nulls read as unset); the fill's table step ran before any mark (fill-done first). NITs: a key field on a
   write leaves the block out; ROTATION OWED carried by writes that hold a block; a read-time bad field sets it.
+- Design review 28 (sonnet) on 5.18: 0 BLOCKER, 1 WARNING, 5 NIT, edited in place (5.19). WARNING: the fill's
+  residual test read the table (the stat cache) before the fill-done mark (it now follows the mark). NITs: two check
+  lines from rounds 25 and 26; the fill's leftover mark is a no-op and the checks say so; "before 2d" includes the
+  gate, and a throw there clears the run mark; a fill's parse failure has a write; a write that left the block out
+  spends nothing.
