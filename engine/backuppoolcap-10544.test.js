@@ -76,6 +76,8 @@ test('the cap grows by the distinct names the kept stat entries use, and pruned 
   t.setStat(stat('/a', [name(1), name(2)]));
   t.setStat(stat('/b', [name(2), name(9)]));                 // name(2) once; name(9) has no entry and still counts
   assert.deepEqual(await t.compact({ evict: { indexCap: 2 } }), { evicted: 0 }, 'cap 2 + 3 stat names = 5');
+  assert.deepEqual(await t.compact({ evict: { indexCap: 1 } }), { evicted: 1 }, 'cap 1 + 3 DISTINCT names = 4 (name(2) counted once)');
+  await t.prove(name(1), { md5: md5(1), size: 101, lock: LOCK + 1 });
   assert.deepEqual(await t.compact({ keepPaths: new Set(['/a']), evict: { indexCap: 2 } }), { evicted: 1 }, 'cap 2 + 2 once /b is pruned');
   assert.equal(t.names.get(name(1)).proved, null, 'the oldest lock');
 });
@@ -92,7 +94,7 @@ test('equal locks break by name, so every run evicts the same entries', async ()
 test('an evict option that is not whole is refused before anything is written', async () => {
   const { t, org, member, b } = await provedTable(2);
   const before = fs.readFileSync(pt.fileFor(org, member));
-  for (const bad of [{ indexCap: -1 }, { indexCap: 1.5 }, { indexCap: '2' }, {}, { indexCap: 1, keepNames: [name(1)] }, true, 5, 'x', []]) {
+  for (const bad of [{ indexCap: -1 }, { indexCap: 1.5 }, { indexCap: '2' }, {}, { indexCap: 1, keepNames: [name(1)] }, { indexCap: 1, keepNames: new Set([name(1).toUpperCase()]) }, true, 5, 'x', []]) {
     await assert.rejects(t.compact({ evict: bad }), TypeError);
   }
   assert.deepEqual(fs.readFileSync(pt.fileFor(org, member)), before);
@@ -169,11 +171,12 @@ async function bigTable() {
 }
 
 test('round 1: a name set as protected while a compaction runs is never evicted, in memory or on disk', { timeout: 60000 }, async () => {
-  for (const how of ['manifest', 'pending']) {
+  for (const how of ['manifest', 'pending', 'keepNames']) {
     const { t, org, member, b } = await bigTable();
-    const compacting = t.compact({ evict: { indexCap: 100 } });
+    const keep = new Set();
+    const compacting = t.compact({ evict: { indexCap: 100, keepNames: keep } });
     await new Promise((r) => setImmediate(r));                 // the walk has yielded at least once
-    if (how === 'manifest') t.setManifestNames([name(0)]); else t.setPending({ names: [name(0)] });
+    if (how === 'manifest') t.setManifestNames([name(0)]); else if (how === 'pending') t.setPending({ names: [name(0)] }); else keep.add(name(0));
     assert.deepEqual(await compacting, { evicted: 11899 }, 'one fewer: name(0), the oldest lock, was protected in time');
     assert.ok(t.names.get(name(0)).proved, `${how}: still proved in memory`);
     assert.ok((await pt.loadTable(org, member, b)).names.get(name(0)).proved, `${how}: still proved on disk`);

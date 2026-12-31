@@ -494,6 +494,8 @@ class Table {
     const evict = opts.evict || null;
     if (evict && !(Number.isSafeInteger(evict.indexCap) && evict.indexCap >= 0)) throw new TypeError('backuppooltable: evict needs a whole indexCap');
     if (evict && evict.keepNames !== undefined && !(evict.keepNames instanceof Set)) throw new TypeError('backuppooltable: evict.keepNames is a Set');
+    // A name in another form (raw bytes, upper case) would protect nothing, silently (review a3 round 4).
+    if (evict && evict.keepNames) for (const nm of evict.keepNames) if (!isStr(NAME_RE, nm)) throw new TypeError('backuppooltable: evict.keepNames holds pool names');
     // setStat and setManifestNames are memory only and not queued: the snapshot is taken here, when the job starts, and a
     // change after it waits for the next compaction.
     const stats = [...this.stats];
@@ -579,7 +581,7 @@ class Table {
   async victims(evict, keptStats, manifestNames, pending, step) {
     const statNames = new Set();
     // A SKIPPED entry (a file the pool does not take) has no names (review a3 round 2).
-    for (const [, x] of keptStats) { if (x.names) for (const nm of x.names) statNames.add(nm); await step(); }
+    for (const [, x] of keptStats) { if (x.names) for (const nm of x.names) { statNames.add(nm); await step(); } await step(); }
     const cap = evict.indexCap + statNames.size;
     const protectedNames = namesOf(manifestNames, pending, evict.keepNames);
     let proved = 0;
