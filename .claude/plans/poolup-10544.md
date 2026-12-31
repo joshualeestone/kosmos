@@ -341,12 +341,13 @@ EXTEND PASS (no plaintext needed): predicted names that are PROVED with a lock b
   first, as any CANDIDATE; for `unknown` that HEAD answers `unknown` and the seal is dropped). A retention 403 AccessDenied on SOME names of an answer while
   others answer 200 is read the same way (S3 refuses a missing key with 403 when the key cannot list the bucket,
   deploy/backup-account-setup.sh policy_doc; the drill confirms); 403 on EVERY name of an answer of two or more, on
-  every request of the pass so far, or any 403 in a pass that also got NoSuchKey, is an access fault (slice c1).
+  two or more requests that are every request of the pass so far, on the pass's only request, or any 403 in a pass
+  that also got NoSuchKey, is an access fault (slice c1). A single 403 never ends the pass early.
 - transient (putOne's classes, backupupload.js:336-372: expiry, RequestTimeTooSkewed, RequestTimeout, IncompleteBody,
   5xx, 429, a timeout, a lost answer): the run ends and falls through to weekly in the same tick (P4), nothing changed
   for that name.
-- an ACCESS fault (AccessDenied not expiry on every name of an answer, any other 4xx, a 3xx, a failed section 4
-  check): the run ends, nothing changed, accessFaultSince is set (if unset).
+- an ACCESS fault (AccessDenied not expiry by the rules above: two or more, or the pass's only request; any other
+  4xx, a 3xx, a failed section 4 check): the run ends, nothing changed, accessFaultSince is set (if unset).
 - /extend 429 `backup_quota`: the pool run ends and falls through to weekly (P4; 2e reserved its room).
 RE-GATE after the extend pass: every name it turned back into a CANDIDATE now costs today's cost for its file, and 2e
 is computed again with them; if pool mode no longer fits, the run ends before any upload and falls through to weekly

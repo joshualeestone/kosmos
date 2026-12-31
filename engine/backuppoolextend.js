@@ -22,23 +22,26 @@
  * Per /extend answer (at most 500 names), every retention request is sent, one at a time, before the next call:
  *   retention 200: the proof's new lock is journaled (table.prove), `extended`.
  *   `unknown`, NoSuchKey: the name becomes a CANDIDATE, keeping its proved seal (table.demote), `demoted`; the walk HEADs it.
- *   403 AccessDenied (not expiry): while EVERY retention request of the pass so far answered 403 and there are two or
- *     more of them, an access fault at the end of that answer (or when its links run out), and none of them demoted. A
- *     single 403 waits for the pass end: access only if it was the pass's only request (review c1 r7 W1). Once any answered otherwise, a 403 is read as missing and demoted
- *     when the pass ends (S3 refuses a missing key with 403 when the key cannot list the bucket). An ending before the
- *     pass is over demotes none of them.
+ *   403 AccessDenied (not expiry) is an access fault, none of the 403 names demoted, when:
+ *     - two or more requests are EVERY request of the pass so far, all 403: at the end of their answer, or when the
+ *       links run out (review c1 r2, r7 N3);
+ *     - an answer of two or more requests is all 403, whatever came before it (review c1 r5);
+ *     - the pass also got a NoSuchKey: at the end of the answer, or before a transient ends it (review c1 r5, r6 N3);
+ *     - the pass's ONLY request answered 403, at the pass end (the residual, review c1 r6, r7 W1).
+ *     Otherwise a 403 is read as missing and demoted when the pass ends (S3 refuses a missing key with 403 when the key
+ *     cannot list the bucket): a single 403 never ends the pass early. An ending before the pass is over demotes none.
  * The run ends (`end`), with what was done so far kept:
  *   'weekly'  a transient (askSigned's retryLater, a coordinator 5xx, putRetention's retry or expired, a link in its
  *             last minute on this Mac's clock), the extend allowance used up (429 backup_quota), a request that never
  *             reached the relay (the board busy or not connected, or askExtend's own input checks), or a journal write
  *             that failed. Nothing changed for the name it was on.
  *   'access'  an access fault: an answer that failed section 4's checks, a 3xx or any other 4xx from the coordinator,
- *             a retention request refused, or 403 on every retention request of the pass. The caller sets
- *             accessFaultSince.
+ *             a retention request refused, or a 403 by the rules above. The caller sets accessFaultSince.
  *   'moved'   the answer is under another key epoch (otherEpoch) or bucket (otherBucket): rotation is the caller's.
  *   'poolOff' the relay says the pool is not on here (backup_pool_off).
  *   'member'  the member's or relay's state: own_lineage, org_consent_changed, backup_not_member, backup_off,
- *             backup_not_in_words, personal_backup_key_pending, org_unpaid, backup_own_bucket_off.
+ *             backup_not_in_words, personal_backup_key_pending, org_unpaid; and backup_own_bucket_off, which /extend
+ *             does not return today (kosmos-relay sends it only from the admin destination route), mapped defensively.
  *             `code` says which, for today's reason.
  * Also weekly: a coordinator 408, replayed after askSigned's fresh signature, a 401 with no code (this Mac's clock or
  * identity), and a request this Mac's own fetch refused. `bucketPrefix` is returned when the caller gave no bucket: the first answer's,
@@ -52,7 +55,8 @@ const LINK_MARGIN_MS = 60 * 1000;  // a link is not used in its last minute (pla
 // The member's or the relay's state, not access: ended with today's reason for the code (plan section 5's member codes,
 // and the relay's switch and consent states, review c1 r2).
 const STATE_CODES = new Set(['own_lineage', 'org_consent_changed', 'backup_not_member', 'backup_off', 'backup_not_in_words', 'personal_backup_key_pending',
-  'org_unpaid', 'backup_own_bucket_off']);   // company states this route returns (review c1 r3, r4, r5)
+  'org_unpaid', 'backup_own_bucket_off']);   // company states this route returns (review c1 r3, r4, r5); backup_own_bucket_off
+                                             // only defensively: /extend does not send it today (review c1 r8)
 // Only codes in kosmos-relay's PUBLIC_CODES (error.rs) reach the Mac: the auth layer's (clock window, an unknown or
 // retired Mac) arrive as a 401 with no code (review c1 r4).
 // Transient by code: a replay refused after askSigned's one fresh signature. (This Mac's clock outside the relay's
