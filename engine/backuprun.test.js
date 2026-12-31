@@ -498,3 +498,41 @@ test('kosmos#10544 slice (i): KOSMOS_BACKUP_POOL turns the pool on only when it 
     if (saved === undefined) delete process.env.KOSMOS_BACKUP_POOL; else process.env.KOSMOS_BACKUP_POOL = saved;
   }
 });
+
+/* kosmos#12032: grant requests are paced per period, from what each run says it sent. */
+test('#12032: a run that sent a manifest request paces the next for 4 hours; one that sent none does not; lastSealed is handed on', async () => {
+  wipe();
+  const H = 3600 * 1000, hash = 'a'.repeat(64);
+  let t = NOW;
+  const d = (take) => deps({ now: () => t, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take });
+  const sent = taker(() => ({ ok: true, manifestKey: 'm1', added: added(WEEK), bucket: 'b1', files: 3, manifestAsks: 1, askedAt: NOW, sealedHash: hash }));
+  assert.equal((await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(sent))).ok, true);
+  t = NOW + H;
+  const early = taker(() => { throw new Error('a paced run must not take a snapshot'); });
+  const r2 = await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(early));
+  assert.equal(r2.paced, true, JSON.stringify(r2));
+  assert.equal(r2.ok, false);
+  assert.equal(early.calls.length, 0);
+  t = NOW + run.PACE_MS;
+  const later = taker(() => ({ ok: false, because: 'the walk failed', manifestAsks: 0 }));
+  await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(later));
+  assert.equal(later.calls.length, 1, 'CONTROL: after 4 hours it runs');
+  assert.equal(later.calls[0].input.lastSealed, hash, 'the completed manifest\'s hash is handed on');
+  t += 60 * 1000;
+  const next = taker(() => ({ ok: false, because: 'again', manifestAsks: 0 }));
+  await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(next));
+  assert.equal(next.calls.length, 1, 'a run that sent no request starts no 4-hour wait');
+});
+
+test('#12032: no run starts once 40 manifest requests were sent in the period', async () => {
+  wipe();
+  let t = NOW;
+  const d = (take) => deps({ now: () => t, ensureMemberKey: ensurer(okKey(A)), takeSnapshot: take });
+  const burn = taker(() => ({ ok: false, because: 'granted, then lost', manifestAsks: run.ASK_CAP, askedAt: NOW }));
+  await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(burn));
+  t = NOW + 2 * run.PACE_MS;
+  const after = taker(() => { throw new Error('over the cap'); });
+  const r = await run.runBackup({ roots: [{ name: 'work', path: SANDBOX }] }, d(after));
+  assert.equal(r.paced, true, JSON.stringify(r));
+  assert.equal(after.calls.length, 0);
+});
