@@ -706,3 +706,35 @@ test('round 9: with a torn tail, another writer\'s flushed seal is never cut or 
   assert.equal(added, 1, 'only one of the two can stand');
   assert.equal((await pt.loadTable(o2, m2, b)).names.size, added, 'whatever said added is on disk');
 });
+
+test('round 10: a table another table wrote past refuses, whatever the sizes; a failed write makes the others stale too', { timeout: 10000 }, async () => {
+  const b = block();
+  const proof = { md5: md5(1), size: 101, lock: 3_000_000_000_000 };
+  for (const mode of ['append', 'compact']) {
+    const [org, member] = ids();
+    const s = await pt.startTable(org, member, b);
+    await s.addSeal(name(1), seal(1));
+    await s.prove(name(1), proof);
+    const f = pt.fileFor(org, member);
+    fs.appendFileSync(f, '{"t":"p","n":"' + 'a'.repeat(400));   // a long torn tail: longer than the record the other table writes
+    const a = await pt.loadTable(org, member, b);
+    const other = await pt.loadTable(org, member, b);
+    assert.equal(await other.addSeal(name(2), seal(2)), 'added');
+    assert.ok(fs.statSync(f).size <= a.knownEnd, 'the size alone looks like a torn tail to the first table');
+    if (mode === 'append') await assert.rejects(a.addSeal(name(3), seal(3)), (e) => e.code === 'io' && e.cause && e.cause.code === 'ESTALE');
+    else await assert.rejects(a.compact(), (e) => e.code === 'io' && e.cause && e.cause.code === 'ESTALE');
+    assert.equal((await pt.loadTable(org, member, b)).names.has(name(2)), true, `${mode}: the acknowledged seal stands`);
+  }
+  // A failed write that touched the file: every other table on the path is stale; the writer itself goes on.
+  const [org, member] = ids();
+  await pt.startTable(org, member, b);
+  const a = await pt.loadTable(org, member, b);
+  const other = await pt.loadTable(org, member, b);
+  const proto = await fileHandleProto();
+  const realWrite = proto.write;
+  proto.write = async () => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };
+  try { await assert.rejects(a.addSeal(name(4), seal(4)), (e) => e.code === 'io'); } finally { proto.write = realWrite; }
+  await assert.rejects(other.addSeal(name(5), seal(5)), (e) => e.cause && e.cause.code === 'ESTALE');
+  assert.equal(await a.addSeal(name(4), seal(4)), 'added', 'control: the table that wrote retries');
+  assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()], [name(4)]);
+});
