@@ -28,6 +28,10 @@ in the test's own shell: cleanup paid the bound per lookup and read every lookup
 the test's shell and answers in IMG_DEV; a lookup hdiutil did not answer counts as "unchecked", which keeps $TMP, once
 this run attached anything or stopped an attach.
 
+Review round 4: a call still in flight when the EXIT cleanup runs was cut off by an interrupt (a CI cancel), so the
+cleanup now counts it as a stop (wedged; an attach counts as possibly attached) before stopping it. The nested runs
+call the script by an absolute path taken before its cd, so starting the test by a relative path still works.
+
 ## Controls (section 1b, a fake hdiutil on PATH, 1 s bound)
 - a create that hangs once: stopped, retried once, succeeds, no process left
 - a create that always hangs: 124 after exactly two calls, named in HDI_STOPPED, no process left
@@ -35,6 +39,7 @@ this run attached anything or stopped an attach.
 - an attach that hangs: 124, named, no process left
 - end to end, info hanging: only the decoy attaches, the cleanup's first `hdiutil info` is stopped, no later lookup
   runs, and the folder is kept with both images "unchecked"
+- a cancel (TERM) during a hung attach, inside its 60 s bound: exit 143, the attach stopped, the folder kept
 - end to end: the test's own image steps re-run (STOPMARK_6651_IMAGES_ONLY) with every attach hanging, under an outer
   90 s alarm, must finish and print both SKIP lines naming the stopped attach
 
@@ -48,4 +53,6 @@ this run attached anything or stopped an attach.
   once more" after the wedge; fixed, and the nested control now asserts it is absent.
 - review round 3 fix: a mutant running the lookup in a subshell again reds the info-hang control (four stopped
   lookups instead of one).
-- real hdiutil on this Mac: all 84 PASS, full-disk case and #7127 check PASS; run time 5 s on main, 24 s here.
+- review round 4 fix: a mutant without the interrupt bookkeeping reds only the cancel control. The test passes started
+  as ./test-stopmark-6651.sh from inside tools/.
+- real hdiutil on this Mac: all 85 PASS, full-disk case and #7127 check PASS; run time 5 s on main, 24 s here.
