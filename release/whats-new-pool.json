@@ -6415,7 +6415,7 @@
     },
     {
       "title": "Auto-save says how to start fresh",
-      "line": "Auto-save does not restart agents on Windows. When one needs starting fresh, Kosmos now says so, and how.",
+      "line": "Auto-save does not restart agents on Windows. When one needs starting fresh, Kosmos now says why it cannot, and how.",
       "icon": "chat",
       "rank": 1,
       "since": "0.8.82",
@@ -6456,7 +6456,10 @@
       "rank": 241,
       "notesOnly": true,
       "since": "0.8.82",
-      "status": "pending"
+      "status": "pending",
+      "platforms": [
+        "mac"
+      ]
     }
   ],
   "lastProdWin": "0.8.79",
