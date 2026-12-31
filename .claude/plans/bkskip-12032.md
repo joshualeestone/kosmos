@@ -15,8 +15,8 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   write; withRun adds manifestAsks and sets sealed only on ok && !unchanged.
 - backuprun: before the walk, overAllowance:true when manifestAsks + 4 (the reservation) would pass 40, so the count
   never passes 40 (10 of the 50 left); paced:true when askedFor matches and less than 4 hours have passed since
-  askedAt. lastSealed is handed on only when askedFor matches. A manifest the coordinator granted in its next week
-  (chargedPeriod) is counted in that week's slot.
+  askedAt. lastSealed is handed on only when askedFor matches. A manifest the coordinator granted in another week
+  (chargedPeriod: the next, or the previous when this clock is ahead) is counted in that week's slot.
 - backuptick: paced:true neither backs off nor clears said-once reasons.
 - personalbackup noteRun: a paced answer leaves the panel note alone (decided: a paced hour is not a try).
 
@@ -25,7 +25,7 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   disk; a run killed in its manifest step, or whose last write fails, overcounts by up to 4 and waits 4 hours.
 - At 40 requests the run answers overAllowance (the coordinator's own refusal shape), not paced.
 - The week is the Mac clock's (periodOf(now())), moved to the coordinator's when a chunk grant names another week or a
-  manifest is granted in the next one. A discarded state file (discardState) resets the count while the relay keeps
+  manifest is granted in another week. A discarded state file (discardState) resets the count while the relay keeps
   its own; the cap's margin is what covers that.
 - A changed tree waits up to 4 hours for its backup (the weakest premise: that 4 hours suits a busy agent).
 
@@ -124,3 +124,8 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - NIT a failed final write across the boundary also undercounts the next week: DISCLOSED here (as the kill case).
   - NIT after a move this week's slot got p.sealed back: FIXED (dropped with the move, the safe side).
   - NIT long comment lines rewrapped; the unused leftOut is named as unused.
+- R8 (sonnet): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 3 NIT.
+  - NIT no test pinned R7's drop of this week's hash on a move: test added (a stored run first, then the move);
+    mutation red.
+  - NIT the drop depended on askedAt being an integer: FIXED (dropped whatever the time).
+  - NIT the plan said "next week" for the move: FIXED ("another week").
