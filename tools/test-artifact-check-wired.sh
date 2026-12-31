@@ -19,6 +19,8 @@ sed -n "${L9e:-0},${L10:-0}p" tools/release.sh | grep -q 'kosmos-artifact-check.
 # #12037: 9e audits the version THIS cut served. Without --version the check reads the prod pointer, so a staging cut
 # audited the previous prod build. Read as one call line, so a --version on another line cannot pass it.
 sed -n "${L9e:-0},${L10:-0}p" tools/release.sh | grep -E 'kosmos-artifact-check\.sh"' | grep -q -- '--version "\$V"' && ok "9e passes --version \$V, the version this cut served (not the prod pointer's)" || bad "9e must pass --version \$V: without it a staging cut audits the prod build (#12037)"
+# The step 8 rerun runs 9e too, and it is staging only, so it needs the flag even more.
+grep -E 'kosmos-artifact-check\.sh"' tools/release-step8-rerun.sh | grep -q -- '--version "\$V"' && ok "the step 8 rerun's 9e passes --version \$V too" || bad "tools/release-step8-rerun.sh's 9e must pass --version \$V: a rerun is staging only, so without it it always audits the prod build (#12037)"
 sed -n "${L9e:-0},${L10:-0}p" tools/release.sh | grep -q '^  exit 1' && ok "a red audit exits the cut non-zero" || bad "a red audit does not fail the cut"
 # the served-bytes constraint: the check must fetch from the site base, never read the staged tree
 grep -q 'KOSMOS_SITE_BASE' tools/kosmos-artifact-check.sh && ! grep -q 'BUILD_ROOT\|STAGE/' tools/kosmos-artifact-check.sh && ok "the check reads the served site, not the staged tree" || bad "the check references the staged tree"
