@@ -156,14 +156,17 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     [{ answer: () => ({ ok: false, because: 'db', refusal: { status: 503, code: null } }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'busy', notSent: true }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'replay', refusal: { status: 401, code: 'replayed' } }) }, 'weekly'],
-    [{ answer: () => ({ ok: false, because: 'clock', refusal: { status: 401, code: 'timestamp_window' } }) }, 'weekly'],
+    [{ answer: () => ({ ok: false, because: 'refused (HTTP 401 on /v1/org/backup/extend): timestamp outside window', refusal: { status: 401, code: null } }) }, 'weekly'],
+    [{ answer: () => ({ ok: false, because: 'refused (HTTP 401 on /v1/org/backup/extend): this computer was retired', refusal: { status: 401, code: null } }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'timeout', refusal: { status: 408, code: null } }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'off', refusal: { status: 404, code: 'backup_off' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'words', refusal: { status: 409, code: 'backup_not_in_words' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'key', refusal: { status: 409, code: 'personal_backup_key_pending' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'unpaid', refusal: { status: 403, code: 'org_unpaid' } }) }, 'member'],
-    [{ answer: () => ({ ok: false, because: 'retired', refusal: { status: 401, code: 'mac_retired' } }) }, 'member'],
-    [{ answer: () => ({ ok: false, because: 'who', refusal: { status: 401, code: 'unknown_mac' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'lapsed', refusal: { status: 403, code: 'org_seats_lapsed' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'own bucket', refusal: { status: 409, code: 'backup_own_bucket_off' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'family', refusal: { status: 403, code: 'backup_family' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'bad', refusal: { status: 400, code: 'backup_bad_size' } }) }, 'access'],
     [{ answer: () => ({ ok: false, because: 'forbidden', refusal: { status: 403, code: 'forbidden' } }) }, 'access'],
     [{ answer: () => ({ ok: false, because: 'moved', refusal: { status: 302, code: null } }) }, 'access'],
     [{ keyEpoch: 2 }, 'moved'],
@@ -174,7 +177,7 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     const r = await run(coordinator(Object.assign({ rows: [pname(1)] }, opts)), bucket(), t, [pname(1)]);
     assert.equal(r.ok, false);
     assert.equal(r.end, end, JSON.stringify(Object.keys(opts)) + ' ' + r.because);
-    if (end === 'member') assert.match(String(r.code), /^(own_lineage|org_consent_changed|backup_not_member|backup_off|backup_not_in_words|personal_backup_key_pending|org_unpaid|mac_retired|unknown_mac)$/, 'with its code');
+    if (end === 'member') assert.match(String(r.code), /^(own_lineage|org_consent_changed|backup_not_member|backup_off|backup_not_in_words|personal_backup_key_pending|org_unpaid|org_seats_lapsed|backup_own_bucket_off|backup_family)$/, 'with its code');
     assert.ok(t.names.get(pname(1)).proved, 'nothing changed');
   }
 });
@@ -347,4 +350,31 @@ test('review c1 r3: an all-unknown first answer fixes no bucket; the first answe
   assert.equal(r.end, 'moved', r.because);
   assert.equal(r.bucketPrefix, '127.0.0.1:9/bucket/');
   assert.equal(r.extended.length, 500);
+});
+
+test('review c1 r4: asked counts every name of a passing pass, and of a plain status refusal', async () => {
+  const { t } = await tableWith([1, 2], SHORT);
+  const ok = await run(coordinator({ rows: [pname(1), pname(2)] }), bucket(), t, [pname(1), pname(2)]);
+  assert.deepEqual(ok.asked, [pname(1), pname(2)]);
+  const { t: t2 } = await tableWith([1], SHORT);
+  const no = await run(coordinator({ answer: () => ({ ok: false, because: 'bad', refusal: { status: 400, code: 'backup_bad_size' } }) }), bucket(), t2, [pname(1)]);
+  assert.deepEqual(no.asked, [pname(1)]);
+});
+
+test('review c1 r4: no owner is refused before any request; a failing demote on NoSuchKey or an end-of-pass 403 ends weekly', async () => {
+  const { t } = await tableWith([1, 2], SHORT);
+  const c = coordinator({ rows: [pname(1)] });
+  for (const owner of [undefined, '', 'org1', 'org1/acct1/x']) {
+    const r = await xp.extendPass({ macRequest: c.macRequest, fetch: bucket().fetch }, t, [pname(1)], Object.assign({}, ctx, { owner }));
+    assert.equal(r.end, 'weekly', String(owner));
+  }
+  assert.equal(c.bodies.length, 0);
+  for (const resp of [[404, '<Error><Code>NoSuchKey</Code></Error>'], denied]) {
+    const { t: tt } = await tableWith([1, 2], SHORT);
+    tt.demote = () => Promise.reject(new Error('EIO'));
+    // pname(1) answers 200, so a 403 on pname(2) is read as missing and demoted at the end of the pass.
+    const r = await run(coordinator({ rows: [pname(1), pname(2)] }), bucket((n) => (n === pname(2) ? resp : null)), tt, [pname(1), pname(2)]);
+    assert.equal(r.end, 'weekly', String(resp[0]));
+    assert.match(r.because, /could not be written/);
+  }
 });
