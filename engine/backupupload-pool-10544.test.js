@@ -144,7 +144,7 @@ test('a pool grant is refused before anything is sent for a repeated name, a bad
   for (const [what, es] of [['repeated', [e, e]], ['bad name', [{ name: 'ABC', object: e.object }]], ['too small', [{ name: pname(1), object: Buffer.alloc(10) }]], ['none', []], ['too many', Array.from({ length: 501 }, (_, i) => entry(i, up.MIN_OBJECT))]]) {
     const g = await up.askPoolGrant(c.macRequest, es, OWNER, null, '1');
     assert.equal(g.ok, false, what);
-    assert.equal(g.out.grantSpent, undefined, `${what}: nothing asked`);
+    assert.equal(g.out.grantSpent, false, `${what}: nothing asked`);
   }
   assert.equal(c.bodies.length, 0);
 });
@@ -331,4 +331,54 @@ test('review b1 r1: only a strong ETag proves or matches; a weak or half-quoted 
 test('review b1 r1: fetch refusing a HEAD request itself is refused, not retried', async () => {
   const refuse = async () => { throw new TypeError('Invalid URL'); };
   assert.equal((await up.headPool(refuse, 'not a url')).kind, 'refused');
+});
+
+test('review b1 r2: a pool grant under another bucket than the run\'s, or with two in one answer, is refused', async () => {
+  const b = await bucket();
+  try {
+    const es = [entry(1), entry(2)];
+    assert.equal((await up.askPoolGrant(coordinator(b).macRequest, es, OWNER, { prefix: 'elsewhere/bucket/' }, '1')).ok, false);
+    const two = coordinator(b, { tamper: (d) => { d.pool_uploads[1].url = d.pool_uploads[1].url.replace('/bucket/', '/other/'); } });
+    assert.equal((await up.askPoolGrant(two.macRequest, es, OWNER, null, '1')).ok, false);
+    assert.equal((await up.askPoolGrant(coordinator(b).macRequest, es, OWNER, null, '1')).ok, true, 'CONTROL');
+  } finally { await b.close(); }
+});
+
+test('review b1 r2: a pool-head answer with two buckets, two owners (none known yet) or a repeated parameter is refused; it never says a grant was spent', async () => {
+  const b = await bucket();
+  try {
+    const names = [pname(1), pname(2)];
+    const rows = names;
+    const cases = {
+      'two buckets': (d) => { d.heads[1].url = d.heads[1].url.replace('/bucket/', '/other/'); },
+      'two owners': (d) => { const h = d.heads[1]; h.key = h.key.replace('org1/', 'org2/'); h.url = h.url.replace('/org1/', '/org2/'); },
+      'a repeated parameter': (d) => { d.heads[0].url += '&X-Amz-Expires=300'; },
+    };
+    for (const [what, tamper] of Object.entries(cases)) {
+      const r = await up.askPoolHead(coordinator(b, { rows, tamper }).macRequest, names, null, null, '1');
+      assert.equal(r.ok, false, what);
+      assert.equal(r.out.grantSpent, undefined, `${what}: the route spends nothing`);
+    }
+    assert.equal((await up.askPoolHead(coordinator(b, { rows }).macRequest, names, null, null, '1')).ok, true, 'CONTROL');
+  } finally { await b.close(); }
+});
+
+test('review b1 r2: with http not allowed, a pool-head link must be https on an AWS S3 host', () => {
+  const now = Date.now();
+  const expMs = now + 5 * 60 * 1000;
+  const signedAt = Math.floor(expMs / 1000) * 1000 - 5 * 60 * 1000;
+  const key = keyOf(pname(1));
+  const q = `?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abc`;
+  const answer = (url) => ({ epoch: 1, expires_at: iso(expMs), heads: [{ key, url }], unknown: [] });
+  up.allowHttpForTests(false);
+  try {
+    for (const [url, ok] of [
+      [`https://s3.us-east-1.amazonaws.com/bkt/${key}${q}`, true],
+      [`https://bkt.s3.us-east-1.amazonaws.com/${key}${q}`, true],
+      [`http://s3.us-east-1.amazonaws.com/bkt/${key}${q}`, false],
+      [`https://evil.example.com/bkt/${key}${q}`, false],
+      [`https://s3.us-east-1.amazonaws.com:8443/bkt/${key}${q}`, false],
+      [`https://s3-website.us-east-1.amazonaws.com/bkt/${key}${q}`, false],
+    ]) assert.equal(up.parsePoolHead(answer(url), [pname(1)], OWNER, null, '1').ok, ok, url);
+  } finally { up.allowHttpForTests(true); }
 });
