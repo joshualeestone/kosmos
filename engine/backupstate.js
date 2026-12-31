@@ -491,7 +491,7 @@ function forPeriod(state, label, opts = {}) {
    member key: the kept one when both match, else a new random naming key (another epoch, or a member key that changed). */
 function forEpoch(state, epoch, opts = {}) {
   if (typeof epoch !== 'string' || !POOL_EPOCH_RE.test(epoch)) throw new Error('backupstate: an epoch is a decimal number, such as "3"');
-  if (!HEX32_RE.test(opts.memberKeyId)) throw new Error('backupstate: forEpoch needs the member key id');
+  if (!isStr(HEX32_RE, opts.memberKeyId)) throw new Error('backupstate: forEpoch needs the member key id');
   const p = state && state.pool;
   if (p && p.epoch === epoch && p.memberKeyId === opts.memberKeyId) return copyPool(p);
   // A new block: a new naming key and no bucket, every other field carried (plan section 1: the marks of every period,
@@ -501,10 +501,11 @@ function forEpoch(state, epoch, opts = {}) {
   for (const k of POOL_FIELDS) carried[k] = p && p[k] !== undefined ? copyField(p[k]) : null;
   carried.bucket = null;
   if (p && p.epoch === epoch && p.memberKeyId !== opts.memberKeyId) carried.rotationOwed = true;
-  return Object.assign({ epoch, memberKeyId: opts.memberKeyId, namingKey: opts.newKey ? opts.newKey() : backupkeys.newNamingKey() },
-    carried, p && p.legacy ? { legacy: true } : {});
+  // A new block carries no legacy flag: it is written with every field (legacy is read only at parse).
+  return Object.assign({ epoch, memberKeyId: opts.memberKeyId, namingKey: opts.newKey ? opts.newKey() : backupkeys.newNamingKey() }, carried);
 }
 const copyField = (v) => (Array.isArray(v) ? v.map((m) => (m && typeof m === 'object' ? Object.assign({}, m) : m)) : v && typeof v === 'object' ? Object.assign({}, v) : v);
+/* A copy of the block: its arrays and objects are new, its naming key Buffer is shared, as before (nothing writes into it). */
 function copyPool(p) {
   const out = { epoch: p.epoch, memberKeyId: p.memberKeyId, namingKey: p.namingKey };
   for (const k of POOL_FIELDS) out[k] = p[k] !== undefined ? copyField(p[k]) : null;

@@ -286,3 +286,10 @@ test('a field whose read throws (a getter) costs only that field, on write', () 
   assert.equal(p.rotationOwed, true);
   assert.equal(p.tableKeyId, TK, 'the other fields survive');
 });
+
+test('forEpoch refuses a member key id that is not a string, and a new block carries no legacy flag', () => {
+  assert.throws(() => bs.forEpoch({}, '3', { memberKeyId: [MK] }), /member key id/);
+  const legacyState = { job: {}, periods: [], pool: Object.assign(fullPool('3'), { legacy: true }) };
+  assert.equal(bs.forEpoch(legacyState, '3', { memberKeyId: MK }).legacy, true, 'a kept block keeps it');
+  assert.equal('legacy' in bs.forEpoch(legacyState, '4', { memberKeyId: MK }), false, 'a new block does not');
+});
