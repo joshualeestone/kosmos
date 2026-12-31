@@ -793,3 +793,33 @@ test('round 12: a writer outside this process: a compaction refuses a grown file
     assert.ok(fs.readFileSync(f, 'utf8').includes(outside(2)), `${mode}: the outside line is still there`);
   }
 });
+
+test('round 13: a write that lands while a load reads makes that load stale; a start makes every older table stale before it writes again', { timeout: 10000 }, async () => {
+  const b = block();
+  {
+    const [org, member] = ids();
+    const s = await pt.startTable(org, member, b);
+    await s.addSeal(name(1), seal(1));
+    const f = pt.fileFor(org, member);
+    fs.appendFileSync(f, '{"t":"p","n":"' + 'a'.repeat(400));   // a long torn tail
+    const a = await pt.loadTable(org, member, b);
+    const realRead = fs.promises.readFile;
+    let readDone, go;
+    const gotRead = new Promise((r) => { readDone = r; });
+    const gate = new Promise((r) => { go = r; });
+    fs.promises.readFile = async (p, ...x) => { const buf = await realRead(p, ...x); readDone(); await gate; return buf; };
+    let loading;
+    try { loading = pt.loadTable(org, member, b); await gotRead; } finally { fs.promises.readFile = realRead; }
+    assert.equal(await a.addSeal(name(2), seal(2)), 'added', 'acknowledged while the load is mid-read');
+    go();
+    const late = await loading;
+    await assert.rejects(late.addSeal(name(3), seal(3)), (e) => e.cause && e.cause.code === 'ESTALE');
+    assert.equal((await pt.loadTable(org, member, b)).names.has(name(2)), true, 'the acknowledged seal stands');
+  }
+  {
+    const [org, member] = ids();
+    const a = await pt.startTable(org, member, b);
+    await pt.startTable(org, member, b);
+    await assert.rejects(a.addSeal(name(4), seal(4)), (e) => e.cause && e.cause.code === 'ESTALE', 'stale by the count, before any inode check');
+  }
+});
