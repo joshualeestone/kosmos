@@ -11,7 +11,7 @@
  *   - "Checked <when>" and the Refresh button sit in the foot; rows fit the width, nothing scrolls sideways;
  *   - the state words keep 4.5:1 against the page; a name that holds markup is shown as text;
  *   - Refresh POSTs to /api/connections/account/refresh and paints what it answers.
- * One account shows no heading. CONTROLS: with no Claude account the box stays hidden, and a box already shown hides
+ * A failed Refresh says "Could not check" and keeps the list. One account shows no heading. CONTROLS: with no Claude account the box stays hidden, and a box already shown hides
  * again when the answer says so; so "shown" is the data's doing.
  *
  * file://, like render-conn-found-8519.js; the board's answer is stood in for by wrapping fetch for these routes.
@@ -56,7 +56,7 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
     const json = (v) => Promise.resolve(new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } }));
     window.fetch = (u, o) => {
       const s = String(u);
-      if (s.includes('/api/connections/account/refresh')) { if (o && o.method === 'POST') window.__caPosts += 1; return json(r); }
+      if (s.includes('/api/connections/account/refresh')) { if (o && o.method === 'POST') window.__caPosts += 1; return r === 'fail' ? Promise.reject(new Error('down')) : json(r); }
       if (s.includes('/api/connections/account')) return json(window.__caAnswer);
       return real(u, o);
     };
@@ -134,6 +134,16 @@ async function open(browser, w, h, theme, answer, refreshAnswer) {
         chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
         await ctx.close();
       }
+    }
+    {
+      const { ctx, page, errs } = await open(browser, 1280, 900, 'light', TWO, 'fail');
+      await page.click('#conn-acct-refresh');
+      await page.waitForTimeout(300);
+      const f = await page.evaluate(() => ({ at: document.getElementById('conn-acct-at').textContent, rows: document.querySelectorAll('#conn-acct .cf-acts li').length,
+        enabled: !document.getElementById('conn-acct-refresh').disabled }));
+      chk(f.at === 'Could not check' && f.rows === 4 && f.enabled, 'a failed Refresh says Could not check and keeps the list', JSON.stringify(f));
+      chk(errs.length === 0, 'no page errors (failed Refresh)', errs.join(' | '));
+      await ctx.close();
     }
     {
       const { ctx, page, errs } = await open(browser, 1280, 900, 'light', NONE);

@@ -18,17 +18,14 @@ const HOME = path.join(SANDBOX, 'home');
 fs.mkdirSync(path.join(HOME, '.claude'), { recursive: true });
 /* A signed-in default account, so accounts.list() has one row to read. */
 fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'someone@example.invalid' } }));
-const RUNS = path.join(SANDBOX, 'runs.txt');
-const FAKE = path.join(SANDBOX, 'fakeclaude');
-fs.writeFileSync(FAKE, [
-  '#!/bin/sh',
-  'echo run >> "' + RUNS + '"',
-  'echo "Checking MCP server health…"',
-  'echo',
-  'echo "claude.ai Claude Docs: https://example.invalid/mcp?key=SECRETKEY123 - ✔ Connected"',
-  'echo "claude.ai Ramp: https://example.invalid/ramp - ⊘ Disabled for this project"',
+let RUNS = 0;
+const OUT = [
+  'Checking MCP server health…',
   '',
-].join('\n'), { mode: 0o755 });
+  'claude.ai Claude Docs: https://example.invalid/mcp?key=SECRETKEY123 - ✔ Connected',
+  'claude.ai Ramp: https://example.invalid/ramp - ⊘ Disabled for this project',
+  '',
+].join('\n');
 process.env.HOME = HOME;
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
@@ -37,7 +34,7 @@ process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_HOME = HOME;
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = FAKE;
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const hostClis = require('./test-support/nohostcli').sandboxHostClis(SANDBOX);
@@ -49,6 +46,8 @@ const { start, server } = require('./server');
 let base;
 test.before(async () => {
   await start(0);
+  /* A test board never runs claude for real (engine/acctconn.js mayRunForReal), so the run is stood in for here. */
+  require('./engine/acctconn').setRunner(() => { RUNS += 1; return { stdout: OUT, err: null }; });
   base = `http://127.0.0.1:${server.address().port}`;
 });
 test.after(async () => {
@@ -58,9 +57,9 @@ test.after(async () => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
-const runs = () => { try { return fs.readFileSync(RUNS, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+const runs = () => RUNS;
 
-test('opening the tab reads the saved list and runs nothing; Refresh runs it once and saves names and states only', { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false }, async () => {
+test('opening the tab reads the saved list and runs nothing; Refresh runs it once and saves names and states only', async () => {
   const r0 = await fetch(base + '/api/connections/account');
   assert.equal(r0.status, 200);
   assert.deepEqual(await r0.json(), { at: null, accounts: [], hasAccount: true });
@@ -80,6 +79,15 @@ test('opening the tab reads the saved list and runs nothing; Refresh runs it onc
   assert.equal(runs(), 1, 'and still runs nothing');
 });
 
+test('without the stand-in, a test board starts nothing and saves could-not-read', async () => {
+  const ac = require('./engine/acctconn');
+  ac.setRunner(null);
+  try {
+    const j = await (await fetch(base + '/api/connections/account/refresh', { method: 'POST' })).json();
+    assert.deepEqual(j.accounts.map((a) => a.ok), [false]);
+  } finally { ac.setRunner(() => { RUNS += 1; return { stdout: OUT, err: null }; }); }
+});
+
 test('a foreign page is refused before anything runs', async () => {
   const before = runs();
   for (const [url, method] of [['/api/connections/account', 'GET'], ['/api/connections/account/refresh', 'POST']]) {
@@ -97,4 +105,5 @@ test('the page paints the saved list, and the Refresh button posts', () => {
   assert.match(html, /fetch\('\/api\/connections\/account', \{ cache: 'no-store' \}\)/);
   assert.match(html, /fetch\('\/api\/connections\/account\/refresh', \{ method: 'POST', cache: 'no-store' \}\)/);
   assert.match(html, /!a\.ok \? '<li><span class="cf-act">Could not read<\/span><\/li>'/, 'an unread answer is never painted as None');
+  assert.match(html, /at\.textContent = 'Could not check';/, 'a failed Refresh says so');
 });
