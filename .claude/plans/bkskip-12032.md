@@ -129,3 +129,7 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
     mutation red.
   - NIT the drop depended on askedAt being an integer: FIXED (dropped whatever the time).
   - NIT the plan said "next week" for the move: FIXED ("another week").
+- R9 (opus): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 1 NIT.
+  - WARNING my R8 test change put a first run in the move test, whose askedFor hid a move dropping askedFor (the R6
+    guarantee): FIXED, the move test is back as it was; the hash drop has its own test, with and without a time.
+    Mutations red: move without askedFor; drop behind the integer check (R9's NIT); no drop.
