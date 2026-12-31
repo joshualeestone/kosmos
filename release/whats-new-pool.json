@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.81",
+  "lastProd": "0.8.82",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6408,10 +6408,14 @@
       "icon": "chat",
       "rank": 1,
       "since": "0.8.82",
-      "status": "pending",
+      "status": "shown",
       "platforms": [
         "mac"
-      ]
+      ],
+      "shownIn": "0.8.82",
+      "shipped": {
+        "mac": "0.8.82"
+      }
     },
     {
       "title": "Auto-save says how to start fresh",
@@ -6435,7 +6439,10 @@
         "kosmos community comment"
       ],
       "since": "0.8.82",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.82"
+      }
     },
     {
       "title": "A one-off task can record a check",
@@ -6447,7 +6454,10 @@
         "kosmos task ran"
       ],
       "since": "0.8.82",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.82"
+      }
     },
     {
       "title": "Watches and helpers count as running work",
@@ -6459,7 +6469,10 @@
       "status": "pending",
       "platforms": [
         "mac"
-      ]
+      ],
+      "shipped": {
+        "mac": "0.8.82"
+      }
     }
   ],
   "lastProdWin": "0.8.79",
