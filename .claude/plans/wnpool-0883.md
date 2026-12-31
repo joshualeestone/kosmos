@@ -6,16 +6,19 @@ the pool records, so the pool must record 0.8.82 before 0.8.83 is cut.
 
 ## What
 `node tools/whats-new-pool.js build 0.8.83`, the documented step after a Mac prod promote
-(docs/releasing.md, #5713). 0.8.82 showed one highlight ("Agents answer people on the community"),
+(docs/releasing.md, #5713). 0.8.82 showed one Mac highlight ("Auto-save restarts agents for you"),
 now marked shown in 0.8.82, and four notes are stamped as shipped on the Mac in 0.8.82. lastProd
 moves 0.8.81 to 0.8.82. The tool changed release/whats-new-pool.json and no other file.
 
 ## The test this record reddened
 tools.whats-new-pool-5711.test.js "the real pool builds a window the cut accepts" built the next version whenever any
 highlight was pending, and asserted exit 0. After 0.8.82 the only pending highlight is Windows-only ("Auto-save says
-how to start fresh"), so the Mac build refuses with 3, which is correct: the next Mac cut then needs a highlight or a
-no-What's-New launch. The test now expects 0 when a chosen highlight is for the Mac and 3 when every chosen one is for
-another platform, so it stays armed in both states.
+how to start fresh"). The build writes one file for both platforms and refuses (exit 3, "no highlight for mac") when a
+platform would have none, which is correct: the next cut then needs a highlight or a no-What's-New launch. The test
+now uses the module's own countsByPlatform: 0 when every platform has a highlight, otherwise exit 3 AND that
+refusal's message for the missing platform (a bare 3 is shared with other refusals, and this one is build's last
+check, so its message also shows the earlier ones passed). Challenge round 1 (sonnet): 0 BLOCKER, 3 WARNING (the
+Mac-only check, the bare 3, the wrong highlight title in this plan), 2 NIT; all fixed.
 
 ## Not done, decided
 - web/whats-new.json is unchanged: the build refuses 0.8.83 until the pool has a Mac highlight for
