@@ -12,6 +12,7 @@ whose ink does not sit at the centre of its line box, so it read as high and to 
    the button.
 3. docs/browser-checks/render-storebadge-10934.js: the cross's box centre is within 0.5 px of the button's both ways,
    with a control that the same measure on the cross moved 3 px reads off-centre.
+4. web.storebadge-10934.test.js: the markup assertion expects the SVG cross in the button and no `&times;`.
 
 ## Not done here
 - The Settings page store badges have no X and are untouched.

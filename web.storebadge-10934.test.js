@@ -105,7 +105,9 @@ test('kosmos#10934: on a desktop it adds one badge, Apple\'s artwork linked to t
   assert.match(el.innerHTML, /<img src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
   assert.equal((el.innerHTML.match(/<img /g) || []).length, 1);
   assert.doesNotMatch(el.innerHTML, /app-store-white/);
-  assert.match(el.innerHTML, /<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge">&times;<\/button>$/);
+  // kosmos#12049: the X is a drawn cross, hidden from assistive tech, so the button's label is its only name.
+  assert.match(el.innerHTML, /<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path [^>]*\/><\/svg><\/button>$/);
+  assert.doesNotMatch(el.innerHTML, /&times;/, 'the old text glyph is gone');
   f.sbadgeInit();
   assert.equal(dom.body.children.length, 1, 'a second run adds no second badge');
 });
