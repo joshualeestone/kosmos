@@ -303,6 +303,7 @@ final class FakeMac {
     var undo: (Int, Data)? = (200, Data(#"{"on":false,"ready":false,"because":"off","files":[]}"#.utf8))
     var actAnswers: [(Int, String)?] = []
     var seenAnswers: [(Int, String)?] = []
+    var holdShownAnswers: [(Int, String)?] = []   // kosmos#12072
     var asked: [String] = []
     var epoch = 0
     var onSend: ((URLRequest) -> Void)?
@@ -346,6 +347,7 @@ final class FakeMac {
         if path.hasSuffix("/activity") { return answer(activity) }
         if path.hasSuffix("/receipt") { return answer(receipt) }
         if path.hasSuffix("/undo") && r.httpMethod != "POST" { return answer(undo) }
+        if path.hasSuffix("/hold-shown") { return answer(holdShownAnswers.isEmpty ? (200, Data("{}".utf8)) : holdShownAnswers.removeFirst().map { ($0.0, Data($0.1.utf8)) }) }
         if path.hasSuffix("/seen") { return answer(seenAnswers.isEmpty ? (200, Data("{}".utf8)) : seenAnswers.removeFirst().map { ($0.0, Data($0.1.utf8)) }) }
         return answer(actAnswers.isEmpty ? (200, Data("{}".utf8)) : actAnswers.removeFirst().map { ($0.0, Data($0.1.utf8)) })
     }
@@ -1631,6 +1633,7 @@ do {
 }
 await b8ModelTests()
 await acceptModelTests()
+await holdShownModelTests()
 
 section("#8958 slice B9: when it is done, and what it waits to wake on")
 do {
@@ -3777,4 +3780,94 @@ func acceptModelTests() async {
     let refused = await m.acceptBuild(names: [:])
     check(!refused, "a refused accept is not accepted")
     check(m.refusal == "only the person accepts a build, from the task's page" && m.acceptSay == nil && !m.pressing, "the Mac's refusal is said where Mark as done's is")
+}
+
+// kosmos#12072: a for-you hold's question on this page is told to the Mac as shown (POST .../hold-shown {question}, the
+// board's holdShownSweep), once, only while the person is there, and never for a hold that is not waiting on them.
+@MainActor
+func holdShownModelTests() async {
+    let question = "Which cover, blue or red?"
+    func tasks(_ hold: String, closed: Bool = false) -> (Int, Data) {
+        (200, Data((#"{"projects":[{"id":"springcatalogue","name":"Spring","tasks":[{"number":4,"sentence":"Pick a cover","#
+            + hold + #","progress":{"done":\#(closed ? 1 : 0),"total":1,"closed":\#(closed)}}]}]}"#).utf8))
+    }
+    let forYou = #""onHold":true,"onHoldForPerson":true,"onHoldBecause":"Which cover, blue or red?""#
+    var clock = Date(timeIntervalSince1970: 1_800_000_000)
+    var bodies: [String] = []
+    func model(_ mac: FakeMac) -> TaskPageModel {
+        let m = TaskPageModel(project: "springcatalogue", number: 4, send: { await mac.asyncSend($0) }, sleep: { _ in }, epoch: { mac.epoch }, now: { clock })
+        m.onScreen = true
+        m.touched()
+        mac.onSend = { r in if r.url!.path.hasSuffix("/hold-shown") { bodies.append(String(data: r.httpBody ?? Data(), encoding: .utf8) ?? "") } }
+        return m
+    }
+    func shown(_ mac: FakeMac) -> [String] { mac.asked.filter { $0.hasSuffix("/hold-shown") } }
+    let route = "POST /api/project/springcatalogue/task/4/hold-shown"
+
+    // The page's own tick sends it, with the question it read.
+    var mac = FakeMac()
+    mac.projects = tasks(forYou)
+    var m = model(mac)
+    await m.tick(first: true, returning: true, names: [:])
+    check(m.page?.holdShownQuestion == question, "premise: the page reads a for-you hold's question")
+    check(shown(mac) == [route] && bodies == [#"{"question":"Which cover, blue or red?"}"#], "a for-you hold on the page: its question is told to the Mac, once, with the words read")
+    await m.tick(first: false, returning: false, names: [:])
+    check(shown(mac) == [route], "the next tick sends it no more (answered, inside the minute)")
+    clock = clock.addingTimeInterval(Board.holdShownAgain + 1)
+    m.touched()
+    mac.projects = tasks(forYou + #","onHoldShownAt":"2026-12-31T23:00:00.000Z""#)
+    await m.tick(first: false, returning: false, names: [:])
+    check(shown(mac) == [route], "once the page reads the record back, nothing more is sent, even after the minute")
+
+    // CONTROLS: a hold that is not waiting on the person, the person's own hold, a closed task, a task not on hold.
+    for (hold, closed, what) in [(#""onHold":true,"onHoldBecause":"Which cover, blue or red?""#, false, "an agent's hold not for the person"),
+                                  (#""onHold":true,"onHoldByPerson":true,"onHoldForPerson":true,"onHoldBecause":"x""#, false, "a hold the person put on"),
+                                  (forYou, true, "a closed task"),
+                                  (#""onHold":false"#, false, "a task not on hold")] {
+        mac = FakeMac()
+        mac.projects = tasks(hold, closed: closed)
+        bodies = []
+        m = model(mac)
+        await m.tick(first: true, returning: true, names: [:])
+        check(shown(mac).isEmpty && m.page?.holdShownQuestion == nil, "CONTROL: \(what) is never told as shown")
+    }
+
+    // Not while the person is away: the page on screen with no touch for two minutes sends nothing, and sends it once they are back.
+    mac = FakeMac()
+    mac.projects = tasks(forYou)
+    m = model(mac)
+    await m.read()
+    clock = clock.addingTimeInterval(TaskPageModel.presentFor + 1)
+    await m.tick(first: false, returning: false, names: [:])
+    check(m.page?.holdShownQuestion == question && shown(mac).isEmpty, "the person away (no touch in two minutes): nothing is sent")
+    m.touched()
+    await m.tick(first: false, returning: false, names: [:])
+    check(shown(mac) == [route], "and it is sent once they are back")
+    m.onScreen = false
+    mac.asked = []
+    await m.markHoldShown()
+    check(shown(mac).isEmpty, "CONTROL: a page off screen sends nothing")
+
+    // A failure is tried again at a later tick, at most twice; a 409 is an answer.
+    mac = FakeMac()
+    mac.projects = tasks(forYou)
+    mac.holdShownAnswers = [(503, "{}"), (0, "{}"), (200, "{}")]
+    m = model(mac)
+    await m.tick(first: true, returning: true, names: [:])
+    await m.tick(first: false, returning: false, names: [:])
+    await m.tick(first: false, returning: false, names: [:])
+    check(shown(mac) == [route, route], "a 503 and no answer: tried twice, then left for the page's next opening")
+    mac = FakeMac()
+    mac.projects = tasks(forYou)
+    mac.holdShownAnswers = [(409, #"{"error":"that question has changed since your page showed it"}"#)]
+    m = model(mac)
+    await m.tick(first: true, returning: true, names: [:])
+    await m.tick(first: false, returning: false, names: [:])
+    check(shown(mac) == [route], "a 409 is the Mac's answer: not sent again inside the minute")
+
+    // A new question on the same task is a new hold: sent at once.
+    mac.projects = tasks(#""onHold":true,"onHoldForPerson":true,"onHoldBecause":"Which font?""#)
+    bodies = []
+    await m.tick(first: false, returning: false, names: [:])
+    check(shown(mac) == [route, route] && bodies == [#"{"question":"Which font?"}"#], "a changed question is told at once, with its own words")
 }
