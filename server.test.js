@@ -3957,6 +3957,19 @@ test('kosmos#12016: the agent page reads Auto-save each open, and a read a Setti
   assert.equal(await firstFail(() => Promise.reject(new Error('down')))(), null, 'a failed first read guessed a value');
 });
 
+test('kosmos#12016: a Settings paint or save that stores the value repaints the open Memory box', () => {
+  const el = { innerHTML: 'old' };
+  const make = new Function('document', 'CURRENT', `let AUTOSAVE_ON = null;
+    function memoryBox(a, on) { return a.name + ':' + String(on); }
+    ${pageFnSource('repaintMemoryBox')}
+    return (v) => { AUTOSAVE_ON = v; repaintMemoryBox(); };`);
+  const store = make({ getElementById: (id) => (id === 'd-memory' ? el : null) }, { name: 'leo', context: { percent: 90 } });
+  store(true); assert.equal(el.innerHTML, 'leo:true', 'storing on did not repaint the box');
+  store(false); assert.equal(el.innerHTML, 'leo:false', 'storing off did not repaint the box');
+  const none = make({ getElementById: () => null }, null);
+  assert.doesNotThrow(() => none(true), 'no open agent page must be a quiet no-op');
+});
+
 test('kosmos#12016: the Auto-save state is wired to every place that paints the Memory box or learns the setting', () => {
   const src = (n) => pageFnSource(n);
   assert.match(src('openDetail'), /memoryBox\(a, AUTOSAVE_ON === null \? 'pending' : AUTOSAVE_ON\)/, 'the first paint does not hold the words while the read is out');
