@@ -12,7 +12,8 @@
  * Windows (task 8 of Kosmos Self Improving, 2026-12-31): latest-win.json stayed at 0.8.79 through
  * three Mac releases and nothing said so. Its version is placed in main's first-parent package.json
  * history (each release bumps it once), which gives how many versions it trails; its hours run from
- * when the first Mac build Windows lacks was cut (that build's manifest built.at). A Windows read that
+ * the later of when the first Mac build Windows lacks was cut (that build's manifest built.at) and when
+ * this alarm first saw that Windows version behind (kept in the state file). A Windows read that
  * fails is named in the message and never makes the Mac verdict could-not-tell; one that has failed for
  * more than WIN_UNKNOWN_S is a reason of its own (windows-unknown), so the Windows watch cannot go dark.
  *
@@ -121,7 +122,7 @@ function windowsLine(v) {
   if (w.unknown) return ' Windows: could not tell (' + w.why + ').';
   if (w.behind === 0) return ' Windows ' + w.version + ' is not behind prod.';
   return ' Windows ' + w.version + ' is ' + w.behind + ' version' + (w.behind === 1 ? '' : 's') + ' behind prod ' + v.prodVersion
-    + (w.first ? ' (' + (w.atLeast ? 'at least ' : '') + w.hours + ' h since ' + w.first + ' was cut)' : ' (when the first one it lacks was cut is unknown)')
+    + ' (behind for ' + (w.atLeast ? 'at least ' : '') + w.hours + ' h' + (w.first ? ', first lacking ' + w.first : '') + ')'
     + (w.unread ? '; ' + w.unread + ' of the ' + w.behind + ' could not be read and ' + (w.unread === 1 ? 'is' : 'are') + ' counted as published' : '')
     + (w.noManifest ? '; ' + w.noManifest + ' more version' + (w.noManifest === 1 ? '' : 's') + ' on main between them ' + (w.noManifest === 1 ? 'has' : 'have') + ' no Mac manifest (never cut, or pruned)' : '') + '.';
 }
@@ -320,8 +321,21 @@ async function gather() {
     const mainBase = prodAhead ? ptrs.prod.sha : ptrs.staging.sha;
     const windows = !win ? null : win.why ? { unknown: true, why: win.why }
       : await windowsLag({ repo, winVersion: win.version, prodVersion: ptrs.prod.version, prodBuiltAt: ptrs.prod.builtAt, macBuilt });
+    /* Review 7: a manifest's built.at is the STAGING cut, and a build can soak there for days before
+       it reaches prod; Windows is promoted on its own after that. So the hours also wait for when this
+       alarm first saw this Windows version behind (winBehind in the state file, read here, written by
+       main()), and run from the later of the two. A first run, or a new Windows version, starts that
+       clock now; more than one version behind still alarms at once. */
+    let winBehind = null;
+    if (windows && !windows.unknown && windows.behind > 0) {
+      const seen = readState();
+      const prev = seen && seen.winBehind && seen.winBehind.version === windows.version ? Number(seen.winBehind.at) : NaN;
+      const seenAt = Number.isFinite(prev) && prev > 0 && prev <= now ? prev : now;
+      winBehind = { version: windows.version, at: seenAt };
+      windows.since = typeof windows.since === 'number' ? Math.max(windows.since, seenAt) : seenAt;
+    }
     const v = verdict({ main: waiting(repo, mainBase, 'origin/main'), staging: { ahead: st.ahead, builtAt: ptrs.staging.builtAt }, windows, now });
-    return Object.assign(v, { now, prodVersion: ptrs.prod.version, stagingVersion: ptrs.staging.version, prodAhead });
+    return Object.assign(v, { now, prodVersion: ptrs.prod.version, stagingVersion: ptrs.staging.version, prodAhead, winBehind });
   } catch (err) {
     return { now, unknown: true, alarm: false, reasons: [], why: String((err && err.message) || err) };
   }
@@ -330,7 +344,11 @@ async function gather() {
 function statePath() {
   return env.GAP_ALARM_STATE || path.join(os.homedir(), '.cache', 'kosmos-gap-alarm', 'state.json');
 }
-function readState() { try { return JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch { return null; } }
+function readState() {
+  // Under the test runner only a state file a test names is read, never the real one.
+  if (env.NODE_TEST_CONTEXT && !env.GAP_ALARM_STATE) return null;
+  try { return JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch { return null; }
+}
 /* Atomic (a crash mid-write cannot leave a half file), and never fatal: the posts already went, so
    a state that cannot be recorded is said, not a crashed run. A one-off failure costs one repost; a
    lasting one is caught before posting by stateProblem() and posts at most once a day. */
@@ -539,6 +557,9 @@ async function main(argv) {
   const wPrev = state ? Number(state.winUnknownSince) : NaN;
   const wKept = Number.isFinite(wPrev) && wPrev > 0 && wPrev <= v.now ? wPrev : null;
   const winUnknownSince = v.unknown ? wKept : v.windows && v.windows.unknown ? (wKept || v.now) : null;
+  // When Windows was first seen behind: from gather() when Windows was measured; kept as found when it
+  // was not (the whole run could not tell, or the Windows read failed), so a blip does not restart it.
+  const winBehind = !v.unknown && v.windows && !v.windows.unknown ? (v.winBehind || null) : (state && state.winBehind) || null;
   if (!v.unknown && winUnknownSince !== null && v.now - winUnknownSince > WIN_UNKNOWN_S) {
     v.reasons.push('windows-unknown');
     v.alarm = true;
@@ -546,7 +567,7 @@ async function main(argv) {
   }
   if (!noState && v.unknown && v.now - unknownSince < UNKNOWN_GRACE_S) {
     // Not yet: record the run and when this spell began, and say nothing.
-    writeState({ pane: lastFor(state, 'pane', v.now), card: lastFor(state, 'card', v.now), lastRunAt: v.now, unknownSince, winUnknownSince });
+    writeState({ pane: lastFor(state, 'pane', v.now), card: lastFor(state, 'card', v.now), lastRunAt: v.now, unknownSince, winUnknownSince, winBehind });
     return code;
   }
   const next = {};
@@ -595,7 +616,7 @@ async function main(argv) {
     process.stdout.write(new Date(v.now * 1000).toISOString() + ' ' + (sentTo.length ? 'posted to ' + sentTo.join(' and ') : 'posted NOWHERE') + ': ' + text + '\n');
   }
   // Every run writes, so lastRunAt shows the job is alive (review 7).
-  writeState({ pane: next.pane, card: next.card, lastRunAt: v.now, unknownSince, winUnknownSince });
+  writeState({ pane: next.pane, card: next.card, lastRunAt: v.now, unknownSince, winUnknownSince, winBehind });
   return code;
 }
 

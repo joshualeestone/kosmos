@@ -23,8 +23,14 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
   release bumps it once). The count is the versions after Windows's, up to and including the Mac prod
   version, that the Mac actually published (a bump that was never cut has no Mac manifest and does
   not count; review 1). A Windows version missing from that list is could-not-tell for Windows.
-- Hours behind: from the Mac manifest of the first version Windows lacks (`built.at`). If that
-  version has no Mac manifest (never published on the Mac), the next one is tried, up to prod.
+- Hours behind: from the later of two clocks. One is the Mac manifest of the first version Windows
+  lacks (`built.at`; a version with no Mac manifest is skipped, up to prod). The other is when this
+  alarm first saw that Windows version behind, kept in the state file as `winBehind` (review 7):
+  `built.at` is the STAGING cut, a build can soak in staging for days, and Windows is promoted on its
+  own after the Mac, so the cut time alone would alarm on the first run after almost every promote of
+  a soaked build. The cost: a first run, or a new Windows version still behind, starts the hours at
+  zero, so a one-version lag older than the alarm's own memory waits up to 24 h. More than one
+  version behind alarms at once either way.
 - Thresholds: `winVersions: 1`, `winHours: 24`. A one-version lag for a few hours is the normal state
   during a cut (Windows is published after the Mac), so neither alone alarms at one version within a
   day. Three versions over two days, today's case, alarms.
