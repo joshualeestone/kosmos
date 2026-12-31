@@ -879,6 +879,22 @@ STOP_GRACE_S=$((10#$STOP_GRACE_S))   # #9118 review 1: 08 and 09 are not octal e
 # would let the claim lapse while the command is still being stopped, and another run start beside it.
 _qh_glim=$(( 10#$CLAIM_MIN * 60 - 10#$RENEW_SEC )); [ "$_qh_glim" -ge 1 ] || _qh_glim=1   # review 7: 10#, so 08 stays a number
 [ "$STOP_GRACE_S" -le "$_qh_glim" ] || STOP_GRACE_S=$_qh_glim
+# kosmos#12042: true when this run was started by a live release cut: KOSMOS_RUN_COOKIE_CUT, which release.sh exports
+# (kosmos_mark_run cut) and its children inherit, is line 1 of a cut marker whose pid is alive. A cookie with no live
+# marker (a stale export) is not enough, so such a run is held back like any other.
+_qh_own_cut() {
+  local own="${KOSMOS_RUN_COOKIE_CUT:-}" dir f pid
+  [ -n "$own" ] || return 1
+  dir="$(_kosmos_marker_dir 2>/dev/null)" || return 1
+  [ -n "$dir" ] && [ -d "$dir" ] || return 1
+  for f in "$dir"/cut.*; do
+    [ -e "$f" ] || continue
+    pid="${f##*.}"; case "$pid" in ''|*[!0-9]*) continue ;; esac
+    kill -0 "$pid" 2>/dev/null || continue
+    [ "$(sed -n '1p' "$f" 2>/dev/null)" = "$own" ] && return 0
+  done
+  return 1
+}
 _qh_clear() {
   kosmos_refuse_if_machine_claimed "$WHAT" || return 1
   # kosmos#10628: nor while a cut or promote is announced (unless this run is it, by KOSMOS_ANNOUNCED_RUN).
@@ -892,6 +908,13 @@ _qh_clear() {
   fi
   kosmos_refuse_if_suite_live "$WHAT" "" || return 1
   kosmos_refuse_if_harness_live "$WHAT" "" || return 1
+  # kosmos#12042: nor while a release cut runs with no live claim (its claim can lapse inside a long step, and any other
+  # cause, a sleep or a rerun path, does the same). The claim check above covers the rest of the cut. A run the cut itself
+  # started (its step 3 suite, its reruns) is the cut's own and is never held back by it: it carries the cut's marker
+  # cookie, proven against a live marker by _qh_own_cut, since kosmos_refuse_if_cut_live's name arm sees release.sh.
+  if ! _qh_own_cut && command -v kosmos_refuse_if_cut_live >/dev/null 2>&1; then
+    kosmos_refuse_if_cut_live "$WHAT" || return 1
+  fi
   # kosmos#6756: nor beside a relay pre-push build (the queue's bound applies). A light turn is not held back: a light
   # run beside a heavy one is what a side turn already allows.
   if [ "${KOSMOS_QUEUE_CLASS:-heavy}" != light ] && command -v kosmos_refuse_if_prepush_build_live >/dev/null 2>&1; then
@@ -1141,8 +1164,7 @@ if [ -n "$QH_CAP_S" ]; then
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') waits at most ${QH_CAP_S}s for an ordinary holder, then runs beside it; a release cut is waited out (QUEUED_HEAVY_CAP_S, kosmos#9139): $WHAT"
 fi
 # Review 1: a cut with no claim (or a lapsed one) counts too when deciding to go BESIDE: kosmos_refuse_if_cut_live sees
-# the cut's own process. Review 3: it does not stop an ordinary TAKE on an otherwise free box (_qh_clear does not ask),
-# which is what the queue has always done; only running beside is held back by it.
+# the cut's own process. Since kosmos#12042 an ordinary TAKE asks too (_qh_clear), except for a run the cut started.
 _qh_cut_holds() {
   case "$(kosmos_machine_claim_status 2>/dev/null)" in *"reserved for a release"*) return 0 ;; esac
   if command -v kosmos_refuse_if_cut_live >/dev/null 2>&1; then kosmos_refuse_if_cut_live "$WHAT" >/dev/null 2>&1 || return 0; fi

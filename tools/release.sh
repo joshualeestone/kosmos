@@ -115,8 +115,11 @@ _step_emit_duration() {
 # re-claims every KOSMOS_CUT_RENEW_SECS (default 600) while the step runs, the pattern queued-heavy.sh uses for its
 # turn. The renewer stops: at the next step (step() replaces it), at exit (cut_record_done, before the EXIT traps
 # release the claim), when this cut's process is gone (checked before every renewal), and after
-# KOSMOS_CUT_RENEW_MAX renewals in one step (default 12, about 2 h). So a hung step still frees the fleet: the claim
-# lapses one claim length after the renewer gives up.
+# KOSMOS_CUT_RENEW_MAX renewals in one step (default 18, 3 h). So a hung step still frees the fleet: the claim
+# lapses one claim length after the renewer gives up. kosmos#12042: it was 12 (2 h, then the 30 min claim, 2 h 30 min),
+# sized when step 3+3b ran about 67 minutes; by 0.8.78 to 0.8.83 that step took 9,311 to 9,643 s, so the claim lapsed for
+# its last 5 to 11 minutes on every cut. 18 gives 3 h 30 min of cover against 2 h 41 min measured; a hung step frees the
+# fleet an hour later than before. The queue also waits out a live cut with no claim now (queued-heavy.sh _qh_clear).
 _CUT_RENEWER=""
 _cut_renew_stop() {
   if [ -n "$_CUT_RENEWER" ]; then
@@ -127,9 +130,9 @@ _cut_renew_stop() {
 }
 _cut_renew_start() {
   command -v kosmos_claim_machine >/dev/null 2>&1 || return 0
-  local _crs_every="${KOSMOS_CUT_RENEW_SECS:-600}" _crs_max="${KOSMOS_CUT_RENEW_MAX:-12}" _crs_cut=$$ _crs_cap
+  local _crs_every="${KOSMOS_CUT_RENEW_SECS:-600}" _crs_max="${KOSMOS_CUT_RENEW_MAX:-18}" _crs_cut=$$ _crs_cap
   case "$_crs_every" in ''|*[!0-9]*) _crs_every=600 ;; esac
-  case "$_crs_max" in ''|*[!0-9]*) _crs_max=12 ;; esac
+  case "$_crs_max" in ''|*[!0-9]*) _crs_max=18 ;; esac
   # Review 1: never let the claim run out between renewals. At most a third of the claim's length (30 min -> 600 s).
   _crs_cap="${KOSMOS_MACHINE_CLAIM_MINUTES:-30}"; case "$_crs_cap" in ''|*[!0-9]*) _crs_cap=30 ;; esac
   _crs_cap=$(( 10#$_crs_cap * 60 / 3 )); [ "$_crs_cap" -ge 1 ] || _crs_cap=1
@@ -191,16 +194,16 @@ _cut_renew_restart_if_ours() {
   fi
   KOSMOS_CLAIM_KEEP_LABEL=1 kosmos_claim_machine >/dev/null 2>&1 || true
   # kosmos#10344: this stretch holds the node file reruns AND up to two runs of the shell part (most of an hour each on a
-  # quiet night, more under the load that caused the red), so a step's 12 renewals (2 h, then the 30 min claim) can run out
+  # quiet night, more under the load that caused the red), so a step's renewals (12 then, 2 h and the 30 min claim; 18 since kosmos#12042) can run out
   # while the second run still works, and the cut then carries on unclaimed. It gets KOSMOS_CUT_RERUN_RENEW_MAX
   # renewals (default 24: 4 h, then the claim), or the step's own number when that is larger. The cost: a hang anywhere
   # from here to the next step() (the rerun, then the short verdict handling) frees the machine after about 4 h 30 min,
   # not 2 h 30 min. Set here, in the cut's own shell, because the rerun
   # runs in a command substitution, where a renewer could not be stopped by the next step or at exit.
-  local _rr_max="${KOSMOS_CUT_RERUN_RENEW_MAX:-24}" _rr_step="${KOSMOS_CUT_RENEW_MAX:-12}"
+  local _rr_max="${KOSMOS_CUT_RERUN_RENEW_MAX:-24}" _rr_step="${KOSMOS_CUT_RENEW_MAX:-18}"
   # More than 4 digits is read as the default: a number too long for the shell's arithmetic would give NO renewals.
   case "$_rr_max" in ''|*[!0-9]*|?????*) _rr_max=24 ;; esac
-  case "$_rr_step" in ''|*[!0-9]*|?????*) _rr_step=12 ;; esac
+  case "$_rr_step" in ''|*[!0-9]*|?????*) _rr_step=18 ;; esac
   _rr_max=$((10#$_rr_max)); _rr_step=$((10#$_rr_step))   # plain decimals from here: "0024" is 24
   [ "$_rr_max" -ge "$_rr_step" ] || _rr_max=$_rr_step
   KOSMOS_CUT_RENEW_MAX="$_rr_max" _cut_renew_start || true
