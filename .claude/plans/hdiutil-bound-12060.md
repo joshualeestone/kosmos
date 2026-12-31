@@ -32,6 +32,10 @@ Review round 4: a call still in flight when the EXIT cleanup runs was cut off by
 cleanup now counts it as a stop (wedged; an attach counts as possibly attached) before stopping it. The nested runs
 call the script by an absolute path taken before its cd, so starting the test by a relative path still works.
 
+Review round 5: the cancel control waits up to 80 s (inside its 90 s alarm) for the nested run to reach the attach,
+and stops waiting if the nested run has ended, since a 10 s wait could fail on a loaded runner. A stopped create also
+counts as possibly attached. Not measured under load; reasoned from the nested run replaying section 1 first.
+
 ## Controls (section 1b, a fake hdiutil on PATH, 1 s bound)
 - a create that hangs once: stopped, retried once, succeeds, no process left
 - a create that always hangs: 124 after exactly two calls, named in HDI_STOPPED, no process left
