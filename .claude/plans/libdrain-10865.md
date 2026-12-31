@@ -1,0 +1,60 @@
+# kosmos#10865: drain the queue so the shared lib checkout can move on a busy machine
+
+## Problem (measured 2026-12-31, card comment 8267707507)
+
+`_qh_lib_check` (#5923) moves the shared lib checkout to origin/main only on a join that finds no queue marker and no
+other live queued-heavy.sh. On a busy Mac (Mortals) that moment came hours after each lib merge: 4h14m (12-11),
+1h52m (12-25), 3h21m (12-29). Every join in between loads the old lib, and the installed copy's self-update (#10676)
+waits on the same move.
+
+## Design: a bounded drain
+
+1. A join that cannot move ONLY because the queue is busy (a queue marker, or another live queued-heavy.sh) records
+   when it first saw this drift: `<marker dir>/qh-libdrift`, one line `<key> <epoch>`, key = the lib HEAD's blobs of
+   QH_QUEUE_FILES (so the clock runs from when this stale lib first lagged, and restarts once the lib has moved).
+   Written under the lib lock. Removed when the files match origin/main or the lib moved.
+2. Under QUEUED_HEAVY_LIB_DRAIN_S (default 1800 s), the join goes on as today, with the age added to its line.
+3. At or past the bound the join DRAINS: it registers `<marker dir>/qh-drain.<pid>` (its start time, as the label
+   files record it), drops the lib lock, and waits OUTSIDE the queue (no suitewait marker, no claim), polling every
+   QUEUED_HEAVY_LIB_DRAIN_POLL_S (default 15 s) by retaking the lib lock and checking again. Runs already in the
+   queue finish on the lib they loaded. The "another queued-heavy.sh is live" scan skips a pid with a valid drain
+   file, so drain waiters never block each other. When the queue is empty, the first poll moves the lib, and every
+   drain waiter then joins on the new lib.
+4. A suitewait.<pid> marker whose pid is gone (ESRCH) no longer blocks the move: a dead waiter holds no lib, and
+   no lib loads while everyone drains, so nothing else would ever remove it.
+5. A drain is capped at QUEUED_HEAVY_LIB_DRAIN_MAX_S (default 10800 s, 3 h; a stuck holder or a claim that never
+   ends): the drain waiter that reaches it restarts the drift clock at now and joins on the old lib, and so does
+   every other drain waiter at its next poll (their age is then under the bound). Said loudly.
+6. Lines: the drain start line (age, why, `queued-heavy.sh --status`), a line every 10 min while draining, and the
+   give-up line. `--status`'s queue line adds the count of drain waiters, and any drain waiter makes it exit 1.
+
+## Rejected
+
+- A lib directory per commit: two lib generations in one queue, the cause of #4977 item 1.
+- Moving past markers of finished runs as the fix: on 12-11, 12-25 and 12-29 the markers were live.
+- A manual, announced drain: needs a person each time, the lag this card is about.
+
+## Weakest premise
+
+The drain holds back runs that could have gone beside a long holder (a side-lane run beside a cut), for up to the
+cap. That is why it starts only after 30 min of drift and gives up at 3 h. Drain waiters also lose their FIFO order
+among themselves once released (they rejoin in the order they next poll).
+
+## Rollout
+
+This changes only tools/queued-heavy.sh, so the installed copy picks it up at its next join through #10676 (which
+needs the lib to match main, true whenever no lib change is pending at merge time). Older copies still running are
+live queued-heavy.sh processes and are waited for like any queued run.
+
+## Tests (tools/test-queued-heavy-4977.sh, the #5923 fixture)
+
+- busy (live pid in ps) and drift younger than the bound: not moved, line names the age, a drift file is written.
+- busy and drift older than the bound: drains; the "old" run (a real process listed as queued-heavy.sh) ends; the
+  drain waiter then moves the lib and runs; the drain file is gone.
+- a drain waiter's own pid is not "another queued-heavy.sh" for a second drain waiter (control: the same pid with no
+  drain file blocks).
+- a dead suitewait.<pid> marker does not block; a live one does (existing arm mk uses a pid that does not exist: it
+  now moves, so that arm moves to a live pid).
+- the cap: a drain that never empties gives up, restarts the drift clock, and runs on the old lib.
+- `--status` counts a drain waiter and exits 1.
+- moved lib / matching files remove the drift file.
