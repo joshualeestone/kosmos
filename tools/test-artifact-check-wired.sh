@@ -30,7 +30,7 @@ grep -q 'KOSMOS_SITE_BASE' tools/kosmos-artifact-check.sh && ! grep -q 'BUILD_RO
 # #12037: the check itself audits what --version names, and says so, never "pointer names" a version the pointer does
 # not name. A local site (file://) whose prod pointer names 1.0.1 and serves no tarball: the run stops at the served
 # check, which is far enough to read which version it took. CONTROL: with no --version it takes the pointer's.
-_site=$(mktemp -d) && printf '{"version":"1.0.1","sha256":"%064d"}\n' 0 > "$_site/latest.json"
+_site=$(mktemp -d "${TMPDIR:-/tmp}/artcheck-12037.XXXXXXXXXX") && trap 'rm -rf "$_site"' EXIT && printf '{"version":"1.0.1","sha256":"%064d"}\n' 0 > "$_site/latest.json"
 _with=$(KOSMOS_RELEASE_BASE="file://$_site" KOSMOS_SITE_BASE="file://$_site" bash tools/kosmos-artifact-check.sh --repo . --version 9.9.9 2>&1)
 _without=$(KOSMOS_RELEASE_BASE="file://$_site" KOSMOS_SITE_BASE="file://$_site" bash tools/kosmos-artifact-check.sh --repo . 2>&1)
 rm -rf "$_site"
