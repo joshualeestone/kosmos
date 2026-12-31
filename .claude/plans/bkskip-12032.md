@@ -87,3 +87,10 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - NIT a request made across the week boundary counts against the old week: DECLINED, the margin of 10 covers it.
   - NIT a notSent refusal is counted and paced: kept, it errs safe.
   - NIT the tick header did not list paced: FIXED.
+- R5 (opus): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 4 NIT. CONVERGED. NITs left as they are (each recorded):
+  - the hook does not check its write kept the reservation (a malformed askedAt/askedFor would drop it): unreachable
+    today (now() is an integer; epoch and member key id are checked before).
+  - a request granted across the week boundary counts against the old week: the margin of 10 covers it (as R4).
+  - sealedHash, manifestAsks and askedAt ride the run's answer to the tick: nothing reads or logs them.
+  - the "sent no request starts no wait" assert is weak; the reservation tests and the cap and pace boundaries pin
+    the same rule from the other side.
