@@ -291,9 +291,8 @@ f. FILL PASS (the bootstrap; review 14 showed weekly runs alone never create a p
    the tree is not one 2e's residual excludes (judged with every file's KNOWN cost, after the tick's backup has
    recorded it); the period has no fill-done mark. Once, after that tick's backup, in this order: a SECOND PROBE (the
    backup has spent since the run's probe), and no fill unless its period equals the eligible period (a tick ending
-   past Monday never fills the new period before its backup); then the fill-done mark and the run mark (kind fill),
-   keyed to that period, in one state write BEFORE the first spending request, so a kill can never repeat it; the
-   fill-done mark is written FIRST, alone, before anything that touches the table (review 27: a crash in the table
+   past Monday never fills the new period before its backup); then the fill-done mark, keyed to that period, in its
+   own state write, so a kill can never repeat the fill; it is written FIRST, before anything that touches the table (review 27: a crash in the table
    step must not repeat every tick of the last day; the fill-done mark spends nothing); then the fill judges the
    rotation triggers as 2d does (review 26): if ROTATION OWED is set, or the table reads MISSING or MISMATCH, it does
    not fill (nothing spent) and leaves the rotation to the next run that reaches 2d, since a fill under a key that run
