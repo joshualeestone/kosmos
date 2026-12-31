@@ -278,6 +278,24 @@ test('kosmos#8305: past the usual default, the least costly on the menu comes fi
   } finally { create.policyAllows = real; }
 });
 
+test('kosmos#9793: a list naming the previous default (Sonnet 5) and Haiku lands on Sonnet 5, not Haiku', () => {
+  const dir = agent('moved9793');
+  ranOn(ACCT_B);
+  // Not claude-haiku-5-5: the fixture agent ran on it, and a list allowing it moves nothing.
+  const list = ['claude-sonnet-5', 'claude-haiku-4-5-20251001'];
+  const real = create.policyAllows;
+  const asked = [];
+  create.policyAllows = (provider, model) => { asked.push(model); return list.includes(model) ? { ok: true } : { ok: false, because: 'choose one' }; };
+  try {
+    const out = discover.connect(dir, {});
+    assert.equal(out.ok, true, out.because);
+    assert.equal(seen.model, 'claude-sonnet-5', 'the default\'s own family was not tried before the least costly');
+    // The order it tried: the default (Sonnet 5.6), its family newest first, then the least costly.
+    const tried = asked.slice(asked.indexOf('claude-sonnet-5-6'));
+    assert.deepEqual(tried.slice(0, 3), ['claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5']);
+  } finally { create.policyAllows = real; }
+});
+
 test('a policy that allows nothing on the menu refuses, before anything is written', () => {
   const dir = agent('policedout');
   ranOn(ACCT_B);

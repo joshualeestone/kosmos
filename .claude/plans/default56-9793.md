@@ -11,10 +11,17 @@ are on kosmos#9793 (comment 8264941082).
   5.6 is not.
 
 ## Scope
-- Offered the default: new agents, imports, teams, an agent switched onto Claude (pre-selected, the person
-  confirms), and a found agent a company policy moves (discover.js; the row names the model). A running or
-  restarted agent keeps the model written into its job: no start path falls back to the default (review R1
-  traced plannedModelOfJob, the Windows restore, setModel and policyAllows).
+- The menus pre-select the default (create, import, team, provider switch onto Claude; the person confirms). A
+  create that names no model through the API or CLI still names none. A running or restarted agent keeps the
+  model written into its job: no start path falls back to the default (review R1 traced plannedModelOfJob,
+  the Windows restore, setModel and policyAllows).
+- Company policy (review R2): a list written before 12-31 names Sonnet 5 but cannot name Sonnet 5.6.
+  - Found agents a policy moves: engine/discover.js now tries the default, then the default's own family
+    newest first, then the least costly. Before this, such a list moved the agent to Haiku. Test in
+    engine/connect-keep-8293.test.js, mutation-proven (red without the family step).
+  - Menus: they pre-select Sonnet 5.6, which such a list refuses at submit with a message naming the model;
+    the person picks another. Accepted: /api/roles is not filtered by policy for any model today, and filtering
+    it is a separate change.
 - Refusal paths unchanged: a policy or account that cannot run it is handled as for any other model.
 
 ## Proof
