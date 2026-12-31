@@ -67,7 +67,11 @@ const FLUSH_UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
 const noFlush = (err) => !!err && (FLUSH_UNSUPPORTED.has(err.code) || (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EISDIR')));
 const APPEND_TIMEOUT_MS = 60_000;
 // Paths with an abandoned write that has not settled: no table is loaded or started there until it has (review a2 round 4).
-const unsettled = new Set();
+const unsettled = new Map();      // path -> count of abandoned writes not yet settled (two tables on one path, review a2 round 5)
+function markUnsettled(f, settled) {
+  unsettled.set(f, (unsettled.get(f) || 0) + 1);
+  settled.then(() => { const n = (unsettled.get(f) || 1) - 1; if (n > 0) unsettled.set(f, n); else unsettled.delete(f); });
+}
 const refuseUnsettled = (f) => { if (unsettled.has(f)) throw coded('deadline', 'an earlier write to the name table has not settled'); };
 /* A promise raced against an absolute deadline (ms, as clock() reads), rejecting 'deadline'; Infinity races nothing. */
 async function within(promise, deadline, clock, what) {
@@ -272,6 +276,10 @@ class Table {
       // there is one writer per table (one run at a time).
       fh = await fs.promises.open(f, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
       stop();
+      // The same checks on the file actually opened (on Windows O_NOFOLLOW is 0, so one could be swapped in between).
+      const fst = await fh.stat();
+      stop();
+      if (!fst.isFile() || (ino !== null && fst.ino !== ino) || fst.size < pos || (tornAt === null && fst.size !== pos)) throw Object.assign(new Error('the name table changed under the write'), { code: 'EREPLACED' });
       if (tornAt !== null) { attempted = true; await fh.truncate(tornAt); cut = true; stop(); }
       attempted = true;
       const { bytesWritten } = await fh.write(line, 0, line.length, pos);
@@ -286,8 +294,10 @@ class Table {
     });
     try {
       await Promise.race([work, deadline]);
+      // Closed before the next job starts (a rename over an open file fails on Windows), under the same deadline: a
+      // close that hangs is a hung write (review a2 round 5).
+      await Promise.race([settled, deadline]);
       clearTimeout(timer);
-      await settled;                 // closed before the next job starts (a rename over an open file fails on Windows)
       this.goodLen = pos + line.length;
       this.tornAt = null;
     } catch (err) {
@@ -295,11 +305,13 @@ class Table {
       if (err && err.code === 'ETIMEDOUT') {
         abandoned = true;
         this.broken = err;
-        unsettled.add(f);
-        settled.then(() => unsettled.delete(f));
+        markUnsettled(f, settled);
         throw coded('deadline', 'a write to the name table passed its deadline', err);
       }
-      await settled;
+      try { await Promise.race([settled, new Promise((_, reject) => { const t2 = setTimeout(() => reject(new Error('close hung')), this.appendTimeoutMs); if (t2.unref) t2.unref(); })]); } catch {
+        abandoned = true; this.broken = err; markUnsettled(f, settled);
+        throw coded('deadline', 'a write to the name table did not settle', err);
+      }
       // Attempted and failed: the file may hold part of the line (or was cut to tornAt), so the next write cuts back.
       if (attempted) this.tornAt = cut ? pos : (tornAt !== null ? tornAt : pos);
       throw coded('io', 'the name table could not be written', err);
@@ -328,17 +340,20 @@ class Table {
       return this.applyProof(name, p);
     });
   }
+  // A demotion and a drop are flushed: lost in a power cut, a proof would stand on bytes S3 may no longer hold.
   demote(name) {
+    if (!isStr(NAME_RE, name)) return Promise.reject(new TypeError('backuppooltable: demote needs a name'));
     return this.serial(async () => {
       if (!this.demoteCheck(name)) return false;
-      await this.appendLine({ t: 'd', n: name }, false);
+      await this.appendLine({ t: 'd', n: name }, true);
       return this.applyDemote(name);
     });
   }
   drop(name) {
+    if (!isStr(NAME_RE, name)) return Promise.reject(new TypeError('backuppooltable: drop needs a name'));
     return this.serial(async () => {
       if (!this.names.has(name)) return false;
-      await this.appendLine({ t: 'x', n: name }, false);
+      await this.appendLine({ t: 'x', n: name }, true);
       return this.applyDrop(name);
     });
   }
@@ -458,7 +473,9 @@ async function loadTable(org, member, block, opts = {}) {
   t.tornAt = tornAt;
   t.ino = ino;
   for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
+    // A power cut can leave an unflushed region as NUL bytes ahead of a later, flushed line (review a2 round 5): those
+    // bytes are a lost record, never corruption, so they are stripped and what follows them is read.
+    const line = lines[i].replace(/^\u0000+/, '');
     if (line !== '') {
       let x;
       try { x = JSON.parse(line); } catch { throw coded('corrupt', 'a line of the name table does not parse'); }

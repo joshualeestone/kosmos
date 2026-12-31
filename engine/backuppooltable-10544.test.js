@@ -538,3 +538,40 @@ test('a load or header read on a hung disk ends as a caught deadline (review a2 
   } finally { fs.promises.lstat = realLstat; release(); }
   assert.equal((await pt.loadTable(org, member, b, { deadlineMs: Date.now() + 60_000 })).names.size, 0, 'control');
 });
+
+test('round 5: NUL bytes from a power cut are a lost record, not corruption; a file swapped after the check is refused; a hung close is a deadline', { timeout: 10000 }, async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  fs.appendFileSync(pt.fileFor(org, member), '\u0000'.repeat(40) + JSON.stringify(Object.assign({ t: 'c', n: name(2) }, seal(2))) + '\n');
+  assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()].sort(), [name(1), name(2)].sort());
+  // Swapped between lstat and open: the opened file's own stat disagrees.
+  const [o2, m2] = ids();
+  const t2 = await pt.startTable(o2, m2, b);
+  const proto = await fileHandleProto();
+  const realStat = proto.stat;
+  proto.stat = async function (...a) { const st = await realStat.apply(this, a); return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { ino: st.ino + 1 }); };
+  try { await assert.rejects(t2.addSeal(name(3), seal(3)), (e) => e.code === 'io'); } finally { proto.stat = realStat; }
+  assert.equal(await t2.addSeal(name(3), seal(3)), 'added', 'control');
+  // A close that hangs.
+  const [o3, m3] = ids();
+  const t3 = await pt.startTable(o3, m3, b);
+  t3.appendTimeoutMs = 50;
+  // close is each handle's own property, so the handle open returns is wrapped.
+  const realOpen = fs.promises.open;
+  const f3 = pt.fileFor(o3, m3);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  fs.promises.open = async (p, ...a) => {
+    const fh = await realOpen(p, ...a);
+    if (p !== f3) return fh;
+    const close = fh.close.bind(fh);
+    fh.close = async () => { await gate; return close(); };
+    return fh;
+  };
+  try { await assert.rejects(t3.addSeal(name(4), seal(4)), (e) => e.code === 'deadline'); } finally { fs.promises.open = realOpen; release(); }
+  await assert.rejects(t3.addSeal(name(5), seal(5)), (e) => e.code === 'deadline', 'retired');
+  await assert.rejects(t3.drop('zz'), /drop needs a name/);
+  await assert.rejects(t3.demote(5), /demote needs a name/);
+});
