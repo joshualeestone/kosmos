@@ -314,7 +314,7 @@ renew_count() {   # $1 = what to do after the step starts; prints the renewals c
 n11="$(renew_count ':' '')"
 [ "$n11" = 18 ] && pass "#12042 the default gives a step 18 renewals" || fail "#12042 the default gave ${n11:-none} renewals, not 18"
 # Review 3: a separator before the restart, so the step renewer's own renewals (timing-dependent) are not counted.
-KOSMOS_CUT_RERUN_RENEW_MAX=5 renew_count 'echo -- >> "'"$T"'/renewals"; _cut_renew_restart_if_ours >/dev/null' '' >/dev/null
+KOSMOS_CUT_RERUN_RENEW_MAX=5 renew_count '_cut_renew_stop; echo -- >> "'"$T"'/renewals"; _cut_renew_restart_if_ours >/dev/null' '' >/dev/null
 n11b="$(awk 'f{n++} /^--$/{f=1} END{print n+0}' "$T/renewals" 2>/dev/null)"
 [ "$n11b" = 19 ] && pass "#12042 a rerun below the step default gets the step's 18 (and its one re-claim)" || fail "#12042 the rerun floor gave ${n11b:-none} renewals, not 19"
 n11c="$(renew_count ':' 12)"

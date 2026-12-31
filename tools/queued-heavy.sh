@@ -898,7 +898,7 @@ _qh_cut_fresh() {
   cm="${KOSMOS_MACHINE_CLAIM_MINUTES:-30}"; case "$cm" in ''|*[!0-9]*|?????*) cm=30 ;; esac
   mm="${KOSMOS_CUT_FRESH_MARGIN_MIN:-60}"; case "$mm" in ''|*[!0-9]*|?????*) mm=60 ;; esac
   command -v _kosmos_marker_other_live >/dev/null 2>&1 || return 1
-  found="$(_kosmos_marker_other_live cut 2>/dev/null)"
+  found="$(_kosmos_marker_other_live cut keep 2>/dev/null)"   # keep: never delete a cut's marker on a 30 s poll (review 4)
   pid="${found##*pid }"; pid="${pid%%)*}"
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   f="$(_kosmos_marker_dir)/cut.$pid"
