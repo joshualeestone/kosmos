@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.14 (written whole after nine design reviews, then rounds 10 to 23 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.15 (written whole after nine design reviews, then rounds 10 to 24 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -91,7 +91,7 @@ load whose body fails to PARSE or validate (not a deadline, and not a read error
 failures: a laptop asleep or a busy disk discards nothing), set in the same write that records that run's weekly
 mark; and the seal cap (below).
 NAME TABLE, its own file (mode 0600; older builds never touch it). A header names its namingKeyId, epoch and
-memberKeyId; a header that does not match the state file's block reads as an empty table. The new key is written to the
+memberKeyId; a header that does not match the state file's block is handled by the table readings above (MOVED, STRAY or MISMATCH), never read as a table. The new key is written to the
 state file BEFORE a new table is started. Body: an append-only journal, every append on a fresh line (a torn last line
 is dropped; a CANDIDATE append is flushed to disk before its PUT), compacted atomically (temp file, then rename); in a pool run or a fill every
 5 minutes and at the end, BEFORE the state file records the run's completed manifest; in a weekly run only after that
@@ -171,7 +171,7 @@ and records the period's weekly mark (reason failure). It creates NO table: the 
 and starts the empty one, so no table code stands between the weekly path that follows and its backup (review 23). A
 rotation found in a pool run's walk ends that run with no manifest and it falls through to weekly in the same tick
 (P4); a rotation at the start of 2d does NOT end the run: it goes on as today's weekly path in the same tick. Rotation
-happens only when: the member key id differs from the block's within the same epoch (a corrupt block; within an epoch it never changes; it is compared with the STORED block BEFORE forEpoch runs, since forEpoch already makes a new naming key for a changed member key, backupstate.js:363-371, which would otherwise read MOVED and count nothing; review 23); the table reads MISSING or MISMATCH (above); an answer carrying a URL
+happens only when: the member key id differs from the block's within the same epoch (a corrupt block; within an epoch it never changes; it is compared with the STORED block BEFORE forEpoch runs, since forEpoch already makes a new naming key for a changed member key, backupstate.js:363-371, which would otherwise read MOVED and count nothing; review 23; the comparison only SETS ROTATION OWED in memory, kept by every write as an UNKNOWN reading's is, and 2d acts on it like any other, so a weekly run never rotates and no period is needed before the probe, review 24); the table reads MISSING or MISMATCH (above); an answer carrying a URL
 (a grant, an extension, or the manifest grant, which answers otherBucket, backupupload.js:605) names another bucket
 than the block (checked before anything is recorded; the run ends and the rest of the period is weekly-mode); a HEAD
 that ANSWERED 200 with an ETag or length matching none of the name's seals (3); or ROTATION OWED is set (an UNKNOWN
@@ -182,8 +182,11 @@ throws while parsing sets ROTATION OWED (above), so a corrupt body recovers at t
 that differs from the block is not a rotation: it is today's otherEpoch case (the Mac's key step is stale), handled
 as today, and the run is weekly-mode. When the key step moves to a new epoch, forEpoch (backupstate.js:366-372) makes
 a new block with a new naming key (copying TABLE KEY ID, so the next 2d reads MOVED and starts the new table): that is not a rotation and does not count
-toward the breaker. forEpoch (and withPool, :376) must COPY the period records into the new block: the marks of
-the current period, the rotation history, poolOffUntil, accessFaultSince, lastCompletedPeriod and TABLE KEY ID, since the
+toward the breaker. forEpoch and withPool (backupstate.js:370 and :376 today rebuild even a KEPT block from three
+fields) must return a KEPT block (same epoch and member) WHOLE, and give a NEW block every field of the old one except
+epoch, memberKeyId, namingKey, namingKeyId and bucket: the marks of the current period (the run mark and WEEKLY-TABLE
+mark included), the rotation history, ROTATION OWED, poolOffUntil, accessFaultSince, lastCompletedPeriod and TABLE KEY
+ID (review 24), since the
 relay counts one allowance per account and period, not per epoch (take_quota is keyed by period); the copied block
 is written with every field present, so it never reads UNKNOWN. CIRCUIT BREAKER: every PUT 200's ETag is compared with its seal's MD5 (the premise of P2,
 checked on every upload, not only by the drill); a mismatch leaves that name a CANDIDATE, ends the run (falling
@@ -193,6 +196,9 @@ included) turns the pool off for 28 days, said once; the rule is judged only whe
 unseen). The circuit breaker needs putOne to return the 200's ETag header
 (today it cancels the body and returns none, backupupload.js:357). After a
 rotation the rest of the period is weekly-mode (P4); the full upload under the new key happens in the next period.
+Stated cost: ROTATE makes no table, so the weekly runs after it record no stat entries, and the next period's first 2d
+starts from an empty table and gates on upper bounds; a tree too large for that runs weekly and fills. That costs
+more and loses no backup (review 24).
 
 ## 2. Before anything is spent, in order
 a. Weekly mode (today's path, unchanged in what it spends and decides) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
@@ -221,8 +227,9 @@ b. The probe, spending nothing, on every run with the switch on (weekly runs inc
    probe's `remaining` (#1178) is the allowance 2e gates on; an answer without it is pool-off for a day. Anything else (transient, `replayed` after one fresh signature, any other refusal): this run is
    weekly-mode (P4); the probe never stops a backup.
 c. #12032's rules, with the probe's period, which must EQUAL periodOf(now()) (#12033 keeps its count in the Mac
-   clock's slot, backuprun.js:199-204; if the two differ, near Monday under skew, this run is weekly-mode, so the count
-   2c reads is the one slot #12033 enforces, review 23): the unchanged skip within the period only, the 4-hour pacing, at most 40
+   clock's slot, backuprun.js:199-204; if the two differ, near Monday under skew, this run is weekly-mode and sets NO
+   period mark, so one skewed run never costs the week, and the count 2c reads is the one slot #12033 enforces,
+   review 23 and 24): the unchanged skip within the period only, the 4-hour pacing, at most 40
    manifest grant requests a period; pool mode also needs the count plus 2 * (MAX_REGRANTS + 1) = 8
    within the 40 (uploadManifest asks up to MAX_REGRANTS + 1 = 4 grants, backupupload.js:86 and :762; #12032 starts
    none at 40 or more), so the pool run and its fallback can each use all four.
@@ -390,7 +397,7 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
 - 412 cases: a lost 200 in the same run, a killed earlier run (CANDIDATE), a returning PROVED name: each HEAD-matches and
   becomes PROVED; a planted object (ETag mismatch) rotates. A 412 is never trusted without the HEAD.
 - Rotation: after a completed backup in the period the rest are skips; a second key never starts mid-period; a header
-  mismatch reads empty; a downgraded block reads UNKNOWN.
+  that does not match the block takes its table reading (MOVED, STRAY or MISMATCH); a downgraded block reads UNKNOWN at parse.
 - Gate: a new period gates on the relay's fresh remaining; a period that ran weekly stays weekly; a tree that does not fit pool mode runs
   weekly, exactly today's pre-check, with nothing spent on the pool. Known-cost gating: an unchanged tree at 70 percent
   of the byte allowance is admitted once all PROVED; the same tree with its upper bound is not.
@@ -421,6 +428,9 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   (TABLE KEY ID copied) reads MOVED; a STRAY file is replaced; a member key changed within an epoch rotates and is
   counted; a fallback's final count equals the pool run's requests plus its own; a probe period unlike periodOf(now())
   is weekly; a rotation at 2d leaves no run mark and no new table; a read error (EIO) owes no rotation.
+  Review 24: a kept block keeps every field through forEpoch and withPool (ROTATION OWED and bucket included); a new
+  epoch's block keeps the period records and TABLE KEY ID; a member key change sets ROTATION OWED and a weekly run
+  carries it unrotated; a skewed probe period sets no period mark.
 - Re-gate: a coordinator answering `unknown` for every extend name ends the run before any upload and the weekly run
   fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark makes the period
   weekly. A new epoch keeps the period's marks.
@@ -607,3 +617,8 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   forEpoch); the fall-through reused the pool run's count (re-read); the probe's period and #12033's clock slot could
   differ (must be equal, else weekly); a rotation at 2d left the run mark and made a table before a weekly backup (its
   write clears the mark, MOVED makes the table next run). NITs: the early write lines; a read error owes nothing.
+- Design review 24 (sonnet) on 5.14: 0 BLOCKER, 2 WARNING, 3 NIT, edited in place (5.15). WARNINGs: forEpoch and
+  withPool rebuild a kept block from three fields and would drop ROTATION OWED and bucket (a kept block is returned
+  whole; a new one copies all but the key fields); the member key comparison had no action (it sets ROTATION OWED,
+  2d acts). NITs: two older "header mismatch reads empty" lines; the cost after a rotation stated; a skewed run sets no
+  period mark.
