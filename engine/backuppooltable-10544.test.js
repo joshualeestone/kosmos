@@ -389,6 +389,15 @@ test('a stat entry may be dated before 1970 or have a long Windows path; setStat
   assert.deepEqual([...(await pt.loadTable(org, member, b)).stats.keys()], ['/kept']);
 });
 
+/* A load once the path's abandoned write has settled (bounded: 2 s). */
+async function settledLoad(org, member, b) {
+  for (let i = 0; i < 200; i++) {
+    try { return await pt.loadTable(org, member, b); } catch (e) { if (e.code !== 'deadline') throw e; }
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('the abandoned write never settled');
+}
+
 async function fileHandleProto() {
   const fh = await fs.promises.open(__filename, 'r');
   const proto = Object.getPrototypeOf(fh);
@@ -458,20 +467,74 @@ test('an append refuses a file replaced or shortened under the table, never writ
   assert.equal(await t3.addSeal(name(5), seal(5)), 'added');
 });
 
-test('a write that hangs past its deadline is abandoned, and the table refuses every later job (review a2 round 3)', async () => {
+test('a write that hangs past its deadline is abandoned, the table refuses every later job, and the path stays shut until it settles (review a2 rounds 3 and 4)', async () => {
   const [org, member] = ids();
   const b = block();
   const t = await pt.startTable(org, member, b);
   t.appendTimeoutMs = 50;
   const proto = await fileHandleProto();
   const realWrite = proto.write;
-  proto.write = () => new Promise(() => {});     // a hung disk
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  proto.write = async function (...args) { await gate; return realWrite.apply(this, args); };   // a hung disk, released later
   try {
     await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'deadline');
-  } finally { proto.write = realWrite; }
-  assert.equal(t.names.has(name(1)), false, 'memory is not ahead of disk');
-  await assert.rejects(t.addSeal(name(2), seal(2)), (e) => e.code === 'deadline', 'later jobs are refused');
-  await assert.rejects(t.compact(), (e) => e.code === 'deadline');
-  // The next run loads the file afresh.
-  assert.equal((await pt.loadTable(org, member, b)).names.size, 0);
+    assert.equal(t.names.has(name(1)), false, 'memory is not ahead of disk');
+    await assert.rejects(t.addSeal(name(2), seal(2)), (e) => e.code === 'deadline', 'later jobs are refused');
+    await assert.rejects(t.compact(), (e) => e.code === 'deadline');
+    await assert.rejects(pt.loadTable(org, member, b), (e) => e.code === 'deadline', 'no table opens on the path meanwhile');
+    await assert.rejects(pt.startTable(org, member, b), (e) => e.code === 'deadline');
+  } finally { proto.write = realWrite; release(); }
+  // Settled (the released write still flushes): the issued write landed whole, and the next run loads afresh.
+  const next = await settledLoad(org, member, b);
+  assert.deepEqual([...next.names.keys()], [name(1)]);
+  assert.equal(await next.addSeal(name(3), seal(3)), 'added');
+});
+
+test('an abandoned write that had not reached the file touches nothing when it wakes (review a2 round 4 BLOCKER 1)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  t.appendTimeoutMs = 50;
+  const f = pt.fileFor(org, member);
+  const realLstat = fs.promises.lstat;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  fs.promises.lstat = async (p, ...rest) => { if (p === f) await gate; return realLstat(p, ...rest); };
+  try { await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'deadline'); } finally { fs.promises.lstat = realLstat; }
+  release();
+  const next = await settledLoad(org, member, b);
+  await next.addSeal(name(4), seal(4));
+  await next.addSeal(name(5), seal(5));
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()].sort(), [name(4), name(5)].sort(), 'the next run\'s seals stand');
+});
+
+test('the size guard refuses every time, not only once (review a2 round 4 BLOCKER 2)', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  const f = pt.fileFor(org, member);
+  fs.appendFileSync(f, JSON.stringify(Object.assign({ t: 'c', n: name(7) }, seal(7))) + '\n');   // another writer's line
+  const grown = fs.readFileSync(f);
+  await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'io');
+  await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'io', 'the retry is refused too');
+  assert.ok(fs.readFileSync(f).equals(grown), 'the other writer\'s line stands');
+});
+
+// Its own timeout: without the deadline the stalled lstat is never released, so the test must fail, not hang.
+test('a load or header read on a hung disk ends as a caught deadline (review a2 round 4 W1)', { timeout: 5000 }, async () => {
+  const [org, member] = ids();
+  const b = block();
+  await pt.startTable(org, member, b);
+  const f = pt.fileFor(org, member);
+  const realLstat = fs.promises.lstat;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  fs.promises.lstat = async (p, ...rest) => { if (p === f) await gate; return realLstat(p, ...rest); };
+  try {
+    await assert.rejects(pt.loadTable(org, member, b, { deadlineMs: Date.now() + 50 }), (e) => e.code === 'deadline');
+    await assert.rejects(pt.readHeader(org, member, { deadlineMs: Date.now() + 50 }), (e) => e.code === 'deadline');
+  } finally { fs.promises.lstat = realLstat; release(); }
+  assert.equal((await pt.loadTable(org, member, b, { deadlineMs: Date.now() + 60_000 })).names.size, 0, 'control');
 });
