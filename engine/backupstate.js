@@ -17,10 +17,30 @@
  *     index      Map name -> { key, lockedUntilMs, memberKeyId }: the chunks stored this period (takeSnapshot's `index`)
  *   pool    (optional, kosmos#10544 slice i, only while KOSMOS_BACKUP_POOL is on, kept after it is turned off)
  *           { epoch, memberKeyId, namingKey }: the chunk pool's naming key for one member-key epoch. A SECRET, kept only
- *           here (in no manifest yet: nothing is uploaded to a pool until slice ii). No names are kept.
+ *           here (in no manifest yet: nothing is uploaded to a pool until slice ii). No names are kept (the name table
+ *           is its own file, poolup plan section 1).
+ *           kosmos#10544 poolup (plan 5.23, section 1), every one written, explicitly null when unset (POOL_FIELDS):
+ *     bucket            the pool's bucket path, null until an answer with a URL under this key sets it
+ *     tableKeyId        the namingKeyId the name table file was created for (set only after that file exists)
+ *     marks             per relay period, at most the newest 8: { period, weekly: 'choice' | 'failure' | null,
+ *                       weeklyByChoice, poolListsUsedUp, fillDone (each true or null) }
+ *     rotations         the periods of the newest 8 rotations (the 28-day breaker reads them)
+ *     runStarted        { period, started (ms), kind: 'run' | 'fill' } or null: a pool run or fill under way
+ *     weeklyTable       { period } or null: a weekly run's table step under way
+ *     rotationOwed      true or null
+ *     poolOffUntil      ms or null; accessFaultSince  ms or null (both kept across periods)
+ *           A pool block NEVER fails a state write (plan review 25). Written, a non-key field that does not validate is
+ *           written null and rotationOwed is set; a block whose KEY fields (epoch, memberKeyId, namingKey) do not
+ *           validate is left out of the write. Read, a malformed non-key field reads null and sets rotationOwed; a key
+ *           field that does not read drops the block, as before. A block read with any of these fields ABSENT (written
+ *           by an older build) carries `legacy: true` in memory only, which the name table reads as UNKNOWN when a
+ *           table file exists (section 1); it is never written.
  *
- * forEpoch(state, epoch, { memberKeyId, newKey? }) -> the pool block for that epoch and member key (kept, or a new key)
- * withPool(state, pool) -> the state with that pool block (kosmos#10544)
+ * forEpoch(state, epoch, { memberKeyId, newKey? }) -> the pool block for that epoch and member key: the kept block WHOLE
+ *   when both match; else a new naming key and a null bucket, carrying every other field of the stored block (the marks,
+ *   rotations, breakers and tableKeyId: the relay counts one allowance per account and period, not per epoch). The
+ *   same epoch with a different member key also sets rotationOwed (a member key never changes inside an epoch).
+ * withPool(state, pool) -> the state with that pool block, whole (kosmos#10544)
  * readState(org, member) -> { ok: true, state } | { ok: false, because }
  *   readStateAsync and writeStateAsync (kosmos#7746) give the same answers and the same errors (as rejections) as
  *   readState and writeState, giving the event loop a turn every 50,000 rows and between steps; JSON.parse and
@@ -221,7 +241,67 @@ function poolOf(x) {
   if (!x || typeof x !== 'object' || typeof x.epoch !== 'string' || !POOL_EPOCH_RE.test(x.epoch) || !HEX32_RE.test(x.memberKeyId)) return undefined;
   const namingKey = unb64(x.namingKey);
   if (!namingKey || x.namingKeyId !== backupkeys.namingKeyId(namingKey)) return undefined;
-  return { epoch: x.epoch, memberKeyId: x.memberKeyId, namingKey };
+  const fields = poolFieldsOf(x);
+  return Object.assign({ epoch: x.epoch, memberKeyId: x.memberKeyId, namingKey }, fields.values, fields.legacy ? { legacy: true } : {});
+}
+
+/* kosmos#10544 poolup (plan section 1): the pool block's non-key fields. Each is cleaned on its own: a malformed one
+   is null and sets rotationOwed (so the breakers and history survive one bad field); an absent one is null and marks
+   the block legacy (an older build wrote it). Answers { values, legacy }. */
+const POOL_MARKS = 8;
+const POOL_FIELDS = ['bucket', 'tableKeyId', 'marks', 'rotations', 'runStarted', 'weeklyTable', 'rotationOwed', 'poolOffUntil', 'accessFaultSince'];
+const POOL_WEEKLY = new Set(['choice', 'failure']);
+const POOL_RUN_KINDS = new Set(['run', 'fill']);
+const trueOrNull = (v) => (v === true || v === null ? v : undefined);
+const periodsNewest = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
+function poolMarkOf(m) {
+  if (!m || typeof m !== 'object' || !PERIOD_RE.test(m.period)) return undefined;
+  const weekly = m.weekly === null || POOL_WEEKLY.has(m.weekly) ? m.weekly : undefined;
+  const out = { period: m.period, weekly, weeklyByChoice: trueOrNull(m.weeklyByChoice), poolListsUsedUp: trueOrNull(m.poolListsUsedUp), fillDone: trueOrNull(m.fillDone) };
+  return Object.values(out).includes(undefined) ? undefined : out;
+}
+const POOL_CLEAN = {
+  bucket: (v) => (v === null || (typeof v === 'string' && v && v.length <= 1024) ? v : undefined),
+  tableKeyId: (v) => (v === null || HEX32_RE.test(v) ? v : undefined),
+  // Written newest first, at most 8; read, a longer or repeated list does not validate (this module never writes one).
+  marks: (v) => {
+    if (v === null) return null;
+    if (!Array.isArray(v) || v.length > POOL_MARKS) return undefined;
+    const out = v.map(poolMarkOf);
+    if (out.includes(undefined) || new Set(out.map((m) => m.period)).size !== out.length) return undefined;
+    return out.sort((a, b) => periodsNewest(a.period, b.period));
+  },
+  rotations: (v) => {
+    if (v === null) return null;
+    if (!Array.isArray(v) || v.length > POOL_MARKS || !v.every((p) => PERIOD_RE.test(p))) return undefined;
+    return v.slice().sort(periodsNewest);
+  },
+  runStarted: (v) => (v === null ? null
+    : v && typeof v === 'object' && PERIOD_RE.test(v.period) && isPosInt(v.started) && POOL_RUN_KINDS.has(v.kind)
+      ? { period: v.period, started: v.started, kind: v.kind } : undefined),
+  weeklyTable: (v) => (v === null ? null : v && typeof v === 'object' && PERIOD_RE.test(v.period) ? { period: v.period } : undefined),
+  rotationOwed: trueOrNull,
+  poolOffUntil: (v) => (v === null || isPosInt(v) ? v : undefined),
+  accessFaultSince: (v) => (v === null || isPosInt(v) ? v : undefined),
+};
+function poolFieldsOf(x) {
+  const values = {};
+  let legacy = false, owed = false;
+  for (const k of POOL_FIELDS) {
+    if (!(k in x)) { legacy = true; values[k] = null; continue; }
+    const v = POOL_CLEAN[k](x[k]);
+    if (v === undefined) { owed = true; values[k] = null; } else values[k] = v;
+  }
+  if (owed) values.rotationOwed = true;
+  return { values, legacy };
+}
+/* The fields as written: the newest 8 marks and rotations (older ones are dropped at every write), every field present. */
+function poolFieldsForWrite(p) {
+  const src = Object.assign({}, p);
+  if (Array.isArray(src.marks)) src.marks = src.marks.slice().sort((a, b) => periodsNewest(a && a.period, b && b.period)).slice(0, POOL_MARKS);
+  if (Array.isArray(src.rotations)) src.rotations = src.rotations.slice().sort(periodsNewest).slice(0, POOL_MARKS);
+  for (const k of POOL_FIELDS) if (!(k in src) || src[k] === undefined) src[k] = null;
+  return poolFieldsOf(src).values;
 }
 
 /* kosmos#7746: the file this process last read or wrote as ours, per path: device, inode, size, and mtime and ctime (ns;
@@ -342,11 +422,17 @@ function* writeSteps(org, member, state) {
   if (!readsBack) throw new Error('backupstate: refusing to write a period that would not read back');
   yield;
   const stop = cleanStop(state && state.stop);
+  // kosmos#10544 poolup (plan review 25): a pool block never fails a state write. Key fields that would not read back
+  // leave the block out (it reads as missing, and forEpoch makes a new one, as today); a bad non-key field is written
+  // null with rotationOwed set (poolFieldsForWrite).
   let pool = null;
   if (state && state.pool) {
     const sp = state.pool;
-    pool = { epoch: sp.epoch, memberKeyId: sp.memberKeyId, namingKey: b64(sp.namingKey), namingKeyId: backupkeys.namingKeyId(sp.namingKey) };
-    if (poolOf(pool) === undefined) throw new Error('backupstate: refusing to write a pool block that would not read back');
+    let keys = null;
+    try { keys = { epoch: sp.epoch, memberKeyId: sp.memberKeyId, namingKey: b64(sp.namingKey), namingKeyId: backupkeys.namingKeyId(sp.namingKey) }; } catch { keys = null; }
+    if (keys && poolOf(Object.assign({}, keys, Object.fromEntries(POOL_FIELDS.map((k) => [k, null])))) !== undefined) {
+      pool = Object.assign(keys, poolFieldsForWrite(sp));
+    }
   }
   const body = JSON.stringify(Object.assign({ v: 1, org, member, job: cleanJob(state && state.job), periods }, stop ? { stop } : {}, pool ? { pool } : {}));
   yield;
@@ -385,13 +471,28 @@ function forEpoch(state, epoch, opts = {}) {
   if (typeof epoch !== 'string' || !POOL_EPOCH_RE.test(epoch)) throw new Error('backupstate: an epoch is a decimal number, such as "3"');
   if (!HEX32_RE.test(opts.memberKeyId)) throw new Error('backupstate: forEpoch needs the member key id');
   const p = state && state.pool;
-  if (p && p.epoch === epoch && p.memberKeyId === opts.memberKeyId) return { epoch, memberKeyId: p.memberKeyId, namingKey: p.namingKey };
-  return { epoch, memberKeyId: opts.memberKeyId, namingKey: opts.newKey ? opts.newKey() : backupkeys.newNamingKey() };
+  if (p && p.epoch === epoch && p.memberKeyId === opts.memberKeyId) return copyPool(p);
+  // A new block: a new naming key and no bucket, every other field carried (plan section 1: the marks of every period,
+  // the rotation history, the breakers and tableKeyId, so the next 2d reads MOVED). The same epoch under another member
+  // key is a corrupt block (a member key never changes inside an epoch): rotation owed.
+  const carried = {};
+  for (const k of POOL_FIELDS) carried[k] = p && p[k] !== undefined ? copyField(p[k]) : null;
+  carried.bucket = null;
+  if (p && p.epoch === epoch && p.memberKeyId !== opts.memberKeyId) carried.rotationOwed = true;
+  return Object.assign({ epoch, memberKeyId: opts.memberKeyId, namingKey: opts.newKey ? opts.newKey() : backupkeys.newNamingKey() },
+    carried, p && p.legacy ? { legacy: true } : {});
+}
+const copyField = (v) => (Array.isArray(v) ? v.map((m) => (m && typeof m === 'object' ? Object.assign({}, m) : m)) : v && typeof v === 'object' ? Object.assign({}, v) : v);
+function copyPool(p) {
+  const out = { epoch: p.epoch, memberKeyId: p.memberKeyId, namingKey: p.namingKey };
+  for (const k of POOL_FIELDS) out[k] = p[k] !== undefined ? copyField(p[k]) : null;
+  if (p.legacy) out.legacy = true;
+  return out;
 }
 
-/* The state with `pool` as its pool block. */
+/* The state with `pool` as its pool block, whole. */
 function withPool(state, pool) {
-  return Object.assign({}, state, { pool: { epoch: pool.epoch, memberKeyId: pool.memberKeyId, namingKey: pool.namingKey } });
+  return Object.assign({}, state, { pool: copyPool(pool) });
 }
 
 function withRun(state, period, result, opts = {}) {
@@ -450,4 +551,4 @@ function discardState(org, member) {
   }
 }
 
-module.exports = { readState, readStateAsync, writeState, writeStateAsync, forPeriod, forEpoch, withPool, withRun, withPeriod, discardState, fileFor };
+module.exports = { readState, readStateAsync, writeState, writeStateAsync, forPeriod, forEpoch, withPool, withRun, withPeriod, discardState, fileFor, POOL_FIELDS };
