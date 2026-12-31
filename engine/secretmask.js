@@ -62,7 +62,8 @@ let indexBuilds = 0;   // for tests: how many times the index was rebuilt
    index mask differently. */
 function knownSecretsTag(key) {
   if (knownSignature === null || !Buffer.isBuffer(key) || key.length !== 32) return null;
-  return require('crypto').createHmac('sha256', key).update(knownSignature).digest('hex');
+  // A fixed domain label first, so a tag can never equal a chunk's pool name under the same key (review c2b p5 N8).
+  return require('crypto').createHmac('sha256', key).update('kosmos backup scan key: known secrets v1\u0000').update(knownSignature).digest('hex');
 }
 function setKnownSecrets(values) {
   /* The board reloads the held set every few minutes; an unchanged set keeps its index (review round 23: a rebuild

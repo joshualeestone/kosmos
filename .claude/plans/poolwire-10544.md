@@ -48,18 +48,24 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      transiently (plan review 3 B3: the scanners' own catches turn a failed inflate or allocation into a refusal):
      scanFile's compressed verdict, and the walk's text over maxText, a line too long, a copy over twice the size, a
      keepKeys file whose parse succeeds and is not an object, or fails with a SyntaxError (any other throw there is
-     transient), a lineBlocks file with no whole line yet: `{ ..., skipped: true }`. Each is marked at the line that
-     makes it by adding the path to a run-local set beside the skip call; the skip RECORD is unchanged (it goes into the
+     transient), a lineBlocks file with no whole line yet: `{ ..., skipped: true }`. Each is marked by an explicit
+     VERDICT FIELD from the code that decides it, never by matching the person-facing why: scanFile's answer carries
+     `verdict: 'compressed'` on its compressed refusal only, scanLineBlocks' carries `verdict: 'lineTooLong'`, and the
+     walk's own skips set the mark where they are made; the path goes into a run-local set (plan review 5 W2: every
+     scanner refusal reaches the walk through one shared skip line). The skip RECORD is unchanged (it goes into the
      sealed manifest, skippedList and contentHash), so a weekly run without poolNamingKey is byte for byte as today.
    - every other skip, EVERY refusal from scanFile and the PDF and office scanners included, and grew, unreadable,
      replaced, over maxFile: no entry. Such a file stays unpredicted (its upper bound), never a wrong zero.
    - no entry unless the known-secrets signature read before and after the file's scan is the same.
    - a stored file's entry is PUSHED beside `files.push(entry)`, after the tooManyPieces check, never during the piece
      loop, so a flush that fails mid-file leaves no entry for that file.
-   - the per-piece work (the pool name and the sealed size of each piece, inside the loop at backupsnapshot.js:1046-1060)
+   - the per-piece work (the pool name and the sealed size of each piece, inside the piece loop, backupsnapshot.js:1069-1088 at 9fe6d7d59a)
      runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
-     catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES; measured during the build
-     on 50,000 entries and recorded here.
+     catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES (500,000); one scan key
+     string per distinct input tuple (most files under a root share one) and the listing's own mtimeNs and ctimeNs
+     strings reused; measured at MAX_FILES during the build and recorded here (plan review 5 W5).
+   - RACY STAT (plan review 5 N1, git's racy-clean rule): no entry when the file's mtimeNs or ctimeNs is within 2
+     seconds of the moment its read began, since a same-size rewrite within the timestamp granularity keeps the stat.
    - every entry passes the table's statEntryOf (the entry the table will accept); one that does not is dropped.
    Kept on takeSnapshot's `state` object (so its catch sees them too) and returned as `statEntries` on EVERY answer
    when poolNamingKey is given: the stored-manifest answer, the unchanged answer, every fail, and a thrown run (poolNames
@@ -67,22 +73,28 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    never the backup (a catch around each file's entry building; the answer then carries `statEntriesDropped: true`).
    backuprun's stripState removes statEntries (and statEntriesDropped) from runBackup's result as it removes poolNames
    (backuprun.js:175-180), with a test: production already passes poolNamingKey when the switch is on (:270).
-4. PREDICTION, `predictFiles(listedFiles, table, scanKeyOf, { floorMs, deadlineMs, now })` exported from a new module
-   engine/backuppoolpredict.js: a listed file's stat entry PREDICTS when size, mtimeNs, ctimeNs, ino (compared as decimal
-   strings) and its scan key all match; a file with no entry, or any field different, is unpredicted. The predicted
-   names are the entry's names whatever the table holds for them: a weekly run records names it never sealed, and those
-   cost today's cost in the gate, never nothing (parent 1 and 2e; plan review 2 B1). A SKIPPED entry predicts the file
-   costs nothing. Per file it returns `{ path, predicted, skipped, chunks, sealedBytes, names, allProved, shortNames }`:
-   allProved is true only when every name has a PROVED table entry whose lock is AFTER now (a lapsed lock costs today's
-   cost, parent 2e; plan review 3 B4), read with a new synchronous `table.peek(name)`; shortNames the distinct ones whose
-   lock is in [now, floorMs) (each one extend); chunks and sealedBytes are the entry's, which the gate needs for known
-   cost. Stat entries are read with a new `table.statOf(path)`. peek and statOf read the in-memory maps and run only
-   while no table job is in flight (the caller awaits the table first). Plus the distinct predicted names. The known-secrets tag is
-   an INPUT (`{ tag }`, read once by the caller, and scanKeyOf uses that same tag), so a reload during a yield cannot
-   mix two sets in one prediction; c2c compares each file's walk-time tag with it. A SKIPPED entry predicts with
-   chunks 0, sealedBytes 0, names [], allProved true; shortNames are the distinct names with a lock in (now, floorMs),
-   and a lock at or before now is lapsed (not proved), so no name is both. It yields every 2,000 files and ends with
-   `{ ok: false, why: 'deadline' }` past deadlineMs (parent 1: bounded work, a wall-clock deadline).
+4. PREDICTION, `predictFiles(listedFiles, table, { tag, rulesHash, maxText, rootOf, floorMs, nowMs, deadlineMs })`
+   exported from a new module engine/backuppoolpredict.js. It builds each file's scan key ITSELF with the same exported
+   `scanKeyOf(f, root, { tag, rulesHash, maxText })` the entry builder uses (rootOf gives a listed file's root config:
+   keepKeys and lineBlocks), so prediction and entries cannot form the key differently and no caller can hand it a
+   live tag (plan review 5 W4). tag is read ONCE by the caller; nowMs is one number fixed by the caller, so a lock
+   cannot read short before a yield and lapsed after it.
+   A listed file's stat entry PREDICTS when size, mtimeNs, ctimeNs, ino (compared as decimal strings) and its scan key
+   all match; a file with no entry, or any field different, is unpredicted. The predicted names are the entry's names
+   whatever the table holds for them: a weekly run records names it never sealed, and those cost today's cost in the
+   gate, never nothing (parent 1 and 2e; plan review 2 B1).
+   Per file it returns `{ path, predicted, skipped, chunks, sealedBytes, names, allProved, shortNames }`:
+   - allProved is true only when every name has a PROVED table entry whose lock is AFTER nowMs (a lapsed lock costs
+     today's cost, parent 2e; plan review 3 B4);
+   - shortNames are the distinct names whose lock is in (nowMs, floorMs), each one extend; a lock at or before nowMs is
+     lapsed (not proved), so no name is both;
+   - chunks and sealedBytes are the entry's, which the gate needs for known cost;
+   - a SKIPPED entry predicts with chunks 0, sealedBytes 0, names [], allProved true.
+   Plus the distinct predicted names. Names are read with a new synchronous `table.peek(name)` and stat entries with
+   `table.statOf(path)`. Both apply the same refusals as the table's serial jobs (unsettled, stale, broken) and THROW
+   while the table's queue holds a job, so a demote or compaction queued during one of predictFiles' yields can never
+   be read past (plan review 5 W3). It yields every 2,000 files and ends with `{ ok: false, why: 'deadline' }` past
+   deadlineMs (parent 1: bounded work, a wall-clock deadline).
 
 ## Not in this slice
 - c2c, pool mode, with what plan review 1 asked of it:
@@ -99,8 +111,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   - W9: every ending after the extend pass is a pool ending with fallThrough, throws included (a throwing regate, a
     seal), and the snapshot's own endings (newPeriod, tooManyPieces, the estimate backstop) too.
   - W10: every pool ending carries the run's pool bucketPrefix; state.bucket stays the weekly index's.
-  - a known-secrets reload between prediction and the walk: predictFiles returns the tag it used, and a file whose
-    scan-time tag differs is a demotion the re-gate charges (plan review 3 W4).
+  - a known-secrets reload between prediction and the walk: the caller's tag is predictFiles' input, and a file whose
+    walk-time tag differs from it is a demotion the re-gate charges (plan review 3 W4, 5 W4).
   - storeBatch's ctx.demotedBefore (c2a round 9 N1), floorMs = ctxManifestLock for both extendPass and storeBatch,
     the real pool key length charged into the estimate, input.index, lastSealed and handover refused in pool mode,
     regate given null remaining when the pass sent nothing, noManifest with fallThrough.
@@ -110,10 +122,13 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 ## Decided
 - D1 (plan review 1, B1 and W11): split c2 into c2b, c2c and c3 as above. Rejected: one c2b with hooks, which the
   review showed could not price a demotion or gate before spending.
-- D2: the scan rules hash is computed at run time from the shipped source files, not at build time. The app runs these
+- D2: the scan rules hash is computed at run time from the shipped source files, not at build time as the parent
+  (section 1) says: a DEPARTURE from the parent, made because each module's own load-time hash describes the code that
+  runs, which a build-time hash cannot (an in-place update). The app runs these
   files as they are on disk, so their bytes are the build. Weakest premise: a packaged build that bundles or minifies
   the engine would hash the bundle; today it does not (the engine ships as files).
-- D3: the known-secrets signature is an HMAC under the pool key of secretmask's existing sha256 of the sorted set, so
+- D3: the known-secrets signature is an HMAC under the pool key, over a fixed domain label then secretmask's existing
+  sha256 of the sorted set (plan review 5 N8: the label keeps a tag from ever equalling a chunk's pool name), so
   no digest of secret values is ever stored or returned.
 
 ## Checks to write
@@ -134,6 +149,12 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   forced in a test writes no entry; each listed walk skip writes SKIPPED.
 - A throw in the piece loop (a seam there) drops statEntries and the backup completes; a flush failing mid-file leaves
   no entry for that file.
+- The require test reads SOURCE TEXT (so the lazy requires count: backupscan's backuppdf, knownsecrets' store and
+  anthropiccompat); sourcehash.js is in its exempt list (it decides no bytes).
+- knownSecretsTag is null after a build that threw, as before any set.
+- A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts).
+- Racy stat: a file rewritten within 2 seconds of its read writes no entry.
+- predictFiles yields (a counter of turns across 5,000 files), and peek and statOf throw while a table job is queued.
 - Source hashes: a temporary module copy using the same recording helper is loaded, then its file rewritten: its
   recorded hash is still the old bytes' (so a read at scan-key time fails the test); the scan rules hash requires a
   listed module not yet loaded before reading its hash; a null makes no entry.
@@ -169,3 +190,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   closure test lines removed (W3); a recorded hash tested to stay put after its file changes (W4); size is the listed
   size, and a round-trip test (W5); NITs: direct requires of all seven, hpke exempt with its reason; lock bounds and the
   SKIPPED shape; keepKeys deterministic only on SyntaxError or a non-object.
+- Plan round 5 (opus, fd9eb544dd): 0 BLOCKER, 5 WARNING, 0 CONVENTION, 8 NIT, all folded: the stale [now, floorMs)
+  line removed (W1); deterministic skips marked by a verdict field (W2); peek and statOf apply the table's refusals and
+  throw while a job is queued (W3); predictFiles builds the scan key itself from an input tag (W4); memory measured at
+  MAX_FILES with shared strings (W5); NITs: racy stat, citation, the require test reads source text and exempts
+  sourcehash, a tag after a failed build, nowMs a number, a yield test, D2 named as a departure, a domain label in the tag.
