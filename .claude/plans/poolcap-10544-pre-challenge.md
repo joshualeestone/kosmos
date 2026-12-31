@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: poolcap-10544
-diff_hash: e37fa8aa9a7f9beae316a698700460350e9b5d166d24add6a9a6f8f9eb0da503
-validation: passed (yarn test:pre-pr PASSED: 77 test files and the gates, 833 tests, 832 pass, 0 fail, on 5a96d6507a)
+diff_hash: 18db6aec9f862c9f6c860ec0d8c66e2c8364c99b9ca9b4bdb3aba524ef743511
+validation: passed (yarn test:pre-pr PREPR_RC=0, 587 tests, 586 pass, 0 fail, on 1cf3755cfc)
 subdir_audit: passed (no subdir CLAUDE.md in the diff)
-timestamp: 2026-12-31T10:26:18Z
+timestamp: 2026-12-31T11:56:41Z
 iterations: 6
 converged: true
 ---
@@ -23,7 +23,7 @@ kept as a candidate, never a name of the last manifest, the pending manifest or 
 sealCapFor and oldestSealNames for the HEAD pass. The HEAD request, the run's use of these, and rotation are later
 slices. The pool switch (KOSMOS_BACKUP_POOL) stays off by default.
 
-Validation: yarn test:pre-pr PASSED: 77 test files and the gates, 833 tests, 832 pass, 0 fail, run on 5a96d6507a.
+Validation: yarn test:pre-pr PREPR_RC=0, 587 tests, 586 pass, 0 fail, run on 1cf3755cfc.
 yarn test:pre-pr was also run on the first draft (e47c806836) and after round 3 (e1a622cb2b), both PASSED, before
 any reviewer could miss a repo gate (the lesson of slice a2).
 
