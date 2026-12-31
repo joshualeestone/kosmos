@@ -61,6 +61,9 @@ const MANIFEST_ROUTE = '/v1/org/backup/manifest';
    header in a hand-over grant is refused, as a missing one is in a backup's. Nothing else differs. */
 const HANDOVER_GRANT_ROUTE = '/v1/mac/org/handover/grant';
 const HANDOVER_MANIFEST_ROUTE = '/v1/mac/org/handover/manifest';
+const POOL_HEAD_ROUTE = '/v1/org/backup/pool-head';   // kosmos-relay#1177
+const POOL_NAME = /^[0-9a-f]{64}$/;                  // the coordinator's pool_name_ok (crate backuppool POOL_NAME_LEN)
+const POOL_HEAD_WINDOW_MS = 5 * 60 * 1000;           // a pool-head link's lifetime (kosmos-relay#1177)
 const PLAIN_SEGMENT = /^[A-Za-z0-9._:-]+$/;
 const plainSegment = (x) => typeof x === 'string' && PLAIN_SEGMENT.test(x) && x !== '.' && x !== '..';
 /* opts.handover checked: undefined when absent (a backup), null when present but unusable, else { id, prefix }. */
@@ -343,7 +346,7 @@ function parseGrant(data, objects, seenKeys, runBucket, epoch, ho) {
               grant would change
      retry    5xx (SlowDown included), 429, 409 (a write to that key still in flight), a network failure or a
               timeout: another try on the SAME url while the grant lasts, never a new grant */
-async function putOne(fetchFn, up, bytes, mayHaveLanded, timeoutMs) {
+async function putOne(fetchFn, up, bytes, mayHaveLanded, timeoutMs, pool = false) {
   // (Never thrown: every failure is classified below.)
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), Math.max(1, timeoutMs || putTimeoutFor(bytes.length)));
@@ -357,7 +360,11 @@ async function putOne(fetchFn, up, bytes, mayHaveLanded, timeoutMs) {
     else { try { await r.body?.cancel(); } catch { /* nothing to read */ } }
     const code = (/<Code>([A-Za-z]+)<\/Code>/.exec(text) || [])[1] || null;
     const s = r.status;
-    if (s === 200) return { kind: 'stored', status: s, code };
+    // The ETag is read for a pool PUT: its circuit breaker compares it with the seal's MD5 (kosmos#10544 plan section 1).
+    if (s === 200) return pool ? { kind: 'stored', status: s, code, etag: etagOf(r) } : { kind: 'stored', status: s, code };
+    // kosmos#10544: a pool PUT's 412 is NEVER stored. The object at a pool key may be another run's, an earlier
+    // period's, or planted; only a HEAD whose ETag and length match a seal this Mac made can prove it (plan section 3).
+    if (s === 412 && pool) return { kind: 'exists', status: s, code };
     // Stored only if an EARLIER attempt on this key may have written it (its answer was lost, or S3 failed after
     // receiving it); after nothing but pre-connect failures or "nothing committed" answers, a 412 is not ours.
     if (s === 412) return { kind: mayHaveLanded ? 'present' : 'refused', status: s, code };
@@ -558,6 +565,214 @@ async function uploadInner(deps, objects, opts, keys, run) {
 
 /* One signed request for a grant, with one fresh-nonce retry for a replayed body. `makeBody()` builds a body with a
    new nonce; `parse(data)` checks the answer. { ok: true, ... } or { ok: false, out: { because, code, status, retryLater } }. */
+/* ---- kosmos#10544 slice b1: the pool's grant, PUT and HEAD (plan sections 1 and 3). The run decides what to do with
+   each answer (slice c); these only ask, check and classify. ---- */
+
+/* An ETag header without its quotes, or null. */
+function etagOf(r) {
+  const v = r && r.headers && typeof r.headers.get === 'function' ? r.headers.get('etag') : null;
+  if (typeof v !== 'string') return null;
+  const m = /^\s*(?:W\/)?"?([^"]*)"?\s*$/.exec(v);
+  return m ? m[1] : null;
+}
+
+const MD5_HEX = /^[0-9a-f]{32}$/;
+
+/* A pool entry: { name, object } (the sealed bytes) for a grant and its PUT. */
+function poolEntryProblem(e, i) {
+  if (!e || typeof e !== 'object' || !POOL_NAME.test(String(e.name))) return `pool entry ${i} has no pool name`;
+  if (!Buffer.isBuffer(e.object) || e.object.length < MIN_OBJECT || e.object.length > MAX_OBJECT) return `pool entry ${i} is not a sealed chunk`;
+  return null;
+}
+
+/* The body of a pool-only grant (the walk asks for pool chunks alone; `chunks` stays empty). Each name once. */
+function poolGrantBody(entries) {
+  return { chunks: [], pool: entries.map((e) => ({ name: e.name, size: e.object.length, md5: md5b64(e.object) })), nonce: crypto.randomBytes(16).toString('hex') };
+}
+
+/* The pool key a grant must give for a name: <org>/<account>/<epoch>/pool/<name>, under the run's owner. */
+function poolKeyProblem(key, name, owner, epoch) {
+  const parts = String(key).split('/');
+  if (parts.length !== 5 || parts[3] !== 'pool' || parts[4] !== name) return `is not this name's pool key`;
+  if (!parts[0] || !parts[1] || !EPOCH_ID.test(parts[2])) return 'is not under an <org>/<account>/<epoch> path';
+  if (owner && `${parts[0]}/${parts[1]}` !== owner) return `is not under ${owner}, this run's account`;
+  if (epoch && parts[2] !== epoch) return `is not under key epoch ${epoch}`;
+  return null;
+}
+
+/* Check a pool grant answer against the entries it was asked for: one `pool_uploads` entry per name, in order, each
+   bound to that chunk's MD5 and length, write-once and locked 29 to 39 days (checkOne, as a chunk's), at that name's
+   exact pool key, under the run's owner, epoch and bucket. No `uploads` (the request named no chunks). A key an
+   earlier grant in this run gave is ALLOWED, unlike a chunk's: a regrant for the same name on expiry returns the same
+   pool key (plan c), and a pool 412 is never read as stored, so the uniqueness a chunk's 412 rule rests on is not
+   needed. Returns { ok, expiresAtMs, lifetimeMs, uploads: [{ key, url, headers, retainMs }], bucketPrefix } or
+   { ok: false, because, otherEpoch? }. */
+function parsePoolGrant(data, entries, owner, runBucket, epoch) {
+  const allowHttp = httpForTests;
+  if (!data || typeof data !== 'object') return { ok: false, because: 'the pool grant answer is not an object' };
+  const expiresAtMs = expiryMs(data.expires_at);
+  if (!Number.isFinite(expiresAtMs)) return { ok: false, because: 'the pool grant answer has no readable expires_at' };
+  if (data.uploads !== undefined && !(Array.isArray(data.uploads) && data.uploads.length === 0)) return { ok: false, because: 'the pool grant answer has chunk uploads nobody asked for' };
+  if (!Array.isArray(data.pool_uploads) || data.pool_uploads.length !== entries.length) return { ok: false, because: 'the pool grant answer does not have one upload per pool name' };
+  const uploads = [];
+  const urls = new Set();
+  let bucketPrefix = null, minExpiresS = Infinity, answerOwner = null;   // with no owner yet, one answer has one
+  for (let i = 0; i < entries.length; i++) {
+    const o = entries[i].object, u = data.pool_uploads[i];
+    const c = checkOne(u, `pool upload ${i}`, o, chunkBind(o), expiresAtMs, allowHttp || localUploadOk(u), true);
+    if (!c.ok) return c;
+    const kp = poolKeyProblem(c.upload.key, entries[i].name, owner || answerOwner, epoch);
+    if (kp) return { ok: false, because: `pool upload ${i}'s key ${kp}` };
+    answerOwner = ownerOf(c.upload.key);
+    if (urls.has(c.upload.url)) return { ok: false, because: `pool upload ${i} repeats a url` };
+    urls.add(c.upload.url);
+    if (i === 0) bucketPrefix = c.prefix; else if (c.prefix !== bucketPrefix) return { ok: false, because: `pool upload ${i}'s url is not under the grant's bucket path` };
+    minExpiresS = Math.min(minExpiresS, c.expiresS);
+    uploads.push(Object.assign(c.upload, { retainMs: c.retainMs }));
+  }
+  if (runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, because: `the pool grant names another bucket (${bucketPrefix}) than this run's first (${runBucket.prefix})` };
+  const ep = epochProblem(data, uploads.map((u) => u.key), epoch, 'the pool grant');
+  if (ep) return Object.assign({ ok: false, because: ep }, otherEpochOf(data, epoch));
+  return { ok: true, expiresAtMs, lifetimeMs: minExpiresS * 1000, uploads, bucketPrefix, owner: answerOwner };
+}
+
+/* Ask for a pool grant. Resolves as askSigned: the parsed grant, or { ok: false, out }. Entries are checked first, and a
+   repeated name is refused before anything is sent (the coordinator would refuse it 400 backup_bad_hash). */
+async function askPoolGrant(macRequest, entries, owner, runBucket, epoch) {
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > MAX_PER_GRANT) return { ok: false, out: { because: `a pool grant names 1 to ${MAX_PER_GRANT} chunks` } };
+  const seen = new Set();
+  for (let i = 0; i < entries.length; i++) {
+    const p = poolEntryProblem(entries[i], i);
+    if (p) return { ok: false, out: { because: p } };
+    if (seen.has(entries[i].name)) return { ok: false, out: { because: `pool entry ${i} repeats a name` } };
+    seen.add(entries[i].name);
+  }
+  return askSigned(macRequest, GRANT_ROUTE, () => poolGrantBody(entries), (d) => parsePoolGrant(d, entries, owner, runBucket, epoch));
+}
+
+/* A pool PUT: putOne with the pool's rules. { kind: 'stored', etag } on 200 (the caller compares etag with the seal's
+   MD5: a mismatch is the circuit breaker); { kind: 'exists' } on ANY 412, never 'present'; the rest as putOne. */
+const putPool = (fetchFn, up, bytes, timeoutMs) => putOne(fetchFn, up, bytes, false, timeoutMs, true);
+
+/* Check one pool-head link (plan section 3): https to an S3 host (a loopback coordinator's in tests), the exact pool key
+   in the path under one bucket segment or a virtual-hosted bucket, the query exactly the SigV4 set, signing only
+   `host`, lasting at most the route's five minutes and agreeing with expires_at. Returns { ok, url, prefix } or
+   { ok: false, because }. */
+function checkHead(h, label, expiresAtMs, allowHttp) {
+  if (!h || typeof h !== 'object' || typeof h.key !== 'string' || !h.key) return { ok: false, because: `${label} has no key` };
+  let url;
+  try { url = new URL(String(h.url)); } catch { return { ok: false, because: `${label} has no usable url` }; }
+  if (!(url.protocol === 'https:' || (allowHttp && url.protocol === 'http:'))) return { ok: false, because: `${label} is not https` };
+  if (!allowHttp && (url.port || !S3_HOST.test(url.hostname) || /s3-(website|control)/.test(url.hostname))) return { ok: false, because: `${label}'s host is not an AWS S3 endpoint (${url.host})` };
+  let path;
+  try { path = decodeURIComponent(url.pathname); } catch { return { ok: false, because: `${label} has an undecodable url path` }; }
+  if (!path.endsWith('/' + h.key)) return { ok: false, because: `${label}'s url does not carry its key` };
+  const pre = path.slice(0, path.length - h.key.length);
+  const virtualHosted = /\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(url.hostname);
+  if (virtualHosted ? pre !== '/' : !/^\/[^/]+\/$/.test(pre)) return { ok: false, because: `${label}'s url path is not its key under one bucket` };
+  const qnames = [...url.searchParams.keys()];
+  if (new Set(qnames).size !== qnames.length) return { ok: false, because: `${label}'s url repeats a parameter` };
+  if (qnames.length !== QUERY_ALLOWED.length || !QUERY_ALLOWED.every((q) => url.searchParams.get(q))) return { ok: false, because: `${label}'s query is not exactly the SigV4 set` };
+  if (String(url.searchParams.get('X-Amz-SignedHeaders')).toLowerCase() !== 'host') return { ok: false, because: `${label} signs more than host` };
+  const dm = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(url.searchParams.get('X-Amz-Date'));
+  if (!dm) return { ok: false, because: `${label}'s url has no readable X-Amz-Date` };
+  const signedAtMs = Date.UTC(+dm[1], +dm[2] - 1, +dm[3], +dm[4], +dm[5], +dm[6]);
+  const xe = Number(url.searchParams.get('X-Amz-Expires'));
+  if (!Number.isInteger(xe) || xe <= 0 || xe * 1000 > POOL_HEAD_WINDOW_MS) return { ok: false, because: `${label}'s url lasts longer than a pool-head link` };
+  if (Math.abs(signedAtMs + xe * 1000 - expiresAtMs) > 60 * 1000) return { ok: false, because: `${label}'s signed time does not match the answer's expires_at` };
+  return { ok: true, url: url.toString(), prefix: `${url.host}${pre}` };
+}
+
+/* Check a pool-head answer against the names asked: every name is in exactly one of `heads` (by key, never by
+   position) and `unknown`, nothing else is, each head's key is that name's pool key under the run's owner and epoch,
+   one bucket, the run's if it has one. Returns { ok, expiresAtMs, heads: Map name -> { key, url }, unknown: Set } or
+   { ok: false, because }. */
+function parsePoolHead(data, names, owner, runBucket, epoch) {
+  const allowHttp = httpForTests;
+  if (!data || typeof data !== 'object') return { ok: false, because: 'the pool-head answer is not an object' };
+  const expiresAtMs = expiryMs(data.expires_at);
+  if (!Array.isArray(data.heads) || !Array.isArray(data.unknown)) return { ok: false, because: 'the pool-head answer has no heads and unknown lists' };
+  if (data.heads.length && !Number.isFinite(expiresAtMs)) return { ok: false, because: 'the pool-head answer has no readable expires_at' };
+  const asked = new Set(names);
+  const heads = new Map(), unknown = new Set();
+  let bucketPrefix = null, answerOwner = null;
+  for (let i = 0; i < data.heads.length; i++) {
+    const h = data.heads[i];
+    const name = h && typeof h.key === 'string' ? h.key.split('/')[4] : undefined;
+    if (!asked.has(name)) return { ok: false, because: `pool head ${i} is for a name nobody asked about` };
+    if (heads.has(name)) return { ok: false, because: `pool head ${i} repeats a name` };
+    const kp = poolKeyProblem(h.key, name, owner || answerOwner, epoch);
+    if (kp) return { ok: false, because: `pool head ${i}'s key ${kp}` };
+    answerOwner = ownerOf(h.key);
+    const c = checkHead(h, `pool head ${i}`, expiresAtMs, allowHttp || localUploadOk(h));
+    if (!c.ok) return c;
+    if (bucketPrefix === null) bucketPrefix = c.prefix; else if (c.prefix !== bucketPrefix) return { ok: false, because: `pool head ${i}'s url is not under the answer's bucket path` };
+    heads.set(name, { key: h.key, url: c.url });
+  }
+  for (const n of data.unknown) {
+    if (!asked.has(n)) return { ok: false, because: 'the pool-head answer lists unknown a name nobody asked about' };
+    if (heads.has(n) || unknown.has(n)) return { ok: false, because: 'the pool-head answer lists a name twice' };
+    unknown.add(n);
+  }
+  if (heads.size + unknown.size !== asked.size) return { ok: false, because: 'the pool-head answer leaves a name out' };
+  if (bucketPrefix && runBucket && runBucket.prefix && runBucket.prefix !== bucketPrefix) return { ok: false, because: `the pool-head answer names another bucket (${bucketPrefix}) than this run's (${runBucket.prefix})` };
+  return { ok: true, expiresAtMs, heads, unknown, bucketPrefix, owner: answerOwner };
+}
+
+/* Ask the pool-head route about 1 to 500 distinct pool names (spends nothing). Resolves as askSigned. */
+async function askPoolHead(macRequest, names, owner, runBucket, epoch) {
+  if (!Array.isArray(names) || names.length < 1 || names.length > MAX_PER_GRANT || !names.every((n) => POOL_NAME.test(String(n))) || new Set(names).size !== names.length) {
+    return { ok: false, out: { because: `a pool-head request names 1 to ${MAX_PER_GRANT} distinct pool names` } };
+  }
+  return askSigned(macRequest, POOL_HEAD_ROUTE, () => ({ names: names.slice(), nonce: crypto.randomBytes(16).toString('hex') }), (d) => parsePoolHead(d, names, owner, runBucket, epoch));
+}
+
+/* One HEAD of a pool object. Never thrown; returns { kind, status, etag?, length? }:
+     found    200, with its ETag (quotes stripped) and Content-Length (null when unreadable)
+     denied   403 (S3's answer for a missing object to a key that cannot list; the caller decides what it means)
+     absent   404
+     retry    5xx, 429, a network failure or a timeout
+     refused  a redirect (never followed) or any other status */
+async function headPool(fetchFn, url, timeoutMs = 30 * 1000) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), Math.max(1, timeoutMs));
+  try {
+    const r = await fetchFn(url, { method: 'HEAD', redirect: 'manual', signal: ac.signal });
+    try { await r.body?.cancel(); } catch { /* a HEAD has no body */ }
+    const s = r.status;
+    if (s === 200) {
+      const cl = r.headers && typeof r.headers.get === 'function' ? r.headers.get('content-length') : null;
+      const length = typeof cl === 'string' && /^\d+$/.test(cl.trim()) ? Number(cl.trim()) : null;
+      return { kind: 'found', status: s, etag: etagOf(r), length };
+    }
+    if (s === 403) return { kind: 'denied', status: s };
+    if (s === 404) return { kind: 'absent', status: s };
+    if (s === 429 || s >= 500) return { kind: 'retry', status: s };
+    return { kind: 'refused', status: s };
+  } catch (err) {
+    const c = err && ((err.cause && err.cause.code) || err.code);
+    return { kind: 'retry', status: null, code: ac.signal.aborted ? 'timeout' : (c || 'network') };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/* The seal a found HEAD proves: the first of `seals` ({ md5 hex, size }) whose MD5 equals the ETag AND whose size equals
+   the length. Null when none matches, or when the ETag or the length is missing (never proved on the ETag alone). */
+function headProves(found, seals) {
+  // A missing length (null) equals no seal's size, so it never proves either.
+  if (!found || found.kind !== 'found' || typeof found.etag !== 'string') return null;
+  const etag = found.etag.toLowerCase();
+  if (!MD5_HEX.test(etag)) return null;
+  for (const s of seals || []) if (s && s.md5 === etag && s.size === found.length) return s;
+  return null;
+}
+
+/* Whether a stored pool PUT's ETag is the MD5 of the bytes sent (hex). False is the circuit breaker (plan section 1). */
+function storedMatches(stored, md5hex) {
+  return !!stored && stored.kind === 'stored' && typeof stored.etag === 'string' && stored.etag.toLowerCase() === md5hex;
+}
+
 async function askSigned(macRequest, route, makeBody, parse) {
   for (let i = 0; i < 2; i++) {
     let r;
@@ -837,4 +1052,4 @@ async function eachLimited(items, n, fn) {
   if (failed) throw failed.err;
 }
 
-module.exports = { allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, refusalOfAnswer, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
+module.exports = { POOL_HEAD_ROUTE, poolGrantBody, parsePoolGrant, askPoolGrant, putPool, parsePoolHead, askPoolHead, headPool, headProves, storedMatches, allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, refusalOfAnswer, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
