@@ -980,10 +980,12 @@ function poolListsUsedUp(out) {
 }
 
 /* Check a /manifest-pool answer (kosmos-relay ManifestPoolResp { pool_count, recorded }): pool_count is the count this
-   manifest declared, and recorded an integer from `recordedBefore` to recordedBefore + batchLen (and never past the
-   count): with one batch in flight and distinct names, nothing else can be right. A batch whose answer was lost and is
-   sent again reads recordedBefore + batchLen (the relay adds nothing the second time); one whose names were all
-   recorded already, recordedBefore. A higher count would read a part-recorded list as complete (review b3 r1).
+   manifest declared, and recorded EXACTLY recordedBefore + batchLen. One batch is in flight, a manifest's batches
+   share no name (poolBatchesOf), and the relay adds a batch all or nothing (backup_manifest_pool_add), so nothing else
+   is right. A batch whose answer was lost and is sent again reads the same (recordedBefore is still the count before
+   it, and the relay adds nothing the second time), and so does the last batch sent again on a complete list (the relay
+   answers recorded = pool_count). A higher count would read a part-recorded list as complete (review b3 r1); a lower
+   one, a batch the relay did not keep (review b3 r4).
    Returns { ok, poolCount, recorded, complete } or { ok: false, because }. */
 function parseManifestPool(data, declared, recordedBefore, batchLen) {
   if (!data || typeof data !== 'object') return { ok: false, because: 'the pool list answer is not an object' };
@@ -991,8 +993,9 @@ function parseManifestPool(data, declared, recordedBefore, batchLen) {
   if (!Number.isSafeInteger(declared) || declared < 1 || !Number.isSafeInteger(recordedBefore) || recordedBefore < 0 || recordedBefore >= declared
     || !Number.isSafeInteger(batchLen) || batchLen < 1) return { ok: false, because: 'a pool list answer is checked against its declared count, the count recorded before and its batch\'s size' };
   if (data.pool_count !== declared) return { ok: false, because: `the pool list answer counts ${JSON.stringify(data.pool_count)} pool chunks, not the ${declared} this manifest declared` };
-  const most = Math.min(declared, recordedBefore + batchLen);
-  if (!Number.isSafeInteger(data.recorded) || data.recorded < recordedBefore || data.recorded > most) return { ok: false, because: `the pool list answer records ${JSON.stringify(data.recorded)}, not ${recordedBefore} to ${most}` };
+  const want = recordedBefore + batchLen;
+  if (want > declared) return { ok: false, because: `a batch of ${batchLen} after ${recordedBefore} recorded would pass the ${declared} this manifest declared` };
+  if (data.recorded !== want) return { ok: false, because: `the pool list answer records ${JSON.stringify(data.recorded)}, not the ${want} this batch makes` };
   return { ok: true, poolCount: declared, recorded: data.recorded, complete: data.recorded === declared };
 }
 
@@ -1120,6 +1123,10 @@ function ownerOf(key) {
    Plus snapshot (kosmos#7118), the snapshot id the manifest is sealed under (its context's `snapshot`): sent with the
    grant so the coordinator keeps it, since nobody but this Mac could open the manifest without it (the id is the time
    and 4 random bytes). Optional; one that is not a context id (backupformat CTX_ID_RE) is refused before any grant.
+   Plus poolCount (kosmos#10544 slice b3): how many DISTINCT pool chunks this snapshot lists, 0 to 1,000,000; sent as
+   pool_count when above 0, so the walk must pass it for any pool manifest: without it the relay keeps no list for this
+   manifest and every /manifest-pool batch is refused (backup_bad_hash) after the manifest is stored. A hand-over pack
+   takes none.
    Plus epoch, as uploadChunks (the manifest's own key must be under it; the chunks it names may be under an earlier
    one), and putTimeoutMs, as uploadChunks; by default one PUT may take a minute plus its bytes at 16 KB/s, so a black-holed
    PUT of a 192 MiB manifest holds the call about 3.5 hours before it ends retryLater. The bytes are copied on entry,
