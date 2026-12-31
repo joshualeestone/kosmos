@@ -88,6 +88,14 @@ test('read: nothing saved reads as never read, and refresh saves what it read, p
   /* One account could not be read ('work'), so it is retried after RETRY_MS, not REFRESH_MS. */
   assert.equal(ac.due(1000 + ac.RETRY_MS - 1), false);
   assert.equal(ac.due(1000 + ac.RETRY_MS), true);
+  /* A second failing read in a row: back to REFRESH_MS, so a permanent failure is not retried every half hour. */
+  assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).failStreak, 1);
+  await ac.refresh({ now: () => 2000, accounts: () => [{ dir: '/w', label: 'work' }], run: () => ({ stdout: 'garbage' }) });
+  assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).failStreak, 2);
+  assert.equal(ac.due(2000 + ac.RETRY_MS), false);
+  assert.equal(ac.due(2000 + ac.REFRESH_MS), true);
+  await ac.refresh({ now: () => 3000, accounts: () => [{ dir: '/w', label: 'work' }], run: () => ({ stdout: UNTRUSTED }) });
+  assert.equal(JSON.parse(fs.readFileSync(ac.file(), 'utf8')).failStreak, 0, 'a clean read ends the streak');
   /* Every account read: REFRESH_MS. */
   fs.writeFileSync(ac.file(), JSON.stringify({ at: 1000, accounts: [{ label: null, isDefault: true, ok: true, rows: [] }] }));
   assert.equal(ac.due(1000 + ac.REFRESH_MS - 1), false);
@@ -281,12 +289,14 @@ test('parse: free text in the state never carries the URL into the name (review 
   }
   assert.deepEqual(ac.parse(H + 'claude.ai odd ftp://x name: - ✔ Connected\n'), { ok: false }, 'a name holding a URL is refused');
   for (const bad of ['claude.ai Foo: //x.com/?k=SECRET: - ✓ Connected', 'claude.ai Foo: example.com/m?key=SECRET: - ✓ Connected',
-    'claude.ai Foo: - Bar: https://x/?token=SECRET - ✓ Connected']) {
+    'claude.ai Foo: - Bar: https://x/?token=SECRET - ✓ Connected', 'claude.ai Ask me? : - ✓ Connected', 'claude.ai Q=A: - ✓ Connected',
+    'claude.ai a//b: - ✓ Connected']) {
     assert.deepEqual(ac.parse(H + bad + '\n'), { ok: false }, bad);
   }
   assert.deepEqual(ac.parse(H + 'claude.ai Docs: https://a - ✔ Connected\nclaude.ai docs: https://b - ⊘ Disabled\n').rows,
     [{ name: 'docs', state: 'off' }, { name: 'Docs', state: 'on' }].sort((a, b) => a.name.localeCompare(b.name)), 'names differing in case are two rows');
   assert.equal(ac.stateOf('✘ Failed to connect: authentication service unavailable'), 'failed');
+  assert.equal(ac.stateOf('✔ Connected · tools fetch failed'), 'failed', 'connected but its tools failed is not On');
 });
 
 test('parse: a name holding ": " keeps it whole; more rows than the cap is could-not-read', () => {

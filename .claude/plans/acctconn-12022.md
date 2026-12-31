@@ -103,3 +103,14 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
     NIT stateOf "authenticat" anywhere: FIXED, only a state starting "Needs". NIT a failed read resets the clock for 6 h:
     FIXED in part, an account that could not be read is retried after 30 minutes (RETRY_MS); the failed answer is still
     saved as could-not-read with its time (the honest direction). Mutation (no retry) red.
+- R6 (sonnet, at 18e4bcfe0c): 0 BLOCKER, 1 WARNING, 1 CONVENTION, 4 NIT.
+  - W (introduced by my R5 retry): a permanently failing account would health-check every account every 30 minutes
+    forever: FIXED, the file keeps failStreak; due() retries after RETRY_MS only after the first failing read in a row,
+    then REFRESH_MS; a clean read resets it. read() and refresh() keep the page's shape. Mutation (retry forever) red.
+  - C timer and header comments omitted the retry: FIXED.
+  - NIT the "?" "=" "//" refusals could not fail alone: FIXED, one name per character; each mutation red.
+  - NIT a person-named connector with "?" or "=" blanks the account: not taken; refusing is the safe direction for a
+    rule whose purpose is that no URL reaches the page, and real directory names hold none of them.
+  - NIT "Connected · tools fetch failed" read On: FIXED, any "fail" word reads failed (the exact text is the
+    reviewer's assumption; the rule fails safe either way). Mutation red.
+  - NIT header "never reaches the disk" overclaimed: FIXED, it now points at lineOf's shapes.
