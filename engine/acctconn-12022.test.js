@@ -36,7 +36,7 @@ const UNTRUSTED = [
 
 test('the store is the sandbox', () => {
   assert.ok(store.ROOT.startsWith(SB), store.ROOT);
-  assert.ok(ac.file().startsWith(SB) && ac.runDir().startsWith(SB));
+  assert.ok(ac.file().startsWith(SB));
 });
 
 test('parse: account connectors only, names and states, no URL', () => {
@@ -123,26 +123,74 @@ test('refresh: a second call while one runs joins it, so one press is one health
   assert.equal(runs, 1);
 });
 
-test('the real run: default account without CLAUDE_CONFIG_DIR, another with its own, in our own empty folder', async () => {
-  /* A fake claude that prints what it was given, through runners.resolveBin's override. */
+test('parse: a connector line we cannot read makes it could-not-read, never a shorter list', () => {
+  assert.deepEqual(ac.parse('Checking MCP server health…\n\nclaude.ai Gmail: - ✔ Connected\n'), { ok: true, rows: [{ name: 'Gmail', state: 'on' }] }, 'a line with no URL still reads');
+  assert.deepEqual(ac.parse('Checking MCP server health…\n\nclaude.ai Docs: https://x - ✔ Connected\nclaude.ai Gmail (new shape)\n'), { ok: false });
+  assert.deepEqual(ac.parse('Checking MCP server health…\n\nclaude.ai Docs: https://x ✔ Connected\n'), { ok: false });
+});
+
+test('refresh: a run that ended in an error is could-not-read even with a list printed (a timeout keeps partial output)', async () => {
+  reset();
+  await ac.refresh({ accounts: () => [{ dir: '/a', isDefault: true }], run: () => ({ stdout: UNTRUSTED, err: Object.assign(new Error('killed'), { killed: true, signal: 'SIGTERM' }) }) });
+  assert.deepEqual(ac.read().accounts, [{ label: null, isDefault: true, ok: false, rows: [] }]);
+});
+
+test('trustedAbove: the folder or any folder above it trusted, an unreadable config counts as trusted, a missing one not', () => {
+  const root = fs.mkdtempSync(path.join(SB, 'trust-'));
+  const dir = path.join(root, 'a', 'b');
+  fs.mkdirSync(dir, { recursive: true });
+  const cfg = path.join(SB, 'cfg-' + Math.random().toString(36).slice(2) + '.json');
+  const write = (projects) => fs.writeFileSync(cfg, JSON.stringify({ projects }));
+  assert.equal(ac.trustedAbove(dir, cfg), false, 'no config: nothing is trusted');
+  write({ [path.join(root, 'a')]: { hasTrustDialogAccepted: true } });
+  assert.equal(ac.trustedAbove(dir, cfg), true, 'a parent trusted');
+  write({ [fs.realpathSync(root)]: { hasTrustDialogAccepted: true } });
+  assert.equal(ac.trustedAbove(dir, cfg), true, 'the real spelling of an ancestor trusted');
+  write({ [path.join(root, 'a')]: { hasTrustDialogAccepted: false }, [path.join(root, 'a', 'b', 'c')]: { hasTrustDialogAccepted: true } });
+  assert.equal(ac.trustedAbove(dir, cfg), false, 'a refused parent or a child does not count');
+  fs.writeFileSync(cfg, '{not json');
+  assert.equal(ac.trustedAbove(dir, cfg), true, 'unreadable: do not run');
+});
+
+test('mayRunForReal: never under the test runner', () => {
+  assert.equal(ac.mayRunForReal(), false);
+});
+
+test('the real run: default account without CLAUDE_CONFIG_DIR, another with its own, each in a fresh folder that is removed', async () => {
   const bin = path.join(SB, 'fakeclaude');
-  fs.writeFileSync(bin, '#!/bin/sh\necho "Checking MCP server health…"\necho\necho "claude.ai CFG=${CLAUDE_CONFIG_DIR:-unset}: https://x - ✔ Connected"\n[ "$(pwd -P)" = "$EXPECT_CWD" ] && W=cwd-ok || W=cwd-bad\necho "claude.ai $W $*: https://x - ✔ Connected"\n', { mode: 0o755 });
+  fs.writeFileSync(bin, '#!/bin/sh\necho "Checking MCP server health…"\necho\necho "claude.ai CFG=${CLAUDE_CONFIG_DIR:-unset}: https://x - ✔ Connected"\ncase "$(pwd -P)" in "$EXPECT_TMP"/kosmos-acctconn-*) W=cwd-ok ;; *) W=cwd-bad ;; esac\n[ -z "$(ls -A)" ] && E=empty || E=notempty\necho "claude.ai $W $E $*: https://x - ✔ Connected"\n', { mode: 0o755 });
+  const tmp = fs.mkdtempSync(path.join(SB, 'tmp-'));
   const before = process.env.AGENT_WORKFORCE_CLAUDE_BIN;
   const beforeCcd = process.env.CLAUDE_CONFIG_DIR;
   process.env.AGENT_WORKFORCE_CLAUDE_BIN = bin;
   process.env.CLAUDE_CONFIG_DIR = '/ambient/should-not-leak';
+  process.env.EXPECT_TMP = fs.realpathSync(tmp);
   try {
     reset();
-    fs.mkdirSync(ac.runDir(), { recursive: true });
-    process.env.EXPECT_CWD = fs.realpathSync(ac.runDir());
-    const r = await ac.refresh({ accounts: () => [{ dir: '/home/x/.claude', isDefault: true }, { dir: '/home/x/.claude-w', label: 'w' }] });
-    const names = r.accounts.map((a) => a.rows.map((x) => x.name));
-    assert.deepEqual(names[0], ['CFG=unset', 'cwd-ok mcp list']);
-    assert.deepEqual(names[1], ['CFG=/home/x/.claude-w', 'cwd-ok mcp list']);
-    assert.deepEqual(fs.readdirSync(ac.runDir()), [], 'the run folder stays empty');
+    const accounts = () => [{ dir: '/nohome-12022/.claude', isDefault: true }, { dir: '/nohome-12022/.claude-w', label: 'w' }];
+    const r = await ac.refresh({ accounts, mayRun: true, tmp });
+    assert.deepEqual(r.accounts.map((a) => a.rows.map((x) => x.name)), [
+      ['CFG=unset', 'cwd-ok empty mcp list'],
+      ['CFG=/nohome-12022/.claude-w', 'cwd-ok empty mcp list'],
+    ]);
+    assert.deepEqual(fs.readdirSync(tmp), [], 'each run folder is removed');
+    /* The gate: not allowed, nothing runs. */
+    const r2 = await ac.refresh({ accounts, mayRun: false, tmp });
+    assert.deepEqual(r2.accounts.map((a) => a.ok), [false, false]);
+    /* A trusted folder above the run folder: refused before claude starts. */
+    const wdir = path.join(SB, 'nohome', '.claude-w');
+    fs.mkdirSync(wdir, { recursive: true });
+    fs.writeFileSync(path.join(wdir, '.claude.json'), JSON.stringify({ projects: { [tmp]: { hasTrustDialogAccepted: true } } }));
+    fs.writeFileSync(bin, '#!/bin/sh\necho ran >> "' + path.join(SB, 'ran.txt') + '"\necho "Checking MCP server health…"\n', { mode: 0o755 });
+    const r3 = await ac.refresh({ accounts: () => [{ dir: wdir, label: 'w' }], mayRun: true, tmp });
+    assert.equal(r3.accounts[0].ok, false);
+    assert.equal(fs.existsSync(path.join(SB, 'ran.txt')), false, 'claude never started under a trusted folder');
+    await ac.refresh({ accounts: () => [{ dir: path.join(SB, 'nohome', '.claude-x'), label: 'x' }], mayRun: true, tmp });
+    assert.equal(fs.existsSync(path.join(SB, 'ran.txt')), true, 'CONTROL: the same fake does start when nothing above is trusted');
+    assert.deepEqual(fs.readdirSync(tmp), []);
   } finally {
     if (before === undefined) delete process.env.AGENT_WORKFORCE_CLAUDE_BIN; else process.env.AGENT_WORKFORCE_CLAUDE_BIN = before;
     if (beforeCcd === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = beforeCcd;
-    delete process.env.EXPECT_CWD;
+    delete process.env.EXPECT_TMP;
   }
 }, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });

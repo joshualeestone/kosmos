@@ -56236,10 +56236,12 @@ async function paintConnAcct() {
     btn.dataset.wired = '1';
     btn.addEventListener('click', async () => {
       btn.disabled = true;
+      let painted = false;
       try {
         const res = await fetch('/api/connections/account/refresh', { method: 'POST', cache: 'no-store' });
-        if (res.ok) caPaint(await res.json());
-      } catch { /* the saved list stays on screen */ }
+        if (res.ok) { caPaint(await res.json()); painted = true; }
+      } catch { /* said below */ }
+      if (!painted) { const at = document.getElementById('conn-acct-at'); if (at) at.textContent = 'Could not check'; }
       btn.disabled = false;
     });
   }
