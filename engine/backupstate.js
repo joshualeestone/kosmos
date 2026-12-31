@@ -197,7 +197,7 @@ function* periodSteps(p) {
      sealed        the content hash of the period's last COMPLETED manifest (backupsnapshot contentHash)
      manifestAsks  manifest grant requests sent this period (each is charged one of the coordinator's 50)
      askedAt       when the last run that sent one started sending (ms), and askedFor "<epoch>:<memberKeyId>" it was for */
-const ASKED_FOR_RE = /^[0-9]{1,15}:[0-9a-f]{32}$/;
+const ASKED_FOR_RE = /^[1-9][0-9]{0,15}:[0-9a-f]{32}$/;   // backupupload EPOCH_ID, then the member key id
 function paceOf(p) {
   const out = {};
   if (p.sealed !== undefined) { if (typeof p.sealed !== 'string' || !/^[0-9a-f]{64}$/.test(p.sealed)) return undefined; out.sealed = p.sealed; }
