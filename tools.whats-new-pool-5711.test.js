@@ -108,7 +108,10 @@ test('#5711: the real pool builds a window the cut accepts, without the held con
       assert.match(String(pool.lastProd), /^\d+\.\d+\.\d+$/, 'the real pool records lastProd');
       const [ma, mi, pa] = pool.lastProd.split('.').map(Number);
       const next = ma + '.' + mi + '.' + (pa + 1);
-      assert.equal(quiet(() => tool.main(['build', '--offline', next, `--out=${path.join(dir, 'wn.json')}`])), 0, next);
+      // After a promote the only pending highlight can be for another platform (0.8.82 left a Windows-only one): the
+      // Mac build then refuses with 3, which the cut meets with a no-What's-New launch. Both arms are checked.
+      const forMac = chosen.some((h) => !Array.isArray(h.platforms) || h.platforms.includes('mac'));
+      assert.equal(quiet(() => tool.main(['build', '--offline', next, `--out=${path.join(dir, 'wn.json')}`])), forMac ? 0 : 3, next);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 });
