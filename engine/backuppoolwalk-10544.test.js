@@ -40,7 +40,7 @@ async function bucket() {
   const srv = http.createServer((req, res) => {
     const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => {
       const u = new URL(req.url, 'http://x');
-      const key = decodeURIComponent(u.pathname).replace(/^\/bucket\//, '');
+      const key = decodeURIComponent(u.pathname).replace(/^\/bucket2?\//, '');
       const kind = u.searchParams.has('retention') ? 'RETENTION' : req.method;
       seen.push([kind, key]);
       const q = script.get(`${kind} ${key}`);
@@ -81,13 +81,15 @@ function coordinator(b, opts) {
     if (o.after) o.after(route);
     const now = Date.now();
     if (route === up.GRANT_ROUTE) {
+      o.grants = (o.grants || 0) + 1;
+      const seg = o.altBucket && o.grants > 1 ? '/bucket2/' : '/bucket/';
       const expMs = now + 15 * 60 * 1000;
       const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
       const retain = iso(signedAt + 33 * DAY);
       const pool_uploads = body.pool.map((p) => {
         rows.add(p.name); gone.delete(p.name);
         const key = keyOf(p.name);
-        return { key, url: link(b, key, signedAt, 900, SIGNED), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
+        return { key, url: link(b, key, signedAt, 900, SIGNED).replace('/bucket/', seg), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
       });
       const data = { epoch: 1, period: THIS_WEEK, retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
       if (o.remainingSeq && o.remainingSeq.length) data.remaining = o.remainingSeq.shift(); else if (o.remaining) data.remaining = o.remaining;
@@ -128,7 +130,7 @@ const periodOf = (ms) => {
   const thu = new Date(start + 3 * DAY), year = thu.getUTCFullYear();
   return `${year}-W${String(1 + Math.floor((thu - Date.UTC(year, 0, 1)) / WEEK)).padStart(2, '0')}`;
 };
-const THIS_WEEK = periodOf(Date.now()), OLD_WEEK = periodOf(Date.now() - 70 * DAY);
+const THIS_WEEK = periodOf(Date.now()), MID_WEEK = periodOf(Date.now() - 35 * DAY), OLD_WEEK = periodOf(Date.now() - 70 * DAY);
 const sealOf = (i, period = THIS_WEEK) => ({ md5: md5hex(object(i)), size: object(i).length, period });
 const ctx = { owner: OWNER, epoch: '1', period: THIS_WEEK, floorMs: FLOOR };
 const runOf = (over) => Object.assign({ charge: { objects: 0, bytes: 0 }, worstCase: { objects: 1000, bytes: null }, weeklyCost: { objects: 10, bytes: 0 } }, over);
@@ -470,7 +472,7 @@ test('a HEAD 200 matching a SET-ASIDE seal proves the name, never ROTATES', () =
   b.stored.set(keyOf(pname(1)), object(1));
   // The stored bytes' seal is the oldest, set aside at four seals by an earlier possibly-absent answer.
   await t.addSeal(pname(1), sealOf(1, OLD_WEEK));
-  for (const n of [11, 12, 13]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`old ${n}`)), size: 5000 + n, period: '2026-W45' });
+  for (const n of [11, 12, 13]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`old ${n}`)), size: 5000 + n, period: MID_WEEK });
   await t.setAside(pname(1));
   assert.equal((await t.entry(pname(1))).aside[0].md5, md5hex(object(1)), 'the test premise: the match is set aside');
   const r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
@@ -554,7 +556,7 @@ test('the pool-head route not offered, or read_needs_escrowd, is poolOff; anothe
 
 test('a set-aside that cannot be journaled gives the group\'s charge back and asks for nothing', () => at(async (b) => {
   const t = await newTable(), c = coordinator(b, { rows: [pname(1)] }), run = runOf();
-  for (const n of [11, 12, 13, 14]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`old ${n}`)), size: 5000 + n, period: '2026-W45' });
+  for (const n of [11, 12, 13, 14]) await t.addSeal(pname(1), { md5: md5hex(Buffer.from(`old ${n}`)), size: 5000 + n, period: MID_WEEK });
   const broken = Object.create(t);
   broken.setAside = () => Promise.reject(new Error('EIO'));
   const r = await pw.storeBatch(deps(c), broken, [item(1)], ctx, run);
@@ -592,4 +594,24 @@ test('a pool-head answer that fails its checks is access; one naming another epo
   c2.macRequest = async (m, route, body) => { const x = await inner2(m, route, body); if (route === up.POOL_HEAD_ROUTE) x.data.epoch = 2; return x; };
   r = await pw.storeBatch(deps(c2), t, [item(1)], ctx, runOf());
   assert.equal(r.end, 'moved', r.because);
+}));
+
+test('the run\'s bucket is fixed by the first answer and returned; a later grant under another bucket is moved', () => at(async (b) => {
+  let t = await newTable(), c = coordinator(b);
+  let r = await pw.storeBatch(deps(c), t, [item(1)], ctx, runOf());
+  assert.equal(r.ok, true, r.because);
+  assert.equal(r.bucketPrefix, `${new URL(b.base).host}/bucket/`);
+  // Two groups: the second grant names another bucket than the first.
+  t = await newTable(); c = coordinator(b, { altBucket: true });
+  const items = [];
+  for (let i = 600; i < 600 + pw.IN_WALK_PUT + 1; i++) items.push(item(i));
+  r = await pw.storeBatch(deps(c), t, items, ctx, runOf());
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.proved.size, pw.IN_WALK_PUT, 'the first group was stored under the first bucket');
+  assert.equal(r.bucketPrefix, `${new URL(b.base).host}/bucket/`);
+  // A bucket already set on the block: an answer naming another is moved from the first grant.
+  t = await newTable(); c = coordinator(b);
+  r = await pw.storeBatch(deps(c), t, [item(700)], Object.assign({}, ctx, { bucket: { prefix: 'elsewhere/bucket/' } }), runOf());
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.bucketPrefix, 'elsewhere/bucket/');
 }));
