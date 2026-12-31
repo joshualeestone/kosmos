@@ -56211,6 +56211,9 @@ async function paintConnFound() {
    `claude mcp list` once per account (POST), which health-checks each connector, so it is never run on opening. An
    account whose answer could not be read says so, never "None". */
 let CA_AT = null;   // when the list on screen was read, so a failed Refresh can still say how old it is
+/* Counts Refresh presses. A tab-open answer is dropped when a Refresh started after it was asked for: that press's
+   answer is the newer one. A count, not the saved times, so a clock set back cannot drop a newer answer (review 13). */
+let CA_SEQ = 0;
 const CA_WORDS = { on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unknown' };
 function caHtml(j) {
   const accts = (j && Array.isArray(j.accounts)) ? j.accounts : [];
@@ -56224,13 +56227,10 @@ function caHtml(j) {
     return head + '<ul class="cf-acts">' + rows + '</ul>';
   }).join('');
 }
-function caPaint(j, fromOpen) {
+function caPaint(j) {
   const list = document.getElementById('conn-acct-list');
   const at = document.getElementById('conn-acct-at');
   if (!list || !at) return;
-  /* The tab-open GET can answer after a Refresh that already painted a newer list: an older GET answer is not painted.
-     Only the GET: a Refresh answer is always the latest, even if the clock was set back since the list on screen. */
-  if (fromOpen && j && typeof j.at === 'number' && CA_AT != null && j.at < CA_AT) return;
   const box = document.getElementById('conn-acct');
   if (box && j && typeof j.hasAccount === 'boolean') box.hidden = !j.hasAccount;
   list.innerHTML = caHtml(j);
@@ -56244,6 +56244,7 @@ async function paintConnAcct() {
     btn.dataset.wired = '1';
     btn.addEventListener('click', async () => {
       btn.disabled = true;
+      CA_SEQ += 1;
       let painted = false;
       try {
         const res = await fetch('/api/connections/account/refresh', { method: 'POST', cache: 'no-store' });
@@ -56254,8 +56255,9 @@ async function paintConnAcct() {
     });
   }
   try {
+    const seq = CA_SEQ;
     const res = await fetch('/api/connections/account', { cache: 'no-store' });
-    if (res.ok) caPaint(await res.json(), true);   // caPaint shows or hides the box by hasAccount
+    if (res.ok) { const j = await res.json(); if (seq === CA_SEQ) caPaint(j); }   // caPaint shows or hides the box by hasAccount
   } catch { /* the box keeps what it showed */ }
 }
 function conShelfDoor(api, st) {

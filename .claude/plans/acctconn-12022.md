@@ -162,3 +162,12 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
   - W (introduced by my R11 skip) after the clock was set back, a real Refresh answer stamped before the list on screen
     was not painted, nor its hide applied: FIXED, the older-answer skip applies only to the tab-open GET (caPaint's
     fromOpen); a Refresh answer is always painted. Browser arm with a future-stamped list on screen; mutation red.
+- R13 (opus, at 778b8d5a8e): 0 BLOCKER, 1 WARNING (reasoned), 1 CONVENTION, 2 NIT.
+  - W the tab-open skip still compared saved times, so after a clock set back a newer list on reopening was dropped:
+    FIXED by a different mechanism, not a patch: a count of Refresh presses (CA_SEQ). A tab-open answer is dropped only
+    when a Refresh started after it was asked for; saved times are no longer compared. Browser arms: a GET held until a
+    Refresh has painted is dropped, and a later opening stamped earlier is painted; mutation (no count check) red.
+  - NIT an unchecked Refresh then a GET with an equal time erased "Could not check": closed by the same count.
+  - C stateOf's comment said "the last ' - '"; it is everything after the first ' - ' past the URL: FIXED.
+  - NIT an unreadable account list made hasAccount false and the box vanish on Refresh: FIXED, view() answers null
+    when it cannot tell, and the page leaves the box as it is (test; mutation red).

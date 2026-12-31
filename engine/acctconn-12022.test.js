@@ -171,7 +171,7 @@ test('refresh: no account to ask saves nothing and answers unchecked', async () 
 test('view: the saved list and whether a Claude account exists, api-key accounts not counted', () => {
   assert.equal(ac.view({ accounts: () => [] }).hasAccount, false);
   assert.equal(ac.view({ accounts: () => [{ dir: '/k', apiKey: true }] }).hasAccount, false);
-  assert.equal(ac.view({ accounts: () => { throw new Error('x'); } }).hasAccount, false);
+  assert.equal(ac.view({ accounts: () => { throw new Error('x'); } }).hasAccount, null, 'not known, not false: the box is not hidden on it');
   const v = ac.view({ accounts: () => [{ dir: '/a', isDefault: true }] });
   assert.equal(v.hasAccount, true);
   assert.deepEqual({ at: v.at, accounts: v.accounts }, ac.read());
