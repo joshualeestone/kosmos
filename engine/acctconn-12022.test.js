@@ -231,11 +231,15 @@ test('trustedAbove: the folder or any folder above it trusted, an unreadable con
   assert.equal(ac.trustedAbove(dir, cfg), true, 'unreadable: do not run');
 });
 
+test('mayRunForReal is the sign-out gate itself, so its arm-by-arm test covers this run too', () => {
+  assert.equal(ac.mayRunForReal, require('./claudesignout').mayRunForReal);
+});
+
 test('mayRunForReal: never under the test runner', () => {
   assert.equal(ac.mayRunForReal(), false);
 });
 
-test('the real run: default account without CLAUDE_CONFIG_DIR, another with its own, each in a fresh folder that is removed', async () => {
+test('the real run: default account without CLAUDE_CONFIG_DIR, another with its own, each in a fresh folder that is removed', { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false }, async () => {
   const bin = path.join(SB, 'fakeclaude');
   fs.writeFileSync(bin, '#!/bin/sh\necho "Checking MCP server health…"\necho\necho "claude.ai CFG ${CLAUDE_CONFIG_DIR:-unset}: https://x - ✔ Connected"\ncase "$(pwd -P)" in "$EXPECT_TMP"/kosmos-acctconn-*) W=cwd-ok ;; *) W=cwd-bad ;; esac\n[ -z "$(ls -A)" ] && E=empty || E=notempty\necho "claude.ai $W $E $*: https://x - ✔ Connected"\n', { mode: 0o755 });
   const tmp = fs.mkdtempSync(path.join(SB, 'tmp-'));
@@ -272,9 +276,9 @@ test('the real run: default account without CLAUDE_CONFIG_DIR, another with its 
     if (beforeCcd === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = beforeCcd;
     delete process.env.EXPECT_TMP;
   }
-}, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });
+});
 
-test('the real run, round 2: sign-in variables stripped, the first untrusted base used, an empty list after a connected one is could-not-read, and no run without the gate', async () => {
+test('the real run, round 2: sign-in variables stripped, the first untrusted base used, an empty list after a connected one is could-not-read, and no run without the gate', { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false }, async () => {
   const marker = path.join(SB, 'r2-ran.txt');
   const bin = path.join(SB, 'fakeclaude2');
   const write = (body) => fs.writeFileSync(bin, '#!/bin/sh\necho ran >> "' + marker + '"\necho "Checking MCP server health…"\necho\n' + body, { mode: 0o755 });
@@ -333,7 +337,7 @@ test('the real run, round 2: sign-in variables stripped, the first untrusted bas
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
-}, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });
+});
 
 test('runBases: only the system temp folder, on every platform (no folder other accounts can write to)', () => {
   assert.deepEqual(ac.runBases(), [os.tmpdir()]);
@@ -382,7 +386,7 @@ test('read: a saved file of the wrong shape keeps only well-formed accounts and 
   assert.deepEqual(ac.read(), { at: 5, accounts: [{ label: 'b', isDefault: false, ok: true, rows: [{ name: 'Y', state: 'on' }] }] });
 });
 
-test('the real run: a child that never finishes is killed and answers could-not-read, its folder removed', async () => {
+test('the real run: a child that never finishes is killed and answers could-not-read, its folder removed', { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false }, async () => {
   const bin = path.join(SB, 'fakehang');
   fs.writeFileSync(bin, '#!/bin/sh\necho "Checking MCP server health…"\nexec sleep 30\n', { mode: 0o755 });
   const tmp = fs.mkdtempSync(path.join(SB, 'hang-'));
@@ -398,4 +402,4 @@ test('the real run: a child that never finishes is killed and answers could-not-
   } finally {
     if (before === undefined) delete process.env.AGENT_WORKFORCE_CLAUDE_BIN; else process.env.AGENT_WORKFORCE_CLAUDE_BIN = before;
   }
-}, { skip: process.platform === 'win32' ? 'a shell-script stand-in for claude' : false });
+});
