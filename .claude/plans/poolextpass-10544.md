@@ -1,0 +1,27 @@
+# kosmos#10544 poolup slice c1: the extend pass
+
+Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on b3 (`poolmanifest-10544`,
+0cd6d3c971). Slice c is split into c1 (this), c2 (the walk) and c3 (the manifest phase), each its own PR.
+
+## In this slice
+- `engine/backuppoolextend.js` `extendPass(deps, table, predicted, ctx)`: every predicted name PROVED with a lock before
+  the run's manifest lock, asked once, in /extend calls of at most 500; every retention request of an answer sent, one
+  at a time, before the next call. 200 journals the new lock (table.prove); `unknown` and NoSuchKey demote at once
+  (table.demote, keeping the proved seal); 403 on some requests of an answer demotes those, on every one is an access
+  fault with none of them demoted. Endings: weekly (askSigned's retryLater, which covers a 429 backup_quota; a retry or
+  expired retention answer; a link in its last minute on this Mac's clock), access, moved (otherEpoch, otherBucket),
+  poolOff, member (with its code). What was done before an ending is kept and reported.
+
+## Not in this slice
+- Setting accessFaultSince, the 7-day pool-off, the re-gate and the running charge: the caller (c2, d) reads `end` and
+  `demoted`.
+- The in-walk extend of up to 16 held names (c2) and the manifest phase's stale re-extends (c3).
+
+## Decided
+- Its own module, not backupsnapshot.js (1,279 lines): the pass needs no plaintext and no walk state.
+- A link's deadline is this Mac's clock at the ask plus the answer's shortest signed life (b2's lifetimeMs), less a
+  minute, so a slow run never sends an expired link.
+
+## Weakest premise
+- That a 403 on every retention request of an answer means access, and on some means missing. The drill (order of work
+  e) confirms what S3 answers for a missing key; until then it rests on deploy/backup-account-setup.sh's policy.
