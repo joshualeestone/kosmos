@@ -210,6 +210,53 @@ test('kosmos#12048: a window linked by hand has no job but can be set up from th
   }
 });
 
+/* kosmos#12048 review 7: the REAL linked check (server.js linkedCardWithoutJob, the default when no `linked` is given), through
+   autosaveMemoryText and the Auto-save tick, with the register answered as server.restart-linkjob-8724.test.js does. A
+   register entry with a proven absent job (job === false) is the one case still told; a job, an unknown job, a removed
+   agent, a failed survey, or no entry stays silent. Not on Windows: a link is refused there (engine/linkwindow.js). */
+test('kosmos#12048: the default linked check reads the register: only a linked window with a proven absent job is told', async () => {
+  const register = require('./engine/register');
+  const realSurvey = register.survey;
+  const t = app._autosaveMemoryTextForTest;
+  const body = await json('/api/status');
+  const lin = (body.agents || body).find((c) => c && c.sessionName === 'linkd');
+  assert.ok(lin && lin.isNamedOurs === true && lin.session === lin.sessionName, 'fixture: the claimed window is not a linked-window card');
+  const can = { restarts: true, hasJob: () => false, givenUp: new Map(), pending: new Map() };
+  const entry = (over) => ({ name: 'linkd', shownAs: 'linkd', profile: true, folder: true, removed: false, job: false, ...over });
+  const win = process.platform === 'win32';
+  const SET_UP = /by itself: Kosmos has not set it up to start on its own yet\./;
+  try {
+    register.survey = () => ({ ok: true, agents: [entry({})], missing: [], unknown: [], hidden: [] });
+    const told = t(lin, true, can);
+    if (win) assert.equal(told, '', 'a linked window was told on Windows, where a link is refused');
+    else assert.match(told, SET_UP, 'the real linked check did not find the register entry with no job');
+    /* The rooms, through the tick with its default linked check (no 13th argument). */
+    const ON = () => ({ autohandoff: { enabled: true, threshold: 85 } });
+    const row = () => [{ ...lin, context: { percent: 92 } }];
+    const tells = [];
+    await app._autohandoffTickForTest(new Map(), new Map(), async () => row(), () => row(), ON, () => ({ state: chat.DELIVERY.PLACED }),
+      (...a) => { tells.push(a); return 1; }, new Map(), new Map(), true, new Map(), new Map());
+    if (win) assert.deepEqual(tells, [], 'a room was told about a linked window on Windows');
+    else { assert.equal(tells.length, 1, 'the tick\'s default linked check did not ask the rooms'); assert.equal(tells[0][2], 'Kosmos has not set it up to start on its own yet'); }
+    /* CONTROLS: each other answer stays silent. */
+    for (const [label, answer] of [
+      ['a job', { ok: true, agents: [entry({ job: true })] }],
+      ['an unknown job', { ok: true, agents: [entry({ job: null })] }],
+      ['a removed agent', { ok: true, agents: [entry({ removed: true })] }],
+      ['no folder', { ok: true, agents: [entry({ folder: false })] }],
+      ['another name', { ok: true, agents: [entry({ name: 'other' })] }],
+      ['a failed survey', { ok: false, agents: [] }],
+    ]) {
+      register.survey = () => ({ missing: [], unknown: [], hidden: [], ...answer });
+      assert.equal(t(lin, true, can), '', label + ': told');
+    }
+    register.survey = () => { throw new Error('EACCES'); };
+    assert.equal(t(lin, true, can), '', 'a survey that throws: told');
+  } finally {
+    register.survey = realSurvey;
+  }
+});
+
 test('kosmos#12016: a given-up or stuck automatic restart is told in the direct conversation, with what failed', () => {
   const t = app._autosaveMemoryTextForTest;
   const ar = require('./engine/autorestart');

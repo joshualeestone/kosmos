@@ -259,6 +259,8 @@ test('kosmos#12048 review 1: a window linked by hand has no job but can be set u
   assert.equal(linkedBlocker('', card, (s) => { asked.push(s); return true; }), '');
   assert.deepEqual(asked, [], 'the register was read for a reason other than the missing job');
   assert.equal(linkedBlocker(NO_JOB, null, () => true), NO_JOB);
+  assert.equal(linkedBlocker(NO_JOB, { ...card, swarm: { active: false } }, () => true), NO_JOB, 'a paused swarm was given the set-up line');
+  assert.equal(linkedBlocker(NO_JOB, { ...card, swarm: { active: true } }, () => true), set, 'CONTROL: a running swarm keeps it');
   assert.equal(linkedBlocker(NO_JOB, card), NO_JOB, 'no linked check given: unchanged');
   assert.doesNotMatch(cannotRestartNote('', set), /\u2014|~/);
   assert.match(cannotRestartNote('', set), /open its AI Settings .* then the Restart button, then/);
