@@ -108,12 +108,12 @@ test('short proved names are extended and journaled; long, unproved, unknown-to-
 test('unknown and NoSuchKey become candidates keeping their proved seal; a 403 on SOME names of an answer is read as missing', async () => {
   const { t } = await tableWith([1, 2, 3, 4], SHORT);
   const c = coordinator({ rows: [pname(1), pname(2), pname(3)] });   // pname(4): unknown
-  const b = bucket((n) => (n === pname(2) ? [404, '<Error><Code>NoSuchKey</Code></Error>'] : n === pname(3) ? denied : null));
+  const b = bucket((n) => (n === pname(3) ? denied : null));   // pname(2) answers 200 too: a NoSuchKey would make the 403 a denial
   const r = await run(c, b, t, [1, 2, 3, 4].map(pname));
   assert.equal(r.ok, true, r.because);
-  assert.deepEqual(r.extended, [pname(1)]);
-  assert.deepEqual(r.demoted.sort(), [pname(2), pname(3), pname(4)].sort());
-  for (const i of [2, 3, 4]) {
+  assert.deepEqual(r.extended, [pname(1), pname(2)]);
+  assert.deepEqual(r.demoted.sort(), [pname(3), pname(4)].sort());
+  for (const i of [3, 4]) {
     const e = t.names.get(pname(i));
     assert.equal(e.proved, null);
     assert.deepEqual(e.seals.map((s) => s.md5), [md5h(i)], 'the proved seal kept, for the walk to HEAD');
@@ -149,7 +149,8 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
   const cases = [
     [{ answer: () => ({ ok: false, because: 'over', refusal: { status: 429, code: 'backup_quota' } }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'off', refusal: { status: 400, code: 'backup_pool_off' } }) }, 'poolOff'],
-    [{ answer: () => ({ ok: false, because: 'lineage', refusal: { status: 409, code: 'own_lineage' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'lineage', refusal: { status: 403, code: 'own_lineage' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'destination', refusal: { status: 503, code: 'backup_destination_unavailable' } }) }, 'weekly'],
     [{ answer: () => ({ ok: false, because: 'consent', refusal: { status: 409, code: 'org_consent_changed' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'member', refusal: { status: 403, code: 'backup_not_member' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'the tunnel is down' }) }, 'weekly'],
@@ -163,9 +164,7 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     [{ answer: () => ({ ok: false, because: 'words', refusal: { status: 409, code: 'backup_not_in_words' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'key', refusal: { status: 409, code: 'personal_backup_key_pending' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'unpaid', refusal: { status: 403, code: 'org_unpaid' } }) }, 'member'],
-    [{ answer: () => ({ ok: false, because: 'lapsed', refusal: { status: 403, code: 'org_seats_lapsed' } }) }, 'member'],
-    [{ answer: () => ({ ok: false, because: 'own bucket', refusal: { status: 409, code: 'backup_own_bucket_off' } }) }, 'member'],
-    [{ answer: () => ({ ok: false, because: 'family', refusal: { status: 403, code: 'backup_family' } }) }, 'member'],
+    [{ answer: () => ({ ok: false, because: 'own bucket', refusal: { status: 404, code: 'backup_own_bucket_off' } }) }, 'member'],
     [{ answer: () => ({ ok: false, because: 'bad', refusal: { status: 400, code: 'backup_bad_size' } }) }, 'access'],
     [{ answer: () => ({ ok: false, because: 'forbidden', refusal: { status: 403, code: 'forbidden' } }) }, 'access'],
     [{ answer: () => ({ ok: false, because: 'moved', refusal: { status: 302, code: null } }) }, 'access'],
@@ -177,7 +176,7 @@ test('the relay\'s refusals map to the run\'s endings', async () => {
     const r = await run(coordinator(Object.assign({ rows: [pname(1)] }, opts)), bucket(), t, [pname(1)]);
     assert.equal(r.ok, false);
     assert.equal(r.end, end, JSON.stringify(Object.keys(opts)) + ' ' + r.because);
-    if (end === 'member') assert.match(String(r.code), /^(own_lineage|org_consent_changed|backup_not_member|backup_off|backup_not_in_words|personal_backup_key_pending|org_unpaid|org_seats_lapsed|backup_own_bucket_off|backup_family)$/, 'with its code');
+    if (end === 'member') assert.match(String(r.code), /^(own_lineage|org_consent_changed|backup_not_member|backup_off|backup_not_in_words|personal_backup_key_pending|org_unpaid|backup_own_bucket_off)$/, 'with its code');
     assert.ok(t.names.get(pname(1)).proved, 'nothing changed');
   }
 });
@@ -377,4 +376,35 @@ test('review c1 r4: no owner is refused before any request; a failing demote on 
     assert.equal(r.end, 'weekly', String(resp[0]));
     assert.match(r.because, /could not be written/);
   }
+});
+
+test('review c1 r5: the journaled lock is exactly the answer\'s retain_until', async () => {
+  const { t } = await tableWith([1], SHORT);
+  let retain = null;
+  const r = await run(coordinator({ rows: [pname(1)], tamper: (d) => { retain = d.retain_until; } }), bucket(), t, [pname(1)]);
+  assert.equal(r.ok, true, r.because);
+  assert.equal(lockOf(t, 1), Date.parse(retain));
+});
+
+test('review c1 r5: the link deadline runs from the ask, so a late answer\'s links are not used', async () => {
+  const { t } = await tableWith([1], SHORT);
+  let clock = Date.now();
+  const c = coordinator({ rows: [pname(1)], now: clock });
+  const late = async (...a) => { const r = await c.macRequest(...a); clock += 14.5 * 60 * 1000; return r; };
+  const b = bucket();
+  const r = await xp.extendPass({ macRequest: late, fetch: b.fetch, now: () => clock }, t, [pname(1)], ctx);
+  assert.equal(r.end, 'weekly');
+  assert.equal(b.seen.length, 0);
+});
+
+test('review c1 r5: an answer of two or more all 403 after earlier 200s is access; a 403 in a pass with a NoSuchKey is access', async () => {
+  const ids = Array.from({ length: 502 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  const r = await run(coordinator({ rows: ids.map(pname) }), bucket((n) => (n === pname(501) || n === pname(502) ? denied : null)), t, ids.map(pname));
+  assert.equal(r.end, 'access', r.because);
+  assert.deepEqual(r.demoted, []);
+  const { t: t2 } = await tableWith([1, 2, 3], SHORT);
+  const r2 = await run(coordinator({ rows: [1, 2, 3].map(pname) }), bucket((n) => (n === pname(1) ? [404, '<Error><Code>NoSuchKey</Code></Error>'] : n === pname(2) ? denied : null)), t2, [1, 2, 3].map(pname));
+  assert.equal(r2.end, 'access', r2.because);
+  assert.match(r2.because, /also answered NoSuchKey/);
 });

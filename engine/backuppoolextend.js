@@ -46,11 +46,11 @@ const LINK_MARGIN_MS = 60 * 1000;  // a link is not used in its last minute (pla
 // The member's or the relay's state, not access: ended with today's reason for the code (plan section 5's member codes,
 // and the relay's switch and consent states, review c1 r2).
 const STATE_CODES = new Set(['own_lineage', 'org_consent_changed', 'backup_not_member', 'backup_off', 'backup_not_in_words', 'personal_backup_key_pending',
-  'org_unpaid', 'org_seats_lapsed', 'backup_own_bucket_off', 'backup_family']);   // company states (review c1 r3, r4)
+  'org_unpaid', 'backup_own_bucket_off']);   // company states this route returns (review c1 r3, r4, r5)
 // Only codes in kosmos-relay's PUBLIC_CODES (error.rs) reach the Mac: the auth layer's (clock window, an unknown or
 // retired Mac) arrive as a 401 with no code (review c1 r4).
-// Transient by code: a replay refused after askSigned's one fresh signature, and this Mac's clock outside the relay's
-// window (as S3's RequestTimeTooSkewed is read).
+// Transient by code: a replay refused after askSigned's one fresh signature. (This Mac's clock outside the relay's
+// window arrives as a 401 with no code, handled in endOf, review c1 r5.)
 const WEEKLY_CODES = new Set(['replayed']);
 
 function endOf(out) {
@@ -94,6 +94,7 @@ async function extendPass(deps, table, predicted, ctx) {
   const demote = async (name) => { const ok = await table.demote(name); if (ok) done.demoted.push(name); return true; };
   const denied = [];
   let sent = 0;
+  let sawNoSuchKey = false;
   let runBucket = ctx && ctx.bucket ? ctx.bucket : null;
   const short = [];
   const seen = new Set();
@@ -124,17 +125,22 @@ async function extendPass(deps, table, predicted, ctx) {
     // `unknown` and NoSuchKey are facts about S3 and the relay: demoted at once, so a later transient in the same answer
     // cannot leave them proved. A 403 waits for the whole answer (some or every).
     for (const name of a.unknown) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
+    let deniedHere = 0;
     for (const [name, ext] of a.extensions) {
       if (now() >= deadline) return stop('weekly', `the extend pass: the links ran out before ${name} was sent`);
       const r = await up.putRetention(fetchFn, ext);
       sent++;
       if (r.kind === 'extended') {
-        const p = table.names.get(name).proved;
+        const e = table.names.get(name);
+        // Gone or demoted since the shortlist (a compaction meanwhile): nothing to journal (review c1 r5).
+        if (!e || !e.proved) continue;
+        const p = e.proved;
         const ok = await journal(() => table.prove(name, { md5: p.md5, size: p.size, lock: a.retainMs }));
         if (ok === null) return stop('weekly', journalBroke);
         if (ok) done.extended.push(name);
-      } else if (r.kind === 'nosuchkey') { if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke); }
-      else if (r.kind === 'denied') denied.push(name);
+      } else if (r.kind === 'nosuchkey') {
+        sawNoSuchKey = true; if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke); }
+      else if (r.kind === 'denied') { denied.push(name); deniedHere++; }
       else if (r.kind === 'retry' || r.kind === 'expired') return stop('weekly', `the extend pass: ${r.because || r.kind} for ${name}`);
       // A refusal by this Mac's own fetch (status null) never reached S3: not access (review c1 r2).
       else if (r.status === null) return stop('weekly', `the extend pass: this Mac refused the request for ${name} (${r.code})`);
@@ -142,6 +148,10 @@ async function extendPass(deps, table, predicted, ctx) {
     }
     // Every request so far answered 403: an access fault now, so a later transient cannot hide it and no further
     // /extend is spent (review c1 r2). A lone 403 after earlier 200s is still read as missing.
+    // So is an answer of two or more requests all answered 403 (a policy removed mid-pass, review c1 r5), and any 403
+    // in a pass that also got NoSuchKey: S3 answers NoSuchKey only to a key that can list, so its 403 is a denial.
+    if (deniedHere >= 2 && deniedHere === a.extensions.size) return stop('access', `the extend pass: every retention request of an answer was refused (403 AccessDenied, ${deniedHere})`);
+    if (denied.length && sawNoSuchKey) return stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial');
     if (denied.length && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
   }
   // The pass is over and some requests answered other than 403: those 403s are read as missing (review c1 r1: judged
