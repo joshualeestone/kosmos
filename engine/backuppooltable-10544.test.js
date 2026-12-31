@@ -633,3 +633,39 @@ test('round 7: a second table on the path refuses to write while the first one\'
   const t = await pt.loadTable(org, member, b, { deadlineMs: Date.now() + 2 ** 31 + 1000 });
   assert.deepEqual([...t.names.keys()], [name(1)], 'a far deadline is not an instant one');
 });
+
+test('round 8: a compaction never renames over a table another writer grew or replaced; a demotion and a drop are flushed', { timeout: 10000 }, async () => {
+  const [org, member] = ids();
+  const b = block();
+  const a = await pt.startTable(org, member, b);
+  const other = await pt.loadTable(org, member, b);
+  assert.equal(await other.addSeal(name(1), seal(1)), 'added');
+  await assert.rejects(a.compact(), (e) => e.code === 'io', 'a grown file is refused');
+  assert.deepEqual([...(await pt.loadTable(org, member, b)).names.keys()], [name(1)], 'the other writer\'s seal stands');
+  await pt.startTable(org, member, b);                 // the path replaced by a new table
+  await assert.rejects(other.compact(), (e) => e.code === 'io', 'a replaced file is refused');
+  const fresh = await pt.loadTable(org, member, b);
+  const f = pt.fileFor(org, member);
+  const swapped = await pt.loadTable(org, member, b);
+  fs.copyFileSync(f, f + '.copy');
+  fs.renameSync(f + '.copy', f);                       // the same bytes and size, another file
+  await assert.rejects(swapped.compact(), (e) => e.code === 'io', 'a swapped file of the same size is refused');
+  await assert.rejects(fresh.compact(), (e) => e.code === 'io');
+  const owner = await pt.loadTable(org, member, b);
+  await owner.compact();                               // control: the table that owns the file compacts
+  assert.equal((await pt.loadTable(org, member, b)).names.size, 0);
+
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(2), seal(2));
+  await t.prove(name(2), { md5: md5(2), size: 102, lock: 3_000_000_000_000 });
+  const proto = await fileHandleProto();
+  const realSync = proto.sync;
+  let syncs = 0;
+  proto.sync = async function () { syncs += 1; return realSync.call(this); };
+  try {
+    assert.equal(await t.demote(name(2)), true);
+    assert.equal(syncs, 1, 'the demotion was flushed');
+    assert.equal(await t.drop(name(2)), true);
+    assert.equal(syncs, 2, 'the drop was flushed');
+  } finally { proto.sync = realSync; }
+});
