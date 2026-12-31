@@ -106,7 +106,7 @@ test('kosmos#12055: the line follows the version line and names the crash time, 
   assert.equal(r.lines[1], 'Kosmos was last alive at 2026-12-31 12:35. The computer then restarted (it reports starting at 2026-12-31 12:50), and Kosmos started again at 2026-12-31 13:00.'
     + ' Kosmos notes this once a minute while it runs, so it stopped within about a minute after that time (later, if the computer was asleep then).');
   const kept = render(part({ aliveBeforeBoot: false, bootLocal: '2026-12-30 09:00' }));
-  assert.match(kept.lines[1], /^Kosmos was last alive at 2026-12-31 12:35 and started again at 2026-12-31 13:00\. The computer reports no restart in between \(it last started at 2026-12-30 09:00\), so Kosmos itself stopped: it crashed, or someone quit it\./);
+  assert.match(kept.lines[1], /^Kosmos was last alive at 2026-12-31 12:35 and started again at 2026-12-31 13:00\. The computer reports no restart in between \(it last started at 2026-12-30 09:00\), so Kosmos stopped while the computer stayed on: a crash, an update, a switch to another Kosmos, or someone quitting it\./);
   const noBoot = render(part({ aliveBeforeBoot: null, bootAt: null, bootLocal: null }));
   assert.match(noBoot.lines[1], /^Kosmos was last alive at 2026-12-31 12:35 and started again at 2026-12-31 13:00\. Kosmos notes/);
   assert.doesNotMatch(noBoot.lines[1], /reports|restarted/, 'no boot time, so nothing is said about a restart of the computer');
@@ -121,7 +121,7 @@ test('kosmos#12055: who started it, the raw time when no local one came, and eve
   assert.equal(none.code, 0);
   assert.equal(none.lines[1], 'Kosmos has no last-alive time from before this start (at 2026-12-31 13:00): on a Mac, kosmos stop removes it on purpose; otherwise this is the first start Kosmos recorded here, or the record could not be read.');
   const moved = render(part({ lastAliveAt: null, lastAliveLocal: null, lastAliveUnusable: true, aliveBeforeBoot: null }));
-  assert.match(moved.lines[1], /later than the start itself, so this computer's clock moved and the time is not given\.$/);
+  assert.match(moved.lines[1], /^The last time Kosmos noted it was alive is later than this start \(at 2026-12-31 13:00\), so this computer's clock moved and that time is not given\.$/);
 });
 
 test('kosmos#12055: a part that could not be read is said and leaves the code alone; an older board sends none and nothing changes', () => {

@@ -28084,9 +28084,9 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, out);
     return;
   }
-  /* kosmos#11825: what a person checks after a restart, in one read (`kosmos after-restart`): this version, the Windows
-     sign-in and watchdog tasks, which agents start on their own, this start's file check, and the last message
-     delivered (no text). It starts or stops nothing; engine/afterrestart.js gather() never throws, and each part says when it could not
+  /* kosmos#11825: what a person checks after a restart, in one read (`kosmos after-restart`): this version, when Kosmos was last alive
+     before this start (kosmos#12055), the Windows sign-in and watchdog tasks, which agents start on their own, this
+     start's file check, and the last message delivered (no text). It starts or stops nothing; engine/afterrestart.js gather() never throws, and each part says when it could not
      be read. */
   if (pathname === '/api/board/after-restart' && (req.method === 'GET' || req.method === 'HEAD')) {
     let out;
