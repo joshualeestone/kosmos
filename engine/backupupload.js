@@ -958,8 +958,12 @@ const MAX_POOL_PER_MANIFEST = 1000000;   // kosmos-relay MAX_POOL_PER_MANIFEST: 
 const MAX_POOL_BATCH = 900;              // names per /manifest-pool batch, so the signed body stays within 64 KiB
 const MAX_SIGNED_BODY = 64 * 1024;       // the signed-request body cap (plan section 5)
 
-/* A manifest's distinct pool names in batches of at most MAX_POOL_BATCH, in order. */
+/* A manifest's distinct pool names (an array of 1 to MAX_POOL_PER_MANIFEST) in batches of at most MAX_POOL_BATCH, in
+   order; null for anything else (a Set, a repeated or malformed name), so a list that could never reach its declared
+   count is refused before any batch is sent (review b3 r1). */
 function poolBatchesOf(names) {
+  if (!Array.isArray(names) || names.length < 1 || names.length > MAX_POOL_PER_MANIFEST
+    || !names.every((n) => typeof n === 'string' && POOL_NAME.test(n)) || new Set(names).size !== names.length) return null;
   const out = [];
   for (let i = 0; i < names.length; i += MAX_POOL_BATCH) out.push(names.slice(i, i + MAX_POOL_BATCH));
   return out;
@@ -967,18 +971,25 @@ function poolBatchesOf(names) {
 
 /* Whether a manifest grant's refusal is the period's pool lists being used up (kosmos-relay's 429 "this period's pool
    lists are used up"), which marks the period (then weekly), as against a manifests or bytes 429 (overAllowance, as
-   today). Told apart by its message, as plan section 5 says: the relay gives both the same code. */
+   today). Told apart by its message, as plan section 5 says: the relay gives both the same code.
+   Not "nothing spent": the relay checks the pool lists twice, and the second check (in the declare's transaction) runs
+   after the manifest's own allowance is spent (backup.rs: "the manifest's own allowance stays spent"), while askSigned
+   reads every refusal as unknown. #12032's count (onManifestAsk, before the send) counts it either way. */
 function poolListsUsedUp(out) {
   return !!out && out.status === 429 && /pool lists are used up/.test(String(out.because || ''));
 }
 
 /* Check a /manifest-pool answer (kosmos-relay ManifestPoolResp { pool_count, recorded }): pool_count is the count this
-   manifest declared, and recorded an integer from `recordedBefore` to that count (a retried batch already recorded is
-   answered as it was, so it may not grow). Returns { ok, poolCount, recorded, complete } or { ok: false, because }. */
-function parseManifestPool(data, declared, recordedBefore) {
+   manifest declared, and recorded an integer from `recordedBefore` to recordedBefore + batchLen (and never past the
+   count): with one batch in flight and distinct names, nothing else can be right. A batch whose answer was lost and is
+   sent again reads recordedBefore + batchLen (the relay adds nothing the second time); one whose names were all
+   recorded already, recordedBefore. A higher count would read a part-recorded list as complete (review b3 r1).
+   Returns { ok, poolCount, recorded, complete } or { ok: false, because }. */
+function parseManifestPool(data, declared, recordedBefore, batchLen) {
   if (!data || typeof data !== 'object') return { ok: false, because: 'the pool list answer is not an object' };
   if (data.pool_count !== declared) return { ok: false, because: `the pool list answer counts ${JSON.stringify(data.pool_count)} pool chunks, not the ${declared} this manifest declared` };
-  if (!Number.isSafeInteger(data.recorded) || data.recorded < recordedBefore || data.recorded > declared) return { ok: false, because: `the pool list answer records ${JSON.stringify(data.recorded)}, not ${recordedBefore} to ${declared}` };
+  const most = Math.min(declared, recordedBefore + batchLen);
+  if (!Number.isSafeInteger(data.recorded) || data.recorded < recordedBefore || data.recorded > most) return { ok: false, because: `the pool list answer records ${JSON.stringify(data.recorded)}, not ${recordedBefore} to ${most}` };
   return { ok: true, poolCount: declared, recorded: data.recorded, complete: data.recorded === declared };
 }
 
@@ -998,7 +1009,7 @@ async function askManifestPool(macRequest, manifestKey, names, declared, recorde
   }
   const makeBody = () => ({ manifest: manifestKey, names: names.slice(), nonce: freshNonce() });
   if (Buffer.byteLength(JSON.stringify(makeBody())) > MAX_SIGNED_BODY) return { ok: false, out: { because: 'a pool list batch would pass the signed-request body cap' } };
-  const r = await askSigned(macRequest, MANIFEST_POOL_ROUTE, makeBody, (d) => parseManifestPool(d, declared, recordedBefore));
+  const r = await askSigned(macRequest, MANIFEST_POOL_ROUTE, makeBody, (d) => parseManifestPool(d, declared, recordedBefore, names.length));
   if (!r.ok && r.out) delete r.out.grantSpent;   // the route spends nothing (as the pool-head route)
   return r;
 }
