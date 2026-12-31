@@ -211,6 +211,8 @@ function startTick(deps) {
         return;
       }
       if (!r || typeof r !== 'object') return;
+      // kosmos#12032: a paced run made no backup and did not fail: no backoff, and the said-once reasons stay as they are.
+      if (r.paced === true) return;
       // Refused before Kosmos+ named the company (no pair): Kosmos+ is unreachable, refuses, or an older connector will
       // not sign and so gives no refusal code (review 1). Backed off, doubling to a day, so an enrolled Mac does not
       // send a request every hour for as long as it lasts. backup_off and overAllowance have their own pauses.

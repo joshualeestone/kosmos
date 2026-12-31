@@ -228,11 +228,20 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     }
     // kosmos#7404 slice D: a personal manifest without its proof could never be restored, so no run takes one.
     if (deps.requireProof && !k.proofKey) return { ok: false, because: 'the backup key on this computer gave no proof for this backup, so nothing was backed up' };
+    // kosmos#12032: the coordinator grants 50 manifests a period, and charges each grant REQUEST. A run that would send
+    // one starts at most every PACE_MS after the last run that sent one (for the same epoch and member key), and none
+    // starts once ASK_CAP requests were sent this period (the rest are left for retries). Checked before the walk, so a
+    // paced hour reads and uploads nothing. paced: neither a backup nor a failure (the tick neither clears nor backs off).
+    const askedFor = `${k.epoch}:${memberKeyId}`;
+    const sinceAsk = now() - (p.askedAt || 0);
+    if ((p.manifestAsks || 0) >= ASK_CAP) return { ok: false, paced: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
+    if (p.askedFor === askedFor && sinceAsk >= 0 && sinceAsk < PACE_MS) return { ok: false, paced: true, because: 'backed up less than four hours ago' };
     const dk = (deps.deviceKey || require('./backupdevicekey').deviceKey)();
     if (!dk || !dk.ok) return deviceKeyRefusal(dk);
     result = await take({
       roots: input.roots, memberPk: k.memberPk, namingKey: p.namingKey, namingKeyId: backupkeys.namingKeyId(p.namingKey),
       deviceKey: dk.privateKey, index: p.index, bucket: p.bucket, ...(k.proofKey ? { proofKey: k.proofKey } : {}),
+      ...(typeof p.sealed === 'string' && p.askedFor === askedFor ? { lastSealed: p.sealed } : {}),   // kosmos#12032
       ...(pool ? { poolNamingKey: pool.namingKey } : {}),
       // kosmos#7746 item 3: a kept stop is handed on for STOP_KEPT_MS from its `at` (refreshed while it is measured again
       // within its week; an early stop does not refresh it), and every later-week run no smaller is stopped meanwhile;
@@ -244,7 +253,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     }, snapshotDeps(deps, async (added, bucket) => {
       // Never stops the run: a checkpoint that cannot be kept only loses what a kill would have lost anyway.
       try {
-        const { leftOut, ...kept } = backupstate.withRun(ref.state, p, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb) });
+        const { leftOut, ...kept } = backupstate.withRun(ref.state, p, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
         await backupstate.writeStateAsync(pair.org, pair.member, kept);
       } catch { ref.checkpointsLost++; /* the run's own write comes after; the count rides the answer (kosmos#7746) */ }
     }));
@@ -254,7 +263,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.
     if (result.measuredStop) ref.state = Object.assign({}, ref.state, { stop: result.measuredStop });
     else if (result.ok === true && ref.state.stop) { const { stop, ...rest } = ref.state; ref.state = rest; }
-    const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb) });
+    const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
     ref.leftOut += after.leftOut || 0;
     const { leftOut, ...kept } = after;
     ref.state = kept;
@@ -268,6 +277,10 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
 }
 
 /* kosmos#10544: the chunk pool is off unless KOSMOS_BACKUP_POOL is "1" (trimmed, as the relay reads it; tests pass deps.pool). */
+/* kosmos#12032: at most one manifest-sending run every 4 hours (42 a week), and none after 40 requests in a period, of
+   the coordinator's 50 (kosmos-relay backup.rs MEMBER_MANIFESTS_PER_PERIOD), so retries always have room. */
+const PACE_MS = 4 * 60 * 60 * 1000;
+const ASK_CAP = 40;
 function poolOn(deps) { return deps && typeof deps.pool === 'boolean' ? deps.pool : String(process.env.KOSMOS_BACKUP_POOL || '').trim() === '1'; }
 
-module.exports = { runBackup };
+module.exports = { runBackup, PACE_MS, ASK_CAP };

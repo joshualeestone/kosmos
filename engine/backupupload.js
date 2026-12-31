@@ -762,6 +762,8 @@ async function uploadManifestInner(deps, bytes, o, st) {
   for (let grants = 0; grants <= MAX_REGRANTS; grants++) {
     const asked = now();
     st.asked = true;
+    // kosmos#12032: counted BEFORE the request is sent, since the coordinator charges each grant one of the period's 50.
+    if (typeof deps.onManifestAsk === 'function') { try { deps.onManifestAsk(); } catch { /* counting never stops the run */ } }
     // A hand-over's route takes the digest as standard base64 (it goes into the signed x-amz-checksum-sha256 header):
     // kosmos-relay coordinator/src/handover.rs mac_manifest refuses anything but b64_32 (handover_bad_hash).
     const g = await askSigned(deps.macRequest, ho ? HANDOVER_MANIFEST_ROUTE : MANIFEST_ROUTE,

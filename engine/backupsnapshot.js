@@ -729,12 +729,31 @@ async function takeSnapshot(input, deps) {
   const added = new Map();
   const state = { bucket: null };
   const fail = (because, extra) => Object.assign({ ok: false, because, added, bucket: state.bucket }, extra || {});
+  /* kosmos#12032: every manifest grant REQUEST this run sends, counted before it is sent (backupupload calls
+     onManifestAsk), since the coordinator charges each one of the period's 50 (a run can send up to 4). Returned on every
+     answer as manifestAsks, with askedAt (when the first was sent) when there was one; backuprun keeps them per period. */
+  const asks = { n: 0, at: null };
+  const d = Object.assign({}, deps || {}, { onManifestAsk: () => {
+    asks.n += 1;
+    if (asks.at === null) { const t = typeof (deps || {}).now === 'function' ? deps.now() : Date.now(); asks.at = Number.isSafeInteger(t) ? t : null; }
+    try { if (deps && typeof deps.onManifestAsk === 'function') deps.onManifestAsk(); } catch { /* the count above stands */ }
+  } });
+  let r;
   try {
-    return await snapshotInner(input || {}, deps || {}, added, state, fail);
+    r = await snapshotInner(input || {}, d, added, state, fail);
   } catch (err) {
     // A fixed sentence and the error's code, never its message: an fs error carries absolute paths.
-    return fail(`the snapshot failed unexpectedly${err && err.code ? ` (${err.code})` : ''}`);
+    r = fail(`the snapshot failed unexpectedly${err && err.code ? ` (${err.code})` : ''}`);
   }
+  return Object.assign(r, { manifestAsks: asks.n }, asks.n && asks.at !== null ? { askedAt: asks.at } : {});
+}
+
+/* kosmos#12032: what a manifest says, as one hash, so a run whose tree is unchanged since the last COMPLETED manifest of
+   the period seals nothing and asks for no grant. Covers the key epoch, the member key and the naming key id as well as
+   every file, redaction and skip, so a key change or a new epoch always seals. */
+function contentHash(ctx, memberPk, namingKeyId, m) {
+  const pk = Buffer.isBuffer(memberPk) ? memberPk.toString('base64') : String(memberPk);
+  return crypto.createHash('sha256').update(JSON.stringify([String(ctx.epoch), pk, namingKeyId, m.files, m.redacted, m.skipped, m.skippedNotListed])).digest('hex');
 }
 
 async function snapshotInner(input, deps, added, state, fail) {
@@ -1102,6 +1121,12 @@ async function snapshotInner(input, deps, added, state, fail) {
   // the tolerance; the manifest key is checked after the grant either way.
   const crossed = periodOf(t) === ctx.period && periodOf(tEnd) !== ctx.period;
   if (!ho && (crossed || !periodsNear(tEnd).has(ctx.period))) return fail(`a period boundary passed during the snapshot (now ${periodOf(tEnd)}): start again in the new period`, { newPeriod: true });
+  // kosmos#12032: unchanged since the period's last completed manifest (input.lastSealed, kept by backuprun only after a
+  // manifest was stored): no seal and no grant. A hand-over always sends its manifest.
+  const sealedHash = contentHash(ctx, memberPk, namingKeyId, manifest);
+  if (!ho && typeof input.lastSealed === 'string' && input.lastSealed === sealedHash) {
+    return { ok: true, unchanged: true, sealedHash, files: files.length, skipped: skipped.length + skippedExtra, skippedList: skipped.slice(-SKIPS_REPORTED).reverse(), uploaded, reused, added, bucket: state.bucket };
+  }
   // Cannot throw on this content: file and redacted paths passed pathProblem, skipped ones are walk paths, every other value is a fixed sentence, a number,
   // hex or a key of plain segments, and the context and keys were checked before anything was read. If it ever did,
   // takeSnapshot's catch returns `added` intact.
@@ -1145,7 +1170,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   if (mk) return fail(`the manifest was stored under a key that is not this snapshot's (${mk})`, { grantSpent: true });
   // sealedInProcess: the seal worker could not be used, so the board waited for the seal (kosmos#7746); its value says
   // which way ('not-sent', 'no-worker', 'worker-ended', 'no-answer').
-  return Object.assign({ ok: true, manifestKey: m.key, files: files.length, skipped: skipped.length + skippedExtra, skippedList: skipped.slice(-SKIPS_REPORTED).reverse(), uploaded, reused, added, bucket: state.bucket }, poolNames ? { poolNames: [...poolNames] } : {}, sealedHere ? { sealedInProcess: sealedHere } : {});
+  return Object.assign({ ok: true, manifestKey: m.key, sealedHash, files: files.length, skipped: skipped.length + skippedExtra, skippedList: skipped.slice(-SKIPS_REPORTED).reverse(), uploaded, reused, added, bucket: state.bucket }, poolNames ? { poolNames: [...poolNames] } : {}, sealedHere ? { sealedInProcess: sealedHere } : {});
 }
 
 /* kosmos#7746: the manifest sealed in a worker thread (engine/backupseal-worker.js), so the board is not frozen for the
