@@ -262,7 +262,7 @@ test('kosmos#8305: a refusal never tells the row to choose, when it has no choos
     assert.equal(seen, null, 'nothing was written');
   } finally { create.policyAllows = real; }
 });
-test('kosmos#8305: past the usual default, the least costly on the menu comes first', () => {
+test('kosmos#8305: past the usual default and its family (#9793), the least costly on the menu comes first', () => {
   const dir = agent('moved8305c');
   ranOn(ACCT_B);
   const menu = create.modelsFor('anthropic');

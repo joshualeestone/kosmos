@@ -17,7 +17,7 @@ are on kosmos#9793 (comment 8264941082).
   the Windows restore, setModel and policyAllows).
 - Company policy (review R2): a list written before 12-31 names Sonnet 5 but cannot name Sonnet 5.6.
   - Found agents a policy moves: engine/discover.js now tries the default, then the default's own family
-    newest first, then the least costly. Before this, such a list moved the agent to Haiku. Test in
+    newest first, then the least costly. Before this, such a list that also named a Haiku moved the agent to the Haiku. Test in
     engine/connect-keep-8293.test.js, mutation-proven (red without the family step).
   - Menus: they pre-select Sonnet 5.6, which such a list refuses at submit with a message naming the model;
     the person picks another. Accepted: /api/roles is not filtered by policy for any model today, and filtering
