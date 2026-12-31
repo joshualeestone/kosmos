@@ -40,7 +40,9 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
 
 Cost of review 1's fix: one Mac manifest read per version Windows lacks (one to three in practice).
 Review 2: at most 10 such reads a run; a version past that, or one whose manifest read fails other
-than by 404 (no built.at included), counts as published with no cut time. Both lean toward alarming.
+than by 404 (no built.at included), counts as published with no cut time. Both lean toward alarming,
+and the message says how many were counted unread (review 6), so a count inflated by a CDN outage is
+visible.
 
 ## Weakest part
 

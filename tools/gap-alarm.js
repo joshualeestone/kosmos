@@ -66,6 +66,8 @@ const path = require('node:path');
 const LABEL = 'com.kosmos.gap-alarm';
 const THRESHOLDS = Object.freeze({ mainCommits: 50, mainHours: 24, stagingHours: 48, winVersions: 1, winHours: 24 });
 const REPOST_S = 24 * 3600;
+/* A Windows reading that has been could-not-tell this long is the reason windows-unknown (review 3). */
+const WIN_UNKNOWN_S = 24 * 3600;
 /* A channel whose post FAILED retries the same message after this, not every hour: a message that
    reports failure can still have landed (claude-msg can be killed between the paste and the Enter,
    or report a delivery it could not confirm), and hourly retries would repeat it into a busy pane.
@@ -98,7 +100,7 @@ function verdict({ main, staging, windows = null, now, t = THRESHOLDS }) {
   if (windows && windows.unknown) win = { unknown: true, why: windows.why };
   else if (windows) {
     const winH = windows.behind > 0 ? Math.max(0, hours(windows.since)) : 0;
-    win = { version: windows.version, behind: windows.behind, hours: Math.floor(winH), first: windows.first || null, atLeast: !!windows.atLeast, noManifest: windows.noManifest || 0 };
+    win = { version: windows.version, behind: windows.behind, hours: Math.floor(winH), first: windows.first || null, atLeast: !!windows.atLeast, noManifest: windows.noManifest || 0, unread: windows.unread || 0 };
     const tooMany = windows.behind > t.winVersions;
     const tooLong = windows.behind > 0 && winH > t.winHours;
     if (tooMany || tooLong) reasons.push('windows-behind');
@@ -120,6 +122,7 @@ function windowsLine(v) {
   if (w.behind === 0) return ' Windows ' + w.version + ' is not behind prod.';
   return ' Windows ' + w.version + ' is ' + w.behind + ' version' + (w.behind === 1 ? '' : 's') + ' behind prod ' + v.prodVersion
     + (w.first ? ' (' + (w.atLeast ? 'at least ' : '') + w.hours + ' h since ' + w.first + ' was cut)' : ' (when the first one it lacks was cut is unknown)')
+    + (w.unread ? '; ' + w.unread + ' of the ' + w.behind + ' could not be read and ' + (w.unread === 1 ? 'is' : 'are') + ' counted as published' : '')
     + (w.noManifest ? '; ' + w.noManifest + ' more version' + (w.noManifest === 1 ? '' : 's') + ' on main between them ' + (w.noManifest === 1 ? 'has' : 'have') + ' no Mac manifest (never cut, or pruned)' : '') + '.';
 }
 
@@ -192,7 +195,8 @@ async function readMacBuilt(base, arch, version) {
 }
 
 /* Every version main has carried, oldest first, from its first-parent package.json history (each
-   release bumps it once); a repeat in a row counts once. Only commits whose diff touches the top-level
+   release bumps it once); a repeat in a row counts once. It reads the top-level line as package.json
+   writes it, two spaces then "version"; a reformat empties the list, which reads as could-not-tell. Only commits whose diff touches the top-level
    version line, with no context: the whole patch history is megabytes, this is under 100 KB. A bump
    made inside a merge commit's side branch would be missing (main is squash-merged); Windows on such a
    version then reads as not in the history, which is could-not-tell, not a wrong count. */
@@ -209,8 +213,6 @@ function versionList(repo, ref = 'origin/main') {
 /* Mac manifests read per run for the Windows count, at most (each read has a 12 s timeout, and the
    job is hourly). */
 const WIN_PROBES = 10;
-/* A Windows reading that has been could-not-tell this long is the reason windows-unknown (review 3). */
-const WIN_UNKNOWN_S = 24 * 3600;
 
 /* Windows against Mac prod, never throwing: a failure is { unknown, why } so the Mac verdict stands.
    `macBuilt(version)` gives a Mac build's cut time or null. */
@@ -231,18 +233,19 @@ async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt
     let first = null;
     let atLeast = false;   // a counted version before `first` had no cut time, so the hours may be short
     let noManifest = 0;    // versions on main with no Mac manifest: never cut, or pruned (review 5)
+    let unread = 0;        // versions counted without being read (a failed read, or past WIN_PROBES; review 6)
     let probes = 0;
     for (const v of list.slice(w + 1, p + 1)) {
       let at;
       if (v === prodVersion) at = prodBuiltAt;
-      else if (probes >= WIN_PROBES) at = undefined;
-      else { probes += 1; try { at = await macBuilt(v); } catch { at = undefined; } }
+      else if (probes >= WIN_PROBES) { at = undefined; unread += 1; }
+      else { probes += 1; try { at = await macBuilt(v); } catch { at = undefined; unread += 1; } }
       if (at === null) { noManifest += 1; continue; }
       behind += 1;
       if (since === null && typeof at === 'number') { since = at; first = v; }
       else if (since === null) atLeast = true;
     }
-    return { version: winVersion, behind, since, first, atLeast, noManifest };
+    return { version: winVersion, behind, since, first, atLeast, noManifest, unread };
   } catch (err) {
     return { unknown: true, why: String((err && err.message) || err) };
   }
