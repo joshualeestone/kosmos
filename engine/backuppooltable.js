@@ -21,7 +21,9 @@
  *
  * A torn last line (no newline: a crash mid-append) is dropped, and the next append cuts it off the file first. Any other
  * line that does not parse or validate fails the load with code 'corrupt' (the caller sets rotationOwed); a read error
- * (EIO, EMFILE) fails it with code 'io' and owes nothing; a step past its deadline fails with code 'deadline'. Every
+ * (EIO, EMFILE) fails it with code 'io' and owes nothing; a step past its deadline fails with code 'deadline'; a header
+ * that is not the block's fails it with 'mismatch' (a reading, taken first); a table too large for one string fails
+ * with 'toolarge' (a caught failure, owing nothing). Every
  * step is asynchronous and yields every LINES_PER_TURN lines, so a large table never holds the event loop.
  *
  * fileFor(org, member)            the table's path (backupstate.tableFileFor: the state file's name with .pooltable)
@@ -51,9 +53,10 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
 const PERIOD_RE = /^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/;
 const EPOCH_RE = /^[1-9][0-9]{0,15}$/;
 const DEC_RE = /^(0|[1-9][0-9]{0,30})$/;
+const SIGNED_DEC_RE = /^(0|-?[1-9][0-9]{0,30})$/;   // a time before 1970 is negative
 const MAX_SEALS = 4;
 const LINES_PER_TURN = 5000;
-const MAX_PATH = 4096;
+const MAX_PATH = 32768;          // a Windows long path
 const isStr = (re, v) => typeof v === 'string' && re.test(v);
 const isPosInt = (n) => Number.isSafeInteger(n) && n > 0;
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -124,7 +127,7 @@ function proofOf(x) {
 /* A stat cache entry: the file's stat and scan key, then its chunk count, sealed bytes and pool names, or SKIPPED. */
 function statEntryOf(x) {
   if (!x || typeof x !== 'object' || typeof x.path !== 'string' || !x.path || x.path.length > MAX_PATH) return null;
-  if (!isCount(x.size) || !isStr(DEC_RE, x.mtimeNs) || !isStr(DEC_RE, x.ctimeNs) || !isStr(DEC_RE, x.ino) || !isStr(HEX64_RE, x.scanKey)) return null;
+  if (!isCount(x.size) || !isStr(SIGNED_DEC_RE, x.mtimeNs) || !isStr(SIGNED_DEC_RE, x.ctimeNs) || !isStr(DEC_RE, x.ino) || !isStr(HEX64_RE, x.scanKey)) return null;
   const out = { path: x.path, size: x.size, mtimeNs: x.mtimeNs, ctimeNs: x.ctimeNs, ino: x.ino, scanKey: x.scanKey };
   if (x.skipped === true) return Object.assign(out, { skipped: true });
   if (!isCount(x.chunks) || !isCount(x.sealedBytes) || !Array.isArray(x.names) || x.names.length !== x.chunks || !x.names.every((n) => isStr(NAME_RE, n))) return null;
@@ -221,9 +224,11 @@ class Table {
       // A link at the path is refused on every platform (O_NOFOLLOW is undefined on Windows).
       const st = await fs.promises.lstat(f);
       if (!st.isFile()) throw Object.assign(new Error('the name table is not a file'), { code: 'ENOTFILE' });
-      fh = await fs.promises.open(f, fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW || 0));
+      // Written at goodLen, not with O_APPEND: on Windows an append handle cannot be truncated (review a2 round 2), and
+      // there is one writer per table (one run at a time).
+      fh = await fs.promises.open(f, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
       if (this.tornAt !== null) { await fh.truncate(this.tornAt); this.tornAt = null; }
-      const { bytesWritten } = await fh.write(line, 0, line.length);
+      const { bytesWritten } = await fh.write(line, 0, line.length, this.goodLen);
       if (bytesWritten !== line.length) throw Object.assign(new Error('a short write'), { code: 'ESHORT' });
       if (flush) await fh.sync();
       this.goodLen += line.length;
@@ -291,6 +296,10 @@ class Table {
     const clock = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
+    // setStat and setManifestNames are memory only and not queued: the snapshot is taken here, when the job starts, and a
+    // change after it waits for the next compaction.
+    const stats = [...this.stats];
+    const manifestNames = [...this.manifestNames];
     const lines = [JSON.stringify(this.header)];
     let n = 0;
     const step = async () => { if (++n % LINES_PER_TURN === 0) { await turn(); if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline'); } };
@@ -305,16 +314,16 @@ class Table {
       for (const x of e.seals) { lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, x))); await step(); }
       await step();
     }
-    const stats = [...this.stats];   // setStat is memory only and not queued: this compaction writes what it saw
     const pruned = [];
     for (const [p, x] of stats) {
       if (keep && !keep.has(p)) { pruned.push(p); continue; }
       lines.push(JSON.stringify(Object.assign({ t: 's' }, x))); await step();
     }
-    for (const name of [...this.manifestNames]) { lines.push(JSON.stringify({ t: 'm', n: name })); await step(); }
+    for (const name of manifestNames) { lines.push(JSON.stringify({ t: 'm', n: name })); await step(); }
     if (this.pending) lines.push(JSON.stringify({ t: 'q', pending: this.pending }));
     if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline');
-    const body = lines.join('\n') + '\n';
+    let body;
+    try { body = lines.join('\n') + '\n'; } catch (err) { throw coded('toolarge', 'the name table is too large to write', err); }
     writeFile(fileFor(this.org, this.member), body);
     // A pruned entry leaves memory too, unless setStat replaced it while this compaction ran.
     const seen = new Map(stats);
@@ -359,7 +368,8 @@ async function loadTable(org, member, block, opts = {}) {
   // would move the cut). What follows it is a torn tail, dropped here and cut off at the next append.
   const goodLen = buf.lastIndexOf(0x0a) + 1;
   const tornAt = goodLen < buf.length ? goodLen : null;
-  const lines = buf.subarray(0, goodLen).toString('utf8').split('\n');
+  let lines;
+  try { lines = buf.subarray(0, goodLen).toString('utf8').split('\n'); } catch (err) { throw coded('toolarge', 'the name table is too large to read', err); }
   buf = null;
   lines.pop();                     // the '' after the last newline
   let first;

@@ -293,7 +293,7 @@ test('a failed append changes nothing in memory, a retry appends it again, and a
     const fh = await realOpen(p, ...rest);
     if (p !== f) return fh;
     const write = fh.write.bind(fh);
-    fh.write = async (buf, off, len) => { await write(buf, off, Math.floor(len / 2)); throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); };
+    fh.write = async (buf, off, len, pos) => { await write(buf, off, Math.floor(len / 2), pos); throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); };
     return fh;
   };
   try { await assert.rejects(t.addSeal(name(3), seal(3)), (e) => e.code === 'io'); } finally { fs.promises.open = realOpen; }
@@ -343,4 +343,48 @@ test('an append refuses a link put at the table path', async () => {
   fs.symlinkSync(pt.fileFor(o2, m2), pt.fileFor(org, member));
   await assert.rejects(t.addSeal(name(1), seal(1)), (e) => e.code === 'io');
   assert.equal(fs.readFileSync(pt.fileFor(o2, m2), 'utf8').split('\n').length, 2, 'the other file was not written');
+});
+
+test('UNKNOWN with no state file at all, and when the table cannot be checked (review a2 round 2)', async () => {
+  const [org, member] = ids();
+  await pt.startTable(org, member, block());
+  const r = bs.readState(org, member);
+  assert.equal(fs.existsSync(bs.fileFor(org, member)), false, 'no state file');
+  assert.equal(r.state.poolUnknown, true);
+  assert.equal(bs.forEpoch(r.state, '4', { memberKeyId: MK }).rotationOwed, true);
+  // CONTROL: no state file and no table owes nothing.
+  assert.equal('poolUnknown' in bs.readState(...ids()).state, false);
+  // An lstat that fails for another reason than ENOENT counts as a table there.
+  const [o2, m2] = ids();
+  const b = block();
+  bs.writeState(o2, m2, bs.withPool({ job: {}, periods: [] }, b));
+  const raw = JSON.parse(fs.readFileSync(bs.fileFor(o2, m2), 'utf8'));
+  for (const k of bs.POOL_FIELDS) delete raw.pool[k];
+  fs.writeFileSync(bs.fileFor(o2, m2), JSON.stringify(raw), { mode: 0o600 });
+  const real = fs.lstatSync;
+  const tf = bs.tableFileFor(o2, m2);
+  fs.lstatSync = (p, ...rest) => { if (p === tf) throw Object.assign(new Error('denied'), { code: 'EACCES' }); return real(p, ...rest); };
+  let owed;
+  try { owed = bs.readState(o2, m2).state.pool.rotationOwed; } finally { fs.lstatSync = real; }
+  assert.equal(owed, true);
+  assert.equal(bs.readState(o2, m2).state.pool.rotationOwed, null, 'control: ENOENT owes nothing');
+});
+
+test('a stat entry may be dated before 1970 or have a long Windows path; setStat during a compaction keeps the new entry', async () => {
+  assert.ok(pt.statEntryOf(stat('/old', { mtimeNs: '-86400000000000', ctimeNs: '-1' })));
+  assert.equal(pt.statEntryOf(stat('/old', { mtimeNs: '-0' })), null);
+  assert.equal(pt.statEntryOf(stat('/old', { ino: '-5' })), null, 'an inode is never negative');
+  assert.ok(pt.statEntryOf(stat('C:\\' + 'a'.repeat(5000))));
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  for (let i = 0; i < 12000; i++) t.applySeal(name(i), seal(i));
+  t.setStat(stat('/pruned'));
+  t.setStat(stat('/kept'));
+  const c = t.compact({ keepPaths: new Set(['/kept']) });
+  await new Promise((resolve) => setImmediate(resolve));   // the job has started and taken its snapshot
+  t.setStat(stat('/pruned', { size: 99 }));   // replaced while the compaction runs
+  await c;
+  assert.equal(t.stats.get('/pruned').size, 99, 'the new entry stays in memory');
+  assert.deepEqual([...(await pt.loadTable(org, member, b)).stats.keys()], ['/kept']);
 });
