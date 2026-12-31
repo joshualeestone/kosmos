@@ -192,3 +192,11 @@ it: no file Kosmos reads holds it (engine/roomconnections.js). `claude mcp list`
 - R16 (sonnet, at 79991b0228): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT. CONVERGED.
   - NIT the "Account 2" numbering covers a shape accounts.js barely produces (every non-default account has a folder
     label): KEPT as harmless defensive code, as the reviewer says.
+- Validation 1 (after R16, rebased on main): 5 repo guards red, all mine, none seen by my own tests:
+  - engine.reachable: forgetAttempt is a test-only export: excused by file in SEAMS_5548 with its reason.
+  - rawwrites-8718: a new raw writeFileSync: the save now goes through store.saveFlushed (the board's atomic write,
+    which cleans its own temps). The file is now at the umask default like the board's other data, not 0600; it holds
+    connector names and states only, nothing secret.
+  - browser-checks-wired: render-conn-acct-12022 added to gated.txt (sorted).
+  - web.conn-shelf: its arrival regex now includes paintConnAcct().
+  - web.memory-words: the page may render "Unknown" only through memUnknown(); the connector word is now "Unclear".

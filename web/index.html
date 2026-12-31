@@ -56214,7 +56214,7 @@ let CA_AT = null;   // when the list on screen was read, so a failed Refresh can
 /* Counts Refresh presses. A tab-open answer is dropped when a Refresh started after it was asked for: that press's
    answer is the newer one. A count, not the saved times, so a clock set back cannot drop a newer answer (review 13). */
 let CA_SEQ = 0;
-const CA_WORDS = { on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unknown' };
+const CA_WORDS = { on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unclear' };
 function caHtml(j) {
   const accts = (j && Array.isArray(j.accounts)) ? j.accounts : [];
   const many = accts.length > 1;
