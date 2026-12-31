@@ -133,8 +133,15 @@ const gens = new Map();
 const genOf = (f) => gens.get(f) || 0;
 const bumpGen = (f) => { const g = genOf(f) + 1; gens.set(f, g); return g; };
 /* One queue per PATH, shared by every table on it and by startTable: no two writes to one path at once (rounds 9, 11). */
+/* path -> jobs queued or running (kosmos#10544 c2b). Raised when a job is queued and lowered INSIDE the job's own promise,
+   before its caller's await resumes: the queue map's entry outlives an awaited job by a turn (plan review c2b 6 W2), so
+   the synchronous readers (peek, statOf) test this count, never the map. */
+const pending = new Map();
+const pendingOf = (f) => pending.get(f) || 0;
 function onPath(f, job) {
-  const mine = (queues.get(f) || Promise.resolve()).then(job);
+  pending.set(f, pendingOf(f) + 1);
+  const lower = () => { const n = pendingOf(f) - 1; if (n > 0) pending.set(f, n); else pending.delete(f); };
+  const mine = (queues.get(f) || Promise.resolve()).then(async () => { try { return await job(); } finally { lower(); } });
   const tail = mine.catch(() => {});
   queues.set(f, tail);
   tail.then(() => { if (queues.get(f) === tail) queues.delete(f); });
@@ -514,6 +521,32 @@ class Table {
       const copy = (x) => Object.assign({}, x);
       return { proved: e.proved ? copy(e.proved) : null, seals: e.seals.map(copy), aside: asideOf(e).map(copy) };
     });
+  }
+
+  /* kosmos#10544 c2b: synchronous reads for the prediction, which runs between table jobs. Each refuses as a serial job
+     does (broken, unsettled, stale), and THROWS while a job on the path is queued or running (pendingOf), so a demote or
+     compaction queued during the prediction's yields is never read past. One that starts and ends within a single
+     yield is not seen; safe while nothing writes the table concurrently with a prediction. */
+  refuseSync() {
+    const f = fileFor(this.org, this.member);
+    if (pendingOf(f) > 0) throw coded('busy', 'the name table has a job in flight');
+    if (this.broken) throw coded('deadline', 'an earlier write to the name table passed its deadline; it is not written again in this run');
+    refuseUnsettled(f);
+    refuseStale(this, f);
+  }
+  peek(name) {
+    if (!isStr(NAME_RE, name)) throw new TypeError('backuppooltable: peek needs a name');
+    this.refuseSync();
+    const e = this.names.get(name);
+    if (!e) return null;
+    const copy = (x) => Object.assign({}, x);
+    return { proved: e.proved ? copy(e.proved) : null, seals: e.seals.map(copy), aside: asideOf(e).map(copy) };
+  }
+  statOf(p) {
+    if (typeof p !== 'string' || !p) throw new TypeError('backuppooltable: statOf needs a path');
+    this.refuseSync();
+    const x = this.stats.get(p);
+    return x ? Object.assign({}, x, x.names ? { names: x.names.slice() } : {}) : null;
   }
 
   setStat(entry) {
