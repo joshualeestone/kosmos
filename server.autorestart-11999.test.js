@@ -389,6 +389,17 @@ test('review 7/10: the minute marks the climb ended for an agent under the thres
   assert.equal(pending.has(S.quiet), false);
   assert.deepEqual(h.seen.restarts, [], 'restarted on the ended climb\'s handoff');
   assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').notRestartingLine()]]);
+  /* kosmos#12005: a wait a Compact ended is dropped the same way, with its own line (it claims nothing about the level). */
+  const pc = new Map();
+  ask(pc, S.quiet);
+  const hc = harness({ roster: [card('quiet', 90)], o: { pending: pc, say: (s, t) => said.push([s, t]) } });
+  await tick(hc.o);   // the start read, so the session is known to be the one asked
+  require('./server')._autorestartEndWaitForTest(card('quiet', 90), { state: chat.DELIVERY.PLACED }, 'compact', pc);
+  said.length = 0;
+  await tick(hc.o);
+  assert.equal(pc.has(S.quiet), false);
+  assert.deepEqual(hc.seen.restarts, []);
+  assert.deepEqual(said, [[S.quiet, require('./engine/autorestart').compactSentLine()]]);
   /* CONTROL: an agent still over the threshold is not marked. */
   const p2 = new Map();
   ask(p2, S.quiet);

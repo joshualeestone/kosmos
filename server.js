@@ -3893,6 +3893,21 @@ function autohandoffTellRooms(session, name, why) {
    the board really starts agents (live execution: inert under tests), never on Windows (its rows give no reading of what
    runs), and AGENT_WORKFORCE_AUTOSAVE_RESTART_OFF=1 is the operator's brake (and the card's control). */
 const autorestartPending = new Map();   // session -> the climb's first ask (autorestart.noteAsked)
+/* kosmos#12005: a delivered /clear or /compact ends its Auto-save restart wait. A clear removes the wait, so its new
+   conversation is told nothing (#11999 review 13), and only on PLACED; a compact marks it ended, on PLACED or on an
+   UNCONFIRMED that is not known unsubmitted. Returns whether a wait was ended. */
+function autorestartEndWait(card, delivery, command, pending = autorestartPending) {
+  if (!card || !card.sessionName || !delivery) return false;
+  const placed = delivery.state === chat.DELIVERY.PLACED;
+  const maybe = delivery.state === chat.DELIVERY.UNCONFIRMED && delivery.unsubmitted !== true;
+  const e = pending.get(card.sessionName);
+  if (!e) return false;
+  if (command === 'clear') { if (!placed) return false; pending.delete(card.sessionName); return true; }
+  if (command !== 'compact' || !(placed || maybe) || e.ended === true) return false;
+  e.ended = true;
+  e.endedBy = 'compact';
+  return true;
+}
 /* Review 3: agents whose restart was given up on this climb (refused MAX_TRIES times, or it can never start them). They were
    told to carry on, so the climb's later bands ask for a plain handoff and wait on nothing; the sweep clears an agent here
    when its fill drops under the threshold, autohandoffTick when it is no longer on the roster, and Auto-save off clears all. A PARTIAL is NOT marked: if the old session is still up, the restart never
@@ -4082,7 +4097,7 @@ async function autorestartTick(o = {}) {
         continue;
       }
       // Review 9: a wait dropped because its memory fell (a compaction) leaves an agent told Kosmos restarts it: tell it not to wait.
-      if (a.act === 'dropped' && a.tellAgent === true) { say(a.session, autorestart.notRestartingLine()); continue; }
+      if (a.act === 'dropped' && a.tellAgent === true) { say(a.session, a.endedBy === 'compact' ? autorestart.compactSentLine() : autorestart.notRestartingLine()); continue; }   // kosmos#12005
       if (a.act === 'maybe-restarted') {
         // Review 16: with the credential-shaped-lines warning every other pickup line carries (kosmos#11911).
         say(a.session, autorestart.maybeRestartedLine(a.path) + (a.path ? (() => { try { return handoffScan.warningFor(a.path); } catch { return ''; } })() : ''));
@@ -14596,6 +14611,7 @@ const server = http.createServer(async (req, res) => {
     let delivery;
     try { delivery = await chat.deliverAsync(name, command, commandRoster(ctxCard), undefined, undefined); }   // kosmos#9090
     catch (err) { sendJson(res, 500, { error: 'we could not reach this agent', detail: String(err && err.message || err) }); return; }
+    autorestartEndWait(ctxCard, delivery, ctx[2]);   // kosmos#12005
     sendJson(res, delivery.state === chat.DELIVERY.COULD_NOT ? 409 : 200, { command: ctx[2], delivery });
     return;
   }
@@ -39149,6 +39165,7 @@ module.exports = { _resetProgressRowsForTest: () => progressRows.reset() /* kosm
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
   _autorestartTickForTest: autorestartTick,   // kosmos#11999
+  _autorestartEndWaitForTest: autorestartEndWait, _autorestartPendingForTest: autorestartPending,   // kosmos#12005
   _autorestartRestartForTest: autorestartRestart,   // kosmos#11999 review 2
   _autorestartWithRosterForTest: autorestartWithRoster, _autorestartPickupForTest: () => autorestartPickup,   // kosmos#11999 review 16
   _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532

@@ -519,6 +519,88 @@ test('review 13: after a wait on an unread memory (how a Clear shows), a low rea
   assert.equal(out.acts[0].tellAgent, false, 'a cleared conversation was to be told about a handoff it never heard of');
 });
 
+test('kosmos#12005: a wait ended during the fresh read before a restart (a Compact) is not restarted', async () => {
+  const { o, seen } = deps({ fresh: async () => { o.pending.get(A).ended = true; return [card()]; } });
+  ask(o.pending);
+  await ar.passOnce(o);
+  const out = await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, [], 'restarted after its wait was ended');
+  assert.equal(out.acts[0].act, 'wait');
+  assert.equal(out.acts[0].why, 'its wait ended just before the restart');
+  /* CONTROL: the same passes with a fresh read that ends nothing restart it. */
+  const c = deps();
+  ask(c.o.pending);
+  await ar.passOnce(c.o);
+  await ar.passOnce(c.o);
+  assert.deepEqual(c.seen.restarts, [A]);
+});
+
+test('kosmos#12005: a wait removed (a Clear) during the fresh read before a restart is not restarted, and says so', async () => {
+  const { o, seen } = deps({ fresh: async () => { o.pending.delete(A); return [card()]; } });
+  ask(o.pending);
+  await ar.passOnce(o);
+  const out = await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, []);
+  assert.equal(out.acts[0].act, 'wait');
+  assert.equal(out.acts[0].why, 'its wait was removed just before the restart');
+  assert.match(ar.logLine(out.acts[0]), /waiting \(its wait was removed just before the restart\)/, 'the reason reaches the board log');
+});
+
+test('kosmos#12005: a wait removed (a Clear) while a later agent\'s start is read is left alone, before the fresh read', async () => {
+  let armed = false;
+  const both = [card(), card({}, 'bea')];
+  const { o, seen } = deps({ roster: both, fresh: async () => { seen.fresh += 1; return both; }, startOf: async (s) => { if (armed && s === B) o.pending.delete(A); return 1; } });
+  ask(o.pending, A);
+  ask(o.pending, B, NEW);   // B's handoff is not written since its ask, so only A becomes ready
+  await ar.passOnce(o);
+  armed = true;
+  const freshBefore = seen.fresh;
+  const out = await ar.passOnce(o);
+  assert.deepEqual(seen.restarts, []);
+  assert.equal(seen.fresh, freshBefore, 'went on to the fresh read for a wait that no longer exists');
+  assert.ok(!out.acts.some((a) => a.session === A && a.act !== 'wait'), JSON.stringify(out.acts));
+  /* CONTROL: unarmed, the same second pass reaches the fresh read and restarts A. */
+  const c = deps({ roster: both, fresh: async () => { c.seen.fresh += 1; return both; }, startOf: async () => 1 });
+  ask(c.o.pending, A);
+  ask(c.o.pending, B, NEW);
+  await ar.passOnce(c.o);
+  await ar.passOnce(c.o);
+  assert.deepEqual(c.seen.restarts, [A]);
+});
+
+test('kosmos#12005: a wait removed (a Clear) during its own start read is skipped, so its new conversation is told nothing', async () => {
+  for (const armed of [true, false]) {
+    let on = false;
+    const { o, seen } = deps({ startOf: async () => { if (on) o.pending.delete(A); return 1; } });
+    ask(o.pending);
+    await ar.passOnce(o);
+    o.roster = [card({ context: { percent: 20 } })];   // a low reading: judged on the old entry, it drops and tells
+    on = armed;
+    const out = await ar.passOnce(o);
+    assert.deepEqual(seen.restarts, []);
+    if (armed) assert.deepEqual(out.acts, [], 'a cleared agent was judged on its removed wait: ' + JSON.stringify(out.acts));
+    else assert.equal(out.acts[0].tellAgent, true, 'CONTROL: not cleared, the same low reading drops and tells: ' + JSON.stringify(out.acts));
+  }
+});
+
+test('kosmos#12005: an ended wait drops with the /compact as its reason when a Compact ended it, the sweep\'s reason otherwise', () => {
+  for (const [endedBy, want] of [['compact', 'it was sent /compact since the ask'], [undefined, 'its memory fell under the threshold since the ask']]) {
+    const pending = new Map();
+    ask(pending);
+    const e = pending.get(A);
+    e.ended = true;
+    if (endedBy) e.endedBy = endedBy;
+    const v = ar.judge(e, card({ isNamedOurs: true }), 85, NEW, () => [], () => true, true, 1);
+    assert.equal(v.drop, true);
+    assert.equal(v.why, want);
+  }
+});
+
+test('kosmos#12005: the line after a Compact claims nothing about the memory level', () => {
+  assert.equal(ar.compactSentLine(), 'You were sent /compact, so Kosmos will not restart you for this handoff. Carry on with your work in this session.');
+  assert.doesNotMatch(ar.compactSentLine(), /under the Auto-save level/);
+});
+
 test('review 14: a long step whose duration grows logs its wait once', async () => {
   let m = 5;
   const d = deps({ running: () => ['a helper agent, running for ' + (m++) + ' minutes'] });
