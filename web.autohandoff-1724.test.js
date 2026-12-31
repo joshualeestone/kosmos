@@ -71,7 +71,7 @@ function makePaint(saved, ok = true) {
     calls.push({ url: String(url), method: (opts && opts.method) || 'GET' });
     return { ok, json: async () => ({ autohandoff: saved }) };
   };
-  const body = 'let AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nfunction repaintMemoryBox() {}\n' + lift(SCRIPT, 'paintSwitch') + '\n' + lift(SCRIPT, 'paintAutomation') + '\nreturn paintAutomation;';
+  const body = 'let AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nlet AUTOSAVE_AT=-1;\nfunction repaintMemoryBox() {}\n' + lift(SCRIPT, 'paintSwitch') + '\n' + lift(SCRIPT, 'paintAutomation') + '\nreturn paintAutomation;';
   const paint = new Function('document', 'fetch', body)(d.document, fetchStub);
   return { paint, calls, ...d };
 }
@@ -122,7 +122,7 @@ test('#2054 (executable): flipping a LOADED toggle POSTs the flipped value and r
     calls.push({ url: String(url), method, body: bodyObj });
     return { ok: true, json: async () => ({ ok: true, autohandoff: bodyObj && bodyObj.autohandoff }) };
   };
-  const body = 'let AH_SAVING=false;\nlet AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nfunction repaintMemoryBox() {}\n'
+  const body = 'let AH_SAVING=false;\nlet AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nlet AUTOSAVE_AT=-1;\nfunction repaintMemoryBox() {}\n'
     + lift(SCRIPT, 'paintSwitch') + '\n'
     + lift(SCRIPT, 'paintAutomation') + '\n'
     + lift(SCRIPT, 'saveAutohandoff') + '\n'
@@ -147,7 +147,7 @@ test('#2054: a stale in-flight paint cannot repaint over a newer one (AH_EPOCH g
   const d = dom();
   const fetchResolvers = [];
   const fetchStub = () => new Promise((resolve) => { fetchResolvers.push(resolve); });
-  const body = 'let AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nfunction repaintMemoryBox() {}\n' + lift(SCRIPT, 'paintSwitch') + '\n' + lift(SCRIPT, 'paintAutomation') + '\nreturn paintAutomation;';
+  const body = 'let AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nlet AUTOSAVE_AT=-1;\nfunction repaintMemoryBox() {}\n' + lift(SCRIPT, 'paintSwitch') + '\n' + lift(SCRIPT, 'paintAutomation') + '\nreturn paintAutomation;';
   const paintAutomation = new Function('document', 'fetch', body)(d.document, fetchStub);
   const p1 = paintAutomation(); // mine=1 (older/stale), fetch pending
   const p2 = paintAutomation(); // mine=2 (newer), fetch pending
@@ -171,7 +171,7 @@ test('#2054 ACCEPTANCE (executable): a threshold change BEFORE the setting loads
   const d = dom(); // ah-toggle starts with no aria-checked (unloaded)
   const calls = [];
   const fetchStub = async (url, opts) => { calls.push({ method: (opts && opts.method) || 'GET' }); return { ok: true, json: async () => ({}) }; };
-  const body = 'let AH_SAVING=false;\nlet AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nfunction repaintMemoryBox() {}\n'
+  const body = 'let AH_SAVING=false;\nlet AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nlet AUTOSAVE_AT=-1;\nfunction repaintMemoryBox() {}\n'
     + lift(SCRIPT, 'saveAutohandoff') + '\n'
     + lift(SCRIPT, 'ahThresholdChange') + '\nreturn ahThresholdChange;';
   const ahThresholdChange = new Function('document', 'fetch', body)(d.document, fetchStub);
@@ -184,7 +184,7 @@ test('#2054 ACCEPTANCE (executable): a threshold change BEFORE the setting loads
 test('#2054: a could-not-read read HIDES the knob (status control), never a false Off', async () => {
   // Hard failure: a thrown fetch.
   const d = dom();
-  const body = 'let AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nfunction repaintMemoryBox() {}\n' + lift(SCRIPT, 'paintSwitch') + '\n' + lift(SCRIPT, 'paintAutomation') + '\nreturn paintAutomation;';
+  const body = 'let AH_EPOCH=0;\nlet AUTOSAVE_ON=null;\nlet AUTOSAVE_AT=-1;\nfunction repaintMemoryBox() {}\n' + lift(SCRIPT, 'paintSwitch') + '\n' + lift(SCRIPT, 'paintAutomation') + '\nreturn paintAutomation;';
   const paint = new Function('document', 'fetch', body)(d.document, async () => { throw new Error('down'); });
   await paint();
   assert.equal(d.els['ah-toggle'].hidden, true, 'a read failure hides the knob rather than showing a stale/false position');

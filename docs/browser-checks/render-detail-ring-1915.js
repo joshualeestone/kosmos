@@ -1,4 +1,4 @@
-// Browser-check-surface: d-ring
+// Browser-check-surface: d-ring d-memory
 'use strict';
 /**
  * #1915: the memory ring on the agent DETAIL avatar, on a screen.
@@ -170,7 +170,8 @@ const near = (a, b) => Math.abs(a - b) <= 0.5;
       'with Auto-save on (the default) the 88% Memory box keeps its meter and shows no nearly-full words', memDefault.text);
     const memOff = await memWords(false);
     chk(memOff.bar && /Memory nearly full/.test(memOff.text), 'with Auto-save off the 88% Memory box still says so', memOff.text);
-    await memWords(true);
+    const memBack = await memWords(true);
+    chk(memBack.bar && !/nearly full/i.test(memBack.text), 'turned back on, the 88% Memory box drops the words again', memBack.text);
     await page.evaluate(() => { if (window.__realFetch) window.fetch = window.__realFetch; });
 
     // ── An unknown reading draws NO ring (the honest unknown, matching the
