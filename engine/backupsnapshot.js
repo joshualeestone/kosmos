@@ -1140,8 +1140,9 @@ async function snapshotInner(input, deps, added, state, fail) {
   const sealed = await sealOffThread(memberPk, deviceKey, ctx, manifest, Object.assign({ report: (how, why) => { sealedHere = how === 'here' ? why : null; } },
     deps.sealWorkerFile ? { workerFile: deps.sealWorkerFile } : {}));   // sealWorkerFile: tests only
   // kosmos#12032: the caller keeps its count of manifest requests on disk before any is sent; one it cannot keep asks
-  // for nothing (a request sent uncounted could pass the period's allowance unseen).
-  if (!ho && typeof deps.beforeManifest === 'function' && (await deps.beforeManifest()) !== true) {
+  // for nothing (a request sent uncounted could pass the period's allowance unseen). It is handed what this run has
+  // uploaded and where, so the write keeps every chunk a checkpoint kept (review 3).
+  if (!ho && typeof deps.beforeManifest === 'function' && (await deps.beforeManifest(added, state.bucket)) !== true) {
     return fail('this computer could not keep the backup state, so no manifest was asked for', { retryLater: true });
   }
   // kosmos#7118: with the snapshot id the manifest is sealed under, so a restore (or the console) can open it.
