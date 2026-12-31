@@ -1758,3 +1758,23 @@ test('kosmos#7118: the manifest grant carries the snapshot id it is sealed under
     } finally { await b.close(); }
   }
 });
+
+/* kosmos#12032: every manifest grant request is counted before it is sent (the coordinator charges each). */
+test('#12032: onManifestAsk is called once per manifest grant request, re-grants included', async () => {
+  const b = await bucket();
+  try {
+    let n = 0;
+    const one = manifestCoordinator(b);
+    const ok = await up.uploadManifest(deps(one, { onManifestAsk: () => { n++; } }), manifestBytes(), mOpts(b));
+    assert.strictEqual(ok.ok, true, ok.because);
+    assert.strictEqual(n, 1); assert.strictEqual(one.bodies.length, 1);
+    n = 0;
+    const mc = manifestCoordinator(b);
+    const r = await up.uploadManifest(deps(mc, Object.assign({ fetch: blipThenIncomplete(), onManifestAsk: () => { n++; } }, clock())), manifestBytes(), mOpts(b));
+    assert.strictEqual(r.ok, false);
+    assert.ok(mc.bodies.length > 1, 'the CONTROL re-granted');
+    assert.strictEqual(n, mc.bodies.length, 'each request counted');
+    const thrown = await up.uploadManifest(deps(manifestCoordinator(b), { onManifestAsk: () => { throw new Error('x'); } }), manifestBytes(), mOpts(b));
+    assert.ok('ok' in thrown, 'a throwing counter never stops the run');
+  } finally { await b.close(); }
+});
