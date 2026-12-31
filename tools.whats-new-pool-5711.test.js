@@ -108,10 +108,22 @@ test('#5711: the real pool builds a window the cut accepts, without the held con
       assert.match(String(pool.lastProd), /^\d+\.\d+\.\d+$/, 'the real pool records lastProd');
       const [ma, mi, pa] = pool.lastProd.split('.').map(Number);
       const next = ma + '.' + mi + '.' + (pa + 1);
-      // After a promote the only pending highlight can be for another platform (0.8.82 left a Windows-only one): the
-      // Mac build then refuses with 3, which the cut meets with a no-What's-New launch. Both arms are checked.
-      const forMac = chosen.some((h) => !Array.isArray(h.platforms) || h.platforms.includes('mac'));
-      assert.equal(quiet(() => tool.main(['build', '--offline', next, `--out=${path.join(dir, 'wn.json')}`])), forMac ? 0 : 3, next);
+      // After a promote every pending highlight can be tagged for one platform (0.8.82 left a Windows-only one). The
+      // build writes one file for every platform, so it then refuses, because a platform would have no highlight. That
+      // refusal is the LAST check build makes, so its own message (not a bare 3, which other refusals share) is asserted.
+      const per = whatsnew.countsByPlatform({ highlights: chosen });
+      const missing = whatsnew.PLATFORMS.filter((p) => !per[p]);
+      const out = path.join(dir, 'wn.json');
+      if (!missing.length) assert.equal(quiet(() => tool.main(['build', '--offline', next, `--out=${out}`])), 0, next);
+      else {
+        let said = '';
+        const e = process.stderr.write, o = process.stdout.write;
+        process.stderr.write = (c) => { said += String(c); return true; }; process.stdout.write = () => true;
+        let rc;
+        try { rc = tool.main(['build', '--offline', next, `--out=${out}`]); } finally { process.stderr.write = e; process.stdout.write = o; }
+        assert.equal(rc, 3, next);
+        assert.ok(said.includes('no highlight for ' + missing[0]), 'refused for the missing platform, not another reason: ' + said.slice(0, 300));
+      }
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 });
