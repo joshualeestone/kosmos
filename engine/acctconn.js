@@ -71,7 +71,7 @@ const MAX_ACCOUNTS = 20;
 
 /* The states a row can have, and their words. Keep the keys fixed: the page keeps the same words (CA_WORDS) and
    server.acctconn-12022.test.js checks the two agree. */
-const STATES = Object.freeze({ on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unknown' });
+const STATES = Object.freeze({ on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unclear' });
 
 function file() { return path.join(store.ROOT, 'acctconn.json'); }
 
@@ -326,14 +326,10 @@ function refresh(deps) {
     const saved = { at: now(), accounts, failStreak };
     try {
       fs.mkdirSync(path.dirname(file()), { recursive: true });
-      const tmp = file() + '.' + process.pid + '.tmp';
-      try { fs.rmSync(tmp, { force: true }); } catch { /* none */ }   // a left-over temp would keep its own mode
-      fs.writeFileSync(tmp, JSON.stringify(saved), { mode: 0o600, flag: 'wx' });
-      fs.renameSync(tmp, file());
+      store.saveFlushed(file(), JSON.stringify(saved));   // the board's one atomic write; it cleans up its own temps
     } catch {
-      try { fs.rmSync(file() + '.' + process.pid + '.tmp', { force: true }); } catch { /* best effort */ }   // no stray temp after a restart
-      return { ...read(), checked: false };
-    }   // not saved: the answer is the list on disk, marked unchecked
+      return { ...read(), checked: false };   // not saved: the answer is the list on disk, marked unchecked
+    }
     return { at: saved.at, accounts: saved.accounts };   // the page's shape, as read() gives it
   })().finally(() => { inflight = null; });
   return inflight;
