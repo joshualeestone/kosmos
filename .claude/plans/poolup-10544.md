@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.19 (written whole after nine design reviews, then rounds 10 to 28 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.20 (written whole after nine design reviews, then rounds 10 to 29 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -102,10 +102,12 @@ changed member key both sets ROTATION OWED and makes forEpoch's new block read M
 - MISSING (a rotation trigger): TABLE KEY ID equals the block's namingKeyId and no file is at the path.
 - MISMATCH (a rotation trigger): TABLE KEY ID equals the block's namingKeyId and the file's header names another key,
   epoch or member.
+- MATCH (the ordinary case): TABLE KEY ID equals the block's namingKeyId and the header matches: the table is loaded as
+  it is.
 ROTATION OWED is a rotation trigger (below), carried out at the start of 2d. Its sources, the whole list: an UNKNOWN
 reading; a table load whose body fails to PARSE or validate (not a deadline, and not a read error such as EMFILE or
 EIO, which are caught failures: a laptop asleep or a busy disk discards nothing), set in the same write that records
-that run's weekly mark; the seal cap (below); a member key id that differs within an epoch (below); and a pool block
+that run's weekly mark, or in a fill, in the write that ends it (which exists even when no run mark was written); the seal cap (below); a member key id that differs within an epoch (below); and a pool block
 field that does not validate (section 1).
 NAME TABLE, its own file (mode 0600; older builds never touch it). A header names its namingKeyId, epoch and
 memberKeyId; a header that does not match the state file's block is handled by the table readings above (MOVED, STRAY or MISMATCH), never read as a table. The new key is written to the
@@ -223,11 +225,13 @@ and the period's marks, the probe, 2d's table step and the gate each run in a ca
 weekly-mode (the run's backup goes on as today; a throw there would otherwise reach backuprun.js:166-167, no backup); a
 throw after the run mark is written clears it and records weekly, reason failure, in one write. Null period records
 read as no records, and a null mark as unset. A state write that left the pool block out (a key field failed
-validation, a code bug, since forEpoch always builds valid ones) also left out the run mark and any rotation: such a
-run spends nothing on the pool and goes weekly (review 28).
+validation, a code bug, since forEpoch always builds valid ones) also left out the run mark and any rotation: the write
+returns a poolLeftOut flag, and on it the run drops its in-memory block and passes NO poolNamingKey to the snapshot for
+the rest of the run, so a bad in-memory key can never reach backupsnapshot.js:766; it spends nothing on the pool and
+goes weekly (review 28 and 29).
 a. Weekly mode (today's path, unchanged in what it spends and decides) if the switch is off or poolOffUntil is ahead. A POOL-RUN-STARTED mark
    {period, started, kind: run or fill} is written to the state file ONCE 2c PASSES (after the probe, 2b, which gives the period),
-   immediately before 2d's table load, by every run that reaches 2d, and by a fill (kind fill) as 2f says; every ending clears it IN THE SAME STATE WRITE that
+   at the start of 2d, before its rotation triggers and readings, by every run that reaches 2d, and by a fill (kind fill) as 2f says; every ending clears it IN THE SAME STATE WRITE that
    records its consequence (the weekly-mode mark of a fall-through included, so a kill between the two cannot lose
    either). A mark found at the start of a later run (a crash or kill no ending saw; one engine process runs, so it is
    never live, backuptick.js:188-191) is consumed in one state write: its period is marked weekly-mode with reason failure ONLY if the
@@ -296,13 +300,14 @@ f. FILL PASS (the bootstrap; review 14 showed weekly runs alone never create a p
    eligible period (a tick ending past Monday never fills the new period before its backup); then the fill-done mark,
    keyed to that period, in its own state write, so a kill can never repeat the fill; it is written FIRST, before
    anything that touches the table (review 27 and 28: a crash in a table load, the residual test's included, must not
-   repeat every tick of the last day; the fill-done mark spends nothing); then, with the table loaded, the residual
-   test (the tree is not one 2e's residual excludes, judged with every file's KNOWN cost, after the tick's backup has
-   recorded it; if it is, no fill, nothing spent); then the fill judges the
-   rotation triggers as 2d does (review 26): if ROTATION OWED is set, or the table reads MISSING or MISMATCH, it does
-   not fill (nothing spent) and leaves the rotation to the next run that reaches 2d, since a fill under a key that run
-   throws away would lock objects nobody can use; otherwise it takes the MOVED, FRESH, ADOPT or STRAY reading, loads the
-   table, and writes the run mark (kind fill) before the first spending request (a table parse failure in the fill sets
+   repeat every tick of the last day; the fill-done mark spends nothing); then the fill judges the rotation triggers as
+   2d does (review 26): if ROTATION OWED is set, or the table reads MISSING or MISMATCH, it does not fill (nothing
+   spent) and leaves the rotation to the next run that reaches 2d, since a fill under a key that run throws away would
+   lock objects nobody can use; otherwise it takes its reading (MATCH, MOVED, FRESH, ADOPT or STRAY) and loads the
+   table ONCE; then the residual test on that table (the tree is not one 2e's residual excludes, judged with every
+   file's KNOWN cost, after the tick's backup has recorded it; if it is, no fill, nothing spent; review 29: after a
+   MOVED, FRESH or STRAY reading the table is empty, so the residual judges with upper bounds and usually says no fill);
+   then the run mark (kind fill) before the first spending request (a table parse failure in the fill sets
    ROTATION OWED in the write that ends the fill, since a fill records no weekly mark); then it
    seals and PUTs pool chunks for files that are not all PROVED, in listing order, exactly as the walk's "Otherwise" arm
    (seal journaled, pool grant, PUT, 412 to HEAD, HEAD-first on a CANDIDATE), and writes NO manifest; it writes stat
@@ -478,6 +483,8 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   Review 28: a fill whose table load crashes runs once (fill-done written before the load); a throw at the gate clears
   the run mark and records weekly; a write that left the block out spends nothing on the pool; a fill's table parse
   failure sets ROTATION OWED in its ending write.
+  Review 29: a write that leaves the block out sets poolLeftOut and the snapshot gets no poolNamingKey, so the backup
+  completes; the fill loads the table once, after its reading; a MATCH table is loaded as it is.
 - Re-gate: a coordinator answering `unknown` for every extend name ends the run before any upload and the weekly run
   fits; a walk demotion past the running charge falls through. A leftover pool-run-started mark of kind run, in a
   period with no reason, makes the period weekly. A new epoch keeps the period's marks.
@@ -690,3 +697,7 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   lines from rounds 25 and 26; the fill's leftover mark is a no-op and the checks say so; "before 2d" includes the
   gate, and a throw there clears the run mark; a fill's parse failure has a write; a write that left the block out
   spends nothing.
+- Design review 29 (opus) on 5.19: 0 BLOCKER, 2 WARNING, 3 NIT, edited in place (5.20). WARNINGs: a write that left
+  the block out still had the bad key in memory for the snapshot (poolLeftOut drops it, no poolNamingKey); the fill
+  loaded the table for its residual test before its reading (reading first, one load, then the residual). NITs: the
+  run mark at the start of 2d, before its triggers; a fill's parse failure in its ending write; the MATCH reading.
