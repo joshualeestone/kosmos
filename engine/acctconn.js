@@ -19,23 +19,26 @@
  * "Disabled for this project" for a connector the person only turned off in that one folder. Trust is inherited: a
  * fresh empty folder under a home folder the person once trusted started the Discord plugin; from an untrusted folder a
  * user-scope stdio server was not started, and in a trusted one it was (marker-file server, a throwaway config; all
- * measured 12-30, Claude Code 2.1.358). So each run gets a new empty folder, removed afterwards, in the first base
- * folder (runBases) no trusted folder covers. On a Mac and Linux the system temp folder is outside the home folder; on
- * Windows it is inside it (AppData), so ProgramData and the Public folder are tried first. When every base is covered,
- * the run is refused and the account reads could-not-read.
+ * measured 12-30, Claude Code 2.1.358). So each run gets a new empty folder in the system temp folder, removed
+ * afterwards, and is refused (could-not-read) when the account's config trusts that folder or any folder above it. The
+ * temp folder is usually outside the home folder on a Mac and Linux; on Windows it is inside it (AppData), so a person
+ * who trusted their whole home folder sees "Could not read" there. Folders other people on the computer can write to
+ * (ProgramData, Public) were tried and dropped in review 3: another account could plant a project file in them. Running
+ * there leaves no trust entry in the account's config (measured: three runs, no new entries).
  *
  * WHICH ACCOUNT. One read per Claude account Kosmos knows (accounts.list()). The default account runs with
  * CLAUDE_CONFIG_DIR REMOVED, never set to ~/.claude: that path makes Claude read a decoy config inside the folder
  * (engine/accounts.js, the note at checkLive). Any other account runs with its own folder.
  *
- * WHOSE SIGN-IN. The run gets the board's environment minus the variables that would make `claude` use another sign-in
- * or turn account connectors off (AUTH_ENV), so each account answers for itself.
+ * WHOSE SIGN-IN. The run gets the board's environment minus the variables known to make `claude` use another sign-in, a
+ * different provider, or turn account connectors off (AUTH_ENV). That list is what we know of, not a proof.
  *
  * "NONE" ONLY WHEN IT IS KNOWN. When the connector list cannot be fetched (a lapsed sign-in, a network blip), Claude
  * Code prints the header and no `claude.ai` line, exactly as for an account with none. So an empty answer reads as
- * "None" only when the account's config has never recorded a connected account connector (claudeAiMcpEverConnected);
- * otherwise it is could-not-read. A person who removed every connector they once had sees "Could not read", never a
- * false "None".
+ * "None" only when the account's config is readable and records no connected account connector
+ * (claudeAiMcpEverConnected empty or absent; a fresh config has no such field, measured). A config that cannot be read,
+ * or one that records a connector, makes an empty answer could-not-read. A person who removed every connector they once
+ * had sees "Could not read", never a false "None".
  *
  * NAMES ONLY. A server URL can carry a key, so only the name and its state are kept; the URL never reaches the disk
  * or the page. An output whose shape we do not recognise reads as "could not read", never as "none": the format is
@@ -59,7 +62,7 @@ const { envDelete, envSet } = require('./win32env');   // #5386: on Windows any 
 
 const REFRESH_MS = 6 * 60 * 60 * 1000;
 const RUN_TIMEOUT_MS = 60 * 1000;
-const MAX_ROWS = 60;
+const MAX_ROWS = 200;
 const MAX_NAME = 80;
 const MAX_ACCOUNTS = 20;
 
@@ -89,12 +92,13 @@ function stateOf(words) {
 /* The output of `claude mcp list`, read. { ok: true, rows } when the output has a shape we know (rows may be empty:
    an account with no connectors), { ok: false } otherwise. */
 const HEADER_RE = /^(Checking MCP server health|No MCP servers configured)/m;
-const LINE_RE = /^claude\.ai (.+?): (.*)$/;
-/* The state is what follows the last " - " (a URL holds no space); a line with no URL starts its rest with "- ". */
-function stateWords(rest) {
-  const i = rest.lastIndexOf(' - ');
-  if (i >= 0) return rest.slice(i + 3);
-  return rest.startsWith('- ') ? rest.slice(2) : null;
+/* One connector line: `claude.ai <name>: <url> - <state>`, or `claude.ai <name>: - <state>` with no URL. The state is
+   after the first " - " that follows the URL; a URL holds no space, and a name may hold ": ", so the name is everything
+   up to the last ": " before that URL. Null when the line is not that shape. */
+const LINE_RE = /^claude\.ai (.+): (?:(\S+) )?- (.+)$/;
+function lineOf(line) {
+  const m = LINE_RE.exec(line);
+  return m ? { name: m[1], words: m[3] } : null;
 }
 function parse(text) {
   const s = String(text == null ? '' : text);
@@ -105,14 +109,14 @@ function parse(text) {
     const line = raw.trim();
     if (!line.startsWith('claude.ai ')) continue;
     /* A connector line we cannot read makes the whole answer could-not-read: skipping it would show "None". */
-    const m = LINE_RE.exec(line);
-    const words = m ? stateWords(m[2]) : null;
-    const name = m ? clean(m[1], MAX_NAME) : '';
-    if (!name || words == null) return { ok: false };
+    const l = lineOf(line);
+    const name = l ? clean(l.name, MAX_NAME) : '';
+    if (!name) return { ok: false };
+    const words = l.words;
     if (seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
     rows.push({ name, state: stateOf(words) });
-    if (rows.length >= MAX_ROWS) break;
+    if (rows.length > MAX_ROWS) return { ok: false };   // a cut list would read as the whole one
   }
   rows.sort((a, b) => a.name.localeCompare(b.name));
   return { ok: true, rows };
@@ -123,7 +127,15 @@ function read() {
   try {
     const j = JSON.parse(fs.readFileSync(file(), 'utf8'));
     if (!j || typeof j.at !== 'number' || !Array.isArray(j.accounts)) return { at: null, accounts: [] };
-    return { at: j.at, accounts: j.accounts };
+    /* Only well-formed accounts and rows: a hand-edited or older file must not break the page. */
+    const accounts = j.accounts.filter((a) => a && typeof a === 'object' && typeof a.ok === 'boolean' && Array.isArray(a.rows)).map((a) => ({
+      label: typeof a.label === 'string' ? a.label : null,
+      isDefault: a.isDefault === true,
+      ok: a.ok,
+      rows: a.rows.filter((r) => r && typeof r.name === 'string' && Object.prototype.hasOwnProperty.call(STATES, r.state))
+        .map((r) => ({ name: r.name, state: r.state })),
+    }));
+    return { at: j.at, accounts };
   } catch { return { at: null, accounts: [] }; }
 }
 
@@ -176,26 +188,22 @@ function trustedAbove(dir, configFile) {
 }
 
 /* Variables that would make the run use a sign-in other than the account's own, or turn account connectors off. */
-const AUTH_ENV = Object.freeze(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ENABLE_CLAUDEAI_MCP_SERVERS',
-  'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX']);
+const AUTH_ENV = Object.freeze(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN',
+  'ENABLE_CLAUDEAI_MCP_SERVERS', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY']);
 
-/* The base folders a run folder may go in, in order. Windows puts the temp folder under the home folder (AppData). */
-function runBases() {
-  const out = [];
-  if (process.platform === 'win32') {
-    if (process.env.ProgramData) out.push(path.join(process.env.ProgramData, 'Kosmos'));
-    if (process.env.PUBLIC) out.push(path.join(process.env.PUBLIC, 'Kosmos'));
-  }
-  out.push(os.tmpdir());
-  return out;
-}
+/* The base folders a run folder may go in, in order: only the system temp folder (see the header for why). */
+function runBases() { return [os.tmpdir()]; }
 
-/* Whether the account has ever had a connected account connector (Claude Code records their names). */
+/* Whether the account's config lets an empty answer mean "None": 'no' when it is readable and records no connected
+   account connector, 'yes' when it records one, 'unknown' when it cannot be read or the field is not a list. */
 function everConnected(configFile) {
-  try {
-    const j = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-    return Array.isArray(j && j.claudeAiMcpEverConnected) && j.claudeAiMcpEverConnected.length > 0;
-  } catch { return false; }
+  let j;
+  try { j = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { return 'unknown'; }
+  if (!j || typeof j !== 'object') return 'unknown';
+  const v = j.claudeAiMcpEverConnected;
+  if (v === undefined) return 'no';
+  if (!Array.isArray(v)) return 'unknown';
+  return v.length ? 'yes' : 'no';
 }
 
 /* Run `claude mcp list` once for one account. Resolves { stdout, err }; never rejects. `deps.run` stands in for the
@@ -206,7 +214,13 @@ function runList(row, deps) {
   if (!may) return Promise.resolve({ stdout: '', err: new Error('not a board that runs claude for real') });
   return new Promise((resolve) => {
     let cwd = null;
-    const done = (out) => { if (cwd) { try { fs.rmSync(cwd, { recursive: true, force: true }); } catch { /* temp */ } } resolve(out); };
+    let answered = false;
+    const done = (out) => {
+      if (answered) return;
+      answered = true;
+      if (cwd) { try { fs.rmSync(cwd, { recursive: true, force: true }); } catch { /* temp */ } }
+      resolve(out);
+    };
     try {
       const bin = require('./runners').resolveBin('claude').bin;
       const cfg = require('./accounts').configFile(row.dir);
@@ -223,7 +237,16 @@ function runList(row, deps) {
       for (const k of AUTH_ENV) envDelete(env, k);
       envDelete(env, 'CLAUDE_CONFIG_DIR');
       if (!row.isDefault) envSet(env, 'CLAUDE_CONFIG_DIR', row.dir);
-      execFile(bin, ['mcp', 'list'], { env, cwd, timeout: RUN_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      /* The timeout only sends SIGTERM, and the callback waits for the output to close, which a hung child or one of its
+         own children can hold open. So a hard limit kills it and answers, whatever the child does. */
+      let child = null;
+      const hard = setTimeout(() => {
+        try { if (child) child.kill('SIGKILL'); } catch { /* gone */ }
+        done({ stdout: '', err: new Error('claude mcp list did not finish') });
+      }, (deps && deps.hardMs) || RUN_TIMEOUT_MS + 10 * 1000);
+      if (hard && typeof hard.unref === 'function') hard.unref();
+      child = execFile(bin, ['mcp', 'list'], { env, cwd, timeout: (deps && deps.timeoutMs) || RUN_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+        clearTimeout(hard);
         done({ stdout: String(stdout || ''), err: err || null, ever: everConnected(cfg) });
       });
     } catch (err) { done({ stdout: '', err }); }
@@ -239,7 +262,7 @@ async function readAccount(row, deps) {
   const out = await runList(row, runner && !(deps && deps.run) ? { ...(deps || {}), run: runner } : deps);
   /* A run that failed (a timeout, a signal, a non-zero exit) can leave a partial list: never shown as the whole one. */
   let p = out && out.err ? { ok: false } : parse(out && out.stdout);
-  if (p.ok && !p.rows.length && out.ever === true) p = { ok: false };   // see "NONE" ONLY WHEN IT IS KNOWN
+  if (p.ok && !p.rows.length && out.ever !== undefined && out.ever !== 'no') p = { ok: false };   // see "NONE" ONLY WHEN IT IS KNOWN
   return {
     label: row.isDefault ? null : clean(row.label, MAX_NAME) || null,
     isDefault: row.isDefault === true,

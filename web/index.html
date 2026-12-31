@@ -56210,6 +56210,7 @@ async function paintConnFound() {
 /* kosmos#12022: the connectors in the person's Claude account. GET reads the saved list only; Refresh runs
    `claude mcp list` once per account (POST), which health-checks each connector, so it is never run on opening. An
    account whose answer could not be read says so, never "None". */
+let CA_AT = null;   // when the list on screen was read, so a failed Refresh can still say how old it is
 const CA_WORDS = { on: 'On', off: 'Off', 'needs-sign-in': 'Needs sign-in', failed: 'Not responding', unknown: 'Unknown' };
 function caHtml(j) {
   const accts = (j && Array.isArray(j.accounts)) ? j.accounts : [];
@@ -56219,7 +56220,7 @@ function caHtml(j) {
     const rows = !a.ok ? '<li><span class="cf-act">Could not read</span></li>'
       : !(a.rows || []).length ? '<li><span class="cf-act">None</span></li>'
       : a.rows.map((r) => '<li><span class="cf-act">' + esc(r.name) + '</span><span class="cf-words' + (r.state === 'on' ? ' cf-ok' : '') + '">'
-        + esc(CA_WORDS[r.state] || CA_WORDS.unknown) + '</span></li>').join('');
+        + esc(Object.prototype.hasOwnProperty.call(CA_WORDS, r.state) ? CA_WORDS[r.state] : CA_WORDS.unknown) + '</span></li>').join('');
     return head + '<ul class="cf-acts">' + rows + '</ul>';
   }).join('');
 }
@@ -56228,7 +56229,8 @@ function caPaint(j) {
   const at = document.getElementById('conn-acct-at');
   if (!list || !at) return;
   list.innerHTML = caHtml(j);
-  at.textContent = j && typeof j.at === 'number' ? 'Checked ' + cfAgo(j.at) : '';
+  CA_AT = j && typeof j.at === 'number' ? j.at : null;
+  at.textContent = CA_AT != null ? 'Checked ' + cfAgo(CA_AT) : '';
 }
 async function paintConnAcct() {
   const btn = document.getElementById('conn-acct-refresh');
@@ -56241,7 +56243,7 @@ async function paintConnAcct() {
         const res = await fetch('/api/connections/account/refresh', { method: 'POST', cache: 'no-store' });
         if (res.ok) { caPaint(await res.json()); painted = true; }
       } catch { /* said below */ }
-      if (!painted) { const at = document.getElementById('conn-acct-at'); if (at) at.textContent = 'Could not check'; }
+      if (!painted) { const at = document.getElementById('conn-acct-at'); if (at) at.textContent = 'Could not check' + (CA_AT != null ? '. Checked ' + cfAgo(CA_AT) : ''); }
       btn.disabled = false;
     });
   }
