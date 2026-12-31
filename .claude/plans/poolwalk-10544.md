@@ -1,0 +1,50 @@
+# kosmos#10544 poolup slice c2a: storing one batch of pool chunks (the walk's per-name rules)
+
+Parent plan: `.claude/plans/poolup-10544.md` section 3, "WALK". Stacked on c1 (`poolextpass-10544`, PR #12063). Slice c2
+is split: c2a (this) is a standalone module, `engine/backuppoolwalk.js`, that nothing calls yet; c2b wires it into
+`backupsnapshot.js`'s walk. The coordinator's `KOSMOS_BACKUP_POOL` switch is off.
+
+## In this slice
+`storeBatch(deps, items, run)`: items are the walk's chunk names in listing order, each `{ name, piece }` (the plaintext
+piece, so a name can be sealed). For each name, by its table entry:
+- PROVED with a lock at or after the manifest lock: listed. Nothing spent.
+- PROVED with a shorter lock: an in-walk extend, batched at most 16 names with their sealed bytes held (64 MiB at 4 MiB
+  chunks). Outcomes as the extend pass (c1); `unknown` or NoSuchKey seal and upload from the held bytes.
+- A CANDIDATE with seals: HEAD first (askPoolHead, batches of at most 500; a URL within 60 s of `expires_at` fetched
+  again). A 200 matching any seal, set-aside ones included, proves it (then extended if short). `unknown` drops the
+  seals and goes on as a new name. 404, or 403 from a URL inside its life, is POSSIBLY ABSENT: a new seal and PUT.
+- Otherwise: seal, `addSeal` (flushed before the PUT), pool grant, PUT (If-None-Match).
+  - 200: PROVED.
+  - retry and expiry: the same URL while the grant lasts, then a new grant for the same name, as the uploader does.
+  - 412: HEAD. A match proves it. A 200 matching nothing ends the run ROTATE. A 403 is an ACCESS fault. Anything else
+    ends the run with the seals kept.
+  - any other refusal: an ACCESS fault.
+- Every grant and extend is charged against `run.charge`. The batch stops before one that would pass `run.worstCase`
+  (`ended: 'budget'`), and a grant's `remaining` below `run.weeklyCost` ends it the same way.
+
+It returns `{ ended?, proved: Map name -> { key, lockedUntilMs }, spent }`. `ended` is one of `weekly` (transient),
+`access`, `rotate`, `budget`, `poolOff`, `quota`. The caller (c2b) maps each to section 3's period rules.
+
+## Table change (backuppooltable.js)
+A new record `{ t: 'a', n, md5, size }`, SET ASIDE. At four seals, and only after a POSSIBLY ABSENT answer, the oldest
+seal is moved to the name's set-aside list. It no longer counts toward MAX_SEALS, but a HEAD 200 is still compared
+against it. Set-aside seals are dropped (a 'x'-style record for that seal) only once the replacing PUT answered 200 or a
+HEAD settled the name. Compaction keeps them. A load accepts the record.
+
+## Not in this slice
+- Wiring into the walk, the re-gate after the extend pass, accessFaultSince and the 7-day pool-off: c2b and d.
+- The manifest phase (stale re-extends, /manifest-pool): c3.
+
+## Decided
+- **A standalone module, as c1 was.** It can then be tested name by name with a fake relay and a fake S3, without the
+  walk's file reading.
+- **Set aside is a table record, not memory.** A run killed between the set-aside and the replacing PUT must still
+  compare a later HEAD against the old seal, or a 200 for the old bytes would read as ROTATE.
+- **The budget check comes before each grant and extend, not after.** A demotion in the walk can then never spend the
+  fallback's room.
+
+## Weakest premise
+- That a 403 on a HEAD from a URL inside its life means "possibly absent" and not an access fault. It rests on the
+  bucket policy (`deploy/backup-account-setup.sh` policy_doc) giving a key that cannot list a 403 for a missing object.
+  The drill (slice e) confirms it. If it is wrong, a key with no read access would PUT every name and get a 412 each
+  time, which the 412-then-403 rule ends as access.
