@@ -1,0 +1,255 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+// kosmos#10544 poolup (plan 5.23, section 1): the chunk pool's name table file (engine/backuppooltable.js), its
+// readings, its journal and compaction, and the UNKNOWN reading backupstate takes at parse.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-pooltable-10544-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+const backupkeys = require('./backupkeys');
+const bs = require('./backupstate');
+const pt = require('./backuppooltable');
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+
+const MK = 'ab'.repeat(16), MK2 = 'cd'.repeat(16);
+let n = 0;
+const ids = () => { n += 1; return [`o${n}`, `m${n}`]; };
+const name = (i) => crypto.createHash('sha256').update(`name ${i}`).digest('hex');
+const md5 = (i) => crypto.createHash('md5').update(`seal ${i}`).digest('hex');
+const seal = (i, period = '2026-W52') => ({ md5: md5(i), size: 100 + i, period });
+const block = (over = {}) => Object.assign(bs.forEpoch({}, '4', { memberKeyId: MK }), over);
+const lines = (org, member) => fs.readFileSync(pt.fileFor(org, member), 'utf8').split('\n');
+const stat = (p, extra = {}) => Object.assign({ path: p, size: 10, mtimeNs: '1798000000000000000', ctimeNs: '1798000000000000001', ino: '123456789012345678', scanKey: 'aa'.repeat(32), chunks: 1, sealedBytes: 70, names: [name(p.length)] }, extra);
+
+test('the table sits beside the state file, owner-only, and its header names the block', async () => {
+  const [org, member] = ids();
+  assert.equal(pt.fileFor(org, member), bs.fileFor(org, member).replace(/\.json$/, '.pooltable'));
+  const b = block();
+  await pt.startTable(org, member, b);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(pt.fileFor(org, member)).mode & 0o777, 0o600);
+  const info = await pt.readHeader(org, member);
+  assert.deepEqual(info, { exists: true, header: pt.headerFor(b) });
+  assert.equal(info.header.namingKeyId, backupkeys.namingKeyId(b.namingKey));
+  assert.deepEqual(await pt.readHeader(...ids()), { exists: false });
+});
+
+test('every reading, in the plan\'s order', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const nk = backupkeys.namingKeyId(b.namingKey);
+  const other = block();                                  // another naming key
+  const none = { exists: false };
+  const mine = { exists: true, header: pt.headerFor(b) };
+  const theirs = { exists: true, header: pt.headerFor(other) };
+  const unreadable = { exists: true, header: null };
+  assert.equal(pt.reading(Object.assign({}, b, { tableKeyId: 'ef'.repeat(16) }), mine), 'MOVED', 'a recorded key that is not this one');
+  assert.equal(pt.reading(Object.assign({}, b, { tableKeyId: 'ef'.repeat(16) }), none), 'MOVED');
+  assert.equal(pt.reading(b, none), 'FRESH');
+  assert.equal(pt.reading(b, mine), 'ADOPT', 'a crash between the file and tableKeyId');
+  assert.equal(pt.reading(b, theirs), 'STRAY');
+  assert.equal(pt.reading(b, unreadable), 'STRAY');
+  const recorded = Object.assign({}, b, { tableKeyId: nk });
+  assert.equal(pt.reading(recorded, none), 'MISSING');
+  assert.equal(pt.reading(recorded, theirs), 'MISMATCH');
+  assert.equal(pt.reading(recorded, unreadable), 'MISMATCH');
+  assert.equal(pt.reading(Object.assign({}, recorded, { epoch: '5' }), mine), 'MISMATCH', 'another epoch in the header');
+  assert.equal(pt.reading(Object.assign({}, recorded, { memberKeyId: MK2 }), mine), 'MISMATCH', 'another member in the header');
+  assert.equal(pt.reading(recorded, mine), 'MATCH');
+  // Against a real file.
+  await pt.startTable(org, member, b);
+  assert.equal(pt.reading(recorded, await pt.readHeader(org, member)), 'MATCH');
+});
+
+test('seals: added once, never replaced, at most four; a proof needs a seal it matches; a lock never moves back', async () => {
+  const [org, member] = ids();
+  const t = await pt.startTable(org, member, block());
+  assert.equal(await t.addSeal(name(1), seal(1)), 'added');
+  assert.equal(await t.addSeal(name(1), seal(1)), 'known', 'the same sealed bytes add nothing');
+  assert.equal(await t.addSeal(name(1), seal(2)), 'added');
+  assert.equal(await t.addSeal(name(1), seal(3)), 'added');
+  assert.equal(await t.addSeal(name(1), seal(4)), 'added');
+  assert.equal(await t.addSeal(name(1), seal(5)), 'full');
+  assert.deepEqual(t.names.get(name(1)).seals.map((s) => s.md5), [md5(1), md5(2), md5(3), md5(4)], 'in order, none replaced');
+  assert.equal(await t.prove(name(1), { md5: md5(9), size: 109, lock: 5 }), false, 'no such seal');
+  assert.equal(await t.prove(name(2), { md5: md5(1), size: 101, lock: 5 }), false, 'no such name');
+  assert.equal(await t.prove(name(1), { md5: md5(3), size: 103, lock: 2_000_000_000_000 }), true);
+  const e = t.names.get(name(1));
+  assert.deepEqual(e.seals, [], 'the proof says which object S3 holds');
+  assert.equal(e.proved.md5, md5(3));
+  assert.equal(e.proved.period, '2026-W52', 'it keeps its seal\'s period');
+  assert.equal(await t.prove(name(1), { md5: md5(3), size: 103, lock: 1_000_000_000_000 }), false, 'an earlier lock');
+  assert.equal(await t.prove(name(1), { md5: md5(3), size: 103, lock: 2_100_000_000_000 }), true, 'an extension');
+  assert.equal(await t.addSeal(name(1), seal(3)), 'known', 'the proved bytes are known');
+  assert.equal(await t.demote(name(1)), true);
+  assert.deepEqual(t.names.get(name(1)), { seals: [seal(3)], proved: null }, 'a CANDIDATE carrying its proved seal');
+  assert.equal(await t.demote(name(1)), false, 'only a PROVED name demotes');
+  assert.equal(await t.drop(name(1)), true);
+  assert.equal(t.names.has(name(1)), false);
+  await assert.rejects(t.addSeal('zz', seal(1)), /addSeal needs/);
+  await assert.rejects(t.addSeal(name(1), { md5: md5(1), size: 0, period: '2026-W52' }), /addSeal needs/);
+});
+
+test('the journal reads back what was done, a seal is on disk when addSeal resolves, and concurrent appends stay whole', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  assert.match(lines(org, member)[1], new RegExp(md5(1)), 'on disk before the PUT');
+  await Promise.all([1, 2, 3, 4, 5, 6].map((i) => t.addSeal(name(10 + i), seal(i))));
+  await t.prove(name(11), { md5: md5(1), size: 101, lock: 3_000_000_000_000 });
+  await t.addSeal(name(2), seal(2, '2026-W51'));
+  await t.prove(name(2), { md5: md5(2), size: 102, lock: 3_000_000_000_000 });
+  await t.demote(name(2));
+  await t.drop(name(12));
+  for (const l of lines(org, member).slice(0, -1)) JSON.parse(l);   // every line whole
+  const back = await pt.loadTable(org, member, b);
+  assert.deepEqual([...back.names.entries()].sort(), [...t.names.entries()].sort());
+  assert.deepEqual(back.names.get(name(2)), { seals: [seal(2, '2026-W51')], proved: null });
+  assert.equal(back.names.has(name(12)), false);
+});
+
+test('a torn last line is dropped and the next append starts on a fresh line; a bad line in the middle is corrupt', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  fs.appendFileSync(pt.fileFor(org, member), '{"t":"c","n":"' + name(2));   // a crash mid-append
+  const back = await pt.loadTable(org, member, b);
+  assert.deepEqual([...back.names.keys()], [name(1)], 'the torn tail is dropped');
+  await back.addSeal(name(3), seal(3));
+  const again = await pt.loadTable(org, member, b);
+  assert.deepEqual([...again.names.keys()].sort(), [name(1), name(3)].sort(), 'the append after a torn tail is whole');
+  // A line that does not parse, with a newline after it, is not a torn tail.
+  fs.appendFileSync(pt.fileFor(org, member), '{"t":"c",\n');
+  await assert.rejects(pt.loadTable(org, member, b), (e) => e.code === 'corrupt');
+  // A record that parses but does not validate.
+  const [o2, m2] = ids();
+  await pt.startTable(o2, m2, b);
+  fs.appendFileSync(pt.fileFor(o2, m2), JSON.stringify({ t: 'c', n: name(1), md5: 'x', size: 1, period: '2026-W52' }) + '\n');
+  await assert.rejects(pt.loadTable(o2, m2, b), (e) => e.code === 'corrupt');
+  // CONTROL: the same record with a good md5 loads.
+  await pt.startTable(o2, m2, b);
+  fs.appendFileSync(pt.fileFor(o2, m2), JSON.stringify(Object.assign({ t: 'c', n: name(1) }, seal(1))) + '\n');
+  assert.equal((await pt.loadTable(o2, m2, b)).names.size, 1);
+});
+
+test('a table for another key is a mismatch, never loaded; a read error is io, never corrupt', async () => {
+  const [org, member] = ids();
+  const b = block();
+  await pt.startTable(org, member, b);
+  await assert.rejects(pt.loadTable(org, member, block()), (e) => e.code === 'mismatch');
+  await assert.rejects(pt.loadTable(...ids(), b), (e) => e.code === 'io', 'a file that is gone');
+  if (process.platform !== 'win32') {
+    const [o2, m2] = ids();
+    await pt.startTable(o2, m2, b);
+    fs.chmodSync(pt.fileFor(o2, m2), 0o000);
+    if (process.getuid && process.getuid() !== 0) await assert.rejects(pt.loadTable(o2, m2, b), (e) => e.code === 'io', 'EACCES owes no rotation');
+    fs.chmodSync(pt.fileFor(o2, m2), 0o600);
+    assert.equal((await pt.loadTable(o2, m2, b)).names.size, 0, 'control: readable again');
+  }
+});
+
+test('compaction writes the table whole and atomically; a load reads it back; stat entries prune to keepPaths; a pending manifest is discarded by a load', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  await t.addSeal(name(1), seal(2));
+  await t.addSeal(name(2), seal(3));
+  await t.prove(name(2), { md5: md5(3), size: 103, lock: 3_000_000_000_000 });
+  await t.addSeal(name(5), seal(5));
+  await t.drop(name(5));
+  t.setStat(stat('/a'));
+  t.setStat(stat('/b', { skipped: true }));
+  t.setStat(stat('/gone'));
+  t.setManifestNames([name(1), name(2)]);
+  t.setPending({ manifestKey: 'k', period: '2026-W52' });
+  await t.compact({ keepPaths: new Set(['/a', '/b']) });
+  const l = lines(org, member);
+  assert.equal(l.filter((x) => x.includes(name(5))).length, 0, 'a dropped name is gone after compaction');
+  const back = await pt.loadTable(org, member, b);
+  assert.deepEqual([...back.names.entries()].sort(), [...t.names.entries()].sort());
+  assert.deepEqual([...back.stats.keys()].sort(), ['/a', '/b']);
+  assert.equal(back.stats.get('/b').skipped, true);
+  assert.deepEqual([...back.manifestNames].sort(), [name(1), name(2)].sort());
+  assert.equal(back.pending, null);
+  assert.equal(back.discardedPending, true);
+  // Without keepPaths every entry stays.
+  t.setStat(stat('/c'));
+  await t.compact();
+  assert.equal((await pt.loadTable(org, member, b)).stats.size, 3);
+});
+
+test('a load or compaction past its deadline fails as deadline and leaves the file as it was', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  for (let i = 0; i < 6000; i++) t.applySeal(name(i), seal(i));
+  await t.compact();
+  const before = fs.readFileSync(pt.fileFor(org, member));
+  let clock = 1000;
+  await assert.rejects(pt.loadTable(org, member, b, { deadlineMs: 1500, now: () => (clock += 400) }), (e) => e.code === 'deadline');
+  t.applySeal(name(99999), seal(1));
+  clock = 1000;
+  await assert.rejects(t.compact({ deadlineMs: 1500, now: () => (clock += 400) }), (e) => e.code === 'deadline');
+  assert.ok(fs.readFileSync(pt.fileFor(org, member)).equals(before), 'unchanged');
+  // CONTROL: a deadline far away loads it.
+  assert.equal((await pt.loadTable(org, member, b, { deadlineMs: Date.now() + 60_000 })).names.size, 6000);
+});
+
+test('a stat cache entry is whole or refused', () => {
+  assert.ok(pt.statEntryOf(stat('/a')));
+  assert.ok(pt.statEntryOf(stat('/a', { skipped: true, names: undefined, chunks: undefined })));
+  for (const bad of [{ names: [] }, { chunks: 2 }, { scanKey: 'x' }, { mtimeNs: 5 }, { ino: '01' }, { path: '' }, { names: ['zz'] }]) {
+    assert.equal(pt.statEntryOf(stat('/a', bad)), null, JSON.stringify(bad));
+  }
+});
+
+test('a link at the table path is never followed', async () => {
+  if (process.platform === 'win32') return;
+  const [org, member] = ids();
+  const b = block();
+  const [o2, m2] = ids();
+  await pt.startTable(o2, m2, b);
+  fs.mkdirSync(path.dirname(pt.fileFor(org, member)), { recursive: true });
+  fs.symlinkSync(pt.fileFor(o2, m2), pt.fileFor(org, member));
+  assert.deepEqual(await pt.readHeader(org, member), { exists: true, header: null }, 'it reads as a header no key owns');
+  await assert.rejects(pt.loadTable(org, member, b), (e) => e.code === 'corrupt');
+});
+
+test('UNKNOWN at parse: a legacy block or no block, with a table file, owes a rotation that survives the first write', async () => {
+  // A legacy block (an older build rebuilt it) and a table: owed, on the block.
+  const [org, member] = ids();
+  const b = block();
+  bs.writeState(org, member, bs.withPool({ job: {}, periods: [] }, b));
+  const raw = JSON.parse(fs.readFileSync(bs.fileFor(org, member), 'utf8'));
+  for (const k of bs.POOL_FIELDS) delete raw.pool[k];
+  fs.writeFileSync(bs.fileFor(org, member), JSON.stringify(raw), { mode: 0o600 });
+  assert.equal(bs.readState(org, member).state.pool.rotationOwed, null, 'control: no table, nothing owed');
+  await pt.startTable(org, member, b);
+  const r = bs.readState(org, member);
+  assert.equal(r.state.pool.rotationOwed, true, 'legacy block and a table');
+  bs.writeState(org, member, r.state);                     // the run's first write puts every field in
+  assert.equal(bs.readState(org, member).state.pool.rotationOwed, true, 'and the write keeps it');
+  // No block and a table: poolUnknown, carried onto the block forEpoch makes.
+  const [o2, m2] = ids();
+  bs.writeState(o2, m2, { job: {}, periods: [] });
+  await pt.startTable(o2, m2, b);
+  const r2 = bs.readState(o2, m2);
+  assert.equal(r2.state.poolUnknown, true);
+  assert.equal(bs.forEpoch(r2.state, '4', { memberKeyId: MK }).rotationOwed, true);
+  bs.writeState(o2, m2, r2.state);                         // a write with no block (backuprun.js:141) cannot carry it
+  assert.equal(bs.readState(o2, m2).state.poolUnknown, true, 'the next parse finds it again');
+  assert.equal('poolUnknown' in JSON.parse(fs.readFileSync(bs.fileFor(o2, m2), 'utf8')), false, 'never written');
+  // CONTROL: a block this build wrote, with a table, owes nothing (its readings decide at 2d).
+  const [o3, m3] = ids();
+  bs.writeState(o3, m3, bs.withPool({ job: {}, periods: [] }, b));
+  await pt.startTable(o3, m3, b);
+  assert.equal(bs.readState(o3, m3).state.pool.rotationOwed, null);
+  assert.equal(bs.forEpoch({ job: {}, periods: [] }, '4', { memberKeyId: MK }).rotationOwed, null, 'no poolUnknown, nothing owed');
+});
