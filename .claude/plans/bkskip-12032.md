@@ -133,3 +133,6 @@ Card: joshualeestone/kosmos#12032 (assigned by Baron, m19750). Shape approved by
   - WARNING my R8 test change put a first run in the move test, whose askedFor hid a move dropping askedFor (the R6
     guarantee): FIXED, the move test is back as it was; the hash drop has its own test, with and without a time.
     Mutations red: move without askedFor; drop behind the integer check (R9's NIT); no drop.
+- R10 (sonnet, test-only commit): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 0 NIT. CONVERGED. The reviewer ran four
+  mutations on a copy: each is caught by exactly one of the two tests (move test: no askedFor, no askedAt; hash test:
+  drop behind the integer check, no drop), and a removed move fails both. No vacuous pass.
