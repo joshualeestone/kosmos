@@ -229,6 +229,8 @@ const manifestBind = (bytes) => ({ header: 'x-amz-checksum-sha256', value: sha25
    `maxMs` and at least MIN_LINK_S that ends at `expiresAtMs`. `longWhat` and `whose` name the limit and the answer in
    a refusal. Returns { ok: true, url, pre, signedAtMs, xe } or { ok: false, because }. */
 function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, whose) {
+  // One key rule for every link (review b1 r9): text, not empty, and within S3's limit in UTF-8 bytes.
+  if (typeof key !== 'string' || !key || Buffer.byteLength(key) > MAX_KEY_LEN) return { ok: false, because: `${label} has no usable key` };
   // Every caller reads expires_at first; this keeps a NaN from passing the signed-time check below (review b1 r6).
   if (!Number.isFinite(expiresAtMs)) return { ok: false, because: `${label} has no readable expires_at to check against` };
   let url;
@@ -277,7 +279,6 @@ function checkLink(key, rawUrl, label, expiresAtMs, allowHttp, maxMs, longWhat, 
    What spans uploads (a repeated key or url, one bucket per grant and per run) is the caller's. */
 function checkOne(u, label, bytes, bind, expiresAtMs, allowHttp, locked = true) {
   if (!u || typeof u !== 'object') return { ok: false, because: `${label} is not an object` };
-  if (typeof u.key !== 'string' || !u.key || Buffer.byteLength(u.key) > MAX_KEY_LEN) return { ok: false, because: `${label} has no usable key` };
   const l = checkLink(u.key, u.url, label, expiresAtMs, allowHttp, GRANT_WINDOW_MS, 'a grant', "the grant's");
   if (!l.ok) return l;
   const { url, pre, signedAtMs, xe } = l;
@@ -690,7 +691,7 @@ const putPool = (fetchFn, up, bytes, timeoutMs) => putOne(fetchFn, up, bytes, fa
    `host`, lasting at most the route's five minutes and agreeing with expires_at. Returns { ok, url, prefix } or
    { ok: false, because }. */
 function checkHead(h, label, expiresAtMs, allowHttp) {
-  if (!h || typeof h !== 'object' || typeof h.key !== 'string' || !h.key || Buffer.byteLength(h.key) > MAX_KEY_LEN) return { ok: false, because: `${label} has no key` };
+  if (!h || typeof h !== 'object') return { ok: false, because: `${label} is not an object` };
   const l = checkLink(h.key, h.url, label, expiresAtMs, allowHttp, POOL_HEAD_WINDOW_MS, 'a pool-head link', "the answer's");
   if (!l.ok) return l;
   const { url, pre } = l;
