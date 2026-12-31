@@ -340,7 +340,8 @@ EXTEND PASS (no plaintext needed): predicted names that are PROVED with a lock b
 - /extend `unknown`, or retention NoSuchKey: the name becomes a CANDIDATE with its proved seal (the walk HEADs it
   first, as any CANDIDATE; for `unknown` that HEAD answers `unknown` and the seal is dropped). A retention 403 AccessDenied on SOME names of an answer while
   others answer 200 is read the same way (S3 refuses a missing key with 403 when the key cannot list the bucket,
-  deploy/backup-account-setup.sh policy_doc; the drill confirms); 403 on EVERY name of an answer is an access fault.
+  deploy/backup-account-setup.sh policy_doc; the drill confirms); 403 on EVERY name of an answer of two or more, on
+  every request of the pass so far, or any 403 in a pass that also got NoSuchKey, is an access fault (slice c1).
 - transient (putOne's classes, backupupload.js:336-372: expiry, RequestTimeTooSkewed, RequestTimeout, IncompleteBody,
   5xx, 429, a timeout, a lost answer): the run ends and falls through to weekly in the same tick (P4), nothing changed
   for that name.

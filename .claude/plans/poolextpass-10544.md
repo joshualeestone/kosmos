@@ -24,8 +24,9 @@ Parent plan: `.claude/plans/poolup-10544.md` section 3 (EXTEND PASS). Stacked on
 
 - An access fault is a short explicit list (an answer failing section 4's checks, a coordinator 3xx or other 4xx, a
   retention request refused, every request so far 403), never a fall-through: the relay's own switch and consent states
-  (backup_off, backup_not_in_words, personal_backup_key_pending) end as 'member' with their code, and replayed,
-  timestamp_window and a 408 end weekly (review c1 r2). Rejected: reading them all as "any other 4xx", which would set
+  (backup_off, backup_not_in_words, personal_backup_key_pending, org_unpaid, backup_own_bucket_off) end as 'member'
+  with their code, and replayed, a 401 with no code (the auth layer, clock included) and a 408 end weekly (review c1 r2
+  to r5). Only codes in kosmos-relay's PUBLIC_CODES reach the Mac. Rejected: reading them all as "any other 4xx", which would set
   accessFaultSince when a company merely switches backup off.
 - The pass stops at the end of an answer while every request so far is a 403 (review c1 r2), so a later transient
   cannot hide a broken policy and no more /extend is spent on it.
