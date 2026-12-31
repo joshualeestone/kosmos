@@ -615,6 +615,7 @@ function readNote(opts) {
 function forgetNote(opts) { try { fs.rmSync(path.join(root(opts), JOB_NOTE), { force: true }); } catch { /* report() checks its org and world */ } }
 function noteRun(r, opts, before) {
   if (!r || typeof r !== 'object' || !before) return;
+  if (r.paced === true) return;   // kosmos#12032: a paced hour took no backup and tried nothing: the last real run's note stands
   const rec = record(opts);
   // Words accepted during the run are a new turn-on: its result is not theirs. No hash is this run's own withdraw.
   if (!rec || rec.org.id !== before.org.id || rec.world !== before.world || (rec.consentHash && rec.consentHash !== before.consentHash)) return;

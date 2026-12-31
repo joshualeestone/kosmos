@@ -1218,3 +1218,28 @@ test('#7404 checkout: only Stripe\'s own page over https is opened; refusals in 
   assert.deepEqual(sent, [], 'a checkout was asked for with personal backup off here');
   assert.equal((await pb.checkout(2.5, { root: ok.root, remote: ok.remote })).ok, false, 'a size that is not a whole number');
 });
+
+test('#12032: a paced hour leaves the panel note as the last real run left it (CONTROL: a failed try changes it)', async (t) => {
+  const root = fresh(t);
+  const consent = { ...WORDS, backsUp: ['your project folders'] };
+  const c = coordinator({ preexisting: true, preview: { ok: true, data: { org: ORG, role: 'member', consent, consentHash: HASH, computerSalt: SALT } } });
+  const p = await pb.preview({ root, remote: c });
+  assert.equal((await pb.switchOn(p.ticket, true, { root, remote: c, personalbackupkey: KEY_OK })).ok, true);
+  const remote = { ...c, macRequest: async (m, route, body) => {
+    const a = await c.macRequest(m, route, body);
+    if (route === oe.ROUTES.status && a.ok) a.data.backupWeeklyGb = 60;
+    return a;
+  } };
+  const note = () => JSON.parse(fs.readFileSync(path.join(root, 'personal-job.json'), 'utf8'));
+  let t0 = Date.parse('2026-12-30T10:00:00Z');
+  const job = (answer) => pb.runJob({ roots: [] }, { root, remote, now: () => t0, runBackup: async () => answer });
+  assert.equal((await job({ ok: true })).ok, true);
+  const good = note();
+  t0 += 3600 * 1000;
+  const r = await job({ ok: false, paced: true, because: 'backed up less than four hours ago' });
+  assert.equal(r.paced, true, 'the answer reaches the tick as it was');
+  assert.deepEqual(note(), good, 'a paced hour is not a try');
+  t0 += 3600 * 1000;
+  await job({ ok: false, because: 'the relay could not be reached' });
+  assert.notEqual(note().lastTry, good.lastTry, 'CONTROL: a real failed try is recorded');
+});
