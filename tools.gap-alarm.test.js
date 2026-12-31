@@ -621,8 +621,13 @@ test('windows: the version list is main\'s first-parent package.json history, ea
   const missing = await lag('0.0.9', '0.1.3');
   assert.equal(missing.unknown, true);
   assert.match(missing.why, /Windows 0\.0\.9 is not in main's version history/);
-  const broken = await alarm.windowsLag({ repo: dir, winVersion: '0.1.0', prodVersion: '0.1.3', prodBuiltAt: NOW, macBuilt: async () => { throw new Error('manifest answered 500'); } });
-  assert.deepEqual(broken, { unknown: true, why: 'manifest answered 500' }, 'a failed manifest read threw instead of becoming a Windows could-not-tell');
+  const broken = await alarm.windowsLag({ repo: dir, winVersion: '0.1.0', prodVersion: '0.1.3', prodBuiltAt: NOW - H, macBuilt: async (v) => { if (v === '0.1.2') throw new Error('manifest answered 500'); return built[v] ?? null; } });
+  assert.deepEqual(broken, { version: '0.1.0', behind: 2, since: NOW - H, first: '0.1.3' }, 'a failed manifest read was not counted as published, or silenced the Windows reading');
+  const reads = [];
+  const many = repoWithVersions(Array.from({ length: 15 }, (_, i) => ['v' + i, '0.2.' + i, NOW - (20 - i) * H]));
+  const capped = await alarm.windowsLag({ repo: many.dir, winVersion: '0.2.0', prodVersion: '0.2.14', prodBuiltAt: NOW, macBuilt: async (v) => { reads.push(v); return null; } });
+  assert.equal(reads.length, 10, 'more than 10 Mac manifests were read in one run');
+  assert.equal(capped.behind, 3 + 1, 'the 3 versions past the read cap were not counted as published (plus prod)');
 });
 
 test('windows: through the pointers seam, a lagging Windows alarms, and no win key leaves Windows unmeasured', () => {
@@ -668,9 +673,7 @@ test('windows: read from the served latest-win.json and the Mac manifest; a Wind
     delete files['/kosmos-0.1.1-arm64.manifest.json'];
     assert.deepEqual((await check()).windows, { version: '0.1.0', behind: 1, hours: 5, first: '0.1.2' }, 'a version never published on the Mac was counted as one behind');
     files['/kosmos-0.1.1-arm64.manifest.json'] = { app: { commit: shas.m1 } };
-    const noBuilt = (await check()).windows;
-    assert.equal(noBuilt.unknown, true, 'a Mac manifest with no built.at was read as never published');
-    assert.match(noBuilt.why, /the 0\.1\.1 manifest has no built\.at/);
+    assert.deepEqual((await check()).windows, { version: '0.1.0', behind: 2, hours: 5, first: '0.1.2' }, 'a Mac manifest with no built.at was read as never published');
     delete files['/latest-win.json'];
     const gone = await check();
     assert.equal(gone.unknown, undefined, 'a Windows 404 made the whole run could-not-tell');

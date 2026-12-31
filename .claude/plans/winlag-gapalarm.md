@@ -39,7 +39,8 @@ Task 8 of Kosmos Self Improving (Liu Kang, 2026-12-31). latest-win.json stayed a
   were never cut.
 
 Cost of review 1's fix: one Mac manifest read per version Windows lacks (one to three in practice).
-A manifest that answers but has no built.at is could-not-tell for Windows, not "never cut".
+Review 2: at most 10 such reads a run; a version past that, or one whose manifest read fails other
+than by 404 (no built.at included), counts as published with no cut time. Both lean toward alarming.
 
 ## Weakest part
 
@@ -49,5 +50,6 @@ the release owner wanting a broken Windows read to page on its own.
 
 ## Validation
 
-`node --test tools.gap-alarm.test.js` plus the guards that read every test file, after the 0.8.83
-hold lifts (Liu Kang m11599: no test suites until the lift).
+`node --test tools.gap-alarm.test.js` (run by name), then the full suite through the challenge loop's
+validation, which includes the guards that read every test file. The full suite waited for the 0.8.83
+lift (Liu Kang m11599, lifted m11619).

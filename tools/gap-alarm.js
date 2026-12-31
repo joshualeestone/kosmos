@@ -165,7 +165,9 @@ async function readWinVersion(base) {
   return p.version;
 }
 
-/* A Mac build's cut time (s) from its manifest, or null when it was never published on the Mac (404). */
+/* A Mac build's cut time (s) from its manifest, or null when it was never published on the Mac (404).
+   The name is the one release.sh publishes and readPointer falls back to; if it ever changed, every
+   older version would read as never cut and only prod would count. */
 async function readMacBuilt(base, arch, version) {
   const r = await fetch(base + '/kosmos-' + version + '-' + arch + '.manifest.json', { signal: AbortSignal.timeout(12000) });
   if (r.status === 404) return null;
@@ -178,7 +180,9 @@ async function readMacBuilt(base, arch, version) {
 
 /* Every version main has carried, oldest first, from its first-parent package.json history (each
    release bumps it once); a repeat in a row counts once. Only commits whose diff touches the top-level
-   version line, with no context: the whole patch history is megabytes, this is under 100 KB. */
+   version line, with no context: the whole patch history is megabytes, this is under 100 KB. A bump
+   made inside a merge commit's side branch would be missing (main is squash-merged); Windows on such a
+   version then reads as not in the history, which is could-not-tell, not a wrong count. */
 function versionList(repo, ref = 'origin/main') {
   const out = git(repo, ['log', '--first-parent', '--reverse', '-p', '-U0', '-G^  "version"', '--format=tformat:@', ref, '--', 'package.json']);
   const list = [];
@@ -188,6 +192,10 @@ function versionList(repo, ref = 'origin/main') {
   }
   return list;
 }
+
+/* Mac manifests read per run for the Windows count, at most (each read has a 12 s timeout, and the
+   job is hourly). */
+const WIN_PROBES = 10;
 
 /* Windows against Mac prod, never throwing: a failure is { unknown, why } so the Mac verdict stands.
    `macBuilt(version)` gives a Mac build's cut time or null. */
@@ -200,13 +208,19 @@ async function windowsLag({ repo, winVersion, prodVersion, prodBuiltAt, macBuilt
     if (p < 0) return { unknown: true, why: 'prod ' + prodVersion + ' is not in main\'s version history' };
     if (w >= p) return { version: winVersion, behind: 0, since: null, first: null };
     // Only versions the Mac actually published count: a bump on main that was never cut has no Mac
-    // manifest, so it is neither a version behind nor a cut time. Prod always counts.
+    // manifest (404), so it is neither a version behind nor a cut time. Prod always counts. A manifest
+    // read that fails otherwise counts its version as published with no cut time, and so does every
+    // version past the first WIN_PROBES (review 2): both lean toward alarming, never toward silence.
     let behind = 0;
     let since = null;
     let first = null;
+    let probes = 0;
     for (const v of list.slice(w + 1, p + 1)) {
-      const at = v === prodVersion ? prodBuiltAt : await macBuilt(v);
-      if (v !== prodVersion && at === null) continue;
+      let at;
+      if (v === prodVersion) at = prodBuiltAt;
+      else if (probes >= WIN_PROBES) at = undefined;
+      else { probes += 1; try { at = await macBuilt(v); } catch { at = undefined; } }
+      if (at === null) continue;
       behind += 1;
       if (since === null && typeof at === 'number') { since = at; first = v; }
     }
