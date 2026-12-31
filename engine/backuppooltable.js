@@ -70,6 +70,35 @@ const isStr = (re, v) => typeof v === 'string' && re.test(v);
 const isPosInt = (n) => Number.isSafeInteger(n) && n > 0;
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
+/* The k least items by less(), in order, without sorting them all in one turn (plan section 1: bounded work per turn,
+   review a3 round 1): a max-heap of size k, fed one item at a time, then drained; step() runs after every item. */
+async function leastK(items, k, less, step) {
+  const h = [];
+  const up = (i) => { while (i > 0) { const p = (i - 1) >> 1; if (!less(h[p], h[i])) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
+  const down = (i) => {
+    for (;;) {
+      const l = 2 * i + 1, r = l + 1;
+      let m = i;
+      if (l < h.length && less(h[m], h[l])) m = l;
+      if (r < h.length && less(h[m], h[r])) m = r;
+      if (m === i) return;
+      [h[m], h[i]] = [h[i], h[m]]; i = m;
+    }
+  };
+  if (k <= 0) return [];
+  for (const x of items) {
+    if (h.length < k) { h.push(x); up(h.length - 1); } else if (less(x, h[0])) { h[0] = x; down(0); }
+    await step();
+  }
+  const out = new Array(h.length);
+  for (let i = h.length - 1; i >= 0; i--) {   // drained largest first, so out ends least first
+    out[i] = h[0];
+    const last = h.pop();
+    if (h.length) { h[0] = last; down(0); }
+    await step();
+  }
+  return out;
+}
 // A disk that cannot flush (some network and FUSE mounts): as securewrite's flushOrThrow (FLUSH_UNSUPPORTED), the flush
 // is skipped, since no stronger guarantee is possible there (review a2 round 3).
 /* Undefined on win32 (#1732 fs-const-platform-flag): captured here and ORed in undefined-safe. Where it is missing, the
@@ -123,6 +152,13 @@ const fileFor = (org, member) => backupstate.tableFileFor(org, member);
 function sizeOk(size, goodLen, tornAt, knownEnd) {
   const n = Number(size);
   return tornAt === null ? n === goodLen : n >= goodLen && n <= Math.max(goodLen, knownEnd);
+}
+/* The names eviction never takes: the last completed manifest's, the pending manifest's, and the run's predictions. */
+function namesOf(manifestNames, pending, keepNames) {
+  const out = new Set(manifestNames);
+  if (pending && Array.isArray(pending.names)) for (const nm of pending.names) out.add(nm);
+  if (keepNames) for (const nm of keepNames) out.add(nm);
+  return out;
 }
 function coded(code, message, cause) { return Object.assign(new Error(`backuppooltable: ${message}`), { code }, cause ? { cause } : {}); }
 
@@ -431,7 +467,14 @@ class Table {
     for (const n of names) { if (!isStr(NAME_RE, n)) throw new TypeError('backuppooltable: a manifest name is 64 hex'); next.add(n); }
     this.manifestNames = next;
   }
-  setPending(pending) { this.pending = pending && typeof pending === 'object' ? JSON.parse(JSON.stringify(pending)) : null; }
+  // A pending manifest's names (plan section 5: its distinct names, in `names`) are protected from eviction, so a
+  // `names` that is not a list of pool names is refused rather than silently protecting nothing (review a3 round 1).
+  setPending(pending) {
+    if (pending && typeof pending === 'object' && pending.names !== undefined && !(Array.isArray(pending.names) && pending.names.every((nm) => isStr(NAME_RE, nm)))) {
+      throw new TypeError('backuppooltable: a pending manifest\'s names are pool names');
+    }
+    this.pending = pending && typeof pending === 'object' ? JSON.parse(JSON.stringify(pending)) : null;
+  }
 
   /* The whole table, atomically, as a job in the queue (no change lands mid-snapshot). Bounded turns; past its deadline
      it throws 'deadline' and the file is as it was. Residual, stated: the final join and the write are one synchronous
@@ -443,7 +486,8 @@ class Table {
     const clock = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
-    const evict = opts.evict && typeof opts.evict === 'object' ? opts.evict : null;
+    // Any evict but a whole { indexCap } is refused below (true, 5 and [] have no whole indexCap).
+    const evict = opts.evict || null;
     if (evict && !(Number.isSafeInteger(evict.indexCap) && evict.indexCap >= 0)) throw new TypeError('backuppooltable: evict needs a whole indexCap');
     if (evict && evict.keepNames !== undefined && !(evict.keepNames instanceof Set)) throw new TypeError('backuppooltable: evict.keepNames is a Set');
     // setStat and setManifestNames are memory only and not queued: the snapshot is taken here, when the job starts, and a
@@ -456,12 +500,16 @@ class Table {
     const step = async () => { if (++n % LINES_PER_TURN === 0) { await turn(); if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline'); } };
     const keptStats = stats.filter(([p]) => !keep || keep.has(p));
     const victims = evict ? await this.victims(evict, keptStats, manifestNames, pending, step) : new Set();
+    const victimSlot = new Map();   // name -> its slot in lines
     for (const [name, e] of this.names) {
       if (e.proved && victims.has(name)) {
-        // Evicted: written as applyDemote leaves it (the seals, then the proved seal), so a load reads a candidate.
+        // Evicted: written as applyDemote leaves it (the seals, then the proved seal), so a load reads a candidate. One
+        // slot of `lines`, so the check before the write can put the proved form back (review a3 round 1).
         const { md5, size, period } = e.proved;
-        for (const x of e.seals) lines.push(JSON.stringify(Object.assign({ t: 'c', n: name }, x)));
-        lines.push(JSON.stringify({ t: 'c', n: name, md5, size, period }));
+        const block = e.seals.map((x) => JSON.stringify(Object.assign({ t: 'c', n: name }, x)));
+        block.push(JSON.stringify({ t: 'c', n: name, md5, size, period }));
+        victimSlot.set(name, lines.length);
+        lines.push(block.join('\n'));
         await step();
         continue;
       }
@@ -483,6 +531,19 @@ class Table {
     for (const name of manifestNames) { lines.push(JSON.stringify({ t: 'm', n: name })); await step(); }
     if (pending) lines.push(JSON.stringify({ t: 'q', pending }));
     if (clock() > deadline) throw coded('deadline', 'the name table compaction passed its deadline');
+    // setManifestNames and setPending are not queued, so either may have run during the walk's turns. Their names are
+    // protected from eviction from the moment they are set: a victim protected NOW is written proved, as it was, and
+    // stays so in memory (review a3 round 1). Synchronous from here to the write, so nothing can run in between.
+    const nowProtected = this.protectedNames(evict);
+    for (const name of [...victims]) {
+      if (!nowProtected.has(name)) continue;
+      const e = this.names.get(name);
+      const { md5, size, lock, period } = e.proved;
+      const block = [JSON.stringify({ t: 'c', n: name, md5, size, period }), JSON.stringify({ t: 'p', n: name, md5, size, lock })];
+      for (const x of e.seals) block.push(JSON.stringify(Object.assign({ t: 'c', n: name }, x)));
+      lines[victimSlot.get(name)] = block.join('\n');
+      victims.delete(name);
+    }
     let body;
     try { body = lines.join('\n') + '\n'; } catch (err) { throw coded('toolarge', 'the name table is too large to write', err); }
     // The same guards as an append, read synchronously right before the synchronous write (nothing can run between): a
@@ -515,9 +576,7 @@ class Table {
     const statNames = new Set();
     for (const [, x] of keptStats) { for (const nm of x.names) statNames.add(nm); await step(); }
     const cap = evict.indexCap + statNames.size;
-    const protectedNames = new Set(manifestNames);
-    if (pending && Array.isArray(pending.names)) for (const nm of pending.names) protectedNames.add(nm);
-    if (evict.keepNames) for (const nm of evict.keepNames) protectedNames.add(nm);
+    const protectedNames = namesOf(manifestNames, pending, evict.keepNames);
     let proved = 0;
     const open = [];
     for (const [name, e] of this.names) {
@@ -526,12 +585,15 @@ class Table {
     }
     const excess = proved - cap;
     if (excess <= 0) return new Set();
-    open.sort((x, y) => (x[0] - y[0]) || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0));
-    return new Set(open.slice(0, excess).map((x) => x[1]));
+    const less = (x, y) => x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]);
+    return new Set((await leastK(open, excess, less, step)).map((x) => x[1]));
   }
+  protectedNames(evict) { return namesOf(this.manifestNames, this.pending, evict && evict.keepNames); }
 
   // Both walks yield every LINES_PER_TURN entries, as a load and a compaction do: a large table never holds the loop.
-  async counts() {
+  // Queued, so a stale table refuses them as it refuses a write (review a3 round 1: slice d acts on these answers).
+  counts() { return this.serial(() => this.countsNow()); }
+  async countsNow() {
     let proved = 0, seals = 0, i = 0;
     for (const e of this.names.values()) {
       if (e.proved) proved += 1;
@@ -543,19 +605,23 @@ class Table {
 
   /* Up to n names with no proof, oldest seal period first (then name): the HEAD pass at the seal cap asks about these,
      and drops each one answered `unknown` (no row means no object, plan section 1). A proved name is never offered. */
-  async oldestSealNames(n) {
-    if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('backuppooltable: oldestSealNames needs a whole count');
-    const open = [];
+  oldestSealNames(n) {
+    if (!Number.isSafeInteger(n) || n < 0) return Promise.reject(new TypeError('backuppooltable: oldestSealNames needs a whole count'));
+    return this.serial(() => this.oldestSealNamesNow(n));
+  }
+  async oldestSealNamesNow(n) {
     let i = 0;
+    const step = async () => { if (++i % LINES_PER_TURN === 0) await turn(); };
+    const open = [];
     for (const [name, e] of this.names) {
-      if (++i % LINES_PER_TURN === 0) await turn();
+      await step();
       if (e.proved || e.seals.length === 0) continue;
       let oldest = e.seals[0].period;
       for (const x of e.seals) if (x.period < oldest) oldest = x.period;
       open.push([oldest, name]);
     }
-    open.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0) || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0));
-    return open.slice(0, n).map((x) => x[1]);
+    const less = (x, y) => x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]);
+    return (await leastK(open, n, less, step)).map((x) => x[1]);
   }
 }
 
