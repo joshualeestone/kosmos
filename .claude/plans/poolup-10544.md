@@ -1,6 +1,6 @@
 # poolup-10544: the Mac uploads to the chunk pool (kosmos#10544, Mac side, slices ii + iii)
 
-VERSION 5.22 (written whole after nine design reviews, then rounds 10 to 31 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
+VERSION 5.23 (written whole after nine design reviews, then rounds 10 to 32 edited in place); it replaces versions 1 to 4 (the review log keeps their history).
 Three properties carry it:
 - P1. A pool manifest names ONLY pool keys.
 - P2. An object at a pool key counts only when the Mac KNOWS it holds exactly bytes this Mac sealed: its PUT answered
@@ -24,7 +24,7 @@ Three properties carry it:
   HASH SEPARATES THE TWO KINDS (review 31): #12033's contentHash covers the weekly namingKeyId and files[].chunks; a pool
   manifest's hash also covers the POOL naming key id and its pool names, so a pool run never answers unchanged against
   a weekly manifest, nor a weekly run against a pool one; and a pool run's write drops `sealed` whenever a name of the
-  run was demoted (NoSuchKey or unknown), a rotation happened, or the pool bucket changed, as withRun already does for
+  run was demoted for any reason (sections 3 and 5), a rotation happened, or the pool bucket changed, as withRun already does for
   staleIndex and a bucket change, so its weekly fall-through never answers unchanged against a manifest that names a
   missing object or another bucket; ONE pool run that
   ends without a completed manifest or an unchanged answer (transient, access, abandon, any cause) FALLS
@@ -62,7 +62,7 @@ namingKeyId the table file was created for, written to the state only AFTER that
 (the period string from the probe's answer, or for a run that could not probe, from its manifest key; never the Mac's
 clock): rotations, the weekly-mode mark WITH ITS REASON (choice: 2e chose weekly; or failure: any other cause), the
 weekly-by-choice mark (this period's backup COMPLETED in weekly mode and the period's weekly-mode reason is choice,
-set in the same state write that records the completed manifest; a weekly run made weekly only by an earlier run's choice mark,
+set in the same state write that records the completed manifest, or in the write that records a weekly unchanged ending, which can only have matched a weekly manifest, by the hash separation; a weekly run made weekly only by an earlier run's choice mark,
 then interrupted and completed later, still sets it; a reason never moves from failure back to choice), the pool-lists-used-up mark, the
 fill-done mark; the POOL-RUN-STARTED mark {period, started, kind: run or fill} (2a; it covers a fill too); the
 WEEKLY-TABLE mark {period} (below); ROTATION OWED (true or null, below); plus poolOffUntil and
@@ -732,3 +732,6 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   change); unchanged endings never set the weekly-by-choice mark (they do, in a choice period over a weekly manifest);
   a weekly unchanged ending could clear accessFaultSince (only a pool run's does). NITs: #12033's cap test quoted; the
   recorded outcome names the unchanged case.
+- Design review 32 (sonnet) on 5.22: 0 BLOCKER, 0 WARNING, 0 CONVENTION, 2 NIT, both edited in (5.23). CONVERGED:
+  the first round with no BLOCKER, WARNING or CONVENTION (rounds 1 to 32, valve 40). Next: build slice by slice from
+  this plan, with kosmos-relay#1178 and the #12033 fall-through flag first.
