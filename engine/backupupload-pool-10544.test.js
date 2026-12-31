@@ -82,7 +82,7 @@ function coordinator(b, opts) {
       for (const n of body.names) {
         if (rows.has(n)) { const key = keyOf(n, o.owner || OWNER, o.keyEpoch || 1); heads.push({ key, url: urlFor(b, key, signedAt, 300, 'host') }); } else unknown.push(n);
       }
-      const data = { expires_at: iso(expMs), heads, unknown };
+      const data = { epoch: o.keyEpoch || 1, expires_at: iso(expMs), heads, unknown };
       if (o.tamper) o.tamper(data, route);
       return { ok: true, data };
     }
@@ -121,7 +121,6 @@ test('a pool grant answer that does not bind each name is refused', async () => 
       'chunk uploads too': (d) => { d.uploads = [d.pool_uploads[0]]; },
       'not write-once': (d) => { delete d.pool_uploads[1].headers['if-none-match']; },
       'another MD5': (d) => { d.pool_uploads[1].headers['content-md5'] = md5b64(Buffer.from('x')); },
-      'a repeated url': (d) => { d.pool_uploads[1].url = d.pool_uploads[0].url; d.pool_uploads[1].key = d.pool_uploads[0].key; },
     };
     for (const [what, tamper] of Object.entries(cases)) {
       const c = coordinator(b, { tamper });
@@ -230,11 +229,11 @@ test('a HEAD is classified: 403 denied, 404 absent, 5xx and 429 retry, a redirec
     const url = h.heads.get(pname(1)).url;
     const key = keyOf(pname(1));
     assert.equal((await up.headPool(fetch, url)).kind, 'absent');
-    for (const [status, kind, headers] of [[403, 'denied'], [503, 'retry'], [429, 'retry'], [301, 'refused', { location: 'https://example.invalid/x' }], [400, 'refused']]) {
+    for (const [status, kind, headers] of [[403, 'denied'], [503, 'retry'], [429, 'retry'], [301, 'refused', { location: `${b.base}/bucket/elsewhere` }], [400, 'refused']]) {
       b.script.set(key, [[status, headers]]);
       assert.equal((await up.headPool(fetch, url)).kind, kind, String(status));
     }
-    assert.equal(b.seen.filter(([, k]) => k !== key).length, 0, 'the redirect was not followed');
+    assert.equal(b.seen.filter(([, k]) => k === 'elsewhere').length, 0, 'the redirect (to this same bucket) was not followed');
     assert.equal((await up.headPool(fetch, 'http://127.0.0.1:1/bucket/x', 2000)).kind, 'retry', 'a refused connection');
   } finally { await b.close(); }
 });
@@ -258,6 +257,8 @@ test('a pool-head answer that does not account for each name exactly, or whose l
       'expires_at disagrees': (d) => { d.expires_at = iso(Date.now() + 60 * 60 * 1000); },
       'url without its key': (d) => { d.heads[0].url = d.heads[0].url.replace(encodeURIComponent(pname(1)), 'x'); },
       'not lists': (d) => { delete d.unknown; },
+      'no epoch': (d) => { delete d.epoch; },
+      'lasts under a minute': (d) => { d.heads[0].url = d.heads[0].url.replace('X-Amz-Expires=300', 'X-Amz-Expires=30'); d.expires_at = iso(Date.parse(d.expires_at) - 270 * 1000); },
     };
     for (const [what, tamper] of Object.entries(cases)) {
       const c = coordinator(b, { rows, tamper });
@@ -281,4 +282,53 @@ test('pool-head refusals keep askSigned\'s reading: no read key is pool-off for 
   assert.deepEqual([off.ok, off.out.status, off.out.code], [false, 400, 'backup_pool_off']);
   const busy = await up.askPoolHead(refusing('x', { status: 409, code: 'read_needs_escrowd' }), [pname(1)], OWNER, null, '1');
   assert.deepEqual([busy.out.status, busy.out.code], [409, 'read_needs_escrowd']);
+});
+
+test('review b1 r1: a moved member reads as otherEpoch from a pool grant and from pool-head, never as a malformed key', async () => {
+  const b = await bucket();
+  try {
+    const e = entry(1);
+    const g = await up.askPoolGrant(coordinator(b, { keyEpoch: 2 }).macRequest, [e], OWNER, null, '1');
+    assert.deepEqual([g.ok, g.out.otherEpoch], [false, 2]);
+    // pool-head under another epoch: all unknown there says nothing about epoch 1's objects, so it is refused.
+    const h = await up.askPoolHead(coordinator(b, { keyEpoch: 2 }).macRequest, [pname(1)], OWNER, null, '1');
+    assert.deepEqual([h.ok, h.out.otherEpoch], [false, 2]);
+    const h2 = await up.askPoolHead(coordinator(b, { keyEpoch: 2, rows: [pname(1)] }).macRequest, [pname(1)], OWNER, null, '1');
+    assert.deepEqual([h2.ok, h2.out.otherEpoch], [false, 2]);
+    // A key under another epoch than an answer naming ours is malformed, not moved.
+    const mixed = coordinator(b, { rows: [pname(1)], tamper: (d, r) => { if (r === up.POOL_HEAD_ROUTE) { const hh = d.heads[0]; hh.key = hh.key.replace('/1/pool/', '/2/pool/'); hh.url = hh.url.replace('/acct1/1/', '/acct1/2/'); } } });
+    const h3 = await up.askPoolHead(mixed.macRequest, [pname(1)], OWNER, null, '1');
+    assert.deepEqual([h3.ok, h3.out.otherEpoch], [false, undefined]);
+  } finally { await b.close(); }
+});
+
+test('review b1 r1: the epoch is required as a context id, before anything is sent', async () => {
+  const c = coordinator({ base: 'http://127.0.0.1:1' });
+  for (const bad of [null, undefined, 1, '0', 'x']) {
+    assert.equal((await up.askPoolGrant(c.macRequest, [entry(1)], OWNER, null, bad)).ok, false, String(bad));
+    assert.equal((await up.askPoolHead(c.macRequest, [pname(1)], OWNER, null, bad)).ok, false, String(bad));
+  }
+  assert.equal(c.bodies.length, 0);
+});
+
+test('review b1 r1: only a strong ETag proves or matches; a weak or half-quoted one does not', async () => {
+  const b = await bucket();
+  try {
+    const e = entry(1);
+    const c = coordinator(b);
+    const g = await up.askPoolGrant(c.macRequest, [e], OWNER, null, '1');
+    await up.putPool(fetch, g.uploads[0], e.object);
+    const h = await up.askPoolHead(c.macRequest, [e.name], OWNER, null, '1');
+    const seal = { md5: md5hex(e.object), size: e.object.length };
+    for (const [etag, proves] of [[`"${seal.md5}"`, true], [seal.md5, true], [`W/"${seal.md5}"`, false], [`"${seal.md5}`, false]]) {
+      b.script.set(keyOf(e.name), [[200, { etag, 'content-length': String(seal.size) }]]);
+      assert.equal(up.headProves(await up.headPool(fetch, h.heads.get(e.name).url), [seal]) === seal, proves, etag);
+    }
+    assert.equal(up.storedMatches({ kind: 'stored', etag: '' }, ''), false);
+  } finally { await b.close(); }
+});
+
+test('review b1 r1: fetch refusing a HEAD request itself is refused, not retried', async () => {
+  const refuse = async () => { throw new TypeError('Invalid URL'); };
+  assert.equal((await up.headPool(refuse, 'not a url')).kind, 'refused');
 });
