@@ -478,15 +478,21 @@ test('review c1 r7 W1: one 403 in a short first answer waits for the pass end, w
   assert.equal(c2.bodies.length, 1);
 });
 
-test('review c1 r7 W2: charged counts extensions, not row-less unknowns; the last answer\'s remaining figures are returned', async () => {
-  const { t } = await tableWith([1, 2, 3, 4, 5], SHORT);
-  const r = await run(coordinator({ rows: [pname(1)] }), bucket(), t, [1, 2, 3, 4, 5].map(pname));
+test('review c1 r7 W2: charged sums the extensions of every answer, not row-less unknowns; the LAST answer\'s remaining figures are returned', async () => {
+  const ids = Array.from({ length: 503 }, (_, i) => i + 1);
+  const { t } = await tableWith(ids, SHORT);
+  // Answer 1: 500 names, 498 with a row; answer 2: 3 names, 1 with a row (names 2 and 3 of it unknown, never charged).
+  const rows = ids.filter((i) => i !== 7 && i !== 9 && i !== 502 && i !== 503).map(pname);
+  let n = 0;
+  const c = coordinator({ rows, tamper: (d) => { n += 1; d.remaining = { objects: 1000 - n, bytes: null }; d.pool_lists_remaining = 40 - n; d.manifests_remaining = 21 - n; } });
+  const r = await run(c, bucket(), t, ids.map(pname));
   assert.equal(r.ok, true, r.because);
-  assert.equal(r.asked.length, 5);
-  assert.equal(r.charged, 1);
-  assert.deepEqual(r.remaining, { objects: 990, bytes: null });
-  assert.equal(r.poolListsRemaining, 39);
-  assert.equal(r.manifestsRemaining, 20);
+  assert.equal(c.bodies.length, 2);
+  assert.equal(r.asked.length, 503);
+  assert.equal(r.charged, 498 + 1, 'summed over both answers');
+  assert.deepEqual(r.remaining, { objects: 998, bytes: null }, 'the last answer\'s');
+  assert.equal(r.poolListsRemaining, 38);
+  assert.equal(r.manifestsRemaining, 19);
 });
 
 test('review c1 r7 N3: links running out with two or more requests, all 403, is access; with one, weekly', async () => {
