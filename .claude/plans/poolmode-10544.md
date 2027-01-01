@@ -41,7 +41,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     the pool naming key id, parent P4 "THE HASH SEPARATES THE TWO KINDS"), so slice d passes no lastSealed to a pool
     run until c3; a hand-over is never pooled;
   - the table lacks `peek`, `statOf`, `entry` or a `names` Map (what predictFiles, storeBatch and extendPass read:
-    backuppoolpredict.js:47, :74; backuppoolwalk.js:104; backuppoolextend.js:100);
+    backuppoolpredict.js:47, :74; backuppoolwalk.js:104; backuppoolextend.js:100), or any of the writers storeBatch
+    and extendPass call, `prove`, `demote`, `drop`, `addSeal`, `setAside` (backuppooltable.js:471-509; review 4 N11);
   - `deps.poolGate` or `deps.poolRegate` is not a function, or `deadlineMs` is not finite (bounded work, parent section 1);
   - the pool key `${ctx.org}/${ctx.member}/${ctx.epoch}/pool/<64 hex>` is longer than MAX_KEY_LEN (256,
     backupsnapshot.js:127): ctx ids may be 128 characters each (CTX_ID_RE, backupformat.js:221), and the pre-walk
@@ -53,10 +54,11 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   (backupsnapshot.js:838) for BOTH extendPass and storeBatch.
 
 ### 2. The answer: a `pool` field, and the fall-through rule
-- takeSnapshot sets `state.pool = { bucketPrefix, charge: { objects: 0, bytes: 0 } }` before rootsOf when pool mode
-  is on (as it sets `state.statEntries`, backupsnapshot.js:765), so its catch (:769-772) sees it. `bucketPrefix` starts
-  as the pool input's `bucket.prefix` when it is a non-empty string, else null, read only after the object check
-  above. `state.pool.charge` IS the running charge: section 5's `run.charge` is this same object (review 1 W6), so a
+- takeSnapshot sets `state.pool = { bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demoted: 0 }` before rootsOf
+  when pool mode is on (as it sets `state.statEntries`, backupsnapshot.js:765), so its catch (:769-772) sees it.
+  `bucketPrefix` starts null and is filled only after the pool refusals pass (after :824, section 1), from the pool
+  input's `bucket.prefix` when that is a non-empty string (review 4 N15): the object check comes first, so a
+  malformed pool can never throw while reading it, and an answer before the refusals carries null. `state.pool.charge` IS the running charge: section 5's `run.charge` is this same object (review 1 W6), so a
   `threw` answer reports what was charged before the throw.
 - Every pool-mode answer is `ok: false` with a person-facing `because` (backuprun reads `ok === true` as a stored
   snapshot, backuprun.js:290; review 1 W5, review 2 N9), `added` empty (no weekly chunk is stored in pool mode), and carries
@@ -75,7 +77,11 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     `{ end: 'threw' | 'failed', because: <the answer's own because>, fallThrough: true, reason: 'failure' }`, MERGED
     OVER `state.pool` (so it carries the run's bucketPrefix, charge and demoted; review 2 N10, review 3 N12), to any
     pool-mode answer that carries no `pool`, so a fail path nobody marked still falls through.
-  - `demoted` (review 3 W3): the number of distinct pool names demoted in the run for any reason, the pass's
+  - `demoted` (review 3 W3): the number of distinct pool names demoted in the run by an extend (review 4 N8: not "for
+    any reason"; storeBatch's two `table.demote` calls, backuppoolwalk.js:189 and :267, are not counted: both demote
+    an entry that was PROVED, and at classify time every PROVED name is settled or short, :350-357, so a candidate
+    or fresh name reaching them is never PROVED; if one ever were, it is re-proved or the batch stops in the same
+    call, and P4's concern is a name the run relied on that could not be kept, which is the extend's demotion), the pass's
     `r.demoted` plus every name storeBatch demotes (section 9), kept on `state.pool.demoted` (starts 0) so a `threw`
     answer carries it too. Parent P4 (poolup-10544.md:26-29) has the pool run's write drop `sealed` whenever a name
     of the run was demoted; that write is c3's and d's, and this count is what they read. It counts names, not
@@ -97,8 +103,17 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     set from a pool answer: it is `input.bucket` when an index was given (:861, as today) and null otherwise, so
     withRun never reads a pool bucket as the weekly bucket changing (backupstate.js:543).
 - A pool ending keeps today's flags where today's ending has them (`newPeriod`, `tooLarge`, `personActs`,
-  `measuredStop`, `overPlan`, `overAllowance`, `stoppedBefore`), so backuprun's reading of them does not change
-  meaning. A storeBatch `newPeriod` ending carries `newPeriod: true` too (review 1 N18), and
+  `overPlan`, `overAllowance`, `stoppedBefore`), so backuprun's reading of them does not change meaning.
+- EXCEPT `measuredStop` (review 4 W5): backuprun keeps any `result.measuredStop` as the next run's prior stop
+  (backuprun.js:292), and priorStop then refuses later weeks (backupsnapshot.js:953-959). A pool stop is measured on
+  the pool's estimate (the real pool key length, no :1026 correction), which is not the weekly run's, so a pool stop
+  followed by a fallback that fails for another reason would stop later weeks on a figure the weekly run never
+  measured. So a pool answer NEVER carries a top-level `measuredStop`; the pool's is carried as
+  `pool.measuredStop` for d to read if it wants it, and the one backuprun keeps is the weekly fallback's own. A
+  `precheck` answer is today's pre-check answer unchanged and keeps its flags (priorStop's `stoppedBefore` is read,
+  not measured, there).
+- The `precheck` pool field carries `bucketPrefix`, `charge` and `demoted` too, as every pool answer does (review 4
+  N13): `{ end: 'precheck', because, fallThrough: false, reason: null }` merged over state.pool. A storeBatch `newPeriod` ending carries `newPeriod: true` too (review 1 N18), and
   `grantedPeriod` (the grant's period) as the weekly walk's wrong-period grant does (:1031): storeBatch's two
   newPeriod stops (backuppoolwalk.js:285, :321) gain a `grantedPeriod` field (g.period, g2.period), which c2c copies
   (review 2 N11). statEntries ride every answer as in c2b (:773-774), unchanged.
@@ -134,9 +149,11 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   W2): the rows' `shortNames` leave out a PROVED name whose lock has lapsed (backuppoolpredict.js:49, `lock <= nowMs`
   is not short), while extendPass sends every PROVED name with a lock below floorMs, lapsed ones included
   (backuppoolextend.js:127). So the rows alone under-count what the pass will send.
-- `await deps.poolGate({ files: listed.files, predictions: rows, skipped: listed.skipped, keyLen, extendNames: short })`
-  after the prediction and before the extend pass. keyLen is the pool key's byte length (section 1), which the manifest
-  bound in slice d needs. THE PRE-CHARGE RULE, stated in the view's contract: the pass is charged `short.length`
+- `await deps.poolGate({ files: listed.files, predictions: rows, skipped: listed.skipped, skippedExtra:
+  listed.skippedExtra, maxFile, keyLen, extendNames: short })` after the prediction and before the extend pass. keyLen
+  is the pool key's byte length (section 1), which the manifest bound in slice d needs; skippedExtra (the skips past
+  maxSkipped, backupsnapshot.js:274) and maxFile (:796, what chunksMax reads at :938) are what the weekly bound
+  reads, so d's arithmetic can match it (review 4 N12). THE PRE-CHARGE RULE, stated in the view's contract: the pass is charged `short.length`
   objects and 0 bytes against the answer's worstCase before anything is sent (section 5), so a worstCase under
   `short.length` objects ends `budget` with nothing sent; d's worst case must count every name in `extendNames` once,
   lapsed ones included. The arithmetic is slice d's; c2c fixes only the call and the answer's shape.
@@ -158,7 +175,7 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   `budget` with no request sent. After it, the names it did not ask are refunded (`short.length - r.asked.length`,
   as storeBatch's own extend does, backuppoolwalk.js:161-164): asked is an upper bound on the relay's charge
   (backuppoolextend.js:10-14).
-- `extendPass({ macRequest, fetch, now }, table, predictFiles' distinct `names`, { owner, bucket:
+- `extendPass({ macRequest, fetch, now }, table, short, { owner, bucket:
   state.pool.bucketPrefix ? { prefix } : null, epoch, floorMs })`. Not ok ends with its `end`, `code` and `moved`.
 - W6: a returned `r.bucketPrefix` (set only when the caller gave none, backuppoolextend.js:147) becomes
   `state.pool.bucketPrefix` before the first storeBatch, which gets it as `ctx.bucket`. It is copied from EVERY
@@ -212,8 +229,12 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   `deps.poolRegate({ phase: 'walk', demoted, asked: 0, remaining, charge })` first, and cleared, where `remaining` is
   the last NON-NULL figure seen in the run (the pass's, then each storeBatch answer's that is not null), or null when
   none was ever seen (review 1 N17, open question 2 adopted; review 2 W4: a batch whose names are all PROVED past the
-  floor asks nothing, backuppoolwalk.js:354-360, and answers null, which must not replace a known figure). Its answer is read as in section 6. So no item of a demoted file is sent under a worst case that
-  did not count it. This DEPARTS from the parent (review 1 W8; D13).
+  floor asks nothing, backuppoolwalk.js:354-360, and answers null, which must not replace a known figure). Its answer
+  is read as in section 6, and, as after the pass (section 6), a go is followed by `lowLeft(lastRemaining,
+  run.weeklyCost)` on the new weeklyCost: low ends `budget` before that storeBatch is called (review 4 W1: a raised
+  weeklyCost is otherwise first compared only after a grant's links are used, backuppoolwalk.js:287, :335, so one
+  group of 16 could be granted and PUT). So no item of a demoted file is sent under a worst case that did not count
+  it. This DEPARTS from the parent (review 1 W8; D13).
 - storeBatch is called as `storeBatch({ macRequest, fetch, now, sleep }, table, items, { owner, epoch, period,
   floorMs, bucket, demotedBefore }, run)` with the ONE run object (charged in place across batches). An ok answer
   fills `objects[name] = proved.get(name).key` for each item. From EVERY answer, before branching on `ok` (review 3
@@ -228,8 +249,9 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   (company) or `tooManyPieces` (plan); (2) the chunks loop (:1182-1188) is SKIPPED in pool mode: it reads
   `added.get(name) || index.get(name)`, every pool name misses both, and it would answer 'a chunk the manifest names
   has no stored key' (:1186) on every run; the manifest's chunks are c3's; (3) `nothing` when
-  `Object.keys(objects).length === 0`, judged in place of `chunks.length` (:1189); (4) the period check (:1205-1211)
-  ends `newPeriod` with `newPeriod: true`; (5) `noManifest`: every batch stored, no manifest sealed or asked for (c3
+  `Object.keys(objects).length === 0`, judged in place of `chunks.length` (:1189); (4) `usable(tEnd)` (:1206), which
+  answers `failed` with the default pool field (review 4 N14); (5) the period check (:1207-1211) ends `newPeriod`
+  with `newPeriod: true`; (6) `noManifest`: every batch stored, no manifest sealed or asked for (c3
   adds it), fallThrough.
 - Every ending after the gate says go, throws included, falls through (section 2). storeBatch and extendPass never
   reject (backuppoolwalk.js:6, backuppoolextend.js:106-107), and a throwing seal is caught inside storeBatch
@@ -238,7 +260,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 
 ### 9. storeBatch and extendPass changes
 - `ctx.demotedBefore` (c2a round 9 N1): `demotedOnce` (backuppoolwalk.js:158) starts as
-  `new Set(ctx.demotedBefore || [])` (refused, `weekly`, if given and not iterable). So a name the extend pass demoted,
+  `new Set(ctx.demotedBefore || [])` (refused, `weekly`, if given and neither a Set nor an Array: a string is
+  iterable and would seed its characters; review 4 N16). So a name the extend pass demoted,
   proved again by a HEAD and demoted a second time by the in-walk extend, is `access` at that second demotion (P3: one
   extend, plus the HEAD-proved name's extend), with no third /extend of it. The header (backuppoolwalk.js:12) names
   the field.
@@ -274,9 +297,13 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   since an excuse is a claim (:362): storeBatch and predictFiles and extendPass (called from backupsnapshot now, and
   extendPass already from backuppoolwalk.js:162), askPoolGrant (backuppoolwalk.js:277), putPool (:298), askPoolHead
   (:205), headPool (:220), headProves (:223), askExtend (backuppoolextend.js:132) and putRetention (:169). The rest of
-  the pool excuses stay, each still true: readHeader, startTable, loadTable, sealCapFor (the table load is slice d's),
-  storedMatches, poolListsUsedUp, poolBatchesOf and askManifestPool (c3's manifest phase); none has a caller outside
-  its own module today. Nothing checks EXCUSED for staleness (findOrphans skips it; only TRIAGED has a comes-off test,
+  the pool excuses stay: readHeader, startTable, loadTable, sealCapFor (the table load is slice d's), storedMatches,
+  poolListsUsedUp, poolBatchesOf and askManifestPool; none has a caller outside its own module today. Four of them
+  say "the walk uses it in slice c of .claude/plans/poolup-10544.md", which is false after c2c (review 4 W7), and are
+  REWRITTEN: poolListsUsedUp (:35), poolBatchesOf (:36) and askManifestPool (:40) name c3's manifest phase as their
+  caller; storedMatches (:33, backupupload.js:1029) names the inline duplicate in storeBatch
+  (backuppoolwalk.js:300) and the slice that will either call it there or remove it. Rejected: have storeBatch call
+  storedMatches now, which changes c2a's tested breaker for no behaviour gain in a slice that adds no PUT path. Nothing checks EXCUSED for staleness (findOrphans skips it; only TRIAGED has a comes-off test,
   engine.reachable.test.js:812), so this is by hand and the PR lists the ten.
 - sourcehash-10544.test.js (review 1 W3): backupsnapshot is a SCAN_RULES_MODULES module (sourcehash.js:18), and the
   test fails on any direct require of one that is neither listed nor in EXEMPT (sourcehash-10544.test.js:49-58). Its
@@ -354,9 +381,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   bounds the calls to the number of batches, and nothing is spent between a demotion and the next storeBatch call.
   Weakest premise (review 3 CONVENTION 9): that the walk sends nothing outside storeBatch; a later slice adding any relay
   request in the walk (a probe, a fill) must re-gate before it too.
-- D9: one shared `shortNamesOf`, so the pre-charge can never differ from what extendPass sends. Weakest premise
-  (review 3 CONVENTION 9): that the table does not change between the two calls; nothing writes it between the gate and the
-  pass in one run (the journal writes only on a relay answer), and C9 pins the list itself with a literal.
+- D9: one shared `shortNamesOf`, and its answer `short` is itself the list handed to extendPass as its predicted
+  names (review 4 N10). extendPass's own filter (backuppoolextend.js:123-128, the same loop) is idempotent on it, so
+  what is charged is exactly what the pass may send, with no premise about the table between two readings. Weakest
+  premise: that extendPass keeps that filter idempotent (it only drops names, never adds); C9 pins it.
 - D10: demotedBefore holds the PASS's demoted names only. Names are queued at most once per run (section 7), so no name
   reaches two storeBatch calls and no batch's demotions need carrying to the next. Weakest premise: that dedup; C19
   asserts a repeated piece across files is one item in one batch.
@@ -441,6 +469,11 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | the same listing as the weekly run (review 1 B1, review 2 B1) | 3 | C4, C26 |
 | moved split into epoch and bucket (review 1 W14) | 2, 9 | C17 |
 | owner org/member | 1 (D5) | C3 |
+| production unchanged: backuprun passes no pool | 11 | C24 |
+| statEntries equal in pool and weekly mode | 7 | C25 |
+| c2a round 9 leftover arms of storeBatch | 9 | C27 |
+| no top-level measuredStop on a pool answer (review 4 W5) | 2 | C33 |
+| the estimate at the real key length, exposed by a hook (review 4 W6) | 7 | C16 |
 
 ## Checks to write
 New files: engine/backupsnapshot-poolmode-10544.test.js (hooks and endings, through the seams) and
@@ -508,7 +541,9 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   Mutants: `<=` in place of `<` (B appears): red; a lapsed lock left out as predictFiles does (C missing): red; no
   dedup (A twice): red.
 - C10 W6: the fake relay's /extend answer names bucket X and its grant bucket Y: storeBatch ends `moved` with
-  `pool.moved === 'bucket'`. CONTROL: grant under X reaches noManifest. Mutant: storeBatch not given the pass's bucket
+  `pool.moved === 'bucket'`. The shared fake gains `grantBucket: '<segment>'` (review 4 N18), the bucket segment
+  every grant names from the FIRST one on; today's `altBucket` switches only when `grants > 1`
+  (backuppoolwalk-10544.test.js:85), so it cannot put the first grant in Y. CONTROL: grant under X reaches noManifest. Mutant: storeBatch not given the pass's bucket
   (it fixes Y itself): red.
 - C11 The regate after the pass: the pass demotes N (unknown), which allProved file A and not-allProved file B both
   hold: the regate's demoted is exactly [A] with why 'pass', asked is the pass's count, remaining is the pass's figure.
@@ -528,23 +563,32 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   names is not demoted; (d) a known-secrets reload between prediction and walk (through deps.yielder, as c2b's tests
   do) that changes no masked byte demotes nothing, and one whose new set holds a string in the file demotes it;
   (e) review 2 W4: batch 1 answers remaining R, batch 2 holds only names PROVED past the floor (asks nothing, answers
-  remaining null), then a demotion before batch 3: that re-gate gets R, not null. Mutants: the regate after the
+  remaining null), then a demotion before batch 3: that re-gate gets R, not null; (f) review 4 W1: a walk re-gate
+  answering go with a weeklyCost raised above the last non-null remaining ends `budget` with zero grants for that
+  batch (CONTROL: a raise to exactly the remaining proceeds). Mutants: the regate after the
   storeBatch call: red; a tag-based demotion in place of the names test (d's first half): red; the last answer's
-  remaining taken as is (null in (e)): red.
-- C15 W5, in a child process with --expose-gc: a 32 MiB file of seeded text bytes (printable ASCII from a seeded
-  generator, so backupscan's compressed-file rule, backupscan.js:250-262, never reads it as compressed and skips it;
-  review 2 N12) and `deps.maxText` of 64 MiB (MAX_TEXT, 4 MiB, backupsnapshot.js:81, would skip it as text too large
-at :1128-1131; review 3 W6), with the premise asserted first on what the walk did, not on the row (an empty table
-predicts nothing, so the row's names are null): the file's stat entry is written and storeBatch received at least
-eight items for it, batchBytes 1 MiB, deps.poolStoreBatch keeping
+  remaining taken as is (null in (e)): red; no lowLeft after a walk re-gate (a grant asked in (f)): red.
+- C15 W5, in a child process with --expose-gc: a 32 MiB file of seeded BINARY bytes with NULs in its first 8 KiB (so
+  looksLikeText is false, backupsnapshot.js:84-92, and maxText never applies) and `deps.scanFile` (the seam at :1053)
+  stubbed to `{ action: 'store', data: buf }` (review 4 W2: the real scan of 32 MiB of text through secretmask is the
+  slow, memory-hungry path the header at :75-79 measured, 14 MB at 2.5 s and 1.5 GB, and would measure the scanner,
+  not the items; so no maxText change), with the premise asserted first on what the walk did, not on the row (an
+  empty table predicts nothing, so the row's names are null): the file's stat entry is written and storeBatch
+  received at least eight items for it, batchBytes 1 MiB, deps.poolStoreBatch keeping
   the FIRST batch's items alive past the walk; after gc, arrayBuffers above the baseline are under 8 MiB (one batch of
   1 MiB plus one chunk of up to CDC.max, 4 MiB, with room; review 1 N15). Mutant: the item holding the subarray (the
   whole file buffer stays alive, about 32 MiB): red. Also: an item's seal() output opens under its pool name with the
   member's secret key (openVerifiedChunk) to the piece, twice.
-- C16 The estimate: a plan run with `deps.planExpectNothing` (so the plan's expectation, which charges PLAN_KEY_LEN
-  and 200 bytes a file, backupsnapshot.js:939-940, does not refuse first; review 1 W13) and a maxManifestJson between
-  the estimate at the real pool key length and at PLAN_KEY_LEN (140) reaches noManifest; at one byte below the
-  real-length estimate it ends `tooManyPieces`. Mutant: keyCharge in pool mode: red.
+- C16 The estimate, through a test-only hook (review 4 W6: no answer exposes the estimate, which is internal from
+  :945 on): `deps.onEstimate(estimate)`, called once in pool mode just before the backstop (:1180), named in
+  takeSnapshot's seam list beside deps.poolSeal. Plan runs with `deps.planExpectNothing` (so the plan's expectation,
+  which charges PLAN_KEY_LEN and 200 bytes a file, backupsnapshot.js:939-940, does not refuse first; review 1 W13):
+  (a) four runs, E(org, N): one file of N distinct pieces for N = 1 and 2, each under an org id and under one 10
+  characters longer (a pool key 10 bytes longer); `(E(long, 2) - E(short, 2)) - (E(long, 1) - E(short, 1)) === 10`.
+  The double difference cancels any estimate term that holds the org id once per run or per file, so it needs no
+  premise about the other terms;
+  (b) with maxManifestJson set to the reported estimate the run passes the backstop (reaches noManifest), and at
+  one below it ends `tooManyPieces`. Mutant: keyCharge in pool mode: red on (a) (the double difference is 0).
 - C17 W9, each forced, each `ok === false` with a because, `added.size === 0` and `fallThrough === true`: every
   storeBatch end through deps.poolStoreBatch (code carried; `newPeriod` also carries `newPeriod: true` and the
   stop's `grantedPeriod`, and the real storeBatch's grant in another period carries it too; `moved` carries its
@@ -568,10 +612,10 @@ eight items for it, batchBytes 1 MiB, deps.poolStoreBatch keeping
   state.pool.charge (threw reports zero; review 1 W6): red; the default replacing state.pool (threw's bucketPrefix
   and charge lost): red.
 - C19 demotedBefore, unit on storeBatch: N is a CANDIDATE holding its proved seal; its HEAD matches an OLD_WEEK seal
-  (a short headLockOf lock), its pool-head answer proves it, and every /extend of it answers unknown. The shared fake
-  gains an option for that (review 2 N19), `extendUnknown: Set` (names /extend answers unknown for while the
-  pool-head route still proves them), which is not today's `forget` (backuppoolwalk-10544.test.js:75, which makes the
-  pool-head answer unknown though a row exists: the inverse). Its premise line asserts the pool-head answer proves N. With `ctx.demotedBefore = new Set([N])` the batch
+  (a short headLockOf lock), its pool-head answer proves it, and every /extend of it answers unknown, through the
+  fake's EXISTING `extendForget` option (review 4 N9: backuppoolwalk-10544.test.js:117, used at :720 and :730; the
+  round-2 `extendUnknown` is withdrawn), not `forget` (:75, which makes the pool-head answer unknown: the inverse).
+  Its premise line asserts the pool-head answer proves N. With `ctx.demotedBefore = new Set([N])` the batch
   ends `access` after exactly ONE /extend naming N; without it, exactly TWO /extend requests name N before access
   (review 1 W10: without the Set, the same HEAD proves N again and its second extend is the second demotion, so both
   end access and only the count tells them apart). Mutant: demotedOnce not seeded: red on the count. A repeated piece
@@ -609,17 +653,19 @@ eight items for it, batchBytes 1 MiB, deps.poolStoreBatch keeping
   fits only when the index is small: with an index large enough to drop it, the pool run's files and skipped (gate
   view) equal a weekly run's with the same index (the optional root named in skipped both ways); with an empty index
   both take it (the control). Mutant: fits() reading 0 for the index in pool mode: red.
-- C28 D14, the index never names (review 2 B1): a pool run with a current index that holds an entry keyed by the
-  piece's POOL name (the name the walk computes at :1147) with a valid weekly key `o1/m1/<epoch>/<period>/<random>`
-  (review 3 W5: keyProblem, applied at backupsnapshot.js:856, needs segment 4 to be ctx.period, so a `chunks`
-  segment ends staleIndex before the walk), the entry otherwise current (backupEntryProblem passes), stores that
-  name through storeBatch (one pool PUT), its objects hold the POOL key, and the weekly key appears in no answer
-  field. Its premise line asserts the run passed the index checks (no staleIndex). Mutant: the weekly index reuse
-  (:1157, :1162) left in pool mode (the name is skipped, no PUT, objects hold the weekly key): red.
 - C27 storeBatch's c2a round 9 arms: a regrant refused before sending gives its charge back (run.charge as before the
   regrant), and a PUT retried past its link's deadline asks for a regrant (the "retry after its deadline" arm,
   backuppoolwalk.js:309). Mutants: no refund on the regrant's unreached refusal: red; `late` never true, so a retry
   past the deadline PUTs on the stale link instead of asking a regrant (review 3 N13): red on the regrant count.
+- C28 D14, the index never names (review 2 B1): a pool run with a current index that holds TWO entries for one piece
+  (review 4 W3: pool mode no longer computes the weekly name, so a lookup left in could use either), one keyed by its
+  WEEKLY name `chunkName(namingKey, piece)` and one by its POOL name (:1147), each with a valid weekly key
+  `o1/m1/<epoch>/<period>/<random>`
+  (review 3 W5: keyProblem, applied at backupsnapshot.js:856, needs segment 4 to be ctx.period, so a `chunks`
+  segment ends staleIndex before the walk), the entry otherwise current (backupEntryProblem passes), stores that
+  name through storeBatch (one pool PUT), its objects hold the POOL key, and the weekly key appears in no answer
+  field. Its premise line asserts the run passed the index checks (no staleIndex). Mutant: the weekly index reuse
+  (:1157, :1162) left in pool mode, by either name: red (the name is skipped, no PUT, objects hold a weekly key).
 - C29 The pass's remaining (review 3 W1): the fake relay's /extend answer carries a remaining one object below
   weeklyCost.objects; the regate answers go: the run ends `budget` with zero grants and PUTs. Same for bytes. CONTROL: a
   remaining equal to weeklyCost reaches noManifest, and a pass answering no remaining (null) is not held to it.
@@ -629,7 +675,10 @@ eight items for it, batchBytes 1 MiB, deps.poolStoreBatch keeping
   after the grant named bucket Y: the answer carries `pool.bucketPrefix === Y`; (b) the pass fixes X and then ends
   `weekly`: the answer carries X. Mutant: copying only from ok answers: red on both.
 - C31 demoted (review 3 W3): the pass demotes N1 and the walk's in-walk extend demotes N2 (a name PUT short, then
-  unknown on /extend): `pool.demoted === 2` on the noManifest answer; a run with no demotion answers 0; a `threw`
+  unknown on /extend through extendForget). The short PUT needs a lock the fake would not give by the relay's rule
+  (every retain_until_at lock is at or past ctxManifestLock, and c2a's 33-day option is short only early in the
+  week), so the shared fake gains `grantLockMs: (name) => ms` (review 4 W4), the lock a grant signs for that name,
+  and C31's premise line asserts that lock is below ctxManifestLock: `pool.demoted === 2` on the noManifest answer; a run with no demotion answers 0; a `threw`
   answer after the pass's demotion carries 1. Unit on storeBatch: `demoted` lists exactly N2, and a name in
   `ctx.demotedBefore` is not listed. Mutants: storeBatch returning no `demoted` (count 1): red; demotedBefore
   counted again: red.
@@ -637,6 +686,11 @@ eight items for it, batchBytes 1 MiB, deps.poolStoreBatch keeping
   otherEpoch ends `moved` with `moved: 'epoch'` (mutant: backuppoolwalk.js:169 forwarding without moved: red); a gate
   hook that advances deps.now past deadlineMs before answering go ends `deadline` with zero /extend requests
   (CONTROL: the same gate without the advance reaches the pass; mutant: no check after the gate: red).
+- C33 measuredStop (review 4 W5): a plan pool run stopped between files (:1172) answers `tooManyPieces` with
+  `pool.measuredStop` set and NO top-level `measuredStop`; fed through backuprun's keep (a backuprun test with a fake
+  takeSnapshot answering that pool result, then a weekly fallback failing with no measuredStop), the kept state has
+  no `stop`. CONTROL: a weekly answer with measuredStop is kept as today. Mutant: the pool answer carrying
+  measuredStop at the top: red.
 - M1 (a measurement, recorded here, not a test; open question 3 adopted): at MAX_FILES (500,000) with --expose-gc,
   heap after gc AND heap plus external (process.memoryUsage heapUsed, and heapUsed + external + arrayBuffers), the
   listing with its stamp strings (N3, about 57 MiB at c2b's estimate), a loaded table of 500,000 stat entries, the
@@ -752,3 +806,26 @@ open now.
     overAllowance and otherEpoch are decided NOT set on pool answers, with the reason (backuppoolextend.js:77,
     backupjob.js:132) and weakest premise (section 2). N13: C27's second arm has a mutant. N14: deadlineMs checked
     again after the gate, a new `deadline` ending (section 4); C32.
+- Plan round 4 (opus, blind, at 5eff967475): 0 BLOCKER, 6 WARNING, 1 CONVENTION, 11 NIT, every claim checked
+  against the code first; all true. All folded:
+  - W1 (a walk re-gate raising weeklyCost never met the last remaining; lowLeft acts after a grant's links,
+    backuppoolwalk.js:287, :335): lowLeft(lastRemaining, run.weeklyCost) after every walk re-gate go (section 7);
+    C14 (f).
+  - W2 (C15's 32 MiB text scan through secretmask, header measurements at backupsnapshot.js:75-79, looksLikeText
+    :84-92, seam :1053, confirmed): binary bytes with NULs and a stubbed deps.scanFile; the maxText change dropped.
+  - W3 (C28's mutant green, since pool mode computes no weekly name, :1145): two index entries, weekly name and pool
+    name; either lookup left in goes red.
+  - W4 (C31's short PUT unbuildable after the fake's retain_until_at move): a `grantLockMs` option, premise asserted.
+  - W5 (measuredStop kept by backuprun.js:292, priorStop at :953-959, confirmed): no top-level measuredStop on a pool
+    answer, carried as pool.measuredStop; the fallback's is the one kept (section 2); C33.
+  - W6 (C16's estimate unexposed): a test-only deps.onEstimate hook, and a key-length delta arm.
+  - CONVENTION 7 (four excuses say "the walk uses it in slice c", engine.reachable.test.js:33, :35, :36, :40,
+    confirmed; storeBatch's inline breaker at backuppoolwalk.js:300): the four rewritten; storedMatches names the
+    inline duplicate (section 11), with the rejected alternative.
+  - N8: `demoted` counts extend demotions only, the two table.demote sites (:189, :267) named with why. N9: C19 uses
+    extendForget (:117), extendUnknown withdrawn. N10: `short` itself is extendPass's predicted list; D9's premise
+    rewritten. N11: the table refusal also checks prove, demote, drop, addSeal, setAside (backuppooltable.js:471-509).
+    N12: the gate view carries skippedExtra and maxFile. N13: the precheck pool field carries bucketPrefix, charge,
+    demoted. N14: usable(tEnd) at :1206 is in the ending order. N15: bucketPrefix starts null, filled after the
+    refusals. N16: demotedBefore must be a Set or an Array. N17: C27 now precedes C28; rows for C24, C25, C27 (and
+    C16, C33) added. N18: the fake's `grantBucket` option for the first grant (altBucket needs grants > 1, :85).
