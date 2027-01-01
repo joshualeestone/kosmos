@@ -104,7 +104,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    (default Date.now). tag is read ONCE by the caller; nowMs is one number fixed by the caller, so a lock
    cannot read short before a yield and lapsed after it.
    A listed file's stat entry PREDICTS when size, mtimeNs, ctimeNs, ino (compared as decimal strings) and its scan key
-   all match; a file with no entry, or any field different, is unpredicted. The predicted names are the entry's names
+   all match; a file with no entry, or any field different, is unpredicted. Residual, stated: dev is not compared
+   (readListed identifies a file by dev and ino), so after a root moves volume the same path could in principle match;
+   it would need size, ino and both nanosecond stamps equal too, which is not practical (plan review 17 N4). The predicted names are the entry's names
    whatever the table holds for them: a weekly run records names it never sealed, and those cost today's cost in the
    gate, never nothing (parent 1 and 2e; plan review 2 B1).
    Per file it returns `{ path, predicted, skipped, chunks, sealedBytes, names, allProved, shortNames }`:
@@ -222,8 +224,11 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   review 15 W1; the walk destructures scanFile at backupsnapshot.js:54 and backupscan destructures mask at :41, so
   patching an export after load reaches neither): a failed inflate by a real PDF whose FlateDecode stream is corrupt;
   the PDF and office catches by a truncated PDF and a truncated office zip; the catch-all, which no input reaches, by
-  deps.scanFile (a wrapper the walk calls, default backupscan.scanFile) returning that catch's exact answer, plus a direct unit assertion on backupscan that forces the real catch
-  (backupscan.js:589-590, a non-string rel) and checks its answer has no verdict field (plan review 16 N3); each listed walk skip writes SKIPPED.
+  deps.scanFile (a wrapper the walk calls, default backupscan.scanFile; it replaces only the non-lineBlocks call at
+  backupsnapshot.js:1064, scanLineBlocks at :412 keeps the module-level scanFile; plan review 17 N3) returning that catch's exact answer, plus a direct unit assertion on backupscan that forces the real catch
+  (backupscan.js:589-590) with a valid string rel and a real Buffer whose own `subarray` throws (a non-string rel
+  never reaches it: pathDecision answers 'unusable path' first; plan review 17 W1) and asserts the answer is exactly
+  `{ action: 'skip', why: 'could not be checked' }`, no verdict field (plan review 16 N3); each listed walk skip writes SKIPPED.
 - A throw in the piece loop (deps.pieceHook, a throw point called per piece inside the new try; plan review 15 W1) drops statEntries and the backup completes; a flush failing mid-file leaves
   no entry for that file.
 - The require test reads SOURCE TEXT with a pattern that also catches double-quoted, template-literal and `../engine/`
@@ -235,14 +240,16 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   (MAX_MANIFEST, refusalOf and the upload calls move sealed bytes, they never decide them), backuprestore.js
   (pathProblem and the collision checks decide only WHETHER a path is listed, and an unlisted path has no entry) and
   backupkeys.js (namingKeyId names the key, it never touches a file's bytes, names or sealed size); and
-  backuppooltable.js, which backupsnapshot requires for statEntryOf (it only accepts or drops an entry, never changes
+  backuppooltable.js, which backupsnapshot requires LAZILY inside the entry builder for statEntryOf (a top-level
+  require would load backupstate and store into dataexport, handoversend, handoverrecv, backupagy and backupsessions,
+  which do not load them today; plan review 17 N1) (it only accepts or drops an entry, never changes
   stored bytes, names or sealed sizes; plan review 12 W1).
 - knownSecretsTag is null after a build that threw, as before any set; the throw comes from patching knownsecrets'
   exported assignedValue, which setKnownSecrets reads at call time (secretmask.js:93 at 823437ca7d), to throw (plan review 9 N4).
 - Scan key: the same set under two pool keys gives two scan keys (plan review 9 N6).
 - engine.reachable.test.js EXCUSES predictFiles only (not called until c2c); scanKeyOf is NOT excused, because the c2b
   entry builder calls it (an EXCUSED claim is not re-checked for a gained caller, so a false one would stay; plan review
-  7 W3). Its storeBatch line says c2c. sourcehash's test seam `_recorded` is listed in SEAMS_5548 under
+  7 W3). Its storeBatch line says c2c. sourcehash's test seams `_recorded` and `_pathOf` are listed in SEAMS_5548 under
   engine/sourcehash.js, since only tests use it (plan review 9 W4).
 - peek and statOf refuse a stale, unsettled and broken table, each case its own test (unsettled: a path in the
   unsettled set after a write raced past a short deadline, both throw code 'deadline'; plan review 7 W2); an entry statEntryOf rejects is dropped (through a named seam, deps.statEntryOf, default the table's, since no real
@@ -361,3 +368,6 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Plan round 16 (sonnet, 6abfd380ab): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT, all folded: the reload cases load A
   first, reload across two pauses, and have a no-reload control (W1); NITs: D7 names the UNKNOWN-names reading, the
   JSON.parse patch named, a direct assertion on scanFile's catch-all, the Node version in the section 2 definition.
+- Plan round 17 (opus, a43f85fc28): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT, all folded: the catch-all is forced by a
+  Buffer whose subarray throws, past pathDecision (W1); NITs: backuppooltable required lazily, both sourcehash seams
+  named, deps.scanFile covers only :1064, dev named as a residual.
