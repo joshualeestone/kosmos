@@ -273,3 +273,15 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C20 N4b r12 | a stored name not skipped when seen again | yes | rc 1, 1 of 27 failed |
 
 C35 W1b is EQUIVALENT while the below-t refusal holds: a gate-time reading at or past t cannot leave more than deadlineMs - t, so the cap only binds when the refusal is gone (W1c, red by timeout). W1c left its test child running after the 150 s kill; it was stopped by its pid.
+
+## Review round 13 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C29 N1a r13 | stop fields read the raw answer (the old poolStopFields) | yes | rc 1, 1 of 1 failed |
+| C29 N1b r13 | only the new-period half reads the raw end | NO | rc 0, 0 of 1 failed |
+| C29 N2 r13 | the pass's refund below the figure's adoption | yes | rc 1, 1 of 1 failed |
+| C35 N3 r13 | no check of the prediction's clock reading | yes | rc 1, 1 of 1 failed |
+| C35 W1a r13 | no below-t refusal at the gate (rerun: the arm now steps back at the gate reading only) | yes | rc 1, 1 of 1 failed |
+
+C29 N1b is EQUIVALENT: newPeriod is on POOL_WALK_ENDS, so a raw end of newPeriod always maps to newPeriod; only the moved half could carry a callee field past an unlisted end, and N1a shows that half.

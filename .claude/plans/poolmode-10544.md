@@ -1984,3 +1984,21 @@ Blind opus round: 0 B, 1 W, 0 C, 6 N. All folded.
 - N7: statentries2's execFileSync has timeout 60000.
 
 Weakest premise: the W1 arm cannot show the cap alone; only the refusal-off mutant with the cap off turns it red.
+
+### Review round 13 (01-01)
+
+Sonnet round: 0 B, 0 W, 0 C, 5 N, converged. NITs folded.
+
+- N1: poolStopFields takes the end the run answers (calleeEnd's): moved only on a moved end, the grant only on a
+  newPeriod end. C29 arm: an unlisted end with grantedPeriod and moved reads weekly with neither; a newPeriod CONTROL
+  keeps its grant and no move. Mutant (raw answer) red; the new-period half alone is EQUIVALENT (newPeriod is listed).
+- N2: C29 arm: two short names, an ok pass asking one with a full figure; the re-gate sees chargeAtRemaining.objects 1.
+  Mutant (refund below the adoption) red.
+- N3: the prediction's clock reading below the run's first ends deadline ("... before the pool prediction"). C35 (c)
+  arm. Mutant red. The round 12 gate arm now finds the gate's reading on a counted run and steps back only from it;
+  its refusal mutant rerun: red.
+- N4: UNTESTED, recorded here: the refusal of a prediction that does not answer one row per listed file
+  ('the pool prediction did not answer one row per listed file') is reachable only through predictFiles, which builds
+  its rows from the same list; no seam replaces predictFiles in pool mode, and none was added.
+- N5: P1 and P2 take one clock reading per test (test.beforeEach sets T0), and PERIOD, OLD_WEEK, FLOOR() and keys()'s
+  period all come from it.

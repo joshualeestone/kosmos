@@ -26,10 +26,12 @@ sm.setKnownSecrets(['a-known-secret-for-poolmode-10544-Vb7q']);
 
 const DAY = 86400 * 1000, WEEK = 7 * DAY, MONDAY = Date.UTC(1970, 0, 5);
 const AHEAD = () => Date.now() + 10_000;   // a statClock past every stamp this file writes (c2b's AHEAD)
-const PERIOD = snap.periodOf(Date.now());
+// One clock reading per test (review round 13 N5): PERIOD, FLOOR() and keys()'s period all come from it.
+let T0 = Date.now(), PERIOD = snap.periodOf(T0);
+test.beforeEach(() => { T0 = Date.now(); PERIOD = snap.periodOf(T0); });
 // backupsnapshot's manifestLockAt: the period's end + 30 days + 15 minutes (the floor both callees get).
 const lockAt = (t) => MONDAY + (Math.floor((t - MONDAY) / WEEK) + 1) * WEEK + 30 * DAY + 15 * 60 * 1000;
-const FLOOR = () => lockAt(Date.now());
+const FLOOR = () => lockAt(T0);
 const WC = { objects: 1000, bytes: 2 ** 40 }, WK = { objects: 10, bytes: 1000 }, REM = { objects: 100000, bytes: 2 ** 50 };
 const GO = (over) => Object.assign({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK }, remaining: { ...REM } }, over);
 const FIXED = 'the backup could not use the shared store this time, so it runs the usual way';
@@ -38,7 +40,7 @@ const MD5 = 'c'.repeat(32);
 function keys(ctxOver) {
   const member = hpkeKeyPair(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
   return { member, nk, nkId: require('./backupkeys').namingKeyId(nk), dev, poolKey: crypto.randomBytes(32),
-    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: snap.periodOf(Date.now()), snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
+    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: PERIOD, snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
 }
 function tree(files) {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kbpool-')));
@@ -761,10 +763,21 @@ test('C35 (c) the gate timer on a real epoch clock and the far-deadline refusal'
     assert.equal(far.pool.because, 'the pool deadline is more than 15 minutes ahead');
     // A clock stepping back an hour after the first reading, and a gate that never answers (review round 12 W1): the
     // gate-time reading is below the run's first, so the run ends deadline without racing the gate at all.
+    // Which reading is the gate's: the last one before the gate is called, counted on a run that answers (the
+    // prediction's own reading is checked the same way, below, so the step must come after it).
+    let nC = 0, gateAt = 0;
+    const cal = await take(k, w, t, {}, { now: () => { nC += 1; return Date.now(); }, poolGate: () => { gateAt = nC; return GO(); } });
+    assert.equal(cal.pool.end, 'noManifest', `premise: ${cal.pool.because}`);
+    assert.ok(gateAt >= 3, `premise: the gate reading is past the first and the prediction's (${gateAt})`);
     let nR = 0;
-    const back = await take(k, w, t, { pool: { table: t, bucket: null, deadlineMs: Date.now() + 300 } }, { now: () => (++nR === 1 ? Date.now() : Date.now() - 3600 * 1000), poolGate: () => new Promise(() => {}) });
+    const back = await take(k, w, t, { pool: { table: t, bucket: null, deadlineMs: Date.now() + 300 } }, { now: () => (++nR >= gateAt ? Date.now() - 3600 * 1000 : Date.now()), poolGate: () => new Promise(() => {}) });
     assert.equal(back.pool.end, 'deadline', back.pool.because);
     assert.equal(back.pool.because, 'this computer\'s clock went back before the pool gate');
+    // The prediction's reading, below the first (review round 13 N3): deadline, before any prediction.
+    let nP = 0;
+    const backP = await take(k, w, t, {}, { now: () => (++nP === 1 ? Date.now() : Date.now() - 3600 * 1000) });
+    assert.equal(backP.pool.end, 'deadline', backP.pool.because);
+    assert.equal(backP.pool.because, 'this computer\'s clock went back before the pool prediction');
     // The re-gate's default time limit (review round 11 N2): no poolHookMs, a hook answering go after 20 ms.
     const slow = await take(k, w, t, {}, { poolRegate: () => new Promise((res) => setTimeout(() => res({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }), 20)) });
     assert.equal(slow.pool.end, 'noManifest', slow.pool.because);
@@ -1032,6 +1045,31 @@ test('C29 the pass is given the gate\'s weeklyCost (review round 7 W2)', async (
     assert.equal(rs.pool.end, 'weekly', rs.pool.because);
     const rsc = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => ({ ok: false, end: 'rotate', because: 'rotate' })).fn });
     assert.equal(rsc.pool.end, 'rotate', 'CONTROL: a listed end passes through');
+    // An unlisted end read as weekly carries no grant and no move of the callee's (review round 13 N1).
+    const np = (end) => fakeStore(() => ({ ok: false, end, because: 'x', grantedPeriod: '2099-W01', moved: 'bucket' })).fn;
+    const ru = await take(k, w, t, {}, { poolStoreBatch: np('newPeriodish') });
+    assert.equal(ru.pool.end, 'weekly', ru.pool.because);
+    for (const f of ['newPeriod', 'grantedPeriod', 'moved']) assert.equal(Object.hasOwn(ru.pool, f), false, `no ${f}`);
+    const ruc = await take(k, w, t, {}, { poolStoreBatch: np('newPeriod') });
+    assert.equal(ruc.pool.end, 'newPeriod', 'CONTROL');
+    assert.equal(ruc.pool.newPeriod, true, 'CONTROL');
+    assert.equal(ruc.pool.grantedPeriod, '2099-W01', 'CONTROL');
+    assert.equal(Object.hasOwn(ruc.pool, 'moved'), false, 'CONTROL: a newPeriod end carries no move');
+    // An ok pass asking fewer names than it was given (review round 13 N2): two short names, one asked, a full figure;
+    // the re-gate sees the charge after the refund.
+    const w2 = tree({ 'a/p.txt': text(25, 'p'), 'a/q.txt': text(25, 'q') });
+    try {
+      const t2 = await newTable();
+      await prime(k, w2, t2);
+      for (const rel of ['a/p.txt', 'a/q.txt']) for (const n of poolNamesOf(k, fs.readFileSync(path.join(w2.root, rel)))) await proveName(t2, n, Date.now() + 2 * DAY);
+      const views = [];
+      const half = fakePass((names) => ({ asked: names.slice(0, 1), extended: names.slice(0, 1), remaining: { objects: 90000, bytes: 2 ** 49 } }));
+      const rh = await take(k, w2, t2, {}, { poolExtendPass: half.fn, poolRegate: (v) => { views.push(v); return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
+      assert.equal(rh.pool.end, 'noManifest', rh.pool.because);
+      assert.equal(half.calls[0].names.length, 2, 'premise: two short names');
+      assert.equal(views[0].chargeAtRemaining.objects, 1);
+      assert.deepEqual(views[0].remaining, { objects: 90000, bytes: 2 ** 49 });
+    } finally { w2.done(); }
   } finally { w.done(); }
 });
 
