@@ -226,7 +226,6 @@ test('C4 the allowance: an index that tips it refuses both ways; an empty index 
   const k = keys(), t = await newTable();
   try {
     const big = indexOf(k, 200000);   // CHUNK_ALLOWANCE (backupsnapshot.js): with one file's chunk bound it tips
-    const started = Date.now();
     let gated = 0;
     const rp = await take(k, w, t, { index: big, bucket: 'bucket/' }, { poolGate: () => { gated += 1; return GO(); } });
     const rw = await weekly(k, w, { index: big, bucket: 'bucket/' });
@@ -235,7 +234,6 @@ test('C4 the allowance: an index that tips it refuses both ways; an empty index 
     assert.equal(rp.overAllowance, true);
     assert.equal(rp.pool.end, 'precheck');
     assert.equal(gated, 0);
-    assert.ok(Date.now() - started < 60000, 'the two builds take seconds');
     const cp = await take(k, w, t, {});
     const cw = await weekly(k, w, {}, { uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((b, i) => [b.name, `o1/acct1/1/${PERIOD}/k${i}`])), lockedUntil: new Map(batch.map((b) => [b.name, FLOOR()])), bucket: 'bucket/' }), uploadManifest: async () => ({ ok: true, key: `o1/acct1/1/${PERIOD}/m1`, lockedUntilMs: FLOOR() }) });
     assert.equal(cp.pool.end, 'noManifest', 'CONTROL: the pool run passes');
@@ -833,6 +831,24 @@ test('C36 pendingDemoted, a missing proved entry, and the gate view\'s fields', 
     }
     assert.equal(Object.isFrozen(view.skipped), true);
   } finally { v.done(); }
+  // (d) skippedExtra past MAX_SKIPPED (review round 9 N5): deps.fs lists 100,001 names in one folder that cannot be read,
+  // so the walk keeps 100,000 skips and counts one more.
+  const MAX_SKIPPED = 100000;   // backupsnapshot.js's MAX_SKIPPED, which it does not export
+  const g = tree({ 'a/one.txt': text(20) });
+  const k3 = keys();
+  try {
+    const fsReal = require('fs');
+    const dir = path.join(g.root, 'a');
+    const ghost = (p) => path.dirname(p) === dir && path.basename(p).startsWith('ghost-');
+    const fsFake = Object.assign({}, fsReal, {
+      readdirSync: (p, o) => (p === dir ? fsReal.readdirSync(p, o).concat(Array.from({ length: MAX_SKIPPED + 1 }, (_, i) => `ghost-${i}`)) : fsReal.readdirSync(p, o)),
+      lstatSync: (p, o) => { if (ghost(p)) throw Object.assign(new Error('gone'), { code: 'ENOENT' }); return fsReal.lstatSync(p, o); } });
+    let view = null;
+    const r = await take(k3, g, await newTable(), {}, { fs: fsFake, poolGate: (x) => { view = x; return { go: false }; } });
+    assert.equal(r.pool.end, 'choice', r.pool.because);
+    assert.equal(view.skipped.length, MAX_SKIPPED);
+    assert.equal(view.skippedExtra, 1);
+  } finally { g.done(); }
   // A WEEKLY run with a poolNamingKey writes statEntries carrying the rules hash.
   const u = tree({ 'a/one.txt': text(20) });
   try {

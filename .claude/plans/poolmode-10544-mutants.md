@@ -225,3 +225,15 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C35 N5 r8 | the 15-minute refusal before usable(t) | yes | rc 1, 1 of 1 failed |
 | C20 N6 r8 | no ceiling on a stored lock | yes | rc 1, 1 of 1 failed |
 | C33 N7 r8 | backuprun never retries a newPeriod in the granted week | yes | rc 1, 1 of 1 failed |
+
+## Review round 9 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C10 W1a r9 | the pass and storeBatch are given bucket: null | yes | rc 1, 1 of 1 failed |
+| C10 W1b r9 | the pass alone is given bucket: null | yes | rc 1, 1 of 1 failed |
+| C10 W1c r9 | storeBatch alone is given bucket: null | yes | rc 1, 1 of 1 failed |
+| C32 W2 r9 | the gate awaited bare (no race); gate rejects 8 s after the call | yes | rc 1, 1 of 1 failed |
+| C32 W3a r9 | no timer on the re-gate (awaited bare) | yes | rc 1, 1 of 1 failed |
+| C32 W3b r9 | the re-gate timer ignores deps.poolHookMs (POOL_HOOK_MS, 2 min) | yes | rc 1, 1 of 1 failed |
+| C36 N5 r9 | the gate view's skippedExtra is always 0 | yes | rc 1, 1 of 1 failed |
