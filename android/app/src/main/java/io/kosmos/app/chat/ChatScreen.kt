@@ -88,9 +88,11 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
@@ -1098,7 +1100,7 @@ private fun Conversation(
     val dotsSeen by remember { derivedStateOf { dotsShown &&
         ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing) >= ChatPull.seenAlpha } }
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(pullConnection)) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -pulled.dp.toPx() },
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().noEmptyScrolls().graphicsLayer { translationY = -pulled.dp.toPx() },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
             items(lines, key = { it.key }) { line ->
                 when (line) {
@@ -1147,6 +1149,19 @@ private fun Conversation(
         }
     }
     }
+}
+
+/**
+ * kosmos#12087: answers "no" to an accessibility request to scroll by nothing. Before TalkBack puts its focus on a message
+ * at the list's edge it asks for it to be shown in full. For a message with both ends off the screen Compose asks the list
+ * to scroll by 0, and the list says it did, so TalkBack waits for a scroll that never comes. Every other request goes to
+ * the list's own action, unchanged.
+ */
+private fun Modifier.noEmptyScrolls(): Modifier = semantics {
+    // The list's own semantics are already in this configuration: an outer modifier's are applied after an inner one's.
+    val own = (this as? androidx.compose.ui.semantics.SemanticsConfiguration)
+        ?.getOrNull(androidx.compose.ui.semantics.SemanticsActions.ScrollBy)?.action ?: return@semantics
+    scrollBy { x, y -> y != 0f && own(x, y) }
 }
 
 /**
