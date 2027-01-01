@@ -175,7 +175,8 @@ async function runPaired(input, deps, seen) {
 function stripState(result) {
   // measuredStop (kosmos#7746) is the state's business too: kept in the state file, not passed on.
   // poolNames (kosmos#10544 slice i) is the snapshot's, read by nobody until slice (ii): not handed to the caller.
-  const { added, learnPair, measuredStop, poolNames, ...rest } = result || {};
+  // statEntries and statEntriesDropped (slice c2b) are the walk's stat cache entries, for c3 to write: not handed either.
+  const { added, learnPair, measuredStop, poolNames, statEntries, statEntriesDropped, ...rest } = result || {};
   return rest;
 }
 /* missing: remote access was never set up here, which a person must act on; never a retry (review 3). */
