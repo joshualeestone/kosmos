@@ -13,7 +13,7 @@
  *    px; not in an open project room, nor on an agent's page without My Agents; a click on the Play badge's middle
  *    reaches its link;
  *  - a click on the X removes the badge and keeps the time; a reload leaves it out; a close years old still leaves it out,
- *    and a close under #10934's old key does not (the control);
+ *    and a close under #10934's old key does not (the control), and that key is gone after the launch (kosmos#12095);
  *  - dark (the system's): the same black Apple badge (Mona Lisa's review: one Apple badge on a screen);
  *  - the X sits to the pair's right, 10 px clear (Apple's clear space), centred on its height; the X is a cross of two bars
  *    centred in its circle within half a pixel (kosmos#12049); the pointer can cross to it; at rest the gap takes no click;
@@ -245,6 +245,8 @@ const black = (r) => r.imgs.length === 2 && r.imgs[0].src === '/icons/app-store-
       const { ctx, page } = await open(browser, {}, `try { localStorage.setItem('kosmos.storeBadge.closedAt', String(Date.now())); } catch {}`);
       await settle(page);
       say((await look(page)).shown === true, tag + ' CONTROL: a close of the App Store badge alone (the old key) does not hide the pair');
+      // kosmos#12095: the launch removes the old key, which nothing reads.
+      say((await page.evaluate(() => localStorage.getItem('kosmos.storeBadge.closedAt'))) === null, tag + ' the old key is gone after the launch');
       await ctx.close();
     }
     // kosmos#12049: on an agent's page, My Agents (268 px) is too narrow for the pair side by side, so it stacks: Apple's
