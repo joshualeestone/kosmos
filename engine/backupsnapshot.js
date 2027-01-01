@@ -622,7 +622,9 @@ async function listRoots(roots, fs, budgets, opts) {
     }
     if (c) { totals.chunks += c.chunks; totals.bytes += c.bytes; totals.manifest += c.manifest; }
     await pause();
-    out.files.push(...mine);
+    // One element per call: spreading a listing this large into push() passes each file as an argument, and past
+    // roughly 120,000 of them V8 throws RangeError (kosmos#12106: one root of 500,000 files failed the whole snapshot).
+    for (const f of mine) out.files.push(f);
     for (const x of mySkips) { if (out.skipped.length < MAX_SKIPPED) out.skipped.push(x); else myExtra++; }
     out.skippedExtra += myExtra;
     out.over = got.over;
