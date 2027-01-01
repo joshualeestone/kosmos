@@ -430,3 +430,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Code review round 1 (opus, 7ed595463d): 0 BLOCKER, 5 WARNING, 1 CONVENTION, 2 NIT. Folded so far: W5 (the tag and the
   scan keys cached per known-secrets build, push compares the build count only; the recorded memory measure, one
   shared key, now matches the code), C (stale keptKeys comment), N1 (D4 says kind). W1 to W4 and N2 are tests, next.
+- Code review round 2 (sonnet, 6f77f17b8f): 0 BLOCKER, 1 WARNING, 1 CONVENTION, 6 NIT. Folded: W1 (a set rebuilt between
+  two files; the never-invalidating cache mutant goes red), C1 (takeSnapshot's contract names statEntries, the dropped flag
+  and the seams), N1 (the 2000 ms margin pinned; a 600 ms mutant goes red), N5 (secretmask comments). Left for c2c, where
+  predictFiles gets its first caller: N2 (refuse a non-finite nowMs or floorMs), N3 (the listing's stamp strings, about
+  57 MiB more at 500,000 files with or without a pool key: measure it in c2c's memory check), N4 (the sourcehash test's probe
+  file in engine/), N6 (store the table path instead of hashing per call).
