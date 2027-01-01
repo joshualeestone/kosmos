@@ -72,10 +72,11 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
   16 MiB + 1 throwing is tested.
 
 ## Weakest premise
-That no secretmask rule reaches further than 64 KiB of non-whitespace across a line break. Read from the rules today
-(review 2 showed raw characters were the wrong measure); a future
-rule with a longer reach would need BATCH_OVERLAP raised. What would change my mind: a find on a whole view that no
-part finds.
+That real secrets are never spread over more than 64 KiB of non-whitespace. The rules with a fixed reach fit inside
+it (private_key, about 12,100 characters); the split-key walks reset their reach at each piece, so their total reach
+is unbounded (review 3) and 64 KiB is a trade-off against contrived spreading, not a bound (review 2 showed raw
+characters were the wrong measure). A new fixed-reach rule longer than 64 KiB would need BATCH_OVERLAP raised. What
+would change my mind: a realistic file where the whole view finds a value that no part finds.
 
 ## Tests (engine/backupscan-maskbatch-12118.test.js)
 - maskBatches: one part within the limit; parts within the limit, every 150-character window (each position) whole in some part with
