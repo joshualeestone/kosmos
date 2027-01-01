@@ -50,9 +50,14 @@ under the {8,} form, with the cap removed, off by one, or returning false instea
 | base64-like, 64 MiB | refused by the cap in 0.36 s, 0.52 GB |
 
 ## What it gives up
-A single raw printable run between 4 MiB and the length at which main's regex overflowed (between 4 and 8 MiB,
-depending on shape; a base64-like run overflowed at 6 MiB) was checked on main and is now refused. Those files
-cost main up to 1.4 GB under the worker cap, and are the same shapes that crash the board just above the range.
+A single raw printable run between 4 MiB and the length at which main's {8,} match overflowed (measured: 4 MiB fine
+and 8 MiB overflowing for "word " and "A"; with a secret held, main's refusal of a 6 MiB base64-like run came from the
+same place) was checked on main and is now refused. That includes text-like runs and flat-colour image data whose
+pixel bytes are all printable (an uncompressed BMP or TIFF, a decoded PDF image, an office media part with a flat
+region of about 1.4 to 2.8 million RGB pixels), which now refuse the whole file (review round 10). Measured at 4 MiB,
+the base64-like shape peaked at 1.33 GB under the worker's cap; a flat "AAAA" run at 0.74 GB. Not measured between 4
+and 8 MiB per shape. The cap trades those files for a fixed limit that cannot crash the board; a bounded mask()
+(kosmos#12112) would let it rise.
 
 ## Not changed here: the many-lines case (kosmos#12112)
 Main already runs mask() over the whole printable text of a binary file made of many short lines, and over the
@@ -68,14 +73,15 @@ joined view, but its password arm fails without it (measured), so the test guard
 binjoin-12105 (PR #12107, same function). Rebase onto main once it merges.
 
 ## Tests
-engine/backupscan-runsplit-12108.test.js (about 4 s): one 9 MiB run throws RUN_TOO_LONG, and scanFile reports it as
-not checked; a clean run of exactly 4 MiB is stored and one byte longer throws; the same in a WAV file (plain runs
-view alone, exactly 4 MiB stored as the control); 3 MiB + lone byte + 3 MiB, one 6 MiB joined run, is stored (joined
-view uncapped, as on main); 6 MiB of short lines is stored; and the minimum run length, one case per helper: a key in
-8-character pieces separated by two-byte gaps in a WAV file (plain runs view only; 7-character pieces stored as the
-control), and 4 + lone byte + 4 pieces (joined view only; 3 + lone byte + 4 stored as the control).
-Mutants, each measured to fail: runsOf back to {8,} (the 9 MiB test); no cap and >= instead of > (the cap tests);
-the cap returning false instead of throwing (the cap tests); the joined view at {7} (its boundary test).
+engine/backupscan-runsplit-12108.test.js (about 6 s, 9 tests): one 9 MiB run throws RUN_TOO_LONG and scanFile reports
+it as not checked; a clean run of exactly 4 MiB is stored and one byte longer throws; the same in a WAV file (plain
+runs view alone, exactly 4 MiB stored as the control); the NUL-removed view (NUL-separated records joining past 4 MiB
+throw, under it stored); 3 MiB + lone byte + 3 MiB, one 6 MiB joined run, is stored (joined view uncapped, as on
+main); 6 MiB of short lines is stored; the minimum run length, one case per helper, each with a 7-character control;
+and a late PDF (past the 1,024-byte window) whose first image is over the cap is refused as not checked, with a
+control at the cap where the key in the second image is found.
+Mutants, each measured to fail: runsOf back to {8,}; no cap; >= instead of >; the cap returning false instead of
+throwing; the joined view at {7}; the second-look refusal removed (the late-PDF test stores the file with the key).
 
 ## Weakest premise
 That 4 MiB is a safe run length for every shape on the board and in the worker. It is measured for four shapes
