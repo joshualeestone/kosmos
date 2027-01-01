@@ -69,15 +69,18 @@ long_token-only key split that way is the case that passes.
 ## Tests
 engine/backupscan-randombin-12105.test.js: precondition (token is long_token-only, halves do not fire); six seeds at
 2 MiB stored; and controls, inside random bytes, that are refused: the whole token, the token split by \x01, the
-sk-ant- key split after its prefix and again in its body (no piece fires alone, checked), the token flush against the
+sk-ant- key cut into 7-character pieces (no printable run of 8, checked), the token flush against the
 random bytes, split twice, as UTF-16 split by U+0001, and split by each listed invisible character. Mutants: full
 delete restored fails the stored test; joined views removed fails three control tests.
 Plus every backup*, secretmask*, handoffscan*, dataexport*, sourcehash*, repohistory* suite.
 Round 1 added a fourth test: the split token flush against random bytes, split twice (\x01 and \x02), and as UTF-16
 split by U+0001. Mutant: dropping the NUL-removed joined view fails only that test (the UTF-16 arm).
-Round 2: the sk-ant- arm is now split after its prefix and again in its body with a precondition that no piece fires
-alone (the round-1 arm's 46-character remainder fired long_token on the plain runs, so it could not fail); a fifth test
-splits the token by each invisible character. Mutants: without the invisible-character sequences only that test fails;
+Round 2: a fifth test splits the token by each invisible character. (Round 2 also re-split the sk-ant- arm so no
+piece fired alone; that was not enough, see after round 4.) Mutants: without the invisible-character sequences only that test fails;
 without the joined views three tests fail.
 Round 3: a sixth test stores an 8 MiB text-heavy store whose records end in lone control bytes; with the match form
 restored only that test fails.
+After round 4 (found while building kosmos#12108): the sk-ant- arm still did not depend on the joined view. Its three
+pieces, each 8 or more characters, reach the plain runs view joined by newlines, and secretmask's split_secret finds the
+key there. Measured with the joined views removed: that arm was still refused. It now cuts the key into 7-character
+pieces fenced by two NULs, so no plain run sees any of it; measured, refused with the joined views and stored without.

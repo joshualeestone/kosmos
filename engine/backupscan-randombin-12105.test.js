@@ -47,13 +47,13 @@ test('#12105 CONTROL: a key split by one control byte inside the same random byt
     assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, whole)).action, 'skip', `seed ${seed}: the whole token`);
     assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, split)).action, 'skip', `seed ${seed}: the token split by \\x01`);
   }
-  // And a known key split after its prefix and again in its body, so no piece fires alone (checked first), now
-  // inside random bytes.
+  // And a known key cut into 7-character pieces by \x01, fenced by two NULs each side: every run is shorter than 8, so
+  // the plain runs views see none of it and only a joined view can find it.
   const key = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
-  const pieces = [key.slice(0, 13), key.slice(13, 33), key.slice(33)];
-  for (const p of pieces) assert.equal(sm.mask(p, { plain: true }).fired.length, 0, `precondition: ${p.length} characters fire nothing alone`);
-  const sk = Buffer.concat([Buffer.from(` ${pieces[0]}`), Buffer.from([1]), Buffer.from(pieces[1]), Buffer.from([1]), Buffer.from(`${pieces[2]} `)]);
-  assert.equal(bs.scanFile('agents/a/k.bin', at(rnd('b', 2 * MIB), MIB, sk)).action, 'skip', 'sk-ant-api03- then \\x01, twice');
+  const pieces = key.match(/.{1,7}/g);
+  const sk = Buffer.concat([Buffer.from([0, 0]), ...pieces.flatMap((p, i) => (i ? [Buffer.from([1]), Buffer.from(p)] : [Buffer.from(p)])), Buffer.from([0, 0])]);
+  assert.ok(!/[\x20-\x7e\t]{8}/.test(sk.toString('latin1')), 'precondition: no run of 8 printable bytes');
+  assert.equal(bs.scanFile('agents/a/k.bin', at(rnd('b', 2 * MIB), MIB, sk)).action, 'skip', 'sk-ant- key in 7-character pieces');
 });
 
 test('#12105 CONTROL: the split key is refused flush against random bytes, split twice, and as UTF-16 text', () => {
