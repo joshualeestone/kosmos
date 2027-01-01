@@ -13,13 +13,14 @@ Passes 3 and 4 (runs 53060058888, 53060666759, `tools/measure-12074.js` on that 
 - two requestAnimationFrames before reacting: 20 of 20 in view.
 Reading holdFloorOnResize: the per-row size observer (#11480) pins only on a change from a height it already
 recorded, and a fresh headless WebKit had not run the rendering update that records it. A person reacts seconds after
-the paint, so this is the check's timing, not a product fault.
+the paint, so this looks like the check's timing, not a product fault (the cause is inferred; the outcomes were measured).
 So the #12050 evidence is confounded: in main's failing job (164218905568) reactpin was the first check; in the revert's
 passing job (164230665186) a WebKit check ran before it. Reported on the card and to Mona; #12067's revert is left alone.
 
 **Change:**
 1. `docs/browser-checks/render-reactpin-11480.js`: every wait ends on two animation frames (`pause`). No longer wait
-   after the reaction than before: a long wait would pass a page without the hold, which catches up in 1 to 3 s.
+   after the reaction than before: on a cold start the page WITH the hold caught up only 1 to 3 s late, and a long
+   wait would hide a hold that fires that late. (A page without the per-row observer never scrolls at all.)
    Mutant (per-row observe removed from a scratch copy of the page): 6 FAILs in both engines.
 2. One line in `.github/workflows/browser-checks.yml` (`KOSMOS_BC_CI_ALLOWLIST`), with its Linux record in the comment.
 
