@@ -123,12 +123,12 @@ test('#5211: a stored comment on a service post answers with the nudge for that 
 });
 
 /* kosmos#9457: held to the time by which the server gives up on the nudge (26 s from the request, inside the CLIs' 30), and the nudge here takes 60 s.
-   The wait for a nudge is 8 s, so a 10 s limit left 2 s for everything else and went red on a busy runner (13 s). The
-   8 s itself is read from the source, where no clock can blur it. */
+   The wait for a nudge was 8 s then (4 s since kosmos#12123), so a 10 s limit left 2 s for everything else and went red
+   on a busy runner (13 s). The wait itself is read from the source, where no clock can blur it. */
 const ANSWERED_BY_MS = 26 * 1000;
-test('#9457: the wait for a nudge is 8 s and the server gives up on it by 26 s, as the limits here assume', () => {
+test('#9457, kosmos#12123: the wait for a nudge is 4 s and the server gives up on it by 26 s, as the limits here assume', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /^const NUDGE_WAIT_MS = 8000;$/m);
+  assert.match(src, /^const NUDGE_WAIT_MS = 4000;$/m);
   assert.match(src, /^const NUDGE_ANSWER_BY_MS = 26000;$/m);
   assert.match(src, /^  const wait = Math\.min\(NUDGE_WAIT_MS, by - \(Date\.now\(\) - startedAt\)\);$/m, 'the wait is not computed as this pin expects (renamed, or no longer bounded by NUDGE_WAIT_MS)');
   assert.match(src, /timer = setTimeout\(\(\) => resolve\(null\), wait\);/, 'the timer is not set from that wait');
