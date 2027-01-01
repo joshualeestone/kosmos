@@ -515,6 +515,9 @@ function runPostFor(t, projectId, slot, rows, now = Date.now()) {
   if (!t || !t.repeat || typeof projectId !== 'string' || !Number.isFinite(slot) || !Array.isArray(rows) || rows.length === 0) return null;
   const who = new Set(require('./tasks').partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who));
   if (who.size === 0) return null;
+  /* kosmos#12130 review 1: once no record-by time is left, a record made now answers the next slot (answeredSlot), so
+     offering to record this post as this slot's run would mark the next run done. The plain line is said instead. */
+  if (recordBy(t.repeat, slot, now) === null) return null;
   let from = slot - earlyWindowFor(t.repeat);
   const lastRun = Date.parse(t.lastRunAt || '');
   if (Number.isFinite(lastRun) && lastRun >= from) from = lastRun + 1;   // a post before the last run was that run's

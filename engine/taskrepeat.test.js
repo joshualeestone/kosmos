@@ -302,6 +302,8 @@ test('#7413 and #12130: a daily run up to 2 hours before its slot is that slot\'
   assert.equal(r.earlyWindowFor({ every: 'week', day: 1, at: '09:00' }), 120 * 60000, 'weekly: 2 hours');
   assert.equal(r.earlyWindowFor({ every: 'day', at: ['06:00', '18:00'] }), 120 * 60000, 'two daily times 12 hours apart: 2 hours');
   assert.equal(r.earlyWindowFor({ every: 'day', at: ['06:00', '09:00'] }), 45 * 60000, 'two daily times 3 hours apart: a quarter, 45 minutes');
+  assert.equal(r.earlyWindowFor({ every: 'minutes', n: 360 }), 90 * 60000, 'every 6 hours: a quarter, 90 minutes');
+  assert.equal(r.earlyWindowFor({ every: 'minutes', n: 720 }), 120 * 60000, 'every 12 hours: the 2-hour cap');
   // A daily rule with two close times keeps a quarter of their gap: 09:00 and 09:40 gives 10 minutes.
   assert.equal(r.earlyWindowFor({ every: 'day', at: ['09:00', '09:40'] }), 10 * 60000);
 });

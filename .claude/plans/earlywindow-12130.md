@@ -24,6 +24,15 @@ late for the day before.
 Consequence, accepted: the record-by deadline for a late run is now the next slot less 2 hours (a daily 09:30 job:
 record before 07:30am tomorrow, not 9am), because a record inside the window answers the next slot.
 
+Review round 1 (Sonnet):
+- WARNING, fixed: with no record-by time left, the "was that post the run?" line still offered to record the post, and
+  a record made then answers the NEXT slot, marking it done. The window being 2 hours made that stretch 2 hours a day
+  instead of 30 minutes. `runPostFor` now returns null once `recordBy` is null, so the plain line is said instead. This
+  covers the three places that ask (repeatdue, missedtell, agentnudge), since all three take the post from runPostFor.
+- NIT, left: `lastRunLate` is stored when a run is recorded, so a task recorded late under the old window keeps saying
+  "late" on its last-run line until its next run. It is one line per task and clears itself.
+- NIT, done: "every N minutes" rules longer than 8 hours also widen (every 6 hours: 90 minutes; every 12: 2 hours). Pinned.
+
 ## Tests
 - New: taskrepeat.test.js "#12130: a daily 06:45 run recorded at 06:14 ...", on 2027-01-01 and 2026-12-15: answeredSlot,
   runIsLate, missedRuns and occurrences. Control: with the cap back at 30 minutes it fails (the 06:14 run answers the
