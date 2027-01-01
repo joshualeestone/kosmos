@@ -87,15 +87,15 @@ class ChatTableLinksTest {
         openSheet()
         rule.onNode(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).assertExists()
         // The first link (the line's), then the table's, in order: 61 in all, each a button that names its site.
-        val first = rule.onNode(hasContentDescription("Open link 1, the notes, to notes.example"), useUnmergedTree = true)
+        val first = rule.onNode(hasContentDescription("Open link 1 to notes.example: the notes"), useUnmergedTree = true)
         assertEquals(androidx.compose.ui.semantics.Role.Button, first.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         // Every one in between too, not only the last (a list keyed or counted wrong would skip some).
         for (n in listOf(2, 17, 31, 32, 45, 60)) {
-            sheetList.performScrollToNode(hasContentDescription("Open link $n, row ${n - 2}, to x.example"))
-            rule.onNode(hasContentDescription("Open link $n, row ${n - 2}, to x.example"), useUnmergedTree = true).assertExists()
+            sheetList.performScrollToNode(hasContentDescription("Open link $n to x.example: row ${n - 2}"))
+            rule.onNode(hasContentDescription("Open link $n to x.example: row ${n - 2}"), useUnmergedTree = true).assertExists()
         }
-        sheetList.performScrollToNode(hasContentDescription("Open link 61, row 59, to x.example"))
-        rule.onNode(hasContentDescription("Open link 61, row 59, to x.example"), useUnmergedTree = true).performClick()
+        sheetList.performScrollToNode(hasContentDescription("Open link 61 to x.example: row 59"))
+        rule.onNode(hasContentDescription("Open link 61 to x.example: row 59"), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("https://x.example/59"), opened)
         // A tap opens one link and closes the sheet.
@@ -125,8 +125,8 @@ class ChatTableLinksTest {
         assertTrue(said, said.startsWith("You"))
         assertTrue(everyActionList().flatten().none { it.label.startsWith("Open link") })
         openSheet()
-        sheetList.performScrollToNode(hasContentDescription("Open link 41, row 39, to x.example"))
-        rule.onNode(hasContentDescription("Open link 41, row 39, to x.example"), useUnmergedTree = true).performClick()
+        sheetList.performScrollToNode(hasContentDescription("Open link 41 to x.example: row 39"))
+        rule.onNode(hasContentDescription("Open link 41 to x.example: row 39"), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("https://x.example/39"), opened)
         assertEquals(0, rule.onAllNodes(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).fetchSemanticsNodes().size)
@@ -137,7 +137,7 @@ class ChatTableLinksTest {
         show(ChatPoller.State(pending = listOf(Chat.Pending("t1", tableText(3), now - 30_000, Chat.PendingState.Sending))))
         assertEquals(1, rule.onAllNodes(hasLinksAction, useUnmergedTree = true).fetchSemanticsNodes().size)
         openSheet()
-        rule.onNode(hasContentDescription("Open link 4, row 2, to x.example"), useUnmergedTree = true).performClick()
+        rule.onNode(hasContentDescription("Open link 4 to x.example: row 2"), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("https://x.example/2"), opened)
     }
