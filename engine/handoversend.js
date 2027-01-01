@@ -395,7 +395,8 @@ function trimSessions(roots, cap, deps) {
   // newest file in each.
   units.sort((a, b) => (a.memory ? 0 : 1) - (b.memory ? 0 : 1) || b.mtime - a.mtime || a.ri - b.ri || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0));
   const keep = new Map();
-  const take = (r, rels) => { if (!keep.has(r)) keep.set(r, []); keep.get(r).push(...rels); };
+  // One element per push: a spread of one session's files throws RangeError past about 120,000 (kosmos#12106).
+  const take = (r, rels) => { if (!keep.has(r)) keep.set(r, []); const k = keep.get(r); for (const x of rels) k.push(x); };
   let used = 0;
   for (const u of units) {
     if (used + u.size <= cap) { used += u.size; take(u.r, u.files.map((f) => f.rel)); continue; }

@@ -16,14 +16,26 @@ every element as an argument; on Node 26.8.1 (measured) 120,000 works and 150,00
 - Sibling suites that name listRoots: backupsnapshot 122, statentries-10544 12, statentries2-10544 15, dataexport-10157
   15, all pass.
 
-## Other spreads in engine/ (the card asked for a grep), not changed
+## Other spreads in engine/ (the card asked for a grep)
 100 lines holding `push(...x)` outside tests (108 occurrences): `grep -rn 'push(\.\.\.' engine --include='*.js' | grep -vc '\.test\.js'`
-and `grep -rho 'push(\.\.\.' engine --include='*.js' --exclude='*.test.js' | wc -l`. Read the ones whose size a person could control:
-- kosmosrefused.js:381 and receipt.js:218 spread one transcript folder's file list (an agent's sessions folder). Would
-  need over 120,000 transcripts in one folder; not changed here, noted on the card.
-- restorereview.js:76-82 spreads a per-character map of one line, cut to MAX_TEST_CHARS (4 KB) first: bounded.
-- backuppoolextend.js:137/141 is capped by EXTEND_BATCH.
-- The rest spread short fixed lists (roles, reasons, rows on one page).
+and `grep -rho 'push(\.\.\.' engine --include='*.js' --exclude='*.test.js' | wc -l`. That grep cannot see splice, unshift
+or concat spreads, so `grep -rnE '(splice|unshift|concat)\(.*\.\.\.' engine` was read too.
+
+Also changed, same one-element-per-push form, in the backup, restore and hand-over path:
+- restoreworld.js (about line 514): a restore of a backup with no projects.json spread every direct-message file into
+  splice(). A snapshot can hold 500,000 files.
+- handoversend.js (about line 398): `take` spread every file of one session unit into push().
+Neither has a large-input test: building either needs a real data folder or hand-over of over 120,000 files. What
+guards them: the new test file's third case restores a backup with no projects.json and checks every direct message
+comes back (red when the refill drops one, measured); handoversend-8710.test.js went 3 red when `take` dropped one.
+
+Not changed, and why (read, not tested):
+- kosmosrefused.js:381, receipt.js:218 and agentevents.js:1214 spread one agent's transcript folder listing.
+- setup-assistant.js:1499/1508 spread link-target lists; chat.js:5901-5906 spread chat rows.
+- restoreworld.js:858/910 spread git settings under a byte budget; backuppoolextend.js:137/141 is capped by EXTEND_BATCH.
+- restorereview.js:76-82 spreads a per-character map of one line, cut to MAX_TEST_CHARS (4 KB) first.
+None of the first three groups has a cap; each would need over 120,000 entries in one folder or one list, which I judge
+out of reach in normal use. The others are bounded by a cap or are short lists.
 
 ## Weakest premise
 The engine sweep is a read, not a test: I judged the transcript folders unlikely to pass 120,000 files.
