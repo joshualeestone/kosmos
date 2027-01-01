@@ -51,6 +51,15 @@ Review round 3 (Sonnet):
 - WARNING, fixed: repeatfix-10696's "110 minutes before tomorrow's slot" assertion could not fail while the gate
   existed; with the gate reverted, runPostFor's upper bound decides it again.
 
+Review round 4 (Opus):
+- WARNING, fixed: past the record-by time the holder's line (repeatdue, agentnudge) gave no next step, while the line
+  with no post still said to run it and record it. Both now say a run recorded now counts for the next one, then "Run it
+  now and record it with kosmos task ran <id> <n>." with no --note, so the post is still never offered as the run. The
+  reviewer's line (missedtell) keeps its "Check whether it ran" ending. Control: the old code fails the new assertions.
+- NIT, left: "counts for the next one" is also printed when recordBy is null because there is no next slot (nextAfter
+  null) or for two times a minute apart. Rare; the second is already accepted above.
+- NITs, left: one canRecord flag in missedtell's ternary; the #7413 test label; long lines.
+
 ## Tests
 - New: taskrepeat.test.js "#12130: a daily 06:45 run recorded at 06:14 ...", on 2027-01-01 and 2026-12-15: answeredSlot,
   runIsLate, missedRuns and occurrences. Control: with the cap back at 30 minutes it fails (the 06:14 run answers the

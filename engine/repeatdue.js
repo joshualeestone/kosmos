@@ -119,12 +119,12 @@ function tellText(item, now = Date.now(), to = null, nameOf = (s) => s) {
       /* Review 3: recorded after this time, a run answers the next slot instead (answeredSlot). Review 4: the time before
          the command, so the command ends its sentence and can be copied whole. */
       /* kosmos#12130 review 3: with no record-by time left (taskrepeat.recordBy), a record made now answers the next slot,
-         so the record command is not offered. */
+         so the post is not offered as the run. */
       + (item.byWords
         ? ' If it was, record it before ' + plain(item.byWords, 60) + ' with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '".'
           // Review 7: a fresh run is recorded with the plain command: its note must not say the post was the run.
           + ' If not, run it now and record it with kosmos task ran ' + id + ' ' + item.n + ', also before then (ahead of the next one).'
-        : ' It can no longer be recorded as that run: a record made now counts for the next one.')
+        : ' It can no longer be recorded as that run: a run recorded now counts for the next one. Run it now and record it with kosmos task ran ' + id + ' ' + item.n + '.')
       /* Review 2: the plain line's other part stays: earlier unreported runs (review 4: its own sentence, last). */
       + (item.earlier ? ' Earlier runs have not been reported either.' : '');
   }

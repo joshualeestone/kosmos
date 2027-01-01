@@ -88,7 +88,7 @@ function tellText(item, nameOf = (s) => s, now = Date.now()) {
     /* Review 1: the reviewer who posted it records it; anyone else asks the poster, with the whole command. */
     + (item.post ? ((w) => (w.startsWith('you ') ? 'Y' + w.slice(1) : w))(taskrepeat.runPostWords(item.post, now, (s) => nameOf(s), item.reviewer))   // review 6: only "you" is capitalised; a name stays as the roster has it
       /* kosmos#12130 review 3: with no record-by time left, a record made now answers the next slot: no command. */
-      + (!item.byWords ? ' It can no longer be recorded as that run: a record made now counts for the next one. ' : '')
+      + (!item.byWords ? ' It can no longer be recorded as that run: a run recorded now counts for the next one. ' : '')
       // Review 7: a reviewer who runs it too records it; only a reviewer who does not run it asks the holder.
       + (!item.byWords ? '' : (item.post.from === item.reviewer || self ? ' If it was, record it' : ' If it was, ask them to record it')
       /* Review 3: a run recorded after this time answers the next slot instead (answeredSlot), so the time is given;

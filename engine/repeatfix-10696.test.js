@@ -157,8 +157,10 @@ test('#10696 review 1: a post inside the NEXT slot\'s early window answers that 
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], at(2026, 11, 17, 7, 45)).id, ok.id, 'the post is still found at 7:45am');
 });
 
-test('#12130 review 3: past the record-by time no line offers the record command, since a record then answers the next slot; control: before it', () => {
-  const LATE = /was that the run\? It can no longer be recorded as that run: a record made now counts for the next one\./;
+test('#12130 review 3: past the record-by time no line offers to record the post as the run, since a record then answers the next slot; control: before it', () => {
+  const LATE = /was that the run\? It can no longer be recorded as that run: a run recorded now counts for the next one\./;
+  // Review 4: the holder still gets a next step, a fresh run recorded with the plain command (no --note naming the post).
+  const FRESH = /counts for the next one\. Run it now and record it with kosmos task ran \S+ \d+\.$/;
   const late = at(2026, 11, 17, 7, 45);   // tomorrow's 9:30am slot's 2-hour window is open; the record-by time was 7:30am
   const before = at(2026, 11, 17, 7, 20);
   const holder = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
@@ -168,7 +170,8 @@ test('#12130 review 3: past the record-by time no line offers the record command
   assert.equal(was.byWords, '', 'no record-by time is left');
   const text = rd.tellText(was, late, REX);
   assert.match(text, LATE);
-  assert.doesNotMatch(text, /kosmos task ran/, 'no record command: ' + text);
+  assert.match(text, FRESH, 'a fresh run is offered: ' + text);
+  assert.doesNotMatch(text, /--note/, 'the post is not offered as the run: ' + text);
   const [ok] = rd.owed(only(holder.id), before, [p]);
   assert.match(rd.tellText(ok, before, REX), /If it was, record it before today at 7:30am with kosmos task ran /, 'control: before it the command is offered');
   const self = fixture({ repeatReviewer: REX });
@@ -182,7 +185,8 @@ test('#12130 review 3: past the record-by time no line offers the record command
   const part = { projectId: holder.id, n: holder.n, sentence: 'x', dueWords: 'today at 9:30am', runPost: { id: p.id, words: 'you posted ' + p.id + ' in the room today at 9:40am: was that the run?' } };
   const nt = require('../engine/agentnudge').nudgeText(part);
   assert.match(nt, LATE);
-  assert.doesNotMatch(nt, /--note/, 'the nudge offers no record command: ' + nt);
+  assert.match(nt, /counts for the next one\. Run it now and record it with kosmos task ran \S+ \d+\./, 'a fresh run is offered: ' + nt);
+  assert.doesNotMatch(nt, /--note/, 'the post is not offered as the run: ' + nt);
   assert.match(require('../engine/agentnudge').nudgeText({ ...part, byWords: 'tomorrow at 7:30am' }), /If it was, record it before tomorrow at 7:30am with kosmos task ran /, 'control');
 });
 
