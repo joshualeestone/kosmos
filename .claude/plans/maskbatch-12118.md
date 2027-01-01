@@ -1,0 +1,76 @@
+# kosmos#12118: mask binaryClean's views in parts under secretmask's cap
+
+## Finished looks like
+A binary whose printable runs come to more than 8 MiB (secretmask's MASK_TEXT_MAX since kosmos#12112) and at most
+16 MiB is checked and stored when it holds nothing, and refused as a secret when it does, wherever the value sits;
+anything secretmask finds across a line break is still found across a part boundary; a longer binary is refused as not
+checked, quickly.
+
+## Stack
+Built on origin/main (which has #12108's MAX_RUN) with #12112's three commits (PR #12116, PigeonPete) replayed on top,
+since #12116's branch predates #12108. After #12116 merges, `git rebase origin/main` drops them.
+
+## Design
+- `maskBatches(s, max, overlap)`: a view within `max` is one part. A longer one is cut into parts of at most `max`;
+  a part ends after a line break where one is in reach (runs stay whole), else at `max` (a joined view is not capped
+  per run, so one run can exceed a part). Each part after the first starts with at least the last `overlap`
+  characters of the text before it, reaching back to the previous line break when that is within twice `overlap`.
+- Overlap 64 KiB. Why it is enough: secretmask reads across line breaks (normalisedCopy joins a key broken over up
+  to three line breaks; the held-value walk joins pieces), and binaryClean joins runs with line breaks, so a find can
+  span two runs. The longest reach of any rule is private_key's (BEGIN, up to 12,000 characters, END: about 12,100);
+  the split walk's is SPLIT_REACH (4) times a key's length (KEY_LEN_MAX 256; held forms up to WORD_WALK_MAX_FORM
+  1024, so at most about 4 KiB). Any stretch of 64 KiB or less is whole in some part (tested with small sizes, every
+  window checked).
+- Every rule in secretmask looks at nearby text; none depends on the whole call. The one per-call limit is the
+  search budget (split_search_limit), which each part now has on its own: a view that ran out of budget as one call
+  can finish in parts. That is a wider check, not a narrower one.
+- KEY_OPEN (a bare private-key opening) is still tested on the whole view, as before.
+- Cap: a view longer than MAX_VIEW = 2 x MASK_TEXT_MAX (16 MiB) throws TEXT_TOO_LONG before any masking, which every
+  caller reports as not checked (scanFile's catch; pdfScan maps any throw to WHY.unchecked; officeScan to unchecked;
+  the late-PDF second look refuses on any throw, kosmos#12108).
+
+## Measurements (this Mac, node, --max-old-space-size=1024, one value held, scanFile on n MiB of 42-character lines
+after NULs)
+| runs | result | time | peak RSS |
+|---|---|---|---|
+| 7 MiB (one part, as before this change) | store | 8.0 s | 1.39 GB |
+| 9 MiB | store | 9.8 s | 1.58 GB |
+| 12 MiB | store | 14.3 s | 1.33 GB |
+| 16 MiB | store | 18.4 s | 1.31 GB |
+| 47 MiB (no cap, measured before the cap was added) | store | 55.9 s | 1.57 GB |
+
+Memory stays flat (one part at a time). Time is about a second a MiB. On main before #12112, 16 MiB or more of runs
+with a value held ran out of memory (PigeonPete's measurement); with #12112 alone, anything over 8 MiB is refused.
+
+## Decided
+- Cap at 16 MiB, not unbounded. The backup snapshot scans a file in one synchronous call on the board's thread
+  (engine/backupsnapshot.js caps text files at 4 MB for exactly this reason). Unbounded, a 47 MiB binary froze the
+  scan for 56 s. 16 MiB bounds the worst case at about 18 s, about twice today's 8 s for a 7 MiB binary, and covers
+  the one file PigeonPete found in the band (11.2 MiB of runs).
+- Rejected: batching with no overlap (a split value at a boundary is missed: reproduced in the test, fails at overlap 0).
+- Rejected: cutting the overlap forward to the next line break (the first version): it made the overlap shorter than
+  64 KiB and a window across the boundary could be missed (the window test failed).
+- Rejected: returning false on the cap (the PDF and office readers would report "looks like a password").
+
+## Given up, stated
+- A binary with more than 16 MiB of printable text in any view is still refused as not checked (as with #12112 alone
+  over 8 MiB). PigeonPete's two 49 MB tars (47 MiB of runs) stay refused; they crashed the board on main.
+- The exact boundary (a view of exactly 16 MiB is checked) is not tested through binaryClean: it costs about 18 s.
+  16 MiB + 1 throwing is tested.
+
+## Weakest premise
+That no secretmask rule reaches further than 64 KiB across a line break. Measured from the rule list today; a future
+rule with a longer reach would need BATCH_OVERLAP raised. What would change my mind: a find on a whole view that no
+part finds.
+
+## Tests (engine/backupscan-maskbatch-12118.test.js)
+- maskBatches: one part within the limit; parts within the limit, every 150-character window whole in some part with
+  parts of 1,000, a run longer than a part; parts end at line breaks.
+- A held value split across two runs at a part boundary: found with the overlap, missed with none (control), found as
+  one text.
+- Through binaryClean: the same split at the real 8 MiB boundary of a 9 MiB binary is found; the halves apart are
+  stored (control). Mutant BATCH_OVERLAP = 0 fails it.
+- 9 MiB binary stored; a key in its last part refused.
+- 17 MiB binary throws TEXT_TOO_LONG, scanFile not checked; a view of 16 MiB + 1 throws before masking (under 5 s).
+  Mutant MAX_VIEW = Infinity fails both.
+- engine/secretmask-bounded-12112.test.js: its "9 MiB left out" test now expects store (this card's point).

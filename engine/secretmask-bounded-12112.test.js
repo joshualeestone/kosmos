@@ -45,9 +45,10 @@ for (const held of [false, true]) {
   });
 }
 
-/* What the cap costs a backup: binaryClean masks each view of a binary in one call, so a binary whose printable runs
-   add up to more than the cap is left out as not checked (main stored one of 9 MiB of runs; 1 of 556 binaries of 8 to
-   64 MB in this Mac's Kosmos folders was over, in .claude/plans/maskrun-12112.md). */
+/* What the cap would cost a backup: binaryClean masked each view of a binary in one call, so a binary whose printable
+   runs added up to more than the cap was left out as not checked (1 of 556 binaries of 8 to 64 MB in this Mac's Kosmos
+   folders, in .claude/plans/maskrun-12112.md). kosmos#12118 masks each view in parts under the cap, so it is stored
+   (backupscan-maskbatch-12118.test.js has the parts' own tests). */
 const MiB = 1024 * 1024;
 const binaryOf = (n) => {
   const line = Buffer.from('the quick brown fox jumps over a lazy dog.\n'.repeat(Math.ceil(MiB / 43)).slice(0, MiB), 'latin1');
@@ -55,13 +56,12 @@ const binaryOf = (n) => {
   for (let i = 0; i < n; i++) parts.push(Buffer.from([0]), line);
   return Buffer.concat(parts);
 };
-test('a binary with more than the cap of printable runs is left out as not checked, not stored', () => {
+test('a binary with more than the cap of printable runs is stored (kosmos#12118: masked in parts)', () => {
   sm.setKnownSecrets([]);
   const r = require('./backupscan').scanFile('notes/data.bin', binaryOf(9));
-  assert.strictEqual(r.action, 'skip');
-  assert.match(r.why, /could not be checked/);
+  assert.strictEqual(r.action, 'store');
 });
-test('control: the same binary with 7 MiB of runs is stored, so the refusal above is the size', () => {
+test('the same binary with 7 MiB of runs, in one part, is stored too', () => {
   sm.setKnownSecrets([]);
   const r = require('./backupscan').scanFile('notes/data.bin', binaryOf(7));
   assert.strictEqual(r.action, 'store');
