@@ -18,7 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** kosmos#12087: the chat's list must not claim a scroll of nothing: with that answer TalkBack did not focus a tall message. */
+/** kosmos#12087, #12091: the chat's list must not claim a scroll that cannot show a tall message in full: with that answer
+ *  TalkBack did not focus the message. */
 @RunWith(RobolectricTestRunner::class)
 class ChatTallMessageFocusTest {
 
@@ -26,9 +27,9 @@ class ChatTallMessageFocusTest {
 
     private val now = 1_765_000_000_000L
 
-    private fun show() {
-        val text = (1..200).joinToString("\n") { "Line $it of the long answer." }
-        val rows = Chat.parseRows(listOf(mapOf("id" to "m1", "from" to "dana", "text" to text, "at" to "2026-12-05T10:39:00Z")))
+    private fun show(texts: List<String> = listOf((1..200).joinToString("\n") { "Line $it of the long answer." })) {
+        val rows = Chat.parseRows(texts.mapIndexed { i, text -> mapOf("id" to "m$i", "from" to "dana", "text" to text,
+            "at" to "2026-12-05T10:%02d:00Z".format(i)) })
         rule.setContent {
             ChatScreen(name = "Dana", state = ChatPoller.State(thread = Chat.Thread(rows, 0)), draft = "", onDraft = {},
                 onSend = { _, _ -> true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = {},
@@ -72,13 +73,49 @@ class ChatTallMessageFocusTest {
         assertEquals(before, at(), 0f)
     }
 
-    @Test fun `a real scroll is still taken, both ways`() {
-        show()
+    @Test fun `a real scroll among short messages is still taken, both ways`() {
+        show((0..59).map { "Short message $it." })
         val start = at()
         assertTrue(scroll(-200f))
         val up = at()
         assertTrue("moved up: $start to $up", up < start)
         assertTrue(scroll(100f))
         assertTrue("moved back down: $up to ${at()}", at() > up)
+    }
+
+    /** kosmos#12091: made, so a file card at the edge of a tall message comes into view, and answered no. */
+    @Test fun `a small scroll inside a tall message is made but not claimed`() {
+        show()
+        val start = at()
+        assertFalse(scroll(-200f))
+        assertTrue("moved up: $start to ${at()}", at() < start)
+    }
+
+    /** kosmos#12091: the screen a chat opens on, its newest message's foot showing and its top out of view. */
+    @Test fun `showing a message too tall to show whole is refused when its foot is in view`() {
+        show()
+        val message = rule.onNode(hasText("Line 100 of the long answer.", substring = true) and hasAnyAncestor(hasScrollToIndexAction()))
+            .fetchSemanticsNode()
+        val list = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode()
+        val listFoot = list.positionInRoot.y + list.size.height
+        assertTrue("premise: its top is above the list", message.positionInRoot.y < list.positionInRoot.y)
+        assertTrue("premise: its foot is in view, above the list's", message.positionInRoot.y + message.size.height < listFoot)
+        val before = at()
+        val said = rule.runOnIdle {
+            (message.root as ViewRootForTest).view.accessibilityNodeProvider
+                .performAction(message.id, AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id, null)
+        }
+        rule.waitForIdle()
+        assertFalse(said)
+        assertTrue("the scroll itself was made: $before to ${at()}", at() < before)
+    }
+
+    /** TalkBack's own page scroll asks for a whole screen: always taken, though one message fills the list after it. */
+    @Test fun `a page scroll inside a tall message is still taken`() {
+        show()
+        val start = at()
+        val page = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().size.height.toFloat()
+        assertTrue(scroll(-page))
+        assertTrue("moved up: $start to ${at()}", at() < start)
     }
 }

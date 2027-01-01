@@ -1098,7 +1098,7 @@ private fun Conversation(
     val dotsSeen by remember { derivedStateOf { dotsShown &&
         ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing) >= ChatPull.seenAlpha } }
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(pullConnection)) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().noEmptyScrolls().graphicsLayer { translationY = -pulled.dp.toPx() },
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().noEmptyScrolls(list).graphicsLayer { translationY = -pulled.dp.toPx() },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
             items(lines, key = { it.key }) { line ->
                 when (line) {

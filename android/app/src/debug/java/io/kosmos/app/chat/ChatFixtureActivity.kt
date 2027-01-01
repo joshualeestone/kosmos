@@ -172,6 +172,9 @@ class ChatFixtureActivity : ComponentActivity() {
             // follow to the newest message over the working line's room.
             "tall" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
                 "from" to "dana", "text" to (1..60).joinToString("\n") { "Line $it of the long answer." } + "\nThe last line.")), 0))
+            // kosmos#12091: words taller than the screen with file cards under them: several TalkBack stops in one tall row.
+            "tallfiles" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow +
+                ("text" to (1..60).joinToString("\n") { "Line $it of the long answer." }))), 0))
             "replies" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(replyRows), 12))
             // kosmos#8046 slice C2 part 2: the same thread with two phone-sent replies: one to "Sent to the printer." (its
             // line drawn over the bubble), one the Mac refused because its original is gone (Send as a new message, the
@@ -226,7 +229,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent, session = "dana",
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
-                        files = if (show in setOf("files", "reactfiles", "replyfiles", "replyfilesunder", "filesonly")) fileOpener else null,
+                        files = if (show in setOf("files", "reactfiles", "replyfiles", "replyfilesunder", "filesonly", "tallfiles")) fileOpener else null,
                         // Logged, so a device check that taps Send as a new message can see that it went.
                         onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
                         // Not applied (the fixture's rows are fixed); logged, so a run can count what a pick sent.

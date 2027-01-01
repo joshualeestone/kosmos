@@ -29,7 +29,7 @@ class RoomTallPostFocusTest {
         return said
     }
 
-    @Test fun `a scroll of nothing is refused and a real one is taken`() {
+    @Test fun `a scroll that cannot show a tall post whole is not claimed, and a real one is still made`() {
         val rows = listOf(mapOf("kind" to "post", "id" to "m1", "from" to "eli", "at" to "2026-10-22T15:01:00.000Z",
             "text" to (1..200).joinToString("\n") { "Line $it of the long post." }))
         val state = Rooms.roomAfterRead(Rooms.RoomState("spring"), 1, BoardReply(200, mapOf("rows" to rows, "olderCount" to 0),
@@ -43,11 +43,14 @@ class RoomTallPostFocusTest {
         val start = at()
         assertFalse(scroll(0f))
         assertEquals(start, at(), 0f)
-        // A positive y is toward the older posts, though the list is reversed.
-        assertTrue(scroll(200f))
+        // kosmos#12091: made, but not claimed, while the one post covers the list. A positive y is toward the older posts,
+        // though the list is reversed.
+        assertFalse(scroll(200f))
         val older = at()
         assertTrue("moved: $start to $older", older > start)
-        assertTrue(scroll(-100f))
+        assertFalse(scroll(-100f))
         assertTrue("moved back: $older to ${at()}", at() < older)
+        // TalkBack's page scroll, a whole screen, is claimed as before.
+        assertTrue(scroll(rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().size.height.toFloat()))
     }
 }
