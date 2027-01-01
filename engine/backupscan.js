@@ -481,7 +481,7 @@ function binaryClean(bytes, kind) {
   const pngText = pngTexts(bytes);
   if (pngText === false) return false;
   // Runs of 8 or more are matched as {8} then *, not {8,}: V8 overflows its regex stack on {8,} over one run of 8 MiB
-  // or more (the file was then refused as unchecked), and split builds every short piece of a random file (kosmos#12108).
+  // or more (the file was then refused as unchecked) (kosmos#12108).
   const runsOf = (s) => (s.match(/[\x20-\x7e\t]{8}[\x20-\x7e\t]*/g) || []).join('\n');
   // Adobe XMP in media writes xmpDM:key="..." attributes, which fire assigned_secret (8 of 42 system .mov files).
   // Only that attribute's NAME is removed, for media kinds: its value and the rest of the packet are still scanned,

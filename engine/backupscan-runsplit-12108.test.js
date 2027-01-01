@@ -35,13 +35,16 @@ const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffe
 
 test('#12108 runs of exactly 8 are kept by the plain runs view (a media file, where the joined view does not run)', () => {
   const at = (n) => Buffer.concat([WAV, Buffer.from([0, 0]), gapped(cut(n).map((p) => Buffer.from(p))), Buffer.from([0, 0])]);
+  assert.equal(bs.binaryClean(at(8)), false, '8-character pieces found, not a throw');
   assert.equal(bs.scanFile('agents/a/k.wav', at(8)).action, 'skip', '8-character pieces');
   assert.equal(bs.scanFile('agents/a/k.wav', at(7)).action, 'store', 'CONTROL: 7-character pieces are below the minimum');
 });
 
 test('#12108 runs of exactly 8 are kept by the joined view (4 + lone byte + 4, which only it assembles)', () => {
   const lone = (n) => cut(n).map((p) => (p.length > n / 2 ? Buffer.concat([Buffer.from(p.slice(0, n / 2)), Buffer.from([1]), Buffer.from(p.slice(n / 2))]) : Buffer.from(p)));
-  assert.equal(bs.scanFile('agents/a/k.bin', Buffer.concat([Buffer.from([0, 0]), gapped(lone(8)), Buffer.from([0, 0])])).action, 'skip');
+  const f = Buffer.concat([Buffer.from([0, 0]), gapped(lone(8)), Buffer.from([0, 0])]);
+  assert.equal(bs.binaryClean(f), false, 'found, not a throw');
+  assert.equal(bs.scanFile('agents/a/k.bin', f).action, 'skip');
 });
 
 test('#12108 the 9 MiB line is also checked while the board holds a secret (the fragment search runs then)', () => {
