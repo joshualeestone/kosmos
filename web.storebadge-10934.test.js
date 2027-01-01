@@ -64,7 +64,7 @@ function fakeDom() {
 }
 function fakeStorage(init) {
   const m = new Map(Object.entries(init || {}));
-  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m };
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), map: m };
 }
 function lift(env) {
   const names = ['sbadgeClosed', 'sbadgeClose', 'sbadgeInit'];
@@ -94,6 +94,26 @@ test('kosmos#12049: a close is kept for good; the old 30-day key does not hide t
   assert.equal(lift({ document: fakeDom().document, localStorage: throwing }).sbadgeClosed(), false, 'storage that throws: shown');
 });
 
+test('kosmos#12095: a launch removes #10934\'s old key, on a phone too, and leaves the new one (CONTROL: storage that throws still shows the pair)', () => {
+  const OLD = 'kosmos.storeBadge.closedAt';
+  const desk = fakeStorage({ [OLD]: '1' });
+  const dom = fakeDom();
+  lift({ document: dom.document, localStorage: desk, wnOnPhone: () => false }).sbadgeInit();
+  assert.equal(desk.map.has(OLD), false, 'the old key is still there');
+  assert.equal(dom.body.children.length, 1, 'the pair is shown');
+  const phone = fakeStorage({ [OLD]: '1' });
+  lift({ document: fakeDom().document, localStorage: phone, wnOnPhone: () => true }).sbadgeInit();
+  assert.equal(phone.map.has(OLD), false, 'on a phone the old key is still there');
+  const closed = fakeStorage({ [OLD]: '1', [KEY]: '5' });
+  lift({ document: fakeDom().document, localStorage: closed, wnOnPhone: () => false }).sbadgeInit();
+  assert.equal(closed.map.get(KEY), '5', 'the new close was touched');
+  assert.equal(closed.map.has(OLD), false);
+  const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+  const blocked = fakeDom();
+  lift({ document: blocked.document, localStorage: throwing, wnOnPhone: () => false }).sbadgeInit();
+  assert.equal(blocked.body.children.length, 1, 'CONTROL: storage that throws, still shown');
+});
+
 test('kosmos#10934, kosmos#12049: on a desktop it adds the App Store badge, then Google Play\'s, with one X', () => {
   const dom = fakeDom();
   const f = lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false });
@@ -106,7 +126,9 @@ test('kosmos#10934, kosmos#12049: on a desktop it adds the App Store badge, then
   // Mona Lisa's review: Apple's black badge in both themes, the only artwork (the same as the Kosmos+ pane's).
   assert.match(el.innerHTML, /<img src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
   // kosmos#12049: Google's artwork (the Kosmos+ pane's), linked to the Play listing, after Apple's.
-  assert.match(el.innerHTML, new RegExp('</a><a class="sbadge-play" href="' + PLAY.replace(/[.?/]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener" aria-label="Get it on Google Play \\(opens in your browser\\)"><img src="/icons/google-play-badge\\.png" alt="Get it on Google Play" height="60"><span class="vh"> \\(opens in your browser\\)</span></a><button '));
+  assert.match(el.innerHTML, new RegExp('</a><a class="sbadge-play" href="' + PLAY.replace(/[.?/]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener" aria-label="Get it on Google Play \\(opens in your browser\\)"><img src="/icons/google-play-badge\\.png" alt="Get it on Google Play" height="60"></a><button '));
+  // kosmos#12095: each link's aria-label is its name, the new tab included, so the links carry no hidden words of their own.
+  assert.doesNotMatch(el.innerHTML, /class="vh"/, 'hidden words inside a link whose aria-label replaces them');
   assert.equal((el.innerHTML.match(/<img /g) || []).length, 2);
   assert.equal((el.innerHTML.match(/<button /g) || []).length, 1, 'one X for the pair');
   assert.doesNotMatch(el.innerHTML, /app-store-white/);

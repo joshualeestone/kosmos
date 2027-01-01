@@ -56619,7 +56619,8 @@ whatsNewCheck();
    for the pair. A close is kept for good on this computer (Josh 12-31 10:45 through Splinter, kosmos#12049: the dismiss
    is permanent, replacing #10934's 30-day rest), in localStorage (this board's, per computer); nothing is sent
    anywhere. Its key is new with the Play badge: a close under #10934's old key
-   (kosmos.storeBadge.closedAt, a 30-day rest of the App Store badge alone) is not read, so it does not hide the pair.
+   (kosmos.storeBadge.closedAt, a 30-day rest of the App Store badge alone) is not read, so it does not hide the pair, and
+   sbadgeInit removes it (kosmos#12095). The stored value is the close's time; only its presence is read.
    PLAY_STORE is set here, before sbadgeInit can run, and the Kosmos+ pane below uses it too. */
 const PLAY_STORE = 'https://play.google.com/store/apps/details?id=io.kosmos.app';
 const SBADGE_KEY = 'kosmos.storeBadges.closedAt';
@@ -56664,18 +56665,17 @@ function sbadgeClose(ev) {
 }
 function sbadgeInit() {
   if (typeof document === 'undefined' || !document.body) return;
+  try { localStorage.removeItem('kosmos.storeBadge.closedAt'); } catch { /* storage blocked: nothing to tidy */ }
   if (typeof wnOnPhone === 'function' && wnOnPhone()) return;   // the iPhone app, a phone: the CSS hides it there too
   if (document.getElementById('sbadge') || sbadgeClosed()) return;
   const el = document.createElement('div');
   el.className = 'sbadge'; el.id = 'sbadge';
-  /* Each link carries its whole name: the board's named-controls check reads a link's text before its image's alt, so
-     the two would both answer to " (opens in your browser)". */
+  /* Each link's aria-label is its whole name, the new tab included, so the link has no hidden words of its own
+     (kosmos#12095): an aria-label replaces the content as the name, so they would never be read. */
   el.innerHTML = '<a href="' + WN_APP_STORE + '" target="_blank" rel="noreferrer noopener" aria-label="Download on the App Store (opens in your browser)">'
-    + '<img src="/icons/app-store-black.svg" alt="Download on the App Store" height="40">'
-    + '<span class="vh"> (opens in your browser)</span></a>'
+    + '<img src="/icons/app-store-black.svg" alt="Download on the App Store" height="40"></a>'
     + '<a class="sbadge-play" href="' + PLAY_STORE + '" target="_blank" rel="noreferrer noopener" aria-label="Get it on Google Play (opens in your browser)">'
-    + '<img src="/icons/google-play-badge.png" alt="Get it on Google Play" height="60">'
-    + '<span class="vh"> (opens in your browser)</span></a>'
+    + '<img src="/icons/google-play-badge.png" alt="Get it on Google Play" height="60"></a>'
     + '<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the store badges"><span class="sbadge-xbar" aria-hidden="true"></span><span class="sbadge-xbar" aria-hidden="true"></span></button>';
   el.querySelector('#sbadge-x').addEventListener('click', sbadgeClose);
   document.body.appendChild(el);
