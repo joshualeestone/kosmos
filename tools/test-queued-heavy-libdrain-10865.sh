@@ -46,11 +46,11 @@ lm5923() { $GE git -C $S/l5923-$1/work/kosmos-bc-main-4610 rev-parse origin/main
 printf 'p1\nn/\n' > $S/cwd5923
 for n in capset gha tflip mkdead dy dr peer peerno peerbad cap term qref qtr light nowait anc ancsh stale; do qh_lib5923 $S/l5923-$n; printf '1 0 /sbin/launchd\n' > $S/ps5923-$n; done
 sh -c 'exit 0' & DEADW10865=$!; wait $DEADW10865
-mkdir -p $S/ml5923-mkdead && : > $S/ml5923-mkdead/suitewait.$DEADW10865 && : > $S/ml5923-mkdead/suitewait.$$.tmp.1
+mkdir -p $S/ml5923-mkdead && : > $S/ml5923-mkdead/suitewait.$DEADW10865 && : > $S/ml5923-mkdead/suitewait.$$.tmp.$$ && : > $S/ml5923-mkdead/suitewait.$DEADW10865.tmp.$DEADW10865
 run5923 mkdead
-ok "#10865: the marker of a waiter whose pid is gone does not block, a half-written one (.tmp.) still does" '[ "$rc" = 0 ] && ! kill -0 $DEADW10865 2>/dev/null && [ "$(lh5923 mkdead)" != "$(lm5923 mkdead)" ] && [[ "$o" == *"not moved (a queue marker is present (suitewait.$$.tmp.1))"* ]]'
-rm -f $S/ml5923-mkdead/suitewait.$$.tmp.1; run5923 mkdead
-ok "#10865: ... and with only the dead waiter's marker left, the lib moves" '[ "$rc" = 0 ] && [ "$(lh5923 mkdead)" = "$(lm5923 mkdead)" ] && [[ "$o" == *moved* ]]'
+ok "#10865: the marker of a waiter whose pid is gone does not block, nor does a half-written one whose writer is gone; a half-written one of a live writer does" '[ "$rc" = 0 ] && ! kill -0 $DEADW10865 2>/dev/null && [ "$(lh5923 mkdead)" != "$(lm5923 mkdead)" ] && [[ "$o" == *"not moved (a queue marker is present (suitewait.$$.tmp.$$))"* ]]'
+rm -f $S/ml5923-mkdead/suitewait.$$.tmp.$$; run5923 mkdead
+ok "#10865: ... and with only the dead writers' markers left, the lib moves" '[ "$rc" = 0 ] && [ "$(lh5923 mkdead)" = "$(lm5923 mkdead)" ] && [[ "$o" == *moved* ]]'
 # #10865: the queue busy on every join. Under the drain bound the join goes on as before, its line naming the drift's
 # age, and the drift's first sighting is kept in qh-libdrift.
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-dy
@@ -172,8 +172,11 @@ ok "#10865: a failed probe while draining polls again (no join on the old lib), 
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-cap
 mkdir -p $S/ml5923-cap; echo "$(key10865 cap) $(( $(date +%s) - 3600 ))" > $S/ml5923-cap/qh-libdrift   # the right key, an hour old: only the cap path can bring it to now
 run5923 cap QUEUED_HEAVY_LIB_DRAIN_S=60 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1
-ok "#10865: a drain that never empties gives up at its cap, says so, restarts the clock and runs on the old lib" '[ "$rc" = 0 ] && [ -e $S/l5923-cap-ran ] && [ "$(lh5923 cap)" != "$(lm5923 cap)" ] && [[ "$o" == *"waits OUTSIDE the queue"* ]] && [[ "$o" == *"never did, so the drift clock starts again"* ]] && ! ls $S/ml5923-cap/qh-drain.* >/dev/null 2>&1 && [ "$(awk "{print \$2}" $S/ml5923-cap/qh-libdrift)" -ge "$(( $(date +%s) - 60 ))" ]'
-EXPECTED=26
+CAP_T=$(awk '{print $2}' $S/ml5923-cap/qh-libdrift 2>/dev/null)
+ok "#10865: a drain that never empties gives up at its cap, says so, marks this lib state given up and runs on the old lib" '[ "$rc" = 0 ] && [ -e $S/l5923-cap-ran ] && [ "$(lh5923 cap)" != "$(lm5923 cap)" ] && [[ "$o" == *"waits OUTSIDE the queue"* ]] && [[ "$o" == *"no join waits for this lib state again"* ]] && ! ls $S/ml5923-cap/qh-drain.* >/dev/null 2>&1 && [ "$(awk "{print \$3}" $S/ml5923-cap/qh-libdrift)" = gaveup ]'
+run5923 cap QUEUED_HEAVY_LIB_DRAIN_S=60 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1
+ok "#10865: after a give-up the next busy join (drift past the bound) does not drain again for the same lib state, and says so" '[ "$rc" = 0 ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"already reached its cap, so joins no longer wait for it"* ]] && [ "$(awk "{print \$2}" $S/ml5923-cap/qh-libdrift)" = "$CAP_T" ]'
+EXPECTED=27
 echo "queued-heavy-libdrain-10865: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-libdrain-10865.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-libdrain-10865.sh"

@@ -110,3 +110,16 @@ No BLOCKER; the claim-staleness rules were checked against the lib's and only sk
   the installed copy updates itself, so it would have gone live without anyone installing it.
 - A failed probe while already draining polls again instead of making that run join on the old lib.
 - QH_TEST_NO_ANCESTOR is in the two lists of test seams a run's command never inherits.
+
+## Review round 5 (2026-12-31)
+
+- A blocker that never goes away (a stream of joins that never drain, such as kosmos-relay's CI steps; a marker of a
+  reused pid) made the drain come back every 30 min after each 90 min cap, for good. Now a drain that reaches its cap
+  marks that lib state given up (qh-libdrift's third field), and no join drains for it again: the lib then moves at a
+  quiet moment, exactly as before this change. A new lib state (another merge) or a lasting other refusal clears it.
+- A half-written suitewait marker whose writer is gone no longer blocks (nothing else removes it).
+- Claim fields are parsed with awk; a parse that gave no answer blocks, as the file's presence did before.
+- The code's "NOT covered" note lists every kind of join that never drains.
+- Callers with their own clock were swept here and in kosmos-relay: all are exempt (CI steps set QUEUED_HEAVY_CAP_S and
+  run under GitHub Actions; the backup setup sets QUEUED_HEAVY_NEEDS_CALLER=1; promote gates are announced; pre-pr runs
+  inside a turn).
