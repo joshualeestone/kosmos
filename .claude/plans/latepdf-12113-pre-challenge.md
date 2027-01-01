@@ -2,23 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: latepdf-12113
-diff_hash: 8b594e37f0399dcb492260f4c47c32d82111bb1817165618e5e0e74fe704baed
+diff_hash: 66816c7330da4aeadb68bb61e07d42bd46f4d9805469b5706a79eef3edc575a4
 validation: passed
 subdir_audit: passed
-timestamp: 2027-01-01T11:38:20Z
-iterations: 5
+timestamp: 2027-01-01T12:30:24Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
+**Iterations:** 7 (5, then 2 more after the rebase onto kosmos#12108)
 **Converged:** Yes
-**Total findings:** 21 (0 BLOCKERs, 4 WARNINGs, 6 CONVENTIONs, 11 NITs)
-**Fixed:** 10 actionable (4 WARNINGs, 6 CONVENTIONs), plus 6 NITs | **Deferred:** 0 actionable | **Asked (awaiting user):** 0
+**Total findings:** 28 (0 BLOCKERs, 5 WARNINGs, 6 CONVENTIONs, 17 NITs)
+**Fixed:** 11 actionable (5 WARNINGs, 6 CONVENTIONs), plus 6 NITs | **Deferred:** 0 actionable | **Asked (awaiting user):** 0
 
 Validation (helper plus subdir audit) passed after every fix commit: 7df0e9a1ca, 9120a89ab3, 61b2456fd5 (after one
-failure on the browser-check gate, fixed with a Browser-check trailer), f2f7428d75 (hash 8b594e37f039, the hash above).
+failure on the browser-check gate, fixed with a Browser-check trailer), f2f7428d75 (hash 8b594e37f039). After kosmos#12108
+merged into main at 05:41 and conflicted in the late-PDF loop, the branch was squashed onto its merge base and rebased
+onto main 520936d208 as 5901de2711 (both returns kept, Angel's `stopped` check first; validation passed, hash
+e245e61e54e8), then 4862b1c979 (hash 66816c7330da, the hash above).
 
 ### Per-Iteration Breakdown
 
@@ -64,6 +67,19 @@ failure on the browser-check gate, fixed with a Browser-check trailer), f2f7428d
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
+No new actionable findings. The branch then had to be rebased (kosmos#12108), so the loop went on over the resolution.
+
+#### Iteration 6 (after the rebase)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 1 of the above (the refusal line is this branch's own)
+- [WARNING] engine/backupscan.js:591 - a compressed container holding a stored late PDF (a zip) got the late-PDF reason before the compressed check and lost `verdict: 'compressed'` (no longer cached as skipped) --> FIXED (4862b1c979: any refusal but a key breaks to the compressed check; test red with the break removed, key control red with the key exception removed)
+- [NIT] one junk line or a bad xref line before the first object is still a mention (plan Known limits)
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
 
 ### Final Ledger
@@ -79,6 +95,7 @@ failure on the browser-check gate, fixed with a Browser-check trailer), f2f7428d
 | 7 | 2 | CONVENTION | engine/backuppdf-latepdf-11583.test.js | BRANCH | stale test titles | FIXED | 9120a89ab3 |
 | 8 | 3 | WARNING | engine/backupscan.js:560 | SELF | "it is damaged" on a non-PDF file | FIXED | 61b2456fd5 |
 | 9 | 4 | WARNING | engine/backuppdf.js:546 | SELF | loosening reached the in-window read | FIXED | f2f7428d75 |
+| 10 | 6 | WARNING | engine/backupscan.js:591 | SELF | zip with a stored late PDF lost its compressed verdict | FIXED | 4862b1c979 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - None.
@@ -91,6 +108,10 @@ failure on the browser-check gate, fixed with a Browser-check trailer), f2f7428d
 - A prose line starting with "N G obj" past the window is refused (lateDamaged); the plan says "whole object", one header line is enough. Kept as fail-closed (iteration 5)
 - badTable reads the scan parameter `at`, shadowed inside the loop by a local `at`; correct by scope, a rename would remove the trap (iteration 5)
 - The cut-late-PDF test asserts action only, not the reason (iteration 5)
+- On a zip, the break stops at the first late PDF refused for another reason; a key in a later stored PDF is then said as compressed (skipped either way, as on main); the test comment promises slightly more (iteration 7)
+- Plan says "squashed to one commit"; the iteration 6 fix is a second commit (iteration 7)
+- Uncompressed containers (tar, SQLite with a PDF blob, disk image) holding a PDF with bytes after it are now left out whole; say so in the PR (iteration 7; done in the PR body)
+- Commit 5901de2711: no blank line between the Browser-check and Co-Authored-By trailers (iteration 7)
 
 ### Strengths (across all iterations)
 - Only notPdf goes on as other bytes, so any future reader refusal refuses by default.
