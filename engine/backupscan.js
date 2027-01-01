@@ -490,6 +490,7 @@ const BATCH_OVERLAP = 64 * 1024;
 const MAX_VIEW = 2 * MASK_TEXT_MAX;
 function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
   if (s.length <= max) return [s];
+  if (max <= 2 * overlap) throw new RangeError('maskBatches: max must be more than twice the overlap');   // or no progress
   const parts = [];
   let carry = '';
   for (let start = 0; start < s.length;) {
@@ -502,7 +503,7 @@ function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
     // At least the last `overlap` characters; back to the line break before them when that is within twice it,
     // so a run is carried whole (never fewer, which would let a find across the boundary go unseen).
     let from = Math.max(0, end - overlap);
-    const back = s.lastIndexOf('\n', from - 1);
+    const back = from > 0 ? s.lastIndexOf('\n', from - 1) : -1;
     if (back >= 0 && end - back - 1 <= 2 * overlap) from = back + 1;
     carry = s.slice(from, end);
     start = end;
@@ -557,8 +558,12 @@ function binaryClean(bytes, kind) {
     textViews.add(views.push(t) - 1);
     textViews.add(views.push(t.replace(/[^\x20-\x7e\t\n]/g, '')) - 1);
   }
+  // Every view is measured before any is masked, so a long later view (a joined view can be longer than the runs)
+  // refuses the file without masking the earlier ones first (review 1).
+  if (views.some((s) => s.length > MAX_VIEW)) {
+    throw Object.assign(new Error('a binary with too much text to check'), { code: 'TEXT_TOO_LONG' });
+  }
   for (const [i, s] of views.entries()) {
-    if (s.length > MAX_VIEW) throw Object.assign(new Error('a binary with too much text to check'), { code: 'TEXT_TOO_LONG' });
     for (const part of maskBatches(s)) {
       const m = mask(part, PLAIN);
       const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
