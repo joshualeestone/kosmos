@@ -48,6 +48,6 @@ common shapes (plain, bold inside, bare address, www, trailing slash, long, same
 link words could still differ.
 
 ## Verify
-- Shared cases on both phones; existing link-name tests unchanged; Android ChatMarkdownTest and ChatTableLinksTest; iPhone
+- Shared cases on both phones; the existing link-name tests keep their cases, with the labels moved to the new wording where a link has words; Android ChatMarkdownTest and ChatTableLinksTest; iPhone
   main logic suite (no simulator: LogicTests run as a macOS program) and the iOS 16 typecheck through the queue.
 - Device read with TalkBack and VoiceOver: parked needs-device.
