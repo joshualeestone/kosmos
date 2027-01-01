@@ -4,8 +4,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * kosmos#12070 (feedback: the every-project built list showed no check counts, so a built task with a check reported
  * not met looked exactly like one with every check met): a built row of `kosmos task list --all --built` (and
  * --every-project, --mine) carries the done-when count a project's own list prints after the task's checks, in the
- * same words. A task with no checks, or with no check reported yet, prints as it did. Only one project's compact --built list
- * is unchanged: one project's --mine --built rows print through the across printer, so they carry it too.
+ * same words. A task with no checks, or with no check reported yet, prints as it did. kosmos#12079: one project's compact
+ * --built list carries it too, so every built list does; open and held rows never do.
  *
  *   node --test engine/tasklist.builtchecks-12070.test.js
  */
