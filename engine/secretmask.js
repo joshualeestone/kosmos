@@ -1668,5 +1668,9 @@ function describeFired(fired) {
 }
 
 /* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
+/* kosmos#10544 c2b: how many times the known-secrets index has been built, for production. A stat entry is written only when
+   this and knownSecretsTag read the same before and after the file (the tag alone cannot see a set that went A, B, A).
+   fragmentIndexStats stays a test seam. */
+function knownSetBuilds() { return indexBuilds; }
 function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds, maskCacheEntries: maskCache.size }; }
-module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretsTag, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };
+module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretsTag, knownSetBuilds, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };

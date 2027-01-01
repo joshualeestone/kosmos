@@ -50,11 +50,17 @@ require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file dec
 const crypto = require('crypto');
 const nodeFs = require('fs');
 const path = require('path');
-const { CDC, chunkBuffer, chunkName, sealNamedChunk, sealManifest, memberProof, checkBackupContext } = require('./backupformat');
+const { CDC, chunkBuffer, chunkName, sealNamedChunk, sealedSizeOf, sealManifest, memberProof, checkBackupContext } = require('./backupformat');
 const { scanFile, pathDecision, insideWorkKosmos } = require('./backupscan');
 const { uploadChunks, uploadManifest, MAX_MANIFEST, isKeyEpoch } = require('./backupupload');
 const { pathProblem, collisionKey, collidingPaths } = require('./backuprestore');
-const { mask } = require('./secretmask');
+const { mask, knownSecretsTag, knownSetBuilds } = require('./secretmask');
+const { scanKeyOf } = require('./backuppoolpredict');   // kosmos#10544 c2b: the one scan key, shared with the prediction
+const { scanRulesHash } = require('./sourcehash');
+/* kosmos#10544 c2b: git's racy-clean margin. A stat entry is written only when the file's mtime and ctime are both at
+   least this long before its read began, so a file written within a 2 s mtime granularity of the read is never cached
+   as unchanged (plan poolwire-10544 section 3, D6). */
+const RACY_MARGIN_MS = 2000;
 const { namingKeyId: namingKeyIdOf } = require('./backupkeys');
 /* A name holding something shaped like a credential (names were never checked, so a file named after a
    pasted token put it in the manifest). secretmask on each segment, specific kinds only: its generic long_token fires
@@ -378,13 +384,15 @@ function keepKeysOf(v) {
 }
 
 /* kosmos#10517 slice 2: `buf` (a JSON object) with only `keys`, or null when it is not a JSON object. */
-function keptKeys(buf, keys) {
+/* { kept } | { why: 'notObject' } (a SyntaxError or a parse that is not an object: decided by the bytes, so a stat entry
+   may cache it as SKIPPED) | { why: 'unread' } (any other throw, which can be transient: no entry). kosmos#10544 c2b D4. */
+function keptKeysVerdict(buf, keys) {
   let o;
-  try { o = JSON.parse(buf.toString('utf8')); } catch { return null; }
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  try { o = JSON.parse(buf.toString('utf8')); } catch (err) { return { why: err instanceof SyntaxError ? 'notObject' : 'unread' }; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { why: 'notObject' };
   const kept = {};
   for (const k of keys) if (Object.prototype.hasOwnProperty.call(o, k)) kept[k] = o[k];
-  return Buffer.from(JSON.stringify(kept, null, 2));
+  return { kept: Buffer.from(JSON.stringify(kept, null, 2)) };
 }
 
 /* kosmos#10517: whether `rel` (inside its root) is one of the root's lineBlocks: a path, or a folder ending in '/'. */
@@ -748,6 +756,9 @@ async function takeSnapshot(input, deps) {
     if (asks.at === null) { const t = typeof (deps || {}).now === 'function' ? deps.now() : Date.now(); asks.at = Number.isSafeInteger(t) ? t : null; }
     try { if (deps && typeof deps.onManifestAsk === 'function') deps.onManifestAsk(); } catch { /* the count above stands */ }
   } });
+  // kosmos#10544 c2b: with a valid pool naming key, every answer carries statEntries (or statEntriesDropped), the fails
+  // before the walk included (they carry []). Set before rootsOf, and tested here, so a null input still answers a fail.
+  if (isKey32((input || {}).poolNamingKey)) state.statEntries = [];
   let r;
   try {
     r = await snapshotInner(input || {}, d, added, state, fail);
@@ -755,7 +766,8 @@ async function takeSnapshot(input, deps) {
     // A fixed sentence and the error's code, never its message: an fs error carries absolute paths.
     r = fail(`the snapshot failed unexpectedly${err && err.code ? ` (${err.code})` : ''}`);
   }
-  return Object.assign(r, { manifestAsks: asks.n }, asks.n && asks.at !== null ? { askedAt: asks.at } : {});
+  const stats = !state.statEntries ? {} : state.statEntriesDropped ? { statEntriesDropped: true } : { statEntries: state.statEntries };
+  return Object.assign(r, { manifestAsks: asks.n }, asks.n && asks.at !== null ? { askedAt: asks.at } : {}, stats);
 }
 
 /* kosmos#12032: what a manifest says, as one hash, so a run whose tree is unchanged since the last COMPLETED manifest of
@@ -883,7 +895,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   const fits = (t) => !!planGb || (index.size + t.chunks <= CHUNK_ALLOWANCE && t.bytes + sealedMax(budget) <= BYTE_ALLOWANCE && 1024 + t.manifest <= budget);
   const listed = await listRoots(roots, fs, { cost, fits, keepOptional: !!planGb });
   if (typeof listed === 'string') return fail(listed);
-  const pause = yielder();
+  const pause = (typeof deps.yielder === 'function' ? deps.yielder : yielder)();   // a seam for tests (kosmos#10544 c2b)
   if (listed.over && planGb) return fail(`you have more than ${MAX_FILES} files in your agents' folders and projects, so nothing was backed up. Move some out`, { tooLarge: true, personActs: true });
   if (listed.over) return fail(`the work Kosmos holds more than ${MAX_FILES} files, more than one snapshot can list`, { tooLarge: true });
   // The manifest budget, kept so that NOTHING is uploaded unless the finished manifest is sure to fit (for a company; a
@@ -1030,11 +1042,48 @@ async function snapshotInner(input, deps, added, state, fail) {
     return null;
   };
 
+  /* kosmos#10544 c2b (plan poolwire-10544 section 3): each file's stat entry, built beside the walk. The tag, the set's
+     build count and readStartMs are read once when the file's read begins; the entry is pushed only when the tag and
+     the build count read the same at push time and the stat is not racy. Any throw drops every entry, never the
+     backup. statClock is the real wall clock (never deps.now, which tests fake). */
+  const scan = typeof deps.scanFile === 'function' ? deps.scanFile : scanFile;
+  const statClock = typeof deps.statClock === 'function' ? deps.statClock : Date.now;
+  const rulesHash = state.statEntries ? scanRulesHash() : null;
+  let eb = null;   // the entry being built for the current file, or null
+  const dropEntries = () => { state.statEntriesDropped = true; eb = null; };
+  const startEntry = (f) => {
+    eb = null;
+    if (!state.statEntries || state.statEntriesDropped) return;
+    try {
+      if (typeof deps.entryHook === 'function') deps.entryHook(f);
+      const tag = knownSecretsTag(poolNamingKey);
+      const key = scanKeyOf(f, { tag, rulesHash, maxText });
+      if (key !== null) eb = { f, key, tag, builds: knownSetBuilds(), readStartMs: statClock(), names: [], sealedBytes: 0 };
+    } catch { dropEntries(); }
+  };
+  const pushEntry = (skippedEntry) => {
+    const b = eb;
+    eb = null;
+    if (!b || !state.statEntries || state.statEntriesDropped) return;
+    try {
+      if (knownSecretsTag(poolNamingKey) !== b.tag || knownSetBuilds() !== b.builds) return;   // reloaded during the file
+      if (!Number.isFinite(b.readStartMs)) return;
+      const before = BigInt(Math.floor(b.readStartMs) - RACY_MARGIN_MS) * 1000000n;
+      if (!(BigInt(b.f.mtimeNs) < before && BigInt(b.f.ctimeNs) < before)) return;   // racy, or a stamp in the future
+      const base = { path: b.f.path, size: b.f.size, mtimeNs: b.f.mtimeNs, ctimeNs: b.f.ctimeNs, ino: String(b.f.ino), scanKey: b.key };
+      const e = require('./backuppooltable').statEntryOf(skippedEntry ? Object.assign(base, { skipped: true })
+        : Object.assign(base, { chunks: b.names.length, sealedBytes: b.sealedBytes, names: b.names }));
+      if (e) state.statEntries.push(e);
+    } catch { dropEntries(); }
+  };
+  const skipSure = (x) => { skip(x); pushEntry(true); };   // a skip decided by the content's size or shape alone
+
   for (const f of listed.files) {
     // Over the cap at walk time: its reserve is a skip entry only, so it is never read (one that shrank before
     // the read was stored past its reserve).
     if (f.size > maxFile) { skip({ path: f.path, why: `larger than ${Math.round(maxFile / 1024 / 1024)} MB, too large to scan` }); continue; }
     await pause();
+    startEntry(f);
     const got = readListed(fs, f.rootReal, f, maxFile);
     if (!got.buf) { skip({ path: f.path, why: got.why }); continue; }
     // kosmos#10517 (reviews 3, 4): a room log is appended to (messages.ids.jsonl is also compacted by a rename, which
@@ -1045,28 +1094,28 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (f.lineBlocks && /\.jsonl$/i.test(f.path) && got.buf.length > 0) {
       if (f.size === 0) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
       const cut = got.buf.lastIndexOf(0x0a, Math.min(got.buf.length, f.size) - 1) + 1;
-      if (cut <= 0) { skip({ path: f.path, why: 'it changed while the snapshot was taken (no whole line yet)' }); continue; }
+      if (cut <= 0) { skipSure({ path: f.path, why: 'it changed while the snapshot was taken (no whole line yet)' }); continue; }
       got.buf = got.buf.subarray(0, cut);
     }
     // Grown since the walk: its reserve was sized from the walk's size, and it is being written to.
     if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
     if (f.keepKeys) {
-      const kept = keptKeys(got.buf, f.keepKeys);
-      if (!kept) { skip({ path: f.path, why: 'could not be read' }); continue; }   // not a JSON object: never stored whole
-      got.buf = kept;
+      const kept = keptKeysVerdict(got.buf, f.keepKeys);
+      if (!kept.kept) { (kept.why === 'notObject' ? skipSure : skip)({ path: f.path, why: 'could not be read' }); continue; }   // never stored whole
+      got.buf = kept.kept;
     }
     let d;
     if (got.buf.length > maxText && looksLikeText(got.buf)) {
       // kosmos#10517: a room log (a .jsonl its root names in lineBlocks) is never rotated, so it outgrows the cap; it is
       // scanned a block of whole lines at a time instead, each under the cap, with a turn between blocks.
-      if (!(f.lineBlocks && /\.jsonl$/i.test(f.path))) { skip({ path: f.path, why: `text larger than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely` }); continue; }
+      if (!(f.lineBlocks && /\.jsonl$/i.test(f.path))) { skipSure({ path: f.path, why: `text larger than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely` }); continue; }
       d = await scanLineBlocks(f.path, got.buf, maxText, pause);
-    } else d = scanFile(f.path, got.buf);
-    if (d.action !== 'store') { skip({ path: f.path, why: d.why || 'not stored' }); continue; }
+    } else d = scan(f.path, got.buf);
+    if (d.action !== 'store') { (d.verdict === 'compressed' || d.verdict === 'lineTooLong' ? skipSure : skip)({ path: f.path, why: d.why || 'not stored' }); continue; }
     const data = d.data;
     // The reserve assumed at most twice the file's size; a copy past that would break the bound, so it is not stored.
     // (The +1 adds no chunk to upperBound's floor(2 * size / CDC.min) + 1: 2 * size + 1 is odd and CDC.min is even.)
-    if (data.length > 2 * f.size + 1) { skip({ path: f.path, why: 'its redacted copy is over twice its size' }); continue; }
+    if (data.length > 2 * f.size + 1) { skipSure({ path: f.path, why: 'its redacted copy is over twice its size' }); continue; }
     if (d.redacted && d.redacted.length) { redacted.push({ path: f.path, kinds: d.redacted }); estimate += entryBytes(redacted[redacted.length - 1]); }
     const names = [];
     for (const piece of chunkBuffer(data)) {
@@ -1075,7 +1124,15 @@ async function snapshotInner(input, deps, added, state, fail) {
       await pause();
       const name = chunkName(namingKey, piece);
       names.push(name);
-      if (poolNames) poolNames.add(chunkName(poolNamingKey, piece));
+      const poolName = poolNames ? chunkName(poolNamingKey, piece) : null;   // one HMAC feeds poolNames and the entry
+      if (poolNames) poolNames.add(poolName);
+      if (eb) {
+        try {
+          if (typeof deps.pieceHook === 'function') deps.pieceHook(piece);
+          eb.names.push(poolName);
+          eb.sealedBytes += sealedSizeOf(piece.length);
+        } catch { dropEntries(); }
+      }
       if (objects[name] || pending.has(name)) continue;
       const known = index.get(name);
       // Every name this snapshot references gets one objects entry: its JSON is counted once, here.
@@ -1095,6 +1152,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (planGb && estimate > budget) return tooManyPieces();
 
     files.push(entry);
+    pushEntry(false);
   }
   const stop = await flush();
   if (stop) return stop;
