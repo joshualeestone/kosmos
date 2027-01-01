@@ -845,9 +845,13 @@ function upperBound(f, maxFile) {
  * deadlineMs }, with deps.poolGate(view) and deps.poolRegate(view). It stores the pool names of every file through
  * storeBatch and writes no manifest (c3's): every answer is ok false with a `pool` field { end, because, fallThrough,
  * reason, bucketPrefix, charge, demoted, ... }. Nothing in production passes input.pool yet (slice d).
- *   The refusals keep their own sentence at the top, reason failure: input.pool's shape and the 15-minute refusal (a
- *     deadlineMs more than POOL_DEADLINE_AHEAD_MS past the first clock reading), end input; and a first clock reading
- *     that is not usable, end failed. Past them, every answer's `because` is POOL_FALL_BACK (its own sentence in pool.because)
+ *   A fail before the pool refusals (the roots, the keys, the context) keeps its own sentence at the top, end failed.
+ *   The refusals keep their own sentence at the top, reason failure, end input: input.pool not an object (or not
+ *     readable), its bucket neither null nor { prefix }, no poolNamingKey, a lastSealed or a hand-over given, no
+ *     usable name table, poolGate or poolRegate not a function, no finite deadlineMs, a pool key longer than
+ *     MAX_KEY_LEN, and the 15-minute refusal (a deadlineMs more than POOL_DEADLINE_AHEAD_MS past the first clock
+ *     reading). A first clock reading that is not usable keeps its own sentence too, end failed. bucketPrefix is
+ *     null on all of them. Past them, every answer's `because` is POOL_FALL_BACK (its own sentence in pool.because)
  *     and every key but POOL_TOP_KEYS sits under pool, with one exception: a pre-check the weekly run would refuse the
  *     same way (the index, the listing, the size checks) keeps its own sentence and flags at the top, with end
  *     precheck, fallThrough false and reason null.
@@ -866,9 +870,11 @@ function upperBound(f, maxFile) {
  *     charged included, and weeklyCost is what a weekly backup needs left after it. Before the pass the run is
  *     charged extendNames.length objects against worstCase (end budget if that passes it), and the names the pass
  *     did not ask are given back after it.
- *   After a figure: the pass's and each storeBatch answer's full remaining (with the charge it was read at) replaces
- *     the last one, a partial one (a count null) ends budget, and every walk batch after a full figure must pass
- *     roomLeft first (else end budget).
+ *   After a figure (a failing answer keeps its own end, whatever its figure): the pass's full remaining replaces the
+ *     last one when it asked at least one name, at the charge after the pass; a storeBatch answer's replaces it only
+ *     with the full chargeAtRemaining it was read at. A remaining that is non-null but cannot be used so (a count
+ *     null, or a storeBatch figure with no full charge beside it) ends budget. Every walk batch after a full figure
+ *     must pass roomLeft first (else end budget).
  *   noManifest (every batch stored) carries pool.stored, an object of name: { key, lockedUntilMs } for every pool
  *     name this run stored, and pool.pendingDemoted, the demotions no later batch carried; c3 reads both.
  *   The re-gate, once after a pass that succeeds (its demoted may be empty) and before each walk batch while
@@ -898,8 +904,10 @@ async function takeSnapshot(input, deps) {
   // before the walk included (they carry []). Set before rootsOf, and tested here, so a null input still answers a fail.
   if (isKey32((input || {}).poolNamingKey)) state.statEntries = [];
   // kosmos#10544 c2c: pool mode when the input carries `pool` (read before rootsOf, so a null input still answers).
-  const rawPool = input ? input.pool : undefined;   // read once: every pool site uses state.pool.pin
-  if (rawPool !== undefined) state.pool = { bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demotedNames: new Set(), past: false, pin: pinOf(rawPool) };
+  // Read once (every pool site uses state.pool.pin); a getter that throws is pool mode with no usable input (end input).
+  let rawPool, poolUnreadable = false;
+  try { rawPool = input ? input.pool : undefined; } catch { poolUnreadable = true; }
+  if (poolUnreadable || rawPool !== undefined) state.pool = { bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demotedNames: new Set(), past: false, pin: poolUnreadable ? null : pinOf(rawPool) };
   let r, threw = false;
   try {
     r = await snapshotInner(input || {}, d, added, state, fail);
@@ -976,7 +984,6 @@ async function snapshotInner(input, deps, added, state, fail) {
   if (poolMode) {
     const problem = poolInputProblem(input, pin, deps, ctx);
     if (problem) return poolEnd('input', problem);
-    state.pool.bucketPrefix = pin.bucket ? pin.bucket.prefix : null;
   }
   const t = now();
   // The bound every pool hook rests on: a deadline far past the first clock reading is refused (review 14).
@@ -985,7 +992,9 @@ async function snapshotInner(input, deps, added, state, fail) {
   // And within years -9999 to 9999, outside which the coordinator labels periods differently ("p<start>").
   const usable = (x) => Number.isFinite(x) && Number.isFinite(new Date(x).getTime()) && Math.abs(new Date(x).getUTCFullYear()) <= 9998;   // 9998: an ISO week year can run one past the calendar's
   if (!usable(t)) return fail('this computer\'s clock gave no usable time');
-  if (poolMode) state.pool.past = true;   // every later answer carries the fixed sentence (section 2)
+  // Past the refusals: every later answer carries the fixed sentence, and the given bucket is the run's (section 2:
+  // bucketPrefix is null on every refusal).
+  if (poolMode) { state.pool.past = true; state.pool.bucketPrefix = pin.bucket ? pin.bucket.prefix : null; }
   const period = periodOf(t);
   // newPeriod, not retryLater: the same input fails again; the caller needs this period's context and naming key.
   // The context's period must be this clock's, or a neighbouring one within the tolerated skew (the coordinator's clock
@@ -1373,10 +1382,15 @@ async function snapshotInner(input, deps, added, state, fail) {
     // A figure without the charge it was read at is not adopted: the run's later, larger charge would grant more room.
     if (sr && fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining)) { lastRem = pairCopy(sr.remaining); lastAt = pairCopy(sr.chargeAtRemaining); roomDue = true; }
     if (!sr || sr.ok !== true) return poolEnd((sr && sr.end) || 'weekly', (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
-    if (sr.remaining != null && !fullFigure(sr.remaining)) return poolEnd('budget', 'the pool walk answered a partial remaining figure');
+    // A figure the run cannot use in full (a count null, or no charge beside it) would let it spend on an older one
+    // (review round 4 W3, round 6 W1).
+    if (sr.remaining != null && !(fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining))) return poolEnd('budget', 'the pool walk answered a remaining figure it cannot use');
     for (const it of batch) {
       const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
-      if (!got || typeof got.key !== 'string' || !got.key) return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
+      // Its own pool key, locked at least to the manifest's floor: what c3's manifest will name (review round 6 N2).
+      if (!got || got.key !== poolKeyOf(ctx, it.name) || !Number.isSafeInteger(got.lockedUntilMs) || got.lockedUntilMs < ctxManifestLock) {
+        return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
+      }
       stored[it.name] = { key: got.key, lockedUntilMs: got.lockedUntilMs };
       objects[it.name] = got.key;
     }

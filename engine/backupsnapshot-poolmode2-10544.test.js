@@ -169,7 +169,8 @@ test('C3 the owner: keys under o1/m1 reach noManifest; a relay answering under o
     const b2 = await fake.bucket();
     try {
       const r2 = await take(k, w, await newTable(), fake.coordinator(b2, { owner: 'o1/other', epoch: 1 }));
-      assert.notEqual(r2.pool.end, 'noManifest');
+      assert.equal(r2.pool.end, 'access', r2.pool.because);
+      assert.match(r2.pool.because, /not under o1\/m1, this run's account/);
       assert.equal(puts(b2).length, 0);
     } finally { await b2.close(); }
   } finally { w.done(); }
