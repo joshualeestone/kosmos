@@ -90,8 +90,29 @@ test('kosmos#11433: after a restart, a sign-in block over the ended run\'s other
   }
 });
 
-test('kosmos#11433: in the same run, a usage limit under the sign-in block keeps it', () => {
+test('kosmos#12121: in the same run, a usage limit under the sign-in block no longer keeps it (it did in #11433)', () => {
   const who = 'limit-under-11433';
   for (const e of [idle, block('rate_limit'), block('authentication_failed')]) assert.equal(put(who, e), true);
+  assert.equal(put(who, idle), true);
+  assert.equal(selfreport.read(who).state, 'idle');
+});
+
+test('kosmos#12121: any other automatic block under the sign-in block still keeps it (billing, a bad request, an unknown error)', () => {
+  for (const kind of ['billing_error', 'invalid_request', 'an api error']) {
+    const who = 'other-under-12121-' + kind.replace(/ /g, '-');
+    for (const e of [idle, block(kind), block('authentication_failed')]) assert.equal(put(who, e), true);
+    assert.equal(put(who, idle), false, kind + ' under the sign-in block was cleared');
+  }
+});
+
+test('kosmos#12121: a usage limit under the sign-in block of a runner other than Claude still keeps it', () => {
+  const who = 'limit-under-grok-12121';
+  for (const e of [idle, block('rate_limit'), block('authentication_failed')]) assert.equal(put(who, e), true);
+  assert.equal(put(who, { ...idle, runner: 'grok' }), false);
+});
+
+test('kosmos#12121: a usage limit standing alone is not cleared by an idle (its rule is unchanged)', () => {
+  const who = 'limit-alone-12121';
+  for (const e of [idle, block('rate_limit')]) assert.equal(put(who, e), true);
   assert.equal(put(who, idle), false);
 });
