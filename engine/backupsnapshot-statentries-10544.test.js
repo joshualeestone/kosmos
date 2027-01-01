@@ -144,7 +144,7 @@ test('lineBlocks: a line too long writes SKIPPED; a log with no whole line write
   } finally { w.done(); }
 });
 
-test('no known-secrets set loaded would give a null tag: then no file has an entry (statEntries is [])', async () => {
+test('no known-secrets set loaded gives a null tag, and a null tag gives a null scan key', async () => {
   const { execFileSync } = require('child_process');
   const out = execFileSync(process.execPath, ['-e', `
     const sm = require(${JSON.stringify(require.resolve('./secretmask'))});
@@ -237,9 +237,10 @@ test('statEntries ride every answer with a valid pool key: stored, unchanged, a 
     const first = await take(k, { root: w.root }, st);
     assert.equal(first.statEntries.length, 1);
     const again = await take(Object.assign({}, k, { ctx: Object.assign({}, k.ctx, { snapshot: 's-again' }) }), { root: w.root, index: first.added, bucket: first.bucket,
-      lastManifest: first.contentHash ? { contentHash: first.contentHash, key: first.manifestKey } : undefined }, st);
+      lastSealed: first.sealedHash }, st);   // the snapshot reads input.lastSealed (code review c2b 1 W2)
     assert.equal(again.ok, true, again.because);
-    assert.equal(again.statEntries.length, 1, again.unchanged ? 'the unchanged answer' : 'the second stored answer');
+    assert.equal(again.unchanged, true, 'the unchanged answer is the one exercised');
+    assert.equal(again.statEntries.length, 1, 'the unchanged answer carries the entries');
     const rootsFail = await take(k, { root: 'relative/path' }, store());
     assert.equal(rootsFail.ok, false);
     assert.deepEqual(rootsFail.statEntries, []);

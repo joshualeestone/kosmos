@@ -255,3 +255,18 @@ test('loading backupsnapshot and backuppoolpredict loads neither backuppooltable
     console.log(JSON.stringify([loaded.includes('backupsnapshot.js'), ['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))]));`], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(out.trim()), [true, []]);
 });
+
+test('a keepKeys parse that throws anything but a SyntaxError writes no entry; a SyntaxError writes SKIPPED (code review c2b 1 W3)', async () => {
+  const w = tree({ 'cfg/odd.json': Buffer.from('{"marker-unread-10544": 1}'), 'cfg/bad.json': Buffer.from('{ not json'), 'cfg/ok.json': Buffer.from('{"keep": 1}') });
+  const keep = { 'odd.json': ['keep'], 'bad.json': ['keep'], 'ok.json': ['keep'] };
+  const real = JSON.parse;
+  JSON.parse = function (t, ...rest) { if (typeof t === 'string' && t.includes('marker-unread-10544')) throw new RangeError('a parse that ran out of room'); return real.call(this, t, ...rest); };
+  try {
+    const r = await take(keys(), { roots: [{ name: 'cfg', path: path.join(w.root, 'cfg'), keepKeys: keep }] }, store());
+    const m = byPath(r);
+    assert.equal(m.has('cfg/odd.json'), false, 'a transient-class throw: no entry');
+    assert.equal(m.get('cfg/bad.json').skipped, true, 'CONTROL: a SyntaxError is decided by the bytes');
+    assert.equal(m.get('cfg/ok.json').chunks, 1);
+    assert.deepEqual(r.skippedList.filter((x) => x.path.startsWith('cfg/')).map((x) => x.path).sort(), ['cfg/bad.json', 'cfg/odd.json'], 'both are still skipped by the backup');
+  } finally { JSON.parse = real; w.done(); }
+});
