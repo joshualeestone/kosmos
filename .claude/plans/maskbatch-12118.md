@@ -13,14 +13,17 @@ since #12116's branch predates #12108. After #12116 merges, `git rebase origin/m
 ## Design
 - `maskBatches(s, max, overlap)`: a view within `max` is one part. A longer one is cut into parts of at most `max`;
   a part ends after a line break where one is in reach (runs stay whole), else at `max` (a joined view is not capped
-  per run, so one run can exceed a part). Each part after the first starts with at least the last `overlap`
-  characters of the text before it, reaching back to the previous line break when that is within twice `overlap`.
+  per run, so one run can exceed a part). Each part after the first starts with the text before it back to at least
+  `overlap` characters that are not whitespace (JS \s in latin1), never more than half a part, then back to the
+  previous line break when that is within `overlap` more.
 - Overlap 64 KiB. Why it is enough: secretmask reads across line breaks (normalisedCopy joins a key broken over up
   to three line breaks; the held-value walk joins pieces), and binaryClean joins runs with line breaks, so a find can
   span two runs. The longest reach of any rule is private_key's (BEGIN, up to 12,000 characters, END: about 12,100);
-  the split walk's is SPLIT_REACH (4) times a key's length (KEY_LEN_MAX 256; held forms up to WORD_WALK_MAX_FORM
-  1024, so at most about 4 KiB). Any stretch of 64 KiB or less is whole in some part (tested with small sizes, every
-  window checked).
+  the split walks count their reach in characters that are not whitespace, reset at each matched piece, and the
+  key-characters copy drops spaces and up to three line breaks. So the carry is counted the same way (review 2: a
+  value split around a blank stretch longer than 64 KiB was carried as blanks only, and missed). Any stretch holding
+  64 KiB or fewer non-whitespace characters, and at most half a part long, is whole in some part (tested with small
+  sizes, every window).
 - Every rule in secretmask looks at nearby text; none depends on the whole call. The one per-call limit is the
   search budget (split_search_limit), which each part now has on its own: a view that ran out of budget as one call
   can finish in parts. That is a wider check, not a narrower one.
@@ -47,11 +50,14 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
 ## Decided
 - Cap at 16 MiB, not unbounded. The backup snapshot scans a file in one synchronous call on the board's thread
   (engine/backupsnapshot.js caps text files at 4 MB for exactly this reason). Unbounded, a 47 MiB binary froze the
-  scan for 56 s. 16 MiB bounds the worst case at about 18 s, about twice today's 8 s for a 7 MiB binary, and covers
+  scan for 56 s. 16 MiB measured about 18 s on ordinary text (denser text or more held values take longer), about twice today's 8 s for a 7 MiB binary, and covers
   the one file PigeonPete found in the band (11.2 MiB of runs).
 - Rejected: batching with no overlap (a split value at a boundary is missed: reproduced in the test, fails at overlap 0).
 - Rejected: cutting the overlap forward to the next line break (the first version): it made the overlap shorter than
   64 KiB and a window across the boundary could be missed (the window test failed).
+- Rejected: an overlap counted in raw characters (round 1 to 2): a split around a blank stretch went unseen.
+- Rejected: collapsing long blank runs before batching (review 2's other option): it changes what every rule sees
+  on every part, where counting the carry changes only how far back the carry reaches.
 - Rejected: returning false on the cap (the PDF and office readers would report "looks like a password").
 
 ## Given up, stated
@@ -60,23 +66,28 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
 - A cut inside a line (a joined view with no line break for 8 MiB, or a carry starting inside a run over 128 KiB)
   gives rules anchored on a word edge a false edge (xpassword=... read as password=...). That can only add a
   refusal ("shaped like a credential"), never miss a secret; #12112 alone refused all such files as not checked.
+- A value split around more than half a part (4 MiB) of whitespace alone, or spread in pieces over more than 64 KiB
+  of non-whitespace, is not found across a part boundary. Both need contrived padding.
 - The exact boundary (a view of exactly 16 MiB is checked) is not tested through binaryClean: it costs about 18 s.
   16 MiB + 1 throwing is tested.
 
 ## Weakest premise
-That no secretmask rule reaches further than 64 KiB across a line break. Measured from the rule list today; a future
+That no secretmask rule reaches further than 64 KiB of non-whitespace across a line break. Read from the rules today
+(review 2 showed raw characters were the wrong measure); a future
 rule with a longer reach would need BATCH_OVERLAP raised. What would change my mind: a find on a whole view that no
 part finds.
 
 ## Tests (engine/backupscan-maskbatch-12118.test.js)
-- maskBatches: one part within the limit; parts within the limit, every 150-character window whole in some part with
+- maskBatches: one part within the limit; parts within the limit, every 150-character window (each position) whole in some part with
   parts of 1,000, a run longer than a part; parts end at line breaks.
 - A held value split across two runs at a part boundary: found with the overlap, missed with none (control), found as
   one text.
+- A held value split around 3,000 characters of blank lines at a boundary: found; a carry of 1,024 raw characters
+  misses it (control); the raw-counting mutant fails it.
 - Through binaryClean: the same split at the real 8 MiB boundary of a 9 MiB binary is found; the halves apart are
   stored (control). Mutant BATCH_OVERLAP = 0 fails it.
 - 9 MiB binary stored; a key in its last part refused.
-- A binary whose runs views are 12 MiB and whose joined view is over 16 MiB throws in under 3 s (about 0.7 s; the
+- A binary whose runs views are 12 MiB and whose joined view is over 16 MiB throws in under 4.5 s (about 0.7 s; the
   per-view mutant took 6.6 s and fails it). maskBatches refuses max <= 2 x overlap (it could not move forward).
 - 17 MiB binary throws TEXT_TOO_LONG, scanFile not checked; a view of 16 MiB + 1 throws before masking (under 5 s).
   Mutant MAX_VIEW = Infinity fails both.

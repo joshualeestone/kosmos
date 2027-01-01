@@ -479,14 +479,16 @@ const MAX_RUN = 4 * 1024 * 1024;
 
 /* kosmos#12118: mask() refuses a text longer than MASK_TEXT_MAX (kosmos#12112), so a view longer than that is masked
    in parts of at most MASK_TEXT_MAX. A part ends after a line break where one is in reach, so runs stay whole. Each
-   part after the first starts with at least the last BATCH_OVERLAP characters of the one before, so anything
-   secretmask finds across a line break is whole in some part: its longest reach is the private_key rule's, about
-   12,100 characters, and the split-key walk's is SPLIT_REACH (4) times a key's length.
-   Measured in .claude/plans/maskbatch-12118.md. */
+   part after the first starts with the text before it back to at least BATCH_OVERLAP characters that are not
+   whitespace, so anything secretmask finds across a line break is whole in some part. Counted without whitespace
+   because the split-key walks measure their reach that way (review 2: a value split around a long blank stretch);
+   the longest reach otherwise is the private_key rule's, about 12,100 characters. A carry is at most half a part,
+   so a gap of more than that in whitespace alone is not carried (stated in .claude/plans/maskbatch-12118.md). */
 const BATCH_OVERLAP = 64 * 1024;
 /* A view longer than this throws TEXT_TOO_LONG, which every caller reports as not checked (as RUN_TOO_LONG). The backup
    snapshot scans a file in one synchronous call on the board's thread, and masking costs about a second a MiB with a
-   value held: 7 MiB of runs took 8 s before this change, 16 MiB takes about 18 s, 47 MiB 56 s (measured in the plan). */
+   value held: on ordinary text, 7 MiB of runs took 8 s before this change, 16 MiB about 18 s, 47 MiB 56 s (measured
+   in the plan; denser text or more held values take longer). */
 const MAX_VIEW = 2 * MASK_TEXT_MAX;
 function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
   if (s.length <= max) return [s];
@@ -500,11 +502,17 @@ function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
       if (nl >= start) end = nl + 1;
     }
     parts.push(carry + s.slice(start, end));
-    // At least the last `overlap` characters; back to the line break before them when that is within twice it,
-    // so a run is carried whole (never fewer, which would let a find across the boundary go unseen).
-    let from = Math.max(0, end - overlap);
+    // Back until `overlap` characters that are not whitespace (as JS \s counts it, in latin1) are carried, never more
+    // than half a part; then back to the line break before them when that is within `overlap`, so a run is carried
+    // whole. Only ever further back, never fewer, which would let a find across the boundary go unseen.
+    const floor = Math.max(0, end - (max >> 1));
+    let from = end;
+    for (let seen = 0; from > floor && seen < overlap;) {
+      const c = s.charCodeAt(--from);
+      if (!(c === 32 || (c >= 9 && c <= 13) || c === 0xa0)) seen++;
+    }
     const back = from > 0 ? s.lastIndexOf('\n', from - 1) : -1;
-    if (back >= 0 && end - back - 1 <= 2 * overlap) from = back + 1;
+    if (back >= 0 && back + 1 >= floor && from - back - 1 <= overlap) from = back + 1;
     carry = s.slice(from, end);
     start = end;
   }

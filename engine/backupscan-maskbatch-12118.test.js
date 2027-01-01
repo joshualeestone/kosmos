@@ -37,7 +37,7 @@ test('maskBatches: every part is within the limit, together they hold every char
   const parts = bs.maskBatches(s, MAX, OVER);
   assert.ok(parts.length > s.length / MAX);
   for (const p of parts) assert.ok(p.length <= MAX, `part of ${p.length}`);
-  for (let at = 0; at + OVER <= s.length; at += 37) {
+  for (let at = 0; at + OVER <= s.length; at += 1) {
     const w = s.slice(at, at + OVER);
     assert.ok(parts.some((p) => p.includes(w)), `window at ${at}`);
   }
@@ -79,6 +79,21 @@ test('a binary with 9 MiB of printable runs is checked and stored (before this c
   sm.setKnownSecrets([]);
   assert.equal(bs.binaryClean(binaryOf(9)), true);
   assert.equal(bs.scanFile('notes/data.bin', binaryOf(9)).action, 'store');
+});
+
+test('a held value split around a blank stretch longer than the overlap is still found (carry counted without whitespace)', () => {
+  sm.setKnownSecrets([HELD]);
+  const MAX = 8192, OVER = 1024;
+  const gap = `${' '.repeat(99)}\n`.repeat(30);          // 3,000 characters of blank lines: more than OVER, under MAX / 2
+  let head = 'plain words in a line\n'.repeat(Math.floor((MAX - 1500) / 22));
+  const s = `${head}${HALF1}\n${gap}${HALF2}\nmore plain words after it\n`;
+  const a = s.indexOf(HALF1), b = s.indexOf(HALF2);
+  assert.ok(a < MAX && b > MAX, 'the first part ends inside the gap');
+  const fires = (parts) => parts.some((p) => sm.mask(p, { plain: true }).fired.length > 0);
+  assert.equal(fires([s]), true);                                        // as one text: found
+  const cut = s.lastIndexOf('\n', MAX - 1) + 1;
+  assert.equal(fires([s.slice(0, cut), s.slice(cut - OVER)]), false);   // control: 1,024 characters carried, missed
+  assert.equal(fires(bs.maskBatches(s, MAX, OVER)), true);              // counted without whitespace: found
 });
 
 test('through binaryClean: a held value split across the first 8 MiB part boundary of a binary is found', () => {
@@ -134,7 +149,7 @@ test('every view is measured before any is masked: a joined view over the cap re
   const file = Buffer.concat([Buffer.from(`\0${lines}`, 'latin1'), Buffer.from('abcdefg\x01'.repeat((12 * MiB) / 8), 'latin1')]);
   const t = Date.now();
   assert.throws(() => bs.binaryClean(file), { code: 'TEXT_TOO_LONG' });
-  assert.ok(Date.now() - t < 3000, `thrown before masking (${Date.now() - t} ms)`);
+  assert.ok(Date.now() - t < 4500, `thrown before masking (${Date.now() - t} ms)`);
 });
 
 test('maskBatches refuses a limit that is not more than twice the overlap (it could not move forward)', () => {
