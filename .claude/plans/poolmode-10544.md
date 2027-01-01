@@ -1826,3 +1826,13 @@ Calls made while building c2c against this plan. Each names what was done, why, 
 - N8: C20 keys asserts the weekly end's own sentence in place of `pool.stored === undefined`.
 - N9: input.pool is read once, in takeSnapshot; its table, bucket (and the bucket's prefix) and deadlineMs are copied
   into state.pool.pin, and every site reads the copy. "C1 input.pool is read once" counts each getter at one read.
+
+### Review round 5 (01-01)
+
+- W1: C17's "only empty files" arm could not fail: its clock jumped only past the sixth reading, and the run makes
+  five. It now jumps from the first reading after the after-gate deadline check (keyed on the gate having answered,
+  not on a raw count), and asserts as premises five readings in all and one after the gate, so a new clock reading
+  cannot disarm it silently. Mutant: the tEnd period check moved above the nothing check, red.
+- N2: the "Why pool mode refuses this input" comment sits on poolInputProblem, not pinOf.
+- N3: the takeSnapshot comment says a go that arrives past the deadline is refused (a late go false still ends
+  choice, a late malformed answer still ends gate), and names pool.stored and pool.pendingDemoted on noManifest.

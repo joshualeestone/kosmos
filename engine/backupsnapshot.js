@@ -181,7 +181,6 @@ async function raceHook(call, ms) {
 /* A pool chunk's key, as the relay builds it (kosmos-relay backuppool.rs pool_key): restore reads org and member from it. */
 const poolKeyOf = (ctx, name) => `${ctx.org}/${ctx.member}/${ctx.epoch}/pool/${name}`;
 const POOL_TABLE_METHODS = ['peek', 'statOf', 'entry', 'prove', 'demote', 'drop', 'addSeal', 'setAside'];
-/* Why pool mode refuses this input (plan poolmode-10544 section 1), or null. Read before anything is read or sent. */
 /* input.pool read once, at entry: its three fields (and the bucket's prefix) copied, so every later site reads the same
    values. Null for a non-object or one whose fields cannot be read. */
 function pinOf(p) {
@@ -192,6 +191,7 @@ function pinOf(p) {
     return { table: p.table, bucket, deadlineMs: p.deadlineMs };
   } catch { return null; }
 }
+/* Why pool mode refuses this input (plan poolmode-10544 section 1), or null. Read before anything is read or sent. */
 function poolInputProblem(input, p, deps, ctx) {
   if (!p) return 'the pool input is not an object';
   const b = p.bucket;
@@ -860,7 +860,8 @@ function upperBound(f, maxFile) {
  *     answer { go: true, worstCase, weeklyCost, remaining }, each { objects, bytes } of non-negative safe integers and
  *     all three REQUIRED (remaining is the relay's figure the run starts from); { go: false } is the person's choice
  *     (end choice); anything else ends gate. A go must pass roomLeft(remaining, zero, zero, worstCase, weeklyCost),
- *     else end budget.
+ *     else end budget. An answer that arrives after the deadline: a go is refused (end deadline), while a late
+ *     { go: false } still ends choice and a late malformed answer still ends gate.
  *   worstCase and weeklyCost are RUN TOTALS: worstCase bounds everything this run may charge, what it has already
  *     charged included, and weeklyCost is what a weekly backup needs left after it. Before the pass the run is
  *     charged extendNames.length objects against worstCase (end budget if that passes it), and the names the pass
@@ -868,6 +869,8 @@ function upperBound(f, maxFile) {
  *   After a figure: the pass's and each storeBatch answer's full remaining (with the charge it was read at) replaces
  *     the last one, a partial one (a count null) ends budget, and every walk batch after a full figure must pass
  *     roomLeft first (else end budget).
+ *   noManifest (every batch stored) carries pool.stored, an object of name: { key, lockedUntilMs } for every pool
+ *     name this run stored, and pool.pendingDemoted, the demotions no later batch carried; c3 reads both.
  *   The re-gate, once after a pass that succeeds (its demoted may be empty) and before each walk batch while
  *     demotions are pending, raced
  *     against deps.poolHookMs (POOL_HOOK_MS): view { phase: 'pass' | 'walk', demoted: [{ path, row, kind: 'pass' |
