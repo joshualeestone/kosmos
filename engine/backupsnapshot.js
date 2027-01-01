@@ -150,11 +150,24 @@ const POOL_HOOK_MS = 2 * 60 * 1000;
 const POOL_DEADLINE_AHEAD_MS = 15 * 60 * 1000;
 const POOL_FALL_BACK = 'the backup could not use the shared store this time, so it runs the usual way';
 const POOL_TOP_KEYS = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool']);
-const TIMER_MAX_MS = 2147483647;   // setTimeout turns a longer delay into 1 ms
+// setTimeout turns a longer delay into 1 ms. A guard only: the far-deadline refusal keeps the gate's delay under 15 minutes.
+const TIMER_MAX_MS = 2147483647;
+// A pool batch is flushed at POOL_BATCH_ITEMS items as well as at batchBytes: an all-free tree holds no sealed bytes.
+const POOL_BATCH_ITEMS = 10000;
 const poolCount = (v) => Number.isSafeInteger(v) && v >= 0;
 const poolPair = (x) => !!x && typeof x === 'object' && poolCount(x.objects) && poolCount(x.bytes);
 const fullFigure = (x) => !!x && typeof x === 'object' && Number.isSafeInteger(x.objects) && Number.isSafeInteger(x.bytes);
 const pairCopy = (x) => ({ objects: x.objects, bytes: x.bytes });
+/* A hook's answer copied first, each field read once, so what is validated is what is used (a getter cannot answer one
+   value to the check and another to the run). Null for a non-object or a copy that throws. */
+function answerCopy(v) {
+  if (!v || typeof v !== 'object') return null;
+  try {
+    const c = { go: v.go };
+    for (const f of ['worstCase', 'weeklyCost', 'remaining']) { const x = v[f]; c[f] = x && typeof x === 'object' ? pairCopy(x) : x; }
+    return c;
+  } catch { return null; }
+}
 /* A hook raced against a real timer: { value }, { threw: true } or { timedOut: true }. A hook that settles after its race
    was lost is ignored. */
 async function raceHook(call, ms) {
@@ -822,7 +835,8 @@ function upperBound(f, maxFile) {
  * storeBatch and writes no manifest (c3's): every answer is ok false with a `pool` field { end, because, fallThrough,
  * reason, bucketPrefix, charge, demoted, ... }, and past the pool refusals `because` is POOL_FALL_BACK and every key
  * but POOL_TOP_KEYS sits under pool. Nothing in production passes input.pool yet (slice d). Seams for tests:
- * deps.poolExtendPass, deps.poolStoreBatch, deps.poolSeal, deps.poolHookMs and deps.onEstimate(estimate).
+ * deps.poolExtendPass, deps.poolStoreBatch, deps.poolSeal, deps.poolHookMs, deps.poolBatchItems (the item limit,
+ * POOL_BATCH_ITEMS) and deps.onEstimate(estimate).
  */
 async function takeSnapshot(input, deps) {
   const added = new Map();
@@ -868,7 +882,8 @@ async function snapshotInner(input, deps, added, state, fail) {
   // kosmos#10544 slice (i): with the chunk pool on, each chunk's pool name (the epoch's naming key) is computed beside its
   // weekly name and returned as poolNames. Nothing else reads it yet: the manifest and the grant are unchanged.
   const poolNamingKey = input.poolNamingKey;
-  const poolNames = poolNamingKey ? new Set() : null;
+  // kosmos#10544 c2c review 2 W2: only the weekly answer reads it, so pool mode neither makes nor fills it.
+  const poolNames = poolNamingKey && !state.pool ? new Set() : null;
   // kosmos#10544 c2c (plan poolmode-10544): pool mode, its endings and the pre-check field (fallThrough false: the weekly
   // run would refuse the same way, D2).
   const poolMode = !!state.pool;
@@ -881,6 +896,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   const putChunks = deps.uploadChunks || uploadChunks;
   const putManifest = deps.uploadManifest || uploadManifest;
   const pos = (n, dflt) => (Number.isSafeInteger(n) && n > 0 ? n : dflt);
+  const poolBatchItems = pos(deps.poolBatchItems, POOL_BATCH_ITEMS);
   const batchBytes = pos(deps.batchBytes, BATCH_BYTES), maxFile = pos(deps.maxFile, MAX_FILE), maxText = pos(deps.maxText, MAX_TEXT);
   const planGb = pos(deps.planGb, null);
   const budget = pos(deps.maxManifestJson, planGb ? PLAN_MANIFEST_JSON_BUDGET : MANIFEST_JSON_BUDGET);
@@ -1079,9 +1095,9 @@ async function snapshotInner(input, deps, added, state, fail) {
     const view = { phase, demoted: Object.freeze(demoted.slice()), asked: askedN, remaining: Object.freeze(pairCopy(lastRem)),
       chargeAtRemaining: Object.freeze(pairCopy(lastAt)), charge: Object.freeze(pairCopy(run.charge)) };
     const g = await raceHook(() => deps.poolRegate(view), pos(deps.poolHookMs, POOL_HOOK_MS));
-    const a = g.value;
-    if (g.timedOut || g.threw || !a || a.go !== true || !poolPair(a.worstCase) || !poolPair(a.weeklyCost)) return poolEnd('regate', 'the pool re-gate did not say go');
-    run.worstCase = pairCopy(a.worstCase); run.weeklyCost = pairCopy(a.weeklyCost);
+    const a = g.timedOut || g.threw ? null : answerCopy(g.value);
+    if (!a || a.go !== true || !poolPair(a.worstCase) || !poolPair(a.weeklyCost)) return poolEnd('regate', 'the pool re-gate did not say go');
+    run.worstCase = a.worstCase; run.weeklyCost = a.weeklyCost;
     if (!roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
     return null;
   };
@@ -1092,8 +1108,8 @@ async function snapshotInner(input, deps, added, state, fail) {
     const nowMs = now();
     const pr = await predictFiles(listed.files, table, { tag: tag0, rulesHash, maxText, floorMs: ctxManifestLock, nowMs, deadlineMs: pin.deadlineMs, now });
     if (!pr || pr.ok !== true) {
-      const predictWhy = pr ? pr.why : null;
-      return poolEnd('predict', `the pool prediction could not be made (${predictWhy})`, {
+      const predictWhy = pr && typeof pr.why === 'string' && pr.why ? pr.why : null;
+      return poolEnd('predict', predictWhy ? `the pool prediction could not be made (${predictWhy})` : 'the pool prediction gave no answer', {
         why: predictWhy });
     }
     // One row per listed file, in order: the walk reads row i for file i.
@@ -1111,12 +1127,12 @@ async function snapshotInner(input, deps, added, state, fail) {
     const g = await raceHook(() => deps.poolGate({ files: viewFiles, predictions: vrows, skipped: viewSkipped, skippedExtra: listed.skippedExtra, maxFile, keyLen, extendNames: Object.freeze(short.slice()) }),
       Math.min(Math.max(pin.deadlineMs - now(), 0), TIMER_MAX_MS));
     if (g.timedOut) return poolEnd('deadline', 'the pool gate did not answer before the deadline');
-    const ga = g.value;
-    if (!g.threw && ga && ga.go === false) return poolEnd('choice', 'the pool gate chose the weekly backup');
-    if (g.threw || !ga || ga.go !== true || !poolPair(ga.worstCase) || !poolPair(ga.weeklyCost) || !poolPair(ga.remaining)) return poolEnd('gate', 'the pool gate gave no usable answer');
+    const ga = g.threw ? null : answerCopy(g.value);
+    if (ga && ga.go === false) return poolEnd('choice', 'the pool gate chose the weekly backup');
+    if (!ga || ga.go !== true || !poolPair(ga.worstCase) || !poolPair(ga.weeklyCost) || !poolPair(ga.remaining)) return poolEnd('gate', 'the pool gate gave no usable answer');
     if (now() > pin.deadlineMs) return poolEnd('deadline', 'the pool deadline passed while the gate answered');
-    run = { charge: state.pool.charge, worstCase: pairCopy(ga.worstCase), weeklyCost: pairCopy(ga.weeklyCost) };
-    lastRem = pairCopy(ga.remaining); lastAt = { objects: 0, bytes: 0 };
+    run = { charge: state.pool.charge, worstCase: ga.worstCase, weeklyCost: ga.weeklyCost };
+    lastRem = ga.remaining; lastAt = { objects: 0, bytes: 0 };
     // Parent 2e's pool-mode condition, held here: the worst case and the full weekly cost both fit the relay's figure.
     if (!roomLeft(lastRem, lastAt, { objects: 0, bytes: 0 }, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for this run and a weekly backup');
     // The pass is charged what it may send before anything is sent; the names it did not ask are given back.
@@ -1287,7 +1303,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   const putPoolBatch = typeof deps.poolStoreBatch === 'function' ? deps.poolStoreBatch : storeBatch;
   let items = [], itemBytes = 0, pendingDem = [], roomDue = false;
   const queued = new Set();
-  const stored = new Map();   // pool name -> { key, lockedUntilMs }, for c3's manifest
+  const stored = Object.create(null);   // pool name -> { key, lockedUntilMs }, for c3's manifest; answered as pool.stored
   const poolFlush = async () => {
     if (!items.length) return null;
     if (roomDue && !roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
@@ -1306,12 +1322,13 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (sr && typeof sr.bucketPrefix === 'string' && sr.bucketPrefix) state.pool.bucketPrefix = sr.bucketPrefix;
     for (const n of sr && Array.isArray(sr.demoted) ? sr.demoted : []) state.pool.demotedNames.add(n);
     // Only a full figure replaces the last one, and it keeps the charge storeBatch read it at (review 9 W1, 16 W3).
-    if (sr && fullFigure(sr.remaining)) { lastRem = pairCopy(sr.remaining); lastAt = fullFigure(sr.chargeAtRemaining) ? pairCopy(sr.chargeAtRemaining) : pairCopy(run.charge); roomDue = true; }
+    // A figure without the charge it was read at is not adopted: the run's later, larger charge would grant more room.
+    if (sr && fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining)) { lastRem = pairCopy(sr.remaining); lastAt = pairCopy(sr.chargeAtRemaining); roomDue = true; }
     if (!sr || sr.ok !== true) return poolEnd((sr && sr.end) || 'weekly', (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
     for (const it of batch) {
       const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
-      if (!got) return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
-      stored.set(it.name, { key: got.key, lockedUntilMs: got.lockedUntilMs });
+      if (!got || typeof got.key !== 'string' || !got.key) return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
+      stored[it.name] = { key: got.key, lockedUntilMs: got.lockedUntilMs };
       objects[it.name] = got.key;
     }
     return null;
@@ -1364,7 +1381,7 @@ async function snapshotInner(input, deps, added, state, fail) {
       // Named first, sealed only if it will be uploaded (sealing every chunk re-encrypted the whole work
       // Kosmos on every run, to upload only what changed).
       await pause();
-      const poolName = poolNames ? chunkName(poolNamingKey, piece) : null;   // one HMAC feeds poolNames and the entry
+      const poolName = poolNamingKey ? chunkName(poolNamingKey, piece) : null;   // one HMAC feeds poolNames and the entry
       const name = poolMode ? poolName : chunkName(namingKey, piece);   // c2c: pool mode names no weekly chunk (P1)
       names.push(name);
       if (poolNames) poolNames.add(poolName);
@@ -1397,7 +1414,7 @@ async function snapshotInner(input, deps, added, state, fail) {
           return sealedPool.object;
         } });
         itemBytes += copy.length;
-        if (itemBytes >= batchBytes) { const stop = await poolFlush(); if (stop) return stop; }
+        if (itemBytes >= batchBytes || items.length >= poolBatchItems) { const stop = await poolFlush(); if (stop) return stop; }
         continue;
       }
       if (objects[name] || pending.has(name)) continue;
@@ -1467,9 +1484,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   // kosmos#10544 c2c section 8: every batch stored, and no manifest: c3 adds it. The stored names and any demotion no
   // later batch carried go to c3 and d.
   if (poolMode) {
-    const storedOut = {};
-    for (const [n, v] of stored) storedOut[n] = v;
-    return poolEnd('noManifest', 'every pool batch was stored; the pool manifest is not written in this slice', { stored: storedOut, pendingDemoted: Object.freeze(pendingDem.slice()) });
+    return poolEnd('noManifest', 'every pool batch was stored; the pool manifest is not written in this slice', { stored, pendingDemoted: Object.freeze(pendingDem.slice()) });
   }
   // kosmos#12032: unchanged since the period's last completed manifest (input.lastSealed, kept by backuprun only after a
   // manifest was stored): no seal and no grant. A hand-over always sends its manifest.
@@ -1619,4 +1634,4 @@ function indexCapFor(planGb) {
 
 module.exports = {
   handoverContext,
-  indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, listRoots, rootsOf, readListed, looksLikeText, yielder, takeSnapshot, rootNameProblem, MAX_FILE, MAX_TEXT, BATCH_BYTES, MAX_FILES };
+  indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, listRoots, rootsOf, readListed, looksLikeText, yielder, takeSnapshot, rootNameProblem, MAX_FILE, MAX_TEXT, BATCH_BYTES, MAX_FILES, POOL_BATCH_ITEMS };

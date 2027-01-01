@@ -1642,7 +1642,7 @@ Calls made while building c2c against this plan. Each names what was done, why, 
   file of N distinct pieces". Why: the helper's random binary file is skipped, so the run ended `nothing`. The cause
   (review round 1 N4): binaryClean deletes the non-printable bytes and scans the rest (engine/backupscan.js:494); in
   random data the printable leftovers form long runs, secretmask's long_token rule fires, and the file is skipped
-  fail-closed. The weekly run skips it the same way, so it is not a c2c defect (the reviewer files its own card).
+  fail-closed. The weekly run skips it the same way, so it is not a c2c defect (kosmos#12105).
   Text files store reliably and the double difference still cancels every per-run and per-file term. C26's
   binary(2 MiB, 'c') is skipped the same way, not stored, and C26 now asserts that skip on both runs.
 - C30 (b), C31 (i) and (ii): the failing pass and the failing storeBatch answers are stand-ins through
@@ -1717,4 +1717,46 @@ Calls made while building c2c against this plan. Each names what was done, why, 
     weekly 500,000 figure measured rather than scaled (it takes about 4 minutes, past this harness's foreground limit).
   - Found while measuring, NOT a c2c defect (the line is from 2026-10-09): listRoots' `out.files.push(...mine)`
     (backupsnapshot.js:694) throws RangeError (maximum call stack) for ONE root of 500,000 files, so the weekly run
-    and the pool run both answer `threw` there. The measurement used five roots of 100,000. Needs its own card.
+    and the pool run both answer `threw` there. The measurement used five roots of 100,000. Carded as kosmos#12106.
+
+### Review round 2 (01-01)
+
+- W1: a storeBatch figure is adopted only when both remaining and chargeAtRemaining are full. A full remaining with
+  no charge beside it used the run's charge, which is later and larger than the one the figure was read at, so it
+  granted more room than the relay did. C37's new arm answers chargeAtRemaining null and asserts the walk re-gate
+  still sees the gate's figure at charge zero.
+- W2: poolNames is made and filled only outside pool mode (only the weekly ok answer reads it); pool mode still
+  computes the one pool name per piece it names the chunk by.
+- W3: the walk's stored names go straight into a null-prototype object, answered as pool.stored; the Map and the copy
+  at the end are gone. The shape (an object of name: { key, lockedUntilMs }) is unchanged and C20 still holds.
+- W4, a DEVIATION from section 7: a pool batch is also flushed at POOL_BATCH_ITEMS (10,000) items, not only at
+  batchBytes, because an all-free tree puts no sealed bytes toward batchBytes (M1: one batch held all 500,000 items).
+  Every storeBatch call still follows the roomLeft check and the walk re-gate, as before. deps.poolBatchItems is the
+  test seam; "C20 items" checks a flush at the limit against a one-batch control. Weakest premise: 10,000 is a
+  memory cap, not a cost figure; the relay's request size is governed by storeBatch's own batches.
+- N5: the gate's and the re-gate's answers are copied first (answerCopy, each field read once) and the copy is
+  validated and used. C6 and C12 each gained an arm with a getter that answers a good figure on the first read and a
+  bad one after; both assert a single read.
+- N6: the C35 (c) premise message now says the ABSOLUTE deadline is past setTimeout's ceiling (the delay itself is
+  deadlineMs - now()). The TIMER_MAX_MS clamp is a guard the 15-minute refusal makes unreachable; its comment says so.
+- N7: a prediction that fails without a reason reads "the pool prediction gave no answer". Not tested: predictFiles
+  always gives a reason on its failures and has no seam in takeSnapshot, so the branch is defensive.
+- N8: an ok storeBatch answer needs a non-empty string key for every item ("C20 keys": empty, a number, missing).
+- N9: C12 has C6's null, negative and NaN count arms for the re-gate.
+- N10: the cards are cited above (kosmos#12105, kosmos#12106).
+- M1 re-measured after round 2, same setup (500,000 files in five roots, the all-free walk, scratch folder, trees
+  deleted after). One run each, so a difference of a few MiB is within noise:
+
+  | at 500,000 | before round 2 (e5c52fa2f6) | after round 2 |
+  |---|---|---|
+  | heap at the gate | 739.0 MiB | 739.0 MiB |
+  | heap at the end (heap + external) | 967.8 (970.3) MiB | 982.0 (984.4) MiB |
+  | peak RSS | 3.2 GB | 2.1 GB |
+  | items in the largest batch | 500,000 | 10,000 |
+  | all-free walk wall time | 93.8 s | 93.6 s |
+
+  - The item limit (W4) is what moved: peak RSS fell by about a third. The heap left after gc at the end did not
+    fall: W2 drops a Set whose strings the rows share anyway (its own cost is small), and W3's null-prototype object
+    with 500,000 keys costs about what the Map did. The end figure stays under the 1 GiB stop line, now by about 42
+    MiB (4 percent); everything owed before slice d in round 1's list still stands, the three-names-per-file figure
+    first, since it is the one likely to cross.
