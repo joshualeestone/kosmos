@@ -405,7 +405,7 @@ async function scanLineBlocks(rel, buf, maxText, pause) {
     let end = Math.min(buf.length, at + maxText);
     if (end < buf.length) {
       const nl = buf.lastIndexOf(0x0a, end - 1);
-      if (nl < at) return { action: 'skip', why: `a line longer than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely` };
+      if (nl < at) return { action: 'skip', why: `a line longer than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely`, verdict: 'lineTooLong' };   // deterministic (kosmos#10544 c2b)
       end = nl + 1;
     }
     await pause();
