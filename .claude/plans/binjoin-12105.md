@@ -37,18 +37,41 @@ Review round 2:
   lone-byte rule; those byte sequences now join like a lone byte. Random files still store 20 of 20 at 2 and 8 MiB.
 - the NUL-removed joined view is skipped when the file holds no NUL (it would repeat the first).
 
+Review round 3:
+- the residual sentence in the code comment was too narrow and partly wrong; it is removed from the code and stated,
+  measured, above.
+- found while measuring its timing nit: a text-heavy store whose records end in lone control bytes joins into ONE run,
+  and extracting runs with match(/[...]{8,}/g) overflows the regex stack from 8 MiB, so the file was refused as
+  unchecked (main stores it). Runs are now taken with split on non-printable bytes. 64 MiB of such a store: main
+  stores in 12.9 s, this branch in 20.3 s (two more views). The existing runsOf has the same overflow for one run of
+  8 MiB with no newline; unchanged here, it fails closed.
+
 ## Weakest premise
 Seeded sha256 output stands in for real encrypted/compressed files. Real blobs with more printable structure (database
 pages, caches) may still trip the other views; this change only removes the joined view's contribution.
 
 ## Residuals (stated, not fixed)
-- A key split by two or more adjacent control bytes, or by an invisible character in UTF-16 text, is caught only by
-  its other views (known form, 8+ run). Before this change the delete-everything view caught both.
+The delete-everything view on main joined a key across ANY run of non-printable bytes; this one joins only across
+one lone byte or one listed invisible character. So these splits are now caught only by the key's other views (its
+known form, a run of 8 or more characters):
+- two or more adjacent non-printable bytes;
+- any other non-ASCII character in UTF-8 (2 or 3 non-printable bytes), visible (an accented letter, an ellipsis) or
+  not (U+200E, U+200F, U+202F, U+2028);
+- U+FEFF in UTF-16 (FF FE). The other listed invisible characters in UTF-16 are either still joined (U+00AD, U+00A0
+  become a lone byte once NULs are removed) or were never joined on main either (U+200B to U+200D and U+2060 leave a
+  printable byte behind).
+Measured, a long_token-only token split inside a zero-filled blob, main then this branch: U+00AD and U+00A0 in UTF-16
+skip on both; U+FEFF in UTF-16 skip then store; U+200B to U+200D and U+2060 in UTF-16 store on both; U+00E9, U+2026,
+U+200E and U+202F in UTF-8 skip then store. The first two residuals are unlikely inside a credential; a
+long_token-only key split that way is the case that passes.
+
 
 ## Tests
-engine/backupscan-randombin-12105.test.js: precondition (token is long_token-only, halves do not fire), six seeds at
-2 MiB stored, and the control (whole token, token split by \x01, sk-ant- split at its prefix, inside random bytes)
-refused. Mutants: full delete restored fails the stored test; joined view removed fails the control.
+engine/backupscan-randombin-12105.test.js: precondition (token is long_token-only, halves do not fire); six seeds at
+2 MiB stored; and controls, inside random bytes, that are refused: the whole token, the token split by \x01, the
+sk-ant- key split after its prefix and again in its body (no piece fires alone, checked), the token flush against the
+random bytes, split twice, as UTF-16 split by U+0001, and split by each listed invisible character. Mutants: full
+delete restored fails the stored test; joined views removed fails three control tests.
 Plus every backup*, secretmask*, handoffscan*, dataexport*, sourcehash*, repohistory* suite.
 Round 1 added a fourth test: the split token flush against random bytes, split twice (\x01 and \x02), and as UTF-16
 split by U+0001. Mutant: dropping the NUL-removed joined view fails only that test (the UTF-16 arm).
@@ -56,3 +79,5 @@ Round 2: the sk-ant- arm is now split after its prefix and again in its body wit
 alone (the round-1 arm's 46-character remainder fired long_token on the plain runs, so it could not fail); a fifth test
 splits the token by each invisible character. Mutants: without the invisible-character sequences only that test fails;
 without the joined views three tests fail.
+Round 3: a sixth test stores an 8 MiB text-heavy store whose records end in lone control bytes; with the match form
+restored only that test fails.

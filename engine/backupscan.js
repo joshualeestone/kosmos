@@ -496,11 +496,10 @@ function binaryClean(bytes, kind) {
   // joiner, BOM, soft hyphen) plus the no-break space. Not for media: it stitches image noise together.
   // kosmos#12105: deleting EVERY non-printable byte joined random-looking bytes (encrypted files, blobs) into long
   // printable runs that long_token, assigned_secret and url_credential fired on, so most random files of 2 MiB and
-  // more were left out of backups (measured in the plan). Residual, stated: a key split by two or more adjacent
-  // control bytes, or by an invisible character in UTF-16, is caught only by its other views (its known form, a run
-  // of 8 or more).
-  const joinedRuns = (s) => (s.replace(/(?<=[\x20-\x7e\t\n])(?:\xe2\x80[\x8b-\x8d]|\xe2\x81\xa0|\xef\xbb\xbf|\xc2[\xa0\xad]|[^\x20-\x7e\t\n])(?=[\x20-\x7e\t\n])/g, '')
-    .match(/[\x20-\x7e\t\n]{8,}/g) || []).join('\n');
+  // more were left out of backups (measured, with what this view no longer joins, in the plan).
+  // Split, not match(/[...]{8,}/g): a match over one run of tens of MiB overflows the regex stack (kosmos#12105 review 3).
+  const joinedRuns = (s) => s.replace(/(?<=[\x20-\x7e\t\n])(?:\xe2\x80[\x8b-\x8d]|\xe2\x81\xa0|\xef\xbb\xbf|\xc2[\xa0\xad]|[^\x20-\x7e\t\n])(?=[\x20-\x7e\t\n])/g, '')
+    .split(/[^\x20-\x7e\t\n]+/).filter((r) => r.length >= 8).join('\n');
   if (!media) views.push(joinedRuns(latin));
   if (!media && noNul !== latin) views.push(joinedRuns(noNul));
   if (pngText && pngText.profile && pngText.profile.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // as for the text (review 9)
