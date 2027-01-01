@@ -282,13 +282,14 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts): produced by
   deps.scanFile returning `{ action: 'skip', why: 'compressed content (cannot be scanned)' }` with no verdict, since no
   real refusal shares that why (plan review 15 W1).
-- SKIPPED under the same rules (plan review 20 W1): a racy SKIPPED file (a lineBlocks file over maxText rewritten
-  within 2 s) writes no entry; an A, B, A reload (set A loaded first) that ends in the over-twice-its-size skip
+- SKIPPED under the same rules (plan review 20 W1): a racy SKIPPED file (a non-lineBlocks text file over maxText,
+  the walk skip at backupsnapshot.js:1062, rewritten within 2 s; plan review 22 N1) writes no entry; an A, B, A reload (set A loaded first) that ends in the over-twice-its-size skip
   (backupsnapshot.js:1069; the round 20 review cited :1068, a comment) or a line-length skip writes none; each against a no-reload, non-racy control that writes
   SKIPPED.
 - Racy stat: readStartMs is read when the file's read begins: an ADVANCING statClock (at the file's stamp on its
   first call, far ahead on every later call) writes no entry, so a builder that reads it at push time goes red (plan
-  review 18 W2). A fractional statClock (an old file) still writes its entry, so the floor cannot be dropped (plan review
+  review 18 W2). A statClock returning NaN for one file writes no entry for that file while the other files' entries remain and
+  statEntriesDropped is absent (plan review 22 N2). A fractional statClock (an old file) still writes its entry, so the floor cannot be dropped (plan review
   12 N2); a file rewritten within 2 seconds of its read writes no entry; a file whose stamp is in the future
   (statClock behind it) writes none (plan review 7 N1); a file whose MTIME is set far in the past with utimes (its
   ctime stays now) writes none with the real statClock, and the control with statClock far ahead writes one, so a
@@ -317,10 +318,12 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   size, mtimeNs, ctimeNs, ino, scanKey different, and a file with no entry, gives exactly the unpredicted row above
   (allProved false, cost fields null; plan review 10 W2); SKIPPED predicts at no cost; allProved and shortNames
   against PROVED, short-PROVED and CANDIDATE names; the deadline ends it, with fewer files than one yield step and now already past deadlineMs (so a check only at
-  yields goes red; plan review 11 N1); a null tag gives every row unpredicted and no statOf call; a deadline that passes AFTER entry (more than 2,000 files,
+  yields goes red; plan review 11 N1); a null tag, and separately a null rulesHash, each give every row
+  unpredicted and no statOf call (plan review 22 N4); a deadline that passes AFTER entry (more than 2,000 files,
   now() before deadlineMs at entry and past it at the first yield) answers exactly { ok: false, why: 'deadline' } (plan
   review 14 W2).
-- predictFiles' own catch: a broken table, and a table job queued from a setImmediate during a yield, each answer
+- predictFiles' own catch: a broken table, and a table job that does file I/O (addSeal, so it is still pending
+  when predictFiles resumes; plan review 22 N3) queued from a setImmediate during a yield, each answer
   exactly { ok: false, why: 'table' } and never throw (plan review 14 W1).
 - keepKeys: a test patch of the global JSON.parse that throws a RangeError only for a marker text in the
   keepKeys file (keptKeysVerdict is not exported; plan review 16 N2): the file writes NO entry; the control, malformed JSON, writes
@@ -415,3 +418,6 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   RACY_MARGIN_MS, PREDICT_YIELD_FILES, PREDICT_YIELD_NAMES and KNOWN_SECRETS_TAG_LABEL (the last built), imported by
   the tests (C1); NITs: isKeyEpoch in backupupload's reason, a non-finite readStartMs writes no entry for that file,
   a memory ceiling, the Decided list in order.
+- Plan round 22 (sonnet, 995854f352): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 4 NIT. CONVERGED (no BLOCKER, WARNING or
+  CONVENTION). NITs folded: the racy SKIPPED case uses the :1062 walk skip, a NaN statClock case, an I/O job for the
+  mid-yield catch, the null rulesHash arm.
