@@ -12684,7 +12684,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-list .lrow:hover { background: var(--attn-bg); }
 .myagents-list .lrow + .lrow { border-top: 1px solid var(--k-rule); }
 :root .myagents-list .lrow + .lrow:is(:hover, .attn, .working, .current) { border-top: 1px solid var(--k-rule); }   /* review 7: the shared dark .lrow:hover and .attn colours, and the consolidated layout's .lrow.attn { border: 0 }, must not change one edge only */   /* kosmos#10115: flat rows, not all touching (Josh 12:55): a hairline between them */
-.myagents-list .lrow.current { background: var(--attn-bg); box-shadow: inset 0 0 0 1px var(--k-ink-2); }
+.myagents-list .lrow.current { background: var(--agent-msg); }   /* kosmos#12015 (Josh 12-30): the agent's bubble colour, so the mark matches the conversation it opens; one fill, no ring. */
 .myagents-list .lrow:has(:focus-visible) { outline: 2px solid var(--k-ink); outline-offset: -2px; }
 .myagents-list .lrow > .lav { grid-row: 1 / span 2; position: relative; overflow: visible; }
 /* Who is up and who needs you, on the avatar: the ring and warning mark placed as the one-screen rail places them. */
