@@ -118,9 +118,13 @@ function tellText(item, now = Date.now(), to = null, nameOf = (s) => s) {
       + 'no run is recorded for the one due ' + plain(item.words, 60) + ', but ' + taskrepeat.runPostWords(item.post, now, nameOf, to)
       /* Review 3: recorded after this time, a run answers the next slot instead (answeredSlot). Review 4: the time before
          the command, so the command ends its sentence and can be copied whole. */
-      + ' If it was, record it' + (item.byWords ? ' before ' + plain(item.byWords, 60) : '') + ' with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '".'
-      // Review 7: a fresh run is recorded with the plain command: its note must not say the post was the run.
-      + ' If not, run it now and record it with kosmos task ran ' + id + ' ' + item.n + (item.byWords ? ', also before then (ahead of the next one)' : '') + '.'
+      /* kosmos#12130 review 3: with no record-by time left (taskrepeat.recordBy), a record made now answers the next slot,
+         so the record command is not offered. */
+      + (item.byWords
+        ? ' If it was, record it before ' + plain(item.byWords, 60) + ' with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '".'
+          // Review 7: a fresh run is recorded with the plain command: its note must not say the post was the run.
+          + ' If not, run it now and record it with kosmos task ran ' + id + ' ' + item.n + ', also before then (ahead of the next one).'
+        : ' It can no longer be recorded as that run: a record made now counts for the next one.')
       /* Review 2: the plain line's other part stays: earlier unreported runs (review 4: its own sentence, last). */
       + (item.earlier ? ' Earlier runs have not been reported either.' : '');
   }
