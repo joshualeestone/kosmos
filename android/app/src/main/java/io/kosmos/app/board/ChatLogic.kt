@@ -1212,10 +1212,11 @@ object Chat {
     // A link's words are at most 2000 characters, so a long line of "[" with no "](" is scanned a bounded way from each
     // one, never to the end of the line (iteration 4 review: quadratic on a pathological agent message).
     // The emphasis bodies are built from named parts so each arm reads a code span the same way. [tick] is a code span,
-    // or a backtick that opens none (no text and then a backtick after it, so an empty pair too), which is plain text
-    // as the board reads it. [emphasisBody] is one possessive group of parts that never overlap (a character other than
-    // the mark, a nested bold, a code span, a lone backtick), so the matcher never backtracks into it and Java's engine
-    // loops over it without a stack frame per part (ChatMarkdownTest.emphasisOverManyBackticksDoesNotOverflow).
+    // or a lone backtick (one with no closing backtick later on its line, or one right before another backtick, so an
+    // empty pair too), which is plain text as the board reads it. [emphasisBody] is one possessive group of parts that
+    // never overlap (a character other than the mark, a nested bold, a code span, a lone backtick), so the matcher never
+    // backtracks into it and Java's engine loops over it without a stack frame per part
+    // (ChatMarkdownTest.emphasisOverManyBackticksDoesNotOverflow). Android's ICU engine is unmeasured: see [spans].
     private const val tick = """`[^`\n]+`|`(?![^`\n]+`)"""
     private fun emphasisBody(mark: String, nested: String = "") = """(?:[^$mark\n`]|$nested$tick)++"""
     private val boldBody = emphasisBody("*")
