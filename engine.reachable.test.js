@@ -34,7 +34,8 @@ const EXCUSED = {
   askExtend: 'engine/backupupload.js (kosmos#10544 poolup slice b2): the /extend request, its answer checked by key with plan section 4\'s retention checks, landed and tested on its own (engine/backupupload-extend-10544.test.js) behind KOSMOS_BACKUP_POOL, which is off. Deliberately NOT wired yet: the extend pass and the walk use it in slice c of .claude/plans/poolup-10544.md.',
   poolListsUsedUp: 'engine/backupupload.js (kosmos#10544 poolup slice b3): tells a manifest grant\'s pool-lists 429 from a manifests or bytes 429, tested on its own (engine/backupupload-manifestpool-10544.test.js). Excused although the orphan search passes it: backupstate.js has a period-mark FIELD of the same name, not a caller (review b3 r1). Deliberately NOT wired yet: the walk reads it in slice c of .claude/plans/poolup-10544.md.',
   poolBatchesOf: 'engine/backupupload.js (kosmos#10544 poolup slice b3): splits a manifest\'s pool names into /manifest-pool batches of at most 900, tested on its own (engine/backupupload-manifestpool-10544.test.js). Deliberately NOT wired yet: the walk sends the list in slice c of .claude/plans/poolup-10544.md.',
-  storeBatch: 'engine/backuppoolwalk.js (kosmos#10544 poolup slice c2a): one batch of the walk\'s pool names, tested on its own (engine/backuppoolwalk-10544.test.js) behind KOSMOS_BACKUP_POOL, which is off. Deliberately NOT wired yet: slice c2b of .claude/plans/poolup-10544.md calls it from backupsnapshot\'s walk.',
+  storeBatch: 'engine/backuppoolwalk.js (kosmos#10544 poolup slice c2a): one batch of the walk\'s pool names, tested on its own (engine/backuppoolwalk-10544.test.js) behind KOSMOS_BACKUP_POOL, which is off. Deliberately NOT wired yet: slice c2c (.claude/plans/poolwire-10544.md, which split c2 into c2b and c2c) calls it from backupsnapshot\'s walk.',
+  predictFiles: 'engine/backuppoolpredict.js (kosmos#10544 poolup slice c2b): what an unchanged file will cost, read from the name table\'s stat entries, tested on its own (engine/backuppoolpredict-10544.test.js) behind KOSMOS_BACKUP_POOL, which is off. Deliberately NOT wired yet: slice c2c of .claude/plans/poolwire-10544.md calls it from the run\'s gate.',
   extendPass: 'engine/backuppoolextend.js (kosmos#10544 poolup slice c1): the extend pass, tested on its own (engine/backuppoolextend-10544.test.js) behind KOSMOS_BACKUP_POOL, which is off. Deliberately NOT wired yet: the walk runs it in slice c2 of .claude/plans/poolup-10544.md.',
   askManifestPool: 'engine/backupupload.js (kosmos#10544 poolup slice b3): one /manifest-pool batch of a manifest\'s pool names, its answer checked against the declared count, landed and tested on its own (engine/backupupload-manifestpool-10544.test.js) behind KOSMOS_BACKUP_POOL, which is off. Deliberately NOT wired yet: the walk sends the list in slice c of .claude/plans/poolup-10544.md.',
   putRetention: 'engine/backupupload.js (kosmos#10544 poolup slice b2): one lock extension (PutObjectRetention), classified, landed and tested on its own (engine/backupupload-extend-10544.test.js) behind KOSMOS_BACKUP_POOL, which is off. Deliberately NOT wired yet: the extend pass and the walk use it in slice c of .claude/plans/poolup-10544.md.',
@@ -382,6 +383,10 @@ const EXCUSED = {
    read the module). Keyed by FILE, like TRIAGED_5548, because several names are generic (setClock, setBin, _lock):
    a by-name excuse would also hide a real orphan of the same name in another module (#5548 review 2). */
 const SEAMS_5548 = {
+  // kosmos#10544 poolup c2b: engine/sourcehash-10544.test.js sets one recorded source hash to show the scan rules hash
+  // changes with it and is null when one is null, and reads _pathOf for the key. Production only records and reads.
+  _recorded: 'engine/sourcehash.js',
+  _pathOf: 'engine/sourcehash.js',
   // kosmos#12022 review 8: engine/acctconn-12022.test.js forgets the in-memory hold after a read, as a board start does,
   // so the saved file's retry rule is checked on its own. Production never calls it.
   forgetAttempt: 'engine/acctconn.js',
