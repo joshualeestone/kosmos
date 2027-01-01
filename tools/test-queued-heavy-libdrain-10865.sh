@@ -122,14 +122,14 @@ ok "#10865: a light run past the bound waits outside the queue too (here to its 
 # it (it would wait on its own parent's turn, as tools/pre-pr.sh runs it). Control: a caller's sh -c naming the script.
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' | tee $S/ps5923-nowait $S/ps5923-anc > $S/ps5923-ancsh
 run5923 nowait QUEUED_HEAVY_LIB_DRAIN_S=0 KOSMOS_NO_WAIT=1
-ok "#10865: KOSMOS_NO_WAIT past the bound does not drain, and says why" '[[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"this run does not wait for the lib to move (it was asked not to wait)"* ]]'
+ok "#10865: KOSMOS_NO_WAIT past the bound does not drain, and says why" '[ "$rc" = 0 ] && [ -e $S/l5923-nowait-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"this run does not wait for the lib to move (it was asked not to wait)"* ]]'
 # A caller that bounds its own wait (kosmos-relay's CI step sets QUEUED_HEAVY_CAP_S=900) or is watched (GitHub Actions)
 # never drains: the drain would run ahead of that clock, and a CI job would reach its own limit outside the queue.
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' | tee $S/ps5923-capset > $S/ps5923-gha
 run5923 capset QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_CAP_S=900 KOSMOS_IGNORE_MACHINE_CLAIM=
 ok "#10865: QUEUED_HEAVY_CAP_S past the bound does not drain, runs, and says why" '[ "$rc" = 0 ] && [ -e $S/l5923-capset-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"(its caller bounds its wait)"* ]]'
 run5923 gha QUEUED_HEAVY_LIB_DRAIN_S=0 GITHUB_ACTIONS=true
-ok "#10865: under GitHub Actions (caller watched) past the bound: no drain, says why" '[[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"(its caller is watched)"* ]]'
+ok "#10865: under GitHub Actions (caller watched) past the bound: no drain, runs, says why" '[ "$rc" = 0 ] && [ -e $S/l5923-gha-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"(its caller is watched)"* ]]'
 mkdir -p $S/anc10865 $S/ml5923-anc $S/ml5923-ancsh; printf '#!/bin/bash\n"$@"\n' > $S/anc10865/queued-heavy.sh
 detached10865() {   # detached10865 <name> <command...>: runs it with launchd as its grandparent; output in $o, rc in $rc
   local n="$1"; shift; rm -f $S/det-$n.out $S/det-$n.rc
