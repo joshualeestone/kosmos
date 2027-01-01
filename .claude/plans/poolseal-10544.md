@@ -33,6 +33,46 @@ review does not have to see c3b's shape to judge it. If c3b's unchanged check ne
 carry (the sketch below needs only the pool hash, section 2, and `state.pool.demotedNames`, c2c's), c3a would be
 reopened for it.
 
+## PRs (c3a is three PRs, review round 5 W5, owner's call)
+
+c3a is still too big for one reviewable PR, so it lands as three, in this order, each with its own code review rounds.
+Each PR's checks are self-contained: no check of a PR needs code a later PR adds.
+- **c3a1, the module changes (no caller yet).**
+  - Sections: section 4's STATE_CODES export (backuppoolextend.js); section 5's setPending paragraph (D4's slice copy)
+    and its Batches, COMPLETE and list-loop paragraphs (sendPoolList); section 6 (D6 listEnd and the `badAnswer`
+    marker, D7 `force`, the stale rule and the forced pass's read order) but its last paragraph, the pending record
+    cleared in a `finally` around the list, which is the caller's and c3a2's; section 10's c3a1 lines.
+  - Files: engine/backuppooltable.js (setPending), engine/backuppoolextend.js (`force`, STATE_CODES exported),
+    engine/backupupload.js (askManifestPool's `badAnswer`), NEW engine/backuppoollist.js (sendPoolList, listEnd);
+    tests engine/backuppooltable-10544.test.js, engine/backuppoolextend-10544.test.js,
+    engine/backupupload-manifestpool-10544.test.js, NEW engine/backuppoollist-10544.test.js; engine.reachable.test.js.
+  - Checks: C4, C6 (a sendPoolList unit test), C7, C8 (the listEnd rows through sendPoolList, and the marker arms),
+    C15. The unit tests' macRequest answers /manifest-pool itself (a test-local fake with the stale rule of C6) and
+    hands /extend to test-support/poolfake-10544.js's coordinator, which already answers /extend over its bucket:
+    poolfake's manifest routes are c3a2's.
+  - Reachability: sendPoolList is exported and called by nothing but its tests until c3a2, so it gets a TEMPORARY
+    EXCUSED entry naming c3a2 as the slice that calls it (from backupsnapshot) and removes the excuse. askManifestPool's
+    and poolBatchesOf's excuses come off here (backuppoollist.js calls both; the orphan search counts any non-test
+    caller, engine.reachable.test.js:712).
+- **c3a2, the manifest phase (the caller).**
+  - Sections: 1, 2, 3, 4 (but the STATE_CODES export), 5's pending record (D4) and sendPoolList's call, 6's last
+    paragraph (the `finally` that clears the pending record), 7, 8's cut
+    list (the releases; NOT M2 and not the memoryAt seams), 9, 10's c3a2 lines; the migration.
+  - Files: engine/backupsnapshot.js (poolContentHash, the phase, poolAnswer, POOL_TOP_KEYS, the doc comment),
+    test-support/poolfake-10544.js (MANIFEST_ROUTE, MANIFEST_POOL_ROUTE, `manifestLockMs`, the bucket's manifest
+    counter), engine/backupsnapshot-poolmode-10544.test.js, engine/backupsnapshot-poolmode2-10544.test.js,
+    engine.reachable.test.js (sendPoolList's and poolListsUsedUp's excuses off, storedMatches' rewritten),
+    engine/sourcehash-10544.test.js, engine/backupsnapshot-statentries2-10544.test.js.
+  - Checks: C1, C2, C3 (in poolmode2), C5, C6b, C8b, C9, C10, C11, C12, C13, C14, C16, the migration.
+- **c3a3, the memory measurement (measurement only).**
+  - Sections: 8's `deps.memoryAt` seams and M2.
+  - Files: engine/backupsnapshot.js (the after-stringify, after-post and after-manifest-names sites, and memoryAt
+    passed in sealOffThread's opts), engine/backupupload.js (the upload-before-ask site inside uploadManifest),
+    engine/backuppoollist.js (the after-batches site, memoryAt read from sendPoolList's deps);
+    engine/backupsnapshot-poolmode2-10544.test.js (M2a, M2b); M2's harness in the session scratch folder.
+  - Checks: M2a, M2b (section 8), and M2's recorded figures.
+  - It gates nothing in c3a: c3a1 and c3a2 merge without it. Its result feeds slice d's memory gate (section 8).
+
 ## What finished looks like (c3a)
 
 With `input.pool` given (still only by tests; production passes none until slice d), a pool run whose walk stores every
@@ -62,12 +102,12 @@ carried naming key and reads each chunk at its pool key.
      `roomDue` is set, EVEN WITH NOTHING PENDING (as poolFlush judges it before looking at pendingDem, :1390-1391),
      since C11's roomLeft arm and D3's "no roomLeft check at step 8" both rest on step 5 running it;
   6. build the manifest and its pool hash (section 2);
-  7. seal (sealOffThread, :1600-1602, unchanged), then `manifest`, `objects` and `files` released, the file count kept
+  7. seal (sealOffThread, :1600-1602, unchanged in c3a2; c3a3 only passes `memoryAt` in its opts, section 8), then `manifest`, `objects` and `files` released, the file count kept
      (section 8);
   8. the manifest's bytes checked against the run (D3, section 3), with the sealed size;
   9. `deps.beforeManifest` (:1606-1608, the same call); in the pool phase a refusal ends through
      `poolEnd('weekly', ...)` with the same sentence, not :1607's `fail` (which poolAnswer's default would read as end
-     `failed`, :229);
+     `failed`, :229); C11's beforeManifest arm checks it (review round 5 W4);
   10. putManifest with the pool options (section 4), its outcomes (section 4), the key check (section 4), then `stored`
       and `sealed` released (section 8);
   11. the pending manifest saved (section 5), the list sent (section 5), its outcomes (section 6);
@@ -201,7 +241,13 @@ carried naming key and reads each chunk at its pool key.
 - setPending today deep-copies through JSON (backuppooltable.js:575), which at 1,000,000 names makes about 90 MiB of
   new strings. c3a changes it to copy the record's fields and `names.slice()` (the array copied, the immutable strings
   shared), after the same validation (:572-574). Same result for every caller (the record's values are strings and
-  integers), and a caller's later change to its array still cannot reach the table.
+  integers), and a caller's later change to its array still cannot reach the table. Weakest premise (review round 5
+  C1): that every caller's record holds only strings, integers and a `names` array of strings. Measured at
+  236b4ab93a, the callers are c3a2's and tests only: backuppooltable-10544.test.js:171 and :334, backuppoolcap-10544.test.js
+  :64, :180 and :228-230, each strings, integers and a string array. A field holding an object, a Date or `undefined`
+  would now read differently (the object shared with the caller, a Date kept as a Date, an `undefined` key kept)
+  where the JSON copy separated, stringified or dropped it; a compaction's `q` line is JSON either way, so only the
+  in-memory record could differ, and C15 pins the `q` line.
 - Batches: `poolBatchesOf(poolList)` (backupupload.js:968-974); null (it cannot be, the names are distinct pool names)
   ends `weekly`. One batch in flight, `recordedBefore` starting at 0, each `askManifestPool(deps.macRequest, m.key,
   batch, poolList.length, recordedBefore)` (:1013-1026); `replayed` is re-signed once inside askSigned (:1053). An ok
@@ -212,21 +258,30 @@ carried naming key and reads each chunk at its pool key.
 - The list loop lives in a new module `engine/backuppoollist.js`, `sendPoolList(deps, table, list, ctx, run, fig)`, as
   c2a and c1 put storeBatch and extendPass in their own modules, with a test seam `deps.poolSendList` in takeSnapshot's
   contract beside c2c's (:902-903). Its parameters, each value's source at 236b4ab93a (review round 4 W6):
-  - `deps`: takeSnapshot's own deps (`macRequest`, `fetch`, `now`, and the tests-only `poolExtendPass`, section 6).
-  - `ctx` = `{ owner, epoch, floorMs }`: `owner` is `poolOwner` (backupsnapshot.js:1158, a local of takeSnapshot,
-    `${ctx.org}/${ctx.member}`), `epoch` is `input.ctx.epoch` (the ctx destructured from input at :948), `floorMs` is
-    `ctxManifestLock` (:1022, a local of takeSnapshot computed from `tCtx`, so it cannot be rebuilt from input.ctx).
+  - `deps`: takeSnapshot's own deps (`macRequest`, `fetch`, `now`, the tests-only `poolExtendPass`, section 6, and,
+    from c3a3, the tests-only `memoryAt` for the after-batches site, section 8; review round 5 N3).
+  - `ctx` = `{ owner, epoch, floorMs }`: `owner` is `poolOwner` (backupsnapshot.js:1158, a local of snapshotInner,
+    :947, `${ctx.org}/${ctx.member}`), `epoch` is `input.ctx.epoch` (the ctx destructured from input at :948), `floorMs`
+    is `ctxManifestLock` (:1022, a local of snapshotInner computed from `tCtx`, so it cannot be rebuilt from input.ctx).
     Named `ctx` because the forced pass hands these straight to extendPass's ctx (section 6); it is not input.ctx.
   - `list` = `{ manifestKey, names }`: `manifestKey` is `m.key` of the pool phase's putManifest answer (section 4; the
     weekly analogue is :1610 and :1645), after the key check passed; `names` is `poolList` (section 2,
     `Object.keys(stored)`, taken before step 10 releases `stored`).
-  - `table` is `pin.table` (as :1177 and the walk's poolFlush pass it); `run` is takeSnapshot's `run` (:1211).
-  `fig` is `{ lastRem, lastAt, bucketPrefix }`, copies of takeSnapshot's closure
-  figures (:1162) and `state.pool.bucketPrefix`: the forced pass's roomLeft needs lastRem and lastAt, which are not
-  fields of `run` (`{ charge, worstCase, weeklyCost }`, :1211). It answers `{ ok: true, complete: true, recorded,
-  lastRem, lastAt }` or `{ ok: false, end, because, code?, moved?, lastRem, lastAt, demoted }`, where lastRem and lastAt
-  are the figures after any forced pass (unchanged when none ran or none was adopted), and the caller sets its own from
-  them (review round 3 W4); like storeBatch it never rejects.
+  - `table` is `pin.table` (`const table = pin.table` at :1176; the walk's poolFlush passes `pin.table` at :1399);
+    `run` is snapshotInner's `run` (assigned at :1211).
+  `fig` is `{ lastRem, lastAt, bucketPrefix }`, copies of snapshotInner's closure figures (:1162) and
+  `state.pool.bucketPrefix`: the forced pass's roomLeft needs lastRem and lastAt, which are not fields of `run`
+  (`{ charge, worstCase, weeklyCost }`, :1211). sendPoolList keeps its own copy and, when a forced pass adopts a full
+  figure (section 6, read order step 5), replaces it there, so a LATER batch's forced pass judges roomLeft on the
+  figure an earlier one adopted. It answers `{ ok: true, complete: true, recorded }` or `{ ok: false, end, because,
+  code?, moved?, demoted }`; like storeBatch it never rejects. It does NOT answer the figures back (review round 5 W3,
+  owner's call): after sendPoolList returns, nothing in snapshotInner reads lastRem or lastAt (section 7 writes the
+  table and section 9 answers, and no answer field carries either), so a returned figure would have no reader and
+  no test that could go red on it; the round 3 W4 return is withdrawn.
+  Weakest premise of the module and its `fig` parameter (review round 5 C1): that no relay request follows the list
+  in snapshotInner. A later slice adding one after the list (a fill, a probe) must re-run roomLeft before it on the
+  figure the list's forced passes adopted, and sendPoolList would have to answer that figure again; the split into its
+  own module with the figure passed in holds only while the list is the run's last relay request.
 
 ## 6. The list's outcomes (parent section 5)
 
@@ -289,14 +344,21 @@ carried naming key and reads each chunk at its pool key.
     2, 4 and 5 are the walk pass's own order at :1227-1231, step 3 is the stale rule's):
     1. a FAILING end (`!xr || xr.ok !== true`) keeps its own end, `calleeEnd(xr, POOL_PASS_ENDS)` (:156-158, as
        :1227), so an access fault there is still `access` and is never reported as a move;
-    2. another bucket (`xr.bucketPrefix` a non-empty string different from `fig.bucketPrefix`, as :1224 and :1228)
+    2. another bucket (`xr.bucketPrefix` a non-empty string different from `fig.bucketPrefix`, as :1223 tests it and
+       :1228 ends on it)
        ends `moved`, moved: 'bucket' (the run always has a prefix here, section 1 step 4, so nothing is adopted);
     3. any name of the forced pass demoted (`xr.demoted` not empty, whatever the reason: `unknown`, NoSuchKey, or a
        lone 403 that extendPass demotes when its pass still ends ok) ABANDONS, end `abandon`; extendPass has already
        made it a CANDIDATE with its proved seal (table.demote);
     4. a `remaining` that is not null and not a full figure ends `budget` (as :1230);
-    5. otherwise a full `remaining` with at least one name asked replaces lastRem, with lastAt the charge after it
-       (as :1231), and both go back to the caller in the answer; the batch is then sent again.
+    5. otherwise a full `remaining` with at least one name asked replaces sendPoolList's own lastRem, with lastAt the
+       charge after it (as :1231), for every later batch's forced pass (not answered back, section 5); the batch is
+       then sent again.
+    Weakest premise of this order (review round 5 C1): that the walk pass's order is right for the forced pass too,
+    so a failing pass that also names another bucket is reported as its failure, not as a move. If the relay ever
+    answered a moved bucket with a refusal code on /extend (rather than an ok answer under the new prefix), the run
+    would end with that code's end and d would not rotate until a later grant or pass named the new bucket; that
+    costs one run, never a backup, and it is the walk's behaviour today.
   - A SECOND stale on the same batch: ABANDON, end `abandon`, and every name of that batch is demoted
     (`table.demote`, journaled), so the next run HEADs them. A demote that fails is ignored (the name stays PROVED; the
     next run's stale answer finds it again).
@@ -367,7 +429,9 @@ carried naming key and reads each chunk at its pool key.
   - step 10, after the key check: `stored = sealed = null` (`stored` becomes a `let`, :1387; the pool phase's `sealed`
     is its own `let`). Nothing later reads either: section 7 and setPending use `poolList`, D3's per-ask charge uses the
     number `size`, and the pool phase has no resend (that is the hand-over path, :1634).
-  It changes nothing in uploadManifest (that is the weekly path too) and does not stream anything.
+  The cut (c3a2) changes nothing in uploadManifest (that is the weekly path too) and does not stream anything; the
+  only change inside uploadManifest in c3a is c3a3's tests-only `upload-before-ask` memoryAt site (below; review
+  round 5 N2).
 - The honest figure: at 500,000 files x 1 name the manifest JSON alone is about 136 MiB or more (286 bytes a chunk
   measured for weekly keys, :103-104; pool keys are not shorter), over three times the 42 MiB margin, and the seal and
   uploadManifest's copy add their own. What step 1 frees is bounded by c2c's rows and views, a part of 320 MiB, and
@@ -376,7 +440,7 @@ carried naming key and reads each chunk at its pool key.
   trees, and does not try to. Slice d's switch-on therefore needs the manifest build streamed (the JSON written and
   sealed in pieces, so the whole string and its copies are never held at once), or a cut of the same size, as a named
   prerequisite ("Not in this slice"). c3a does not design it.
-- M2, how c3a measures it (a measurement recorded in the PR and in this plan's review log, not a test): c2c's M1
+- M2, how c3a measures it (PR c3a3; a measurement recorded in the PR and in this plan's review log, not a test): c2c's M1
   harness (trees in the session scratch folder, deleted after), extended past noManifest with an in-memory relay
   answering the manifest grant, the PUT and the list, and changed to catch a TRANSIENT peak:
   - readings after two gc calls (c2c's method) see only what is retained, at five points: the walk's end, after the
@@ -391,14 +455,22 @@ carried naming key and reads each chunk at its pool key.
     `after-batches` (sendPoolList, right after poolBatchesOf returns) and `after-manifest-names` (right after
     setManifestNames). In PRODUCTION it is a no-op: `deps.memoryAt` defaults to undefined and each site is
     `if (typeof deps.memoryAt === 'function') deps.memoryAt(point)`, so no production caller passes it, nothing is
-    read and nothing is allocated. Two engine tests, both in backupsnapshot-poolmode2-10544.test.js because the
+    read and nothing is allocated. The sites live in three files (review round 5 N2): backupsnapshot.js
+    (after-stringify and after-post inside sealOffThread, after-manifest-names), backupupload.js (upload-before-ask
+    inside uploadManifest) and backuppoollist.js (after-batches inside sendPoolList). Two engine tests (c3a3), both
+    in backupsnapshot-poolmode2-10544.test.js because the
     `upload-before-ask` site is inside the REAL uploadManifest, which only that file runs (the unit file stands in for
-    uploadManifest whole): a complete run WITH a recording memoryAt records exactly the five point names in the order
-    above, so removing or moving a site goes red (review round 3 N5); and the same tree run with memoryAt undefined
-    answers deep-equal to that recording run (end `complete`, the same keys and values, `askedAt` alone left out as a
-    clock reading; `sealedHash` covers no time, section 2 D1; poolfake's manifest grant names its key from the ctx
-    alone, so `manifestKey` is the same in both runs), so a site that changes the answer
-    goes red (review round 4 N9: "the same as today" compared against a noManifest ending that c3a removes).
+    uploadManifest whole): M2a, a complete run WITH a recording memoryAt records exactly the five point names in the
+    order above, so removing or moving a site goes red (review round 3 N5); and M2b, the same tree run with memoryAt
+    undefined answers deep-equal to that recording run (end `complete`, the same keys and values, `askedAt` and
+    `manifestKey` left out: `askedAt` is a clock reading, and `manifestKey` differs because poolfake numbers each
+    manifest key from a counter the bucket keeps, section "Checks to write", Migration; `sealedHash` covers no time,
+    section 2 D1), so a site that changes the answer goes red (review round 4 N9: "the same as today" compared against
+    a noManifest ending that c3a removes). M2b's recipe, stated because a second run on the same bucket would
+    otherwise not complete the same way (review round 5 W2, owner's call: the simpler arm): both runs use one bucket,
+    `keepOf(b)` is taken before the first run and called between the two (so the second run's pool PUTs do not 412
+    on the first run's objects and rotate, and `pool.bucketPrefix` keeps the same port), and each run gets a fresh
+    coordinator and a fresh table.
     M2's hook reads `process.memoryUsage()` (heapUsed and external, each kept, and their sum, the gate figure) in the
     same synchronous call and records it. A
     reading taken after a function returns sees that function's garbage only if no collection ran in between, so a
@@ -496,12 +568,15 @@ carried naming key and reads each chunk at its pool key.
 
 ## 10. Reachability, sourcehash, and production
 
-- engine.reachable.test.js: the excuses for poolListsUsedUp, poolBatchesOf and askManifestPool (:29-31) come off (c3a
-  calls all three). storedMatches' excuse (:28) says c3 "either calls it there or removes it": c3a adds no pool PUT
-  path (the manifest PUT is uploadManifest's), so the excuse is rewritten to say so and to name slice d's fill, which
-  reuses storeBatch, as the slice that removes it or calls it. sendPoolList is called from backupsnapshot, so it needs
-  no excuse.
-- sourcehash-10544.test.js: `backuppoollist` is a new direct require of backupsnapshot (a SCAN_RULES_MODULES module),
+- engine.reachable.test.js, c3a1: the excuses for poolBatchesOf and askManifestPool (:30-31) come off
+  (backuppoollist.js calls both, a non-test caller, :712). sendPoolList gains a TEMPORARY excuse: exported and called
+  by nothing but backuppoollist-10544.test.js until c3a2, which calls it from backupsnapshot and removes the excuse.
+  listEnd needs none (sendPoolList calls it in its own module, which the orphan search counts, :713-718).
+- engine.reachable.test.js, c3a2: poolListsUsedUp's excuse (:29) comes off (the grant outcomes call it) and
+  sendPoolList's temporary one with it. storedMatches' excuse (:28) says c3 "either calls it there or removes it":
+  c3a adds no pool PUT path (the manifest PUT is uploadManifest's), so the excuse is rewritten to say so and to name
+  slice d's fill, which reuses storeBatch, as the slice that removes it or calls it.
+- sourcehash-10544.test.js (c3a2, when backupsnapshot first requires it): `backuppoollist` is a new direct require of backupsnapshot (a SCAN_RULES_MODULES module),
   so it goes in EXEMPT with its reason (it sends names already decided and reads no file bytes), as c2c did for
   backuppoolwalk and backuppoolextend; the fresh-process load test (backupsnapshot-statentries2-10544.test.js) also
   requires it in the child and keeps asserting none of the pool modules loads the table or the state.
@@ -552,11 +627,13 @@ outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed ref
 
 ## Checks to write (c3a)
 Every check runs through takeSnapshot with c2c's fake relay extended by three routes (the manifest grant, the manifest
-PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL can give the dangerous answer.
-- C1 Hash: poolContentHash differs from contentHash over the same manifest content, including when the pool key id is
+PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL can give the dangerous answer. Each check
+is tagged with its PR (section "PRs"); a c3a1 check names a module and runs without backupsnapshot's phase or
+poolfake's manifest routes.
+- C1 (c3a2) Hash: poolContentHash differs from contentHash over the same manifest content, including when the pool key id is
   given equal to the weekly one; contentHash over a fixed manifest equals a pinned hex vector (weekly unchanged); the
   pool hash is stable over two calls. CONTROL: the mutant without the `'pool'` tag: the equal-key arm collides, red.
-- C2 End to end: two files, three distinct names, one repeated piece. The manifest grant body carries `pool_count: 3`;
+- C2 (c3a2) End to end: two files, three distinct names, one repeated piece. The manifest grant body carries `pool_count: 3`;
   the sealed manifest (opened in the test with backupformat.js openSealedBody, :306) has `namingKeyId` the pool key's id,
   `namingKey` the pool key, `objects` naming exactly the three pool keys (`/pool/[0-9a-f]{64}$`), no weekly key, files'
   chunks the pool names; the list arrives as one batch of 3; the answer is ok, end complete, fallThrough false,
@@ -566,25 +643,32 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   never be looked up by a pool walk, so that control could not go red) with a weekly-shaped key leaves objects
   unchanged (mutant: fill objects from index.get, red); a mutant writing the weekly namingKeyId makes
   manifestNamingKey answer null, red.
-- C3 Floor: one stored name PROVED at a lock equal to ctxManifestLock, the rest later: uploadManifest is reached (spy
-  on deps.uploadManifest: chunks are exactly Object.values(stored), same objects). A fake manifest grant locking one
-  ms past that lowest lock ends `weekly` with outlastsChunks under pool, manifestAsks 1. CONTROL: the same grant at the
-  lowest lock completes.
-- C4 Batches: 1,801 names give three batches (900, 900, 1) with recordedBefore 0, 900, 1800; a `replayed` on batch 2 is
+- C3 (c3a2, in backupsnapshot-poolmode2-10544.test.js: it needs the REAL uploadManifest, whose after-grant test
+  `up.retainMs > floor`, backupupload.js:1275, is the floor; the unit file stands uploadManifest in whole; review
+  round 5 W1) Floor: one stored name PROVED at a lock equal to ctxManifestLock (primedFrom's lockOf), the rest later:
+  uploadManifest is reached (a spy wrapping the real deps.uploadManifest: chunks are exactly Object.values(stored),
+  same objects). poolfake's `manifestLockMs` set to ONE SECOND past that lowest lock (grant locks are ISO whole
+  seconds, poolfake's iso(), so one ms past cannot be written) ends `weekly` with outlastsChunks under pool,
+  manifestAsks 1. CONTROL: `manifestLockMs` at the lowest lock completes.
+- C4 (c3a1, sendPoolList unit test) Batches: 1,801 names give three batches (900, 900, 1) with recordedBefore 0, 900, 1800; a `replayed` on batch 2 is
   re-signed (a new nonce, inside askSigned, :1053) and batch 3 still starts at 1800. CONTROL: a fake answering
   recorded 1800 after batch 1 ends `abandon` (parseManifestPool refuses it, `badAnswer` set). No restart mutant: the
   replay is re-signed inside askSigned and sendPoolList never sees it, so there is no restart path to mutate; the
   exact-count rule above is what keeps a list from restarting, and the recorded-1800 control tests it.
-- C5 Pending: setPending (spied) gets a record exactly once, after the fake PUT answered 200 and before the first
+- C5 (c3a2) Pending: setPending (spied) gets a record exactly once, after the fake PUT answered 200 and before the first
   batch, with names equal to the list and no stat entries, then null on complete, on abandon, on a transient and when
   sendPoolList throws (seam). The expected call sequence is stated whole, so a strict order assertion does not red on
   correct code (review round 3 N4): on complete `[record, null, null]` (section 7 step 1, then the `finally`); on every
   other end after the record `[record, null]` (the `finally` alone). CONTROL: a run whose manifest PUT is refused never calls setPending with a record;
   mutant: setPending before putManifest, red.
-- C6 Stale: batch 2 of a 1,800-name list (every name PROVED past the floor) answers backup_pool_stale once: two
+- C6 (c3a1, a sendPoolList unit test in backuppoollist-10544.test.js; review round 5 N6) Stale: batch 2 of a
+  1,800-name list (every name PROVED past the floor in a real table) answers backup_pool_stale once: two
   /extend calls (500 and 400 names) carry exactly batch 2's names, every retention PUT is sent, batch 2 is sent again
-  with recordedBefore 900, the run completes, `pool.charge.objects` rose by 900. Arms: (a) one name answered `unknown`
-  in the forced pass: end abandon, that name a CANDIDATE, `pool.demoted` 1, no setStat; (b) a second stale: end
+  with recordedBefore 900, and sendPoolList answers `{ ok: true, complete: true }`. (Through takeSnapshot, "the run
+  completes and `pool.charge.objects` rose by 900" is C6b, c3a2.) The macRequest is the test's: it answers
+  /manifest-pool by the fake's rule below and hands /extend to poolfake's coordinator (section "PRs", c3a1). Arms: (a)
+  one name answered `unknown` in the forced pass: end abandon, that name a CANDIDATE in the table, the answer's
+  `demoted` that one name; (b) a second stale: end
   abandon, all 900 names demoted (table.demote called for each); (c) worstCase.objects one short of charge plus 900:
   end budget with ZERO /extend calls; (d) `deps.poolExtendPass` stubbed to answer `{ ok: true, asked: <batch 2>,
   demoted: [], remaining: <a full figure>, bucketPrefix: <another prefix> }`: end `moved`, moved: 'bucket', batch 2
@@ -593,21 +677,37 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   would never be reached; review round 4 W2); (e) the partial `remaining` (a count null) on the LAST of the two
   /extend answers (the 400-name one): end `budget` (on the FIRST answer extendPass ends `budget` itself, since
   batchFits fails closed on a null count before the next batch, backuppoolextend.js:247, so that arm would never reach
-  sendPoolList's test); (f) a full `remaining` from the forced pass comes back in sendPoolList's answer as lastRem,
-  with lastAt the charge after it, and takeSnapshot's figures equal them (review round 3 W4). Mutants, one per arm:
-  M-d, sendPoolList without its other-bucket test (step 2 of the read order), red on (d), which completes; M-e,
-  without its partial-figure test (step 4), red on (e), which completes on the older figure; M-f, the figure not
-  returned, red on (f); M-order, step 2 before step 1, red on an extra arm (d') whose stub answers `ok: false` with
+  sendPoolList's test); (f) TWO batches each stale once (review round 5 W3, replacing round 3 W4's returned
+  figure): the `fig` handed in is ample (batch 1's roomLeft passes on it), batch 1's forced pass answers a full
+  `remaining` too small for the run's weekly cost and worst case (the relay's figure after that pass), batch 1 is then
+  recorded, and batch 2's forced pass ends
+  `budget` with ZERO /extend calls for batch 2; its roomLeft fails only on the figure batch 1's pass adopted (with
+  lastAt the charge after it). Mutants, one per arm:
+  M-d, sendPoolList without its other-bucket test (step 2 of the read order), red on (d): the stub pass sends no
+  /extend to the fake, so by the fake's rule the resent batch 2 is stale again and the list ends `abandon` with 900
+  demotions, not `moved` (review round 5 N1; the earlier "which completes" was wrong); M-e,
+  without its partial-figure test (step 4), red on (e), which completes on the older figure; M-f, the adopted figure
+  not kept (`fig` left unchanged after a forced pass), red on (f), which completes on the ample figure; M-order, step
+  2 before step 1, red on an extra arm (d') whose stub answers `ok: false` with
   an access end AND another bucketPrefix, which must end `access`, not `moved` (review round 4 W1). The fake's rule, stated so the control can go red: it answers backup_pool_stale
   for batch 2 until it has seen /extend calls naming every name of batch 2, then records it. CONTROL: a mutant
-  dropping `force` sends no /extend in the main arm, so the fake answers stale again and the run ends abandon, red.
-- C7 extendPass force (engine/backuppoolextend tests): with force, PROVED names locked past floorMs are sent;
+  dropping `force` sends no /extend in the main arm, so the fake answers stale again and the list ends abandon, red.
+- C6b (c3a2, through takeSnapshot in backupsnapshot-poolmode2-10544.test.js, with poolfake's MANIFEST_POOL_ROUTE
+  answering batch 2 backup_pool_stale once by C6's rule; review round 5 N6) Stale, the run's view: a primed table
+  (every name PROVED past the floor), 1,800 names; the run ends `complete`, `pool.charge.objects` rose by exactly 900
+  over the same run with no stale answer, and the /extend calls carry batch 2's names. Arm: one name answered
+  `unknown` in the forced pass ends `abandon` with `pool.demoted` 1 and no setStat (spied). CONTROL: a mutant
+  sendPoolList that does not charge the forced pass leaves the charge equal to the no-stale run's, red on "rose by
+  exactly 900".
+- C7 (c3a1) extendPass force (engine/backuppoolextend tests): with force, PROVED names locked past floorMs are sent;
   CANDIDATE and unknown names never are; an answer locking before floorMs is still refused. CONTROL: the same call
   without force sends nothing.
-- C8 List outcomes: each row of D6's table, one arm each (budget, bad_size, bad_hash, pool_off, the tunnel text with
-  no status, three member codes, no status (a thrown macRequest), notSent (the board refusing before sending), 503,
-  429, a 401 with no code, an unparseable answer): the stated end, fallThrough true, reason failure, the fixed sentence
-  at the top, pending cleared, setStat and setManifestNames never called. Marker arms (backupupload tests):
+- C8 (c3a1, sendPoolList and listEnd unit tests in backuppoollist-10544.test.js, with a fake macRequest through the
+  real askManifestPool and askSigned) List outcomes: each row of D6's table, one arm each (budget, bad_size, bad_hash,
+  pool_off, the tunnel text with no status, three member codes, no status (a thrown macRequest), notSent (the board
+  refusing before sending), 503, 429, a 401 with no code, an unparseable answer): sendPoolList answers `ok: false`
+  with the stated end (and code where the row carries one), and calls neither table.setStat nor
+  table.setManifestNames. (The takeSnapshot view of the same ends is C8b, c3a2.) Marker arms (backupupload tests):
   askManifestPool over an answer parseManifestPool refuses sets `badAnswer: true` and no `grantSpent`; over notSent, a
   thrown request and its own input refusals it sets neither. CONTROLS: the clean relay completes and calls both; a
   mutant askManifestPool that drops `badAnswer` makes the unparseable arm end `weekly`, red; a 400 whose because
@@ -617,15 +717,20 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   `retryLater: true` as the real one will; a mutant listEnd testing the transient row before the tunnel row ends that
   arm `weekly`, red. A refused relay answer (`badAnswer: true`, no status) whose because carries the tunnel text
   ends `abandon`, not `poolOff` (review round 3 N6; mutant dropping `!badAnswer` from the tunnel row, red).
-- C9 Grant and PUT outcomes: each row of section 4's table (pool lists 429 with the relay's wording, a manifests 429,
+- C8b (c3a2, through takeSnapshot, the list answered by poolfake's MANIFEST_POOL_ROUTE refusal option) List outcomes,
+  the run's view: one arm per end listEnd gives (`abandon` from backup_pool_budget, `poolOff`, `member` with its
+  code, `weekly` from a 503): the stated end, fallThrough true, reason failure, the fixed sentence at the top, the
+  callee's sentence in pool.because, pending cleared, setStat and setManifestNames never called. CONTROL: the clean
+  list completes and calls both.
+- C9 (c3a2) Grant and PUT outcomes: each row of section 4's table (pool lists 429 with the relay's wording, a manifests 429,
   backup_pool_off, otherBucket, otherEpoch, outlastsChunks after a boundary, a refused PUT, a key under the next
   period, a key under another member): the stated end; overAllowance never top-level; the next-period key carries
   `chargedPeriod` TOP-LEVEL and pool.newPeriod. CONTROL: mutant without chargedPeriod in POOL_TOP_KEYS, red; a manifests
   429 must NOT read as poolLists (mutant reading every 429 as pool lists, red).
-- C10 Re-gate before the grant (c2c C36's tree: the last file's names differ after everything is queued): the
+- C10 (c3a2) Re-gate before the grant (c2c C36's tree: the last file's names differ after everything is queued): the
   re-gate is called once with that row before any manifest request; a re-gate answering no ends `regate` with
   manifestAsks 0. CONTROL: re-gate go completes; mutant skipping the re-gate, red.
-- C11 Manifest bytes: worstCase.bytes exactly charge + 4 x sealed size asks the grant; one byte less ends budget with
+- C11 (c3a2) Manifest bytes: worstCase.bytes exactly charge + 4 x sealed size asks the grant; one byte less ends budget with
   manifestAsks 0 and beforeManifest never called (no reservation written); the roomLeft half (review round 3 W7):
   worstCase.bytes ample but the last storeBatch's full figure too small for the run (roomLeft false,
   backuppoolextend.js:102-109) ends budget at STEP 5 (roomDue is set by that figure, :1412), with the seal marker of
@@ -634,20 +739,24 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   `pool.charge.bytes` rose by exactly one sealed size. CONTROLS: a mutant with no up-front check is red on the
   one-byte-less arm; a mutant that keeps the check but charges nothing per ask is red only on the "rose by exactly one
   sealed size" arm, which is the arm that catches it; a mutant checking after beforeManifest is red on "never called".
-- C12 Table writes: after complete, setManifestNames got the exact list and setStat every statEntries entry in order,
+  The beforeManifest arm (review round 5 W4; section 1 step 9): worstCase.bytes ample and `deps.beforeManifest`
+  answering false ends `weekly` with fallThrough true, pool.because the weekly path's sentence ('this computer could
+  not keep the backup state, so no manifest was asked for', :1607) and manifestAsks 0. CONTROL: a mutant ending that
+  refusal through `fail` (as :1607 does on the weekly path) ends `failed` under poolAnswer's default (:229), red.
+- C12 (c3a2) Table writes: after complete, setManifestNames got the exact list and setStat every statEntries entry in order,
   both after the last batch's answer (call order recorded against the fake's log); the test then compacts and
   reloads the table (loadTable) and a second identical run's predictFiles predicts every file. Arms: statEntriesDropped
   writes names and no stats, ok; a throwing setStat answers ok with statsWritten false; a listed file with a changed
-  stat and no new entry loses its old entry while an unchanged one keeps it. CONTROL: the abandon arm of C8 leaves the
+  stat and no new entry loses its old entry while an unchanged one keeps it. CONTROL: the abandon arm of C8b leaves the
   table's stats and manifest names byte for byte as loaded.
-- C13 withRun: over the ok pool answer, `sealed` is the pool hash, the index and bucket unchanged; over a fall-through
+- C13 (c3a2) withRun: over the ok pool answer, `sealed` is the pool hash, the index and bucket unchanged; over a fall-through
   with manifestAsks 1, `sealed` is dropped (existing rule, :565-569). CONTROL: a mutant answer putting sealedHash under
   pool leaves `sealed` unset, red.
-- C14 lastSealed still refused in pool mode (c2c C1's arm kept green unchanged).
-- C15 setPending (backuppooltable tests): the stored record's names are a copy (a push to the caller's array after
+- C14 (c3a2) lastSealed still refused in pool mode (c2c C1's arm kept green unchanged).
+- C15 (c3a1) setPending (backuppooltable tests): the stored record's names are a copy (a push to the caller's array after
   the call does not reach the table), and a compaction's `q` line equals the old JSON-copy form's for the same record.
   CONTROL: mutant keeping the caller's array, red.
-- C16 Guards: the MAX guard reads its cap from a deps seam, `deps.maxPoolPerManifest` (tests only; default
+- C16 (c3a2) Guards: the MAX guard reads its cap from a deps seam, `deps.maxPoolPerManifest` (tests only; default
   MAX_POOL_PER_MANIFEST), because a real 1,000,001-name tree cannot be built: MAX_FILES is 500,000 (:100,
   :1087-1088) and the JSON budget ends such a walk first. With the seam at 2 and three distinct names the run ends
   `weekly` with no seal; a null bucketPrefix ends `weekly` before the seal, with `pool.because === NO_BUCKET_WHY`. "No seal" is observed through
@@ -656,7 +765,7 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   leaves the marker and one that does not leaves none; beforeManifest and uploadManifest are also never called.
   CONTROL: the seam at 3 leaves the marker (reaches the seal). Stated in the code comment: behind today's JSON budget the guard is
   unreachable in production, and it stays as a guard against spending a seal if the budget ever grows.
-- Migration: 61 lines naming `noManifest` (35 in backupsnapshot-poolmode-10544.test.js, 26 in
+- Migration (c3a2): 61 lines naming `noManifest` (35 in backupsnapshot-poolmode-10544.test.js, 26 in
   -poolmode2-10544.test.js; about 56 assertions). Each is read, not swapped: an assertion whose SUBJECT is the walk's
   success (ok false, fallThrough true, the fixed sentence, because only the walk ended) would flip under `complete`,
   so it is retargeted to a fall-through end that still comes after the walk (the list answering backup_pool_budget,
@@ -667,7 +776,7 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
     `pool: { bucket: null }` (:88) with fakeStore and fakePass answering `bucketPrefix: null` (:68, :78) and
     `macRequest: counted().fn` (503s, :82), so section 1 step 4 would end every run `weekly` at the no-bucket check.
     - Unit file (backupsnapshot-poolmode-10544.test.js): its `take` defaults `input.pool.bucket` to `{ prefix: PFX }`
-      (a local-shaped `host/bucket/` string); `uploadManifest` defaults to `fakeManifest()`, a spy that records
+      (a local-shaped `host/bucket/` string); `uploadManifest` defaults to `fakeManifest().fn` (fakeManifest() answers `{ fn, calls }`; review round 5 N5), a spy that records
       `(deps, bytes, opts)` and answers `{ ok: true, key }` with a key this ctx's key check accepts (owner o1/m1, this
       period); `poolSendList` defaults to a fake answering `{ ok: true, complete: true, recorded }`. No fake fetch or
       bucket is added to this file: the grant and PUT are uploadManifest's, stood in for whole. `noUpload` stays for
@@ -691,9 +800,28 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
     - poolmode2 file: real storeBatch over test-support/poolfake-10544.js, whose coordinator has no manifest grant or
       /manifest-pool route (it throws `unexpected route`, :144). poolfake gains two routes: MANIFEST_ROUTE (a grant
       answer parseManifestGrant accepts, its URL on the fake bucket under the same `/bucket/` segment as the pool
-      uploads, lock `relayLockMs`) and MANIFEST_POOL_ROUTE (recording each batch and answering `recorded`
+      uploads) and MANIFEST_POOL_ROUTE (recording each batch and answering `recorded`
       `recordedBefore + batch.length`, `complete` on the last), each with a refusal option (`o.refuse[route]` already
-      exists, :92). The manifest PUT goes to the fake bucket, which already serves write-once signed PUTs (poolfake :3-4); if its
+      exists, :92).
+      MANIFEST_ROUTE's lock is the relay's MANIFEST rule, not the chunk rule (review round 5 W1, measured):
+      `relayLockMs` (poolfake :37-43) is retain_until_at, which locks to the NEXT period's date inside a period's last
+      24 h, and kosmos-relay's retain_until_at says "Chunks only"; a manifest locks by manifest_retain_until
+      (coordinator/src/backup.rs:495-497 at ba024b3fe6: "its own period's date, never the late-grant one"). With the
+      chunk rule, in the last day of every week a run with a name PROVED from the table at a lock below next week's
+      date would fail at uploadManifest's `up.retainMs > floor` (:1275) and end `weekly` where its test expects
+      `complete`. So poolfake gains `relayManifestLockMs(now)` = the end of now's own period + 30 days + 15 minutes
+      (whole seconds, as iso() writes them), exported beside relayLockMs, and MANIFEST_ROUTE signs it. A new option
+      `manifestLockMs` (a number of ms) replaces that lock for one coordinator, for C3.
+      MANIFEST_ROUTE's key is under the coordinator's owner and epoch and this period, with a last segment numbered
+      from a counter KEPT ON THE BUCKET object (`b.manifestSeq`, raised on every manifest grant), so every manifest
+      grant on one bucket gets a new key (review round 5 W2). The bucket is write-once and a 412 on a manifest's
+      first attempt is refused (backupupload.js:395, `mayHaveLanded` false), and C20 runs r1, rU and r2 through three
+      separate coordinators on ONE bucket (poolmode2 :107-140, `relay(b)` each time): a key from the ctx alone gives
+      all three the same key, and so does a per-coordinator counter (each new coordinator starts at 1), so the second
+      run's manifest PUT would 412 and the run end `weekly`. The counter on the bucket, which all of them share, is
+      the smallest form that gives each a new key (see the Review log, round 5 W2, for why this departs from the
+      owner's "per-coordinator").
+      The manifest PUT goes to the fake bucket, which already serves write-once signed PUTs (poolfake :3-4); if its
       header checks refuse a manifest PUT's headers, the fake gains that case. Because the real uploadManifest now
       PUTs the manifest to the same fake bucket, every assertion counting the bucket's PUTs changes (review round 4
       W4): `puts(b)` (:100, every PUT in `b.seen`) becomes the PUTs whose key has a `/pool/` segment, and a new
@@ -727,17 +855,28 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
     A run that ENDS before uploadManifest gives the spy nothing; a reader of such a run (a fall-through whose subject
     was what the walk stored) reads the names the fake storeBatch or the fake bucket recorded instead, as poolmode2
     already does with `b.stored` (:90), and says so in the test.
-- M2 (section 8), recorded, not a test.
+- M2 (c3a3; section 8), recorded, not a test, with its engine tests M2a and M2b.
 
-## Order of work (c3a)
+## Order of work (c3a), by PR (section "PRs")
+PR c3a1:
 1. backuppooltable setPending by slice (C15); backuppoolextend `force` (C7) and STATE_CODES exported; backupupload
    askManifestPool's `badAnswer` marker (C8's marker arms).
-2. backuppoollist.js: sendPoolList, listEnd, the stale rule (unit tests of C4, C6, C8 against a fake macRequest).
-3. backupsnapshot: poolContentHash (C1), the tests-only `deps.memoryAt` seam (section 8, a no-op when undefined), the
-   phase of section 1 in its order, the outcomes (C2, C3, C5, C9, C10, C11,
-   C16), the table writes (C12), poolAnswer and POOL_TOP_KEYS (C9, C13), the doc comment; migrate the c2c tests.
-4. Reachability and sourcehash (section 10); M2 (section 8), its figures into this plan's review log (the parent's
-   gate line is already rewritten in this plan's commit); yarn test:pre-pr; review loop.
+2. backuppoollist.js: sendPoolList, listEnd, the stale rule (unit tests of C4, C6, C8 against a fake macRequest that
+   answers /manifest-pool itself and hands /extend to poolfake's coordinator).
+3. Reachability (section 10, c3a1 lines: sendPoolList's temporary excuse, poolBatchesOf's and askManifestPool's off);
+   yarn test:pre-pr; review loop; merge.
+PR c3a2 (on main after c3a1):
+4. poolfake: MANIFEST_ROUTE (the manifest lock rule, `manifestLockMs`, the bucket's key counter) and
+   MANIFEST_POOL_ROUTE, each with its refusal option.
+5. backupsnapshot: poolContentHash (C1), the phase of section 1 in its order with section 8's releases, the outcomes
+   (C2, C3, C5, C6b, C8b, C9, C10, C11, C16), the table writes (C12), poolAnswer and POOL_TOP_KEYS (C9, C13), the doc
+   comment; migrate the c2c tests.
+6. Reachability and sourcehash (section 10, c3a2 lines); yarn test:pre-pr; review loop; merge.
+PR c3a3 (on main after c3a2; gates nothing in c3a):
+7. The tests-only `deps.memoryAt` sites in backupsnapshot.js, backupupload.js (inside uploadManifest) and
+   backuppoollist.js (section 8, each a no-op when undefined); M2a and M2b.
+8. M2 (section 8), its figures into this plan's review log (the parent's gate line is already rewritten in this
+   plan's commit); yarn test:pre-pr; review loop; merge. Its figures feed slice d's memory gate.
 
 ## c3b, sketched (planned in full after c3a merges)
 - poolInputProblem stops refusing a string `lastSealed` (the hand-over refusal stays, :205-206).
@@ -927,3 +1066,42 @@ Round 4 (sonnet): 0 B, 6 W, 0 C, 6 N
 - N10 fixed: the round 3 W7 line leads with DROPPED.
 - N11 fixed: maxRSS is a high-water mark; section 8 and weakest premise 1 say a zero delta proves nothing.
 - N12 fixed: the unexpected route throw is poolfake :144 (measured).
+
+Round 5 (opus): 0 B, 5 W, 1 C, 6 N
+- W1 fixed (owner's call, the reviewer's fix): measured at ba024b3fe6, kosmos-relay's retain_until_at is for chunks
+  only and a manifest locks by manifest_retain_until (coordinator/src/backup.rs:495-497), its own period's date;
+  poolfake's relayLockMs (:37-43) is the chunk rule. MANIFEST_ROUTE signs a new relayManifestLockMs (own period's end
+  + 30 days + 15 minutes), a `manifestLockMs` option replaces it per coordinator, C3 moves to poolmode2 (it needs the
+  real uploadManifest, :1275), and "one ms past" becomes "one second past" (iso() writes whole seconds).
+- W2 fixed (owner's call: key from ctx plus a counter; manifestKey left out of the deep-equal comparison as askedAt is),
+  with ONE measured departure: the counter is kept on the BUCKET object, not per coordinator. C20 (poolmode2 :102)
+  runs r1 (:107), rU (:132) and r2 through three separate `relay(b)` coordinators on one write-once bucket, and a
+  manifest's first-attempt 412 is refused (backupupload.js:395), so a per-coordinator counter, restarting at 1 for
+  each, gives r1 and rU the same key and rU would end `weekly`. A counter on the shared bucket cannot collide. The
+  owner may still prefer another form (a random segment); nothing else rests on the choice, since M2b leaves
+  manifestKey out either way. M2b's recipe is stated too (one bucket, keepOf(b) between the runs, fresh coordinator
+  and table), because without it the second run's pool PUTs 412 and rotate, whatever the manifest key.
+- W3 fixed (owner's call): sendPoolList no longer answers lastRem or lastAt (nothing in snapshotInner reads them after
+  it returns); it keeps the adopted figure for its later batches; arm (f) is now two batches each stale once, the
+  second pass's roomLeft failing only on the figure the first adopted, with M-f keeping `fig` unchanged.
+- W4 fixed: C11 gains the beforeManifest arm (false ends `weekly`, the :1607 sentence in pool.because, manifestAsks 0;
+  a mutant ending through `fail` ends `failed`, red).
+- W5 fixed (owner's call): c3a is three PRs, c3a1 (module changes, backuppoollist.js, C4, C6, C7, C8, C15,
+  sendPoolList's temporary excuse), c3a2 (the phase, poolfake's routes, the migration, the other checks) and c3a3 (the
+  memoryAt seams and M2, measurement only); a "PRs" section near the top, each check tagged, the order of work by PR.
+  Two checks were split so that c3a1's stay self-contained: C6 keeps its sendPoolList arms and C6b (c3a2) takes the
+  run's view (N6); C8 keeps the listEnd rows through sendPoolList and C8b (c3a2) takes fallThrough, the fixed sentence,
+  pending cleared and no table writes, which only takeSnapshot can show. c3a1's unit tests answer /manifest-pool with
+  a test-local fake, since poolfake's manifest routes are c3a2's. The memoryAt tests are named M2a and M2b (c3a3).
+- C1 fixed: weakest premises added for the forced pass's read order (section 6), sendPoolList in its own module with
+  `fig` passed in (section 5) and setPending's slice copy (section 5, with its callers measured at 236b4ab93a).
+- N1 fixed: M-d is red on (d) because the list ends `abandon` with 900 demotions (the stub sends no /extend, so the
+  resent batch is stale again), not because it completes.
+- N2 fixed: section 1 step 7 and section 8 say uploadManifest and sealOffThread change only by c3a3's memoryAt site and
+  opt; the order of work names backupsnapshot.js, backupupload.js and backuppoollist.js for the seams.
+- N3 fixed: sendPoolList's deps list names memoryAt (from c3a3).
+- N4 fixed: `const table = pin.table` is :1176 and poolFlush passes pin.table at :1399; the other-bucket test is
+  :1223 (it ends at :1228); poolOwner, ctxManifestLock, run and the figures are locals of snapshotInner (:947).
+- N5 fixed: `fakeManifest().fn` in both places (fakeManifest() answers `{ fn, calls }`).
+- N6 fixed with W5: C6 is a sendPoolList unit test in c3a1; "the run completes, pool.charge.objects rose by 900" is C6b
+  in c3a2.
