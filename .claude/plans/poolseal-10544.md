@@ -327,8 +327,9 @@ carried naming key and reads each chunk at its pool key.
   The endOf classifier is NOT reused for the grant: it reads every other 4xx as an access fault (backuppoolextend.js
   :144-147), and a manifest grant refusal says nothing about bucket access.
 - The key check (:1636-1642) with `poolOwner` for `owner`. (`owner` is taken from the index's keys at :1071 when an
-  index is passed, which pool mode accepts, c2c D14; it is then the same member as `poolOwner`, so the choice is
-  harmless, but the pool check names `poolOwner` so it never depends on the index.) A key in another
+  index is passed, which pool mode accepts, c2c D14; it can differ from `poolOwner`: the unit file's index is under
+  o1/acct1 (indexOf, :107-111) with the context o1/m1 (keys(), :43), as in C1's `rc` (:178) and C28 (:690-695), so
+  the pool check names `poolOwner`, which is what lets those runs complete; review round 13 N1.) A key in another
   period ends `newPeriod` with `pool.newPeriod`, `pool.grantSpent` and a TOP-LEVEL `chargedPeriod` (D5); any other bad
   key ends `weekly`. Nothing is listed for such a manifest: it stays in the bucket with a declared count and no list.
 
@@ -956,7 +957,9 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   ..., gone: new Set([N]) })` (poolfake :87; /extend answers a gone name `unknown`, :136; a row stays in `rows`, and
   `gone` is emptied only by a grant, :106, which the forced pass never asks), so the shared premise becomes, for
   (a): every batch 2 name in `c.rows` and `b.stored` and N alone in `gone`, and after the run at least one /extend
-  call and exactly one `unknown` name in all, N (review round 12 B1: on the shared premise, every name in rows and
+  call, exactly one `unknown` name in all, N, and /manifest-pool seen exactly twice (batch 1 and batch 2, no resend:
+  read order step 3 abandons before it; the shared "at least three" would red correct code, review round 13 N2)
+  (review round 12 B1: on the shared premise, every name in rows and
   zero unknowns, the arm had no way to answer one name unknown); (b) a second stale: end
   abandon, all 900 names demoted (table.demote called for each), and the answer's `demoted` is exactly those 900
   names (review round 8 W1; an arm whose table.demote throws for one name still answers all 900, mutant: `demoted`
@@ -1070,7 +1073,8 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   `unknown` in the forced pass ends `abandon` with `pool.demoted` 1 and no setStat (spied). The name N (a batch 2
   name) is put in the coordinator's `gone` set, `relayK(b, r1, { staleOnce: 2, extendRemaining: ..., gone: new
   Set([N]) })` (relayK passes its options through, poolmode2 :92; poolfake :87 and :136, as C6's arm (a)); its
-  premise adds exactly one `unknown` name in all, N (review round 12 B1). CONTROL: a mutant
+  premise adds exactly one `unknown` name in all, N (review round 12 B1), and MANIFEST_POOL_ROUTE asked exactly
+  twice (no resend: read order step 3 abandons before it; review round 13 N2). CONTROL: a mutant
   sendPoolList that does not charge the forced pass leaves the charge equal to the no-stale run's, red on "rose by
   exactly 900". The `abandon` arm also checks the caller's join (section 6, "The caller's read"): a mutant caller
   that does not join sendPoolList's `demoted` answers `pool.demoted` 0, red (review round 7 W1).
@@ -1271,8 +1275,24 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   -poolmode2-10544.test.js; about 56 assertions). Each is read, not swapped: an assertion whose SUBJECT is the walk's
   success (ok false, fallThrough true, the fixed sentence, because only the walk ended) would flip under `complete`,
   so it is retargeted to a fall-through end that still comes after the walk (the list answering backup_pool_budget,
-  end `abandon`), keeping its subject; the rest move to `complete`. C17's allowed top-level keys become ten with D5.
-  C36's pendingDemoted arm becomes C10.
+  end `abandon`), keeping its subject; the rest move to `complete`. The retarget rule does NOT apply to a PRIMING
+  run (Reaching the phase: every priming run ends `complete`, since a priming run that abandons hands later runs a
+  short table and relay); a priming run's walk-success assertions flip with it (review round 13 W1). C17's allowed
+  top-level keys become ten with D5. C36's pendingDemoted arm becomes C10.
+  - C20 end to end's run 1 (poolmode2 :108-112) is the one run that is both priming (it feeds `primedFrom` at :128
+    and :153 and `relayK` at :139 and :156) and matches the retarget rule (it asserts `r1.ok` false at :109 and
+    `r1.pool.fallThrough` true at :112). It moves to `complete`: :109 becomes `r1.ok` true, :111 becomes `complete`
+    (with `r1.pool.because` as the message) with `r1.manifestAsks >= 1` asserted first, :112 becomes
+    `r1.pool.fallThrough` false, and the names count (:118, four distinct names in `r1.pool.stored`) stays. The
+    titles that still say the old thing are renamed: C20 (:102) "run 1 stores every name once and writes no
+    manifest" becomes "run 1 stores every name once and completes with its manifest", and C3 (:165) "keys under
+    o1/m1 reach noManifest" becomes "keys under o1/m1 complete". Sweep for any other such run (round 13, at
+    236b4ab93a): every other priming run in poolmode2 (the `r1` at :186, :275, :340, :370, :393, :601, :747, :855)
+    asserts neither `ok` nor `fallThrough` (the `r1` at :226 ends `budget` and primes nothing), and the unit file
+    has no `primedFrom` or `relayK`; its `prime()` (:99-104) asserts only its stat entries, and its `r1` at :359
+    (`predict`) and :449 (`noManifest`, "no remaining accepted") prime nothing. Its `ok` false / `fallThrough`
+    true lines (:163-165, :174, :210, :256, :288, :348, :499-504) are all on non-priming runs. So C20 run 1 is the
+    only one.
   Every migrated run is read under "Reaching the phase": one moving to `complete` asserts it with `pool.because` as
   the message; one retargeted to `abandon` asserts MANIFEST_POOL_ROUTE asked first; one that now ends BEFORE the
   phase asserts its end and its sentence. Measured in round 9 (W4), two such runs were in no list:
@@ -1308,7 +1328,13 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   through `take`, or passes its own storeBatch, macRequest or bucket option:
   - Direct takeSnapshot calls: unit :91 (`take`) and :96 (`weekly`, no pool input, untouched by c3a); unit :277 (C1
     "read once", already listed above) and :286 (its `r2`, a throwing getter, ends `input` before the phase);
-    poolmode2 :72 (`take`) and :507 (the C15 child, above). No other.
+    poolmode2 :72 (`take`) and :507 (the C15 child, above). No other in the two pool files.
+  - Outside them, engine/backuprun.test.js's `poolTaker` (:698-717, c2c C33) drives the real takeSnapshot with
+    `bucket: null`, a stub storeBatch answering `bucketPrefix: null` and a throwing `uploadManifest`. Read and
+    unaffected: arms (1) and (2) end `tooManyPieces` (:740, :754) and (3) `newPeriod` (:763), all before the
+    phase; the unasserted calibration run `cal` (:748) moves from `noManifest` to `weekly` at step 4 (no bucket),
+    and its only premise, the estimate (:750), is read at backupsnapshot.js :1544, before that step. Nothing reds
+    and the 61-line count holds (it counts the two pool files only); review round 13 N3.
   - Bucket options in poolmode2 that act on one route only (`extendBucket2`, `grantBucket`, `altBucket`,
     `headBucket2`): :278 `cX`, :291 `cP`, :301 `cG` and :311 `c2` all end `moved` in the walk, before the phase, and
     their controls (`rPc` :296, `rGc` :306) run on `/bucket/` and reach `complete` under the default manifest route;
@@ -1997,3 +2023,16 @@ Round 12 (sonnet, full trace): 1 B, 1 W, 0 C, 2 N
 - N1 fixed: C16's null-prefix arm passes `bucket: null` explicitly.
 - N2 fixed: D3's second premise says a second `replayed` falls to the ordinary refusal with `reached: true`
   (backupupload.js:1053-1058) and the "replayed twice" return (:1059) is unreachable; the two-delivery bound holds.
+
+Round 13 (opus, migration trace): 0 B, 1 W, 0 C, 3 N
+- W fixed: C20 end to end's run 1 (poolmode2 :108-112) is priming (primedFrom :128, :153; relayK :139, :156) and
+  asserted the walk's success (ok false, fallThrough true), so two Migration rules gave opposite answers. It moves to
+  `complete` (ok true, manifestAsks >= 1 then complete, fallThrough false, the names count kept); the retarget rule
+  now says it does not apply to priming runs; the C20 (:102) and C3 (:165, the finding said :162) titles are renamed.
+  Swept every other priming run in both pool files: none asserts ok or fallThrough, so run 1 is the only one.
+- N1 fixed: the key check's owner note no longer says the index owner is always poolOwner; the unit file's index is
+  under o1/acct1 with the context o1/m1 (C1 rc :178, C28 :690-695), and poolOwner is what lets them complete.
+- N2 fixed: C6 arm (a) and C6b's abandon arm assert /manifest-pool seen exactly twice (no resend: read order step 3
+  abandons first); the shared "at least three" would red correct code.
+- N3 fixed: the direct-call sweep names backuprun.test.js poolTaker (C33, :698-717) as read and unaffected: its arms
+  end before the phase, `cal` moves to weekly unasserted, nothing reds, the 61 count holds.
