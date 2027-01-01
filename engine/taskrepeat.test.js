@@ -329,6 +329,21 @@ test('#12130: a daily 06:45 run recorded at 06:14 is on time in the task detail 
   }
 });
 
+test('#12130 review 2: a recovery run inside the 2 hours before the next slot answers that slot, and the one it recovers is recorded missed', () => {
+  // A daily 09:00 job last ran on 12-04; 12-05's run is owed, and it is run at 07:30 on 12-06.
+  const t = { repeat: { every: 'day', at: '09:00' }, repeatSetAt: new Date(at(2026, 10, 1, 12, 0)).toISOString(), lastRunAt: new Date(at(2026, 11, 4, 9, 0)).toISOString() };
+  const run = at(2026, 11, 6, 7, 30);
+  assert.equal(r.answeredSlot(t.repeat, r.nextAfter(t.repeat, Date.parse(t.repeatSetAt)), run), at(2026, 11, 6, 9, 0), 'it answers 12-06 09:00');
+  assert.equal(r.runIsLate(t, run), false, 'so it is on time, not late for 12-05');
+  assert.deepEqual(r.skippedBefore(t, run), { count: 1, more: false, firstAt: at(2026, 11, 5, 9, 0), lastAt: at(2026, 11, 5, 9, 0) }, '12-05 is recorded missed');
+  assert.equal(r.waitingForNextRun({ ...t, lastRunAt: new Date(run).toISOString() }, at(2026, 11, 6, 9, 5)), true, '12-06 09:00 is not due again');
+  // Control: the same recovery at 06:59, past the window, answers 12-05 late and leaves 12-06 09:00 due.
+  const before = at(2026, 11, 6, 6, 59);
+  assert.equal(r.runIsLate(t, before), true);
+  assert.equal(r.skippedBefore(t, before), null, 'it skipped nothing');
+  assert.equal(r.waitingForNextRun({ ...t, lastRunAt: new Date(before).toISOString() }, at(2026, 11, 6, 9, 5)), false, '12-06 09:00 is still due');
+});
+
 test('#7413 review 1: a daily rule with several times nudges with the same early window as the missed line', () => {
   for (const times of [['06:45', '18:45'], ['00:45', '06:45', '12:45', '18:45']]) {
     const base = { repeat: { every: 'day', at: times }, repeatSetAt: new Date(at(2026, 10, 1, 12, 0)).toISOString() };
