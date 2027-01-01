@@ -75,3 +75,13 @@ test('#12105 CONTROL: a key split by one invisible UTF-8 character inside random
     assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, split)).action, 'skip', `the token split by U+${hex}`);
   }
 });
+
+test('#12105 a text-heavy store of 8 MiB whose records end in lone control bytes is stored', () => {
+  // The joined bytes are one 8 MiB run here: a regex match over a run that long overflows the stack (from 8 MiB,
+  // measured) and the file would be refused as one that could not be checked.
+  const line = Buffer.from('the quick brown fox jumps over the lazy dog while forty agents write their notes to disk ');
+  const rec = Buffer.concat([line, line, Buffer.from([0, 3, 0])]);
+  const store = Buffer.concat(Array.from({ length: Math.ceil((8 * MIB) / rec.length) }, () => rec));
+  const r = bs.scanFile('agents/a/store.db', store);
+  assert.equal(r.action, 'store', r.why || '');
+});
