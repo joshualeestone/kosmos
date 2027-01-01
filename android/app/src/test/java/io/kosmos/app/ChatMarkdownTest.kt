@@ -203,7 +203,11 @@ class ChatMarkdownTest {
         assertEquals("not a url", ChatMarkdown.linkHost("not a url"))
         // An underscore in the host (java.net.URI reads no host there): still named by its host (iteration 3 review).
         assertEquals("my_host.example.com", ChatMarkdown.linkHost("https://my_host.example.com/very/long/path"))
-        assertEquals("my_host.example.com", ChatMarkdown.linkHost("https://my_host.example.com:8443/x"))
+        // kosmos#12083: the port stays, as the iPhone names it (and LinkPreview's site line already does).
+        assertEquals("my_host.example.com:8443", ChatMarkdown.linkHost("https://my_host.example.com:8443/x"))
+        assertEquals("x.example:8443", ChatMarkdown.linkHost("https://user@x.example:8443/a"))
+        assertEquals("::1", ChatMarkdown.linkHost("http://[::1]/a"))
+        assertEquals("x.example:80", ChatMarkdown.linkHost("http://x.example:0080/a"))
         assertEquals(true, io.kosmos.app.board.Chat.isWebLink("https://my_host.example.com/report"))
         assertEquals(false, io.kosmos.app.board.Chat.isWebLink("ftp://my_host.example.com/report"))
         assertEquals(false, io.kosmos.app.board.Chat.isWebLink("https:///nohost"))
