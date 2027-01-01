@@ -474,6 +474,10 @@ function pngTexts(bytes) {
 
 /* kind: a caller that knows the bytes are media samples with no magic of their own (a PDF's decoded image pixels or
    colour profile, kosmos#10780) names the kind, and they are read as that media is. */
+// The longest printable run binaryClean hands to mask(): masking one longer run can exhaust the heap, and the backup
+// scans on the board's own thread (kosmos#12108; measured in .claude/plans/runsplit-12108.md).
+const MAX_RUN = 4 * 1024 * 1024;
+
 function binaryClean(bytes, kind) {
   // Content holding the masking placeholder could hide a password behind it (secretmask trusts it): fail closed.
   if (bytes.includes(PLACEHOLDER_BYTES)) return false;
@@ -481,8 +485,9 @@ function binaryClean(bytes, kind) {
   const pngText = pngTexts(bytes);
   if (pngText === false) return false;
   // Runs of 8 or more are matched as {8} then *, not {8,}: V8 overflows its regex stack on {8,} over one run of 8 MiB
-  // or more (the file was then refused as unchecked) (kosmos#12108).
-  const runsOf = (s) => (s.match(/[\x20-\x7e\t]{8}[\x20-\x7e\t]*/g) || []).join('\n');
+  // or more. A run longer than MAX_RUN makes the view null and the file is refused (kosmos#12108).
+  const kept = (m) => (m && m.some((r) => r.length > MAX_RUN) ? null : (m || []).join('\n'));
+  const runsOf = (s) => kept(s.match(/[\x20-\x7e\t]{8}[\x20-\x7e\t]*/g));
   // Adobe XMP in media writes xmpDM:key="..." attributes, which fire assigned_secret (8 of 42 system .mov files).
   // Only that attribute's NAME is removed, for media kinds: its value and the rest of the packet are still scanned,
   // so a key pasted into any field skips the file. (Round 9 dropped the packet, round 10 the value: both leaked.)
@@ -499,9 +504,9 @@ function binaryClean(bytes, kind) {
   // kosmos#12105: deleting EVERY non-printable byte joined random-looking bytes (encrypted files, blobs) into long
   // printable runs that long_token, assigned_secret and url_credential fired on, so most random files of 2 MiB and
   // more were left out of backups (measured, with what this view no longer joins, in the plan).
-  // Runs matched as {8} then *, as runsOf above.
-  const joinedRuns = (s) => (s.replace(/(?<=[\x20-\x7e\t\n])(?:\xe2\x80[\x8b-\x8d]|\xe2\x81\xa0|\xef\xbb\xbf|\xc2[\xa0\xad]|[^\x20-\x7e\t\n])(?=[\x20-\x7e\t\n])/g, '')
-    .match(/[\x20-\x7e\t\n]{8}[\x20-\x7e\t\n]*/g) || []).join('\n');
+  // Runs matched and kept as runsOf above.
+  const joinedRuns = (s) => kept(s.replace(/(?<=[\x20-\x7e\t\n])(?:\xe2\x80[\x8b-\x8d]|\xe2\x81\xa0|\xef\xbb\xbf|\xc2[\xa0\xad]|[^\x20-\x7e\t\n])(?=[\x20-\x7e\t\n])/g, '')
+    .match(/[\x20-\x7e\t\n]{8}[\x20-\x7e\t\n]*/g));
   if (!media) views.push(joinedRuns(latin));
   if (!media && noNul !== latin) views.push(joinedRuns(noNul));
   if (pngText && pngText.profile && pngText.profile.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // as for the text (review 9)
@@ -515,6 +520,7 @@ function binaryClean(bytes, kind) {
     textViews.add(views.push(t) - 1);
     textViews.add(views.push(t.replace(/[^\x20-\x7e\t\n]/g, '')) - 1);
   }
+  if (views.includes(null)) return false;
   for (const [i, s] of views.entries()) {
     const m = mask(s, PLAIN);
     const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
