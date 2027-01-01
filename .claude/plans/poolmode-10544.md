@@ -74,7 +74,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   for logs and d (review 10 N13). HOW, so no path escapes it (review 11 W1): once the pool refusals pass, c2c sets
   `state.pool.past = true`; takeSnapshot's wrapper, after snapshotInner returns or its catch (:769-772) answers,
   moves the answer's `because` into `pool.because` and sets the fixed sentence on EVERY answer with
-  `state.pool.past` except `precheck`, so `threw` (the catch's "the snapshot failed unexpectedly (CODE)") and the
+  `state.pool.past` except `precheck`, and in the same place MOVES any top-level `newPeriod`, `grantedPeriod`,
+  `tooLarge` and `personActs` into `pool.*` (review 13 W1: `past` is set right after :824, so the context-period
+  check at :835, which answers `fail(..., { newPeriod: true })`, is past it and would otherwise keep a top-level
+  newPeriod; doing it in the wrapper covers every path, as for the sentence), so `threw` (the catch's "the snapshot failed unexpectedly (CODE)") and the
   default-field `failed` paths such as `usable(tEnd)` (:1206) get it too. An answer BEFORE `past` (the fails before
   the refusals, and the `input` refusals themselves) keeps its own sentence as `because` and in `pool.because`
   (review 11 N5): those sentences are today's fixed texts or name an input field, never a hex name, and say what the
@@ -178,7 +181,9 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   `predict`; the walk then reads row i for file i with no Map. The hooks receive FROZEN copies
   (review 8 N9, review 10 N5): the files and rows arrays are frozen slices, each row and its `names` and
   `shortNames` arrays are frozen in place (predictFiles' rows are c2c's own, built this run), and `short` is frozen;
-  the listing's file objects are frozen copies of `{ path, size }` and the fields a hook may read (one copy per
+  the listing's file objects are frozen copies holding exactly `{ path, size, dev, ino, mtimeNs, ctimeNs }` (the
+  fields listFiles sets, backupsnapshot.js:330-331, less compressedOk and lineBlocks, which are the walk's; review 13
+  N8) (one copy per
   file, about the listing's size again; they are built once for the gate and dropped when the last hook returns,
   and M1 measures them, review 12 N7). So no hook can
   reorder, shorten or rewrite what the walk reads, in sections 4 and 6 alike.
@@ -192,7 +197,7 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   W2): the rows' `shortNames` leave out a PROVED name whose lock has lapsed (backuppoolpredict.js:49, `lock <= nowMs`
   is not short), while extendPass sends every PROVED name with a lock below floorMs, lapsed ones included
   (backuppoolextend.js:127). So the rows alone under-count what the pass will send.
-- `await deps.poolGate({ files: listed.files, predictions: rows, skipped: listed.skipped, skippedExtra:
+- `await deps.poolGate({ files: <the frozen file copies>, predictions: <the frozen rows>, skipped: listed.skipped, skippedExtra:
   listed.skippedExtra, maxFile, keyLen, extendNames: short })` after the prediction and before the extend pass. keyLen
   is the pool key's byte length (section 1), which the manifest bound in slice d needs; skippedExtra (the skips past
   maxSkipped, backupsnapshot.js:274) and maxFile (:796, what chunksMax reads at :938) are what the weekly bound
@@ -659,6 +664,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | demotedBefore Set or Array, in-call last non-null remaining, gate timer clamp, rowOf slice (review 8 N7) | 3, 4, 9, 10 | C35 |
 | the real pool key length in the estimate, exposed by a hook (review 4 W6; rows merged, review 7 N8) | 7 | C16 |
 | the in-walk extend stops between batches on a low remaining (review 7 W2) | 5 | C29 |
+| D13: a walk re-gate may RAISE worstCase (review 13 W2) | 7 | C14 (k) |
+| a top-level newPeriod from :835 moved into pool.* by the wrapper (review 13 W1) | 2 | C17 |
 | the excuses and EXEMPT lines, the load test (section 11) | 11 | C23 |
 | one fixed person-facing because past the refusals (review 10 N13, review 11 W1) | 2 | C17 |
 | pool flags under pool.* past the refusals (D17, review 12 W3) | 2 | C17, C33 |
@@ -675,7 +682,9 @@ startTable or readHeader (that would read as a real caller while the excuse stay
 tests' own helpers. The move takes `owner` and `epoch` as options
 (review 6 N10: today OWNER is 'org1/acct1' at backuppoolwalk-10544.test.js:29, keyOf hard-codes epoch 1 at :32, and
 the answers say `epoch: 1` at :94, :108, :121), defaulting to today's values so c2a's tests are unchanged; C3 and C20
-pass `o1/m1` and ctx.epoch. In the move, the fake's grant and extension locks
+pass `o1/m1` and ctx.epoch. The fake bucket also records, per PUT key, the `x-amz-object-lock-retain-until-date`
+header it was sent (today it keeps the bytes and a boolean `retained`, backuppoolwalk-10544.test.js:39, :50), which
+C20's `pool.stored` arm compares against (review 13 N5). In the move, the fake's grant and extension locks
 follow the relay's rule (review 1 W11, review 2 N13, review 3 W8): `retain_until_at(now)` (kosmos-relay
 origin/main coordinator/src/backup.rs:482-489), which is `retain_until_for(period end) = period end + 30 days + 15 minutes`
 (backuppoolwalk.js:66-67, headLockOf), moved to the NEXT period's end when the grant is made within the period's last
@@ -776,7 +785,10 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   Walk-phase answers (review 9 W3), the pass re-gate answering go each time: a walk re-gate answering (g) go false,
   (h) a throw, (i) go with a worstCase below the charge plus the next group's cost: (g) and (h) end `regate` and (i)
   ends `budget`, each with zero grants for that batch. Mutant: reading only weeklyCost from a walk answer (worstCase
-  kept): red on (i). (j) review 9 W1: batch 1's grant answers remaining R, its in-walk extend then answers no
+  kept): red on (i). (k) D13, the RAISE (review 13 W2): a demoted file whose cost takes the charge past the gate's
+  worstCase, and a walk re-gate answering go with worstCase raised to cover it (weeklyCost unchanged, the last
+  remaining ample): the run reaches noManifest. CONTROL: the same re-gate echoing the old worstCase ends `budget`.
+  Mutant: a walk re-gate that may only lower worstCase (min(old, new)): red. (j) review 9 W1: batch 1's grant answers remaining R, its in-walk extend then answers no
   remaining (the fake's new `extendRemaining: 'none'`, which omits the field; today it sends `o.extendRemaining ||`
   a default, backuppoolwalk-10544.test.js:121; review 10 N3), and a demotion before batch 2: that re-gate's `chargeAtRemaining` equals the charge right after the
   grant, not after the extend. Premise (review 11 W2): storeBatch's extend of names already PROVED-short runs in
@@ -820,7 +832,9 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   deps.poolSeal with the real storeBatch (`weekly`); the tEnd period check through an advancing deps.now
   (`newPeriod`, with `pool.newPeriod` true, none top-level); the plan's tooManyPieces (with `pool.measuredStop`,
   `pool.tooLarge` and `pool.personActs` as the weekly stop would set them, and NO top-level `measuredStop`,
-  `tooLarge` or `personActs` key, asserted; review 6 W3, D17); only empty files (`nothing`); a
+  `tooLarge` or `personActs` key, asserted; review 6 W3, D17); a context whose period is two weeks old (the :835
+  check, after `past`): `pool.newPeriod` true and NO top-level newPeriod (review 13 W1; mutant: the wrapper moving
+  only `because`: red); only empty files (`nothing`); a
   throwing deps.scanFile on the second file (`threw`: the walk calls it outside any try, :1133, where a throwing
   readSync would be caught by readListed, :674, and read as a skip; review 1 W9). The company backstop (`tooLarge`)
   is not forced: it cannot fire by construction (:1179), and deps.maxManifestJson is read once into a const (:798), so
@@ -897,7 +911,7 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   backuppoolwalk.js:309): the clock is BEFORE `until` when :298 reads it (so the PUT is sent), and a `deps.fetch`
   wrapper moves it past `until` before passing the PUT on to the bucket, whose scripted answer is retry (review 10
   N3: the fake bucket has only canned script answers, backuppoolwalk-10544.test.js:46-47) (review 8 N6: a clock already past at :298 answers expired
-  with no PUT and never reaches :307-309); the arm asserts one PUT, then the regrant asked with ZERO calls to
+  with no PUT and never reaches :307-309); the arm asserts one PUT before the regrant, then the regrant asked with ZERO calls to
   deps.sleep. Mutants: no refund on the regrant's
   unreached refusal: red; `late` never true: red on the sleep count (review 7 W1: the regrant COUNT cannot tell, since
   with late false the retry sleeps, continues, and the next try reads expired at :298 and regrants anyway; only the
@@ -956,7 +970,9 @@ Each check names a mutant that must go red; the mutants are run by hand before e
 - C33 measuredStop (review 4 W5): a plan pool run stopped between files (:1172) answers `tooManyPieces` with
   `pool.measuredStop` set and NO top-level `measuredStop`; fed through backuprun's keep by a backuprun test whose
   `deps.takeSnapshot` WRAPS the real takeSnapshot, adding a pool input (and its hooks) to the input backuprun gives
-  it, so the answer backuprun reads is the real pool answer and the mutant changes it (review 5 W4; there is no
+  it, with `deps.pool: true` (backuprun passes poolNamingKey only with the pool switch on, backuprun.js:223) and the
+  wrapper adding `planExpectNothing` and `maxManifestJson` to the deps (snapshotDeps does not pass them; review 13
+  N6), so the answer backuprun reads is the real pool answer and the mutant changes it (review 5 W4; there is no
   weekly fallback in backuprun until slice d, backuprun.js:270-300 calls take again only for a granted new
   period): the kept state has no `stop`, and the answer backuprun read has no top-level newPeriod, grantedPeriod,
   tooLarge or personActs (D17), so backuprun makes no second iteration. CONTROL: a weekly answer with measuredStop
@@ -980,13 +996,16 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   (the throwing seal, :374-376) with no PUT of that name (mutant: no name check in the item's seal: red, the PUT is
   sent).
 - C36 (review 12 W2, N5): (a) pendingDemoted: file 1 stores piece P; file 2, the last file, is a predicted row whose
-  only differing piece is P (already stored, so nothing is queued after the demotion): no storeBatch call follows,
+  only differing piece is P (already stored, so nothing is queued after the demotion; batchBytes at most P's size, so
+  file 1's batch is sent and P stored before file 2 is walked, review 13 N3): no storeBatch call follows,
   and the noManifest answer carries file 2's row in `pool.pendingDemoted`, and storeBatch was never called with an
   empty list. Mutants: the field omitted: red; an empty final storeBatch sent (the regate then sees it): red. (b) a
   deps.poolStoreBatch answering ok with one item's name missing from `proved`: the run ends `weekly` (mutant: the
   missing entry stored as undefined, the run reaches noManifest: red). (c) the gate view: `keyLen` equals
-  Buffer.byteLength of a real pool key, `maxFile` equals deps.maxFile, and `skippedExtra` equals the listing's
-  (a tree with more skips than maxSkipped): mutants, each field omitted or from the wrong source: red.
+  Buffer.byteLength of a real pool key, `maxFile` equals deps.maxFile, and `skippedExtra` is present and equals the
+  listing's (0 here: MAX_SKIPPED is a constant of 100,000 with no seam, backupsnapshot.js:104, :597, so a tree over it
+  is not built; review 13 N4): mutants, each field omitted (skippedExtra then undefined, not 0) or keyLen and maxFile
+  from the wrong source: red.
 - M1 (a measurement, recorded here, not a test; open question 3 adopted): at MAX_FILES (500,000) with --expose-gc,
   heap after gc AND heap plus external (process.memoryUsage heapUsed, and heapUsed + external + arrayBuffers), the
   listing with its stamp strings (N3, about 57 MiB at c2b's estimate), a loaded table of 500,000 stat entries, the
@@ -1242,3 +1261,14 @@ open now.
     keyLen, maxFile, skippedExtra. N6: rows for C23, the fixed because and the new items; the in-walk row cites
     section 5. N7: the frozen per-file copies dropped after the last hook and measured in M1. N8: D2's premise names
     every pre-check input. N9: pool.why on predict. N10: the prove-false re-extend named as a residual beside D9.
+- Plan round 13 (sonnet, blind, at da7f5540e4): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 6 NIT, every claim checked
+  against the code first; all true. All folded:
+  - W1 (the :835 newPeriod fail is past `past` and keeps a top-level newPeriod, confirmed at backupsnapshot.js:830-835):
+    the wrapper moves newPeriod, grantedPeriod, tooLarge and personActs into pool.* on every past answer but
+    precheck (section 2); C17 arm with a two-week-old context.
+  - W2 (D13's raise untested): C14 (k), raise reaches noManifest, echo ends budget, min(old, new) mutant; table row.
+  - N3: C36 (a) states batchBytes. N4: C36 (c) drops the over-maxSkipped tree (MAX_SKIPPED constant, :104, :597,
+    confirmed). N5: the fake bucket records each PUT's retain-until header (today a boolean, :39, :50, confirmed). N6:
+    C33's deps.pool true (backuprun.js:223, confirmed), planExpectNothing and maxManifestJson from the wrapper. N7:
+    C27 says one PUT before the regrant. N8: the file copies' exact fields (:330-331) and the gate call shows the
+    frozen copies.
