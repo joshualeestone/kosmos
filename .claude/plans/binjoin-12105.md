@@ -20,7 +20,7 @@ assigned_secret and url_credential too at larger sizes).
 |---|---|---|
 | 0.1 MiB, 20 seeds | 18 | 20 |
 | 2 MiB, 20 seeds | 3 | 20 |
-| 8 MiB, 20 seeds | 0 (of 10) | 19 |
+| 8 MiB | 0 of 10 | 19 of 20 |
 The one refusal left at 8 MiB (seed d, also at 32 MiB as a prefix) is assigned_secret on a chance `Key=` joined with a
 short value. Stated residual.
 
