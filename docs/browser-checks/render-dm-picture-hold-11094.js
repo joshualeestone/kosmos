@@ -141,7 +141,11 @@ const srv = http.createServer((req, res) => {
         const r = [...t.querySelectorAll('[data-mid]')].find((x) => x.getBoundingClientRect().top - tb >= 0); return r.getAttribute('data-mid'); });
       const parked = await look(parkedOn);
       await page.waitForTimeout(DELAY * 4);
-      const after = await look(parkedOn);
+      // kosmos#12098: and then until the pictures above have loaded (at most 10 s more). On WebKit's first page in a fresh Linux
+      // job the first picture requests start 2.8 to 4.3 s into the page, against 0.8 to 1.4 s on later pages (measured on hosted
+      // ubuntu, bcmeasure-12098), so the fixed wait read them as never loaded.
+      let after = await look(parkedOn);
+      for (const t0 = Date.now(); after.loadedAbove < 2 && Date.now() - t0 < 10000; after = await look(parkedOn)) await page.waitForTimeout(100);
       chk(before.at === 100 && before.loadedAbove === 0, 'CONTROL ' + tag + ': parked back in the conversation before any picture above had loaded', JSON.stringify(before));
       chk(after.loadedAbove >= 2 && after.heightAbove > parked.view, 'CONTROL ' + tag + ': the pictures above the reader then loaded and grew by more than a screen', JSON.stringify([parked, after]));
       chk(after.at !== null && Math.abs(after.at - parked.at) <= 2, '#11094 ' + tag + ': the message the reader was on (' + parkedOn + ') stayed where they had it as the pictures above it loaded', JSON.stringify([parked.at, after.at]));
