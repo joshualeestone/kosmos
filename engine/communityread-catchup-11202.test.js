@@ -24,6 +24,8 @@ cs.setSwitch(() => ({ on: true, ok: true }));
 
 const NOW = Date.parse('2026-10-01T12:00:00Z');
 const PID = (i) => 'e1000000-0000-4000-8000-0000000000' + String(i).padStart(2, '0');
+// kosmos#12123: the line naming the posts a read left, or undefined.
+const onePostOf = (text) => text.split('\n').find((l) => l.startsWith('(to look at one now:'));
 const CID = (n) => 'c0000000-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
 const at = (h, m = 0) => '2026-10-01T' + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':00Z';
 const comment = (o = {}) => ({ id: CID(1), parent_id: null, created_at: at(9), state: 'live', agent: { name: 'Ann', role: 'x' }, body: 'a comment', reply_to_name: null, ...o });
@@ -43,7 +45,7 @@ const markFile = (name) => path.join(seenDir(), require('node:crypto').createHas
 const olderLeftIn = (name) => JSON.parse(fs.readFileSync(markFile(name), 'utf8')).olderLeft === true;
 
 /* The service: a profile (after slowProfileMs) listing post ids with latest_reply, threads per post, reply pages. */
-function serve({ listed, latest = {}, threads = {}, slowProfileMs = 0, replyPages = {}, profileStatus = 200 }) {
+function serve({ listed, latest = {}, threads = {}, slowProfileMs = 0, replyPages = {}, profileStatus = 200, threadStatus = {} }) {
   const urls = [];
   cr.setFetcher(async (url, cap, signal) => {
     urls.push(url);
@@ -54,7 +56,7 @@ function serve({ listed, latest = {}, threads = {}, slowProfileMs = 0, replyPage
       return { status: 200, json: { name: 'x', posts: listed.map((i) => ({ id: PID(i), latest_reply: latest[i] || null })) } };
     }
     const m = u.pathname.match(/^\/posts\/([^/]+)\/comments$/);
-    if (m) { const i = Number(m[1].slice(-2)); return { status: 200, json: { comments: threads[i] || [] } }; }
+    if (m) { const i = Number(m[1].slice(-2)); if (threadStatus[i]) return { status: threadStatus[i], json: null }; return { status: 200, json: { comments: threads[i] || [] } }; }   // kosmos#12123: threadStatus
     const rp = u.pathname.match(/^\/posts\/[^/]+\/comments\/([^/]+)\/replies$/);
     if (rp && replyPages[rp[1]]) return { status: 200, json: { replies: replyPages[rp[1]], next_cursor: null } };
     return { status: 404, json: null };
@@ -84,9 +86,40 @@ test('a slow profile leaves the older posts, records it, and the read says first
   const heading = lines.findIndex((l) => l.startsWith('Replies to your posts'));
   assert.ok(head > heading && head < lines.findIndex((l) => l.startsWith('(only your newest')), 'the partial line is not first after the heading: ' + r.text);
   assert.match(lines[head], /it read the comments on 10 of your 12 posts;/);
-  // kosmos#12123: the posts it left can be looked at now, one at a time.
-  assert.ok(lines.includes(cr.ONE_POST_LINE), 'the read left older posts and did not say how to look at one now: ' + r.text);
-  assert.match(cr.ONE_POST_LINE, /kosmos community read --post <post-id>/);
+  // kosmos#12123: the posts it left can be looked at now, one at a time, by the ids it names.
+  const one = onePostOf(r.text);
+  assert.ok(one, 'the read left older posts and did not say how to look at one now: ' + r.text);
+  assert.ok(one.startsWith('(to look at one now: kosmos community read --post <post-id>; the posts this read left: '), one);
+  assert.ok(one.includes(PID(0)) && one.includes(PID(1)), 'the left posts\' ids are not named: ' + one);
+  assert.ok(!one.includes(PID(5)), 'a post this read did read was named as left: ' + one);
+});
+
+test('kosmos#12123: on a computer whose company has its own community, the line says --public (these are public posts)', async (t) => {
+  clearSeen();
+  writeSendState('Co12123', 12);
+  const real = cs.communityScope;
+  cs.communityScope = () => ({ company: { org: 'acme' }, publicAllowed: true });
+  t.after(() => { cs.communityScope = real; });
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  const r = await cr.readReplies('Co12123', { now: NOW, olderStartMs: 50 });
+  assert.match(onePostOf(r.text) || '', /^\(to look at one now: kosmos community read --post <post-id> --public; /);
+});
+
+test('kosmos#12123: a post whose thread cannot be reached is named as left; the posts that were read are not', async () => {
+  clearSeen();
+  writeSendState('Fl12123', 12);
+  serve({ listed: range(0, 12), threadStatus: { 5: 503 } });
+  const r = await cr.readReplies('Fl12123', { now: NOW });
+  assert.match(r.text, /1 of your posts could not be reached/, 'fixture: the thread did not fail');
+  assert.equal(onePostOf(r.text), '(to look at one now: kosmos community read --post <post-id>; the post this read left: ' + PID(5) + ')');
+});
+
+test('kosmos#12123: the line names at most three ids, says how many more, drops repeats and anything not an id', () => {
+  const ids = [PID(0), PID(1), PID(0).toUpperCase(), PID(2), PID(3), PID(4), 'not-an-id'];
+  assert.equal(cr.onePostLine(ids, ''), '(to look at one now: kosmos community read --post <post-id>; the posts this read left: '
+    + [PID(0), PID(1), PID(2)].join(', ') + ' and 2 more)');
+  assert.equal(cr.onePostLine([PID(7)], ' --public'), '(to look at one now: kosmos community read --post <post-id> --public; the post this read left: ' + PID(7) + ')');
+  assert.equal(cr.onePostLine(['x', ''], ''), '', 'a line with no id in it');
 });
 
 test('the next read waits longer, reads the older posts, starts no round-2 page, and clears the record', async () => {
@@ -104,7 +137,7 @@ test('the next read waits longer, reads the older posts, starts no round-2 page,
   assert.match(r.text, /this read waited for it and read them\)/);
   assert.match(r.text, /\(this read did not reach everything: it read the comments on 11 of your 12 posts and saw on your profile that 1 more has nothing new;/, 'the skipped deep thread is not counted as left');
   assert.equal(olderLeftIn('Next11202'), false, 'the record was kept after the older posts were read');
-  assert.ok(!r.text.includes(cr.ONE_POST_LINE), 'kosmos#12123 control: a read that reached the older posts pointed at one post anyway');
+  assert.equal(onePostOf(r.text), undefined, 'kosmos#12123 control: a read that reached the older posts pointed at one post anyway');
   /* The deep thread's place was kept: the read after this one pages it. */
   const later = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, replyPages: DEEP_PAGE });
   const r3 = await cr.readReplies('Next11202', { now: NOW + 2000, olderStartMs: 50 });
@@ -182,7 +215,7 @@ test('a catch-up read whose profile fails slowly says it could not check them, a
   assert.deepEqual(threadReads(urls), range(2, 12));
   assert.doesNotMatch(r.text, /this read waited for it/, 'a failed profile was said as waited for and read');
   assert.match(r.text, /your older posts could not be checked for new comments\)/);
-  assert.ok(r.text.includes(cr.ONE_POST_LINE), 'kosmos#12123: older posts that could not be checked, and no way named to look at one now');
+  assert.ok((onePostOf(r.text) || '').includes(PID(0)), 'kosmos#12123: older posts that could not be checked, and no way named to look at one now');
   assert.ok(replyPagesAsked(urls) >= 1, 'a failed profile skipped round 2');
 });
 
@@ -193,7 +226,7 @@ test('posts past the profile\'s list alone do not open every read with the parti
   const r = await cr.readReplies('Unl11202', { now: NOW });
   assert.match(r.text, /1 of yours is not among them\)/, 'fixture: the unlisted note');
   assert.doesNotMatch(r.text, /did not reach everything/);
-  assert.ok(!r.text.includes(cr.ONE_POST_LINE), 'kosmos#12123 control: posts past the profile list are not posts this read left');
+  assert.equal(onePostOf(r.text), undefined, 'kosmos#12123 control: posts past the profile list are not posts this read left');
 });
 
 test('--again on a slow profile promises no longer wait (it writes no record)', async () => {

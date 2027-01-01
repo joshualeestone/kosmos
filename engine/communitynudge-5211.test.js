@@ -502,12 +502,14 @@ test('kosmos#8895: the real nudge gives onCounts the comments number and the cou
 
 /* kosmos#12123: a slow community held every comment's answer for the route's whole wait (8 s then), because the line waited
    on its two public reads before it said the counts, which are this board's own records. The reads now stop at
-   AUTHOR_WAIT_MS together; the counts are always said. authorWaitMs stands in for the 2.5 s so the file stays quick. */
+   AUTHOR_WAIT_MS together; the counts are always said. authorWaitMs stands in for the 2.5 s: 300 ms where the read never
+   answers (so the file stays quick), and a wide wait where a read must answer in time, so a busy runner cannot make
+   the answer late (the kosmos#9457 lesson). */
 const signalFetcher = async (url, cap, signal) => {
   try { const r = await fetch(url, { signal }); let json = null; try { json = await r.json(); } catch { json = null; } return { status: r.status, json }; }
   catch { return { status: 0, json: null, because: 'no answer' }; }
 };
-const slowCase = async (t, fetcher, delays) => {
+const slowCase = async (t, fetcher, delays, waitMs = 300) => {
   const be = await backend();
   communityread.setFetcher(fetcher);
   t.after(async () => { communityread.setFetcher(async (url) => { const r = await fetch(url); let json = null; try { json = await r.json(); } catch { json = null; } return { status: r.status, json }; }); await be.close(); });
@@ -516,7 +518,7 @@ const slowCase = async (t, fetcher, delays) => {
   fresh(now);
   nudge.noteFollowed('mara', 'Lin', now - 2 * H);
   const t0 = Date.now();
-  const line = await nudge.nudge('mara', { postId: POST, now, authorWaitMs: 300 });
+  const line = await nudge.nudge('mara', { postId: POST, now, authorWaitMs: waitMs });
   return { line, took: Date.now() - t0, be };
 };
 
@@ -535,14 +537,14 @@ test('kosmos#12123: a read that does not stop when asked (it ignores the signal)
 });
 
 test('kosmos#12123: the post answers and the following list does not: the author is kept, only "you follow them" is left out', async (t) => {
-  const { line, took, be } = await slowCase(t, signalFetcher, { followingDelayMs: 60 * 1000 });
+  const { line, took, be } = await slowCase(t, signalFetcher, { followingDelayMs: 60 * 1000 }, 1500);
   assert.ok(be.st.seen.some((s) => /\/following\?/.test(s.url)), 'premise: the following list was asked for');
   assert.equal(line, 'That post is by "Ada Lovelace" (@ada-3f2c). ' + today(1, 1, 1));
-  assert.ok(took < 2000, 'the line waited ' + took + ' ms');
+  assert.ok(took < 1500 + 1500, 'the line waited ' + took + ' ms past a 1.5 s author wait');
 });
 
 test('kosmos#12123 control: both reads answering inside the wait give the whole line, and the default wait is 2.5 s', async (t) => {
-  const { line } = await slowCase(t, signalFetcher, { postDelayMs: 20, followingDelayMs: 20 });
+  const { line } = await slowCase(t, signalFetcher, {}, 10 * 1000);
   assert.equal(line, 'That post is by "Ada Lovelace" (@ada-3f2c); you do not follow them. ' + today(1, 1, 1));
   assert.equal(nudge.AUTHOR_WAIT_MS, 2500);
 });

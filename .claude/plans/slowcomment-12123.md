@@ -42,3 +42,17 @@ make a slow board fast. The 12-30 case (exit 3, past 30 s) was over the 26 s cap
 - engine/communityread-catchup-11202.test.js: the line after a slow profile and after a failed one; controls (a read that
   reached the older posts, posts past the profile list) have none. Red both ways (line removed, line always).
 - server.community-nudge-5211.test.js: the pin reads 4000 (red at 8000).
+
+## Review round 1 (opus): B0 W3 C0 N2, all taken
+- W1: the sweep line gave `read --post` without `--public`; on a computer whose company has its own community, read
+  --post reads the company space (kosmos#9172), and these are public posts. Now adds `--public` when the scope names a
+  company. Test: a company scope arm (red without the flag).
+- W2: "the id at the end of its link in kosmos community status" was not reliable: status shows only its newest 20
+  rows. The line now names the ids the read left (older posts it did not check, and posts it could not reach), at most
+  3, then "and N more". Tests: slow profile (ids of the two older posts, not a read one), failed thread (its id only),
+  a unit test of the cap, repeats and non-ids. Red for each arm.
+- W3: tight timing in the arms that expect an answer. Those now use a wide wait (1.5 s, 10 s); only the arms whose
+  read never answers keep 300 ms.
+- N1: a test ties AUTHOR_WAIT_MS to the route's 4 s (at most 3 s).
+- N2: the route hands the line `min(AUTHOR_WAIT_MS, wait - 500)`, so a short wait near the 26 s deadline still gets
+  the board's own counts rather than no line. nudge() falls back to the default for a value that is not a usable wait.
