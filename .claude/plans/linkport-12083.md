@@ -13,9 +13,8 @@ On Android a table message's Links sheet names `https://x.example:8443/a` as "x.
 - ChatMarkdownTest: the underscore-host case keeps its port; user info, IPv6 and a zero-padded port pinned.
 - Shared case "a port stays with the host".
 
-## Stacked
-Branched from linkwords-12082 (PR #12084), which adds the shared case file. Rebased onto main once #12084 merges; no PR
-until then.
+## Base
+Built on linkwords-12082 while its PR (#12084) was open; rebased onto main after it merged (e9073749b1).
 
 ## Decided
 - Reuse hostOf rather than add the port to the URI path: one rule on Android for "the site a link opens", the one already
