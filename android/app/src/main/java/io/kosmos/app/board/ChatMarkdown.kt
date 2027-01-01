@@ -222,11 +222,10 @@ object ChatMarkdown {
     /** The heading of that sheet. */
     const val linksTitle = "Links"
 
-    /** The site a link opens, as the iPhone names it; the address itself when it has none. */
-    fun linkHost(url: String): String =
-        (try { java.net.URI(url).host } catch (_: Exception) { null })?.takeIf { it.isNotEmpty() }
-            ?: LinkPreview.hostOf(url)?.let { h -> if (h.startsWith("[")) h else h.substringBefore(':') }?.takeIf { it.isNotEmpty() }
-            ?: url
+    /** The site a link opens, with its port when it has one, as the iPhone's Board.linkHost names it (LinkPreview.hostOf
+     *  is that rule on Android: no user info, an IPv6 host without its brackets, a port read as a number); the address
+     *  itself when it has none. kosmos#12083: this dropped the port, so "x.example:8443" read "x.example" here only. */
+    fun linkHost(url: String): String = LinkPreview.hostOf(url) ?: url
 
     /** [linkLabels] for addresses alone, with no words. */
     fun linkActionLabels(urls: List<String>): List<String> = linkLabels(urls.map { MessageLink(it, null) })

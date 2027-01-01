@@ -75,6 +75,14 @@
       ]
     },
     {
+      "name": "a port stays with the host (kosmos#12083)",
+      "text": "| item | link |\n|---|---|\n| 1 | [dashboard](https://x.example:8443/a) |\n| 2 | https://x.example:8443/b |",
+      "labels": [
+        "Open link 1 to x.example:8443: dashboard",
+        "Open link 2 to x.example:8443"
+      ]
+    },
+    {
       "name": "long words are cut at 60",
       "text": "| item | link |\n|---|---|\n| 1 | [a very long title for the notes of this release that goes on and on past the cap](https://a.example/l) |",
       "labels": [
