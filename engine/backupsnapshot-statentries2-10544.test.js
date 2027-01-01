@@ -274,3 +274,61 @@ test('a keepKeys parse that throws anything but a SyntaxError writes no entry; a
     assert.deepEqual(r.skippedList.filter((x) => x.path.startsWith('cfg/')).map((x) => x.path).sort(), ['cfg/bad.json', 'cfg/odd.json'], 'both are still skipped by the backup');
   } finally { JSON.parse = real; w.done(); }
 });
+
+test('round trip over every kind of entry: plain, redacted, lineBlocks-cut, keepKeys and SKIPPED files all predict (code review c2b 1 W4)', async () => {
+  const w = tree({
+    'r/plain.txt': Buffer.from('a plain file\n'),
+    'r/red.txt': Buffer.from(`token ${SET_A[0]} in a line\n`),                      // the known secret is redacted
+    'r/cut.jsonl': Buffer.from('{"a":1}\n{"b":2}\n{"c":'),                         // a lineBlocks file cut at its last whole line
+    'r/cfg.json': Buffer.from('{"keep": 1, "drop": 2}'),
+    'r/big.txt': text(400),                                                        // text over maxText: SKIPPED
+  });
+  const k = keys();
+  const roots = [{ name: 'r', path: path.join(w.root, 'r'), keepKeys: { 'cfg.json': ['keep'] }, lineBlocks: ['cut.jsonl'] }];
+  try {
+    const r = await take(k, { roots }, store(), { maxText: 4096 });
+    assert.equal(r.ok, true, r.because);
+    const entries = byPath(r);
+    assert.deepEqual([...entries.keys()].sort(), ['r/big.txt', 'r/cfg.json', 'r/cut.jsonl', 'r/plain.txt', 'r/red.txt']);
+    assert.equal(entries.get('r/big.txt').skipped, true);
+    const table = { statOf: (p) => entries.get(p) || null, peek: () => null };
+    const opts = { tag: sm.knownSecretsTag(k.poolKey), rulesHash: require('./sourcehash').scanRulesHash(), maxText: 4096, nowMs: NOW, floorMs: NOW + 1 };
+    const listed = await snap.listRoots(roots, fs);
+    const got = await pp.predictFiles(listed.files, table, opts);
+    assert.equal(got.ok, true);
+    assert.deepEqual(got.files.map((x) => [x.path, x.predicted]).sort(), [...entries.keys()].sort().map((p) => [p, true]));
+  } finally { w.done(); }
+});
+
+test('skip records stay exactly { path, why }, with a pool key and without one (code review c2b 1 W4)', async () => {
+  const files = { 'a/big.txt': text(400), 'a/ok.txt': Buffer.from('ok\n') };
+  for (const poolNamingKey of [undefined, crypto.randomBytes(32)]) {
+    const w = tree(files);
+    try {
+      const r = await take(keys(), { root: w.root, poolNamingKey }, store(), { maxText: 4096 });
+      assert.equal(r.ok, true, r.because);
+      assert.ok(r.skippedList.length >= 1);
+      for (const s of r.skippedList) assert.deepEqual(Object.keys(s).sort(), ['path', 'why'], JSON.stringify(s));
+      assert.equal(Array.isArray(r.statEntries), !!poolNamingKey, 'entries only with a pool key');
+    } finally { w.done(); }
+  }
+});
+
+test('a null rules hash gives statEntries [] end to end (code review c2b 1 W4)', async () => {
+  // Through the recorded map (the walk holds its own reference to scanRulesHash): one scan-rules module whose file could
+  // not be read records null, and then the rules hash is null.
+  const sh = require('./sourcehash');
+  const at = sh._pathOf('backupformat');
+  const real = sh._recorded.get(at);
+  const w = tree({ 'a/ok.txt': Buffer.from('ok\n') });
+  try {
+    const control = await take(keys(), { root: w.root }, store());
+    assert.equal(control.statEntries.length, 1, 'CONTROL: the same tree writes an entry');
+    sh._recorded.set(at, null);
+    assert.equal(sh.scanRulesHash(), null);
+    const r = await take(keys(), { root: w.root }, store());
+    assert.equal(r.ok, true, r.because);
+    assert.deepEqual(r.statEntries, []);
+  } finally { sh._recorded.set(at, real); w.done(); }
+  assert.equal(typeof sh.scanRulesHash(), 'string', 'restored');
+});
