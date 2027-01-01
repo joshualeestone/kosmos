@@ -51,6 +51,13 @@ test fails.
   damaged; a bad xref line there let a key in a later stream through. It now applies only on the second look (`at`
   given); inside the window it is damaged again. Test pins the in-window refusal with a key, with a late control.
 
+## Rebase onto kosmos#12108 (Angel, merged 05:41) and review 6
+- The late-PDF loop keeps both returns: Angel's `stopped` check (a binaryClean throw refuses with "could not be checked")
+  is read first, then this card's rule. The branch was squashed to one commit and rebased onto main 520936d208.
+- Review 6: a compressed container holding a stored late PDF (a zip) got the late-PDF reason before the compressed check
+  and lost its `verdict: 'compressed'` (so it was no longer cached as skipped). Now any refusal but a key leaves the
+  loop and the compressed answer below decides. Test with a key control.
+
 ## Known limits (kept, not fixed here)
 - Text that holds a whole PDF object (a markdown example, a source template) past the window is refused (lateDamaged).
   That is the fail-closed side of the review 1 rule.
