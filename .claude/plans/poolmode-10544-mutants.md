@@ -212,3 +212,16 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C5 N3 r7 | the pass sends nothing (the order check was vacuous without its premises) | yes | rc 1, 1 of 1 failed |
 | C17 N4 r7 | only the named flags move under pool (on the endings alone) | NO | rc 0, 0 of 1 failed |
 | C17 N4 r7 | only the named flags move under pool (after the poolAnswer arm) | yes | rc 1, 1 of 1 failed |
+
+## Review round 8 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C32 W1a r8 | no timer on the re-gate (awaited bare) | yes | rc 1, 1 of 1 failed |
+| C32 W1b r8 | the re-gate timer ignores deps.poolHookMs (POOL_HOOK_MS, 2 min) | yes | rc 1, 1 of 1 failed |
+| C1 N2 r8 | Array.isArray back outside pinOf's try | yes | rc 1, 1 of 1 failed |
+| C17 N3 r8 | a top-level key overwrites the ending's own pool key | yes | rc 1, 1 of 1 failed |
+| C37 N4 r8 | a chargeAtRemaining past run.charge is adopted | yes | rc 1, 1 of 1 failed |
+| C35 N5 r8 | the 15-minute refusal before usable(t) | yes | rc 1, 1 of 1 failed |
+| C20 N6 r8 | no ceiling on a stored lock | yes | rc 1, 1 of 1 failed |
+| C33 N7 r8 | backuprun never retries a newPeriod in the granted week | yes | rc 1, 1 of 1 failed |

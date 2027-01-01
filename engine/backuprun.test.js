@@ -706,7 +706,7 @@ function poolTaker(tree, over) {
     const dd = Object.assign({}, d, { now: Date.now, statClock: () => Date.now() + 10_000, sleep: async () => {},
       poolGate: () => Object.assign({ remaining: { objects: 100000, bytes: 2 ** 50 } }, wide), poolRegate: () => ({ ...wide }),
       poolExtendPass: async (x, t, names) => ({ ok: true, asked: names.slice(), extended: names.slice(), demoted: [], bucketPrefix: null }),
-      poolStoreBatch: async (x, t, items) => ({ ok: true, proved: new Map(items.map((i) => [i.name, { key: `${input.ctx.org}/${input.ctx.member}/1/pool/${i.name}`, lockedUntilMs: Date.now() + 60 * 24 * 3600 * 1000 }])), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] }),
+      poolStoreBatch: async (x, t, items) => ({ ok: true, proved: new Map(items.map((i) => [i.name, { key: `${input.ctx.org}/${input.ctx.member}/1/pool/${i.name}`, lockedUntilMs: Date.now() + 38 * 24 * 3600 * 1000 }])), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] }),   // inside uploadManifest's ceiling
       uploadChunks: async () => { throw new Error('a pool run called a weekly uploader'); }, uploadManifest: async () => { throw new Error('a pool run called a weekly uploader'); } }, over);
     const r = await snap.takeSnapshot(inp, dd);
     calls[calls.length - 1].answer = r;
@@ -763,6 +763,12 @@ test('kosmos#10544 c2c C33: a pool plan stop and a pool backstop keep no stop; a
     assert.equal(t3.calls[0].answer.pool.end, 'newPeriod', t3.calls[0].answer.pool.because);
     assert.equal(t3.calls[0].answer.pool.grantedPeriod, nextWeek);
     assert.equal(t3.calls.length, 1, 'one take call');
+    // CONTROL (review round 8 N7): the same grant as a WEEKLY answer, newPeriod at the top, makes the second call.
+    const P5 = { org: 'org-c33-np-weekly', member: 'acct1' };
+    const t5 = taker({ ok: false, newPeriod: true, grantedPeriod: nextWeek, because: 'the grant is for next week', added: new Map(), bucket: null },
+      { ok: false, because: 'stop here', added: new Map(), bucket: null });
+    await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P5)), takeSnapshot: t5 }));
+    assert.equal(t5.calls.length, 2, 'CONTROL: a top-level newPeriod is retried in the granted week');
     // CONTROL: a weekly answer with measuredStop is kept as today
     const P4 = { org: 'org-c33-weekly', member: 'acct1' };
     const stopShape = { files: 3, bytes: 900, budget: 5000, at: NOW, roots: 'ab'.repeat(8), period: WEEK };
