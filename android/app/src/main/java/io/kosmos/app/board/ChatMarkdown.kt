@@ -91,7 +91,7 @@ object ChatMarkdown {
     }
     private val keptBlocks = Kept<List<Block>>(20_000_000)
     private val keptSpoken = Kept<String>(20_000_000)
-    private val keptLinks = Kept<List<String>>(5_000_000)
+    private val keptLinks = Kept<List<MessageLink>>(5_000_000)
 
     /** Lets every kept reading go (round 9 review): on the system's low-memory signal, where the iPhone's NSCache is
      *  emptied for it (MainActivity.onTrimMemory), and at an account change, so one account's words are not kept
@@ -190,14 +190,22 @@ object ChatMarkdown {
 
     /** The links of a message with a table, in order (text pieces and cells alike), for the bubble's links sheet; none
      *  for a message without one, whose links keep their own stops (the iPhone's messageLinks, for the one-item bubble). */
-    fun tableMessageLinks(s: String): List<String> = if ('|' !in s) emptyList() else keptLinks.get(s, ::readLinks)
+    fun tableMessageLinks(s: String): List<String> = tableMessageLinkItems(s).map { it.url }
 
-    private fun readLinks(s: String): List<String> {
+    /** kosmos#12082: a link in the links sheet: the address it opens, and its own words as drawn ([linkWords]), null when
+     *  it has none. */
+    data class MessageLink(val url: String, val words: String?)
+
+    /** [tableMessageLinks] with each link's own words, for the sheet's labels ([linkLabels]). */
+    fun tableMessageLinkItems(s: String): List<MessageLink> = if ('|' !in s) emptyList() else keptLinks.get(s, ::readLinks)
+
+    private fun readLinks(s: String): List<MessageLink> {
         val b = blocks(s)
         if (b.none { it is Block.TableBlock }) return emptyList()
+        val of = { text: String -> Chat.spans(text).filterIsInstance<Chat.Span.Link>().map { MessageLink(it.url, linkWords(it.text, it.url)) } }
         return b.flatMap { when (it) {
-            is Block.Text -> Chat.links(it.text)
-            is Block.TableBlock -> (listOf(it.table.header) + it.table.rows).flatten().flatMap(Chat::links)
+            is Block.Text -> of(it.text)
+            is Block.TableBlock -> (listOf(it.table.header) + it.table.rows).flatten().flatMap(of)
         } }
     }
 
@@ -220,10 +228,35 @@ object ChatMarkdown {
             ?: LinkPreview.hostOf(url)?.let { h -> if (h.startsWith("[")) h else h.substringBefore(':') }?.takeIf { it.isNotEmpty() }
             ?: url
 
-    /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), as the iPhone names them: each
+    /** [linkLabels] for addresses alone, with no words. */
+    fun linkActionLabels(urls: List<String>): List<String> = linkLabels(urls.map { MessageLink(it, null) })
+
+    /** kosmos#12082: the longest a link's words are read, in code points (the iPhone counts unicode scalars alike). */
+    const val linkWordsMax = 60
+
+    // The spaces written out, as Chat's inline rule does: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU.
+    private val spaces = Regex("[ \\t\\n\\u000B\\f\\r\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+")
+
+    /** kosmos#12082: a link's own words as the links sheet reads them (the iPhone's Board.linkWords; the cases are
+     *  test-support/linkwords-12082-cases.json): the words as drawn, emphasis marks dropped ([Chat.spans]), runs of spaces
+     *  made one, cut to [linkWordsMax] then an ellipsis. Null when there are none, or when they are only the address (the
+     *  url, or it without its scheme, a leading www. or a trailing slash, or the host), so a bare address reads as before. */
+    fun linkWords(shown: String, url: String): String? {
+        val w = Chat.spans(shown).joinToString("") { when (it) { is Chat.Span.Text -> it.text; is Chat.Span.Link -> it.text } }
+            .replace(spaces, " ").trim()
+        if (w.isEmpty()) return null
+        val bare = { s: String -> s.lowercase(java.util.Locale.ROOT).replace(Regex("^[a-z][a-z0-9+.-]*://"), "").removePrefix("www.").trimEnd('/') }
+        val host = linkHost(url)
+        if (bare(w) == bare(url) || bare(w) == bare(host)) return null
+        val n = w.codePointCount(0, w.length)
+        return if (n <= linkWordsMax) w else w.substring(0, w.offsetByCodePoints(0, linkWordsMax)).trimEnd() + "\u2026"
+    }
+
+    /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), with the link's own words after
+     *  the number when it has them ("Open link 2, release notes, to <host>", kosmos#12082), as the iPhone names them: each
      *  link's words in the links sheet. */
-    fun linkActionLabels(urls: List<String>): List<String> = urls.mapIndexed { i, u ->
-        "Open link " + (if (urls.size > 1) "${i + 1} " else "") + "to " + linkHost(u)
+    fun linkLabels(links: List<MessageLink>): List<String> = links.mapIndexed { i, l ->
+        "Open link" + (if (links.size > 1) " ${i + 1}" else "") + (l.words?.let { ", $it," } ?: "") + " to " + linkHost(l.url)
     }
 
     // MARK: sizes (the iPhone's kosmos#9696, BoardLogic.swift on main: tableBudget, tableColumnFloors, tableColumnWidths)

@@ -1647,6 +1647,27 @@ do {
     let many = Board.messageLinkChoices("| a | b |\n|---|---|\n" + table, preview: nil)
     check(many.count == 60 && many.first?.name == "Open link 1 to t1.example" && many.last?.name == "Open link 60 to t60.example",
           "a 60-link table gives all 60 choices, numbered")
+    // kosmos#12082: a link's own words are read after its number; a bare address keeps today's wording.
+    check(names("[release notes](https://g.example/r) and https://g.example/s", nil)
+          == ["Open link 1, release notes, to g.example", "Open link 2 to g.example"], "#12082: words when the link has them")
+    check(names("[notes](https://a.example/n)", card("https://c.example/x")) == ["Open link 1, notes, to a.example", "Open link 2 to c.example"],
+          "#12082: the preview card's address is read with no words (its title is the page's)")
+    check(Board.linkWords("  release \n notes ", url: URL(string: "https://g.example/r")!) == "release notes", "#12082: spaces made one")
+    check(Board.linkWords("   ", url: URL(string: "https://g.example/r")!) == nil, "#12082: blank words are none")
+    check(Board.linkWords("G.example/r/", url: URL(string: "https://g.example/r")!) == nil, "#12082: words that are the address are none")
+    check(Board.linkWords("www.g.example", url: URL(string: "https://g.example/r")!) == nil, "#12082: words that are the host are none")
+    check(Board.linkWords("g.example/other", url: URL(string: "https://g.example/r")!) == "g.example/other", "#12082: another address is words")
+    let emoji = Board.linkWords(String(repeating: "\u{1F600}", count: 70), url: URL(string: "https://g.example/r")!) ?? ""
+    check(emoji.unicodeScalars.count == Board.linkWordsMax + 1 && emoji.hasSuffix("\u{1F600}\u{2026}"), "#12082: cut by unicode scalars, as Android counts code points")
+    // The cases Android's ChatMarkdownTest reads too (test-support/linkwords-12082-cases.json).
+    let repo12082 = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let raw12082 = (try? Data(contentsOf: repo12082.appendingPathComponent("test-support/linkwords-12082-cases.json"))) ?? Data()
+    let cases12082 = ((try? JSONSerialization.jsonObject(with: raw12082)) as? [String: Any])?["cases"] as? [[String: Any]] ?? []
+    check(cases12082.count >= 7, "#12082: the shared link word cases were read (\(cases12082.count))")
+    for c in cases12082 {
+        let got = names(c["text"] as? String ?? "", nil)
+        check(got == (c["labels"] as? [String] ?? ["?"]), "#12082 case '\(c["name"] as? String ?? "?")': \(got)")
+    }
 }
 
 section("native chat: a question's buttons and a permission card (kosmos#7016)")

@@ -2293,15 +2293,58 @@ enum Board {
     // one action per link; and the heading of the sheet it opens. The Android chat's words (kosmos#8046, tablelinks-8046).
     static let linksActionName = "Links in this message"
     static let linksTitle = "Links"
-    static func linkChoices(_ urls: [URL]) -> [LinkChoice] {
-        urls.enumerated().map { i, url in LinkChoice(name: "Open link \(urls.count > 1 ? "\(i + 1) " : "")to \(linkHost(url))", url: url) }
+    static func linkChoices(_ urls: [URL]) -> [LinkChoice] { linkChoices(urls.map { ($0, nil) }) }
+    // kosmos#12082: with each link's own words after its number when it has them ("Open link 2, release notes, to
+    // github.com"), so links to one site do not sound alike. The Android sheet's ChatMarkdown.linkLabels; the cases both
+    // read are test-support/linkwords-12082-cases.json.
+    static func linkChoices(_ links: [(url: URL, words: String?)]) -> [LinkChoice] {
+        links.enumerated().map { i, l in
+            LinkChoice(name: "Open link" + (links.count > 1 ? " \(i + 1)" : "") + (l.words.map { ", \($0)," } ?? "") + " to " + linkHost(l.url),
+                       url: l.url)
+        }
     }
     static func messageLinkChoices(_ text: String, preview: LinkPreview?) -> [LinkChoice] {
-        let links = messageLinks(text)
+        let links = linkItems(in: messageTextKept(text))
         let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
-        // Named from the address it opens, never from the page's own site name, which a page can make up.
-        let card = preview.flatMap { p in links.contains { hostKey($0) == hostKey(p.url) } ? nil : p.url }
-        return linkChoices(links + (card.map { [$0] } ?? []))
+        // Named from the address it opens, never from the page's own site name, which a page can make up; for the same
+        // reason the card's address is read with no words (its title is the page's).
+        let card = preview.flatMap { p in links.contains { hostKey($0.url) == hostKey(p.url) } ? nil : p.url }
+        return linkChoices(links + (card.map { [($0, nil)] } ?? []))
+    }
+    // kosmos#12082: a text's links in order, as links(in:) finds them, each with its own words as drawn (linkWords).
+    static func linkItems(in text: AttributedString) -> [(url: URL, words: String?)] {
+        var out: [(url: URL, shown: String)] = []
+        var last: URL?
+        for run in text.runs {
+            if let url = run.link {
+                let shown = String(text[run.range].characters)
+                if url == last, !out.isEmpty { out[out.count - 1].shown += shown } else { out.append((url, shown)) }
+            }
+            last = run.link
+        }
+        return out.map { ($0.url, linkWords($0.shown, url: $0.url)) }
+    }
+    // kosmos#12082: the longest a link's words are read, in unicode scalars (Android counts code points alike).
+    static let linkWordsMax = 60
+    // A link's own words as the links list reads them: runs of spaces made one, trimmed, cut to linkWordsMax then an
+    // ellipsis. Nil when there are none, or when they are only the address (the url, or it without its scheme, a leading
+    // www. or a trailing slash, or the host), so a bare address reads as before. Android's ChatMarkdown.linkWords.
+    static func linkWords(_ shown: String, url: URL) -> String? {
+        let w = shown.replacingOccurrences(of: "[ \\t\\n\\u{0B}\\f\\r\\u{85}\\u{A0}\\u{1680}\\u{2000}-\\u{200A}\\u{2028}\\u{2029}\\u{202F}\\u{205F}\\u{3000}]+",
+                                           with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !w.isEmpty else { return nil }
+        let bare = { (s: String) -> String in
+            var b = s.lowercased().replacingOccurrences(of: "^[a-z][a-z0-9+.-]*://", with: "", options: .regularExpression)
+            if b.hasPrefix("www.") { b.removeFirst(4) }
+            while b.hasSuffix("/") { b.removeLast() }
+            return b
+        }
+        if bare(w) == bare(url.absoluteString) || bare(w) == bare(linkHost(url)) { return nil }
+        let scalars = w.unicodeScalars
+        guard scalars.count > linkWordsMax else { return w }
+        var cut = String(String.UnicodeScalarView(scalars.prefix(linkWordsMax)))
+        while let c = cut.last, c.isWhitespace { cut.removeLast() }
+        return cut + "\u{2026}"
     }
 
     // An address's own host, with its port when it has one.
