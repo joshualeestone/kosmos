@@ -878,6 +878,9 @@ function upperBound(f, maxFile) {
  *     with the full chargeAtRemaining it was read at, and not past the run's charge. A remaining that is non-null but cannot be used so (a count
  *     null, or a storeBatch figure with no full charge beside it) ends budget. Every walk batch after a full figure
  *     must pass roomLeft first (else end budget).
+ *   Every ok storeBatch answer proves each item's own pool key at a safe-integer lock from the manifest's floor up
+ *     to a clock reading taken then plus LOCK_MAX_MS and an hour (uploadManifest's bound), else end weekly; an
+ *     unusable reading there ends failed.
  *   noManifest (every batch stored) carries pool.stored, an object of name: { key, lockedUntilMs } for every pool
  *     name this run stored, and pool.pendingDemoted, the demotions no later batch carried; c3 reads both.
  *   The re-gate, once after a pass that succeeds (its demoted may be empty) and before each walk batch while
@@ -1151,8 +1154,8 @@ async function snapshotInner(input, deps, added, state, fail) {
   /* A re-gate: frozen copies of the figures it judges, raced against POOL_HOOK_MS; a go replaces the run's limits with
      fresh copies and must then pass roomLeft (section 6). */
   const poolRegate = async (phase, demoted, askedN) => {
-    const view = { phase, demoted: Object.freeze(demoted.slice()), asked: askedN, remaining: Object.freeze(pairCopy(lastRem)),
-      chargeAtRemaining: Object.freeze(pairCopy(lastAt)), charge: Object.freeze(pairCopy(run.charge)) };
+    const view = Object.freeze({ phase, demoted: Object.freeze(demoted.slice()), asked: askedN, remaining: Object.freeze(pairCopy(lastRem)),
+      chargeAtRemaining: Object.freeze(pairCopy(lastAt)), charge: Object.freeze(pairCopy(run.charge)) });
     const g = await raceHook(() => deps.poolRegate(view), pos(deps.poolHookMs, POOL_HOOK_MS));
     const a = g.timedOut || g.threw ? null : answerCopy(g.value, false);
     if (!a || a.go !== true || !poolPair(a.worstCase) || !poolPair(a.weeklyCost)) return poolEnd('regate', 'the pool re-gate did not say go');
@@ -1183,7 +1186,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const short = await shortNamesOf(table, pr.names, ctxManifestLock, pause);
     const viewFiles = Object.freeze(listed.files.map((f) => Object.freeze({ path: f.path, size: f.size, dev: f.dev, ino: f.ino, mtimeNs: f.mtimeNs, ctimeNs: f.ctimeNs })));
     const viewSkipped = Object.freeze(listed.skipped.map((x) => Object.freeze(Object.assign({}, x))));
-    const g = await raceHook(() => deps.poolGate({ files: viewFiles, predictions: vrows, skipped: viewSkipped, skippedExtra: listed.skippedExtra, maxFile, keyLen, extendNames: Object.freeze(short.slice()) }),
+    const g = await raceHook(() => deps.poolGate(Object.freeze({ files: viewFiles, predictions: vrows, skipped: viewSkipped, skippedExtra: listed.skippedExtra, maxFile, keyLen, extendNames: Object.freeze(short.slice()) })),
       Math.min(Math.max(pin.deadlineMs - now(), 0), TIMER_MAX_MS));
     if (g.timedOut) return poolEnd('deadline', 'the pool gate did not answer before the deadline');
     const ga = g.threw ? null : answerCopy(g.value, true);
@@ -1395,11 +1398,16 @@ async function snapshotInner(input, deps, added, state, fail) {
     // (review round 4 W3, round 6 W1).
     if (otherBucket) return poolEnd('moved', 'the pool walk answered under another bucket than this run\'s', { moved: 'bucket' });
     if (sr.remaining != null && !usableFigure) return poolEnd('budget', 'the pool walk answered a remaining figure it cannot use');
+    // uploadManifest bounds a lock end by ITS clock reading plus LOCK_MAX_MS and an hour, so this reads the clock now,
+    // not at the run's start: a long or suspended run would refuse locks the manifest takes.
+    const tLock = now();
+    if (!usable(tLock)) return fail('this computer\'s clock gave no usable time');   // fails closed, as at the start
+    const lockMax = tLock + LOCK_MAX_MS + 3600 * 1000;
     for (const it of batch) {
       const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
       // Its own pool key, locked at least to the manifest's floor: what c3's manifest will name (review round 6 N2).
       if (!got || got.key !== poolKeyOf(ctx, it.name) || !Number.isSafeInteger(got.lockedUntilMs) || got.lockedUntilMs < ctxManifestLock
-        || got.lockedUntilMs > t + LOCK_MAX_MS + 3600 * 1000) {   // the bound uploadManifest puts on a lock end (:141)
+        || !(got.lockedUntilMs <= lockMax)) {   // the bound uploadManifest puts on a lock end (LOCK_MAX_MS)
         return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
       }
       stored[it.name] = { key: got.key, lockedUntilMs: got.lockedUntilMs };

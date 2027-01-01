@@ -246,3 +246,14 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C1 N2 r10 | an array bucket passed through uncopied | yes | rc 1, 1 of 1 failed |
 | C20 N3 r10 | storeBatch naming another bucket is not a move | yes | rc 1, 1 of 1 failed |
 | C1 N6 r10 | the table checks outside a try | yes | rc 1, 1 of 1 failed |
+
+## Review round 11 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C20 W1 r11 | the lock ceiling read from t, the run's start | yes | rc 1, 1 of 1 failed |
+| C17 W1b r11 | no usable() check on the lock ceiling's reading | yes | rc 1, 1 of 1 failed |
+| C35 N2 r11 | the re-gate's default time limit 1 ms | yes | rc 1, 1 of 1 failed |
+| C35 N3a r11 | the re-gate view not frozen at the top | yes | rc 1, 1 of 1 failed |
+| C35 N3b r11 | the gate view not frozen at the top | yes | rc 1, 1 of 1 failed |
+| C17 N6 r11 | the tEnd period check moved above the nothing check (rerun after the five-readings premise was dropped) | yes | rc 1, 1 of 2 failed |

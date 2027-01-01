@@ -520,7 +520,7 @@ test('C15 memory: a 32 MiB file\'s items hold copies, not the file buffer; a sea
       console.log(JSON.stringify({ end: r.pool.end, because: r.pool.because, entries: (r.statEntries || []).length, items, kept: kept ? kept.length : 0, opened, extraMiB: extra / 1048576 }));
       fs.rmSync(base, { recursive: true, force: true });
     })();`;
-  const out = JSON.parse(execFileSync(process.execPath, ['--expose-gc', '-e', child], { encoding: 'utf8' }).trim().split('\n').pop());
+  const out = JSON.parse(execFileSync(process.execPath, ['--expose-gc', '-e', child], { encoding: 'utf8', timeout: 120000 }).trim().split('\n').pop());
   assert.equal(out.end, 'noManifest', out.because);
   assert.equal(out.entries, 1, 'premise: the file\'s stat entry is written');
   assert.ok(out.items >= 8, `premise: at least eight items (${out.items})`);
