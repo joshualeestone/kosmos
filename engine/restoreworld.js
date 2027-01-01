@@ -511,7 +511,10 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       // files stay in the restore folder, shown as kept, and only the direct messages come back.
       const held = files.filter((rel) => !bb.directOnly(rel));
       left += held.length;
-      files.splice(0, files.length, ...files.filter((rel) => bb.directOnly(rel)));
+      // In place, one element per push: a spread into splice() throws RangeError past about 120,000 (kosmos#12106).
+      const direct = files.filter((rel) => bb.directOnly(rel));
+      files.length = 0;
+      for (const rel of direct) files.push(rel);
       if (held.length) because = 'this backup holds no list of rooms, so only the direct messages' + (files.some((rel) => bb.isSettings(rel)) ? ' and settings were' : ' were') + ' restored';
     }
   }
