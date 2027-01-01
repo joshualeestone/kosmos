@@ -60,11 +60,15 @@ let indexBuilds = 0;   // for tests: how many times the index was rebuilt
    of the current set's signature, so no digest of secret values is ever stored. null while no set is loaded or after
    a build that threw (knownSignature null): a backup then writes no stat entry, since an unloaded and a half-built
    index mask differently. */
+/* The tag's fixed domain label: it keeps a tag apart from any other HMAC under the pool key (a chunk's pool name is
+   a plain HMAC of the chunk's bytes), and its version lets a later change of the tag's shape unpredict every entry
+   rather than collide with old ones (review c2b p5 N8, p21 C1). */
+const KNOWN_SECRETS_TAG_LABEL = 'kosmos backup scan key: known secrets v1\u0000';
 function knownSecretsTag(key) {
   if (knownSignature === null || !Buffer.isBuffer(key) || key.length !== 32) return null;
   // A fixed domain label first, so an equal pool name under the same key needs a chunk that is exactly the label
   // followed by the set digest (review c2b p5 N8, p9 N1); the tag is only ever stored inside the sha256 scan key.
-  return require('crypto').createHmac('sha256', key).update('kosmos backup scan key: known secrets v1\u0000').update(knownSignature).digest('hex');
+  return require('crypto').createHmac('sha256', key).update(KNOWN_SECRETS_TAG_LABEL).update(knownSignature).digest('hex');
 }
 function setKnownSecrets(values) {
   /* The board reloads the held set every few minutes; an unchanged set keeps its index (review round 23: a rebuild
