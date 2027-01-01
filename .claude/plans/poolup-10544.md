@@ -438,10 +438,17 @@ c. backupsnapshot: prediction, extend pass, walk (section 3), manifest (section 
    parseGrant reads `uploads` only and refuses a key an earlier grant in the run gave (backupupload.js:314): pool grants
    answer in `pool_uploads`, and a same-name regrant on expiry returns the same pool key, so both need explicit
    handling.
-d. backuprun and backuptick: the switch, section 2.
-   Memory gate (Baron 01-01, from c2c M1): d may not turn pool mode on until the three-names-per-file heap at 500,000
-   files is under 1 GiB; c2c measured 1601.8 MiB (1085.2 at the gate). Candidates: drop rows after the walk reads them,
-   stream the prediction.
+d. backuprun and backuptick: the switch, section 2. d comes after c3b (until c3b a second pool run in a period that
+   completed one is refused at input and falls through, sealing one extra weekly manifest). d also owns the stat cache
+   writes of WEEKLY runs with the switch on (section 1, STAT CACHE: every completed run writes each listed file's entry
+   whole); c3a writes them only on a complete pool list and c3b only on a pool unchanged, and d loads the table they go in.
+   Memory gate (Baron 01-01, from c2c M1; restated in c3a, poolseal-10544.md section 8): d may not turn pool mode on
+   until the heap is under 1 GiB at BOTH (i) the walk's end on 500,000 files x 3 names (c2c measured 1601.8 MiB there,
+   1085.2 at the gate; this tree passes MAX_POOL_PER_MANIFEST and never reaches a manifest) and (ii) the MANIFEST PHASE
+   PEAK of the largest tree that reaches a complete list under the real plan JSON budget (c3a's M2 names that tree and
+   its figure). c3a's M2 is expected to show (ii) over 1 GiB even at 500,000 x 1 (the manifest JSON alone is about
+   136 MiB or more against a margin of about 42 MiB), so streaming the manifest build (or a cut of the same size) is a
+   named prerequisite of d's switch-on. Candidates for (i): drop rows after the walk reads them, stream the prediction.
 e. Drill on a staging relay with the pool on (needs-event): ETag equals content-md5 under SSE-S3; retention to the same
    date under COMPLIANCE; what retention and HEAD answer for a missing key.
 
