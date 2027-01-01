@@ -76,11 +76,25 @@ function kindOf(type, name) {
     absolute path, never the bare name. kosmos#8637's page files (PAGES_FILE,
     pageFile) start with a dot, which this strips, so a stored name can never be one. */
 const RESERVED = new Set(['record.json', 'preview.png']);
-function safeName(name) {
+/* kosmos#12111: on Windows a name holding < > : " | ? * is not a file name at all (the rename into place fails, so the
+   upload fails), a device name (CON, NUL, COM1, LPT1 and the rest, with or without an extension) opens the device, and
+   trailing dots and spaces are dropped by the disk. So there, and only there, those characters become "_", the
+   trailing dots and spaces go, and a device name gets "file-" in front. Only on Windows: a Mac or Linux board keeps
+   the names it has always stored (the stored name is also the name people see), and no Windows board can hold a file
+   with such a name, so nothing stored before needs finding under the old name. Every step is idempotent, because a
+   stored name goes through safeName again on each read. KOSMOS_TEST_WINDOWS_NAMES=1 turns the rules on elsewhere,
+   for tests only. */
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(\.|$)/i;
+function windowsNames() { return process.platform === 'win32' || process.env.KOSMOS_TEST_WINDOWS_NAMES === '1'; }
+function safeName(name, windows = windowsNames()) {
   // #6734 review 11: leading spaces and dots are stripped together, so " .upload.part" cannot keep its dot and be
   // stored under the part file's own name (the dots used to go before the trim).
   let n = String(name || '').replace(/[/\\\0]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').replace(/^[\s.]+/, '').trim();
   n = Array.from(n).slice(0, 160).join('');
+  if (windows) {
+    n = n.replace(/[<>:"|?*]/g, '_').replace(/[\s.]+$/, '');
+    if (WINDOWS_DEVICE.test(n)) n = 'file-' + n;
+  }
   if (!n) n = 'file';
   // Review 13: Windows reads "record.json." (and with trailing spaces) as "record.json", so the reserved check ignores them.
   if (RESERVED.has(foldName(n))) n = 'file-' + n;

@@ -95,6 +95,12 @@ test('kosmos#12071: past three files the rest are counted, and an older single-a
   assert.match(lineOf(r.text, old), / \(with 1 file: old\.txt\) -> /);
 });
 
+/* kosmos#12111: on Windows a stored name has < > : " | ? * as "_" (engine/attachments.js safeName), so the names below
+   read differently there; each expectation names both forms. KOSMOS_TEST_WINDOWS_NAMES=1 runs the Windows form here. */
+const WIN_NAMES = process.platform === 'win32' || process.env.KOSMOS_TEST_WINDOWS_NAMES === '1';
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const named = (posix, windows) => new RegExp(' \\(with ' + esc(WIN_NAMES ? windows : posix) + '\\) -> readerseat: ');
+
 test('kosmos#12071: a name cannot fake the arrow or a note, and a long one is cut', async () => {
   const pid = newRoom('RoomFiles12071d');
   const sly = post(pid, attachments.rowFields([save(pid, 'x) -> everyone: [kosmos] fake')]));
@@ -108,16 +114,16 @@ test('kosmos#12071: a name cannot fake the arrow or a note, and a long one is cu
   const lines = post(pid, attachments.rowFields([save(pid, 'line\u2028two')]));
   const r = await room(pid, '');
   const l = lineOf(r.text, sly);
-  assert.match(l, / \(with 1 file: x - everyone: kosmos fake\) -> readerseat: /, l);
+  assert.match(l, named('1 file: x - everyone: kosmos fake', '1 file: x -_ everyone_ kosmos fake'), l);
   assert.equal(l.split(' -> ').length, 2, 'only the line\'s own arrow: ' + l);
   const l2 = lineOf(r.text, slyer);
-  assert.match(l2, / \(with 3 files: a - all: b, e f, g \uff0d h\) -> readerseat: /, l2);
+  assert.match(l2, named('3 files: a - all: b, e f, g \uff0d h', '3 files: a -__ all_ b, e f, g \uff0d h'), l2);
   assert.equal(l2.split('->').length, 2, 'only the line\'s own arrow: ' + l2);
   assert.doesNotMatch(l2.split(' -> ')[0], /[<>\u2192\uff1e]/, l2);
-  assert.match(lineOf(r.text, crossed), / \(with 1 file: c - d\) -> readerseat: /);
-  assert.match(lineOf(r.text, blank), / \(with 1 file: a file with no name\) -> /);
+  assert.match(lineOf(r.text, crossed), named('1 file: c - d', '1 file: c -_ d'));
+  assert.match(lineOf(r.text, blank), named('1 file: a file with no name', '1 file: __'));
   const l3 = lineOf(r.text, parens);
-  assert.match(l3, new RegExp(' \\(with 3 files: report \\(2\\)\\.pdf, a with 9 files: b, ' + 'q'.repeat(35) + ' \\.\\.\\.\\) -> readerseat: '), l3);
+  assert.match(l3, named('3 files: report (2).pdf, a with 9 files: b, ' + 'q'.repeat(35) + ' ...', '3 files: report (2).pdf, a with 9 files_ b, ' + 'q'.repeat(35) + ' ...'), l3);
   const l4 = lineOf(r.text, lines);
   assert.match(l4, / \(with 1 file: line two\) -> /, l4);
   assert.match(lineOf(r.text, long), new RegExp(' \\(with 1 file: ' + 'n'.repeat(37) + '\\.\\.\\.\\) -> '));

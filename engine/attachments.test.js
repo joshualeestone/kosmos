@@ -50,6 +50,43 @@ test('a file name becomes one path segment: no separators, no leading dots, neve
   assert.ok(attachments.safeName('x'.repeat(400)).length <= 160);
 });
 
+test('kosmos#12111: on Windows a name loses what Windows cannot hold in a file name, and keeps everything else', () => {
+  const w = (n) => attachments.safeName(n, true);
+  assert.equal(w('x) -> everyone: [kosmos] fake'), 'x) -_ everyone_ [kosmos] fake');
+  assert.equal(w('a<b>c:d"e|f?g*h.txt'), 'a_b_c_d_e_f_g_h.txt');
+  assert.equal(w('CON'), 'file-CON', 'a device name opens the device');
+  assert.equal(w('nul.txt'), 'file-nul.txt', 'an extension does not stop it being the device');
+  assert.equal(w('Com1.log'), 'file-Com1.log');
+  assert.equal(w('lpt\u00b9'), 'file-lpt\u00b9');
+  assert.equal(w('console.txt'), 'console.txt', 'CONTROL: a longer name that starts like a device is a plain file');
+  assert.equal(w('conx'), 'conx');
+  assert.equal(w('notes.'), 'notes', 'the disk drops a trailing dot');
+  assert.equal(w('notes . '), 'notes');
+  assert.equal(w('...'), 'file');
+  assert.equal(w('record.json.'), 'file-record.json', 'without its trailing dot it is still the metadata name');
+  assert.equal(w('report (2).pdf'), 'report (2).pdf', 'CONTROL: an ordinary name is unchanged');
+  // A stored name goes through safeName again on every read, so the Windows form must not change twice.
+  for (const n of ['x) -> y: z', 'CON', 'nul.txt', 'a.', 'what?.md', '...', 'record.json.']) assert.equal(w(w(n)), w(n), n);
+  // Elsewhere nothing changes: a Mac or Linux board keeps the names it has stored.
+  assert.equal(attachments.safeName('a:b?.txt', false), 'a:b?.txt');
+  assert.equal(attachments.safeName('CON', false), 'CON');
+  assert.equal(attachments.safeName('notes.', false), 'notes.');
+});
+
+test('kosmos#12111: with the Windows rules on, a file named with a colon is stored and read back', () => {
+  const was = process.env.KOSMOS_TEST_WINDOWS_NAMES;
+  process.env.KOSMOS_TEST_WINDOWS_NAMES = '1';
+  try {
+    const rec = attachments.save('project', 'p12111', { name: 'plan: v2?.md', type: 'text/markdown', bytes: Buffer.from('# v2\n') });
+    assert.equal(rec.name, 'plan_ v2_.md');
+    const back = attachments.read(rec.id);
+    assert.ok(back && fs.readFileSync(back.file, 'utf8') === '# v2\n', 'read finds the stored file');
+    assert.equal(path.basename(back.file), 'plan_ v2_.md');
+  } finally {
+    if (was === undefined) delete process.env.KOSMOS_TEST_WINDOWS_NAMES; else process.env.KOSMOS_TEST_WINDOWS_NAMES = was;
+  }
+});
+
 test('save writes the bytes under the owner\'s folder, records the shape the page draws, and read finds it by id', () => {
   const rec = attachments.save('agent', 'april', { name: 'lease.pdf', type: 'application/pdf', bytes: Buffer.from('%PDF-1.4 fake') });
   assert.match(rec.id, /^[0-9a-f]{24}$/);
