@@ -453,6 +453,8 @@ d. backuprun and backuptick: the switch, section 2. d comes after c3b (until c3b
    kosmos#12129, "Restore: never pick a pool manifest whose pool list is incomplete (prerequisite of #10544 slice d)";
    d may not turn pool mode on before it is fixed (poolseal-10544.md, "Not in this slice"). Candidates for (i): drop
    rows after the walk reads them, stream the prediction.
+   Manifest reserve: the pool run's worst case reserves 8 manifest bounds, not section 2e's 4; d edits 2e with the
+   gate (poolseal-10544.md, "Where the parent and the code disagree").
 e. Drill on a staging relay with the pool on (needs-event): ETag equals content-md5 under SSE-S3; retention to the same
    date under COMPLIANCE; what retention and HEAD answer for a missing key.
 
