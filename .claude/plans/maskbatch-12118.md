@@ -1,10 +1,11 @@
 # kosmos#12118: mask binaryClean's views in parts under secretmask's cap
 
 ## Finished looks like
-A binary whose printable runs come to more than 8 MiB (secretmask's MASK_TEXT_MAX since kosmos#12112) and at most
-16 MiB is checked and stored when it holds nothing, and refused as a secret when it does, wherever the value sits;
-anything secretmask finds across a line break is still found across a part boundary; a longer binary is refused as not
-checked, quickly.
+A binary with a view of more than 8 MiB (secretmask's MASK_TEXT_MAX since kosmos#12112) and every view at most 16 MiB
+is checked, and stored when it holds nothing. A value secretmask finds on the whole view is still found when its find
+spans at most 64 KiB of non-whitespace and at most half a part (4 MiB) in length, wherever the part boundaries fall;
+beyond that is a stated trade-off (Given up). A binary with any view over 16 MiB is refused as not checked, before
+any masking. (A view can be longer than the runs: the joined views also glue short pieces.)
 
 ## Stack
 Built on origin/main (which has #12108's MAX_RUN) with #12112's three commits (PR #12116, PigeonPete) replayed on top,
@@ -50,8 +51,10 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
 ## Decided
 - Cap at 16 MiB, not unbounded. The backup snapshot scans a file in one synchronous call on the board's thread
   (engine/backupsnapshot.js caps text files at 4 MB for exactly this reason). Unbounded, a 47 MiB binary froze the
-  scan for 56 s. 16 MiB measured about 18 s on ordinary text (denser text or more held values take longer), about twice today's 8 s for a 7 MiB binary, and covers
-  the one file PigeonPete found in the band (11.2 MiB of runs).
+  scan for 56 s. 16 MiB measured about 18 s on ordinary text (denser text or more held values take longer), about twice today's 8 s for a 7 MiB binary, and is likely to cover
+  the one file PigeonPete found in the band (11.2 MiB of runs; its largest view, joined views included, was not measured,
+  and it is refused if that is over 16 MiB). The time is per view of one binaryClean call: a call masks several views,
+  and a PDF or office file can call it many times.
 - Rejected: batching with no overlap (a split value at a boundary is missed: reproduced in the test, fails at overlap 0).
 - Rejected: cutting the overlap forward to the next line break (the first version): it made the overlap shorter than
   64 KiB and a window across the boundary could be missed (the window test failed).
@@ -64,8 +67,9 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
 - A binary with more than 16 MiB of printable text in any view is still refused as not checked (as with #12112 alone
   over 8 MiB). PigeonPete's two 49 MB tars (47 MiB of runs) stay refused; they crashed the board on main.
 - A cut inside a line (a joined view with no line break for 8 MiB, or a carry starting inside a run over 128 KiB)
-  gives rules anchored on a word edge a false edge (xpassword=... read as password=...). That can only add a
-  refusal ("shaped like a credential"), never miss a secret; #12112 alone refused all such files as not checked.
+  gives rules anchored on a word edge a false edge (xpassword=... read as password=...). That is expected to add a
+  refusal ("shaped like a credential"), not to miss a secret (long_token chunks a run of over 600 characters from where
+  its match starts, so a part starting inside a run over 128 KiB can chunk it differently; contrived); #12112 alone refused all such files as not checked.
 - A value split around more than half a part (4 MiB) of whitespace alone, or spread in pieces over more than 64 KiB
   of non-whitespace, is not found across a part boundary. Both need contrived padding.
 - The exact boundary (a view of exactly 16 MiB is checked) is not tested through binaryClean: it costs about 18 s.
@@ -89,7 +93,8 @@ would change my mind: a realistic file where the whole view finds a value that n
   stored (control). Mutant BATCH_OVERLAP = 0 fails it.
 - 9 MiB binary stored; a key in its last part refused.
 - A binary whose runs views are 12 MiB and whose joined view is over 16 MiB throws in under 4.5 s (about 0.7 s; the
-  per-view mutant took 6.6 s and fails it). maskBatches refuses max <= 2 x overlap (it could not move forward).
-- 17 MiB binary throws TEXT_TOO_LONG, scanFile not checked; a view of 16 MiB + 1 throws before masking (under 5 s).
+  per-view mutant took 6.6 s and fails it). A timing check: on a machine much faster than this one the mutant
+  could pass it; a mask-call counter was not added, since binaryClean binds mask when the module loads. maskBatches refuses max <= 2 x overlap (it could not move forward).
+- 17 MiB binary throws TEXT_TOO_LONG, scanFile not checked; a view of 16 MiB + 1 throws.
   Mutant MAX_VIEW = Infinity fails both.
 - engine/secretmask-bounded-12112.test.js: its "9 MiB left out" test now expects store (this card's point).

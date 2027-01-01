@@ -2,7 +2,8 @@
  * kosmos#12118: mask() refuses a text over MASK_TEXT_MAX (kosmos#12112), and binaryClean handed it each view of a
  * binary whole, so a binary whose printable runs came to more than 8 MiB was left out of the backup as not checked.
  * Each view is now masked in parts (maskBatches): whole runs where it can, each part after the first starting with
- * the end of the one before, so what secretmask finds across a line break is not cut in two.
+ * the text before it back to 64 KiB of non-whitespace (at most half a part), so a find across a line break that spans
+ * no more than that is not cut in two. Longer spreads are a stated trade-off (.claude/plans/maskbatch-12118.md).
  */
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const test = require('node:test');
@@ -129,16 +130,14 @@ test('a binary with more than 16 MiB of printable runs throws TEXT_TOO_LONG, and
   assert.deepEqual(bs.scanFile('notes/data.bin', file), { action: 'skip', why: 'could not be checked' });
 });
 
-test('the cap is on one view: a view of exactly 16 MiB plus one character throws, and it is checked before masking', () => {
+test('the cap is on one view: a view of exactly 16 MiB plus one character throws', () => {
   sm.setKnownSecrets([]);
   // One NUL, then lines of 42 characters and their line breaks up to exactly MAX_VIEW + 1 characters of view text.
   const l = 'the quick brown fox jumps over a lazy dog.\n';
   const want = 2 * sm.MASK_TEXT_MAX + 1;
   let body = l.repeat(Math.floor(want / l.length));
   body += 'y'.repeat(want - body.length);
-  const t = Date.now();
   assert.throws(() => bs.binaryClean(Buffer.from(`\0${body}`, 'latin1')), { code: 'TEXT_TOO_LONG' });
-  assert.ok(Date.now() - t < 5000, 'thrown before masking');
 });
 
 test('every view is measured before any is masked: a joined view over the cap refuses at once, though the runs views are under it', () => {

@@ -480,17 +480,18 @@ const MAX_RUN = 4 * 1024 * 1024;
 /* kosmos#12118: mask() refuses a text longer than MASK_TEXT_MAX (kosmos#12112), so a view longer than that is masked
    in parts of at most MASK_TEXT_MAX. A part ends after a line break where one is in reach, so runs stay whole. Each
    part after the first starts with the text before it back to at least BATCH_OVERLAP characters that are not
-   whitespace, so a find that spans 64 KiB of non-whitespace or less is whole in some part. Counted without
-   whitespace because the split-key walks measure their reach that way (review 2: a value split around a long blank
-   stretch). The rules with a fixed reach fit well inside it (private_key, the longest, about 12,100 characters);
-   the split-key walks reset their reach at each piece, so theirs has no bound, and a value spread in pieces over
-   more than 64 KiB, or around more than half a part of blanks (the carry's limit), is not found across a boundary:
+   whitespace, so a find that spans 64 KiB of non-whitespace or less, and half a part or less in length, is whole in
+   some part. Counted without whitespace because the split-key walks measure their reach that way (review 2: a value
+   split around a long blank stretch). The rules with a fixed reach fit well inside it (private_key, the longest,
+   about 12,100 characters); the split-key walks reset their reach at each piece, so theirs has no bound, and a value
+   spread in pieces over more than 64 KiB, or over more than half a part in length, is not found across a boundary:
    a trade-off for contrived input, stated in .claude/plans/maskbatch-12118.md, not a bound. */
 const BATCH_OVERLAP = 64 * 1024;
 /* A view longer than this throws TEXT_TOO_LONG, which every caller reports as not checked (as RUN_TOO_LONG). The backup
    snapshot scans a file in one synchronous call on the board's thread, and masking costs about a second a MiB with a
    value held: on ordinary text, 7 MiB of runs took 8 s before this change, 16 MiB about 18 s, 47 MiB 56 s (measured
-   in the plan; denser text or more held values take longer). */
+   in the plan; denser text or more held values take longer). That is per view of one call: a call masks several
+   views, and a PDF or office file can call binaryClean many times. */
 const MAX_VIEW = 2 * MASK_TEXT_MAX;
 function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
   if (s.length <= max) return [s];
