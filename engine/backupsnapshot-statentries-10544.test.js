@@ -54,7 +54,9 @@ const text = (n) => Buffer.from(Array.from({ length: n }, (_, i) => `line ${i} o
 
 test('stored files: the exact path set has entries; names are the pool names in order; sealedBytes sums real seals', async () => {
   const big = text(120000);   // about 5 MB: several pieces (CDC avg 1 MiB)
-  const rep = Buffer.concat([big, big]);   // a repeated run of bytes: pieces may repeat
+  // a repeated run of bytes: pieces may repeat. big and its first half (about 6.5 MB), under secretmask's MASK_TEXT_MAX
+  // (kosmos#12112): big twice (8.6 MB) is now refused as too long to check.
+  const rep = Buffer.concat([big, big.subarray(0, big.length >> 1)]);
   const w = tree({ 'a/notes.md': Buffer.from('plain notes\n'), 'a/big.txt': big, 'a/rep.txt': rep, 'b/tiny.txt': Buffer.from('x') });
   const k = keys();
   try {

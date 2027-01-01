@@ -234,7 +234,10 @@ function publicHeadCut(w) {
 }
 let notWalked = new Set();
 let knownGrams = new Set();
-const FRAGMENT_RUN = new RegExp(`[A-Za-z0-9_+/=-]{${FRAGMENT_LEN},}`, 'g');
+/* kosmos#12112: written as {N} then *, the same strings as {N,}. The {N,} form overflowed V8's regex stack on one run
+   of 8 MiB (a RangeError that refused the file); this form has none up to 64 MiB (measured). The same for the two
+   below (unspaced, wordLike). */
+const FRAGMENT_RUN = new RegExp(`[A-Za-z0-9_+/=-]{${FRAGMENT_LEN}}[A-Za-z0-9_+/=-]*`, 'g');
 function fragmentsIn(text) {
   const spans = [];
   if (!knownGrams.size) return spans;
@@ -332,10 +335,12 @@ function addWalked(w, walked) {
 /* Not looksRandom's wordish, on purpose: that one decides whether the catch-all may leave a long NAME alone (loose,
    so fewer names are masked); this one decides whether a held value is too word-like to walk (strict, so fewer
    secrets escape the walk). One rule would loosen one of them. */
+/* Four consonants in a row: not a word (kosmos#12112: {4} then *, as FRAGMENT_RUN). */
+const CONSONANT_RUN = /[b-df-hj-np-tv-xz]{4}[b-df-hj-np-tv-xz]*/i;
 function wordLike(p) {
   if (/^[0-9]+$/.test(p)) return true;
   if (p.length < 3) return false;
-  return (p.match(/[aeiouy]/gi) || []).length / p.length >= 0.25 && !/[b-df-hj-np-tv-xz]{4,}/i.test(p);
+  return (p.match(/[aeiouy]/gi) || []).length / p.length >= 0.25 && !CONSONANT_RUN.test(p);
 }
 function madeOfWords(v) {
   const pieces = v.replace(/[+_/=-]/g, ' ').match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+/g) || [];
@@ -439,8 +444,10 @@ function normalisedCopy(text) {
 }
 /* A run of nine or more single characters, each followed by one space ("s k - a n t ..."), and not
    "I am a person": every space inside the run goes. */
+/* kosmos#12112: {8} then *, as FRAGMENT_RUN. */
+const SPACED_RUN = /(?<!\S)(?:\S ){8}(?:\S )*\S(?!\S)/g;
 function unspaced(text, map = Array.from({ length: text.length }, (_, i) => i)) {
-  return deleting(text, map, /(?<!\S)(?:\S ){8,}\S(?!\S)/g, (m) => {
+  return deleting(text, map, SPACED_RUN, (m) => {
     const spans = [];
     for (let i = 1; i < m[0].length; i += 2) spans.push([m.index + i, m.index + i + 1]);
     return spans;
@@ -1470,11 +1477,19 @@ function mask(text, opts) {
    mask() each line would take a cache slot, evicting the stored rows that are masked again on every poll, and would
    keep the file's raw lines, secrets included, in the board's memory. */
 function maskUncached(text, opts) { return maskFresh(text, !!(opts && opts.plain)); }
+/* kosmos#12112: the longest text searched, in UTF-16 units. The searches below keep several copies of the text, each
+   with a position map as long as it (about 130 bytes a character with a held value), so a longer text is refused
+   before any of them runs, as a search that could not finish is: UNCHECKED, counted as split_search_limit, which every
+   caller already refuses on. Measured under a 1 GB old-space cap (the data-export scan worker's) with a value held:
+   8 MiB of ordinary short lines peaks near 1.1 GB RSS and finishes, 16 MiB ran out of memory on main. The backup scan
+   also runs on the board's own thread, where that shape crashed the board (kosmos#12112's second comment). */
+const MASK_TEXT_MAX = 8 * 1024 * 1024;
 function maskFresh(text, plain) {
   if (typeof text !== 'string' || !text) return { text, fired: [] };
   const counts = new Map();
   const hit = (kind) => { counts.set(kind, (counts.get(kind) || 0) + 1); };
   const report = () => [...counts].map(([kind, count]) => ({ kind, count }));
+  if (text.length > MASK_TEXT_MAX) { hit('split_search_limit'); return { text: UNCHECKED, fired: report() }; }
   let original = text.replace(ZERO_WIDTH, '');
   /* The tricks first, on the ORIGINAL text: a known value, or a key shape, that exists only once a split
      or a spacing is undone is masked where its pieces sit in the text, line break included. Done before
@@ -1673,4 +1688,5 @@ function describeFired(fired) {
 function knownSetBuilds() { return indexBuilds; }
 /* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
 function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds, maskCacheEntries: maskCache.size }; }
-module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretsTag, knownSetBuilds, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };
+module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretsTag, knownSetBuilds, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath, MASK_TEXT_MAX,
+  _testRegexes: { FRAGMENT_RUN, CONSONANT_RUN, SPACED_RUN } };
