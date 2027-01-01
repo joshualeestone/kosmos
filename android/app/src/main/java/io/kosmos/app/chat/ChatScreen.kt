@@ -2052,7 +2052,10 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     // Opening a link never crashes the app: a phone with no browser for it just does nothing.
     val uris = LocalUriHandler.current
     val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
-    val frame = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
+    // kosmos#12088: the shape is drawn by the background, never clipped. A clip to this shape (its corners differ when it
+    // draws the tail) missed touches deep in a tall bubble, so a link there could not be tapped and TalkBack could not
+    // focus the message by touch. The content is laid out inside the padding, clear of the corners.
+    val frame = Modifier.widthIn(max = maxWidth).background(if (mine) p.personBubble else p.agentBubble, shape)
         .padding(horizontal = ChatMarkdown.bubbleInset.dp, vertical = 10.dp).then(actions)
     // kosmos#8046 slice H: a message with a Markdown table is its pieces in order, each table drawn as a table (the
     // iPhone's MessageBody); any other message is the one Text it always was.
