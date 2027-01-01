@@ -131,19 +131,22 @@ ok "#10865: QUEUED_HEAVY_CAP_S past the bound does not drain, runs, and says why
 run5923 gha QUEUED_HEAVY_LIB_DRAIN_S=0 GITHUB_ACTIONS=true
 ok "#10865: under GitHub Actions (caller watched) past the bound: no drain, runs, says why" '[ "$rc" = 0 ] && [ -e $S/l5923-gha-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"(its caller is watched)"* ]]'
 mkdir -p $S/anc10865 $S/ml5923-anc $S/ml5923-ancsh; printf '#!/bin/bash\n"$@"\n' > $S/anc10865/queued-heavy.sh
+# Detached, a run is no longer inside the suite that runs this file (CI's run-tests.sh), so the wrapper's suite check
+# would read that suite as another one and wait for it to end; these arms test the parent walk, so a quiet suite probe.
+printf '#!/bin/sh\nexit 0\n' > $S/sprobe-quiet10865; chmod +x $S/sprobe-quiet10865
 detached10865() {   # detached10865 <name> <command...>: runs it with launchd as its grandparent; output in $o, rc in $rc
   local n="$1"; shift; rm -f $S/det-$n.out $S/det-$n.rc
   ( ( "$@" > $S/det-$n.out 2>&1; echo $? > $S/det-$n.rc ) & )
   until_true "$QH_DEADLINE" '[ -s $S/det-'"$n"'.rc ]'; o="$(cat $S/det-$n.out 2>/dev/null)"; rc="$(cat $S/det-$n.rc 2>/dev/null)"
 }
-detached10865 anc env -u QUEUED_HEAVY_LIB HOME=$S/l5923-anc KOSMOS_RUN_MARKER_DIR=$S/ml5923-anc QH_TEST_PS="cat $S/ps5923-anc" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash $S/anc10865/queued-heavy.sh /bin/bash "$REAL_QH" "lib-anc" touch $S/l5923-anc-ran
+detached10865 anc env -u QUEUED_HEAVY_LIB KOSMOS_SUITE_PROBE=$S/sprobe-quiet10865 HOME=$S/l5923-anc KOSMOS_RUN_MARKER_DIR=$S/ml5923-anc QH_TEST_PS="cat $S/ps5923-anc" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash $S/anc10865/queued-heavy.sh /bin/bash "$REAL_QH" "lib-anc" touch $S/l5923-anc-ran
 ok "#10865: a run with a queued-heavy.sh above it does not drain, runs, and names that parent" '[ "$rc" = 0 ] && [ -e $S/l5923-anc-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"a queued-heavy.sh runs above it (pid "* ]]'
-detached10865 ancsh env -u QUEUED_HEAVY_LIB HOME=$S/l5923-ancsh KOSMOS_RUN_MARKER_DIR=$S/ml5923-ancsh QH_TEST_PS="cat $S/ps5923-ancsh" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/sh -c "/bin/bash $REAL_QH lib-ancsh touch $S/l5923-ancsh-ran; true"
+detached10865 ancsh env -u QUEUED_HEAVY_LIB KOSMOS_SUITE_PROBE=$S/sprobe-quiet10865 HOME=$S/l5923-ancsh KOSMOS_RUN_MARKER_DIR=$S/ml5923-ancsh QH_TEST_PS="cat $S/ps5923-ancsh" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/sh -c "/bin/bash $REAL_QH lib-ancsh touch $S/l5923-ancsh-ran; true"
 ok "#10865 CONTROL: a caller's sh -c naming queued-heavy.sh is not a parent run: that join drains" '[ "$rc" = 0 ] && [ -e $S/l5923-ancsh-ran ] && [[ "$o" == *"waits OUTSIDE"* ]] && [[ "$o" != *"runs above it"* ]]'
 # A parent whose path holds a space splits into words; it is still found by its re-exec's internal flag.
 qh_lib5923 $S/l5923-ancsp; cp $S/ps5923-anc $S/ps5923-ancsp; mkdir -p "$S/sp ace" $S/ml5923-ancsp
 printf '#!/bin/bash\nshift 2\n"$@"\n' > "$S/sp ace/queued-heavy.sh"
-detached10865 ancsp env -u QUEUED_HEAVY_LIB HOME=$S/l5923-ancsp KOSMOS_RUN_MARKER_DIR=$S/ml5923-ancsp QH_TEST_PS="cat $S/ps5923-ancsp" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$S/sp ace/queued-heavy.sh" "--queued""-args" /x/args /bin/bash "$REAL_QH" "lib-ancsp" touch $S/l5923-ancsp-ran
+detached10865 ancsp env -u QUEUED_HEAVY_LIB KOSMOS_SUITE_PROBE=$S/sprobe-quiet10865 HOME=$S/l5923-ancsp KOSMOS_RUN_MARKER_DIR=$S/ml5923-ancsp QH_TEST_PS="cat $S/ps5923-ancsp" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$S/sp ace/queued-heavy.sh" "--queued""-args" /x/args /bin/bash "$REAL_QH" "lib-ancsp" touch $S/l5923-ancsp-ran
 ok "#10865: a queued-heavy.sh parent whose path holds a space is found too: no drain" '[ "$rc" = 0 ] && [ -e $S/l5923-ancsp-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"a queued-heavy.sh runs above it (pid "* ]]'
 # A claim the lib reads as none does not block the move: a holder gone, an expiry passed, too few fields, a
 # non-numeric expiry. A live one does.
