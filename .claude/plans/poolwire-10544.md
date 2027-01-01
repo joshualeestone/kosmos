@@ -83,9 +83,12 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      backupsnapshot.js:1072-1091 at 9fe6d7d59a; plan review 14 N1, 15 N1) runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
      catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES (500,000); one scan key
      string per distinct input tuple (most files under a root share one) and the listing's own mtimeNs and ctimeNs
-     strings reused; measured at MAX_FILES during the build and recorded here (plan review 5 W5).
+     strings reused; measured at MAX_FILES during the build and recorded here, with a CEILING: over 512 MiB of
+     entries at MAX_FILES sends the design back to plan review before the PR (plan review 21 N3) (plan review 5 W5).
    - RACY STAT (plan review 5 N1, git's racy-clean rule): an entry is written only when BOTH mtimeNs and ctimeNs are
-     before readStartMs - 2000, compared as BigInt (`BigInt(mtimeNs) < BigInt(Math.floor(readStartMs) - 2000) * 1000000n`, floored so a
+     before readStartMs - RACY_MARGIN_MS (a named constant, 2000, with a doc comment: git's racy-clean margin covers
+     a 2 s mtime granularity; plan review 21 C1). A non-finite readStartMs (NaN, Infinity) writes no entry for THAT
+     file, checked before the BigInt compare, never a throw that drops the run (plan review 21 N2). The compare is done in BigInt (`BigInt(mtimeNs) < BigInt(Math.floor(readStartMs) - RACY_MARGIN_MS) * 1000000n`, floored so a
      fractional injected clock cannot throw inside entry building and drop the run; plan review 9 N3; the
      stamps are nanosecond decimal strings and readStartMs is milliseconds; plan review 7 N1), where readStartMs is read from `deps.statClock` (the real wall clock by default, never
      deps.now, which tests fake) when the file's read begins. A stamp in the future fails the same test. Tests pass a
@@ -136,7 +139,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    throw right after `await table.demote(...)`). This catches a job queued during a yield; one that starts and
    finishes within a single yield is not seen, which is safe while c2c runs no concurrent table writer (stated, not
    claimed as a guarantee). predictFiles CATCHES every throw (a busy, stale, unsettled or broken table, or any other)
-   and answers `{ ok: false, why: 'table' }`; it yields (a macrotask turn, `await new Promise((r) => setImmediate(r))`, as backupsnapshot's yielder does, never a
+   and answers `{ ok: false, why: 'table' }`; it yields (PREDICT_YIELD_FILES = 2000 and PREDICT_YIELD_NAMES = 5000, named constants with doc comments that the
+   tests import; plan review 21 C1) (a macrotask turn, `await new Promise((r) => setImmediate(r))`, as backupsnapshot's yielder does, never a
    microtask; plan review 13 W2) every 2,000 files or every 5,000 names peeked, whichever comes first (the parent asks for a yield every
    few thousand lines or names; 2,000 large files can hold far more names; plan review 7 N3), and answers `{ ok: false, why: 'deadline' }`
    when now() passes deadlineMs, read at entry and at every yield (plan review 11 N1) (parent 1: bounded work, a
@@ -193,20 +197,20 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   SyntaxError or a non-object) | { why: 'unread' } (any other throw); the backup's own skip is unchanged for both whys,
   and only 'notObject' writes SKIPPED; plan review 11 W1) to a parse that fails
   with a SyntaxError or gives a non-object; any other throw writes no entry, for the same reason (plan review 7 N4). (Moved here from the Review log, plan review 10 N5.)
-- D7: names with no table entry are PREDICTED (the entry's names whatever the table holds), where parent 2d says
-  "UNKNOWN names predict nothing": the plan reads that line through parent section 1 ("a name with no PROVED table
-  entry costs today's cost"), so such a name makes allProved false and costs today's cost, never nothing (plan review
-  2 B1; named here, plan review 16 N1).
+- D5: the require test covers the DIRECT requires of the listed modules, not every file they reach as the parent
+  (section 1) says: a DEPARTURE, because the closure of every local require reached 290 files (plan review 3 B2), so a
+  hash over it would unpredict every entry at nearly every build. Weakest premise: a module two requires away that
+  decides stored bytes is missed; the exempt list's per-line reasons are where a reviewer catches that (plan review 10 N3).
 - D6: two more cases write NO entry where the parent (section 1) writes every listed file's entry: a racy stat and a
   known-secrets rebuild during the file's scan. A DEPARTURE on the safe side (an unpredicted file costs its upper
   bound). Weakest premise: the 2 s racy margin assumes the filesystem's mtime granularity is 2 s or finer (plan
   review 13 N1), and that statClock (Date.now) and the file stamps share one clock: a network volume whose server clock
   runs BEHIND makes a fresh stamp look old (a residual; a server clock ahead only refuses more, as a future stamp;
   plan review 19 N5).
-- D5: the require test covers the DIRECT requires of the listed modules, not every file they reach as the parent
-  (section 1) says: a DEPARTURE, because the closure of every local require reached 290 files (plan review 3 B2), so a
-  hash over it would unpredict every entry at nearly every build. Weakest premise: a module two requires away that
-  decides stored bytes is missed; the exempt list's per-line reasons are where a reviewer catches that (plan review 10 N3).
+- D7: names with no table entry are PREDICTED (the entry's names whatever the table holds), where parent 2d says
+  "UNKNOWN names predict nothing": the plan reads that line through parent section 1 ("a name with no PROVED table
+  entry costs today's cost"), so such a name makes allProved false and costs today's cost, never nothing (plan review
+  2 B1; named here, plan review 16 N1).
 
 ## Checks to write
 - Listing: mtimeNs and ctimeNs equal the lstat's, as decimal strings.
@@ -253,7 +257,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   bytes); store.js and anthropiccompat.js (they only decide WHICH values join the known-secrets set, and the set is in
   the scan key through knownSecretsTag, so a change there already changes the key; plan review 8 N3); hpke.js and
   backuppoolpredict.js as above; and backupsnapshot's other direct requires (plan review 9 W1): backupupload.js
-  (MAX_MANIFEST, refusalOf and the upload calls move sealed bytes, they never decide them), backuprestore.js
+  (MAX_MANIFEST, refusalOf, isKeyEpoch and the upload calls: they move sealed bytes or check the context's epoch, and
+  never decide a file's bytes, names or sealed size; plan review 21 N1), backuprestore.js
   (pathProblem and the collision checks decide only WHETHER a path is listed, and an unlisted path has no entry) and
   backupkeys.js (namingKeyId names the key, it never touches a file's bytes, names or sealed size); and
   backuppooltable.js, which backupsnapshot requires LAZILY inside the entry builder for statEntryOf (a top-level
@@ -406,3 +411,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   per run, the clock-skew residual in D6.
 - Plan round 20 (sonnet, 4416774a4b): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 1 NIT, all folded: the racy rule and the
   tag/build compare cover SKIPPED entries, tested with controls (W1); NIT: the no-whole-line skip is :1048.
+- Plan round 21 (opus, 3378ccb7e4): 0 BLOCKER, 0 WARNING, 1 CONVENTION, 4 NIT, all folded: named constants
+  RACY_MARGIN_MS, PREDICT_YIELD_FILES, PREDICT_YIELD_NAMES and KNOWN_SECRETS_TAG_LABEL (the last built), imported by
+  the tests (C1); NITs: isKeyEpoch in backupupload's reason, a non-finite readStartMs writes no entry for that file,
+  a memory ceiling, the Decided list in order.
