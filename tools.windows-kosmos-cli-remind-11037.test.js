@@ -76,6 +76,16 @@ test('#11037 Windows: list and a bare remind list, and say a missed one', async 
   }
 });
 
+test('kosmos#12121 Windows: a due reminder the board is holding says why, and one it is not holding says nothing more', async () => {
+  const held = (c) => (c.method === 'GET'
+    ? [200, { reminders: [{ id: 'r47', at: AT, text: 'r46 test', state: 'pending', held: { because: 'the agent is not running', since: AT } }, { id: 'r3', at: AT, text: 'check PR 41', state: 'pending' }] }]
+    : ok(c));
+  const r = await run(['remind', 'list'], held);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^r47  due \w{3} 12-1\d \d\d:\d\d  \(not typed yet: the agent is not running\)  r46 test$/m);
+  assert.match(r.out, /^r3  due \w{3} 12-1\d \d\d:\d\d  check PR 41$/m);
+});
+
 test('#11037 Windows: cancel sends the id; one that is not yours says so and exits 1', async () => {
   const a = await run(['remind', 'cancel', 'r3'], ok);
   assert.equal(a.code, 0, a.err);

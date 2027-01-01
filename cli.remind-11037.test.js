@@ -95,6 +95,16 @@ test('kosmos remind list and a bare kosmos remind list soonest first, and say a 
     assert.deepEqual(hits.filter((h) => h.url.startsWith('/api/remind')).map((h) => h.method + ' ' + h.url), ['GET /api/remind', 'GET /api/remind']);
   }));
 
+test('kosmos#12121: a due reminder the board is holding says why, and one it is not holding says nothing more', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard((method, body) => (method === 'GET'
+    ? { reminders: [{ id: 'r47', at: AT, text: 'r46 test', state: 'pending', held: { because: 'the agent is not running', since: AT } }, { id: 'r3', at: AT, text: 'check PR 41', state: 'pending' }] }
+    : answerOk(method, body)), async (port) => {
+    const r = await runCli(['remind', 'list'], envFor(port));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^r47  due \w{3} 12-1\d \d\d:\d\d  \(not typed yet: the agent is not running\)  r46 test$/m);
+    assert.match(r.out, /^r3  due \w{3} 12-1\d \d\d:\d\d  check PR 41$/m);
+  }));
+
 test('kosmos remind cancel sends the id; one that is not yours says so and exits 1', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard(answerOk, async (port, hits) => {
     const ok = await runCli(['remind', 'cancel', 'r3'], envFor(port));
