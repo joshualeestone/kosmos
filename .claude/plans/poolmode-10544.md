@@ -1877,3 +1877,26 @@ Calls made while building c2c against this plan. Each names what was done, why, 
   the named flags today, so the "move only the named flags" mutant stayed green on the endings alone; poolAnswer is
   now exported for a unit arm (retryLater and staleIndex move under pool past the refusals; a pre-check keeps
   staleIndex at the top), and the mutant is red.
+
+### Review round 8 (01-01)
+
+Blind opus round: 0 B, 1 W, 0 C, 6 N. All folded.
+
+- W1 (re-gate timer): the C32 re-gate arm's hook now RESOLVES a valid go 500 ms after the call, against poolHookMs 50; the
+  arm asserts end regate and under 450 ms. Both mutants red: no timer, and a timer on POOL_HOOK_MS.
+- N2: pinOf's Array.isArray is inside its try, so a revoked Proxy as input.pool gives pin null and ends input (C1 arm).
+  pinOf now catches everything itself, so its call in takeSnapshot needs no second try.
+- N3: poolAnswer keeps the ending's own pool key when a top-level key of the same name moves under pool (C17 unit arm).
+- N4: a storeBatch chargeAtRemaining past run.charge (either field) is unusable and ends budget (C37 arm). The two older
+  C37 arms answered a fixed charge of 1 object, which was past run.charge at the first batch; they now answer the run's
+  own charge, which is what a relay reports.
+- N5: usable(t) runs before the 15-minute refusal, whose sentence is built from POOL_DEADLINE_AHEAD_MS (same text; C35 (c)
+  asserts it). Arm: a first reading of -1e16 ends failed, not input.
+- N6: a stored lock past t + LOCK_MAX_MS + 1 h ends weekly (C20 keys arm, with a 38-day CONTROL). The new ceiling found
+  C15's stand-in answering a 40-day lock, which uploadManifest would refuse: it now answers 38 days. backuprun's C33
+  stand-in likewise moved from 60 days to 38.
+- N7: C33 (3) has a control: a weekly taker answering top-level newPeriod with next week's grantedPeriod makes two take
+  calls. Mutant (no retry) red.
+
+Weakest premise: the W1 arm's 450 ms bound rests on the run before the re-gate taking well under 400 ms on a busy Mac;
+it took far less in every run here, but a loaded CI box is where it would flake first.

@@ -489,7 +489,7 @@ test('C15 memory: a 32 MiB file\'s items hold copies, not the file buffer; a sea
             kept = list;
             for (let i = 0; i < 2; i++) { const o = list[0].seal(); const got = bf.openVerifiedChunk(member.sk, poolKey, list[0].name, o); if (got) opened += 1; }
           }
-          return { ok: true, proved: new Map(list.map((x) => [x.name, { key: 'o1/m1/1/pool/' + x.name, lockedUntilMs: Date.now() + 40 * 86400000 }])), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] };
+          return { ok: true, proved: new Map(list.map((x) => [x.name, { key: 'o1/m1/1/pool/' + x.name, lockedUntilMs: Date.now() + 38 * 86400000 }])), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] };
         } });
       global.gc(); await new Promise((res) => setTimeout(res, 50)); global.gc();
       const extra = process.memoryUsage().arrayBuffers - base0;
@@ -813,8 +813,13 @@ test('C32 moved at every site, and the hooks that never answer', () => at(async 
     assert.equal(late, true, 'the late reject came, and was ignored');
     assert.equal(routes(cg).length, 0);
     const cr = relay(b);
-    const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise((res, rej) => setTimeout(() => rej(new Error('the re-gate answered too late')), 3000)) });   // rejects only long after the race
-    assert.equal(rr.pool.end, 'regate');
+    // The re-gate's timer (review round 8 W1): a hook that RESOLVES a valid go 500 ms after the call, against
+    // poolHookMs 50. Untimed, or timed on POOL_HOOK_MS, the run would take the go and go on.
+    const t0 = Date.now();
+    const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise((res) => setTimeout(() => res(ECHO()), 500)) });
+    const took = Date.now() - t0;
+    assert.equal(rr.pool.end, 'regate', rr.pool.because);
+    assert.ok(took < 450, `the race was lost at the timer, not at the answer (${took} ms)`);
     assert.equal(routes(cr).filter((x) => x === up.GRANT_ROUTE).length, 0);
     // a gate that moves the clock past the deadline before answering go
     const t1 = await newTable();

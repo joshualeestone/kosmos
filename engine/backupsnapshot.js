@@ -184,8 +184,8 @@ const POOL_TABLE_METHODS = ['peek', 'statOf', 'entry', 'prove', 'demote', 'drop'
 /* input.pool read once, at entry: its three fields (and the bucket's prefix) copied, so every later site reads the same
    values. Null for a non-object or one whose fields cannot be read. */
 function pinOf(p) {
-  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
-  try {
+  try {   // Array.isArray throws on a revoked Proxy, so it is inside too
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
     const b = p.bucket;
     const bucket = b && typeof b === 'object' && !Array.isArray(b) ? { prefix: b.prefix } : b;
     return { table: p.table, bucket, deadlineMs: p.deadlineMs };
@@ -224,7 +224,8 @@ function poolAnswer(r, sp, threw) {
   const moveAll = sp.past && pool.end !== 'precheck';
   for (const [k, v] of Object.entries(r)) {
     if (k === 'pool') continue;
-    if (moveAll && !POOL_TOP_KEYS.has(k)) pool[k] = v; else out[k] = v;
+    // Under pool, the ending's own key (its code, end, reason) wins over a top-level one of the same name.
+    if (moveAll && !POOL_TOP_KEYS.has(k)) { if (!(k in pool)) pool[k] = v; } else out[k] = v;
   }
   if (moveAll) out.because = POOL_FALL_BACK;
   out.pool = Object.assign(pool, { bucketPrefix: sp.bucketPrefix, charge: pairCopy(sp.charge), demoted: sp.demotedNames.size });
@@ -986,12 +987,13 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (problem) return poolEnd('input', problem);
   }
   const t = now();
-  // The bound every pool hook rests on: a deadline far past the first clock reading is refused (review 14).
-  if (poolMode && pin.deadlineMs > t + POOL_DEADLINE_AHEAD_MS) return poolEnd('input', 'the pool deadline is more than 15 minutes ahead');
   // A Date can hold only about 275,000 years either side of 1970: past that, periodOf reads "NaN-WNaN".
   // And within years -9999 to 9999, outside which the coordinator labels periods differently ("p<start>").
   const usable = (x) => Number.isFinite(x) && Number.isFinite(new Date(x).getTime()) && Math.abs(new Date(x).getUTCFullYear()) <= 9998;   // 9998: an ISO week year can run one past the calendar's
   if (!usable(t)) return fail('this computer\'s clock gave no usable time');
+  // The bound every pool hook rests on: a deadline far past the first clock reading is refused (review 14). After the
+  // clock check, so the bound is measured from a usable reading.
+  if (poolMode && pin.deadlineMs > t + POOL_DEADLINE_AHEAD_MS) return poolEnd('input', `the pool deadline is more than ${POOL_DEADLINE_AHEAD_MS / 60000} minutes ahead`);
   // Past the refusals: every later answer carries the fixed sentence, and the given bucket is the run's (section 2:
   // bucketPrefix is null on every refusal).
   if (poolMode) { state.pool.past = true; state.pool.bucketPrefix = pin.bucket ? pin.bucket.prefix : null; }
@@ -1380,15 +1382,19 @@ async function snapshotInner(input, deps, added, state, fail) {
     for (const n of sr && Array.isArray(sr.demoted) ? sr.demoted : []) state.pool.demotedNames.add(n);
     // Only a full figure replaces the last one, and it keeps the charge storeBatch read it at (review 9 W1, 16 W3).
     // A figure without the charge it was read at is not adopted: the run's later, larger charge would grant more room.
-    if (sr && fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining)) { lastRem = pairCopy(sr.remaining); lastAt = pairCopy(sr.chargeAtRemaining); roomDue = true; }
+    // The charge it was read at cannot be past the run's own: a larger one would subtract less than was spent.
+    const usableFigure = sr && fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining)
+      && sr.chargeAtRemaining.objects <= run.charge.objects && sr.chargeAtRemaining.bytes <= run.charge.bytes;
+    if (usableFigure) { lastRem = pairCopy(sr.remaining); lastAt = pairCopy(sr.chargeAtRemaining); roomDue = true; }
     if (!sr || sr.ok !== true) return poolEnd((sr && sr.end) || 'weekly', (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
     // A figure the run cannot use in full (a count null, or no charge beside it) would let it spend on an older one
     // (review round 4 W3, round 6 W1).
-    if (sr.remaining != null && !(fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining))) return poolEnd('budget', 'the pool walk answered a remaining figure it cannot use');
+    if (sr.remaining != null && !usableFigure) return poolEnd('budget', 'the pool walk answered a remaining figure it cannot use');
     for (const it of batch) {
       const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
       // Its own pool key, locked at least to the manifest's floor: what c3's manifest will name (review round 6 N2).
-      if (!got || got.key !== poolKeyOf(ctx, it.name) || !Number.isSafeInteger(got.lockedUntilMs) || got.lockedUntilMs < ctxManifestLock) {
+      if (!got || got.key !== poolKeyOf(ctx, it.name) || !Number.isSafeInteger(got.lockedUntilMs) || got.lockedUntilMs < ctxManifestLock
+        || got.lockedUntilMs > t + LOCK_MAX_MS + 3600 * 1000) {   // the bound uploadManifest puts on a lock end (:141)
         return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
       }
       stored[it.name] = { key: got.key, lockedUntilMs: got.lockedUntilMs };

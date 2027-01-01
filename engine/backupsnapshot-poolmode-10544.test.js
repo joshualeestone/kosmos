@@ -288,6 +288,11 @@ test('C1 input.pool is read once: each of its fields and the bucket prefix, at e
     assert.equal(r2.ok, false);
     assert.equal(r2.pool.end, 'input', r2.pool.because);
     assert.equal(r2.pool.because, 'the pool input is not an object');
+    // A revoked Proxy as input.pool (review round 8 N2): even Array.isArray throws on it; takeSnapshot answers input.
+    const rev = Proxy.revocable({}, {});
+    rev.revoke();
+    const r4 = await take(k, w, t, { pool: rev.proxy });
+    assert.equal(r4.pool.end, 'input', r4.pool.because);
     // And bucketPrefix stays null on a refusal even with a bucket given (review round 6 N7).
     const rf = await take(k, w, t, { pool: { table: t, bucket: { prefix: 'bp/' }, deadlineMs: Date.now() + 16 * 60 * 1000 } });
     assert.equal(rf.pool.end, 'input');
@@ -501,6 +506,11 @@ test('C17 endings: each forced ending falls through with the fixed sentence and 
   common(pa, 'weekly', 'poolAnswer with unnamed keys');
   const pc = snap.poolAnswer({ ok: false, because: 'x', added: new Map(), bucket: null, staleIndex: true, pool: { end: 'precheck', fallThrough: false, reason: null } }, sp(), false);
   assert.equal(pc.staleIndex, true, 'a pre-check keeps its flags at the top');
+  // The ending's own pool keys win over top-level ones of the same name (review round 8 N3).
+  const po = snap.poolAnswer({ ok: false, because: 'x', added: new Map(), bucket: null, code: 'top', reason: 'top', end: 'top', pool: { end: 'weekly', fallThrough: true, reason: 'failure', code: 'mine' } }, sp(), false);
+  assert.equal(po.pool.code, 'mine');
+  assert.equal(po.pool.end, 'weekly');
+  assert.equal(po.pool.reason, 'failure');
   try {
     for (const end of ['weekly', 'access', 'breaker', 'rotate', 'budget', 'poolOff', 'member']) {
       const r = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => ({ ok: false, end, because: `the pool walk: ${end}`, code: 'c1' })).fn });
@@ -728,6 +738,12 @@ test('C35 (c) the gate timer on a real epoch clock and the far-deadline refusal'
     const bad = await take(k, w, t, {}, { now: () => NaN });
     assert.equal(bad.because, 'this computer\'s clock gave no usable time');
     assert.equal(bad.pool.end, 'failed');
+    // A first reading far in the past (review round 8 N5): the clock check runs before the 15-minute refusal, which
+    // would otherwise see every deadline as far ahead of it.
+    const old = await take(k, w, t, {}, { now: () => -1e16 });
+    assert.equal(old.pool.end, 'failed', old.pool.because);
+    assert.equal(old.because, 'this computer\'s clock gave no usable time');
+    assert.equal(far.pool.because, 'the pool deadline is more than 15 minutes ahead');
   } finally { w.done(); }
 });
 
@@ -886,7 +902,7 @@ test('C37 in c2c: a partial figure ends budget, from a storeBatch answer or the 
     t.setStat(Object.assign({}, t.statOf('a/three.txt'), { names: [crypto.createHash('sha256').update('d').digest('hex')] }));
     const R = { objects: 90000, bytes: 2 ** 49 };
     const seen = [];
-    const store = fakeStore((i, items, run) => (i === 1 ? { remaining: { ...R }, chargeAtRemaining: { objects: 1, bytes: 0 } } : { remaining: { objects: 5, bytes: null }, chargeAtRemaining: { objects: 2, bytes: 0 } }));
+    const store = fakeStore((i, items, run) => (i === 1 ? { remaining: { ...R }, chargeAtRemaining: { ...run.charge } } : { remaining: { objects: 5, bytes: null }, chargeAtRemaining: { objects: 2, bytes: 0 } }));
     const r = await take(k, w, t, {}, { batchBytes: 1, poolStoreBatch: store.fn, poolRegate: (v) => { seen.push(v); return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
     // Review round 4 W3: batch 2's partial figure (bytes null) would fail toward more room; the run ends budget there.
     assert.equal(r.pool.end, 'budget', r.pool.because);
@@ -910,11 +926,18 @@ test('C37 in c2c: a partial figure ends budget, from a storeBatch answer or the 
     // Review round 6 W1: not adopted, and not spent past either: the run ends budget at that answer.
     assert.equal(r2.pool.end, 'budget', r2.pool.because);
     assert.equal(store2.calls.length, 1, 'no batch after the figure it could not use');
+    // A charge beside the figure past the run's own (review round 8 N4): it would subtract less than was spent.
+    const t4 = await newTable();
+    await prime(k, w, t4);
+    const store4 = fakeStore((i, items, run) => (i === 1 ? { remaining: { objects: 90000, bytes: 2 ** 49 }, chargeAtRemaining: { objects: run.charge.objects + 1, bytes: 0 } } : {}));
+    const r4 = await take(k, w, t4, {}, { batchBytes: 1, poolStoreBatch: store4.fn });
+    assert.equal(r4.pool.end, 'budget', r4.pool.because);
+    assert.equal(store4.calls.length, 1);
     // CONTROL: the same full figure WITH its charge is adopted and the run goes on.
     const t3 = await newTable();
     await prime(k, w, t3);
     t3.setStat(Object.assign({}, t3.statOf('a/three.txt'), { names: [crypto.createHash('sha256').update('d').digest('hex')] }));
-    const store3 = fakeStore((i) => (i === 1 ? { remaining: { objects: 90000, bytes: 2 ** 49 }, chargeAtRemaining: { objects: 1, bytes: 0 } } : {}));
+    const store3 = fakeStore((i, items, run) => (i === 1 ? { remaining: { objects: 90000, bytes: 2 ** 49 }, chargeAtRemaining: { ...run.charge } } : {}));
     const r3 = await take(k, w, t3, {}, { batchBytes: 1, poolStoreBatch: store3.fn });
     assert.equal(r3.pool.end, 'noManifest', r3.pool.because);
     assert.ok(store3.calls.length > 1);
@@ -960,11 +983,14 @@ test('C20 keys: an ok storeBatch answer without a usable key for every item ends
     const ok = (x) => `o1/m1/1/pool/${x.name}`;
     for (const [label, keyOf, lockOf] of [['an empty key', () => '', null], ['a number', () => 5, null], ['no key', () => undefined, null],
       ['another name\'s key', (x) => `o1/m1/1/pool/${'0'.repeat(x.name.length)}`, null], ['another owner\'s key', (x) => `o1/m2/1/pool/${x.name}`, null],
-      ['a NaN lock', ok, () => NaN], ['a lock one below the floor', ok, () => FLOOR() - 1], ['a fractional lock', ok, () => FLOOR() + 0.5]]) {
+      ['a NaN lock', ok, () => NaN], ['a lock one below the floor', ok, () => FLOOR() - 1], ['a fractional lock', ok, () => FLOOR() + 0.5],
+      ['a lock past the ceiling uploadManifest allows', ok, () => Date.now() + 39 * DAY + 2 * 3600 * 1000]]) {
       const store = fakeStore((i, items) => ({ proved: new Map(items.map((x) => [x.name, { key: keyOf(x), lockedUntilMs: lockOf ? lockOf() : FLOOR() + DAY }])) }));
       const r = await take(k, w, await newTable(), {}, { poolStoreBatch: store.fn });
       assert.equal(r.pool.end, 'weekly', label);
       assert.match(r.pool.because, /without a key for every chunk/, label);
     }
+    const rc = await take(k, w, await newTable(), {}, { poolStoreBatch: fakeStore((i, items) => ({ proved: new Map(items.map((x) => [x.name, { key: ok(x), lockedUntilMs: Date.now() + 38 * DAY }])) })).fn });
+    assert.equal(rc.pool.end, 'noManifest', `CONTROL: a lock inside the ceiling: ${rc.pool.because}`);
   } finally { w.done(); }
 });
