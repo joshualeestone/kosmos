@@ -20,7 +20,7 @@ Mona Lisa, PR #12096 (store badge only): render-dm-picture-hold-11094 ran first 
 
 In every direct-conversation arm, at the control that failed in WebKit (anchoring off, 400 px: the pictures above the reader load and grow by more
 than a screen), keep the fixed `DELAY * 4` wait as the minimum, then wait up to 10 s more until 2 pictures above the
-reader have loaded, which is exactly what the control counts. The pictures are `loading="lazy"`, so the wait is for
+reader have loaded, the count the control checks (its height half follows from two loaded pictures with today's fixture). The pictures are `loading="lazy"`, so the wait is for
 those pictures only, never for every picture. Only WebKit's first page needed it; on every other arm the pictures are already in and the loop ends on its first read.
 
 ## Rejected
