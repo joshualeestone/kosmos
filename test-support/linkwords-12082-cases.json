@@ -1,0 +1,61 @@
+{
+  "about": "kosmos#12082: how each entry in a message's links list is read: the link's own words between its number and its site, today's wording when it has none (a bare address, or words that are only the address). Read by the Android JVM test (ChatMarkdownTest, against ChatMarkdown.linkLabels(tableMessageLinkItems)) and the iPhone logic suite (ios/LogicTests/main.swift, against Board.messageLinkChoices), so the two phones cannot drift apart. Each case: a message (with a table, since Android lists the links of table messages) and the labels in order.",
+  "cases": [
+    {
+      "name": "each link's own words, all to one site",
+      "text": "| item | link |\n|---|---|\n| 1 | [release notes](https://github.com/o/r/releases) |\n| 2 | [the open issues](https://github.com/o/r/issues) |\n| 3 | [the roadmap](https://github.com/o/r/wiki/Roadmap) |",
+      "labels": [
+        "Open link 1, release notes, to github.com",
+        "Open link 2, the open issues, to github.com",
+        "Open link 3, the roadmap, to github.com"
+      ]
+    },
+    {
+      "name": "a bare address keeps today's wording",
+      "text": "| item | link |\n|---|---|\n| 1 | https://github.com/o/r |\n| 2 | https://github.com/o/s |",
+      "labels": [
+        "Open link 1 to github.com",
+        "Open link 2 to github.com"
+      ]
+    },
+    {
+      "name": "words that are only the address are not read",
+      "text": "| item | link |\n|---|---|\n| 1 | [github.com/o/r](https://github.com/o/r) |\n| 2 | [https://www.x.example/](https://x.example) |\n| 3 | [WWW.X.EXAMPLE](https://x.example/p) |",
+      "labels": [
+        "Open link 1 to github.com",
+        "Open link 2 to x.example",
+        "Open link 3 to x.example"
+      ]
+    },
+    {
+      "name": "emphasis marks are not words",
+      "text": "| item | link |\n|---|---|\n| 1 | [**Release** notes](https://a.example/r) |\n| 2 | [`v2` notes](https://a.example/v2) |",
+      "labels": [
+        "Open link 1, Release notes, to a.example",
+        "Open link 2, v2 notes, to a.example"
+      ]
+    },
+    {
+      "name": "one link is not numbered",
+      "text": "| item | link |\n|---|---|\n| 1 | [notes](https://a.example/n) |",
+      "labels": [
+        "Open link, notes, to a.example"
+      ]
+    },
+    {
+      "name": "a link in the words around the table is numbered first",
+      "text": "See [the plan](https://p.example/x)\n\n| item | link |\n|---|---|\n| 1 | [one](https://t.example/1) |",
+      "labels": [
+        "Open link 1, the plan, to p.example",
+        "Open link 2, one, to t.example"
+      ]
+    },
+    {
+      "name": "long words are cut at 60",
+      "text": "| item | link |\n|---|---|\n| 1 | [a very long title for the notes of this release that goes on and on past the cap](https://a.example/l) |",
+      "labels": [
+        "Open link, a very long title for the notes of this release that goes on…, to a.example"
+      ]
+    }
+  ]
+}

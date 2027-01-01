@@ -91,6 +91,33 @@ class ChatMarkdownTest {
         assertEquals(listOf("Open link to a.example"), ChatMarkdown.linkActionLabels(listOf("https://a.example/x")))
         // Control: a message without a table keeps its links as their own stops, so none are given here.
         assertEquals(emptyList<String>(), ChatMarkdown.tableMessageLinks("See https://a.example/x | and a pipe"))
+        // kosmos#12082: the sheet reads the "here" of [here](...) as that link's own words; the bare address has none.
+        assertEquals(listOf("Open link 1 to a.example", "Open link 2, here, to b.example"),
+            ChatMarkdown.linkLabels(ChatMarkdown.tableMessageLinkItems(m)))
+    }
+
+    // kosmos#12082: test-support/linkwords-12082-cases.json, the cases the iPhone (ios/LogicTests/main.swift) reads too.
+    @Test fun theSharedLinkWordCasesReadAsTheIphoneReadsThem() {
+        val cases = BoardJson.parse(repoFile("test-support/linkwords-12082-cases.json").readText())!!["cases"] as List<*>
+        assertTrue("the shared link word cases were read (${cases.size})", cases.size >= 7)
+        for (c in cases) {
+            c as Map<*, *>
+            val name = c["name"] as String
+            val want = (c["labels"] as List<*>).map { it as String }
+            assertEquals("case '$name'", want, ChatMarkdown.linkLabels(ChatMarkdown.tableMessageLinkItems(c["text"] as String)))
+        }
+    }
+
+    @Test fun aLinksOwnWordsAreReadOnlyWhenTheyAreNotTheAddress() {
+        assertEquals("release notes", ChatMarkdown.linkWords("  release \n notes ", "https://g.example/r"))
+        assertEquals(null, ChatMarkdown.linkWords("   ", "https://g.example/r"))
+        assertEquals(null, ChatMarkdown.linkWords("G.example/r/", "https://g.example/r"))
+        assertEquals(null, ChatMarkdown.linkWords("www.g.example", "https://g.example/r"))
+        assertEquals("g.example/other", ChatMarkdown.linkWords("g.example/other", "https://g.example/r"))
+        // Cut by code points, so an emoji (two UTF-16 units) is never split, as the iPhone counts unicode scalars.
+        val cut = ChatMarkdown.linkWords("\uD83D\uDE00".repeat(70), "https://g.example/r")!!
+        assertEquals(ChatMarkdown.linkWordsMax + 1, cut.codePointCount(0, cut.length))
+        assertTrue(cut.endsWith("\uD83D\uDE00\u2026"))
     }
 
     // MARK: kosmos#9696's column fitting, the iPhone's own cases (ios/LogicTests/room on main).

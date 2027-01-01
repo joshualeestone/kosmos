@@ -3562,7 +3562,7 @@ struct MessageTableView: View {
         let rows = table.rows.map { $0.map(format) }
         let drawn = Board.MessageTable(header: head.map { String($0.characters) }, aligns: table.aligns,
                                        rows: rows.map { $0.map { String($0.characters) } })
-        let links = (head + rows.flatMap { $0 }).flatMap { Board.links(in: $0) }
+        let links = (head + rows.flatMap { $0 }).flatMap { Board.linkItems(in: $0) }   // kosmos#12082: with their own words
         let floors = columnFloors(table, drawn: drawn)
         // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
         // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
