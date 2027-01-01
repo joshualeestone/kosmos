@@ -332,3 +332,31 @@ test('a null rules hash gives statEntries [] end to end (code review c2b 1 W4)',
   } finally { sh._recorded.set(at, real); w.done(); }
   assert.equal(typeof sh.scanRulesHash(), 'string', 'restored');
 });
+
+test('a set rebuilt BETWEEN two files keys the second file under the new set, as a fresh run would (code review c2b 2 W1)', async () => {
+  const w = tree({ 'a/one.txt': Buffer.from('one\n'), 'a/two.txt': Buffer.from('two\n') });
+  const k = keys();
+  try {
+    sm.setKnownSecrets(SET_A);
+    const mixed = await take(k, { root: w.root }, store(), { entryHook: (f) => { if (f.path === 'a/two.txt') sm.setKnownSecrets(SET_B); } });
+    sm.setKnownSecrets(SET_A);
+    const underA = byPath(await take(k, { root: w.root }, store()));
+    sm.setKnownSecrets(SET_B);
+    const underB = byPath(await take(k, { root: w.root }, store()));
+    const m = byPath(mixed);
+    assert.notEqual(underA.get('a/two.txt').scanKey, underB.get('a/two.txt').scanKey, 'CONTROL: the two sets key differently');
+    assert.equal(m.get('a/one.txt').scanKey, underA.get('a/one.txt').scanKey, 'the first file was read under A');
+    assert.equal(m.get('a/two.txt').scanKey, underB.get('a/two.txt').scanKey, 'the second file was read under B');
+  } finally { sm.setKnownSecrets(SET_A); w.done(); }
+});
+
+test('the racy margin is 2000 ms: a read 1999 ms after the stamp writes none, one 2001 ms after writes one (code review c2b 2 N1)', async () => {
+  const w = tree({ 'a/one.txt': Buffer.from('one\n') });
+  try {
+    const st = fs.statSync(path.join(w.root, 'a/one.txt'), { bigint: true });
+    const stampMs = Number((st.mtimeNs > st.ctimeNs ? st.mtimeNs : st.ctimeNs) / 1000000n);
+    const at = async (d) => (await take(keys(), { root: w.root }, store(), { statClock: () => stampMs + d })).statEntries.length;
+    assert.equal(await at(1999), 0);
+    assert.equal(await at(2001), 1);
+  } finally { w.done(); }
+});

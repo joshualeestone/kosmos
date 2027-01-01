@@ -55,7 +55,7 @@ const PATTERNS = [
  */
 let knownForms = [];
 let knownSignature = null;
-let indexBuilds = 0;   // for tests: how many times the index was rebuilt
+let indexBuilds = 0;   // how many times the index was rebuilt (tests, and a backup's stat entries: knownSetBuilds)
 /* kosmos#10544 c2b (plan section 1, the KNOWN-SECRETS SIGNATURE in a backup's scan key): an HMAC under the given key
    of the current set's signature, so no digest of secret values is ever stored. null while no set is loaded or after
    a build that threw (knownSignature null): a backup then writes no stat entry, since an unloaded and a half-built
@@ -1667,10 +1667,10 @@ function describeFired(fired) {
   return fired.map((f) => `${f.kind} x${f.count}`).join(', ');
 }
 
-/* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
 /* kosmos#10544 c2b: how many times the known-secrets index has been built, for production. A stat entry is written only when
-   this and knownSecretsTag read the same before and after the file (the tag alone cannot see a set that went A, B, A).
-   fragmentIndexStats stays a test seam. */
+   this reads the same before and after the file (the tag alone cannot see a set that went A, B, A, and every rebuild,
+   one that throws included, raises it). */
 function knownSetBuilds() { return indexBuilds; }
+/* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
 function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds, maskCacheEntries: maskCache.size }; }
 module.exports = { MASK, WITHHELD, UNCHECKED, mask, maskUncached, describeFired, setKnownSecrets, knownSecretsTag, knownSetBuilds, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };

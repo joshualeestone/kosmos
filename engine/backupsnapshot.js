@@ -721,6 +721,10 @@ function upperBound(f, maxFile) {
  *     planGb       a personal backup's plan in GB of files: sizes the run to it (see PLAN_BYTES_PER_GB)
  * Every answer carries manifestAsks (kosmos#12032: manifest grant requests sent, each charged by the coordinator) and,
  * when one was sent, askedAt (when the first was). A stored manifest also carries sealedHash.
+ * kosmos#10544 c2b: with a 32-byte poolNamingKey every answer also carries statEntries (the pool table's stat entries,
+ * possibly empty) or statEntriesDropped: true (entry building threw; none of this run's entries can be trusted), so c3
+ * can tell a dropped run from an empty one. Without that key it carries neither. Seams for tests: deps.yielder (the
+ * pause factory), deps.scanFile, deps.statClock (default Date.now), deps.entryHook(f), deps.pieceHook, deps.statEntryOf.
  * Resolves { ok: true, manifestKey, files, skipped, skippedList (at most SKIPS_REPORTED { path, why }), uploaded, reused, added, bucket, poolNames? } or
  * { ok: false, because, code?, status? (an upload's refusal code and HTTP status), retryLater?, newPeriod?, grantedPeriod?, staleIndex?, tooLarge?, overAllowance?, grantSpent?, unsure?, otherEpoch?, added, bucket }.
  *   chargedPeriod (kosmos#12032): on a manifest stored under another period's key (newPeriod), that key's period: the
