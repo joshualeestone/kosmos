@@ -1940,3 +1940,24 @@ Blind opus round: 0 B, 1 W, 0 C, 5 N. All folded.
 
 Weakest premise: N3 is checked through a stand-in storeBatch; the real one already ends moved/bucket on a grant under
 another bucket when it is given the run's, so this arm covers an answer the real callee should never give.
+
+### Review round 11 (01-01)
+
+Blind sonnet round: 0 B, 1 W, 0 C, 5 N. All folded.
+
+- W1: the pool.stored lock ceiling reads the clock after each storeBatch answer (tLock + LOCK_MAX_MS + 1 h), as
+  uploadManifest does at its check, not the run's start. C20 keys arm: a run 30 minutes into a period, the clock 6
+  days on (same period) at storeBatch, a lock 44 days past the start, reaches noManifest. Mutant (t instead) red.
+  Call: the new reading fails closed when unusable (failed, the clock sentence), else a NaN would refuse every lock as
+  weekly. That moved the C17 usable(tEnd) arm's NaN to the second reading after storeBatch (premise: two readings),
+  and a new C17 arm covers the lock reading itself. Mutant (no usable check there) red. The doc comment states the rule.
+- N2: C35 (c) arm: no poolHookMs, a re-gate answering go after 20 ms, noManifest. Mutant (default 1 ms) red.
+- N3: both hook views are frozen at the top level; C35 (c) arm writes two fields of each and expects a TypeError.
+  Mutants (either view unfrozen) red.
+- N4: the lock comment names LOCK_MAX_MS, not a line; engine.reachable's storedMatches excuse names the PUT's ETag
+  test in putNames, not backuppoolwalk.js:320.
+- N5: C15's child execFileSync has timeout 120000.
+- N6: C17 asserts only afterGate === 1, not five clock readings. The round 5 swapped-order mutant rerun: red.
+
+Weakest premise: the W1 arm moves the clock only inside storeBatch, so it shows the ceiling is read after the
+answer, not that no earlier reading (the gate's) is used; the t mutant is the one it was built to catch.

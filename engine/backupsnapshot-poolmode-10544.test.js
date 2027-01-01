@@ -553,10 +553,16 @@ test('C17 endings: each forced ending falls through with the fixed sentence and 
     assert.equal(sawUnjumped, true, 'premise: storeBatch saw the un-jumped clock');
     common(r, 'newPeriod', 'tEnd period');
     assert.equal(r.pool.newPeriod, true);
-    // usable(tEnd): NaN after the last storeBatch answers failed with the fixed sentence
-    let done1 = false;
-    const rn = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => { done1 = true; return {}; }).fn, now: () => (done1 ? NaN : Date.now()) });
+    // usable(tEnd): NaN after the last storeBatch answers failed with the fixed sentence. The first reading after it
+    // is the lock ceiling's (review round 11 W1), so NaN comes from the second on.
+    let done1 = false, after1 = 0;
+    const rn = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => { done1 = true; return {}; }).fn, now: () => (done1 && ++after1 > 1 ? NaN : Date.now()) });
     common(rn, 'failed', 'usable(tEnd)');
+    assert.equal(after1, 2, 'premise: the lock ceiling read the clock, then tEnd');
+    // The lock ceiling's own reading, NaN: failed too, not a refused lock (weekly).
+    let done2 = false;
+    const rl = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => { done2 = true; return {}; }).fn, now: () => (done2 ? NaN : Date.now()) });
+    common(rl, 'failed', 'usable(tLock)');
     // a context two weeks old: the :835 check, after past
     const old = keys({ period: snap.periodOf(Date.now() - 2 * WEEK) });
     const ro = await take(old, w, t);
@@ -566,12 +572,11 @@ test('C17 endings: each forced ending falls through with the fixed sentence and 
     const e = tree({ 'a/empty.txt': Buffer.alloc(0) });
     // The clock jumps three weeks from the first reading after the after-gate deadline check, so any period check
     // placed above the nothing check would read the new period (review round 5 W1).
-    let calls = 0, gated = false, afterGate = 0;
+    let gated = false, afterGate = 0;
     const re = await take(k, e, t, {}, {
       poolGate: () => { gated = true; return GO(); },
-      now: () => { calls += 1; if (!gated) return Date.now(); afterGate += 1; return afterGate > 1 ? Date.now() + 3 * WEEK : Date.now(); } });
+      now: () => { if (!gated) return Date.now(); afterGate += 1; return afterGate > 1 ? Date.now() + 3 * WEEK : Date.now(); } });
     common(re, 'nothing', 'only empty files');
-    assert.equal(calls, 5, 'premise: five clock readings (first, prediction, predictFiles, gate timer, after-gate check); a new one must be placed deliberately');
     assert.equal(afterGate, 1, 'premise: only the after-gate check read the clock after the gate');
     e.done();
     // a throwing scan on the second file: threw
@@ -754,6 +759,16 @@ test('C35 (c) the gate timer on a real epoch clock and the far-deadline refusal'
     assert.equal(old.pool.end, 'failed', old.pool.because);
     assert.equal(old.because, 'this computer\'s clock gave no usable time');
     assert.equal(far.pool.because, 'the pool deadline is more than 15 minutes ahead');
+    // The re-gate's default time limit (review round 11 N2): no poolHookMs, a hook answering go after 20 ms.
+    const slow = await take(k, w, t, {}, { poolRegate: () => new Promise((res) => setTimeout(() => res({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }), 20)) });
+    assert.equal(slow.pool.end, 'noManifest', slow.pool.because);
+    // Both hook views are frozen at the top level too (review round 11 N3): a write to one of their fields throws.
+    const writes = [];
+    const tryWrite = (x, f) => { try { x[f] = null; writes.push(`${f} written`); } catch (e) { writes.push(e instanceof TypeError ? `${f} refused` : `${f} other`); } };
+    const fr = await take(k, w, t, {}, { poolGate: (x) => { tryWrite(x, 'files'); tryWrite(x, 'skippedExtra'); return GO(); },
+      poolRegate: (x) => { tryWrite(x, 'phase'); tryWrite(x, 'asked'); return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
+    assert.equal(fr.pool.end, 'noManifest', fr.pool.because);
+    assert.deepEqual([...new Set(writes)], ['files refused', 'skippedExtra refused', 'phase refused', 'asked refused']);
   } finally { w.done(); }
 });
 
@@ -1036,5 +1051,17 @@ test('C20 keys: an ok storeBatch answer without a usable key for every item ends
     const given2 = { pool: { table: await newTable(), bucket: { prefix: 'h/bucket/' }, deadlineMs: Date.now() + 60000 } };
     const rmc = await take(k, w, null, given2, { poolStoreBatch: fakeStore(() => ({ bucketPrefix: 'h/bucket/' })).fn });
     assert.equal(rmc.pool.end, 'noManifest', `CONTROL: the same bucket goes on: ${rmc.pool.because}`);
+    // The ceiling is read at the check, as uploadManifest reads it (review round 11 W1): the run starts 30 minutes
+    // into this period, the clock moves 6 days on (the same period) when storeBatch is called, and the lock is
+    // 38 days past that, which is past the run's start plus LOCK_MAX_MS and an hour.
+    const base = MONDAY + Math.floor((Date.now() - MONDAY) / WEEK) * WEEK + 30 * 60 * 1000;
+    let moved = false;
+    const kLong = keys({ period: snap.periodOf(base) });
+    const rl = await take(kLong, w, await newTable(), { pool: { table: await newTable(), bucket: null, deadlineMs: base + 10 * 60 * 1000 } }, {
+      now: () => (moved ? base + 6 * DAY : base),
+      poolStoreBatch: fakeStore((i, items, run, b0) => { moved = true; for (const v of b0.proved.values()) v.lockedUntilMs = base + 44 * DAY; return {}; }).fn });
+    assert.equal(snap.periodOf(base + 6 * DAY), snap.periodOf(base), 'premise: one period');
+    assert.ok(base + 44 * DAY > base + 39 * DAY + 3600 * 1000, 'premise: past the start-time ceiling');
+    assert.equal(rl.pool.end, 'noManifest', rl.pool.because);
   } finally { w.done(); }
 });
