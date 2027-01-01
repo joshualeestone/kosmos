@@ -47,10 +47,13 @@ test('#12105 CONTROL: a key split by one control byte inside the same random byt
     assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, whole)).action, 'skip', `seed ${seed}: the whole token`);
     assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, split)).action, 'skip', `seed ${seed}: the token split by \\x01`);
   }
-  // And a known key split at its prefix, as #5535 checks in a small blob, now inside random bytes.
+  // And a known key split after its prefix and again in its body, so no piece fires alone (checked first), now
+  // inside random bytes.
   const key = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
-  const sk = Buffer.concat([Buffer.from(' sk-ant-'), Buffer.from([1]), Buffer.from(`${key.slice(7)} `)]);
-  assert.equal(bs.scanFile('agents/a/k.bin', at(rnd('b', 2 * MIB), MIB, sk)).action, 'skip', 'sk-ant- then \\x01 then the rest');
+  const pieces = [key.slice(0, 13), key.slice(13, 33), key.slice(33)];
+  for (const p of pieces) assert.equal(sm.mask(p, { plain: true }).fired.length, 0, `precondition: ${p.length} characters fire nothing alone`);
+  const sk = Buffer.concat([Buffer.from(` ${pieces[0]}`), Buffer.from([1]), Buffer.from(pieces[1]), Buffer.from([1]), Buffer.from(`${pieces[2]} `)]);
+  assert.equal(bs.scanFile('agents/a/k.bin', at(rnd('b', 2 * MIB), MIB, sk)).action, 'skip', 'sk-ant-api03- then \\x01, twice');
 });
 
 test('#12105 CONTROL: the split key is refused flush against random bytes, split twice, and as UTF-16 text', () => {
@@ -62,4 +65,13 @@ test('#12105 CONTROL: the split key is refused flush against random bytes, split
   // In UTF-16 one control character is a control byte next to a NUL: only the NUL-removed copy makes it lone.
   const u16 = Buffer.concat([Buffer.from(` ${TOKEN.slice(0, 16)}`, 'utf16le'), Buffer.from([1, 0]), Buffer.from(`${TOKEN.slice(16)} `, 'utf16le')]);
   assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, u16)).action, 'skip', 'a UTF-16 token split by U+0001');
+});
+
+test('#12105 CONTROL: a key split by one invisible UTF-8 character inside random bytes is still refused', () => {
+  const base = rnd('d', 2 * MIB);
+  for (const ch of ['\u200b', '\u200c', '\u200d', '\u2060', '\ufeff', '\u00ad', '\u00a0']) {
+    const split = Buffer.concat([Buffer.from(` ${TOKEN.slice(0, 16)}`), Buffer.from(ch, 'utf8'), Buffer.from(`${TOKEN.slice(16)} `)]);
+    const hex = ch.codePointAt(0).toString(16);
+    assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, split)).action, 'skip', `the token split by U+${hex}`);
+  }
 });
