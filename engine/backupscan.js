@@ -492,9 +492,9 @@ function binaryClean(bytes, kind) {
   // A key split by one control byte breaks a run (or drops a short prefix run): for non-media binaries, also read
   // the bytes with each LONE non-printable byte (printable on both sides) deleted. Not for media: it stitches image
   // noise together. kosmos#12105: deleting EVERY non-printable byte joined random-looking bytes (encrypted files,
-  // blobs) into one long printable run, and long_token, assigned_secret and url_credential fired on it: 16 of 20
+  // blobs) into one long printable run, and long_token, assigned_secret and url_credential fired on it: 17 of 20
   // random 2 MiB files and 10 of 10 at 8 MiB were left out of backups. Joining only across a lone byte keeps the
-  // split key and leaves random bytes in short runs (0 of 20 at 2 MiB; 1 of 10 at 8 and 32 MiB, an assigned_secret
+  // split key and leaves random bytes in short runs (0 of 20 refused at 2 MiB; 1 of 20 at 8 MiB, an assigned_secret
   // on a chance "Key=", stated). Residual, stated: a key split by two or more adjacent control bytes, as before
   // this view existed, is caught only by its other views (its known form, a run of 8 or more).
   if (!media) views.push(latin.replace(/(?<=[\x20-\x7e\t\n])[^\x20-\x7e\t\n](?=[\x20-\x7e\t\n])/g, ''));
