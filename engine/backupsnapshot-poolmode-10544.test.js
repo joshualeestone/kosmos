@@ -241,6 +241,26 @@ test('C4 the allowance: an index that tips it refuses both ways; an empty index 
   } finally { w.done(); }
 });
 
+test('C4 the listing refusal: overlapping required roots answer as the weekly run, marked precheck, with no statOf', async () => {
+  const w = tree({ 'a/one.txt': text(20), 'a/sub/two.txt': text(20, 's') });
+  const k = keys(), t = await newTable();
+  try {
+    const roots = [{ name: 'outer', path: path.join(w.root, 'a') }, { name: 'inner', path: path.join(w.root, 'a', 'sub') }];
+    let stats = 0, gates = 0;
+    const real = t.statOf;
+    t.statOf = (...a) => { stats += 1; return real.apply(t, a); };
+    const rp = await take(k, w, t, { root: undefined, roots }, { poolGate: () => { gates += 1; return GO(); } });
+    const rw = await weekly(k, w, { root: undefined, roots });
+    assert.equal(rw.ok, false, 'premise: the weekly run refuses the listing');
+    assert.equal(rp.pool.end, 'precheck', rp.pool.because);
+    assert.equal(rp.pool.fallThrough, false);
+    assert.equal(rp.pool.reason, null);
+    assert.equal(rp.because, rw.because, 'the same sentence both ways');
+    assert.equal(stats, 0, 'no statOf');
+    assert.equal(gates, 0, 'no gate');
+  } finally { w.done(); }
+});
+
 test('C6 the gate answers: malformed ones end gate, go false ends choice, each with no relay request and no pass', async () => {
   const w = tree({ 'a/one.txt': text(20) });
   const k = keys(), t = await newTable();
@@ -553,8 +573,14 @@ test('C26 the listing: an optional root the index drops is dropped both ways; an
     assert.ok(views[0].skipped.some((s) => /opt2/.test(JSON.stringify(s))), 'opt2 named in skipped');
     assert.ok(paths(views[1]).some((p) => p.startsWith('opt2/')), 'CONTROL: an empty index takes opt2');
     // The weekly run with the same big index lists the same (its skipped list names opt2 too).
-    const rw = await weekly(k, w, { root: undefined, roots, index: big, bucket: 'bucket/' }, { uploadChunks: async () => ({ ok: false, because: 'stop here' }) });
-    assert.ok(rw.skippedList === undefined || true);
+    const rw = await weekly(k, w, { root: undefined, roots, index: big, bucket: 'bucket/' }, {
+      uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((b, i) => [b.name, `o1/acct1/1/${PERIOD}/w${i}${crypto.randomBytes(3).toString('hex')}`])), lockedUntil: new Map(batch.map((b) => [b.name, FLOOR()])), bucket: 'bucket/' }),
+      uploadManifest: async () => ({ ok: true, key: `o1/acct1/1/${PERIOD}/m26`, lockedUntilMs: FLOOR() }) });
+    assert.equal(rw.ok, true, rw.because);
+    const skipPaths = (list) => list.map((s) => s.path).sort();
+    assert.ok(rw.skippedList.some((s) => /opt2/.test(JSON.stringify(s))), 'the weekly run names opt2 in its skippedList');
+    assert.deepEqual(skipPaths(rw.skippedList), skipPaths(views[0].skipped), 'the same skips both ways');
+    assert.equal(rw.files, views[0].files.length, 'the same files listed both ways');
   } finally { w.done(); }
 });
 

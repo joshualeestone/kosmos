@@ -129,10 +129,7 @@ test('C20 end to end: run 1 stores every name once and writes no manifest; run 2
     const nu = nameOfFile(k, w, u);
     const rU = await take(k, tree({ 'a/u.txt': text(30, 'u') }), await newTable(), relay(b));
     assert.equal(rU.pool.end, 'noManifest');
-    const p = (await rU.pool.stored[nu]) && rU.pool.stored[nu];
-    assert.ok(p, 'premise: u stored');
-    const sealU = bf.sealNamedChunk(k.member.pk, k.poolKey, [...bf.chunkBuffer(text(30, 'u'))][0]).object;
-    void sealU;
+    assert.ok(rU.pool.stored[nu], 'premise: u stored');
     const stored = b.stored.get(keyOf(nu));
     await t2.addSeal(nu, { md5: crypto.createHash('md5').update(stored).digest('hex'), size: stored.length, period: PERIOD });
     await t2.prove(nu, { md5: crypto.createHash('md5').update(stored).digest('hex'), size: stored.length, lock: floor - 1 });
@@ -184,7 +181,6 @@ test('C5 the order: statOf and the gate, then the pass, then the re-gate, then p
   try {
     const t1 = await newTable();
     const r1 = await take(k, tree({ 'a/s.txt': text(20, 's') }), t1, relay(b));
-    const ns = Object.keys(r1.pool.stored)[0];
     const t = await primedFrom(r1, t1, () => FLOOR() - 1);
     for (const e of await statsOf(k, w)) t.setStat(e);
     const nc = nameOfFile(k, w, 'a/c.txt');
@@ -195,13 +191,12 @@ test('C5 the order: statOf and the gate, then the pass, then the re-gate, then p
     const c = relayK(b, r1, { after: (route) => log.push(route) });
     const r = await take(k, w, t, c, {}, { poolGate: () => { log.push('gate'); return GO(); }, poolRegate: () => { log.push('regate'); return ECHO(); } });
     assert.equal(r.pool.end, 'noManifest', r.pool.because);
-    const i = (x) => log.indexOf(x), last = (x) => log.lastIndexOf(x);
+    const i = (x) => log.indexOf(x);
     assert.ok(i('statOf') >= 0 && i('statOf') < i('gate'));
     assert.ok(i('gate') < i(up.EXTEND_ROUTE), 'the gate before the first /extend');
     const firstWalk = Math.min(...[i(up.POOL_HEAD_ROUTE), i(up.GRANT_ROUTE)].filter((x) => x >= 0));
     const lastPassExtend = log.slice(0, firstWalk).lastIndexOf(up.EXTEND_ROUTE);
     assert.ok(lastPassExtend < i('regate') && i('regate') < firstWalk, 'the re-gate after the pass and before the walk');
-    void last; void ns;
   } finally { w.done(); }
 }));
 
@@ -360,7 +355,8 @@ test('C14 (e) (f) (g) (h) (i) (k) the walk re-gate: the last full figure, a rais
   try {
     const t1 = await newTable();
     const r1 = await take(k, tree({ 'a/1.txt': text(20, '1'), 'a/2.txt': text(20, '2') }), t1, relay(b));
-    // (e) batch 1 (new file 3? no: 1) answers R; batch 2 holds only names PROVED past the floor (answers null); then a demotion.
+    // (e) w2 walks 0.txt (new: its batch is granted and answers R), then 1.txt (PROVED past the floor: its batch asks
+    // nothing and answers no figure), then 3.txt, whose stat entry names another name: demoted before its batch.
     const mk = async () => {
       const t = await primedFrom(r1, t1);
       t.setStat(Object.assign({}, st3.find((e) => e.path === 'a/3.txt'), { names: [crypto.createHash('sha256').update('z').digest('hex')] }));
@@ -370,8 +366,6 @@ test('C14 (e) (f) (g) (h) (i) (k) the walk re-gate: the last full figure, a rais
     const R = { objects: 900, bytes: 2 ** 40 };
     const w2 = tree({ 'a/0.txt': text(20, '0'), 'a/1.txt': text(20, '1'), 'a/3.txt': text(20, '3') });
     const st3 = await statsOf(k, w2);
-    // Order of the walk: 1 (proved, free), 2 (proved, free), 3 (new, demoted). So file 3's batch is the only granted one.
-    // Use a tree where a new file comes first: n first, then free 1, then demoted 3.
     const reset = keepOf(b);
     const t2 = await mk();
     const seen = [];
@@ -633,11 +627,33 @@ test('C29 D16: the pass stops between batches when the next would leave too litt
   const c = relay(b, { rows: [one], extendRemaining: { objects: wk.objects, bytes: 2 ** 40 } });
   const r = await px.extendPass({ macRequest: c.macRequest, now: Date.now }, m.t, m.names, { owner: OWNER, epoch: '1', floorMs: FLOOR(), bucket: null, weeklyCost: wk });
   assert.equal(r.end, 'access', r.because);
+  // The D16 stop with ONE 403 among successes: the batch is not all denied, so the denied name reads as missing; it is
+  // demoted (its proof dropped) before the budget stop. A demote that fails ends weekly instead.
+  const partial = async (failDemote) => {
+    const names = [], map = new Map();
+    for (let i = 0; i < 600; i++) { const x = h(`d16p ${failDemote} ${i}`); names.push(x); map.set(x, { proved: { md5: 'f'.repeat(32), size: 5000, lock: Date.now() + 2 * DAY }, seals: [] }); }
+    const t = { names: map, prove: async (x, q) => { map.get(x).proved = q; return true; },
+      demote: async (x) => { if (failDemote) throw new Error('the journal could not be written'); const e = map.get(x); if (!e || !e.proved) return false; e.proved = null; return true; } };
+    const first = names.slice(0, 500);
+    for (const x of first) b.stored.set(keyOf(x), Buffer.alloc(10));
+    const bad = first[250];
+    b.script.set(`RETENTION ${keyOf(bad)}`, [DENIED]);
+    const c = relay(b, { rows: first, extendRemaining: { objects: wk.objects + 99, bytes: 2 ** 40 } });
+    const r = await px.extendPass({ macRequest: c.macRequest, now: Date.now }, t, names, { owner: OWNER, epoch: '1', floorMs: FLOOR(), bucket: null, weeklyCost: wk });
+    assert.equal(routes(c).filter((x) => x === up.EXTEND_ROUTE).length, 1, 'premise: one /extend');
+    assert.equal(r.extended.length, 499, 'premise: every other extension answered 200');
+    return { r, t, bad };
+  };
+  const pb = await partial(false);
+  assert.equal(pb.r.end, 'budget', pb.r.because);
+  assert.ok(pb.r.demoted.includes(pb.bad), 'the denied name is demoted');
+  assert.equal(pb.t.names.get(pb.bad).proved, null, 'and its entry lost its proof');
+  const pf = await partial(true);
+  assert.equal(pf.r.end, 'weekly', pf.r.because);
 }));
 
 test('C29 D16 in the walk: storeBatch\'s in-walk extend stops between batches', () => at(async (b) => {
   const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
-  const t = await newTable();
   const wk = { objects: 10, bytes: 0 };
   const go = async (extra) => {
     const items = [];
@@ -647,7 +663,6 @@ test('C29 D16 in the walk: storeBatch\'s in-walk extend stops between batches', 
       { charge: { objects: 0, bytes: 0 }, worstCase: { objects: 5000, bytes: 2 ** 40 }, weeklyCost: wk });
     return { r, n: routes(c).filter((x) => x === up.EXTEND_ROUTE).length };
   };
-  void t;
   const a = await go(99);
   assert.equal(a.r.end, 'budget', a.r.because);
   assert.equal(a.n, 1);
@@ -785,7 +800,7 @@ test('C32 moved at every site, and the hooks that never answer', () => at(async 
     assert.equal(late, true, 'the late answer came, and was ignored');
     assert.equal(routes(cg).length, 0);
     const cr = relay(b);
-    const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise(() => {}) });
+    const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise((res, rej) => setTimeout(() => rej(new Error('the re-gate answered too late')), 3000)) });   // rejects only long after the race
     assert.equal(rr.pool.end, 'regate');
     assert.equal(routes(cr).filter((x) => x === up.GRANT_ROUTE).length, 0);
     // a gate that moves the clock past the deadline before answering go

@@ -105,9 +105,9 @@ async function storeBatch(deps, table, items, ctx, run) {
   let runBucket = null;
   // kosmos#10544 c2c: the last non-null remaining and the charge when it was read; the in-walk extends' demotions.
   let lastRem = null, lastRemCharge = null;
-  const demotedList = [];
+  const demotedSet = new Set();   // insertion order is the report order
   let before = new Set();
-  const bucketOut = () => ({ bucketPrefix: runBucket ? runBucket.prefix : null, remaining: lastRem, chargeAtRemaining: lastRemCharge, demoted: demotedList.slice() });
+  const bucketOut = () => ({ bucketPrefix: runBucket ? runBucket.prefix : null, remaining: lastRem, chargeAtRemaining: lastRemCharge, demoted: [...demotedSet] });
   const stop = (end, because, code, extra) => Object.assign({ ok: false, end, because, proved }, code ? { code } : {}, extra || {}, bucketOut());
   const count = (v) => Number.isSafeInteger(v) && v >= 0;
   const limit = (v) => v === null || count(v);
@@ -181,7 +181,7 @@ async function storeBatch(deps, table, items, ctx, run) {
       if (r.bucketPrefix) fixBucket(r.bucketPrefix);
       noteRemaining(r.remaining);
       // Its demotions, ok or not, before the branch below (plan poolmode-10544 section 9, review 5 W1).
-      for (const name of r.demoted || []) if (!before.has(name) && !demotedList.includes(name)) demotedList.push(name);
+      for (const name of r.demoted || []) if (!before.has(name)) demotedSet.add(name);
       if (!r.ok) {
         // What the pass extended before it ended is settled all the same: proved lists every name settled (review c2a r3 N2).
         for (const name of r.extended) { const e = await table.entry(name); if (e && e.proved && e.proved.lock >= ctx.floorMs) settle(name, e.proved.lock); }
