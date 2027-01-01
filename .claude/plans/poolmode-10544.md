@@ -1783,7 +1783,9 @@ Calls made while building c2c against this plan. Each names what was done, why, 
     against 135.1: without the copy a batch holds views that keep the files' buffers alive, which costs about the
     same. So the copy is not what dominates the walk; the section 7 fallback (a seal that re-reads the piece) is not
     needed on this figure.
-  - The ruling, verbatim: "Baron 01-01: c2c ships behind input.pool, which no production caller passes until slice
+  - The ruling is Baron's as PLAN OWNER, not a builder's call, and is written where d will see it: the "Memory gate"
+    paragraph under slice d in .claude/plans/poolup-10544.md (Order of work, d), a comment at the pool-mode entry in
+    backupsnapshot.js, and card #10544. Verbatim: "Baron 01-01: c2c ships behind input.pool, which no production caller passes until slice
     d, so the plan's 1 GiB stop line is moved to slice d: d may not turn pool mode on until the three-names-per-file
     heap at 500,000 files is under 1 GiB. If it is over today, d owns the fix (candidates: drop rows after the walk
     reads them, stream the prediction)."
@@ -1799,3 +1801,28 @@ Calls made while building c2c against this plan. Each names what was done, why, 
   clamp), which fires at once.
 - N5: answerCopy reads remaining only for the gate; C12's getter arm asserts a re-gate's remaining is never read.
 - N6: section 7 names the 10,000-item flush.
+
+### Review round 4 (01-01)
+
+- W1: the takeSnapshot comment now matches the code: the refusals keep their own sentence (input.pool's shape and the
+  15-minute refusal end input; an unusable first clock reading ends failed); past them POOL_FALL_BACK and the
+  allowlist, except a pre-check, which keeps its own sentence and flags with end precheck, fallThrough false and
+  reason null; the three deadline ends; a gate go held to roomLeft(remaining, zero, zero, worstCase, weeklyCost);
+  every batch after a full figure held to roomLeft; the re-gate once after a pass that SUCCEEDS.
+- W2: the 1 GiB ruling is marked as the plan owner's and written into poolup-10544.md's slice d (see round 3).
+- W3, the coordinator's call: noteRemaining and extendPass are unchanged (c2a's null-as-no-limit arms rest on them);
+  in c2c an ok pass answer or an ok storeBatch answer whose remaining is non-null but not a full figure ends budget.
+  A failing answer keeps its own end. C37 now asserts both (storeBatch: budget after batch 2, no batch 3; the pass:
+  a null count and a missing count end budget before any batch, none and full are the controls). This replaces the
+  earlier C37 arm, where a partial figure after a full one was kept and the run went on.
+- C4: the poolNamingKey input note says what it does now (poolNames in a weekly run, the only name in pool mode).
+- N5: the gate's deadline check is `!(now() <= deadlineMs)`, so a NaN clock ends deadline. No arm: deadlineMs is
+  refused unless finite, and a NaN at that one reading needs a clock that answers NaN only there.
+- N6: C35 (c) asserts the far refusal's top sentence is its own (equal to pool.because, not the fixed one), and a NaN
+  first clock reading answers its own sentence with end failed. Mutants: past set before the 15-minute refusal, and
+  before the usable-clock refusal, both red.
+- N7: the weekly manifest (and memberProof) is built only after the pool-mode return, so pool mode never builds or
+  signs it. The period-boundary check before it still applies to both.
+- N8: C20 keys asserts the weekly end's own sentence in place of `pool.stored === undefined`.
+- N9: input.pool is read once, in takeSnapshot; its table, bucket (and the bucket's prefix) and deadlineMs are copied
+  into state.pool.pin, and every site reads the copy. "C1 input.pool is read once" counts each getter at one read.

@@ -170,3 +170,14 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | check | mutant | red seen | run |
 |---|---|---|---|
 | C12 N5 r3 | the re-gate answer copied with its remaining (read) | yes | rc 1, 1 of 1 failed |
+
+## Review round 4 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C1 N9 | the pin read again from input.pool | yes | rc 1, 1 of 1 failed |
+| C20 keys | a present entry with any key accepted (re-run on the because assertion) | yes | rc 1, 1 of 1 failed |
+| C35 (c) N6 | past set before the 15-minute refusal | yes | rc 1, 1 of 1 failed |
+| C35 (c) N6 | past set before the usable-clock refusal | yes | rc 1, 1 of 1 failed |
+| C37 W3 | a partial pass figure not refused | yes | rc 1, 1 of 1 failed |
+| C37 W3 | a partial storeBatch figure not refused | yes | rc 1, 1 of 1 failed |

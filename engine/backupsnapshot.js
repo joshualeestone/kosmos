@@ -182,11 +182,20 @@ async function raceHook(call, ms) {
 const poolKeyOf = (ctx, name) => `${ctx.org}/${ctx.member}/${ctx.epoch}/pool/${name}`;
 const POOL_TABLE_METHODS = ['peek', 'statOf', 'entry', 'prove', 'demote', 'drop', 'addSeal', 'setAside'];
 /* Why pool mode refuses this input (plan poolmode-10544 section 1), or null. Read before anything is read or sent. */
-function poolInputProblem(input, deps, ctx) {
-  const p = input.pool;
-  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'the pool input is not an object';
+/* input.pool read once, at entry: its three fields (and the bucket's prefix) copied, so every later site reads the same
+   values. Null for a non-object or one whose fields cannot be read. */
+function pinOf(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  try {
+    const b = p.bucket;
+    const bucket = b && typeof b === 'object' && !Array.isArray(b) ? { prefix: b.prefix } : b;
+    return { table: p.table, bucket, deadlineMs: p.deadlineMs };
+  } catch { return null; }
+}
+function poolInputProblem(input, p, deps, ctx) {
+  if (!p) return 'the pool input is not an object';
   const b = p.bucket;
-  if (b !== null && !(b && typeof b === 'object' && !Array.isArray(b) && typeof b.prefix === 'string' && b.prefix)) return 'the pool bucket is neither null nor { prefix }';
+  if (b !== null && !(b && typeof b === 'object' && typeof b.prefix === 'string' && b.prefix)) return 'the pool bucket is neither null nor { prefix }';
   if (input.poolNamingKey === undefined) return 'pool mode needs the pool naming key';
   // The unchanged answer is c3's, and a hand-over is never pooled.
   if (typeof input.lastSealed === 'string' || input.handover !== undefined) return 'pool mode takes no last sealed hash and no hand-over';
@@ -783,8 +792,9 @@ function upperBound(f, maxFile) {
  *   lastSealed (kosmos#12032): the content hash of the period's last COMPLETED manifest; the same content again answers
  *   { ok: true, unchanged: true, sealedHash, files, skipped, skippedList, uploaded, reused, added, bucket } (no manifestKey:
  *   nothing was sealed or granted). A hand-over always seals.
- *     poolNamingKey (kosmos#10544) the chunk pool's epoch naming key (32 bytes): each chunk's pool name is computed
- *                  beside its weekly name and answered as poolNames. Nothing else reads it in this slice.
+ *     poolNamingKey (kosmos#10544) the chunk pool's epoch naming key (32 bytes): in a weekly run each chunk's pool name
+ *                  is computed beside its weekly name and answered as poolNames (and named in the stat entries); in
+ *                  pool mode it is the only name a chunk gets.
  *     priorStop    (kosmos#7746) the measuredStop a plan's earlier run stopped on, as the caller kept it
  *     exclude      folders to leave out, as '/'-separated paths relative to root (each named once in skipped)
  *     root         the work Kosmos folder (absolute)
@@ -832,20 +842,32 @@ function upperBound(f, maxFile) {
  * kosmos#10544 c2c, POOL MODE (plan poolmode-10544), when input.pool is given: { table, bucket: null | { prefix },
  * deadlineMs }, with deps.poolGate(view) and deps.poolRegate(view). It stores the pool names of every file through
  * storeBatch and writes no manifest (c3's): every answer is ok false with a `pool` field { end, because, fallThrough,
- * reason, bucketPrefix, charge, demoted, ... }, and past the pool refusals `because` is POOL_FALL_BACK and every key
- * but POOL_TOP_KEYS sits under pool. Nothing in production passes input.pool yet (slice d).
+ * reason, bucketPrefix, charge, demoted, ... }. Nothing in production passes input.pool yet (slice d).
+ *   The refusals keep their own sentence at the top, reason failure: input.pool's shape and the 15-minute refusal (a
+ *     deadlineMs more than POOL_DEADLINE_AHEAD_MS past the first clock reading), end input; and a first clock reading
+ *     that is not usable, end failed. Past them, every answer's `because` is POOL_FALL_BACK (its own sentence in pool.because)
+ *     and every key but POOL_TOP_KEYS sits under pool, with one exception: a pre-check the weekly run would refuse the
+ *     same way (the index, the listing, the size checks) keeps its own sentence and flags at the top, with end
+ *     precheck, fallThrough false and reason null.
+ *   The deadline: the prediction ends predict past it, the gate is raced against what is left of it (end deadline),
+ *     and the gate's answer is refused if the clock is past it when it arrives (end deadline).
  *   The gate, once, after the prediction and before anything is sent, raced against the time left to deadlineMs:
  *     view { files: [{ path, size, dev, ino, mtimeNs, ctimeNs }], predictions (one frozen row per listed file, in
  *     order, from predictFiles), skipped, skippedExtra, maxFile, keyLen (the real pool key length), extendNames (the
  *     names the extend pass will send, lapsed PROVED names included) }, all frozen copies.
  *     answer { go: true, worstCase, weeklyCost, remaining }, each { objects, bytes } of non-negative safe integers and
  *     all three REQUIRED (remaining is the relay's figure the run starts from); { go: false } is the person's choice
- *     (end choice); anything else ends gate.
+ *     (end choice); anything else ends gate. A go must pass roomLeft(remaining, zero, zero, worstCase, weeklyCost),
+ *     else end budget.
  *   worstCase and weeklyCost are RUN TOTALS: worstCase bounds everything this run may charge, what it has already
  *     charged included, and weeklyCost is what a weekly backup needs left after it. Before the pass the run is
  *     charged extendNames.length objects against worstCase (end budget if that passes it), and the names the pass
  *     did not ask are given back after it.
- *   The re-gate, always once after the pass (demoted may be empty) and before each walk batch while demotions are pending, raced
+ *   After a figure: the pass's and each storeBatch answer's full remaining (with the charge it was read at) replaces
+ *     the last one, a partial one (a count null) ends budget, and every walk batch after a full figure must pass
+ *     roomLeft first (else end budget).
+ *   The re-gate, once after a pass that succeeds (its demoted may be empty) and before each walk batch while
+ *     demotions are pending, raced
  *     against deps.poolHookMs (POOL_HOOK_MS): view { phase: 'pass' | 'walk', demoted: [{ path, row, kind: 'pass' |
  *     'names', allProved? }], asked, remaining, chargeAtRemaining, charge }, frozen copies.
  *     answer { go: true, worstCase, weeklyCost } (the same run totals, replacing the gate's); a remaining in it is
@@ -871,7 +893,8 @@ async function takeSnapshot(input, deps) {
   // before the walk included (they carry []). Set before rootsOf, and tested here, so a null input still answers a fail.
   if (isKey32((input || {}).poolNamingKey)) state.statEntries = [];
   // kosmos#10544 c2c: pool mode when the input carries `pool` (read before rootsOf, so a null input still answers).
-  if ((input || {}).pool !== undefined) state.pool = { bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demotedNames: new Set(), past: false };
+  const rawPool = input ? input.pool : undefined;   // read once: every pool site uses state.pool.pin
+  if (rawPool !== undefined) state.pool = { bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demotedNames: new Set(), past: false, pin: pinOf(rawPool) };
   let r, threw = false;
   try {
     r = await snapshotInner(input || {}, d, added, state, fail);
@@ -896,14 +919,16 @@ function contentHash(ctx, memberPk, namingKeyId, m) {
 async function snapshotInner(input, deps, added, state, fail) {
   const { memberPk, namingKey, namingKeyId, deviceKey, ctx, proofKey } = input;
   // kosmos#10544 slice (i): with the chunk pool on, each chunk's pool name (the epoch's naming key) is computed beside its
-  // weekly name and returned as poolNames. Nothing else reads it yet: the manifest and the grant are unchanged.
+  // weekly name and, in a weekly run, returned as poolNames. In pool mode (c2c) it is the chunk's only name.
   const poolNamingKey = input.poolNamingKey;
   // kosmos#10544 c2c review 2 W2: only the weekly answer reads it, so pool mode neither makes nor fills it.
   const poolNames = poolNamingKey && !state.pool ? new Set() : null;
   // kosmos#10544 c2c (plan poolmode-10544): pool mode, its endings and the pre-check field (fallThrough false: the weekly
   // run would refuse the same way, D2).
   const poolMode = !!state.pool;
-  const pin = poolMode ? input.pool : null;
+  // kosmos#10544 c2c: pool mode is OFF in production until slice d, and d may not turn it on before the memory gate in
+  // .claude/plans/poolup-10544.md (slice d, "Memory gate", Baron 01-01) is met.
+  const pin = poolMode ? state.pool.pin : null;
   const poolEnd = (end, because, extra) => fail(because, { pool: Object.assign({ end, fallThrough: true, reason: end === 'choice' ? 'choice' : 'failure' }, extra || {}) });
   const pre = (extra) => (poolMode ? Object.assign({}, extra || {}, { pool: { end: 'precheck', fallThrough: false, reason: null } }) : extra);
   const endedAs = (end) => (poolMode ? { pool: { end, fallThrough: true, reason: 'failure' } } : {});
@@ -944,7 +969,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   if (!ho && !isKeyEpoch(ctx.epoch)) return fail(`the context's key epoch (${JSON.stringify(ctx.epoch)}) is not one a grant can name (1, 2, ...)`);
   // kosmos#10544 c2c section 1: pool mode's refusals, before anything is read or sent and before the clock is read.
   if (poolMode) {
-    const problem = poolInputProblem(input, deps, ctx);
+    const problem = poolInputProblem(input, pin, deps, ctx);
     if (problem) return poolEnd('input', problem);
     state.pool.bucketPrefix = pin.bucket ? pin.bucket.prefix : null;
   }
@@ -1146,7 +1171,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const ga = g.threw ? null : answerCopy(g.value, true);
     if (ga && ga.go === false) return poolEnd('choice', 'the pool gate chose the weekly backup');
     if (!ga || ga.go !== true || !poolPair(ga.worstCase) || !poolPair(ga.weeklyCost) || !poolPair(ga.remaining)) return poolEnd('gate', 'the pool gate gave no usable answer');
-    if (now() > pin.deadlineMs) return poolEnd('deadline', 'the pool deadline passed while the gate answered');
+    if (!(now() <= pin.deadlineMs)) return poolEnd('deadline', 'the pool deadline passed while the gate answered');
     run = { charge: state.pool.charge, worstCase: ga.worstCase, weeklyCost: ga.weeklyCost };
     lastRem = ga.remaining; lastAt = { objects: 0, bytes: 0 };
     // Parent 2e's pool-mode condition, held here: the worst case and the full weekly cost both fit the relay's figure.
@@ -1163,6 +1188,8 @@ async function snapshotInner(input, deps, added, state, fail) {
     const passDemoted = xr && Array.isArray(xr.demoted) ? xr.demoted : [];
     for (const n of passDemoted) state.pool.demotedNames.add(n);
     if (!xr || xr.ok !== true) return poolEnd((xr && xr.end) || 'weekly', (xr && xr.because) || 'the extend pass gave no answer', poolStopFields(xr));
+    // A partial figure (a count null) would fail toward more room: the run stops instead (review round 4 W3).
+    if (xr.remaining != null && !fullFigure(xr.remaining)) return poolEnd('budget', 'the extend pass answered a partial remaining figure');
     if (asked > 0 && fullFigure(xr.remaining)) { lastRem = pairCopy(xr.remaining); lastAt = pairCopy(run.charge); }
     demotedBefore = new Set(passDemoted);
     // The rows the pass costed below their upper bound (allProved) that hold a name it demoted.
@@ -1341,6 +1368,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     // A figure without the charge it was read at is not adopted: the run's later, larger charge would grant more room.
     if (sr && fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining)) { lastRem = pairCopy(sr.remaining); lastAt = pairCopy(sr.chargeAtRemaining); roomDue = true; }
     if (!sr || sr.ok !== true) return poolEnd((sr && sr.end) || 'weekly', (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
+    if (sr.remaining != null && !fullFigure(sr.remaining)) return poolEnd('budget', 'the pool walk answered a partial remaining figure');
     for (const it of batch) {
       const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
       if (!got || typeof got.key !== 'string' || !got.key) return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
@@ -1475,17 +1503,6 @@ async function snapshotInner(input, deps, added, state, fail) {
     }
   }
   if (poolMode ? !Object.keys(objects).length : !chunks.length) return fail('there is nothing to back up: no file with content (empty files alone make no snapshot, since a manifest must name at least one chunk)', endedAs('nothing'));
-  const manifest = {
-    // namingKey (#5535): the period's naming key itself, so a restore has it from the sealed, device-signed manifest
-    // rather than from a stored wrap, which is unauthenticated (engine/backupkeys.js) and kept nowhere. The manifest is
-    // sealed to the member public key, as a wrap would be. The 1024 bytes the estimate starts at cover it (the fixed
-    // fields come to about 270 with it).
-    format: FORMAT, takenAt: new Date(t).toISOString(), namingKeyId, namingKey: namingKey.toString('base64'),   // t: the reading already checked
-    files, objects, redacted, skipped, skippedNotListed: skippedExtra,
-  };
-  // kosmos#7404 slice D: a personal backup's only proof of who made it (backupformat.js). About 170 bytes, inside the
-  // 1024 above. A company run passes no proofKey and its manifest is unchanged.
-  if (proofKey !== undefined) manifest.memberProof = memberProof(proofKey, ctx, crypto.createPublicKey(deviceKey));
   // A period boundary passed during the run: NO manifest grant is asked for. The manifest is sealed with
   // ctx.period, but the coordinator would file it under the period of the moment it is granted (its key and record), so a
   // restore looking it up by that period could not open it; and its lock would be the new period's, which earlier
@@ -1502,6 +1519,18 @@ async function snapshotInner(input, deps, added, state, fail) {
   if (poolMode) {
     return poolEnd('noManifest', 'every pool batch was stored; the pool manifest is not written in this slice', { stored, pendingDemoted: Object.freeze(pendingDem.slice()) });
   }
+  // The weekly manifest, built only here: pool mode never builds or signs it.
+  const manifest = {
+    // namingKey (#5535): the period's naming key itself, so a restore has it from the sealed, device-signed manifest
+    // rather than from a stored wrap, which is unauthenticated (engine/backupkeys.js) and kept nowhere. The manifest is
+    // sealed to the member public key, as a wrap would be. The 1024 bytes the estimate starts at cover it (the fixed
+    // fields come to about 270 with it).
+    format: FORMAT, takenAt: new Date(t).toISOString(), namingKeyId, namingKey: namingKey.toString('base64'),   // t: the reading already checked
+    files, objects, redacted, skipped, skippedNotListed: skippedExtra,
+  };
+  // kosmos#7404 slice D: a personal backup's only proof of who made it (backupformat.js). About 170 bytes, inside the
+  // 1024 above. A company run passes no proofKey and its manifest is unchanged.
+  if (proofKey !== undefined) manifest.memberProof = memberProof(proofKey, ctx, crypto.createPublicKey(deviceKey));
   // kosmos#12032: unchanged since the period's last completed manifest (input.lastSealed, kept by backuprun only after a
   // manifest was stored): no seal and no grant. A hand-over always sends its manifest.
   const sealedHash = contentHash(ctx, memberPk, namingKeyId, manifest);
