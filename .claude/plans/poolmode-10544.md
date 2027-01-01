@@ -325,7 +325,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     the walk's names test still reports a path the pass already reported;
   - `asked`: `r.asked.length` (review 1 N17: `remaining: null` alone is ambiguous, since extendPass also writes null
     when the relay's answer carried none, backuppoolextend.js:144);
-  - `remaining`: the pass's last passing answer's figure when the pass asked anything and it is not null, otherwise
+  - `remaining`: the pass's last passing answer's figure when the pass asked anything and it is a FULL figure (both
+    fields integers, as section 7; review 17 N3), otherwise
     the run's last remaining (the gate's, section 4; review 15 W1); never null now. When the pass sent nothing
     extendPass carries no `remaining` key at all, and `asked` (0) is what says so: the view then has the gate's
     figure with chargeAtRemaining `{ 0, 0 }`. This DEPARTS from the c2b carried item "regate given null remaining
@@ -760,6 +761,7 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | a deadlineMs over 15 minutes ahead refused (review 14 extra call) | 1 | C35 (c) |
 | the gate's go carries remaining; it seeds the last remaining with chargeAtRemaining 0 (review 15 W1) | 4, 6, 7 | C6, C14 (l), C29 |
 | the gate's go held to roomLeft with zero charge, parent 2e (review 16 W1) | 4 | C29 |
+| the stripped file copies in the gate view (review 17 N4) | 4 | C36 (c) |
 | null fields fail closed in roomLeft and batchFits; a partial remaining never replaces a full one (review 16 W3) | 5, 6, 7 | C37 |
 | fresh copies of worstCase and weeklyCost; frozen row copies; a re-gate's remaining ignored (review 16 N5, N7, N9) | 4, 5, 6 | C12, C35 (d) |
 | the next extend batch must fit: remaining less the batch covers weeklyCost (review 15 W2) | 5 | C29, C37 |
@@ -889,9 +891,13 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   (e) review 2 W4: batch 1 answers remaining R, batch 2 holds only names PROVED past the floor (asks nothing, answers
   remaining null), then a demotion before batch 3: that re-gate gets R, not null; (f) review 4 W1: a walk re-gate
   answering go with a weeklyCost raised above the last non-null remaining ends `budget` with zero grants for that
-  batch (CONTROL, review 14 W2: weeklyCost equal to the remaining with worstCase equal to the charge proceeds, shown
-  by asserting the storeBatch spy WAS called for that batch and its grant asked, review 15 W3, not only by the run's
-  ending, which an unrelated later stop could match); and
+  batch (CONTROL, rebuilt on review 17 W2: the round-14 form, worstCase equal to the charge, is unbuildable, since
+  storeBatch charges the group against worstCase BEFORE its grant, backuppoolwalk.js:261 then :277, so it ends
+  `budget` with no grant, and raising worstCase then fails roomLeft when weeklyCost equals the remaining. With X the
+  next group's objects and bytes exactly, the re-gate answers weeklyCost = `R - (charge - A) - X` and worstCase =
+  `charge + X`: roomLeft holds at equality and the group's charge fits worstCase at equality, so the batch proceeds,
+  shown by asserting the storeBatch spy WAS called for that batch and its grant asked, review 15 W3, not only by the
+  run's ending, which an unrelated later stop could match; weeklyCost one higher ends `budget`); and
   an arm with weeklyCost equal to the remaining and worstCase ABOVE the charge ends `budget` with zero grants
   (mutant: lowLeft alone after a re-gate, the round-3 form: red). Mutants: the regate after the
   storeBatch call: red; a tag-based demotion in place of the names test (d's first half): red; the last answer's
@@ -1058,9 +1064,15 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   weeklyCost.objects; the regate answers go: the run ends `budget` with zero grants and PUTs. Same for bytes. CONTROL
   (review 15 W3): an ALL-FREE tree (every name but the short ones PROVED past the floor, so the walk asks nothing) with
   worstCase equal to the short count (so the charge equals it and the worst case adds nothing) and a remaining equal
-  to weeklyCost reaches noManifest. Null arm (review 15 W1): a pass whose answer carries no remaining is held to the
-  gate's seeded figure: gate remaining `weeklyCost + short - 1` ends `budget`, `weeklyCost + short` proceeds
-  (mutant: the null skipped: red).
+  to weeklyCost reaches noManifest. Null arm (review 15 W1, rebuilt on review 17 W1: the round-15 form, gate
+  remaining `weeklyCost + short - 1`, ended at the gate's own roomLeft since worstCase >= short, so it sent no
+  /extend and "null skipped" stayed green): worstCase equal to the short count, gate remaining exactly
+  `weeklyCost + worstCase` (the gate's check passes at equality), and the /extend answer carrying NO remaining; a
+  premise line asserts exactly one /extend was sent. The pass re-gate answers go with worstCase + 1 (then, separately,
+  weeklyCost + 1): with the gate's seed R = G, A = 0 and charge = short, roomLeft needs `G - short >= weeklyCost' +
+  (worstCase' - short)`, one short, so the run ends `budget` with zero grants. CONTROL: a re-gate echoing the gate's
+  figures reaches the storeBatch spy (called, its grant asked). Mutant: the null skipped (no roomLeft when the pass
+  carried no figure): red.
   Mutants: no check after the regate (a grant is asked): red; the check against the gate's weeklyCost instead of the
   regate's (a regate raising weeklyCost above the remaining): red. D16 arm (review 5 W2, review 15 W2): 600 short
   names, the first /extend batch (500) answering a remaining of `weeklyCost.objects + 99` (the next batch is 100): the
@@ -1152,7 +1164,9 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   Buffer.byteLength of a real pool key, `maxFile` equals deps.maxFile, and `skippedExtra` is present and equals the
   listing's (0 here: MAX_SKIPPED is a constant of 100,000 with no seam, backupsnapshot.js:104, :597, so a tree over it
   is not built; review 13 N4): mutants, each field omitted (skippedExtra then undefined, not 0) or keyLen and maxFile
-  from the wrong source: red. Review 15 N5, N6: the view's `skipped` is frozen and its entries are not the walk's
+  from the wrong source: red. Review 17 N4: each view file's sorted keys equal `['ctimeNs', 'dev', 'ino', 'mtimeNs',
+  'path', 'size']` and the object is `!==` the walk's file object (mutants: the listing's object passed, or a copy
+  keeping rootReal: red). Review 15 N5, N6: the view's `skipped` is frozen and its entries are not the walk's
   objects (`!==` each; mutant: listed.skipped passed as is: red); and a WEEKLY run with a poolNamingKey writes
   statEntries carrying the rules hash (mutant: the hash computed in pool mode only: red).
 - C37 (review 15 W3, W4), literal unit tests of the two pure helpers in backuppoolextend.js, each field tested alone
@@ -1489,3 +1503,13 @@ open now.
     fresh copies of the validated counts (backuppoolwalk.js:133, confirmed). N8: C20's unpredicted-file arm moved into
     run 2. N9: the hooks get frozen row copies (backupsnapshot-statentries2-10544.test.js:245 hands back its own
     objects, confirmed); C35 (d) asserts statOf's array is not frozen.
+- Plan round 17 (sonnet, blind, at 2db06444f0): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 2 NIT, every claim checked
+  against the code first; all true. All folded:
+  - W1 (C29's null arm could not fail: its gate remaining ended at the gate's own roomLeft with zero /extend): gate
+    remaining exactly weeklyCost + worstCase, an /extend answer with no remaining, a premise of one /extend, and a
+    pass re-gate raising worstCase or weeklyCost by one ends `budget`; the control echoes the gate and reaches the
+    storeBatch spy.
+  - W2 (C14 (f)'s control was unbuildable: storeBatch charges the group before its grant, backuppoolwalk.js:261,
+    :277, confirmed): weeklyCost = R - (charge - A) - X and worstCase = charge + X, X the next group's cost; equality
+    still exercised on both tests.
+  - N3: section 6 says a full figure, as section 7. N4: C36 (c) asserts the six sorted keys and `!==` per view file.
