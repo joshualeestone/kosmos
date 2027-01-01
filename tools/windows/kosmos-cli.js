@@ -4271,7 +4271,7 @@ async function verbRemind(ctx, args) {
       if (!r.json.reminders.length) ctx.out('You have no reminders.');
       for (const x of r.json.reminders) {
         const when = x.state === 'fired' ? 'fired ' + remindWhen(x.doneAt) : x.state === 'missed' ? 'MISSED (due ' + remindWhen(x.at) + ', never reached you)' : 'due ' + remindWhen(x.at);
-        const held = x.state === 'pending' && x.held && typeof x.held.because === 'string' ? '  (not typed yet: ' + x.held.because.slice(0, 200).replace(/[.\s]+$/, '') + ')' : '';   // kosmos#12121
+        const held = x.state === 'pending' && x.held && typeof x.held.because === 'string' ? '  (held: ' + x.held.because.slice(0, 200).replace(/[.\s]+$/, '') + ')' : '';   // kosmos#12121
         ctx.out(x.id + '  ' + when + held + '  ' + x.text);
       }
       return 0;

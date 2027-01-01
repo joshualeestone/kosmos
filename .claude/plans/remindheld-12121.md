@@ -20,7 +20,7 @@ nothing when it holds one, so nothing said why. Clearing the block by hand made 
    `untellableWhy` names the card's state beside "not at its prompt", and for blocked or needs_you points at
    `kosmos report show`, without calling the state the cause (a card at its prompt takes a reminder in either state).
 3. `server.js` GET /api/remind adds `held: { because, since }` to a due, pending reminder the sweep is holding, and both
-   CLIs (`install/kosmos`, `tools/windows/kosmos-cli.js`) print it as `(not typed yet: <reason>)`. A Windows board keeps
+   CLIs (`install/kosmos`, `tools/windows/kosmos-cli.js`) print it as `(held: <reason>)`. A Windows board keeps
    its log where an agent does not look, so the log line alone would not reach the agent.
 
 ## Decided

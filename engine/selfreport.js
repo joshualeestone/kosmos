@@ -256,13 +256,17 @@ function lineUnderProviderBlock(sessionName, goneRuns, runner, limitToo = false)
     if (!asked.has(inst)) asked.set(inst, sendertoken.instanceState(sessionName, inst) === 'gone');
     return asked.get(inst);
   };
-  /* kosmos#12121: limitToo (the block being cleared is a Claude agent's sign-in block) also steps over automatic usage-limit
-     rows, so what lies under them is judged as any covered line is. */
-  const limitRow = (r) => limitToo && !!r && r.state === 'blocked' && r.by === 'auto' && RATE_LIMIT_BLOCK.test(String(r.on || ''));
+  /* kosmos#12121: once the block being cleared is a Claude agent's sign-in block (limitToo), or the walk has stepped over
+     one, automatic usage-limit rows are stepped over too, so what lies under them is judged as any covered line is. */
+  let signInAbove = limitToo;
+  const limitRow = (r) => signInAbove && !!r && r.state === 'blocked' && r.by === 'auto' && RATE_LIMIT_BLOCK.test(String(r.on || ''));
   const transient = (r) => isAutoProviderBlock({ found: true, ...r }) || isClaudeSignInBlock({ found: true, ...r }, runner) || limitRow(r);
   const inRun = goneRuns ? (r) => transient(r) || (isAnyAutoProviderBlockRow(r) && gone(r.instance)) : transient;
   let i = rows.length - 1;
-  while (i >= 0 && inRun(rows[i])) i -= 1;
+  while (i >= 0 && inRun(rows[i])) {
+    if (isClaudeSignInBlock({ found: true, ...rows[i] }, runner)) signInAbove = true;
+    i -= 1;
+  }
   if (i < 0) return tail.cut ? { unknown: true } : { wait: { found: false } };
   return { wait: latestOf(rows.slice(0, i + 1), tail.cut) };
 }
