@@ -560,7 +560,7 @@ _qh_lib_fetch() {
 # and #10676 installs a copy beside it. Both read this one list.
 QH_QUEUE_FILES="tools/lib/cut-guard.sh tools/lib/process-fixture.sh"
 _qh_lib_check() {
-  local files="$QH_QUEUE_FILES" f head main diff="" why="" p="" g=_qh_libgit busy=""
+  local files="$QH_QUEUE_FILES" f head main diff="" why="" p="" g=_qh_libgit busy="" transient=""
   local rh; rh="$(eval "printf '%s' ~$(id -un)" 2>/dev/null)"   # the account's home, by name (not $HOME)
   rh="$(CDPATH= cd -- "$rh" 2>/dev/null && pwd -P)"   # both resolved, so a trailing slash or a symlinked spelling still matches
   if [ -z "$rh" ] || [ "$(CDPATH= cd -- "${HOME:-/}" 2>/dev/null && pwd -P)" = "$rh" ]; then   # the real home (or unknown): no test seams
@@ -593,6 +593,17 @@ _qh_lib_check() {
       # exactly suitewait.<digits>: a half-written marker (.tmp.) still blocks.
       wp="${m##*/}"; wp="${wp#suitewait.}"
       case "$wp" in ''|*[!0-9]*) ;; *) ke="$(LC_ALL=C kill -0 "$wp" 2>&1)" || case "$ke" in *"No such process"*) continue ;; esac ;; esac
+      # A claim the lib reads as none: too few fields (machine-claim needs 5), a pid or expiry that is not a number, an
+      # expiry passed, or a holder gone (ESRCH). The lib removes such a file on its next read; a drain loads no lib.
+      case "${m##*/}" in machine-claim|light-side-claim)
+        local cl cf cp ce ca; cl="$(head -1 "$m" 2>/dev/null)"; read -r -a ca <<< "$cl"   # its fields, never globbed
+        cf=${#ca[@]}; cp="${ca[1]:-}"; ce="${ca[2]:-}"
+        [ "${m##*/}" = machine-claim ] && [ "$cf" -lt 5 ] && continue
+        [ "$cf" -lt 3 ] && continue
+        case "$cp$ce" in ''|*[!0-9]*) continue ;; esac
+        [ "$ce" -le "$(date +%s)" ] && continue
+        ke="$(LC_ALL=C kill -0 "$cp" 2>&1)" || case "$ke" in *"No such process"*) continue ;; esac ;;
+      esac
       busy="a queue marker is present (${m##*/})"; break
     done
     if [ -z "$busy" ]; then
@@ -600,7 +611,7 @@ _qh_lib_check() {
       # A ps that fails or prints nothing must not read as "nothing live": it always lists at least this run.
       out="$(${QH_TEST_PS:-ps -axww -o pid= -o ppid= -o command=} 2>/dev/null)" || out=""
       if [ -z "$out" ]; then
-        why="could not list processes"
+        why="could not list processes"; transient=1
       else
         # #10865: a run waiting OUTSIDE the queue for this move (a valid qh-drain.<pid>) holds no lib, nor do its subshells.
         local ex=" " df dp ds
@@ -622,12 +633,12 @@ _qh_lib_check() {
       local real cw=""
       real="$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P)" || real=""
       cw="$(${QH_TEST_CWD:-lsof -bnP -d cwd -Fn} 2>/dev/null)"
-      if [ -z "$real" ] || [ -z "$cw" ]; then why="could not list working directories"
+      if [ -z "$real" ] || [ -z "$cw" ]; then why="could not list working directories"; transient=1
       else
         p="$(printf '%s\n' "$cw" | awk -v a="n$real" -v b="n$LIB_CHECKOUT" '
           /^p/ { pid = substr($0, 2) }
           $0 == a || $0 == b || index($0, a "/") == 1 || index($0, b "/") == 1 { print pid; exit }')"
-        if [ -n "$p" ] && { [ "$p" = "$$" ] || [ "$p" = "$PPID" ]; }; then why="this run or its caller is working inside it (pid $p)"
+        if [ -n "$p" ] && { [ "$p" = "$$" ] || [ "$p" = "$PPID" ]; }; then why="this run or its caller is working inside it (pid $p)"; transient=1
         elif [ -n "$p" ]; then why="a process is working inside it (pid $p)"; fi
       fi
     fi
@@ -723,8 +734,11 @@ _qh_lib_check() {
     fi
   fi
   QH_DRIFT_NOTE=""
+  # Refused for another reason: this join does not drain. A lasting reason (a process inside the checkout, a branch,
+  # local changes, origin/main lacking a function, a failed checkout) also restarts the drift clock, since no drain
+  # could end in a move; a probe that failed once, or this run's own working directory, does not.
   if [ -n "$onlybusy" ]; then _qh_drift "$head" "$why"
-  else _qh_drift "$head" "$why" restart; fi   # refused for another reason: no drain can end in a move, so none starts
+  elif [ -z "$transient" ]; then _qh_drift "$head" "$why" restart; fi
   [ -n "$QH_DRAIN" ] && return 0   # draining: _qh_drift said it, and the caller polls again
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9} DIFFERS from origin/main ${main:0:9} (${diff}); not moved ($why)${QH_DRIFT_NOTE}, so this run joins on the lib as it is (#5923)"
 }
@@ -739,11 +753,12 @@ _qh_lib_check() {
 # drain too, and the first poll that finds the queue empty moves the lib; every drain waiter then joins on the new lib.
 # A drain that lasts QUEUED_HEAVY_LIB_DRAIN_MAX_S (default 5400 s: a stuck holder, a claim that never ends) gives up:
 # that waiter restarts the drift clock at now and joins on the old lib, and the others follow at their next poll (their
-# drift is then under the bound). A join refused for any other reason as well restarts the clock (no drain could end in
-# a move), and a light run never drains. Sets QH_DRAIN (wait and poll again) and QH_DRIFT_NOTE (the not-moved line's).
+# drift is then under the bound). A join refused for a lasting other reason as well restarts the clock (no drain could
+# end in a move). Light runs drain too: a stream of side turns would otherwise keep the queue busy for good. Sets QH_DRAIN (wait and poll again) and QH_DRIFT_NOTE (the not-moved line's).
 # NOT covered, so a drain can still run to its cap: suites started by run-tests.sh (they use their own checkout's lib),
 # runs with QUEUED_HEAVY_LIB set and copies older than this one keep joining the queue. And a run waiting outside it has
-# no label yet, so --where and --withdraw do not see it (stop it by its pid), nor is its caller watched until it joins.
+# no label yet, so --where and --withdraw do not see it (stop it by its pid), nor is its caller watched until it joins
+# (the #10196 watch is defined after the lib loads). Each poll takes the lib lock for the full check.
 QH_DRAIN=""; QH_DRAIN_T0=""; QH_DRAIN_SAID=""; QH_DRIFT_NOTE=""; QH_DRAIN_SLEEP=""
 _qh_drain_num() { case "$1" in ''|*[!0-9]*) printf '%s' "$2" ;; *) printf '%s' "$1" ;; esac; }
 _qh_drift() {
@@ -764,7 +779,25 @@ _qh_drift() {
   [ "$age" -ge "$bound" ] || return 0
   # A light run (one browser check, one test) is short and may take a side turn beside a long holder: it joins as
   # before, and the drain waits for it like any queued run.
-  if [ "${KOSMOS_QUEUE_CLASS:-}" = light ]; then QH_DRIFT_NOTE="; it has differed for $((age / 60)) min; a light run does not wait for the lib to move (#10865)"; return 0; fi
+  # Never a run that cannot wait for the queue to empty: one inside a turn (it holds the claim the drain waits on, or a
+  # queued-heavy.sh above it does, as tools/pre-pr.sh runs), an announced run (the queue holds for it), or one asked
+  # to ask once (KOSMOS_NO_WAIT) or to run beside a claim (KOSMOS_IGNORE_MACHINE_CLAIM).
+  local nw="" pp="$PPID" i=0 pc
+  if [ -n "${QH_INHERITED_MAIN:-}${QH_INHERITED_SIDE:-}" ]; then nw="it runs inside a turn"
+  elif [ -n "${KOSMOS_ANNOUNCED_RUN:-}" ]; then nw="it is the announced run"
+  elif [ -n "${KOSMOS_NO_WAIT:-}${KOSMOS_IGNORE_MACHINE_CLAIM:-}" ]; then nw="it was asked not to wait"
+  else
+    while [ "$i" -lt 40 ] && [ -n "$pp" ] && [ "$pp" -gt 1 ] 2>/dev/null; do
+      # The program itself, or a shell's first word (as the scan in _qh_lib_check reads it): a caller's `zsh -c "...
+      # queued-heavy.sh ..."` or a grep naming it is not one.
+      pc="$(ps -ww -o command= -p "$pp" 2>/dev/null | awk -v nm=queued-heavy.sh '
+        function isq(w) { return w == nm || (length(w) > length(nm) && substr(w, length(w) - length(nm)) == "/" nm) }
+        isq($1) || ($1 ~ /(^|\/)(ba|z|da|k)?sh$/ && isq($2)) { print "y" }')"
+      [ -n "$pc" ] && { nw="a queued-heavy.sh runs above it (pid $pp)"; break; }
+      pp="$(ps -o ppid= -p "$pp" 2>/dev/null | tr -d ' ')"; i=$((i + 1))
+    done
+  fi
+  if [ -n "$nw" ]; then QH_DRIFT_NOTE="; it has differed for $((age / 60)) min; this run does not wait for the lib to move ($nw) (#10865)"; return 0; fi
   if [ -n "$QH_DRAIN_T0" ] && [ $((now - QH_DRAIN_T0)) -ge "$cap" ]; then
     printf '%s %s\n' "$k" "$now" > "$df" 2>/dev/null
     QH_DRIFT_NOTE="; this run waited $(( (now - QH_DRAIN_T0) / 60 )) min outside the queue for it to empty and it never did, so the drift clock starts again and the waiting runs join (#10865)"

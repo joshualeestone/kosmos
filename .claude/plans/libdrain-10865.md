@@ -71,3 +71,17 @@ live queued-heavy.sh processes and are waited for like any queued run.
 - The poll interval is at least 1 s.
 - Residual, said in the code: a drain waiter has no label yet (--where / --withdraw do not see it) and its caller is not
   watched until it joins.
+
+## Review round 2 (2026-12-31)
+
+- A run that cannot wait for the queue to empty never drains: inside a turn (inherited claim cookie, or a
+  queued-heavy.sh parent by program name, as tools/pre-pr.sh runs it), the announced run, KOSMOS_NO_WAIT,
+  KOSMOS_IGNORE_MACHINE_CLAIM. Without this a nested run waited on its own parent's turn until the cap.
+- A claim file the lib reads as none (short line, non-numeric fields, expiry passed, holder ESRCH) no longer blocks the
+  move: a drain loads no lib, so nothing removed it, and an idle Mac after a reboot drained to the cap.
+- A failed probe (ps, lsof) and this run's own working directory no longer restart the shared drift clock; lasting
+  reasons still do.
+- Light runs drain too (reverses round 1): a stream of side turns would otherwise keep the queue busy for good. The
+  cap bounds what a side turn beside a long holder waits.
+- Residual, not fixed: while draining the caller-gone watch (#10196) is not asked (its functions are defined after the
+  lib loads), and each poll takes the lib lock for the full check.

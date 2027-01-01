@@ -311,7 +311,7 @@ qh_nogit5923() {
   $GE git -C "$w" update-ref refs/remotes/origin/main HEAD && $GE git -C "$w" checkout -q --detach HEAD~1
 }
 printf 'p1\nn/\n' > $S/cwd5923
-for n in mv mk mkdead dy dr peer peerno peerbad cap term qref light ps sh set dirty nops cwd nocwd reuse dead gitlive idxlock gitreuse ahead same branch claim need psx nopid live mvfail mvkeep mvmix noorig unw sideneed; do qh_lib5923 $S/l5923-$n; printf '1 0 /sbin/launchd\n' > $S/ps5923-$n; done
+for n in mv mk ps sh set dirty nops cwd nocwd reuse dead gitlive idxlock gitreuse ahead same branch claim need psx nopid live mvfail mvkeep mvmix noorig unw sideneed; do qh_lib5923 $S/l5923-$n; printf '1 0 /sbin/launchd\n' > $S/ps5923-$n; done
 run5923 mv
 ok "#5923: the default lib checkout behind origin/main, nothing live: moved to origin/main, said so, run runs, lock gone" '[ "$rc" = 0 ] && [ -e $S/l5923-mv-ran ] && [ "$(lh5923 mv)" = "$(lm5923 mv)" ] && [[ "$o" == *"moved"*"-> origin/main"*"cut-guard.sh differed"* ]] && [ ! -e $S/ml5923-mv/queued-heavy-lib.lock ]'
 run5923 mv
@@ -439,7 +439,7 @@ perl -e '$t = time - 660; utime $t, $t, shift' $S/l5923-selfhand/.cache/claude-h
 run10676 selfhand
 ok "#10676 control: an 11-minute-old refusal is said again" '[ "$rc" = 0 ] && [[ "$o" == *"not updated"*"installed from elsewhere"* ]]'
 # The lib check did not move the lib (a machine claim is present): the copy stays with the lib it was written for.
-qh_self10676 selfstay; mkdir -p $S/ml5923-selfstay && : > $S/ml5923-selfstay/machine-claim
+qh_self10676 selfstay; mkdir -p $S/ml5923-selfstay && echo "c10865 $$ $(( $(date +%s) + 3600 )) host held by this test" > $S/ml5923-selfstay/machine-claim   # #10865: a live claim (an empty file is no claim)
 run10676 selfstay KOSMOS_IGNORE_MACHINE_CLAIM=1
 ok "#10676: a lib whose queue files differ from origin/main's (the check did not move it) leaves the installed copy as it is, says why, and the run runs" '[ "$rc" = 0 ] && [ -e $S/l5923-selfstay-ran ] && [ "$(lh5923 selfstay)" != "$(lm5923 selfstay)" ] && [ "$(ib10676 selfstay)" = "$V1_10676" ] && [[ "$o" == *"not updated (its lib"*"does not have origin/main'"'"'s queue files)"* ]]'
 # The claim is gone a minute later: the next join moves the lib and updates the copy, though the refusal above was
@@ -483,83 +483,11 @@ qh_nogit5923 $S/l5923-emptygit; mkdir $S/l5923-emptygit/work/kosmos-bc-main-4610
 EMPTYGIT_BEFORE=$($GE git -C $S/l5923-emptygit/work rev-parse HEAD)
 run5923 emptygit
 ok "#5923: a lib whose .git is not a repo: git does not walk up, the enclosing repo is never moved, the line says git could not read it" '[ "$rc" = 0 ] && [ -e $S/l5923-emptygit-ran ] && [ "$($GE git -C $S/l5923-emptygit/work rev-parse HEAD)" = "$EMPTYGIT_BEFORE" ] && [[ "$o" != *moved* ]] && [[ "$o" == *"git could not read this checkout"* ]]'
-# #10865: the marker's pid must be live (this test's own shell): a dead waiter's marker no longer blocks (arm mkdead).
+# #10865: the marker's pid must be live (this test's own shell): a dead waiter's marker no longer blocks
+# (tools/test-queued-heavy-libdrain-10865.sh).
 mkdir -p $S/ml5923-mk && : > $S/ml5923-mk/suitewait.$$
 run5923 mk
 ok "#5923: a queue marker present: NOT moved, says which, joins on the old lib and runs" '[ "$rc" = 0 ] && [ -e $S/l5923-mk-ran ] && [ "$(lh5923 mk)" != "$(lm5923 mk)" ] && [[ "$o" == *"DIFFERS"*"not moved (a queue marker is present (suitewait.$$))"* ]]'
-sh -c 'exit 0' & DEADW10865=$!; wait $DEADW10865
-mkdir -p $S/ml5923-mkdead && : > $S/ml5923-mkdead/suitewait.$DEADW10865 && : > $S/ml5923-mkdead/suitewait.$$.tmp.1
-run5923 mkdead
-ok "#10865: the marker of a waiter whose pid is gone does not block, a half-written one (.tmp.) still does" '[ "$rc" = 0 ] && ! kill -0 $DEADW10865 2>/dev/null && [ "$(lh5923 mkdead)" != "$(lm5923 mkdead)" ] && [[ "$o" == *"not moved (a queue marker is present (suitewait.$$.tmp.1))"* ]]'
-rm -f $S/ml5923-mkdead/suitewait.$$.tmp.1; run5923 mkdead
-ok "#10865: ... and with only the dead waiter's marker left, the lib moves" '[ "$rc" = 0 ] && [ "$(lh5923 mkdead)" = "$(lm5923 mkdead)" ] && [[ "$o" == *moved* ]]'
-# #10865: the queue busy on every join. Under the drain bound the join goes on as before, its line naming the drift's
-# age, and the drift's first sighting is kept in qh-libdrift.
-printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-dy
-run5923 dy
-ok "#10865: busy, drift under the bound: not moved, runs, the line gives the age and the bound, qh-libdrift written, no error for its first sighting" '[ "$rc" = 0 ] && [[ "$o" != *"No such file"* ]] && [ -e $S/l5923-dy-ran ] && [ "$(lh5923 dy)" != "$(lm5923 dy)" ] && [[ "$o" == *"not moved (another queued-heavy.sh is live (pid 4242)); it has differed for 0 min, and past 30 min joins wait outside the queue"* ]] && [ "$(wc -w < $S/ml5923-dy/qh-libdrift | tr -d " ")" = 2 ]'
-DY_T=$(awk '{print $2}' $S/ml5923-dy/qh-libdrift)
-read -r DY_K _ < $S/ml5923-dy/qh-libdrift; echo "$DY_K $((DY_T - 120))" > $S/ml5923-dy/qh-libdrift; run5923 dy
-ok "#10865: a later busy join keeps the first sighting (2 min old here), so the age grows" '[ "$rc" = 0 ] && [[ "$o" == *"it has differed for 2 min"* ]] && [ "$(awk "{print \$2}" $S/ml5923-dy/qh-libdrift)" = "$((DY_T - 120))" ]'
-echo "otherkey $((DY_T - 120))" > $S/ml5923-dy/qh-libdrift; run5923 dy
-ok "#10865 CONTROL: a sighting of another lib state (key) restarts the clock" '[ "$rc" = 0 ] && [[ "$o" == *"it has differed for 0 min"* ]] && [ "$(awk "{print \$1}" $S/ml5923-dy/qh-libdrift)" = "$DY_K" ]'
-# Past the bound (0 here) the join drains: it waits outside the queue, registered, its command not run and the lib not
-# moved while the old run is listed; once that run is gone from the process list it moves the lib and runs.
-printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-dr; DR_OLD=$(lh5923 dr)
-( run5923 dr QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1; printf '%s\n' "$o" > $S/dr10865.out; echo "$rc" > $S/dr10865.rc ) &
-DRR10865=$!
-until_true 30 'ls $S/ml5923-dr/qh-drain.* >/dev/null 2>&1'; dr_in=$?
-sleep 3   # three polls while the old run is listed
-if [ "$dr_in" = 0 ] && [ ! -e $S/l5923-dr-ran ] && [ "$(lh5923 dr)" = "$DR_OLD" ]; then dr_held=held; else dr_held="in=$dr_in ran=$([ -e $S/l5923-dr-ran ] && echo y)"; fi
-o=$(KOSMOS_RUN_MARKER_DIR=$S/ml5923-dr HOME=$S/l5923-dr perl -e 'alarm(shift); exec @ARGV or die' 30 /bin/bash "$REAL_QH" --status 2>&1); rc=$?
-ok "#10865: --status counts a run waiting outside the queue, and exits 1" '[ "$rc" = 1 ] && [[ "$o" == *"1 waiting outside it for the lib to move"* ]]'
-printf '1 0 /sbin/launchd\n' > $S/ps5923-dr
-wait $DRR10865; o="$(cat $S/dr10865.out)"
-ok "#10865: drift past the bound: waits outside the queue while the old run lives, then moves the lib and runs; registration and qh-libdrift gone, said once" '[ "$dr_held" = held ] && [ "$(cat $S/dr10865.rc)" = 0 ] && [ -e $S/l5923-dr-ran ] && [ "$(lh5923 dr)" = "$(lm5923 dr)" ] && ! ls $S/ml5923-dr/qh-drain.* >/dev/null 2>&1 && [ ! -e $S/ml5923-dr/qh-libdrift ] && [ "$(grep -c "waits OUTSIDE the queue" $S/dr10865.out)" = 1 ] && [[ "$o" == *moved* ]]'
-# A run draining is not "another queued-heavy.sh" for the next joiner: its registration names its pid and start time.
-# A real process stands in for it (listed as a queued-heavy.sh by the fake ps), and so does a subshell of it (ppid).
-perl -e 'select(undef, undef, undef, 600)' & PEER10865=$!   # #6710: a bounded wait, killed by pid below
-for n in peer peerno peerbad; do printf '%s 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.p\n%s %s /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.p\n' $PEER10865 77001 $PEER10865 > $S/ps5923-$n; mkdir -p $S/ml5923-$n; done
-PEER_ST=$(TZ=UTC LC_ALL=C ps -o lstart= -p $PEER10865 | tr -s ' ' | sed 's/^ //; s/ $//')
-[ -r /proc/$PEER10865/stat ] && PEER_ST=$(sed 's/.*) //' /proc/$PEER10865/stat | awk '{print "t" $20}')
-echo "$PEER_ST" > $S/ml5923-peer/qh-drain.$PEER10865; echo "Mon Jan  1 00:00:00 2001" > $S/ml5923-peerbad/qh-drain.$PEER10865
-run5923 peer
-ok "#10865: a joiner draining (valid qh-drain.<pid>), and its subshell, do not block the move" '[ "$rc" = 0 ] && [ -n "$PEER_ST" ] && [ "$(lh5923 peer)" = "$(lm5923 peer)" ] && [[ "$o" == *moved* ]]'
-run5923 peerno
-ok "#10865 CONTROL: the same process with no registration blocks it" '[ "$rc" = 0 ] && [ "$(lh5923 peerno)" != "$(lm5923 peerno)" ] && [[ "$o" == *"another queued-heavy.sh is live (pid $PEER10865)"* ]]'
-run5923 peerbad
-ok "#10865 CONTROL: a registration whose start time is not that process's (a reused pid) blocks it too" '[ "$rc" = 0 ] && [ "$(lh5923 peerbad)" != "$(lm5923 peerbad)" ] && [[ "$o" == *"another queued-heavy.sh is live (pid $PEER10865)"* ]]'
-kill $PEER10865 2>/dev/null; wait $PEER10865 2>/dev/null
-# A TERM while draining ends the run at once (143), its registration removed and its command not run.
-printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-term
-( run5923 term QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_POLL_S=30; echo "$rc" > $S/term10865.rc ) &
-TRR10865=$!
-until_true 30 'ls $S/ml5923-term/qh-drain.* >/dev/null 2>&1'
-TERMPID10865="$(ls $S/ml5923-term/ 2>/dev/null | sed -n 's/^qh-drain\.//p' | head -1)"
-T0_10865=$(date +%s)
-[ -n "$TERMPID10865" ] && [ "$(ps -o ppid= -p "$TERMPID10865" 2>/dev/null | tr -d ' ')" != "" ] && kill -TERM "$TERMPID10865" 2>/dev/null
-wait $TRR10865; T_10865=$(( $(date +%s) - T0_10865 ))
-ok "#10865: a TERM while draining exits 143 within seconds (${T_10865} s), registration removed, command not run" '[ -n "$TERMPID10865" ] && [ "$(cat $S/term10865.rc)" = 143 ] && [ "$T_10865" -lt 15 ] && ! ls $S/ml5923-term/qh-drain.* >/dev/null 2>&1 && [ ! -e $S/l5923-term-ran ]'
-# The queue busy AND another reason not to move (a process inside the checkout): no drain, since an empty queue could
-# not end in a move; the drift clock starts again, so the next busy join does not drain either.
-printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-qref
-printf 'p1\nn/\np4247\nn%s/tools\n' "$(cd $S/l5923-qref/work/kosmos-bc-main-4610 && pwd -P)" > $S/cwd5923-qref
-mkdir -p $S/ml5923-qref; echo "$(key10865 qref) $(( $(date +%s) - 3600 ))" > $S/ml5923-qref/qh-libdrift
-run5923 qref QH_TEST_CWD="cat $S/cwd5923-qref"
-ok "#10865: busy plus a process inside the checkout: does not drain, runs, names the other reason, restarts the drift clock" '[ "$rc" = 0 ] && [ -e $S/l5923-qref-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"not moved (a process is working inside it (pid 4247))"* ]] && [ "$(awk "{print \$2}" $S/ml5923-qref/qh-libdrift)" -ge "$(( $(date +%s) - 60 ))" ]'
-run5923 qref
-ok "#10865: ... and the next join, busy only, finds the drift young and does not drain" '[ "$rc" = 0 ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"it has differed for 0 min"* ]]'
-# A light run past the bound joins as before.
-printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-light; mkdir -p $S/ml5923-light
-o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-light KOSMOS_RUN_MARKER_DIR=$S/ml5923-light QH_TEST_PS="cat $S/ps5923-light" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" --light "lib-light" touch $S/l5923-light-ran 2>&1); rc=$?
-ok "#10865: a light run past the bound does not wait outside the queue, says so, and runs" '[ "$rc" = 0 ] && [ -e $S/l5923-light-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"a light run does not wait for the lib to move"* ]] && ! ls $S/ml5923-light/qh-drain.* >/dev/null 2>&1'
-# The cap: a queue that never empties. The drain gives up at QUEUED_HEAVY_LIB_DRAIN_MAX_S, restarts the drift clock, and
-# the run joins on the old lib.
-key10865() { local d=$S/l5923-$1/work/kosmos-bc-main-4610 f k=""; for f in cut-guard.sh process-fixture.sh; do k="${k:+$k,}$($GE git -C $d rev-parse HEAD:tools/lib/$f | cut -c1-12)"; done; printf '%s' "$k"; }
-printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-cap
-mkdir -p $S/ml5923-cap; echo "$(key10865 cap) $(( $(date +%s) - 3600 ))" > $S/ml5923-cap/qh-libdrift   # the right key, an hour old: only the cap path can bring it to now
-run5923 cap QUEUED_HEAVY_LIB_DRAIN_S=60 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1
-ok "#10865: a drain that never empties gives up at its cap, says so, restarts the clock and runs on the old lib" '[ "$rc" = 0 ] && [ -e $S/l5923-cap-ran ] && [ "$(lh5923 cap)" != "$(lm5923 cap)" ] && [[ "$o" == *"waits OUTSIDE the queue"* ]] && [[ "$o" == *"never did, so the drift clock starts again"* ]] && ! ls $S/ml5923-cap/qh-drain.* >/dev/null 2>&1 && [ "$(awk "{print \$2}" $S/ml5923-cap/qh-libdrift)" -ge "$(( $(date +%s) - 60 ))" ]'
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-ps
 run5923 ps
 ok "#5923: another queued-heavy.sh live (a waiter after its re-exec): NOT moved, names its pid" '[ "$rc" = 0 ] && [ "$(lh5923 ps)" != "$(lm5923 ps)" ] && [[ "$o" == *"another queued-heavy.sh is live (pid 4242)"* ]]'
@@ -643,7 +571,7 @@ ok "#5923: behind origin/main but with both queue files identical: says they mat
 $GE git -C $S/l5923-branch/work/kosmos-bc-main-4610 checkout -q -b side5923
 run5923 branch
 ok "#5923: a checkout on a branch is not moved" '[ "$rc" = 0 ] && [ "$(lh5923 branch)" != "$(lm5923 branch)" ] && [[ "$o" == *"not moved (it is on a branch, not detached)"* ]]'
-mkdir -p $S/ml5923-claim && : > $S/ml5923-claim/machine-claim
+mkdir -p $S/ml5923-claim && echo "c10865 $$ $(( $(date +%s) + 3600 )) host held by this test" > $S/ml5923-claim/machine-claim   # #10865: a live claim (an empty file is no claim)
 run5923 claim KOSMOS_IGNORE_MACHINE_CLAIM=1
 ok "#5923: a machine claim blocks the move like a waiter marker" '[ "$(lh5923 claim)" != "$(lm5923 claim)" ] && [[ "$o" == *"not moved (a queue marker is present (machine-claim))"* ]]'
 # The INSTALLED copy (in this HOME's .cache) names a function origin/main's lib lacks: no move, and the line names it.
@@ -1662,7 +1590,7 @@ ro=1; [ "$RQ" = 0 ] && kill -0 $RC 2>/dev/null && kill -0 $RW 2>/dev/null && ro=
 end10196 $RW; until_true 30 '! kill -0 $RC 2>/dev/null'; roe=$?
 ok "#10906: with the watch off a turn whose starter went runs on, as before" '[ "$ro" = 0 ] && [ "$roe" = 0 ]'
 
-EXPECTED=294   # fifteen #10865 drain arms (a TERM while draining; busy plus another reason neither drains nor lets the next join drain, two arms; a light run joins; a dead waiter's marker does not block, a half-written one does; the drift age in the line, kept across joins, restarted for another lib state; --status counts a drain waiter; a drain that waits for the old run then moves; a drain waiter and its subshell do not block, with two controls; the cap gives up and restarts the clock); three #10906 arms (a turn whose caller goes while its command runs is stopped and released; blinded, it runs on; with the watch off, as before), two #9978 arms (every renewal tells the board again, same pid, with the until; the renewer stopping says it once more with no until), twenty #10676 arms (a glob in a QH_QUEUE_FILES list refuses; an unreadable QH_QUEUE_FILES line, a copy changed mid-update and a failing chmod all refuse; a newer copy loading a lib file the lib lacks at main's version is not installed; the installed copy updates itself to origin/main's, keeps .bak and its mode, is quiet once current, updates again on a script-only merge over a read-only .bak; a repo copy, or a run with QUEUED_HEAVY_LIB set, never writes it; a .hold file keeps it (with a control); a hand-installed copy (said once per 10 min, with a control), a lib without main's queue files (updated on the next join once it has them, despite the 10-min line limit), an unparsable main copy and a link are each left alone and said); ten #10628 arms (the no-origin line said once per 10 min, a Ctrl-C during the fetch stops the run, a stale origin/main fetched and moved to, a QUEUED_HEAVY_LIB control not fetched, a failed fetch, a fetch cut off at its bound with its helpers, a recent attempt skipping the fetch and an old one not, a failed attempt not retried, no origin remote); twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
+EXPECTED=279   # (the #10865 drain arms are in tools/test-queued-heavy-libdrain-10865.sh); three #10906 arms (a turn whose caller goes while its command runs is stopped and released; blinded, it runs on; with the watch off, as before), two #9978 arms (every renewal tells the board again, same pid, with the until; the renewer stopping says it once more with no until), twenty #10676 arms (a glob in a QH_QUEUE_FILES list refuses; an unreadable QH_QUEUE_FILES line, a copy changed mid-update and a failing chmod all refuse; a newer copy loading a lib file the lib lacks at main's version is not installed; the installed copy updates itself to origin/main's, keeps .bak and its mode, is quiet once current, updates again on a script-only merge over a read-only .bak; a repo copy, or a run with QUEUED_HEAVY_LIB set, never writes it; a .hold file keeps it (with a control); a hand-installed copy (said once per 10 min, with a control), a lib without main's queue files (updated on the next join once it has them, despite the 10-min line limit), an unparsable main copy and a link are each left alone and said); ten #10628 arms (the no-origin line said once per 10 min, a Ctrl-C during the fetch stops the run, a stale origin/main fetched and moved to, a QUEUED_HEAVY_LIB control not fetched, a failed fetch, a fetch cut off at its bound with its helpers, a recent attempt skipping the fetch and an old one not, a failed attempt not retried, no origin remote); twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"
