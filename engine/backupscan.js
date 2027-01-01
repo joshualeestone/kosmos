@@ -480,7 +480,8 @@ function binaryClean(bytes, kind) {
   const media = kind && IGNORED_KINDS[kind] ? kind : mediaKind(bytes);
   const pngText = pngTexts(bytes);
   if (pngText === false) return false;
-  const runsOf = (s) => (s.match(/[\x20-\x7e\t]{8,}/g) || []).join('\n');
+  // Split, not match(/[...]{8,}/g): a match over one run of 8 MiB or more overflows the regex stack (kosmos#12108).
+  const runsOf = (s) => s.split(/[^\x20-\x7e\t]+/).filter((r) => r.length >= 8).join('\n');
   // Adobe XMP in media writes xmpDM:key="..." attributes, which fire assigned_secret (8 of 42 system .mov files).
   // Only that attribute's NAME is removed, for media kinds: its value and the rest of the packet are still scanned,
   // so a key pasted into any field skips the file. (Round 9 dropped the packet, round 10 the value: both leaked.)
