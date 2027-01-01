@@ -488,11 +488,10 @@ const MAX_RUN = 4 * 1024 * 1024;
    a trade-off for contrived input, stated in .claude/plans/maskbatch-12118.md, not a bound. */
 const BATCH_OVERLAP = 64 * 1024;
 /* A view longer than this throws TEXT_TOO_LONG, which every caller reports as not checked (as RUN_TOO_LONG). The backup
-   snapshot scans a file in one synchronous call on the board's thread, and masking costs about a second a MiB with a
-   value held: on ordinary text, 7 MiB of runs took 8 s before this change, 16 MiB about 18 s, 47 MiB 56 s (measured
-   in the plan; denser text or more held values take longer). That is per view of one call: a call masks several
-   views, a PDF or office file can call binaryClean many times, and on a view that is mostly blanks each carry
-   reaches half a part, up to doubling the text masked (review 5). */
+   snapshot scans a file in one synchronous call on the board's thread. Measured on ordinary text with a value held,
+   one whole scanFile call (four views of that size): 7 MiB of runs took 8 s before this change, 16 MiB about 18 s,
+   47 MiB 56 s (in the plan). More: a PNG adds up to four views, a PDF or office file can call binaryClean many times,
+   denser text or more held values take longer, and a mostly-blank view's carries can double the text masked. */
 const MAX_VIEW = 2 * MASK_TEXT_MAX;
 function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
   if (s.length <= max) return [s];
@@ -506,6 +505,9 @@ function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
       const nl = s.lastIndexOf('\n', end - 1);
       if (nl >= start) end = nl + 1;
     }
+    // Never expected (the carry is at most half a part); a part that adds nothing would loop forever on the board's
+    // thread, so it refuses the file instead (review 7).
+    if (end <= start) throw Object.assign(new Error('maskBatches made no progress'), { code: 'TEXT_TOO_LONG' });
     parts.push(carry + s.slice(start, end));
     // Back until `overlap` characters that are not whitespace (as JS \s counts it on latin1; the PNG text view can hold
     // characters secretmask strips or does not count, a soft hyphen or wider ones, and its sibling view with every
@@ -582,7 +584,8 @@ function binaryClean(bytes, kind) {
     const parts = maskBatches(s);
     for (const part of parts) {
       // A part of a split view goes uncached: an 8 MiB result is too large for the cache anyway, and a smaller last part
-      // would evict the board's stored rows (kosmos#11911). A view in one part keeps mask()'s cache, as before.
+      // would evict the board's stored rows (kosmos#11911). A view in one part keeps mask()'s cache on purpose, with the
+      // eviction it already had on main: changing that is not this card.
       const m = (parts.length > 1 ? maskUncached : mask)(part, PLAIN);
       const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
       // withheld: defence in depth (a withheld search also fires split_search_limit, which is counted)

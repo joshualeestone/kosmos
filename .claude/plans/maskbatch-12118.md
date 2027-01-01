@@ -53,7 +53,7 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
   (engine/backupsnapshot.js caps text files at 4 MB for exactly this reason). Unbounded, a 47 MiB binary froze the
   scan for 56 s. 16 MiB measured about 18 s on ordinary text (denser text or more held values take longer), about twice today's 8 s for a 7 MiB binary, and is likely to cover
   the one file PigeonPete found in the band (11.2 MiB of runs; its largest view, joined views included, was not measured,
-  and it is refused if that is over 16 MiB). The time is per view of one binaryClean call: a call masks several views,
+  and it is refused if that is over 16 MiB). The times are for one whole scanFile call on that shape (four views; review 7 corrected "per view"): a PNG adds views,
   and a PDF or office file can call it many times. The data-export scan worker also runs this scan, with 60 s a file and two
   restarts (engine/dataexport.js SCAN_WAIT_MS, MAX_RESTARTS): a 16 MiB view of dense text with many held values
   was not timed, and one over 60 s is ended and left out (the safe side; review 6). On a view that is mostly blanks each carry reaches half a part, up to
@@ -94,7 +94,8 @@ would change my mind: a realistic file where the whole view finds a value that n
 
 ## Tests (engine/backupscan-maskbatch-12118.test.js)
 - maskBatches on text that is nearly all blanks: parts within the limit, a bounded count, the end reached. The
-  mutant floor = 0 (no half-part limit) never finishes (an endless loop; killed after two minutes).
+  mutant floor = 0 (no half-part limit) looped forever before review 7; maskBatches now throws TEXT_TOO_LONG when a
+  part adds nothing, so the mutant fails the test at once ("made no progress").
 - maskBatches: one part within the limit; parts within the limit, every 150-character window (each position) whole in some part with
   parts of 1,000, a run longer than a part; parts end at line breaks.
 - A held value split across two runs at a part boundary: found with the overlap, missed with none (control), found as

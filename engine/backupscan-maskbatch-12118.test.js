@@ -141,7 +141,7 @@ test('a binary with more than 16 MiB of printable runs throws TEXT_TOO_LONG, and
   assert.deepEqual(bs.scanFile('notes/data.bin', file), { action: 'skip', why: 'could not be checked' });
 });
 
-test('the cap is on one view: a view of exactly 16 MiB plus one character throws', () => {
+test('a view of exactly 16 MiB plus one character throws (the 9 MiB store tests show the cap is per view, not a sum)', () => {
   sm.setKnownSecrets([]);
   // One NUL, then lines of 42 characters and their line breaks up to exactly MAX_VIEW + 1 characters of view text.
   const l = 'the quick brown fox jumps over a lazy dog.\n';
