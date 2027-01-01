@@ -17,7 +17,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** kosmos#12087 in a project room: its list must not claim a scroll of nothing either, and still takes a real one. */
+/** kosmos#12087, #12091 in a project room: its list makes, but must not claim, a scroll that cannot show a tall post in full;
+ *  a page scroll is still claimed. */
 @RunWith(RobolectricTestRunner::class)
 class RoomTallPostFocusTest {
 
