@@ -87,15 +87,17 @@ function tellText(item, nameOf = (s) => s, now = Date.now()) {
     /* kosmos#10696 part 1: a holder's post inside the run's window may have been the run: ask, do not assert. */
     /* Review 1: the reviewer who posted it records it; anyone else asks the poster, with the whole command. */
     + (item.post ? ((w) => (w.startsWith('you ') ? 'Y' + w.slice(1) : w))(taskrepeat.runPostWords(item.post, now, (s) => nameOf(s), item.reviewer))   // review 6: only "you" is capitalised; a name stays as the roster has it
+      /* kosmos#12130 review 3: with no record-by time left, a record made now answers the next slot: no command. */
+      + (!item.byWords ? ' It can no longer be recorded as that run: a record made now counts for the next one. ' : '')
       // Review 7: a reviewer who runs it too records it; only a reviewer who does not run it asks the holder.
-      + (item.post.from === item.reviewer || self ? ' If it was, record it' : ' If it was, ask them to record it')
+      + (!item.byWords ? '' : (item.post.from === item.reviewer || self ? ' If it was, record it' : ' If it was, ask them to record it')
       /* Review 3: a run recorded after this time answers the next slot instead (answeredSlot), so the time is given;
          review 4: before the command, so the command ends its sentence. */
-      + (item.byWords ? ' before ' + plain(item.byWords, 60) : '')
+      + ' before ' + plain(item.byWords, 60)
       + ' with kosmos task ran ' + (/^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>') + ' ' + item.n
       // Review 5: the reviewer's own record names the post too, as the holder's line has it.
-      + (item.post.from === item.reviewer ? ' --note "the run was ' + item.post.id + '"' : '') + '. If not, ' : '')
-    + (item.post ? 'check whether it ran and tell the person if something is wrong.' : 'Check whether it ran and tell the person if something is wrong.');
+      + (item.post.from === item.reviewer ? ' --note "the run was ' + item.post.id + '"' : '') + '. If not, ') : '')
+    + (item.post && item.byWords ? 'check whether it ran and tell the person if something is wrong.' : 'Check whether it ran and tell the person if something is wrong.');
 }
 
 /* Is a run missed on a task whose reviewer is the person? Then it waits on the person (Needs Your Decision). Review 1:

@@ -122,7 +122,7 @@ function guideText() {
   '(or `hourly`, or `weekly --on mon --at 09:00`). **Kosmos shows when each run is',
   'due; it does not start the run for you.** Run it when it is due, and if nothing',
   'will bring you back at that time, tell the person so. **Record each run while',
-  'more than 15 minutes remain before the next one is due** (or a quarter of the',
+  'more than 2 hours remain before the next one is due** (or a quarter of the',
   'time between runs, if that is shorter; a reminder from Kosmos names the time):',
   'if a run (a retry included) is still going then, stop it, record it as it',
   'stands with what stopped it, and start the next run, so one slow run never',

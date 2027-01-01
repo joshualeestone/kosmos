@@ -153,9 +153,37 @@ test('#10696 review 1: a post inside the NEXT slot\'s early window answers that 
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 17, 7, 40))], later), null, '110 minutes before tomorrow\'s slot is tomorrow\'s run (#12130: a 2-hour window)');
   const ok = post(id, REX, at(2026, 11, 17, 7, 20));
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], at(2026, 11, 17, 7, 29)).id, ok.id, 'control: 130 minutes before it is still today\'s, asked before the 7:30am record-by time');
-  // kosmos#12130 review 1: once that time has passed, a record would answer tomorrow's slot, so the post is not offered.
-  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], at(2026, 11, 17, 7, 30)), null, 'at the record-by time the post is no longer offered');
-  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], later), null, 'nor after tomorrow\'s slot');
+  // kosmos#12130 review 3: past the record-by time the post is still found (the line says "not recorded", not "missed").
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], at(2026, 11, 17, 7, 45)).id, ok.id, 'the post is still found at 7:45am');
+});
+
+test('#12130 review 3: past the record-by time no line offers the record command, since a record then answers the next slot; control: before it', () => {
+  const LATE = /was that the run\? It can no longer be recorded as that run: a record made now counts for the next one\./;
+  const late = at(2026, 11, 17, 7, 45);   // tomorrow's 9:30am slot's 2-hour window is open; the record-by time was 7:30am
+  const before = at(2026, 11, 17, 7, 20);
+  const holder = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
+  const p = post(holder.id, REX, at(2026, 11, 16, 9, 40));
+  const [was] = rd.owed(only(holder.id), late, [p]);
+  assert.ok(was && was.post, 'the holder is still asked about the post');
+  assert.equal(was.byWords, '', 'no record-by time is left');
+  const text = rd.tellText(was, late, REX);
+  assert.match(text, LATE);
+  assert.doesNotMatch(text, /kosmos task ran/, 'no record command: ' + text);
+  const [ok] = rd.owed(only(holder.id), before, [p]);
+  assert.match(rd.tellText(ok, before, REX), /If it was, record it before today at 7:30am with kosmos task ran /, 'control: before it the command is offered');
+  const self = fixture({ repeatReviewer: REX });
+  const sp = post(self.id, REX, at(2026, 11, 16, 9, 40));
+  const [mine] = mt.owed(only(self.id), late, [sp]);
+  const said = mt.tellText(mine, (s) => s, late);
+  assert.match(said, LATE);
+  assert.match(said, /counts for the next one\. Check whether it ran/, 'the sentence after it starts with a capital');
+  assert.doesNotMatch(said, /kosmos task ran/, 'no record command for the reviewer either: ' + said);
+  assert.match(mt.tellText(mt.owed(only(self.id), before, [sp])[0], (s) => s, before), /If it was, record it before today at 7:30am with kosmos task ran /, 'control');
+  const part = { projectId: holder.id, n: holder.n, sentence: 'x', dueWords: 'today at 9:30am', runPost: { id: p.id, words: 'you posted ' + p.id + ' in the room today at 9:40am: was that the run?' } };
+  const nt = require('../engine/agentnudge').nudgeText(part);
+  assert.match(nt, LATE);
+  assert.doesNotMatch(nt, /--note/, 'the nudge offers no record command: ' + nt);
+  assert.match(require('../engine/agentnudge').nudgeText({ ...part, byWords: 'tomorrow at 7:30am' }), /If it was, record it before tomorrow at 7:30am with kosmos task ran /, 'control');
 });
 
 test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted records it, another asks with the full command', () => {

@@ -741,11 +741,11 @@ test('#4787: the block teaches a repeating task: the exact repeat and ran comman
 
 /* kosmos#5920: a retry that held an agent for hours swallowed the scheduled runs after it. Pinned as CONTENT (the
    fingerprint above catches any change; this says which one must not be undone): each run is recorded while more than
-   15 minutes (or a quarter of the gap) remain before the next is due, and an overrun is recorded as it stands. */
-test('#5920: the repeating-work paragraph has each run recorded while more than 15 minutes remain before the next', () => {
+   2 hours (or a quarter of the gap) remain before the next is due, and an overrun is recorded as it stands. */
+test('#5920: the repeating-work paragraph has each run recorded while more than 2 hours remain before the next (#12130)', () => {
   // kosmos#8735 slice 2: the repeat procedure is printed by `kosmos task --how` (engine/taskguide.js).
   const b = require('./taskguide').guideText();
-  assert.match(b, /Record each run while\s+more than 15 minutes remain before the next one is due\*\*/, 'the per-run deadline is gone');
+  assert.match(b, /Record each run while\s+more than 2 hours remain before the next one is due\*\*/, 'the per-run deadline is gone');
   assert.match(b, /or a quarter of the\s+time between runs, if that is shorter/, 'the deadline for short gaps is gone');
   assert.match(b, /record it as it\s+stands with what stopped it, and start the next\s+run/, 'what to do when a run runs over is gone');
   assert.ok(b.indexOf('Record each run while') < b.indexOf('`kosmos task ran <project-id> <task-number> "what this run found"`'), 'the deadline is not in the repeating-work paragraph');

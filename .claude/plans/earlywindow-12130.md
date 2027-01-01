@@ -25,10 +25,9 @@ Consequence, accepted: the record-by deadline for a late run is now the next slo
 record before 07:30am tomorrow, not 9am), because a record inside the window answers the next slot.
 
 Review round 1 (Sonnet):
-- WARNING, fixed: with no record-by time left, the "was that post the run?" line still offered to record the post, and
-  a record made then answers the NEXT slot, marking it done. The window being 2 hours made that stretch 2 hours a day
-  instead of 30 minutes. `runPostFor` now returns null once `recordBy` is null, so the plain line is said instead. This
-  covers the three places that ask (repeatdue, missedtell, agentnudge), since all three take the post from runPostFor.
+- WARNING, fixed (reworked in round 3): with no record-by time left, the "was that post the run?" line still offered
+  to record the post, and a record made then answers the NEXT slot, marking it done. The window being 2 hours made
+  that stretch 2 hours a day instead of 30 minutes.
 - NIT, left: `lastRunLate` is stored when a run is recorded, so a task recorded late under the old window keeps saying
   "late" on its last-run line until its next run. It is one line per task and clears itself.
 - NIT, done: "every N minutes" rules longer than 8 hours also widen (every 6 hours: 90 minutes; every 12: 2 hours). Pinned.
@@ -40,6 +39,17 @@ Review round 2 (Opus):
   (07:30 answers 12-06, 06:59 answers 12-05 late) in the "#12130 review 2" test.
 - NIT, left: for two times a minute apart, recordBy is always null, so runPostFor now never offers a post for those.
   Safer than offering one whose record answers the next slot.
+
+Review round 3 (Sonnet):
+- WARNING, fixed: round 1's fix made `runPostFor` return null, which also dropped the post itself, so the lines went
+  back to saying the run was missed (the claim #10696 removed). Reverted. Instead the three lines that ask (repeatdue,
+  missedtell, agentnudge) keep the post and, with no record-by time left, say it can no longer be recorded as that run
+  and offer no record command. Tested on all three, with a control before the record-by time.
+- WARNING, fixed: `kosmos task --how` told agents to record each run with more than 15 minutes left before the next;
+  it now says 2 hours (or a quarter of the gap). It said 15 while the window was 30, so it was already behind.
+  defaults.js's version-log entry 29 keeps its old wording: it is a dated record of what changed then.
+- WARNING, fixed: repeatfix-10696's "110 minutes before tomorrow's slot" assertion could not fail while the gate
+  existed; with the gate reverted, runPostFor's upper bound decides it again.
 
 ## Tests
 - New: taskrepeat.test.js "#12130: a daily 06:45 run recorded at 06:14 ...", on 2027-01-01 and 2026-12-15: answeredSlot,

@@ -273,8 +273,11 @@ function nudgeText(part) {
   const asked = part.runPost && typeof part.runPost.id === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(part.runPost.id) && typeof part.runPost.words === 'string';
   const due = asked && typeof part.dueWords === 'string' && part.dueWords
     ? ' No run is recorded for its scheduled run (' + plainWords(part.dueWords, 60) + '), but ' + part.runPost.words
-      + ' If it was, record it' + (by ? ' before ' + by : '') + ' with ' + ran + ' --note "the run was ' + part.runPost.id + '".'
-      + ' If not, run it now and record it with ' + ran + (by ? ', also before ' + by : '') + '.'
+      /* kosmos#12130 review 3: with no record-by time left, a record made now answers the next slot: no command. */
+      + (by
+        ? ' If it was, record it before ' + by + ' with ' + ran + ' --note "the run was ' + part.runPost.id + '".'
+          + ' If not, run it now and record it with ' + ran + ', also before ' + by + '.'
+        : ' It can no longer be recorded as that run: a record made now counts for the next one.')
       + (part.dueEarlier === true ? ' Earlier runs have not been reported either.' : '')
     : typeof part.dueWords === 'string' && part.dueWords
     ? ' Its scheduled run (' + plainWords(part.dueWords, 60) + ')' + (part.dueEarlier === true ? ', and earlier ones,' : '')
