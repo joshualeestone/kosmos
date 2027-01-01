@@ -490,14 +490,14 @@ function binaryClean(bytes, kind) {
   const views = [runsOf(latin), runsOf(noNul)];
   const textViews = new Set();
   // A key split by one control byte breaks a run (or drops a short prefix run): for non-media binaries, also read
-  // the bytes with each LONE non-printable byte (printable on both sides) deleted. Not for media: it stitches image
-  // noise together. kosmos#12105: deleting EVERY non-printable byte joined random-looking bytes (encrypted files,
-  // blobs) into one long printable run, and long_token, assigned_secret and url_credential fired on it: 17 of 20
-  // random 2 MiB files and 10 of 10 at 8 MiB were left out of backups. Joining only across a lone byte keeps the
-  // split key and leaves random bytes in short runs (0 of 20 refused at 2 MiB; 1 of 20 at 8 MiB, an assigned_secret
-  // on a chance "Key=", stated). Residual, stated: a key split by two or more adjacent control bytes, as before
-  // this view existed, is caught only by its other views (its known form, a run of 8 or more).
-  if (!media) views.push(latin.replace(/(?<=[\x20-\x7e\t\n])[^\x20-\x7e\t\n](?=[\x20-\x7e\t\n])/g, ''));
+  // the bytes, and the bytes with NULs removed (a UTF-16 key split by one control character), with each LONE
+  // non-printable byte (printable on both sides) deleted, keeping the printable runs of 8 or more. Not for media: it
+  // stitches image noise together. kosmos#12105: deleting EVERY non-printable byte joined random-looking bytes
+  // (encrypted files, blobs) into long printable runs that long_token, assigned_secret and url_credential fired on,
+  // so most random files of 2 MiB and more were left out of backups (measured in the plan). Residual, stated: a key
+  // split by two or more adjacent control bytes is caught only by its other views (its known form, a run of 8 or more).
+  const joinedRuns = (s) => (s.replace(/(?<=[\x20-\x7e\t\n])[^\x20-\x7e\t\n](?=[\x20-\x7e\t\n])/g, '').match(/[\x20-\x7e\t\n]{8,}/g) || []).join('\n');
+  if (!media) views.push(joinedRuns(latin), joinedRuns(noNul));
   if (pngText && pngText.profile && pngText.profile.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // as for the text (review 9)
   if (pngText && pngText.profile) views.push(runsOf(dropXmp(pngText.profile)), runsOf(dropXmp(pngText.profile).replace(/\0/g, '')));
   if (pngText && pngText.text) {

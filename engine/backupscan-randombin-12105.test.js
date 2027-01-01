@@ -52,3 +52,14 @@ test('#12105 CONTROL: a key split by one control byte inside the same random byt
   const sk = Buffer.concat([Buffer.from(' sk-ant-'), Buffer.from([1]), Buffer.from(`${key.slice(7)} `)]);
   assert.equal(bs.scanFile('agents/a/k.bin', at(rnd('b', 2 * MIB), MIB, sk)).action, 'skip', 'sk-ant- then \\x01 then the rest');
 });
+
+test('#12105 CONTROL: the split key is refused flush against random bytes, split twice, and as UTF-16 text', () => {
+  const base = rnd('c', 2 * MIB);
+  const flush = Buffer.concat([Buffer.from(TOKEN.slice(0, 16)), Buffer.from([1]), Buffer.from(TOKEN.slice(16))]);
+  assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, flush)).action, 'skip', 'no space either side of the split token');
+  const twice = Buffer.concat([Buffer.from(` ${TOKEN.slice(0, 11)}`), Buffer.from([1]), Buffer.from(TOKEN.slice(11, 22)), Buffer.from([2]), Buffer.from(`${TOKEN.slice(22)} `)]);
+  assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, twice)).action, 'skip', 'split by \\x01 and again by \\x02');
+  // In UTF-16 one control character is a control byte next to a NUL: only the NUL-removed copy makes it lone.
+  const u16 = Buffer.concat([Buffer.from(` ${TOKEN.slice(0, 16)}`, 'utf16le'), Buffer.from([1, 0]), Buffer.from(`${TOKEN.slice(16)} `, 'utf16le')]);
+  assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, u16)).action, 'skip', 'a UTF-16 token split by U+0001');
+});
