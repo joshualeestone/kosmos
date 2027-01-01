@@ -557,7 +557,9 @@ function scanFile(rel, buf) {
       const r = pdf.pdfScan(buf.subarray(at), binaryClean, compressed, 0);
       if (r.action === 'skip' && r.why === pdf.WHY.secret) return r;
     }
-    if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
+    // verdict marks a skip decided by the content's own shape, the same on every run for the same bytes (kosmos#10544
+    // c2b: only a verdict-marked skip may be cached as SKIPPED; a transient refusal never carries one).
+    if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)', verdict: 'compressed' };
     const kinds = new Map();
     // A PNG is read as one, even when its chunks would pass for UTF-16 text: its deflated text is only read there (#10784)
     if (isPng(buf)) {   // the signature only: binaryClean inflates it
