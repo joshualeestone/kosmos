@@ -14,14 +14,14 @@ Mona Lisa, PR #12096 (store badge only): render-dm-picture-hold-11094 ran first 
 | 3 | 53089428483 | two frames only after the long DELAY waits, cold, 10 | 9/10 still failed the WebKit first-page control |
 | 4 | 53090441200 | resource timing at that control, cold, 6 | first picture requests start at 2.8 to 4.3 s page time on WebKit's first page, 0.8 to 1.4 s on later pages; all loaded within 1.5 s after the fixed wait |
 | 5 | 53092159195 | this fix, cold, 10 | 10/10 passed, first attempt |
-| 6 | see card | this fix with the page's picture hold removed, cold, 3 | must fail the #11094 assertions |
+| 6 | 53092804423 | this fix with the page's picture hold removed (`__watchPictures` returns at once), cold, 3 | all 3 failed both attempts, about 33 Chromium and 16 WebKit #11094 failures each, every CONTROL passed |
 
 ## The fix
 
-At the one control that failed (WebKit, anchoring off, 400 px: the pictures above the reader load and grow by more
+In every direct-conversation arm, at the control that failed in WebKit (anchoring off, 400 px: the pictures above the reader load and grow by more
 than a screen), keep the fixed `DELAY * 4` wait as the minimum, then wait up to 10 s more until 2 pictures above the
 reader have loaded, which is exactly what the control counts. The pictures are `loading="lazy"`, so the wait is for
-those pictures only, never for every picture.
+those pictures only, never for every picture. Only WebKit's first page needed it; on every other arm the pictures are already in and the loop ends on its first read.
 
 ## Rejected
 
