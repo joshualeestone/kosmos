@@ -55,14 +55,14 @@ test('kosmos#10944: the early window\'s edge: 15 minutes before an hourly slot a
   assert.equal(r.holdsNoWorkNow(t(9, 44), at(2026, 10, 6, 10, 5)), false, 'CONTROL: a run 16 minutes early answered 10:00');
 });
 
-/* A daily rule: its run grace equals its 30-minute early window, so waitingForNextRun already covers an early run and
+/* A daily rule: its run grace equals its early window (2 hours since #12130), so waitingForNextRun already covers an early run and
    holdsNoWorkNow's second arm adds nothing there (the comment on holdsNoWorkNow says so). */
-test('kosmos#10944: a daily rule: 20 minutes early is between runs already; 40 minutes early answers nothing', () => {
+test('kosmos#10944: a daily rule: 20 minutes early is between runs already; past the 2-hour window answers nothing (#12130)', () => {
   const D = { every: 'day', at: '09:00' };
   const t = (hh, mm) => ({ repeat: D, repeatSetAt: iso(at(2026, 10, 5, 0, 0)), lastRunAt: iso(at(2026, 10, 6, hh, mm)) });
   assert.equal(r.waitingForNextRun(t(8, 40), at(2026, 10, 6, 9, 5)), true, 'fixture: a daily run 20 minutes early no longer reads as between runs');
   assert.equal(r.holdsNoWorkNow(t(8, 40), at(2026, 10, 6, 9, 5)), true, 'a daily run 20 minutes early left its slot due');
-  assert.equal(r.holdsNoWorkNow(t(8, 20), at(2026, 10, 6, 9, 5)), false, 'CONTROL: a daily run 40 minutes early answered 09:00');
+  assert.equal(r.holdsNoWorkNow(t(6, 50), at(2026, 10, 6, 9, 5)), false, 'CONTROL: a daily run 2 hours 10 minutes early answered 09:00');
 });
 
 test('kosmos#10944: a run made before the rule was set answers nothing, so its slot stays due', () => {
