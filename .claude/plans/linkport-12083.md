@@ -2,7 +2,7 @@
 
 ## Finished looks like
 On Android a table message's Links sheet names `https://x.example:8443/a` as "x.example:8443", in the TalkBack label
-("Open link to x.example:8443") and in the row's site line, as the iPhone names it. A port case in
+("Open link to x.example:8443") and in the row's host line, as the iPhone names it. A port case in
 `test-support/linkwords-12082-cases.json` passes on both phones.
 
 ## Change
@@ -23,8 +23,8 @@ until then.
 - Rejected: dropping the port on the iPhone instead (the port is part of where a link goes; a reader should hear it).
 
 ## Weakest premise
-That nothing on Android depends on linkHost dropping the port. Its callers are the sheet's label and site line and
-linkWords' address test (grep of android/).
+That nothing on Android depends on linkHost dropping the port. Its callers are the sheet's label, the sheet row's host
+line (ChatScreen) and linkWords' address test; the preview card's siteLine already used hostOf and is untouched (grep of android/).
 
 ## Verify
 - ChatMarkdownTest, ChatTableLinksTest, the full Android unit suite; the iPhone logic suite (the shared case).

@@ -1665,6 +1665,8 @@ do {
     let repo12082 = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let raw12082 = (try? Data(contentsOf: repo12082.appendingPathComponent("test-support/linkwords-12082-cases.json"))) ?? Data()
     let cases12082 = ((try? JSONSerialization.jsonObject(with: raw12082)) as? [String: Any])?["cases"] as? [[String: Any]] ?? []
+    check(Board.linkHost(URL(string: "http://[::1]/a")!) == "::1" && Board.linkHost(URL(string: "http://x.example:0080/a")!) == "x.example:80",
+          "#12083: an IPv6 host without brackets, a port read as a number (Android's ChatMarkdownTest pins the same)")
     check(cases12082.count >= 10, "#12082: the shared link word cases were read (\(cases12082.count))")
     for c in cases12082 {
         let got = names(c["text"] as? String ?? "", nil)

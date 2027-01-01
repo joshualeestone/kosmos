@@ -75,11 +75,12 @@
       ]
     },
     {
-      "name": "a port stays with the host (kosmos#12083)",
-      "text": "| item | link |\n|---|---|\n| 1 | [dashboard](https://x.example:8443/a) |\n| 2 | https://x.example:8443/b |",
+      "name": "a port stays with the host, user info does not (kosmos#12083)",
+      "text": "| item | link |\n|---|---|\n| 1 | [dashboard](https://x.example:8443/a) |\n| 2 | https://x.example:8443/b |\n| 3 | https://user@x.example:8443/c |",
       "labels": [
         "Open link 1 to x.example:8443: dashboard",
-        "Open link 2 to x.example:8443"
+        "Open link 2 to x.example:8443",
+        "Open link 3 to x.example:8443"
       ]
     },
     {
