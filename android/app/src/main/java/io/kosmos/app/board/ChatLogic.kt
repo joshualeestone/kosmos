@@ -1213,10 +1213,10 @@ object Chat {
     // A link's words are at most 2000 characters, so a long line of "[" with no "](" is scanned a bounded way from each
     // one, never to the end of the line (iteration 4 review: quadratic on a pathological agent message).
     // Bold (`**`, `__`) and strike take a code span whole too (Sonya Blade's second read, #8046): "**Run `rm *.tmp`
-    // first**" is bold with the code inside, as on the board, not its marks left on screen. A backtick with no partner
-    // later on the line is plain text there, as the board reads it; one that has a partner opens code, so the marks
-    // never close inside it. Their plain runs are possessive, as the italic arms', so a long unclosed line stays linear.
-    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*((?:`[^`\n]+`|`(?![^`\n]*`)|[^*\n`]++)+?)\*\*|`([^`\n]+)`|~~((?:`[^`\n]+`|`(?![^`\n]*`)|[^~\n`]++)+?)~~|__((?:`[^`\n]+`|`(?![^`\n]*`)|[^_\n`]++)+?)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // first**" is bold with the code inside, as on the board, not its marks left on screen. A backtick that does not
+    // open a code span (no text and then a backtick after it, so an empty pair too) is plain text, as the board reads
+    // it. Their plain runs are possessive, so a long unclosed line stays linear.
+    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*((?:`[^`\n]+`|`(?![^`\n]+`)|[^*\n`]++)+?)\*\*|`([^`\n]+)`|~~((?:`[^`\n]+`|`(?![^`\n]+`)|[^~\n`]++)+?)~~|__((?:`[^`\n]+`|`(?![^`\n]+`)|[^_\n`]++)+?)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice

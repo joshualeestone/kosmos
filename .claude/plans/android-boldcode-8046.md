@@ -11,8 +11,10 @@ Task 61 of Kosmos Inside Out. From Sonya Blade's second read of #10580 on #8046 
 
 ## Decided
 
-- The three arms take a code span whole, as the italic arms do. A backtick with no partner later on the
-  line is plain text (the board reads it so), so `**it`s**` stays bold. A backtick with a partner opens
+- The three arms take a code span whole, as the italic arms do. A backtick that opens no code span (no
+  text and then a backtick after it, which covers an empty pair) is plain text, as the board reads it, so
+  `**it`s**` and `**it``s**` stay bold (review 1: an empty pair first read as code and lost the bold). The
+  italic arms have no such plain-backtick alternative, so `*it`s*` still shows its marks, as on main. A backtick with a partner opens
   code, so `**a `b** c`` keeps its code and no bold, as the board takes code out first.
 - Plain runs are possessive in all three (Sonya's note), so a long unclosed `**` line stays linear.
 - `android.yml` gains the file in both `push` and `pull_request` paths.
@@ -26,6 +28,6 @@ both ICU features, and no `(?U)`-style flag is used.
 
 ## Validation
 
-Before the Gradle run: the extracted rule run on JDK 21 against the seven cases and a 10,000-character
+Before the Gradle run: the extracted rule run on JDK 21 against the cases in the new test and a 10,000-character
 unclosed line (3 ms); the old rule on main gives the marks-on-screen result for the first three
 (control). Then `:app:testDebugUnitTest --tests io.kosmos.app.ChatMarkdownTest` after the 0.8.85 lift.

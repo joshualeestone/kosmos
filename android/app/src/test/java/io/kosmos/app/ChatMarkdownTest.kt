@@ -270,6 +270,12 @@ class ChatMarkdownTest {
             Chat.spans("**see `snake_case`**"))
         // A backtick with no partner is plain, so the bold still closes around it.
         assertEquals(listOf(Chat.Span.Text("it`s", bold = true)), Chat.spans("**it`s**"))
+        // Two backticks side by side open no code (the board's code needs text between), so the marks still close.
+        assertEquals(listOf(Chat.Span.Text("it``s", bold = true)), Chat.spans("**it``s**"))
+        assertEquals(listOf(Chat.Span.Text("a `` b", strike = true)), Chat.spans("~~a `` b~~"))
+        // The board's code rule then pairs the second and third backticks (a one-space code span), and so does this.
+        assertEquals(listOf(Chat.Span.Text("x `", bold = true), Chat.Span.Text(" ", code = true, bold = true), Chat.Span.Text("y` z", bold = true)),
+            Chat.spans("**x `` `y` z**"))
         // A backtick with a partner opens code, and the bold does not close inside it: the code stays code.
         assertEquals(listOf(Chat.Span.Text("**a "), Chat.Span.Text("b** c", code = true)), Chat.spans("**a `b** c`"))
         // Control: plain bold and strike are unchanged.
