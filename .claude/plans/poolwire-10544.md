@@ -64,7 +64,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    - a stored file's entry is PUSHED beside `files.push(entry)`, after the tooManyPieces check, never during the piece
      loop, so a flush that fails mid-file leaves no entry for that file.
    - the per-piece work reuses the ONE `chunkName(poolNamingKey, piece)` the walk already computes for poolNames
-     (backupsnapshot.js:1078): one HMAC and one string per piece feed both (plan review 11 N3).
+     (backupsnapshot.js:1078): one HMAC and one string per piece feed both (plan review 11 N3). That chunkName call stays OUTSIDE the new
+     try, where it is today, so a throw there still fails the run and poolNames is never partial; only the entry's own
+     work (its names array and sealed sizes) is inside the try (plan review 12 N3).
    - the per-piece work (the pool name and the sealed size of each piece, inside the piece loop, backupsnapshot.js:1072-1091 at 9fe6d7d59a)
      runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
      catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES (500,000); one scan key
@@ -189,7 +191,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   second case reloads A, then B, then A between blocks and must still write none (the rebuild count, plan review 9 W3), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (a test seam on the
   entry builder) drops statEntries and a weekly backup still completes.
 - The exact set of expected paths has an entry (so a builder that drops every entry fails).
-- statEntries on the stored, unchanged, failed and thrown answers; stripped from runBackup's result.
+- statEntries on the stored, unchanged, failed and thrown answers; stripped from runBackup's result, and so is
+  statEntriesDropped; the drop tests assert `statEntriesDropped === true` on the snapshot answer and its absence from
+  runBackup's result (plan review 12 N1).
 - Deterministic skips: each catch path in the scanners (a failed inflate, the PDF and office catches, the catch-all)
   forced in a test writes no entry; each listed walk skip writes SKIPPED.
 - A throw in the piece loop (a seam there) drops statEntries and the backup completes; a flush failing mid-file leaves
@@ -202,7 +206,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   backuppoolpredict.js as above; and backupsnapshot's other direct requires (plan review 9 W1): backupupload.js
   (MAX_MANIFEST, refusalOf and the upload calls move sealed bytes, they never decide them), backuprestore.js
   (pathProblem and the collision checks decide only WHETHER a path is listed, and an unlisted path has no entry) and
-  backupkeys.js (namingKeyId names the key, it never touches a file's bytes, names or sealed size).
+  backupkeys.js (namingKeyId names the key, it never touches a file's bytes, names or sealed size); and
+  backuppooltable.js, which backupsnapshot requires for statEntryOf (it only accepts or drops an entry, never changes
+  stored bytes, names or sealed sizes; plan review 12 W1).
 - knownSecretsTag is null after a build that threw, as before any set; the throw comes from patching knownsecrets'
   exported assignedValue, which setKnownSecrets reads at call time (secretmask.js:93 at 823437ca7d), to throw (plan review 9 N4).
 - Scan key: the same set under two pool keys gives two scan keys (plan review 9 N6).
@@ -215,7 +221,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   omits statEntries, a run with no files carries []; the deadline through an injected now; keepKeys changed through a
   NAMED root unpredicts.
 - A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts).
-- Racy stat: a file rewritten within 2 seconds of its read writes no entry; a file whose stamp is in the future
+- Racy stat: a fractional statClock (an old file) still writes its entry, so the floor cannot be dropped (plan review
+  12 N2); a file rewritten within 2 seconds of its read writes no entry; a file whose stamp is in the future
   (statClock behind it) writes none (plan review 7 N1); a file whose MTIME is set far in the past with utimes (its
   ctime stays now) writes none with the real statClock, and the control with statClock far ahead writes one, so a
   builder that checks only mtimeNs goes red (plan review 8 W1); and a file whose mtime is set with utimes LATER than
@@ -297,3 +304,6 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   the keepKeys narrowing, with a RangeError test and a malformed-JSON control (W1); NITs: deadline read at entry and
   every yield, a null tag or rulesHash unpredicts all, one pool name per piece feeds both, the bad-key fail carries
   no statEntries, the duplicate check line merged.
+- Plan round 12 (sonnet, 006574d612): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 3 NIT, all folded: backuppooltable.js exempt
+  with its reason (W1); NITs: statEntriesDropped asserted and stripped, a fractional statClock case, the shared
+  chunkName stays outside the new try so poolNames is never partial.
