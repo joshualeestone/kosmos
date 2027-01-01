@@ -22,24 +22,49 @@ clip(shape); the uneven-corner clip missed touches deep in a tall bubble (link t
 ChatBubbleTouchTest, debug fixture shows sizedtable and tallplain, and android/evidence/deeptouch-12088.
 
 ### Per-Iteration Breakdown
-- Iteration 1 (opus): 0 B, 4 W, 0 C, 7 N. Evidence script paths, bounds-only focus compare, focus box must hold the
-  touch, claims limited to TalkBack (measured then: plain link taps fail too, fixed by the change). Fixed.
-- Iteration 2 (sonnet): 0 B, 6 W, 2 C, 3 N. Stale APK, unchecked install, emulator-alive checks, INT trap, list focus
-  counted, README overclaim; commit subject form (squashed to one commit); plan name without timestamp kept as siblings.
-- Iteration 3 (opus): 0 B, 1 W, 1 C, 6 N. No test (ChatBubbleTouchTest added, proven red with the clip restored);
-  freshness by file times plus uncommitted check; CHECKS_RUN and exit status; comment trimmed. Fixed.
-- Iteration 4 (sonnet): 0 B, 2 W, 0 C, 4 N. Fixture comment order; test widened to clipToBounds, graphicsLayer,
-  Surface, shadow (proven red with clipToBounds). Fixed.
-- Iteration 5 (opus): 0 B, 0 W, 0 C, 7 N. Converged.
+#### Iteration 1 (opus)
+0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 7 NITs
+- [WARNING] run.sh resolved its folder after cd, so it broke when run from its own folder --> FIXED
+- [WARNING] focus compare included the n= count --> FIXED (bounds only)
+- [WARNING] any non-Back box counted as focus --> FIXED (box must hold the touch and be tall)
+- [WARNING] docs said TalkBack-only though ordinary taps share the hit test --> FIXED (measured: plain link taps failed too)
+- [NIT] x7 (wording, boot loop bound, teardown order, focusbox tidy) --> FIXED except slow pure-Python decode (kept)
+
+#### Iteration 2 (sonnet)
+0 BLOCKERs, 6 WARNINGs, 2 CONVENTIONs, 3 NITs
+- [WARNING] stale-APK check could refuse forever --> FIXED
+- [WARNING] install result unchecked --> FIXED
+- [WARNING] could drive another emulator if its own died while booting --> FIXED
+- [WARNING] Ctrl-C leaked the emulator --> FIXED (INT/TERM/HUP trap)
+- [WARNING] focus on the whole list counted --> FIXED (width check)
+- [WARNING] README overclaimed the affected sizes --> FIXED
+- [CONVENTION] commit subjects not in branch -- message form --> FIXED (one squashed commit)
+- [CONVENTION] plan name without timestamp --> KEPT (sibling plans use the same form)
+- [NIT] x3 --> FIXED
+
+#### Iteration 3 (opus)
+0 BLOCKERs, 1 WARNING, 1 CONVENTION, 6 NITs
+- [CONVENTION] behaviour change without a test --> FIXED (ChatBubbleTouchTest, red with the clip restored)
+- [WARNING] freshness check could pass a build of other code --> FIXED (file times plus uncommitted check)
+- [NIT] x6 (comment trimmed, overdraw noted, exit status and CHECKS_RUN, alive checks, commit wording, mkdir) --> FIXED
+
+#### Iteration 4 (sonnet)
+0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+- [WARNING] new fixture cases split an existing comment from its code --> FIXED
+- [WARNING] test only caught .clip( --> FIXED (clipToBounds, graphicsLayer, Surface, shadow; red with clipToBounds)
+- [NIT] x4 (width test, rerun hint, bounded root wait, README limit) --> FIXED
+
+#### Iteration 5 (opus)
+0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 7 NITs. No BLOCKER, WARNING or CONVENTION found: converged.
 
 ### Deferred (iteration 5 NITs, left for a follow-up; none changes a result)
-- Fixture comment: the table follows the base conversation, and the last cell is the words then the link.
-- The test's slice end regex misses data/enum class, interface, typealias (fails safe: the slice only grows).
-- The background assertion matches one exact text; a harmless refactor would fail it (fails safe).
-- run.sh traps are set just after the emulator starts; a Ctrl-C in that instant would leave it running.
-- adb calls other than the boot wait have no time limit (siblings share it).
-- run.sh header: 78% is at the default text size (85% above 1.3), tap1's comment name, no CHECKS line on early exit.
-- Some README and run.sh lines run past 120 characters.
+- [NIT] Fixture comment: the table follows the base conversation, and the last cell is the words then the link.
+- [NIT] The test's slice end regex misses data/enum class, interface, typealias (fails safe: the slice only grows).
+- [NIT] The background assertion matches one exact text; a harmless refactor would fail it (fails safe).
+- [NIT] run.sh traps are set just after the emulator starts; a Ctrl-C in that instant would leave it running.
+- [NIT] adb calls other than the boot wait have no time limit (siblings share it).
+- [NIT] run.sh header: 78% is at the default text size (85% above 1.3), tap1's comment name, no CHECKS line on early exit.
+- [NIT] Some README and run.sh lines run past 120 characters.
 
 ### Validation
 - ./gradlew :app:testDebugUnitTest --rerun-tasks: 112 files, 1258 tests, 0 failures, 0 errors.
