@@ -73,6 +73,7 @@ import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.chat.LinkPreviewColors
 import io.kosmos.app.chat.LinkPreviewPictures
 import io.kosmos.app.chat.LinkPreviewUnder
+import io.kosmos.app.chat.noEmptyScrolls
 import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -434,7 +435,7 @@ fun RoomScreen(
                 rows.isEmpty() && pending.isEmpty() && Rooms.archiveBoundaryShown(state) -> Box(Modifier.align(Alignment.Center).padding(24.dp)) {
                     ArchivedBoundary(p, onOpenBoard)
                 }
-                else -> LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.fillMaxSize(),
+                else -> LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.fillMaxSize().noEmptyScrolls(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                     // Reversed: item 0 is the newest, drawn at the bottom; the posts on their way are newer still.
                     items(pending.asReversed(), key = { "pending:" + it.id }) { PendingBubble(p, it) { onDiscard(it.id) } }

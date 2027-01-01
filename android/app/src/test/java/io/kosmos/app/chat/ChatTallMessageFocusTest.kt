@@ -26,7 +26,7 @@ class ChatTallMessageFocusTest {
         val text = (1..200).joinToString("\n") { "Line $it of the long answer." }
         val rows = Chat.parseRows(listOf(mapOf("id" to "m1", "from" to "dana", "text" to text, "at" to "2026-12-05T10:39:00Z")))
         rule.setContent {
-            ChatScreen(name = "Dana", state = ChatPoller.State(thread = Chat.Thread(rows)), draft = "", onDraft = {},
+            ChatScreen(name = "Dana", state = ChatPoller.State(thread = Chat.Thread(rows, 0)), draft = "", onDraft = {},
                 onSend = { _, _ -> true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = {},
                 currentDraft = { "" }, now = now, clock = { now }, session = "dana")
         }
