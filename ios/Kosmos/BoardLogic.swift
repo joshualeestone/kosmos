@@ -2294,12 +2294,13 @@ enum Board {
     static let linksActionName = "Links in this message"
     static let linksTitle = "Links"
     static func linkChoices(_ urls: [URL]) -> [LinkChoice] { linkChoices(items: urls.map { ($0, nil) }) }
-    // kosmos#12082: with each link's own words after its number when it has them ("Open link 2, release notes, to
-    // github.com"), so links to one site do not sound alike. The Android sheet's ChatMarkdown.linkLabels; the cases both
-    // read are test-support/linkwords-12082-cases.json.
+    // kosmos#12082: with each link's own words after its host when it has them ("Open link 2 to github.com: release
+    // notes"), so links to one site do not sound alike. The host comes straight after the number, always, so words a
+    // message writes ("notes, to github.com") cannot stand where it is read. The Android sheet's ChatMarkdown.linkLabels;
+    // the cases both read are test-support/linkwords-12082-cases.json.
     static func linkChoices(items links: [(url: URL, words: String?)]) -> [LinkChoice] {
         links.enumerated().map { i, l in
-            LinkChoice(name: "Open link" + (links.count > 1 ? " \(i + 1)" : "") + (l.words.map { ", \($0)," } ?? "") + " to " + linkHost(l.url),
+            LinkChoice(name: "Open link" + (links.count > 1 ? " \(i + 1)" : "") + " to " + linkHost(l.url) + (l.words.map { ": " + $0 } ?? ""),
                        url: l.url)
         }
     }
@@ -2326,9 +2327,10 @@ enum Board {
     }
     // kosmos#12082: the longest a link's words are read, in unicode scalars (Android counts code points alike).
     static let linkWordsMax = 60
-    // A link's own words as the links list reads them: runs of spaces made one, trimmed, cut to linkWordsMax then an
-    // ellipsis. Nil when there are none, or when they are only the address (the url, or it without its scheme, a leading
-    // www. or a trailing slash, or the host), so a bare address reads as before. Android's ChatMarkdown.linkWords.
+    // A link's own words as the links list reads them: its drawn characters (so emphasis marks are not words), runs of
+    // spaces made one, trimmed, cut to linkWordsMax then an ellipsis. Nil when there are none, or when they are only the
+    // address (the url, as given or with its percent-encoding read back, without its scheme, a leading www. or a trailing
+    // slash, or the host), so a bare address reads as before. Android's ChatMarkdown.linkWords.
     static func linkWords(_ shown: String, url: URL) -> String? {
         let w = shown.replacingOccurrences(of: "[ \\t\\n\\u000B\\f\\r\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+",
                                            with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2339,7 +2341,11 @@ enum Board {
             while b.hasSuffix("/") { b.removeLast() }
             return b
         }
-        if bare(w) == bare(url.absoluteString) || bare(w) == bare(linkHost(url)) { return nil }
+        // The address as given, and with its percent-encoding read back: Foundation hands a bare address's URL back
+        // encoded ("/wiki/Caf%C3%A9") while its drawn words are as typed ("/wiki/Café").
+        let a = url.absoluteString
+        let address: Set<String> = [bare(a), bare(a.removingPercentEncoding ?? a), bare(linkHost(url))]
+        if address.contains(bare(w)) || address.contains(bare(w.removingPercentEncoding ?? w)) { return nil }
         let scalars = w.unicodeScalars
         guard scalars.count > linkWordsMax else { return w }
         var cut = String(String.UnicodeScalarView(scalars.prefix(linkWordsMax)))

@@ -238,25 +238,34 @@ object ChatMarkdown {
     private val spaces = Regex("[ \\t\\n\\u000B\\f\\r\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+")
 
     /** kosmos#12082: a link's own words as the links sheet reads them (the iPhone's Board.linkWords; the cases are
-     *  test-support/linkwords-12082-cases.json): the words as drawn, emphasis marks dropped ([Chat.spans]), runs of spaces
-     *  made one, cut to [linkWordsMax] then an ellipsis. Null when there are none, or when they are only the address (the
-     *  url, or it without its scheme, a leading www. or a trailing slash, or the host), so a bare address reads as before. */
+     *  test-support/linkwords-12082-cases.json): emphasis marks dropped ([Chat.spans]; the iPhone's drawn characters),
+     *  runs of spaces made one, cut to [linkWordsMax] then an ellipsis. Null when there are none, or when they are only
+     *  the address (the url as typed or with its percent-encoding read back, without its scheme, a leading www. or a
+     *  trailing slash, or the host), so a bare address reads as before. The address test runs on the words as typed
+     *  first: a bare address read as Markdown loses its underscores ("__init__.py" would be bold), so it is never read so. */
     fun linkWords(shown: String, url: String): String? {
+        val host = linkHost(url)
+        val address = setOf(bare(url), bare(percentDecoded(url)), bare(host))
+        if (bare(shown.replace(spaces, " ").trim()) in address) return null
         val w = Chat.spans(shown).joinToString("") { when (it) { is Chat.Span.Text -> it.text; is Chat.Span.Link -> it.text } }
             .replace(spaces, " ").trim()
-        if (w.isEmpty()) return null
-        val bare = { s: String -> s.lowercase(java.util.Locale.ROOT).replace(Regex("^[a-z][a-z0-9+.-]*://"), "").removePrefix("www.").trimEnd('/') }
-        val host = linkHost(url)
-        if (bare(w) == bare(url) || bare(w) == bare(host)) return null
+        if (w.isEmpty() || bare(w) in address || bare(percentDecoded(w)) in address) return null
         val n = w.codePointCount(0, w.length)
         return if (n <= linkWordsMax) w else w.substring(0, w.offsetByCodePoints(0, linkWordsMax)).trimEnd() + "\u2026"
     }
 
+    private val scheme = Regex("^[a-z][a-z0-9+.-]*://")
+    private fun bare(s: String) = s.lowercase(java.util.Locale.ROOT).replace(scheme, "").removePrefix("www.").trimEnd('/')
+
+    // %XX read back as UTF-8 (a plus stays a plus, unlike a form's decoding); the address as given when it does not decode.
+    private fun percentDecoded(s: String): String =
+        try { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") } catch (_: Exception) { s }
+
     /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), with the link's own words after
-     *  the number when it has them ("Open link 2, release notes, to <host>", kosmos#12082), as the iPhone names them: each
-     *  link's words in the links sheet. */
+     *  the host when it has them ("Open link 2 to github.com: release notes", kosmos#12082). The host comes straight
+     *  after the number, always, so words a message writes ("notes, to github.com") cannot stand where it is read. */
     fun linkLabels(links: List<MessageLink>): List<String> = links.mapIndexed { i, l ->
-        "Open link" + (if (links.size > 1) " ${i + 1}" else "") + (l.words?.let { ", $it," } ?: "") + " to " + linkHost(l.url)
+        "Open link" + (if (links.size > 1) " ${i + 1}" else "") + " to " + linkHost(l.url) + (l.words?.let { ": $it" } ?: "")
     }
 
     // MARK: sizes (the iPhone's kosmos#9696, BoardLogic.swift on main: tableBudget, tableColumnFloors, tableColumnWidths)

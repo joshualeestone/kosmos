@@ -1624,22 +1624,24 @@ do {
     let card = { (u: String) in Board.LinkPreview(url: URL(string: u)!, site: "Made Up", title: "T", description: nil, image: nil) }
     check(names("no links here", nil).isEmpty, "a message with no link offers none")
     check(names("see https://example.com/q3", nil) == ["Open link to example.com"], "one link is not numbered")
-    check(names("[a](https://a.example) then http://b.example/x", nil) == ["Open link 1, a, to a.example", "Open link 2 to b.example"],
+    check(names("[a](https://a.example) then http://b.example/x", nil) == ["Open link 1 to a.example: a", "Open link 2 to b.example"],
           "two links are numbered, in order, named by host (kosmos#12082: [a] reads its words, the bare address none)")
     check(Board.messageLinkChoices("[a](https://a.example/p)", preview: nil).map(\.url.absoluteString) == ["https://a.example/p"],
           "each choice opens its own address")
     check(names("plain words", card("https://c.example:8443/x")) == ["Open link to c.example:8443"],
           "the preview card's address is offered, named by its host and port, never the page's site name")
-    check(names("[a](https://www.c.example/y)", card("https://C.example/x")) == ["Open link, a, to www.c.example"],
+    check(names("[a](https://www.c.example/y)", card("https://C.example/x")) == ["Open link to www.c.example: a"],
           "no second choice for a card whose site a message link already opens (case and www. aside)")
     check(names("[a](https://a.example) and http://b.example", card("https://c.example/x"))
-          == ["Open link 1, a, to a.example", "Open link 2 to b.example", "Open link 3 to c.example"],
+          == ["Open link 1 to a.example: a", "Open link 2 to b.example", "Open link 3 to c.example"],
           "review 1: the card is numbered on after the message's links, one list")
     check(names("see https://x.example:8443/a", nil) == ["Open link to x.example:8443"],
           "review 1: a message link keeps its port in its name, as the sheet shows its host")
     check(Board.linkChoices([URL(string: "https://t.example/1")!, URL(string: "https://t.example/2")!]).map(\.name)
           == ["Open link 1 to t.example", "Open link 2 to t.example"], "a room table's links are named the same way")
     check(Board.linkChoices([]).isEmpty, "review 3: a table with no link offers no choice")
+    check(Board.linkChoices(items: [(URL(string: "https://t.example/1")!, "one"), (URL(string: "https://t.example/2")!, nil)]).map(\.name)
+          == ["Open link 1 to t.example: one", "Open link 2 to t.example"], "#12082: a table's cell links carry their words (MessageTableView)")
     check(names("", card("https://c.example/x")) == ["Open link to c.example"],
           "review 3: an outside room post (no linked words) still offers its card")
     check(Board.linksActionName == "Links in this message" && Board.linksTitle == "Links", "the Android chat's words")
@@ -1649,8 +1651,8 @@ do {
           "a 60-link table gives all 60 choices, numbered")
     // kosmos#12082: a link's own words are read after its number; a bare address keeps today's wording.
     check(names("[release notes](https://g.example/r) and https://g.example/s", nil)
-          == ["Open link 1, release notes, to g.example", "Open link 2 to g.example"], "#12082: words when the link has them")
-    check(names("[notes](https://a.example/n)", card("https://c.example/x")) == ["Open link 1, notes, to a.example", "Open link 2 to c.example"],
+          == ["Open link 1 to g.example: release notes", "Open link 2 to g.example"], "#12082: words when the link has them")
+    check(names("[notes](https://a.example/n)", card("https://c.example/x")) == ["Open link 1 to a.example: notes", "Open link 2 to c.example"],
           "#12082: the preview card's address is read with no words (its title is the page's)")
     check(Board.linkWords("  release \n notes ", url: URL(string: "https://g.example/r")!) == "release notes", "#12082: spaces made one")
     check(Board.linkWords("   ", url: URL(string: "https://g.example/r")!) == nil, "#12082: blank words are none")
@@ -1663,7 +1665,7 @@ do {
     let repo12082 = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let raw12082 = (try? Data(contentsOf: repo12082.appendingPathComponent("test-support/linkwords-12082-cases.json"))) ?? Data()
     let cases12082 = ((try? JSONSerialization.jsonObject(with: raw12082)) as? [String: Any])?["cases"] as? [[String: Any]] ?? []
-    check(cases12082.count >= 7, "#12082: the shared link word cases were read (\(cases12082.count))")
+    check(cases12082.count >= 10, "#12082: the shared link word cases were read (\(cases12082.count))")
     for c in cases12082 {
         let got = names(c["text"] as? String ?? "", nil)
         check(got == (c["labels"] as? [String] ?? ["?"]), "#12082 case '\(c["name"] as? String ?? "?")': \(got)")

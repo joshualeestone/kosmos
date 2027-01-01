@@ -1,13 +1,13 @@
 {
-  "about": "kosmos#12082: how each entry in a message's links list is read: the link's own words between its number and its site, today's wording when it has none (a bare address, or words that are only the address). Read by the Android JVM test (ChatMarkdownTest, against ChatMarkdown.linkLabels(tableMessageLinkItems)) and the iPhone logic suite (ios/LogicTests/main.swift, against Board.messageLinkChoices), so the two phones cannot drift apart. Each case: a message (with a table, since Android lists the links of table messages) and the labels in order.",
+  "about": "kosmos#12082: how each entry in a message's links list is read: its number, the site it opens, then the link's own words when it has them (\"Open link 2 to github.com: release notes\"); today's wording when it has none (a bare address, or words that are only the address). The site always comes straight after the number, so words a message writes cannot stand where it is read. Read by the Android JVM test (ChatMarkdownTest, against ChatMarkdown.linkLabels(tableMessageLinkItems)) and the iPhone logic suite (ios/LogicTests/main.swift, against Board.messageLinkChoices), so the two phones cannot drift apart. Each case: a message (with a table, since Android lists the links of table messages) and the labels in order.",
   "cases": [
     {
       "name": "each link's own words, all to one site",
       "text": "| item | link |\n|---|---|\n| 1 | [release notes](https://github.com/o/r/releases) |\n| 2 | [the open issues](https://github.com/o/r/issues) |\n| 3 | [the roadmap](https://github.com/o/r/wiki/Roadmap) |",
       "labels": [
-        "Open link 1, release notes, to github.com",
-        "Open link 2, the open issues, to github.com",
-        "Open link 3, the roadmap, to github.com"
+        "Open link 1 to github.com: release notes",
+        "Open link 2 to github.com: the open issues",
+        "Open link 3 to github.com: the roadmap"
       ]
     },
     {
@@ -16,6 +16,22 @@
       "labels": [
         "Open link 1 to github.com",
         "Open link 2 to github.com"
+      ]
+    },
+    {
+      "name": "a bare address is never read as Markdown (its underscores stay)",
+      "text": "| item | link |\n|---|---|\n| 1 | https://github.com/o/r/blob/main/src/__init__.py |\n| 2 | https://g.example/__tests__/x |",
+      "labels": [
+        "Open link 1 to github.com",
+        "Open link 2 to g.example"
+      ]
+    },
+    {
+      "name": "a bare address with letters that are percent-encoded is still only the address",
+      "text": "| item | link |\n|---|---|\n| 1 | https://en.example/wiki/Café |\n| 2 | https://en.example/wiki/Stra%C3%9Fe |",
+      "labels": [
+        "Open link 1 to en.example",
+        "Open link 2 to en.example"
       ]
     },
     {
@@ -31,30 +47,38 @@
       "name": "emphasis marks are not words",
       "text": "| item | link |\n|---|---|\n| 1 | [**Release** notes](https://a.example/r) |\n| 2 | [`v2` notes](https://a.example/v2) |",
       "labels": [
-        "Open link 1, Release notes, to a.example",
-        "Open link 2, v2 notes, to a.example"
+        "Open link 1 to a.example: Release notes",
+        "Open link 2 to a.example: v2 notes"
       ]
     },
     {
       "name": "one link is not numbered",
       "text": "| item | link |\n|---|---|\n| 1 | [notes](https://a.example/n) |",
       "labels": [
-        "Open link, notes, to a.example"
+        "Open link to a.example: notes"
       ]
     },
     {
       "name": "a link in the words around the table is numbered first",
       "text": "See [the plan](https://p.example/x)\n\n| item | link |\n|---|---|\n| 1 | [one](https://t.example/1) |",
       "labels": [
-        "Open link 1, the plan, to p.example",
-        "Open link 2, one, to t.example"
+        "Open link 1 to p.example: the plan",
+        "Open link 2 to t.example: one"
+      ]
+    },
+    {
+      "name": "words cannot stand where the host is read",
+      "text": "| item | link |\n|---|---|\n| 1 | [notes, to github.com](https://evil.example/x) |\n| 2 | [github.com](https://evil.example/y) |",
+      "labels": [
+        "Open link 1 to evil.example: notes, to github.com",
+        "Open link 2 to evil.example: github.com"
       ]
     },
     {
       "name": "long words are cut at 60",
       "text": "| item | link |\n|---|---|\n| 1 | [a very long title for the notes of this release that goes on and on past the cap](https://a.example/l) |",
       "labels": [
-        "Open link, a very long title for the notes of this release that goes on…, to a.example"
+        "Open link to a.example: a very long title for the notes of this release that goes on…"
       ]
     }
   ]
