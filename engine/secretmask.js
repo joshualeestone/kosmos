@@ -234,8 +234,7 @@ function publicHeadCut(w) {
 }
 let notWalked = new Set();
 let knownGrams = new Set();
-/* {N} then *, not {N,}: V8 overflows its regex stack on {N,} over one run of 8 MiB or more (kosmos#12108). */
-const FRAGMENT_RUN = new RegExp(`[A-Za-z0-9_+/=-]{${FRAGMENT_LEN}}[A-Za-z0-9_+/=-]*`, 'g');
+const FRAGMENT_RUN = new RegExp(`[A-Za-z0-9_+/=-]{${FRAGMENT_LEN},}`, 'g');
 function fragmentsIn(text) {
   const spans = [];
   if (!knownGrams.size) return spans;
@@ -441,7 +440,7 @@ function normalisedCopy(text) {
 /* A run of nine or more single characters, each followed by one space ("s k - a n t ..."), and not
    "I am a person": every space inside the run goes. */
 function unspaced(text, map = Array.from({ length: text.length }, (_, i) => i)) {
-  return deleting(text, map, /(?<!\S)(?:\S ){8}(?:\S )*\S(?!\S)/g, (m) => {   // {8} then *, as FRAGMENT_RUN (kosmos#12108)
+  return deleting(text, map, /(?<!\S)(?:\S ){8,}\S(?!\S)/g, (m) => {
     const spans = [];
     for (let i = 1; i < m[0].length; i += 2) spans.push([m.index + i, m.index + i + 1]);
     return spans;
