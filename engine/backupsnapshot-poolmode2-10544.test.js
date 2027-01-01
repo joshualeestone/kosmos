@@ -30,9 +30,11 @@ sm.setKnownSecrets(SECRETS);
 
 const DAY = 86400 * 1000, WEEK = 7 * DAY, MONDAY = Date.UTC(1970, 0, 5);
 const AHEAD = () => Date.now() + 10_000;
-const PERIOD = snap.periodOf(Date.now()), OLD_WEEK = snap.periodOf(Date.now() - 70 * DAY);
+// One clock reading per test (review round 13 N5): PERIOD, OLD_WEEK, FLOOR() and keys()'s period all come from it.
+let T0 = Date.now(), PERIOD = snap.periodOf(T0), OLD_WEEK = snap.periodOf(T0 - 70 * DAY);
+test.beforeEach(() => { T0 = Date.now(); PERIOD = snap.periodOf(T0); OLD_WEEK = snap.periodOf(T0 - 70 * DAY); });
 const lockAt = (t) => MONDAY + (Math.floor((t - MONDAY) / WEEK) + 1) * WEEK + 30 * DAY + 15 * 60 * 1000;
-const FLOOR = () => lockAt(Date.now());
+const FLOOR = () => lockAt(T0);
 const SHORT_LOCK = () => Math.floor((Date.now() + 29.5 * DAY) / 1000) * 1000;   // at least LOCK_MIN_MS after a grant, below FLOOR
 const WC = { objects: 100, bytes: 2 ** 30 }, WK = { objects: 10, bytes: 1000 }, REM = { objects: 100000, bytes: 2 ** 50 };
 const GO = (over) => Object.assign({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK }, remaining: { ...REM } }, over);
@@ -45,7 +47,7 @@ const DENIED = [403, {}, '<Error><Code>AccessDenied</Code></Error>'];
 function keys(ctxOver) {
   const member = hpkeKeyPair(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
   return { member, nk, nkId: require('./backupkeys').namingKeyId(nk), dev, poolKey: crypto.randomBytes(32),
-    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: snap.periodOf(Date.now()), snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
+    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: PERIOD, snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
 }
 function tree(files) {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kbpool2-')));

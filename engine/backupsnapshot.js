@@ -214,12 +214,13 @@ function poolInputProblem(input, p, deps, ctx) {
   if (Buffer.byteLength(poolKeyOf(ctx, '0'.repeat(CHUNK_NAME_LEN))) > MAX_KEY_LEN) return `a pool key would be longer than ${MAX_KEY_LEN} characters`;
   return null;
 }
-/* What a callee's stop hands on to the pool field: its code, which move, and a new period's grant. */
-function poolStopFields(x) {
+/* What a callee's stop hands on to the pool field: its code, which move, and a new period's grant. `end` is the end the
+   run answers (calleeEnd's), not the callee's own: an end read as weekly carries no move and no grant. */
+function poolStopFields(x, end) {
   const o = {};
   if (x && x.code) o.code = x.code;
-  if (x && (x.moved === 'epoch' || x.moved === 'bucket')) o.moved = x.moved;
-  if (x && x.end === 'newPeriod') { o.newPeriod = true; if (typeof x.grantedPeriod === 'string') o.grantedPeriod = x.grantedPeriod; }
+  if (end === 'moved' && x && (x.moved === 'epoch' || x.moved === 'bucket')) o.moved = x.moved;
+  if (end === 'newPeriod') { o.newPeriod = true; if (typeof x.grantedPeriod === 'string') o.grantedPeriod = x.grantedPeriod; }
   return o;
 }
 /* The pool answer (plan poolmode-10544 section 2): the pool field merged over the run's pool state, the fixed sentence
@@ -1174,6 +1175,8 @@ async function snapshotInner(input, deps, added, state, fail) {
     const builds0 = knownSetBuilds(), tag0 = knownSecretsTag(poolNamingKey);
     keyCache = { builds: builds0, tag: tag0, keys: new Map() };
     const nowMs = now();
+    // As at the gate: a reading below the run's first is a clock that went back.
+    if (!(nowMs >= t)) return poolEnd('deadline', 'this computer\'s clock went back before the pool prediction');
     const pr = await predictFiles(listed.files, table, { tag: tag0, rulesHash, maxText, floorMs: ctxManifestLock, nowMs, deadlineMs: pin.deadlineMs, now });
     if (!pr || pr.ok !== true) {
       const predictWhy = pr && typeof pr.why === 'string' && pr.why ? pr.why : null;
@@ -1219,7 +1222,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (xr && typeof xr.bucketPrefix === 'string' && xr.bucketPrefix && !state.pool.bucketPrefix) state.pool.bucketPrefix = xr.bucketPrefix;
     const passDemoted = xr && Array.isArray(xr.demoted) ? xr.demoted : [];
     for (const n of passDemoted) state.pool.demotedNames.add(n);
-    if (!xr || xr.ok !== true) return poolEnd(calleeEnd(xr, POOL_PASS_ENDS), (xr && xr.because) || 'the extend pass gave no answer', poolStopFields(xr));
+    if (!xr || xr.ok !== true) { const e = calleeEnd(xr, POOL_PASS_ENDS); return poolEnd(e, (xr && xr.because) || 'the extend pass gave no answer', poolStopFields(xr, e)); }
     if (passOtherBucket) return poolEnd('moved', 'the extend pass answered under another bucket than this run\'s', { moved: 'bucket' });
     // A partial figure (a count null) would fail toward more room: the run stops instead (review round 4 W3).
     if (xr.remaining != null && !fullFigure(xr.remaining)) return poolEnd('budget', 'the extend pass answered a partial remaining figure');
@@ -1405,7 +1408,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const usableFigure = sr && fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining)
       && sr.chargeAtRemaining.objects <= run.charge.objects && sr.chargeAtRemaining.bytes <= run.charge.bytes;
     if (usableFigure) { lastRem = pairCopy(sr.remaining); lastAt = pairCopy(sr.chargeAtRemaining); roomDue = true; }
-    if (!sr || sr.ok !== true) return poolEnd(calleeEnd(sr, POOL_WALK_ENDS), (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
+    if (!sr || sr.ok !== true) { const e = calleeEnd(sr, POOL_WALK_ENDS); return poolEnd(e, (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr, e)); }
     // A figure the run cannot use in full (a count null, or no charge beside it) would let it spend on an older one
     // (review round 4 W3, round 6 W1).
     if (otherBucket) return poolEnd('moved', 'the pool walk answered under another bucket than this run\'s', { moved: 'bucket' });
