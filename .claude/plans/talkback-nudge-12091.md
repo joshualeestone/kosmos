@@ -48,4 +48,6 @@ message box with its end showing goes through the "busy" and "Not sent" lines un
 
 **Rejected.** Teaching the rule to read a scrolling column's range: a second way to work out the same thing, for one caller.
 
-**Left out.** The permission details box keeps #12087's rule: it holds one text and its first swipe lands both ways.
+**Left out.** The permission details box keeps #12087's rule: it holds one text and its first swipe lands both ways. From the code
+alone it should miss as it opens, as the unsent message did, since its text also starts a little below the box's top. Measured, it
+lands, each try on a freshly started app, and the text is not nudged first. Why the two differ is not known.

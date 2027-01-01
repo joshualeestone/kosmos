@@ -442,9 +442,10 @@ fun ChatScreen(
                     }
                     // The same width as in Conversation, so a phone-sent bubble keeps its width when the conversation lands.
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
-                    // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted; scrolls, so
-                    // several failed sends on a small screen all stay in reach. A list, as the conversation is, so TalkBack
-                    // reaches a message taller than it by the same rule (kosmos#12091, noEmptyScrolls).
+                    // Keyed, so an open long-press menu stays with its bubble, while that is in view, when another settles or is
+                    // deleted; scrolls, so several failed sends on a small screen all stay in reach. A list, as the
+                    // conversation is, so TalkBack reaches a message taller than it by the same rule (kosmos#12091,
+                    // noEmptyScrolls).
                     val unsent = rememberLazyListState()
                     LazyColumn(state = unsent, modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.5f).dp)
                         .noEmptyScrolls(unsent)) {
