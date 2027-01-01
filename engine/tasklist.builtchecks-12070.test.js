@@ -121,9 +121,20 @@ test('--every-project and --mine rows carry it too; open and held rows never do'
   assert.ok(!/checks reported/.test(every[1]) && !/checks reported/.test(every[2]), every.slice(1, 3).join('\n'));
 });
 
-test('one project\'s own --built list is unchanged (control)', () => {
-  const one = tasklist.compactLines({ listState: 'built', tasks: [task({ doneWhen: CHECKS, doneWhenResults: [unmet()] })] }, 'built', 'web').lines[0];
-  assert.ok(!/checks reported/.test(one), one);
+test('kosmos#12079: one project\'s own --built list carries it too; its open and held lists never do', () => {
+  const x = { doneWhen: CHECKS, doneWhenResults: [unmet()] };
+  const one = tasklist.compactLines({ listState: 'built', tasks: [task(x)] }, 'built', 'web').lines[0];
+  assert.ok(one.endsWith('  [0 of 3 checks reported met, 1 reported not met]'), one);
+  // The same words as the across list's row for the same task, so the two lists cannot drift apart.
+  const across = tasklist.acrossLines({ project: 'web', mine: true, listState: 'built', tasks: [task(x)] }, 'built', { now: NOW, project: 'web', mine: true }).lines[0];
+  assert.equal(one.slice(one.indexOf('  [')), across.slice(across.indexOf('  [0 of')));
+  // A built task with no check reported prints no count, as on the long list.
+  assert.ok(!/checks reported/.test(tasklist.compactLines({ listState: 'built', tasks: [task({ doneWhen: CHECKS, doneWhenResults: [] })] }, 'built', 'web').lines[0]));
+  // CONTROL: the open and held lists never carry it.
+  for (const [st, grp] of [['open', 'open'], ['blocked', 'held']]) {
+    const l = tasklist.compactLines({ listState: grp, tasks: [task({ ...x, builtAt: undefined })] }, st, 'web').lines[0];
+    assert.ok(!/checks reported/.test(l), st + ': ' + l);
+  }
 });
 
 test('a title that uses the bracket\'s words cannot pass for it: it prints quoted, as the task\'s own words', () => {

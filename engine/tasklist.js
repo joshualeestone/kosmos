@@ -145,7 +145,7 @@ function compactLines(body, state, project) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x)
-    + (group === 'built' ? builtWaitWords(x) + seenAndStaleWords(x) : '')
+    + (group === 'built' ? builtWaitWords(x) + seenAndStaleWords(x) + checkWords(x) : '')   // kosmos#12079: the done-when count, as every other built list
     + (group === 'held' ? shownWords(x, '  (') : '')   // kosmos#11611
     + ((group === 'open' || group === 'held') && x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt ? '  (marked built, but not for you: your part is still open)' : '')   // kosmos#10640
     + (group === 'built' || group === 'held' ? inputWords(x, group) : ''));   // kosmos#9945: a held row that carries a mark says it too
