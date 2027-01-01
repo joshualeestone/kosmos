@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#12106: one root of 500,000 files made listRoots throw RangeError (out.files.push(...mine) passed every file as
 // an argument), so the whole snapshot failed and that person got no backup. The walk runs on a fake fs here (one flat
 // folder of small files), so the test costs seconds, not 500,000 real files.
@@ -37,4 +38,3 @@ test('kosmos#12106: one root of MAX_FILES files lists in full instead of throwin
   assert.equal(listed.files[0].path, 'big/f0000000.txt');
   assert.equal(listed.files[N - 1].path, `big/f${String(N - 1).padStart(7, '0')}.txt`);
 });
-
