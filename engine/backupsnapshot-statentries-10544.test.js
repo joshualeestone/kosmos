@@ -189,13 +189,16 @@ test('a set reloaded between a lineBlocks file\'s blocks writes no entry; so doe
   try {
     const control = await take(k, { roots }, store(), { maxText: 4096, yielder: counting(() => {}) });
     assert.equal(control.statEntries.length, 1, 'CONTROL: no reload, an entry');
-    // The walk's pauses: 1 before the read; 2 after the first block is masked (before the second).
-    const once = await take(k, { roots }, store(), { maxText: 4096, yielder: counting((n) => { if (n === 2) sm.setKnownSecrets(['another-secret-set-B-9Lw4']); }) });
+    // The walk's pauses: 1 the per-file one; then scanLineBlocks pauses BEFORE each block (code review c2b 3 N1), so 2 is
+    // before the first block and 3 before the second: the reload at 3 leaves block 1 masked under A, block 2 under B.
+    let reloaded = false;
+    const once = await take(k, { roots }, store(), { maxText: 4096, yielder: counting((n) => { if (n === 3) { reloaded = true; sm.setKnownSecrets(['another-secret-set-B-9Lw4']); } }) });
+    assert.equal(reloaded, true, 'the file has a second block');
     assert.deepEqual(once.statEntries, []);
     sm.setKnownSecrets(['a-known-secret-for-this-test-7Qx2']);
     const aba = await take(k, { roots }, store(), { maxText: 4096, yielder: counting((n) => {
-      if (n === 2) sm.setKnownSecrets(['another-secret-set-B-9Lw4']);
-      if (n === 3) sm.setKnownSecrets(['a-known-secret-for-this-test-7Qx2']);
+      if (n === 2) sm.setKnownSecrets(['another-secret-set-B-9Lw4']);          // before block 1: block 1 under B
+      if (n === 3) sm.setKnownSecrets(['a-known-secret-for-this-test-7Qx2']);  // before block 2: the rest under A
     }) });
     assert.deepEqual(aba.statEntries, [], 'A, B, A: the tag matches again, the build count does not');
   } finally { sm.setKnownSecrets(['a-known-secret-for-this-test-7Qx2']); w.done(); }

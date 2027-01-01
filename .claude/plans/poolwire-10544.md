@@ -436,3 +436,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   predictFiles gets its first caller: N2 (refuse a non-finite nowMs or floorMs), N3 (the listing's stamp strings, about
   57 MiB more at 500,000 files with or without a pool key: measure it in c2c's memory check), N4 (the sourcehash test's probe
   file in engine/), N6 (store the table path instead of hashing per call).
+- Code review round 3 (opus, 909aa14a6d): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 2 NIT. CONVERGED. Folded: N1 (the single
+  reload now lands before the SECOND block; scanLineBlocks pauses before each block; both comments corrected; the
+  no-compare mutant still reds it). N2, a residual added to D6: on a volume whose ctime moves only with mtime (FAT, exFAT,
+  some SMB or FUSE mounts), a same-size in-place rewrite that restores mtime (cp -p, touch -r) keeps every stamp and the
+  inode, so the file is predicted unchanged. The cost is a wrong ESTIMATE, not lost data (the walk still reads and
+  stores it, and c2c's demotions bound the grant), the same residual git accepts; roots are normally on APFS.
