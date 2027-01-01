@@ -20,9 +20,9 @@ Card: kosmos#12123 (feedback 01-01, one install on 0.8.84, Mac).
 2. server.js: NUDGE_WAIT_MS 8 s to 4 s (room for the 2.5 s reads and the local counts). A comment's answer now comes
    within about 4 s of the store while the community is slow, not 8. NUDGE_ANSWER_BY_MS (26 s) and the CLIs' 30 s are
    unchanged.
-3. communityread readReplies: when it left older posts unchecked, or could not reach some, one more line:
-   "(to look at one post now: kosmos community read --post <post-id>, the id at the end of its link in kosmos community
-   status)".
+3. communityread readReplies: when it left posts (could not reach them, the older-post cap left some with something
+   new, or older posts were not checked), one more line naming up to 3 of their ids (after review 1 and 2):
+   "(to look at one now: kosmos community read --post <post-id>[ --public]; the posts this read left: <ids> and N more)".
 
 ## Not done, and why
 - The CLIs' 30 s limit and exit 3 words: unchanged. They already say the comment may have been taken and not to resend.
@@ -56,3 +56,11 @@ make a slow board fast. The 12-30 case (exit 3, past 30 s) was over the 26 s cap
 - N1: a test ties AUTHOR_WAIT_MS to the route's 4 s (at most 3 s).
 - N2: the route hands the line `min(AUTHOR_WAIT_MS, wait - 500)`, so a short wait near the 26 s deadline still gets
   the board's own counts rather than no line. nudge() falls back to the default for a value that is not a usable wait.
+
+## Review round 2 (sonnet): B0 W1 C0 N3, all taken
+- W: older posts with something new that the REPLIES_OLDER_MAX (5) cap left ("N more ... read again for them") were not
+  named, and with a failed thread the line said "the post this read left" (one) while more were left. Now pick.waiting
+  past pick.read is named. Test: 7 older posts with new comments and a failed thread.
+- N: an older record of a post read among the newest is not named. N: the failed ids come first, so the 3-id cap never
+  hides them. N: the plan's item 3 now quotes the shipped line.
+- Tests for review 2: cap-left and failed (exact line, order), and a second older record of a read post (not named). Each red without its fix.

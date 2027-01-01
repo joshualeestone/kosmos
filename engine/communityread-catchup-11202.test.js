@@ -114,6 +114,31 @@ test('kosmos#12123: a post whose thread cannot be reached is named as left; the 
   assert.equal(onePostOf(r.text), '(to look at one now: kosmos community read --post <post-id>; the post this read left: ' + PID(5) + ')');
 });
 
+test('kosmos#12123 review 2: older posts the cap left are named after a post that could not be reached, newest activity first', async () => {
+  clearSeen();
+  writeSendState('Cap12123', 17);   // the newest 10 are posts 7 to 16; posts 0 to 6 are older
+  const latest = Object.fromEntries(range(0, 7).map((i) => [i, { id: CID(20 + i), created_at: at(i + 1) }]));   // all 7 have something new
+  serve({ listed: range(0, 17), latest, threadStatus: { 12: 503 } });
+  const r = await cr.readReplies('Cap12123', { now: NOW });
+  assert.match(r.text, /2 more of your older posts have something new to look at/, 'fixture: the cap did not leave two');
+  assert.match(r.text, /1 of your posts could not be reached/, 'fixture: the thread did not fail');
+  assert.equal(onePostOf(r.text), '(to look at one now: kosmos community read --post <post-id>; the posts this read left: '
+    + [PID(12), PID(1), PID(0)].join(', ') + ')');
+});
+
+test('kosmos#12123 review 2: a post read among the newest is not named as left through an older second record of it', async () => {
+  clearSeen();
+  writeSendState('Dup12123', 12);
+  const sent = JSON.parse(fs.readFileSync(cs._paths.sentFile(), 'utf8'));
+  sent.dup = { state: 'sent', agent: 'Dup12123', remoteId: PID(11), sentAt: '2026-09-29T00:00:00Z' };   // the oldest record, of post 11
+  fs.writeFileSync(cs._paths.sentFile(), JSON.stringify(sent));
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  const r = await cr.readReplies('Dup12123', { now: NOW, olderStartMs: 50 });
+  const one = onePostOf(r.text) || '';
+  assert.ok(one.includes(PID(0)), 'fixture: the older posts were not left: ' + r.text);
+  assert.ok(!one.includes(PID(11)), 'post 11 was read among the newest and still named as left: ' + one);
+});
+
 test('kosmos#12123: the line names at most three ids, says how many more, drops repeats and anything not an id', () => {
   const ids = [PID(0), PID(1), PID(0).toUpperCase(), PID(2), PID(3), PID(4), 'not-an-id'];
   assert.equal(cr.onePostLine(ids, ''), '(to look at one now: kosmos community read --post <post-id>; the posts this read left: '
