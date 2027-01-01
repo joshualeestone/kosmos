@@ -89,7 +89,10 @@ test('a held value split across two runs at a part boundary is found; with no ov
 
 test('a binary with 9 MiB of printable runs is checked and stored (before this change: not checked)', () => {
   sm.setKnownSecrets([]);
+  const cached = sm.fragmentIndexStats().maskCacheEntries;
   assert.equal(bs.binaryClean(binaryOf(9)), true);
+  // The parts of a split view go uncached (kosmos#11911): the short last part would otherwise take a cache slot.
+  assert.equal(sm.fragmentIndexStats().maskCacheEntries, cached);
   assert.equal(bs.scanFile('notes/data.bin', binaryOf(9)).action, 'store');
 });
 
@@ -162,7 +165,7 @@ test('every view is measured before any is masked: a joined view over the cap re
   assert.ok(Date.now() - t < 4500, `thrown before masking (${Date.now() - t} ms)`);
 });
 
-test('maskBatches refuses a limit that is not more than twice the overlap (it could not move forward)', () => {
+test('maskBatches refuses a limit that is not more than twice the overlap (the half-part limit would cut the overlap short)', () => {
   assert.throws(() => bs.maskBatches('x\n'.repeat(100), 20, 10), RangeError);
 });
 

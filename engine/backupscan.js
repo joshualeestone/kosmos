@@ -491,7 +491,8 @@ const BATCH_OVERLAP = 64 * 1024;
    snapshot scans a file in one synchronous call on the board's thread. Measured on ordinary text with a value held,
    one whole scanFile call (four views of that size): 7 MiB of runs took 8 s before this change, 16 MiB about 18 s,
    47 MiB 56 s (in the plan). More: a PNG adds up to four views, a PDF or office file can call binaryClean many times,
-   denser text or more held values take longer, and a mostly-blank view's carries can double the text masked. */
+   denser text or more held values take longer, and a mostly-blank view's carries can more than double the text
+   masked. */
 const MAX_VIEW = 2 * MASK_TEXT_MAX;
 function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
   if (s.length <= max) return [s];

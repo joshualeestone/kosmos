@@ -8,8 +8,8 @@ except as listed under Given up; beyond that is a stated trade-off. A binary wit
 any masking. (A view can be longer than the runs: the joined views also glue short pieces.)
 
 ## Stack
-Built on origin/main (which has #12108's MAX_RUN) with #12112's three commits (PR #12116, PigeonPete) replayed on top,
-since #12116's branch predates #12108. After #12116 merges, `git rebase origin/main` drops them.
+Built on main, which has #12108 (MAX_RUN) and #12112 (PR #12116, PigeonPete, merged 2027-01-01 as d1847d226a). This
+branch changes no secretmask code.
 
 ## Design
 - `maskBatches(s, max, overlap)`: a view within `max` is one part. A longer one is cut into parts of at most `max`;
@@ -56,8 +56,8 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
   and it is refused if that is over 16 MiB). The times are for one whole scanFile call on that shape (four views; review 7 corrected "per view"): a PNG adds views,
   and a PDF or office file can call it many times. The data-export scan worker also runs this scan, with 60 s a file and two
   restarts (engine/dataexport.js SCAN_WAIT_MS, MAX_RESTARTS): a 16 MiB view of dense text with many held values
-  was not timed, and one over 60 s is ended and left out (the safe side; review 6). On a view that is mostly blanks each carry reaches half a part, up to
-  doubling the text masked (review 5).
+  was not timed, and one over 60 s is ended and left out (the safe side; review 6). On a view that is mostly blanks each carry reaches half a part, which can
+  more than double the text masked (review 5; review 8 reasoned about 2.25 times at 16 MiB, not measured).
 - Rejected: batching with no overlap (a split value at a boundary is missed: reproduced in the test, fails at overlap 0).
 - Rejected: cutting the overlap forward to the next line break (the first version): it made the overlap shorter than
   64 KiB and a window across the boundary could be missed (the window test failed).
@@ -104,10 +104,11 @@ would change my mind: a realistic file where the whole view finds a value that n
   misses it (control); the raw-counting mutant fails it.
 - Through binaryClean: the same split at the real 8 MiB boundary of a 9 MiB binary is found; the halves apart are
   stored (control). Mutant BATCH_OVERLAP = 0 fails it.
-- 9 MiB binary stored; a key in its last part refused.
+- 9 MiB binary stored, and the mask cache does not grow across it (review 8; the always-cached mutant fails it); a
+  key in its last part refused.
 - A binary whose runs views are 12 MiB and whose joined view is over 16 MiB throws in under 4.5 s (about 0.7 s; the
   per-view mutant took 6.6 s and fails it). A timing check: on a machine much faster than this one the mutant
-  could pass it; a mask-call counter was not added, since binaryClean binds mask when the module loads. maskBatches refuses max <= 2 x overlap (it could not move forward).
+  could pass it; a mask-call counter was not added, since binaryClean binds mask when the module loads. maskBatches refuses max <= 2 x overlap (the half-part limit would cut the overlap short).
 - 17 MiB binary throws TEXT_TOO_LONG, scanFile not checked; a view of 16 MiB + 1 throws.
   Mutant MAX_VIEW = Infinity fails both.
 - engine/secretmask-bounded-12112.test.js: its "9 MiB left out" test now expects store (this card's point).
