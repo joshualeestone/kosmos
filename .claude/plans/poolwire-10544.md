@@ -57,7 +57,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    - every other skip, EVERY refusal from scanFile and the PDF and office scanners included, and grew, unreadable,
      replaced, over maxFile: no entry. Such a file stays unpredicted (its upper bound), never a wrong zero.
    - no entry unless the known-secrets signature read before and after the file's scan is the same AND secretmask's
-     rebuild count (indexBuilds, already exported as fragmentIndexStats().builds, which is reused; plan review 10 N2) is
+     rebuild count (indexBuilds, read through a NEW production getter knownSetBuilds(); plan review 13 W1 reverses plan
+     review 10 N2: fragmentIndexStats is a test-only seam in TRIAGED_5548 at engine.reachable.test.js:548, and the
+     test at :807 goes red once production calls it) is
      the same: the tag alone is an ABA
      check, and a set that goes A, B, A (or a build that throws and leaves a half-built index) inside one lineBlocks
      file would pass it (plan review 9 W3).
@@ -84,7 +86,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    carries no statEntries: there is no key to name with; plan review 11 N4): the stored-manifest answer, the unchanged answer, every fail, and a thrown run (poolNames
    today rides only the stored answer, backupsnapshot.js:1189 at 9fe6d7d59a). ANY throw while building entries drops them all and
    never the backup (a catch around each file's entry building; the answer then OMITS statEntries and carries
-   `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`).
+   `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`). A fail before the walk (roots, overPlan, priorStop) also carries [], so c3 cannot
+   tell "never walked" from "walked nothing"; that is harmless because c3 writes stat entries only after a completed
+   manifest (plan review 13 N4).
    backuprun's stripState removes statEntries (and statEntriesDropped) from runBackup's result as it removes poolNames
    (backuprun.js:175-180), with a test: production already passes poolNamingKey when the switch is on (:270).
 4. PREDICTION, `predictFiles(listedFiles, table, { tag, rulesHash, maxText, floorMs, nowMs, deadlineMs, now })`
@@ -117,7 +121,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    throw right after `await table.demote(...)`). This catches a job queued during a yield; one that starts and
    finishes within a single yield is not seen, which is safe while c2c runs no concurrent table writer (stated, not
    claimed as a guarantee). predictFiles CATCHES every throw (a busy, stale, unsettled or broken table, or any other)
-   and answers `{ ok: false, why: 'table' }`; it yields every 2,000 files or every 5,000 names peeked, whichever comes first (the parent asks for a yield every
+   and answers `{ ok: false, why: 'table' }`; it yields (a macrotask turn, `await new Promise((r) => setImmediate(r))`, as backupsnapshot's yielder does, never a
+   microtask; plan review 13 W2) every 2,000 files or every 5,000 names peeked, whichever comes first (the parent asks for a yield every
    few thousand lines or names; 2,000 large files can hold far more names; plan review 7 N3), and answers `{ ok: false, why: 'deadline' }`
    when now() passes deadlineMs, read at entry and at every yield (plan review 11 N1) (parent 1: bounded work, a
    wall-clock deadline). It never throws. A null tag or rulesHash makes scanKeyOf answer null, and predictFiles then
@@ -168,6 +173,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   a non-object) | { why: 'unread' } (any other throw), keptKeys becomes a wrapper with its contract unchanged, the
   backup's own skip is unchanged, and only 'notObject' writes SKIPPED; plan review 11 W1) to a parse that fails
   with a SyntaxError or gives a non-object; any other throw writes no entry, for the same reason (plan review 7 N4). (Moved here from the Review log, plan review 10 N5.)
+- D6: two more cases write NO entry where the parent (section 1) writes every listed file's entry: a racy stat and a
+  known-secrets rebuild during the file's scan. A DEPARTURE on the safe side (an unpredicted file costs its upper
+  bound). Weakest premise: the 2 s racy margin assumes the filesystem's mtime granularity is 2 s or finer (plan
+  review 13 N1).
 - D5: the require test covers the DIRECT requires of the listed modules, not every file they reach as the parent
   (section 1) says: a DEPARTURE, because the closure of every local require reached 290 files (plan review 3 B2), so a
   hash over it would unpredict every entry at nearly every build. Weakest premise: a module two requires away that
@@ -217,7 +226,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   7 W3). Its storeBatch line says c2c. sourcehash's test seam `_recorded` is listed in SEAMS_5548 under
   engine/sourcehash.js, since only tests use it (plan review 9 W4).
 - peek and statOf refuse a stale, unsettled and broken table, each case its own test (unsettled: a path in the
-  unsettled set after a write raced past a short deadline, both throw code 'deadline'; plan review 7 W2); an entry statEntryOf rejects is dropped; a dropped run
+  unsettled set after a write raced past a short deadline, both throw code 'deadline'; plan review 7 W2); an entry statEntryOf rejects is dropped (through a named seam, deps.statEntryOf, default the table's, since no real
+  walk builds a rejected entry; plan review 13 N3); a dropped run
   omits statEntries, a run with no files carries []; the deadline through an injected now; keepKeys changed through a
   NAMED root unpredicts.
 - A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts).
@@ -227,11 +237,15 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   ctime stays now) writes none with the real statClock, and the control with statClock far ahead writes one, so a
   builder that checks only mtimeNs goes red (plan review 8 W1); and a file whose mtime is set with utimes LATER than
   statClock while its ctime is earlier writes none, so a builder that checks only ctimeNs goes red (plan review 10 N1).
-- predictFiles yields, against a CONTROL so one unconditional await cannot pass (plan review 9 W5): 5,000 files
+- predictFiles yields, counted as MACROTASK turns by a setImmediate ticker running beside it (so a microtask-only
+  yield goes red; plan review 13 W2), against a CONTROL so one unconditional await cannot pass (plan review 9 W5): 5,000 files
   that peek NO names (SKIPPED entries) take more turns than 1,000 such files, so the files trigger alone can go red
   (plan review 10 W1); and 1,000 files holding 8,000 names in all take more turns than
   1,000 files holding 1,000 names, so the names-peeked trigger can go red (plan review 8 W2), and peek and statOf throw while a table job is queued.
-- Source hashes: a temporary module copy using the same recording helper is loaded, then its file rewritten: its
+- Source hashes: records are keyed by RESOLVED PATH (built, with a control: a foreign record of backupscan.js made
+  before the real load poisoned the old basename-keyed hash to null and leaves the new one a string; plan review 13
+  N2); `_recorded` and `_pathOf` go in SEAMS_5548. A temporary module copy with an UNLISTED name, using the same
+  recording helper, is loaded, then its file rewritten: its
   recorded hash is still the old bytes'; AND, for a LISTED module, sourcehash's recorded value is set to a known
   value through a test seam and scanRulesHash must equal the hash built from that value and differ from one built
   from the file's bytes on disk (so a scanRulesHash that re-reads files at call time fails; plan review 7 W1); the scan rules hash requires a
@@ -307,3 +321,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Plan round 12 (sonnet, 006574d612): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 3 NIT, all folded: backuppooltable.js exempt
   with its reason (W1); NITs: statEntriesDropped asserted and stripped, a fractional statClock case, the shared
   chunkName stays outside the new try so poolNames is never partial.
+- Plan round 13 (opus, b8534dc105): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 4 NIT, all folded: a production getter
+  knownSetBuilds(), since fragmentIndexStats is a triaged test seam (W1); the yield is a setImmediate turn and the test
+  counts macrotask turns (W2); NITs: D6 names the racy and rebuild departures, sourcehash keyed by resolved path
+  (built, with a control), a deps.statEntryOf seam, why a pre-walk [] is harmless.

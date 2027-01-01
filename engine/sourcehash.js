@@ -16,27 +16,29 @@ const fs = require('fs');
 const path = require('path');
 
 const SCAN_RULES_MODULES = Object.freeze(['backupscan', 'backuppdf', 'backupoffice', 'backupformat', 'secretmask', 'knownsecrets', 'backupsnapshot']);
-const recorded = new Map();   // basename without .js -> hex or null
+const recorded = new Map();   // resolved path -> hex or null (by path, so a file elsewhere with a listed name never
+                              // stands in for the real module; plan review c2b 13 N2)
+const pathOf = (name) => path.join(__dirname, `${name}.js`);
 
 function hashFile(filename) {
   try { return crypto.createHash('sha256').update(fs.readFileSync(filename)).digest('hex'); } catch { return null; }
 }
 function record(filename) {
   try {
-    const name = path.basename(String(filename), '.js');
-    if (!recorded.has(name)) recorded.set(name, hashFile(filename));
+    const key = path.resolve(String(filename));
+    if (!recorded.has(key)) recorded.set(key, hashFile(key));
   } catch { /* records nothing; scanRulesHash then reads null for it */ }
 }
 function scanRulesHash() {
   try {
     const h = crypto.createHash('sha256');
     for (const name of SCAN_RULES_MODULES) {
-      if (!recorded.has(name)) require(`./${name}`);
-      const v = recorded.get(name);
+      if (!recorded.has(pathOf(name))) require(`./${name}`);
+      const v = recorded.get(pathOf(name));
       if (typeof v !== 'string') return null;
       h.update(`${name}\u0000${v}\u0000`);
     }
     return h.digest('hex');
   } catch { return null; }
 }
-module.exports = { record, scanRulesHash, SCAN_RULES_MODULES, _recorded: recorded };
+module.exports = { record, scanRulesHash, SCAN_RULES_MODULES, _recorded: recorded, _pathOf: pathOf };
