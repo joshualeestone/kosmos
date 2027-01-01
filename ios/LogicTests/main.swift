@@ -1624,16 +1624,16 @@ do {
     let card = { (u: String) in Board.LinkPreview(url: URL(string: u)!, site: "Made Up", title: "T", description: nil, image: nil) }
     check(names("no links here", nil).isEmpty, "a message with no link offers none")
     check(names("see https://example.com/q3", nil) == ["Open link to example.com"], "one link is not numbered")
-    check(names("[a](https://a.example) then http://b.example/x", nil) == ["Open link 1 to a.example", "Open link 2 to b.example"],
-          "two links are numbered, in order, named by host")
+    check(names("[a](https://a.example) then http://b.example/x", nil) == ["Open link 1, a, to a.example", "Open link 2 to b.example"],
+          "two links are numbered, in order, named by host (kosmos#12082: [a] reads its words, the bare address none)")
     check(Board.messageLinkChoices("[a](https://a.example/p)", preview: nil).map(\.url.absoluteString) == ["https://a.example/p"],
           "each choice opens its own address")
     check(names("plain words", card("https://c.example:8443/x")) == ["Open link to c.example:8443"],
           "the preview card's address is offered, named by its host and port, never the page's site name")
-    check(names("[a](https://www.c.example/y)", card("https://C.example/x")) == ["Open link to www.c.example"],
+    check(names("[a](https://www.c.example/y)", card("https://C.example/x")) == ["Open link, a, to www.c.example"],
           "no second choice for a card whose site a message link already opens (case and www. aside)")
     check(names("[a](https://a.example) and http://b.example", card("https://c.example/x"))
-          == ["Open link 1 to a.example", "Open link 2 to b.example", "Open link 3 to c.example"],
+          == ["Open link 1, a, to a.example", "Open link 2 to b.example", "Open link 3 to c.example"],
           "review 1: the card is numbered on after the message's links, one list")
     check(names("see https://x.example:8443/a", nil) == ["Open link to x.example:8443"],
           "review 1: a message link keeps its port in its name, as the sheet shows its host")

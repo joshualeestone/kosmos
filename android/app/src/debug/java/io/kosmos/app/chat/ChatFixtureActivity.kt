@@ -252,7 +252,7 @@ class ChatFixtureActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (show == "linkssheet") {
-                    var links by remember { mutableStateOf<List<String>?>(io.kosmos.app.board.ChatMarkdown.tableMessageLinks(bigTableRows.last()["text"] as String)) }
+                    var links by remember { mutableStateOf<List<io.kosmos.app.board.ChatMarkdown.MessageLink>?>(io.kosmos.app.board.ChatMarkdown.tableMessageLinkItems(bigTableRows.last()["text"] as String)) }
                     links?.let { TableLinks(it, chatPalette(), close = { links = null }) }
                 }
                 if (!open) Text("Chat closed") else if (!tabs) screen() else Scaffold(bottomBar = { if (bar) BoardTabBar(selected = AppTabs.Tab.AGENTS, tasksTab = false) {} }) { ip ->
