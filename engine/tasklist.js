@@ -575,7 +575,7 @@ function boardOpenWords(x) {
 }
 /* kosmos#12070 (feedback: on the every-project built list, a built task with a check reported not met read exactly like one
    with every check met): the done-when count a project's own list prints after a task's checks, in the same words, for a
-   row of --all/--every-project/--mine --built. Counted as install/kosmos and the Windows CLI count it (#8464 item 2):
+   row of --all/--every-project/--mine --built, and (kosmos#12079) of one project's compact --built. Counted as install/kosmos and the Windows CLI count it (#8464 item 2):
    a report made before a delivered file was replaced (kosmos#9803), or by the time the person accepted the last build
    (kosmos#10725, as beforeAcceptOf below reads it, inlined so the printers' source holds it), is counted apart, never as met. Nothing when no check has been reported, as there. */
 function checkWords(x) {
