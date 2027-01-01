@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#10544 poolup slice c2b: a skip decided by the content's own shape carries a verdict, so only it may be cached
 // as SKIPPED; a refusal that could be transient (the catch-all) never carries one (plan review c2b 4 W1, 15 W1, 17 W1).
 const test = require('node:test');

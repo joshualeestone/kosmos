@@ -424,3 +424,6 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Plan round 22 (sonnet, 995854f352): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 4 NIT. CONVERGED (no BLOCKER, WARNING or
   CONVENTION). NITs folded: the racy SKIPPED case uses the :1062 walk skip, a NaN statClock case, an I/O job for the
   mid-yield catch, the null rulesHash arm.
+- Build 12-31 19:55: keptKeysVerdict answers { kind: 'notObject' | 'unread' }, not { why }: pre-pr's plain-words test
+  (web.personalbackup-job-7404.test.js) reads every engine why as person-facing, and neither value ever reaches a person
+  (the skip record keeps its own why). Same meaning, another field name.
