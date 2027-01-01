@@ -75,7 +75,9 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   malformed pool can never throw while reading it, and an answer before the refusals carries null. `state.pool.charge` IS the running charge: section 5's `run.charge` is this same object (review 1 W6), so a
   `threw` answer reports what was charged before the throw.
 - Every pool-mode answer is `ok: false` with a person-facing `because`: ONE fixed sentence for every ending past the
-  refusals ("The backup could not use the shared store this time, so it runs the usual way."), with the callee's
+  refusals ("the backup could not use the shared store this time, so it runs the usual way": lowercase, no final
+  period, in the engine's fail() style, since backuptick.js:186 prefixes it with a label and personalbackup.js
+  embeds it in its own sentences; review 20 N1), with the callee's
   technical sentence, which can name a hex pool name (for example backuppoolwalk.js:213), kept only in `pool.because`
   for logs and d (review 10 N13). HOW, so no path escapes it (review 11 W1): once the pool refusals pass, c2c sets
   `state.pool.past = true` (after the clock refusal `usable(t)` at backupsnapshot.js:829 too, so that refusal keeps
@@ -809,7 +811,9 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 
 ## Checks to write
 New files: engine/backupsnapshot-poolmode-10544.test.js (hooks and endings, through the seams) and
-engine/backupsnapshot-poolmode2-10544.test.js (end to end with a fake relay and bucket). The c2a test's fake relay
+engine/backupsnapshot-poolmode2-10544.test.js (end to end with a fake relay and bucket). Each starts with
+`'use strict';` and then `require('../test-support/tmpscope')` as its first require (review 20 N3: the guard
+test-support.tmpscope-first-9104.test.js reds a test file that does not). The c2a test's fake relay
 (backuppoolwalk-10544.test.js from about :73, `coordinator`) and its S3 bucket (`bucket()`, from about :38) move to
 test-support/poolfake-10544.js, used by both it and the new files. It becomes a caller file for the orphan sweep
 (engine.reachable.test.js:602 reads test-support/; review 10 N8), so it must not name an excused export such as
@@ -863,7 +867,13 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   null`, and `pool.bucketPrefix`, `pool.charge` (zero) and `pool.demoted` (0) present (review 10 N7), and the
   table's statOf and the gate are never called. The allowance arm uses an index that tips it: a tree under CHUNK_ALLOWANCE
   alone refuses with an index of `CHUNK_ALLOWANCE - chunks + 1` entries both ways, and passes with an empty index both
-  ways (the control). (listed.over is not tested here: it needs over
+  ways (the control). Size and cost (review 20 N4): CHUNK_ALLOWANCE is 200,000 (backupsnapshot.js:119) and the
+  allowance counts index.size (:899, :938), so the tipping index holds about 200,000 entries, built twice (pool and
+  weekly run). The seam allows it in memory: input.index is any Map (:847), so it is a Map built in the test, not on
+  disk, each entry well formed for the stale checks it must pass (:849-860: a 64-hex name, a key keyOf accepts and
+  unique across the index, :882, this member's key id, and backupEntryProblem clean); the checks yield every 50,000
+  entries (:854), so both builds and walks should take seconds, not minutes; the time is read once when the test
+  is written and, if over a few seconds, the arm moves to its own file. (listed.over is not tested here: it needs over
   500,000 files and listRoots passes MAX_FILES with no seam, backupsnapshot.js:597; review 1 N16.) Mutants: the
   prediction moved before the pre-checks (statOf called): red; precheck with fallThrough true: red; the index checks
   skipped in pool mode (the stale arm reaches the gate): red; the allowance check reading 0 for the index in pool
@@ -1311,7 +1321,7 @@ open now.
 - Plan round 2 (opus, blind, at e4b7c05ec1): 1 BLOCKER, 7 WARNING, 1 CONVENTION, 10 NIT, every claim checked against
   the code first; all true (one cite corrected below). All folded:
   - B1 (a refused index means a stale large index refuses the allowance pre-check with fallThrough false forever, and
-    nothing drops it; withRun drops an index only on staleIndex, backupstate.js:541-542, confirmed): the
+    nothing drops it; withRun drops an index only on staleIndex, backupstate.js:542 (corrected in round 20, N2), confirmed): the
     coordinator's call, D14. The index and input.bucket are accepted for the stale checks (:849-887, unchanged) and for
     counting (:899, :938); `input.pool.indexSize` dropped; the walk never reads index.get (:1157) and the chunks loop
     (:1185) is skipped. Section 1, 2, 3, 7, D1, D2; C1 (index arm now a control), C4 (stale arms), C18, C26, C28 new.
@@ -1605,3 +1615,12 @@ open now.
     nothing added to MAY_FALL_BACK. Earlier log entries keep the word why as written then.
   - N2: state.pool.past set after the :829 clock refusal too. N3: fewer pieces than the row is never a demotion, by
     intent.
+- Plan round 20 (opus, blind, at 62fcc90437): 0 BLOCKER, 0 WARNING, 0 CONVENTION, 4 NIT. THE PLAN HAS CONVERGED AT
+  ROUND 20 (no BLOCKER, WARNING or CONVENTION). Every claim checked against the code first; all true. All folded:
+  - N1: the fixed sentence in the engine's fail() style, lowercase with no final period (backuptick.js:184-186 puts
+    a label before it, confirmed); it is quoted in one place only (section 2).
+  - N2: the round-2 cite corrected to backupstate.js:542 (`if (r.staleIndex) index = new Map();`, confirmed).
+  - N3: both new test files start with the tmpscope require (the guard and its own first lines, confirmed).
+  - N4: C4's allowance arm states its size, about 200,000 entries built twice (CHUNK_ALLOWANCE :119, index.size at
+    :899 and :938, confirmed), as an in-memory Map, which the seam allows (`input.index instanceof Map`, :847,
+    confirmed), each entry well formed for :849-860 and :882.
