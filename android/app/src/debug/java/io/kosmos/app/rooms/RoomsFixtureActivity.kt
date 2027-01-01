@@ -28,6 +28,7 @@ import java.util.TimeZone
  * the person's own row (operator: true) with the words as sent, so the room's next read shows it and the poller settles
  * the faded bubble by its words (Rooms.flat, the function the Android regex BLOCKER was in).
  * `adb shell am start -n io.kosmos.app/.rooms.RoomsFixtureActivity`, then open "Fixture room".
+ * `--ez tall true` ends the room on a post taller than the screen (kosmos#12087).
  * The fake Mac and the poller are kept for the process (held by RoomsPollers), as the app keeps its poller, so a
  * recreation mid-run (a text-size change) keeps the room, its posts and a post on its way; a rotation or a light/dark
  * switch is handled in place and keeps the activity itself.

@@ -8,14 +8,16 @@ Compose 1.7.3 works out the smallest scroll that shows it, which is 0 when both 
 ScrollBy action with it. That action always answers true. With that answer TalkBack does not move its focus.
 
 **Change.** `Modifier.noEmptyScrolls()` on the chat's list and the project room's list: ScrollBy answers false for y = 0 and
-passes every other request to the list's own action. Both lists are vertical, so x is never used by them.
+passes every other request to the list's own action. All are vertical, so x is never used by them. Also on the two scrolling
+boxes in the chat that can hold one text taller than themselves: a permission prompt's details, and unsent messages shown
+before a conversation has loaded (by the source, the same fault; not tried on a device).
 
 **Rejected.**
 - Calling `animateScrollBy` ourselves: it skips the list's nested scrolling, which pull to refresh hangs on.
 - Splitting a long message into several stops: changes what every TalkBack user hears, to work round an answer we can correct.
 - Raising the Compose version: wider than this card, and not checked to fix it.
 
-**Left out.** The Agents list: its rows are short. #12088 (a maximum-size table does not take focus by touch) is a separate
+**Left out.** The Agents list, the project list and the emoji, text size and sign-in boxes: their rows are short. #12088 (a maximum-size table does not take focus by touch) is a separate
 fault with its own card.
 
 **Weakest part.** TalkBack's published source has a fallback that reads as if it should focus the message after the unanswered

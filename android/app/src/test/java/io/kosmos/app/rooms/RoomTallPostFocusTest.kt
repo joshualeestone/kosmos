@@ -9,7 +9,6 @@ import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,8 +43,11 @@ class RoomTallPostFocusTest {
         val start = at()
         assertFalse(scroll(0f))
         assertEquals(start, at(), 0f)
-        // Up, toward the older posts: the list is reversed, and its newest is at the bottom.
-        assertTrue(scroll(-200f))
-        assertNotEquals("a real scroll moves it", start, at(), 0f)
+        // Forward is toward the older posts, in a reversed list too.
+        assertTrue(scroll(200f))
+        val older = at()
+        assertTrue("moved: $start to $older", older > start)
+        assertTrue(scroll(-100f))
+        assertTrue("moved back: $older to ${at()}", at() < older)
     }
 }
