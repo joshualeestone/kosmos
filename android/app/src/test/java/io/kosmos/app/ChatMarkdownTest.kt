@@ -278,6 +278,9 @@ class ChatMarkdownTest {
             Chat.spans("**x `` `y` z**"))
         // A backtick with a partner opens code, and the bold does not close inside it: the code stays code.
         assertEquals(listOf(Chat.Span.Text("**a "), Chat.Span.Text("b** c", code = true)), Chat.spans("**a `b** c`"))
+        // The italics read a lone backtick as the board does, too: plain text inside the italic.
+        assertEquals(listOf(Chat.Span.Text("it`s", italic = true)), Chat.spans("*it`s*"))
+        assertEquals(listOf(Chat.Span.Text("it``s", italic = true)), Chat.spans("_it``s_"))
         // Control: plain bold and strike are unchanged.
         assertEquals(listOf(Chat.Span.Text("x", bold = true), Chat.Span.Text(" "), Chat.Span.Text("y", strike = true)), Chat.spans("**x** ~~y~~"))
         // A long line that opens ** and never closes it reads as typed, in linear time.

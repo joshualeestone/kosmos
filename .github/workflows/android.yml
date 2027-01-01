@@ -32,7 +32,8 @@
 
 name: android
 
-# Only run when the Android module, this workflow, web/sw.js, server.js or test-support/mdtable-cases.json (Android tests read them) changes. A server.js
+# Only run when the Android module, this workflow, web/sw.js, server.js or test-support/mdtable-cases.json (Android tests
+# read them) changes. A server.js
 # change therefore pays for an Android build too, since BoardDownloadLogicTest checks its download routes. The rest of the repo
 # is a macOS node app whose android/ dir is an isolated Gradle project, so a node-only
 # PR should not pay for an Android build. Path-filtering is safe here precisely because
