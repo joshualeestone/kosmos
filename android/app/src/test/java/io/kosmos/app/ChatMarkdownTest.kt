@@ -256,6 +256,30 @@ class ChatMarkdownTest {
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }
 
+    /** Sonya Blade's second read (#8046): bold, `__` and strike take a code span whole, as the italics do, so code that
+     *  holds the same mark keeps the emphasis around it instead of leaving the marks on screen. */
+    @Test fun boldAndStrikeHoldCodeThatHoldsTheirMark() {
+        assertEquals(listOf(Chat.Span.Text("Run ", bold = true), Chat.Span.Text("rm *.tmp", code = true, bold = true), Chat.Span.Text(" first", bold = true)),
+            Chat.spans("**Run `rm *.tmp` first**"))
+        assertEquals(listOf(Chat.Span.Text("use ", bold = true), Chat.Span.Text("my_var", code = true, bold = true), Chat.Span.Text(" now", bold = true)),
+            Chat.spans("__use `my_var` now__"))
+        assertEquals(listOf(Chat.Span.Text("old ", strike = true), Chat.Span.Text("a~b", code = true, strike = true)),
+            Chat.spans("~~old `a~b`~~"))
+        // Control: code with no mark inside was bold around it before this change too.
+        assertEquals(listOf(Chat.Span.Text("see ", bold = true), Chat.Span.Text("snake_case", code = true, bold = true)),
+            Chat.spans("**see `snake_case`**"))
+        // A backtick with no partner is plain, so the bold still closes around it.
+        assertEquals(listOf(Chat.Span.Text("it`s", bold = true)), Chat.spans("**it`s**"))
+        // A backtick with a partner opens code, and the bold does not close inside it: the code stays code.
+        assertEquals(listOf(Chat.Span.Text("**a "), Chat.Span.Text("b** c", code = true)), Chat.spans("**a `b** c`"))
+        // Control: plain bold and strike are unchanged.
+        assertEquals(listOf(Chat.Span.Text("x", bold = true), Chat.Span.Text(" "), Chat.Span.Text("y", strike = true)), Chat.spans("**x** ~~y~~"))
+        // A long line that opens ** and never closes it reads as typed, in linear time.
+        val long = "x ".repeat(5_000)
+        assertEquals(listOf(Chat.Span.Text("** " + long)), Chat.spans("** " + long))
+        assertEquals(listOf(Chat.Span.Text("~~ " + long)), Chat.spans("~~ " + long))
+    }
+
     /** Round 9 review: kept readings can be let go, and are read again when next asked for. */
     @Test fun keptReadingsAreForgottenAndReadAgain() {
         val text = "| a | b |\n|---|---|\n| 1 | 2 |\nforget-test-" + System.nanoTime()
