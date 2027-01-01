@@ -278,8 +278,32 @@ test('C10 the bucket: the pass fixes X and a grant under Y is moved; a second gr
     assert.equal(routes(cX)[0], up.EXTEND_ROUTE, 'premise: the pass\'s /extend names X first');
     assert.equal(r.pool.end, 'moved', r.pool.because);
     assert.equal(r.pool.moved, 'bucket');
+    const back = keepOf(b);
     const rc = await take(k, w, await mk(), relayK(b, r1, { extendBucket2: true, grantBucket: 'bucket2' }));
     assert.equal(rc.pool.end, 'noManifest', `CONTROL: ${rc.pool.because}`);
+    // A GIVEN pool bucket reaches the pass and storeBatch (review round 9 W1): input.pool.bucket is this relay's
+    // <host>/bucket/, so an /extend under /bucket2/ is moved, and with no short names a grant under /bucket2/ is too.
+    const X = { prefix: `${new URL(b.base).host}/bucket/` };
+    const withX = async (t) => ({ pool: { table: t, bucket: X, deadlineMs: Date.now() + 10 * 60 * 1000 } });
+    back();
+    const cP = relayK(b, r1, { extendBucket2: true });
+    const rP = await take(k, w, null, cP, await withX(await mk()));
+    assert.equal(routes(cP)[0], up.EXTEND_ROUTE, 'premise: the pass asked /extend');
+    assert.equal(rP.pool.end, 'moved', rP.pool.because);
+    assert.equal(rP.pool.moved, 'bucket');
+    const rPc = await take(k, w, null, relayK(b, r1), await withX(await mk()));
+    assert.equal(rPc.pool.end, 'noManifest', `CONTROL: the pass and a grant under the given bucket go on: ${rPc.pool.because}`);
+    back();
+    const u = tree({ 'a/u.txt': text(20, 'u') });
+    try {
+      const cG = relay(b, { grantBucket: 'bucket2' });
+      const rG = await take(k, u, null, cG, await withX(await newTable()));
+      assert.equal(routes(cG).includes(up.EXTEND_ROUTE), false, 'premise: no short names, no /extend');
+      assert.equal(rG.pool.end, 'moved', rG.pool.because);
+      assert.equal(rG.pool.moved, 'bucket');
+      const rGc = await take(k, u, null, relay(b), await withX(await newTable()));
+      assert.equal(rGc.pool.end, 'noManifest', `CONTROL: a grant under the given bucket goes on: ${rGc.pool.because}`);
+    } finally { u.done(); back(); }
     // Two batches, no pool bucket and nothing to extend: batch 2's grant under /bucket2/ is moved.
     const v = tree({ 'a/x.txt': text(20, 'x'), 'a/y.txt': text(20, 'y') });
     const c2 = relay(b, { altBucket: true });
@@ -802,24 +826,27 @@ test('C32 moved at every site, and the hooks that never answer', () => at(async 
   const w = tree({ 'a/1.txt': text(20, 'h') });
   const k = keys();
   try {
-    // The gate's race: a deadline 1.5 s ahead and a gate that REJECTS 3 s after the call, long after the race, so a
-    // gate awaited bare ends gate (the reject) and fails here cleanly (review round 7 W1).
-    let late = false;
+    // The gate's race: a deadline 5 s ahead and a gate that REJECTS 8 s after the call, long after the race, so a
+    // gate awaited bare ends gate (the reject) and fails here cleanly (review round 7 W1). The arm waits for the reject
+    // itself, not for a fixed sleep (review round 9 W2).
+    let late = false, rejected = null;
+    const rejectedNow = new Promise((res) => { rejected = res; });
     const cg = relay(b);
-    const rg = await take(k, w, await newTable(), cg, { pool: { table: await newTable(), bucket: null, deadlineMs: Date.now() + 1500 } }, { poolGate: () => new Promise((res, rej) => setTimeout(() => { late = true; rej(new Error('the gate answered too late')); }, 3000)) });
+    const rg = await take(k, w, await newTable(), cg, { pool: { table: await newTable(), bucket: null, deadlineMs: Date.now() + 5000 } }, { poolGate: () => new Promise((res, rej) => setTimeout(() => { late = true; rej(new Error('the gate answered too late')); rejected(); }, 8000)) });
     assert.equal(rg.pool.end, 'deadline', rg.pool.because);
     assert.equal(rg.pool.because, 'the pool gate did not answer before the deadline');
-    await new Promise((res) => setTimeout(res, 1700));
+    assert.equal(late, false, 'premise: the run ended before the gate answered');
+    await rejectedNow;
     assert.equal(late, true, 'the late reject came, and was ignored');
     assert.equal(routes(cg).length, 0);
     const cr = relay(b);
     // The re-gate's timer (review round 8 W1): a hook that RESOLVES a valid go 500 ms after the call, against
-    // poolHookMs 50. Untimed, or timed on POOL_HOOK_MS, the run would take the go and go on.
-    const t0 = Date.now();
-    const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise((res) => setTimeout(() => res(ECHO()), 500)) });
-    const took = Date.now() - t0;
+    // poolHookMs 50. Untimed, or timed on POOL_HOOK_MS, the run would take the go and go on. No wall-clock bound: the
+    // run must have returned before the hook answered (review round 9 W3).
+    let answered = false;
+    const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise((res) => setTimeout(() => { answered = true; res(ECHO()); }, 500)) });
+    assert.equal(answered, false, 'the run returned before the re-gate answered');
     assert.equal(rr.pool.end, 'regate', rr.pool.because);
-    assert.ok(took < 450, `the race was lost at the timer, not at the answer (${took} ms)`);
     assert.equal(routes(cr).filter((x) => x === up.GRANT_ROUTE).length, 0);
     // a gate that moves the clock past the deadline before answering go
     const t1 = await newTable();

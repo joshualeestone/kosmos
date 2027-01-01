@@ -1900,3 +1900,23 @@ Blind opus round: 0 B, 1 W, 0 C, 6 N. All folded.
 
 Weakest premise: the W1 arm's 450 ms bound rests on the run before the re-gate taking well under 400 ms on a busy Mac;
 it took far less in every run here, but a loaded CI box is where it would flake first.
+
+### Review round 9 (01-01)
+
+Blind sonnet round: 0 B, 3 W, 0 C, 2 N. All folded; tests only, the engine is unchanged.
+
+- W1 (a given bucket): C10 now runs with input.pool.bucket set to the fake relay's <host>/bucket/. With short names, an
+  /extend under /bucket2/ ends moved/bucket; with none, a grant under /bucket2/ (grantBucket) does too; each has a
+  matching-bucket CONTROL ending noManifest. keepOf puts the bucket back before each storing run. Mutants red: both hooks
+  given bucket: null, the pass alone, storeBatch alone.
+- W2: the C32 gate arm no longer sleeps. Deadline 5 s, reject at 8 s; the hook settles a promise the arm awaits, and the
+  arm asserts late is false when take returns. The bare-await mutant is red again.
+- W3: the C32 re-gate arm has no wall-clock bound: the hook sets answered just before it resolves, and the arm asserts
+  answered is false when take returns. Both timer mutants red again. This retires round 8's weakest premise.
+- N4: the "two builds under 60 s" assertion in C1's over-allowance arm is gone, with its unused start time.
+- N5: C36 (d): deps.fs lists 100,001 unreadable names in one folder, so the gate view has 100,000 skipped and
+  skippedExtra 1. MAX_SKIPPED is not exported, so the test holds its value (100000) with a note. Mutant (view
+  skippedExtra fixed at 0) red.
+
+Weakest premise: the W1 extend arm's moved answer rests on the fake relay's extendBucket2 URL being the pass's first
+answer; the arm asserts /extend came first, but not that no grant was made before it.
