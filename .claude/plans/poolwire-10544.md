@@ -63,6 +63,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      file would pass it (plan review 9 W3).
    - a stored file's entry is PUSHED beside `files.push(entry)`, after the tooManyPieces check, never during the piece
      loop, so a flush that fails mid-file leaves no entry for that file.
+   - the per-piece work reuses the ONE `chunkName(poolNamingKey, piece)` the walk already computes for poolNames
+     (backupsnapshot.js:1078): one HMAC and one string per piece feed both (plan review 11 N3).
    - the per-piece work (the pool name and the sealed size of each piece, inside the piece loop, backupsnapshot.js:1072-1091 at 9fe6d7d59a)
      runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
      catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES (500,000); one scan key
@@ -76,7 +78,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      statClock far ahead so a freshly written tree is not racy, and a statClock at the file's own stamp for the racy case.
    - every entry passes the table's statEntryOf (the entry the table will accept); one that does not is dropped.
    Kept on takeSnapshot's `state` object (so its catch sees them too) and returned as `statEntries` on EVERY answer
-   when poolNamingKey is given: the stored-manifest answer, the unchanged answer, every fail, and a thrown run (poolNames
+   when a VALID poolNamingKey is given (the fail for a key that is not a 32-byte Buffer, backupsnapshot.js:795,
+   carries no statEntries: there is no key to name with; plan review 11 N4): the stored-manifest answer, the unchanged answer, every fail, and a thrown run (poolNames
    today rides only the stored answer, backupsnapshot.js:1189 at 9fe6d7d59a). ANY throw while building entries drops them all and
    never the backup (a catch around each file's entry building; the answer then OMITS statEntries and carries
    `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`).
@@ -114,7 +117,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    claimed as a guarantee). predictFiles CATCHES every throw (a busy, stale, unsettled or broken table, or any other)
    and answers `{ ok: false, why: 'table' }`; it yields every 2,000 files or every 5,000 names peeked, whichever comes first (the parent asks for a yield every
    few thousand lines or names; 2,000 large files can hold far more names; plan review 7 N3), and answers `{ ok: false, why: 'deadline' }`
-   when now() passes deadlineMs (parent 1: bounded work, a wall-clock deadline). It never throws.
+   when now() passes deadlineMs, read at entry and at every yield (plan review 11 N1) (parent 1: bounded work, a
+   wall-clock deadline). It never throws. A null tag or rulesHash makes scanKeyOf answer null, and predictFiles then
+   answers every file unpredicted without calling statOf (plan review 11 N2).
 
 ## Not in this slice
 - c2c, pool mode, with what plan review 1 asked of it:
@@ -156,7 +161,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   'lineTooLong', which write SKIPPED; plan review 9 N2) writes NO entry, a second DEPARTURE from the parent (section 1 says scanFile's "compressed or
   refused" file writes SKIPPED), on the safe side: a refusal can come from a transient failure inside a scanner's own
   catch (plan review 3 B3), and an unpredicted file costs its upper bound, never a wrong zero. A THIRD departure from
-  the same parent sentence: its "keepKeys file that could not be read" (SKIPPED) is narrowed to a parse that fails
+  the same parent sentence: its "keepKeys file that could not be read" (SKIPPED) is narrowed (enforced: keptKeys, backupsnapshot.js:381-387, returns the same null for every parse throw and a
+  non-object, so a new `keptKeysVerdict(buf, keys)` beside it answers { kept } | { why: 'notObject' } (a SyntaxError or
+  a non-object) | { why: 'unread' } (any other throw), keptKeys becomes a wrapper with its contract unchanged, the
+  backup's own skip is unchanged, and only 'notObject' writes SKIPPED; plan review 11 W1) to a parse that fails
   with a SyntaxError or gives a non-object; any other throw writes no entry, for the same reason (plan review 7 N4). (Moved here from the Review log, plan review 10 N5.)
 - D5: the require test covers the DIRECT requires of the listed modules, not every file they reach as the parent
   (section 1) says: a DEPARTURE, because the closure of every local require reached 290 files (plan review 3 B2), so a
@@ -229,7 +237,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Prediction: a match predicts its names, including names with no table entry (which make allProved false); each of
   size, mtimeNs, ctimeNs, ino, scanKey different, and a file with no entry, gives exactly the unpredicted row above
   (allProved false, cost fields null; plan review 10 W2); SKIPPED predicts at no cost; allProved and shortNames
-  against PROVED, short-PROVED and CANDIDATE names; the deadline ends it; a file not in the table predicts none.
+  against PROVED, short-PROVED and CANDIDATE names; the deadline ends it, with fewer files than one yield step and now already past deadlineMs (so a check only at
+  yields goes red; plan review 11 N1); a null tag gives every row unpredicted and no statOf call.
+- keepKeys: a seam makes the parse throw a RangeError: the file writes NO entry; the control, malformed JSON, writes
+  SKIPPED (plan review 11 W1).
 - Without poolNamingKey nothing changes (the existing suites, and no statEntries on the answer).
 
 ## Review log
@@ -282,3 +293,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   uses files that peek no names (W1); the unpredicted row stated and asserted, never free (W2); NITs: a utimes case
   for ctime-only, fragmentIndexStats().builds reused, D5 names the direct-requires departure, the citation at a
   commit, D4 moved to Decided.
+- Plan round 11 (opus, 12a19eca6d): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 5 NIT, all folded: keptKeysVerdict enforces
+  the keepKeys narrowing, with a RangeError test and a malformed-JSON control (W1); NITs: deadline read at entry and
+  every yield, a null tag or rulesHash unpredicts all, one pool name per piece feeds both, the bad-key fail carries
+  no statEntries, the duplicate check line merged.
