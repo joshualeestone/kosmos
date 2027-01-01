@@ -38297,7 +38297,7 @@ function start(port = PORT) {
             DELIVERY: chat.DELIVERY,
             log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
           });
-          for (const line of askDropLines(swept.results)) process.stdout.write(line);   // kosmos#11899
+          for (const line of askDropLines(swept && swept.results)) process.stdout.write(line);   // kosmos#11899
           for (const line of swept.lines) process.stdout.write(line);   // kosmos#12121
         } catch { /* best-effort, like the missed-run tell */ }
       }, 60000);
