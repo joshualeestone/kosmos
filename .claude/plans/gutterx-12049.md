@@ -18,14 +18,16 @@ Rejected: reverting #12054 (it would pull a correct feature to quiet a check tha
 in the harness (that would also hide a real future bug where a badge is drawn over the wash).
 
 ## The change
-One coordinate, x 200 -> 400, and its comment, in docs/browser-checks/render-dialog-gutter-4506.js. The pair and its
-X end at about x 325 (16 + 120 + 10 + about 145 + 34).
+In docs/browser-checks/render-dialog-gutter-4506.js the short-page arm reads "below" 40 px right of the #sbadge box
+(its X included), never left of x 400, instead of at a fixed x 200. A new control asserts that point stays on the page,
+left of the gutter. The harness 404s /icons, so there the badges draw as broken images with alt text, wider than the
+real artwork: #sbadge ends at x 362 there, and the sample lands at x 402.
 
 ## Proof that the arm still bites
-On origin/main: 50 pass, 2 fail (those pixels). At x 400: 52 pass. Control: with the page's short-page fix removed
-(the body min-height rule in web/index.html), the x 400 arm fails in light ([35,37,41] against [82,83,86], dimmed
+On origin/main: 50 pass, 2 fail (those pixels). With the sample after the badges (x 402 here): 54 pass, two of them the new control. Control: with the page's short-page fix removed
+(the body min-height rule in web/index.html), the arm fails in light ([35,37,41] against [82,83,86], dimmed
 twice). Dark stays green, as the check's own header says (its strip is 3 to 6 per channel).
 
 ## Weakest premise
-x 400 is clear of the badges only while they stay under about 325 px wide. A wider badge pair would walk into it
-again. The badge's own check (render-storebadge-10934) owns that layout.
+The sample follows the badge box, so a wider badge cannot walk into it. But if the badges ever grow past about
+1200 px, the new control fails. That is a loud failure, which is the one wanted.
