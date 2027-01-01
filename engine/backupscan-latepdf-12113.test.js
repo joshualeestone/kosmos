@@ -124,3 +124,14 @@ test('#12113 review 4: inside the window a bad xref or trailer line before the f
     assert.equal(bp.pdfScan(Buffer.concat([junk(2000), p]).subarray(1999), bs.binaryClean, () => false, 1).why, bp.WHY.notPdf, 'late ' + JSON.stringify(line));
   }
 });
+
+test('#12113 review 6: a zip holding a stored late PDF keeps the compressed answer and its verdict (CONTROL: a key is still said first)', () => {
+  const zip = (p) => Buffer.concat([Buffer.from('504b0304', 'hex'), junk(2000), p, Buffer.from('PK\x01\x02rest', 'latin1')]);
+  for (const p of [onePage('Quarterly figures'), onePage('Access: ' + GH, { font: false })]) {
+    const r = scan(zip(p), 'Files/bundle.zipx');
+    assert.deepEqual(r, { action: 'skip', why: 'compressed content (cannot be scanned)', verdict: 'compressed' });
+  }
+  // CONTROL: a readable key in a stored PDF at the zip's end (nothing after it, so the reader gets to the key) is still
+  // refused for the key, before the compressed answer.
+  refused(scan(Buffer.concat([Buffer.from('504b0304', 'hex'), junk(2000), onePage('Access: ' + GH)]), 'Files/bundle.zipx'), bp.WHY.secret, 'CONTROL: readable key');
+});

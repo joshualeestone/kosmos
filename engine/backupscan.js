@@ -588,7 +588,12 @@ function scanFile(rel, buf) {
       };
       const r = pdf.pdfScan(buf.subarray(at - 1), checked, compressed, 1);
       if (stopped) return { action: 'skip', why: 'could not be checked' };
-      if (r.action === 'skip' && r.why !== pdf.WHY.notPdf) return r.why === pdf.WHY.damaged ? { ...r, why: pdf.WHY.lateDamaged } : r;
+      if (r.action === 'skip' && r.why !== pdf.WHY.notPdf) {
+        // A compressed container (a zip holding a stored PDF) is refused just below with its own verdict, which lets it
+        // be cached as skipped; only a key is said here first, as before (kosmos#12113 review 6).
+        if (r.why !== pdf.WHY.secret && compressed(buf)) break;
+        return r.why === pdf.WHY.damaged ? { ...r, why: pdf.WHY.lateDamaged } : r;
+      }
     }
     // verdict marks a skip decided by the content's own shape, the same on every run for the same bytes (kosmos#10544
     // c2b: only a verdict-marked skip may be cached as SKIPPED; a transient refusal never carries one).
