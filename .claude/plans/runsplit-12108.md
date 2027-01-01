@@ -30,9 +30,18 @@ binjoin-12105 (PR #12107, same function). Rebase onto main once it merges.
 ## Tests
 engine/backupscan-runsplit-12108.test.js: a NUL plus one 9 MiB line is checked (binaryClean returns true) and stored;
 a key at its end is found (binaryClean returns false, not a throw); the same line is checked while a secret is held
-(the fragment search runs then, and 'word ' never forms a 12-character fragment); {8}* equals {8,} on edge inputs.
-9 MiB clears the 8 MiB limit. Mutant: runsOf back to {8,} fails the three line tests.
+(checked held first); and the minimum run length through the product code, one case per helper: a known key cut into
+8-character pieces by two-byte gaps in a WAV file (plain runs view only; 7-character pieces stored as the control),
+and 4 + lone byte + 4 pieces (joined view only). 9 MiB clears the 8 MiB limit. Mutants, each measured: runsOf back to
+{8,} fails the three line tests; runsOf at {9} fails only the WAV case; the joined view at {9} fails only the 4+4 case.
+
+## Memory (review round 4), measured under a 1 GB old-space cap, the data-export worker's
+- one line of "word " with a NUL: 32 MiB checked in 8.1 s, 1.25 GB peak; 64 MiB, or 32 MiB with a secret held, runs
+  out of memory. Main refuses those (the throw).
+- but main also runs out of memory at 64 MiB on ordinary text with a NUL, held or not: many short lines, and the
+  text-heavy store, both measured. So mask() on 64 MiB of text under 1 GB is an existing limit; this change adds the
+  one-long-line shape to it, and in exchange backs up single-line files of 8 to 32 MiB. Recorded on kosmos#12112.
 
 ## Weakest premise
-That V8 keeps handling {8}* without recursion at these sizes. Pinned by the 8 MiB test, which runs in CI on every
+That V8 keeps handling {8} followed by * without recursion at these sizes. Pinned by the 9 MiB tests, which runs in CI on every
 change to this file.
