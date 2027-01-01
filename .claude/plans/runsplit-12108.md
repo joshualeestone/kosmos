@@ -29,6 +29,13 @@ under the {8,} form, with the cap removed, off by one, or returning false instea
   several MiB; rewriting them made mask() finish at a cost of GBs (reverted in round 3). The joined and PNG text views
   can still hand mask() a long line, as on main. Filed as kosmos#12112.
 
+- The cap covers runsOf's NUL-removed view too: NUL-separated records join there into one run. Main's {8,} overflowed
+  on that view as well, so it is the same 4-to-8 MiB trade as a raw run (review round 8), pinned by a test.
+- The kosmos#11583 second look (a PDF more than 1,024 bytes in) refused only on a found key, so a RUN_TOO_LONG in an
+  early image stopped the read and the file went on to the plain-bytes scan, which cannot see a key in a later
+  compressed image (review round 8; reproduced: stored without the fix). It now refuses the file as not checked when
+  the read threw RUN_TOO_LONG. Main has the same hole at its overflow length; this closes both.
+
 ## Measured at the cap (4 MiB, NUL first, a secret held, 1 GB old-space cap)
 | shape | result |
 |---|---|
