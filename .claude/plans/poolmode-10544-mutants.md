@@ -187,3 +187,17 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | check | mutant | red seen | run |
 |---|---|---|---|
 | C17 W1 | the tEnd period check moved above the nothing check | yes | rc 1, 1 of 2 failed |
+
+## Review round 6 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C37 W1 r6 | a full remaining with no chargeAtRemaining passes the ok-answer check | yes | rc 1, 1 of 1 failed |
+| C20 keys r6 | any non-empty string key accepted | yes | rc 1, 1 of 1 failed |
+| C20 keys r6 | the lock's integer check dropped | yes | rc 1, 1 of 1 failed |
+| C20 keys r6 | the lock floor check dropped | yes | rc 1, 1 of 1 failed |
+| C1 N3 r6 | input.pool read outside a try | yes | rc 1, 1 of 1 failed |
+| C1 N7 r6 | bucketPrefix set before the 15-minute refusal | yes | rc 1, 1 of 1 failed |
+| C1 N5 r6 | the re-gate function not checked (no gate, no pass, no batch) | yes | rc 1, 1 of 1 failed |
+| C3 N5 r6 | a failing storeBatch answer's own end dropped (always weekly) | yes | rc 1, 1 of 1 failed |
+| C35 N4 r6 | the re-gate view's remaining not frozen (the write returns a valid go) | yes | rc 1, 1 of 1 failed |

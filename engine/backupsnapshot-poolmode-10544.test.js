@@ -62,7 +62,7 @@ function fakeStore(answer) {
   const calls = [];
   const fn = async (d, table, items, ctx, run) => {
     calls.push({ names: items.map((x) => x.name), ctx, charge: { ...run.charge }, items });
-    const proved = new Map(items.map((x) => [x.name, { key: `o1/m1/1/pool/${x.name}`, lockedUntilMs: FLOOR() + DAY }]));
+    const proved = new Map(items.map((x) => [x.name, { key: `${ctx.owner}/${ctx.epoch}/pool/${x.name}`, lockedUntilMs: FLOOR() + DAY }]));
     const base = { ok: true, proved, bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] };
     return Object.assign(base, answer ? answer(calls.length, items, run, base) : {});
   };
@@ -154,13 +154,15 @@ test('C1 refusals: each answers input, falls through, charges nothing, sends not
       let statOfs = 0, nows = 0;
       const realStat = t.statOf;
       t.statOf = (p) => { statOfs += 1; return realStat.call(t, p); };
-      const r = await take(k, w, t, input, Object.assign({ macRequest: mac.fn, now: () => { nows += 1; return Date.now(); } }, deps));
+      const pass = fakePass(), store = fakeStore();
+      let gates = 0;
+      const r = await take(k, w, t, input, Object.assign({ macRequest: mac.fn, poolExtendPass: pass.fn, poolStoreBatch: store.fn, poolGate: () => { gates += 1; return GO(); }, now: () => { nows += 1; return Date.now(); } }, deps));
       t.statOf = realStat;
       assert.equal(r.ok, false, label);
       assert.equal(r.pool.end, 'input', `${label}: ${r.pool.because}`);
       assert.equal(r.pool.fallThrough, true, label);
       assert.deepEqual(r.pool.charge, { objects: 0, bytes: 0 }, label);
-      assert.equal(mac.n, 0, `${label}: no relay request`);
+      assert.equal(gates + pass.calls.length + store.calls.length, 0, `${label}: no gate, no pass, no batch`);
       assert.equal(statOfs, 0, `${label}: no statOf`);
       assert.equal(nows, 0, `${label}: the refusals run before the clock reads`);
       assert.equal(r.because, r.pool.because, `${label}: a refusal keeps its own sentence`);
@@ -277,6 +279,19 @@ test('C1 input.pool is read once: each of its fields and the bucket prefix, at e
     assert.equal(r.pool.end, 'noManifest', r.pool.because);
     assert.equal(r.pool.bucketPrefix, 'bp/');
     assert.deepEqual(reads, { pool: 1, table: 1, bucket: 1, prefix: 1, deadlineMs: 1 });
+    // A getter that throws (review round 6 N3): takeSnapshot answers, pool mode with no usable input, end input.
+    const inp2 = Object.assign({}, inp);
+    delete inp2.pool;
+    Object.defineProperty(inp2, 'pool', { enumerable: true, get() { throw new Error('unreadable'); } });
+    const r2 = await snap.takeSnapshot(inp2, { now: Date.now, statClock: AHEAD, poolGate: () => GO(), poolRegate: () => ({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }),
+      poolStoreBatch: fakeStore().fn, poolExtendPass: fakePass().fn, macRequest: counted().fn, uploadChunks: noUpload, uploadManifest: noUpload });
+    assert.equal(r2.ok, false);
+    assert.equal(r2.pool.end, 'input', r2.pool.because);
+    assert.equal(r2.pool.because, 'the pool input is not an object');
+    // And bucketPrefix stays null on a refusal even with a bucket given (review round 6 N7).
+    const rf = await take(k, w, t, { pool: { table: t, bucket: { prefix: 'bp/' }, deadlineMs: Date.now() + 16 * 60 * 1000 } });
+    assert.equal(rf.pool.end, 'input');
+    assert.equal(rf.pool.bucketPrefix, null);
   } finally { w.done(); }
 });
 
@@ -749,8 +764,8 @@ test('C35 (d) rows share statOf\'s array, never frozen by the hooks; the hooks g
     assert.ok(seen.every((s) => s.threw), 'every view is frozen');
     assert.deepEqual(seen[1].remaining, REM, 'the next view carries the original figure');
     // Uncaught, the write ends regate.
-    const r3 = await take(k, w2, t2, {}, { poolRegate: (v) => { v.remaining.objects = 0; return { go: true }; } });
-    assert.equal(r3.pool.end, 'regate');
+    const r3 = await take(k, w2, t2, {}, { poolRegate: (v) => { v.remaining.objects = 0; return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
+    assert.equal(r3.pool.end, 'regate', 'the write throws (the view is frozen), so a valid go never returns');
     w2.done();
   } finally { w.done(); }
 });
@@ -863,7 +878,7 @@ test('C37 in c2c: a partial figure ends budget, from a storeBatch answer or the 
     const r = await take(k, w, t, {}, { batchBytes: 1, poolStoreBatch: store.fn, poolRegate: (v) => { seen.push(v); return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
     // Review round 4 W3: batch 2's partial figure (bytes null) would fail toward more room; the run ends budget there.
     assert.equal(r.pool.end, 'budget', r.pool.because);
-    assert.match(r.pool.because, /partial/);
+    assert.match(r.pool.because, /remaining figure it cannot use/);
     assert.equal(store.calls.length, 2, 'no batch after the partial figure');
     // The pass the same way: an ok pass answering a partial figure ends budget before the walk.
     for (const [label, rem, end] of [['partial', { objects: 5, bytes: null }, 'budget'], ['no objects', { bytes: 5 }, 'budget'], ['CONTROL none', null, 'noManifest'], ['CONTROL full', { objects: 90000, bytes: 2 ** 49 }, 'noManifest']]) {
@@ -880,11 +895,17 @@ test('C37 in c2c: a partial figure ends budget, from a storeBatch answer or the 
     const seen2 = [];
     const store2 = fakeStore((i) => (i === 1 ? { remaining: { objects: 5, bytes: 5 }, chargeAtRemaining: null } : {}));
     const r2 = await take(k, w, t2, {}, { batchBytes: 1, poolStoreBatch: store2.fn, poolRegate: (v) => { seen2.push(v); return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
-    assert.equal(r2.pool.end, 'noManifest', r2.pool.because);
-    const walk2 = seen2.filter((v) => v.phase === 'walk');
-    assert.equal(walk2.length, 1, 'premise: one walk re-gate');
-    assert.deepEqual(walk2[0].remaining, REM, 'the older figure is kept');
-    assert.deepEqual(walk2[0].chargeAtRemaining, { objects: 0, bytes: 0 });
+    // Review round 6 W1: not adopted, and not spent past either: the run ends budget at that answer.
+    assert.equal(r2.pool.end, 'budget', r2.pool.because);
+    assert.equal(store2.calls.length, 1, 'no batch after the figure it could not use');
+    // CONTROL: the same full figure WITH its charge is adopted and the run goes on.
+    const t3 = await newTable();
+    await prime(k, w, t3);
+    t3.setStat(Object.assign({}, t3.statOf('a/three.txt'), { names: [crypto.createHash('sha256').update('d').digest('hex')] }));
+    const store3 = fakeStore((i) => (i === 1 ? { remaining: { objects: 90000, bytes: 2 ** 49 }, chargeAtRemaining: { objects: 1, bytes: 0 } } : {}));
+    const r3 = await take(k, w, t3, {}, { batchBytes: 1, poolStoreBatch: store3.fn });
+    assert.equal(r3.pool.end, 'noManifest', r3.pool.because);
+    assert.ok(store3.calls.length > 1);
   } finally { w.done(); }
 });
 
@@ -908,8 +929,11 @@ test('C20 keys: an ok storeBatch answer without a usable key for every item ends
   const w = tree({ 'a/1.txt': text(20, '1') });
   const k = keys();
   try {
-    for (const [label, key] of [['an empty key', ''], ['a number', 5], ['no key', undefined]]) {
-      const store = fakeStore((i, items) => ({ proved: new Map(items.map((x) => [x.name, { key, lockedUntilMs: FLOOR() + DAY }])) }));
+    const ok = (x) => `o1/m1/1/pool/${x.name}`;
+    for (const [label, keyOf, lockOf] of [['an empty key', () => '', null], ['a number', () => 5, null], ['no key', () => undefined, null],
+      ['another name\'s key', (x) => `o1/m1/1/pool/${'0'.repeat(x.name.length)}`, null], ['another owner\'s key', (x) => `o1/m2/1/pool/${x.name}`, null],
+      ['a NaN lock', ok, () => NaN], ['a lock one below the floor', ok, () => FLOOR() - 1], ['a fractional lock', ok, () => FLOOR() + 0.5]]) {
+      const store = fakeStore((i, items) => ({ proved: new Map(items.map((x) => [x.name, { key: keyOf(x), lockedUntilMs: lockOf ? lockOf() : FLOOR() + DAY }])) }));
       const r = await take(k, w, await newTable(), {}, { poolStoreBatch: store.fn });
       assert.equal(r.pool.end, 'weekly', label);
       assert.match(r.pool.because, /without a key for every chunk/, label);

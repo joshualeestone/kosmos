@@ -1836,3 +1836,29 @@ Calls made while building c2c against this plan. Each names what was done, why, 
 - N2: the "Why pool mode refuses this input" comment sits on poolInputProblem, not pinOf.
 - N3: the takeSnapshot comment says a go that arrives past the deadline is refused (a late go false still ends
   choice, a late malformed answer still ends gate), and names pool.stored and pool.pendingDemoted on noManifest.
+
+### Review round 6 (01-01)
+
+- W1: an ok storeBatch answer whose remaining is non-null ends budget unless both remaining and chargeAtRemaining
+  are full figures; a full remaining with no charge beside it used to be ignored, and the run spent on the older
+  figure. C37's round-2 arm now expects budget after that one batch, with a control (the same figure with its charge
+  is adopted and the run goes on). This replaces the round-2 W1 behaviour (figure kept, run goes on).
+- N2: a proved entry must carry its name's own pool key (poolKeyOf, the same `<org>/<member>/<epoch>/pool/<name>`
+  storeBatch's keyOf builds from owner and epoch) and a safe-integer lockedUntilMs at or past the manifest lock floor;
+  else end weekly. C20 keys gained another name's key, another owner's, a NaN lock, a lock one below the floor and a
+  fractional lock. The P1 stand-in storeBatch now builds its keys from its context, since C16 runs under other orgs.
+- N3: input.pool is read inside a try; a getter that throws is pool mode with no usable input, end input (arm in
+  "C1 input.pool is read once").
+- N4: the frozen-view arm returns a valid go, so it is the write to the frozen view that ends regate.
+- N5: C3 asserts the exact end (access, "not under o1/m1, this run's account"); C1's refusal loop asserts no gate
+  call, no pass and no batch in place of a relay count the stand-ins made empty.
+- N6: the takeSnapshot comment lists every refusal, says fails before them keep their own sentence with end failed,
+  that the budget rule applies to ok answers only, and that the pass figure is adopted only when it asked a name and
+  a storeBatch figure only with its charge.
+- N7: bucketPrefix is set with `past`, after every refusal (null on all of them; arm: a far deadline with a bucket).
+- For the PR: round 4 moved the weekly manifest build below the end-of-run clock and period check, so the WEEKLY
+  path now reads the clock and checks the period before it builds the manifest and signs memberProof. No behaviour
+  change (neither step reads the other's result), but the PR touches the weekly path and should say so.
+- A correction to my own reports: in rounds 1 to 5 the test loops printed `rc=$?` after a `$(basename ...)` in the same
+  echo, so the rc shown was basename's, not node's. The tallies on the same lines (fail 0 every time) were the
+  node runs' own, so no failure was hidden; from this round the exit code is captured on the line after node.
