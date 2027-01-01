@@ -575,8 +575,15 @@ function scanFile(rel, buf) {
        scanned below as other bytes, as before. A refusal for a password or key refuses the file; any other answer (not
        a PDF, damaged, clean) leaves it to go on as other bytes. */
     for (const at of pdf.laterHeaders(buf, pdfAt + 1)) {
-      const r = pdf.pdfScan(buf.subarray(at), binaryClean, compressed, 0);
+      // A part too long to check (RUN_TOO_LONG) stops the reader before any later stream, so it refuses the file too:
+      // the plain-bytes scan below cannot see inside the PDF's compressed streams (kosmos#12108).
+      let tooLong = false;
+      const checked = (b, k) => {
+        try { return binaryClean(b, k); } catch (e) { if (e && e.code === 'RUN_TOO_LONG') tooLong = true; throw e; }
+      };
+      const r = pdf.pdfScan(buf.subarray(at), checked, compressed, 0);
       if (r.action === 'skip' && r.why === pdf.WHY.secret) return r;
+      if (tooLong) return { action: 'skip', why: 'could not be checked' };
     }
     // verdict marks a skip decided by the content's own shape, the same on every run for the same bytes (kosmos#10544
     // c2b: only a verdict-marked skip may be cached as SKIPPED; a transient refusal never carries one).

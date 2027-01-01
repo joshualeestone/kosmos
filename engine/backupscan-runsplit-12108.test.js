@@ -60,3 +60,34 @@ test('#12108 runs of exactly 8 are kept by the joined view (4 + lone byte + 4, w
   assert.equal(bs.scanFile('agents/a/k.bin', at(8)).action, 'skip');
   assert.equal(bs.scanFile('agents/a/k.bin', at(7)).action, 'store', 'CONTROL: 3 + lone byte + 4 is below the minimum');
 });
+
+test('#12108 the cap applies to the NUL-removed view too: NUL-separated records join into one run (main overflowed there as well)', () => {
+  const rec = (n) => Buffer.concat(Array.from({ length: n }, () => Buffer.from('word '.repeat(15) + '\0')));
+  assert.throws(() => bs.binaryClean(Buffer.concat([Buffer.from([0]), rec(Math.ceil((4 * MIB + 1) / 75))])), TOO_LONG);
+  assert.equal(bs.binaryClean(Buffer.concat([Buffer.from([0]), rec(Math.floor((4 * MIB) / 75))])), true, 'CONTROL: under 4 MiB joined');
+});
+
+// A PDF past the 1,024-byte window gets a second look for keys (kosmos#11583). An image too long to check stops that
+// read, so a key in a later image would never be read, and the plain-bytes scan cannot see inside the compressed
+// streams: the file is refused as not checked instead.
+const zlib = require('node:zlib');
+function latePdf(imageLen) {
+  const GH = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+  const px = Buffer.concat([Buffer.from([0]), text(imageLen)]);
+  const px2 = Buffer.concat([Buffer.from([0, 0]), Buffer.from('Access: ' + GH), Buffer.from([0, 0])]);
+  const img = (p) => `/Type /XObject /Subtype /Image /Width 1 /Height ${p.length} /ColorSpace /DeviceGray /BitsPerComponent 8`;
+  const st = (n, dict, raw) => { const body = zlib.deflateSync(raw); return Buffer.concat([Buffer.from(`${n} 0 obj\n<< ${dict} /Filter /FlateDecode /Length ${body.length} >>\nstream\n`, 'latin1'), body, Buffer.from('\nendstream\nendobj\n', 'latin1')]); };
+  const ob = (n, o) => Buffer.from(`${n} 0 obj\n${o}\nendobj\n`, 'latin1');
+  const page = (n, im, c) => ob(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /${im} >> >> /Contents ${c} 0 R >>`);
+  // The padding comment keeps the reader's decode budget (100 times the file) above the image's size.
+  return Buffer.concat([Buffer.from('x'.repeat(2000)), Buffer.from('%PDF-1.7\n%' + 'x'.repeat(80000) + '\n', 'latin1'),
+    ob(1, '<< /Type /Catalog /Pages 2 0 R >>'), ob(2, '<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>'),
+    page(3, 'Im1 6 0 R', 4), st(6, img(px), px), st(4, '', Buffer.from('q 1 0 0 1 0 0 cm /Im1 Do Q')),
+    page(7, 'Im2 9 0 R', 8), st(8, '', Buffer.from('q 1 0 0 1 0 0 cm /Im2 Do Q')), st(9, img(px2), px2),
+    Buffer.from('trailer\n<< /Size 10 /Root 1 0 R >>\n%%EOF\n', 'latin1')]);
+}
+
+test('#12108 a late PDF whose first image is too long to check is refused, not passed to the plain-bytes scan', () => {
+  assert.deepEqual(bs.scanFile('agents/a/bundle.bin', latePdf(4 * MIB + 1)), { action: 'skip', why: 'could not be checked' });
+  assert.equal(bs.scanFile('agents/a/bundle.bin', latePdf(4 * MIB)).why, require('./backuppdf').WHY.secret, 'CONTROL: at the cap the key in the next image is found');
+});
