@@ -462,6 +462,12 @@ test('#5535 a key split by one control byte in a non-media binary is still caugh
   const pw = Buffer.concat([Buffer.from([0, 2]), Buffer.from('password=Hunter'), Buffer.from([1]), Buffer.from('2Hunter2xyzQ'), Buffer.from([0])]);
   const sm = require('./secretmask');
   if (sm.mask('password=Hunter2Hunter2xyzQ').fired.length) assert.equal(bs.scanFile('agents/a/blob2.bin', pw).action, 'skip', 'an assigned password split by \\x01');
+  // kosmos#12108: the arm above passes without the joined view (the 46-character remainder fires long_token alone).
+  // Split after the prefix and again in the body, so no piece fires alone (checked first).
+  const pieces = [key.slice(0, 13), key.slice(13, 33), key.slice(33)];
+  for (const p of pieces) assert.equal(sm.mask(p, { plain: true }).fired.length, 0, `precondition: ${p.length} characters fire nothing alone`);
+  const twice = Buffer.concat([Buffer.from([0, 0, 1]), Buffer.from(pieces[0]), Buffer.from([1]), Buffer.from(pieces[1]), Buffer.from([1]), Buffer.from(pieces[2]), Buffer.from([0, 0])]);
+  assert.equal(bs.scanFile('agents/a/blob3.bin', twice).action, 'skip', 'sk-ant-api03- then \\x01, twice');
 });
 
 test('#5535 the binary guards each have a case: XMP-only metadata kept, UTF-16 key skipped, lone key opening skipped, one NUL keeps text binary', () => {
