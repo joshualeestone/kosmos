@@ -110,12 +110,25 @@ class ChatTallMessageFocusTest {
         assertTrue("the scroll itself was made: $before to ${at()}", at() < before)
     }
 
-    /** TalkBack's own page scroll asks for a whole screen: always taken, though one message fills the list after it. */
-    @Test fun `a page scroll inside a tall message is still taken`() {
+    /** A page scroll, through the provider TalkBack uses: claimed as before, though one message covers the list after it. */
+    @Test fun `a page scroll inside a tall message is still claimed, both ways`() {
         show()
+        fun page(action: AccessibilityNodeInfo.AccessibilityAction): Boolean {
+            val list = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode()
+            val said = rule.runOnIdle {
+                (list.root as ViewRootForTest).view.accessibilityNodeProvider.performAction(list.id, action.id, null)
+            }
+            rule.waitForIdle()
+            return said
+        }
         val start = at()
-        val page = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().size.height.toFloat()
-        assertTrue(scroll(-page))
-        assertTrue("moved up: $start to ${at()}", at() < start)
+        assertTrue(page(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD))
+        val up = at()
+        assertTrue("moved up: $start to $up", up < start)
+        assertTrue(page(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD))
+        assertFalse("premise: the message still covers the list here", scroll(-10f))
+        val top = at()
+        assertTrue(page(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
+        assertTrue("moved down: $top to ${at()}", at() > top)
     }
 }

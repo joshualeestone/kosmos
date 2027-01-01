@@ -9,8 +9,9 @@ swipe left from the message box nudges the list and leaves focus on the box. The
 lines up one of its ends: a small one, which still cannot show it in full. The list answers that it scrolled, and with that
 answer TalkBack does not move its focus (the same answer as #12087's scroll by 0).
 
-**Change.** `noEmptyScrolls(list)`: a scroll shorter than the list, after which one item still covers the whole list, is made and
-answered "no". A page scroll (a whole screen) and every scroll among shorter items are answered as before. Chat and room lists.
+**Change.** `noEmptyScrolls(list)`: a scroll after which one item still covers the whole list is made and answered "no". Chat and
+room lists. Scrolls among shorter items are answered as before. So is a page scroll, which accessibility services ask for with the
+same action: Compose makes it exactly the list's height less its content padding, and it is told apart by that length.
 
 **Rejected.** Refusing that scroll without making it. It cures the first swipe as well, but a file card cut off at the edge of
 the same tall message asks the same way, and stayed cut off (measured: the last card in 2 of 2 positions).
@@ -28,5 +29,12 @@ Short messages, tables, and messages already filling the screen: the same stops 
 
 **Weakest part.** Once in 11 tries the chosen build's third swipe left went back to the long message; 0 of 11 on each of the other
 two. Not seen in the 8 tries made to repeat it, cause not known. A swipe again moves on.
+
+**Page scrolls.** Tested through the accessibility provider, both ways in the chat and back in a room: claimed, and the list moves.
+On the emulator: inconclusive. TalkBack often ignored the drawn page gesture on every build, the old one included, so that run
+says nothing either way.
+
+**After that fix** the first swipe was measured again on the final build: 3 of 3 in the chat, 3 of 3 in a room. The file card and
+short message rows above were measured on the build before it, which differs only in how a page scroll is told apart.
 
 **Left out.** The permission details and unsent-messages boxes: they have no list to ask, and keep #12087's rule.

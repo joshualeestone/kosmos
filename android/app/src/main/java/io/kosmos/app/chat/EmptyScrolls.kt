@@ -31,11 +31,16 @@ internal fun Modifier.noEmptyScrolls(list: LazyListState? = null): Modifier = se
     }
 }
 
-/** Whether one item covers the whole list after a scroll by [y]. Never for a screen or more: that is TalkBack's page scroll. */
+/**
+ * Whether one item covers the whole list after a scroll by [y]. Never for a page scroll, which accessibility services ask for
+ * with the same action and which has to be claimed: Compose 1.7.3 makes it exactly the list's height less its content padding.
+ */
 private fun LazyListState.coveredAfter(y: Float): Boolean {
     val info = layoutInfo
-    val start = info.viewportStartOffset
-    val end = info.viewportEndOffset
+    val page = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
+    if (abs(y) == page.toFloat()) return false
     // One pixel of room: the request is a fraction of a pixel, the items are whole ones.
-    return abs(y) < end - start && info.visibleItemsInfo.any { it.offset - y <= start + 1 && it.offset + it.size - y >= end - 1 }
+    return info.visibleItemsInfo.any {
+        it.offset - y <= info.viewportStartOffset + 1 && it.offset + it.size - y >= info.viewportEndOffset - 1
+    }
 }

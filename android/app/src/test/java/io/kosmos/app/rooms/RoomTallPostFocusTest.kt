@@ -1,5 +1,7 @@
 package io.kosmos.app.rooms
 
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -50,7 +52,16 @@ class RoomTallPostFocusTest {
         assertTrue("moved: $start to $older", older > start)
         assertFalse(scroll(-100f))
         assertTrue("moved back: $older to ${at()}", at() < older)
-        // TalkBack's page scroll, a whole screen, is claimed as before.
-        assertTrue(scroll(rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().size.height.toFloat()))
+        // A page scroll, through the provider TalkBack uses, is claimed as before.
+        val list = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode()
+        val before = at()
+        val paged = rule.runOnIdle {
+            (list.root as ViewRootForTest).view.accessibilityNodeProvider
+                .performAction(list.id, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD.id, null)
+        }
+        rule.waitForIdle()
+        assertTrue(paged)
+        assertTrue("moved: $before to ${at()}", at() > before)
+        assertFalse("premise: the post still covers the list", scroll(10f))
     }
 }
