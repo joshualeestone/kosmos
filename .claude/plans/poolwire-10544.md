@@ -24,7 +24,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      and only an HMAC of it under the pool key is ever stored, never the digest itself). knownSecretsTag answers null
      while no set is loaded or after a build that threw (knownSignature null), and a null tag writes NO entry for that
      file (never-loaded and half-built mask differently, so neither may share a key),
-   - the SCAN RULES HASH: sha256 over the SOURCE HASHES of an EXPLICIT list of modules: backupscan.js, backuppdf.js,
+   - the SCAN RULES HASH: sha256 over the Node version (process.versions.node, D2; plan review 16 N4) and the SOURCE
+     HASHES of an EXPLICIT list of modules: backupscan.js, backuppdf.js,
      backupoffice.js, backupformat.js (chunking, chunkName, padme, MIN_FRAME: pieces, names and sealed sizes),
      secretmask.js, knownsecrets.js and backupsnapshot.js (keptKeys, scanLineBlocks, the cut, the twice-size skip).
      Each of those modules records its OWN source hash when it loads (one line at its top: sha256 of its own file read
@@ -180,6 +181,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   SyntaxError or a non-object) | { why: 'unread' } (any other throw); the backup's own skip is unchanged for both whys,
   and only 'notObject' writes SKIPPED; plan review 11 W1) to a parse that fails
   with a SyntaxError or gives a non-object; any other throw writes no entry, for the same reason (plan review 7 N4). (Moved here from the Review log, plan review 10 N5.)
+- D7: names with no table entry are PREDICTED (the entry's names whatever the table holds), where parent 2d says
+  "UNKNOWN names predict nothing": the plan reads that line through parent section 1 ("a name with no PROVED table
+  entry costs today's cost"), so such a name makes allProved false and costs today's cost, never nothing (plan review
+  2 B1; named here, plan review 16 N1).
 - D6: two more cases write NO entry where the parent (section 1) writes every listed file's entry: a racy stat and a
   known-secrets rebuild during the file's scan. A DEPARTURE on the safe side (an unpredicted file costs its upper
   bound). Weakest premise: the 2 s racy margin assumes the filesystem's mtime granularity is 2 s or finer (plan
@@ -205,7 +210,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   injectable (deps.yielder, default backupsnapshot's yielder), and the test's yielder reloads the set on the pause just
   before that file's SECOND block (the first pause after a block has been masked; the walk's first pause in a file,
   backupsnapshot.js:1037, comes before the read and the scan, so a reload there tests nothing; plan review 9 W2), and a
-  second case reloads A, then B, then A between blocks and must still write none (the rebuild count, plan review 9 W3), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (deps.entryHook, a throw
+  second case (set A loaded BEFORE the run, so the first tag is not null) reloads B and then A across at least two
+  pauses between blocks and must still write none (the rebuild count, plan review 9 W3); a CONTROL run of the
+  same file with set A loaded and no reload (same statClock) writes its entry (plan review 16 W1), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (deps.entryHook, a throw
   point the entry builder calls per file; plan review 15 W1) drops statEntries and a weekly backup still completes.
 - The exact set of expected paths has an entry (so a builder that drops every entry fails).
 - statEntries on the stored, unchanged, failed (a roots fail included, plan review 15 N2) and thrown answers; stripped from runBackup's result, and so is
@@ -215,7 +222,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   review 15 W1; the walk destructures scanFile at backupsnapshot.js:54 and backupscan destructures mask at :41, so
   patching an export after load reaches neither): a failed inflate by a real PDF whose FlateDecode stream is corrupt;
   the PDF and office catches by a truncated PDF and a truncated office zip; the catch-all, which no input reaches, by
-  deps.scanFile (a wrapper the walk calls, default backupscan.scanFile) returning that catch's exact answer; each listed walk skip writes SKIPPED.
+  deps.scanFile (a wrapper the walk calls, default backupscan.scanFile) returning that catch's exact answer, plus a direct unit assertion on backupscan that forces the real catch
+  (backupscan.js:589-590, a non-string rel) and checks its answer has no verdict field (plan review 16 N3); each listed walk skip writes SKIPPED.
 - A throw in the piece loop (deps.pieceHook, a throw point called per piece inside the new try; plan review 15 W1) drops statEntries and the backup completes; a flush failing mid-file leaves
   no entry for that file.
 - The require test reads SOURCE TEXT with a pattern that also catches double-quoted, template-literal and `../engine/`
@@ -277,7 +285,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   review 14 W2).
 - predictFiles' own catch: a broken table, and a table job queued from a setImmediate during a yield, each answer
   exactly { ok: false, why: 'table' } and never throw (plan review 14 W1).
-- keepKeys: a seam makes the parse throw a RangeError: the file writes NO entry; the control, malformed JSON, writes
+- keepKeys: a test patch of the global JSON.parse that throws a RangeError only for a marker text in the
+  keepKeys file (keptKeysVerdict is not exported; plan review 16 N2): the file writes NO entry; the control, malformed JSON, writes
   SKIPPED (plan review 11 W1).
 - Without poolNamingKey nothing changes (the existing suites, and no statEntries on the answer).
 
@@ -349,3 +358,6 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   (deps.scanFile, deps.entryHook, deps.pieceHook, real malformed inputs where they exist) (W1); NITs: the parenthesis,
   statEntries set before rootsOf with a roots-fail case, the Node version in the rules hash and the compile-read
   residual in D2, the exempt list checked for staleness.
+- Plan round 16 (sonnet, 6abfd380ab): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT, all folded: the reload cases load A
+  first, reload across two pauses, and have a no-reload control (W1); NITs: D7 names the UNKNOWN-names reading, the
+  JSON.parse patch named, a direct assertion on scanFile's catch-all, the Node version in the section 2 definition.
