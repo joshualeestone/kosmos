@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: binjoin-12105
-diff_hash: 9bdd1b547fe6befef0be58e93265c7e0d4b0c5d450bea6940d46d578b0c275cb
+diff_hash: f55c355e8016d263987ef772600035cb441a5e3ab2e034dbcd24ade2178b1e2a
 validation: passed
 subdir_audit: passed
-timestamp: 2027-01-01T09:57:55Z
-iterations: 4
+timestamp: 2027-01-01T10:12:14Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 5 (re-opened after the first convergence, see iteration 5)
 **Converged:** Yes
-**Total findings:** 6 (0 BLOCKERs, 6 WARNINGs, 0 CONVENTIONs, 13 NITs)
-**Fixed:** 6 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 8 (0 BLOCKERs, 8 WARNINGs, 0 CONVENTIONs, 16 NITs)
+**Fixed:** 7 | **Deferred:** 1 | **Asked (awaiting user):** 0
 
 Baseline validation (6.0) passed before iteration 1; validation passed after every fix commit and on the final HEAD.
 
@@ -59,6 +59,19 @@ Baseline validation (6.0) passed before iteration 1; validation passed after eve
 - [NIT] plan:72 — name SQLite overflow pointers and LevelDB block headers as the realistic two-byte split
 - [NIT] engine/backupscan.js:498 — name the plan file in the comment
 
+#### Re-open after iteration 4 (self-found, while building kosmos#12108)
+- [WARNING] engine/backupscan-randombin-12105.test.js:50 — the round-2 sk-ant- arm still did not depend on the joined view: its three pieces of 8 or more reach the plain runs view joined by newlines and secretmask's split_secret finds the key. Measured: refused with the joined views removed. --> FIXED (d648875b70: 7-character pieces fenced by two NULs; measured refused with the joined views, stored without). This also corrects iteration 2's ledger entry 4, which was marked fixed on a test that still could not fail.
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] engine/backupscan.js:501 — split may exhaust the dataexport scan worker's 1024 MB heap on a 64 MiB random file --> DEFERRED: measured with --max-old-space-size=1024 on a 64 MiB seeded random file: completes, 1112 MB peak RSS (main 1920 MB, which refuses the file anyway). Not a defect at the cap.
+- [NIT] engine/backupscan.js:500 — comment says "tens of MiB"; measured from 8 MiB (also iteration 4)
+- [NIT] test:52 — the 7-character arm's precondition checks the fragment, not the inserted region in the NUL-removed view (the arm was measured stored without the joined views)
+- [NIT] test:81 — "one 8 MiB run" is true of the NUL-removed joined view only
+**Converged** — no new actionable findings after deduplication and the measured deferral.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -69,6 +82,8 @@ Baseline validation (6.0) passed before iteration 1; validation passed after eve
 | 4 | 2 | WARNING | test:50 | BRANCH | sk-ant- arm could not fail (raised as NIT, fixed as a test defect) | FIXED | 08fe932d6d |
 | 5 | 3 | WARNING | engine/backupscan.js:499 | SELF | residual comment narrow and partly wrong | FIXED | 3776766967 (deleted) |
 | 6 | 3 | WARNING | engine/backupscan.js:500 | BRANCH | regex stack overflow on one 8 MiB run refuses text stores (found while measuring a NIT) | FIXED | 3776766967 |
+| 7 | 4+ | WARNING | test:50 | SELF | sk-ant- arm refused by plain runs view too (split_secret) | FIXED | d648875b70 |
+| 8 | 5 | WARNING | engine/backupscan.js:501 | BRANCH | split memory in the 1 GB scan worker | DEFERRED | measured: completes under the cap, less than main |
 
 ### NITs (non-blocking, across all iterations)
 - Iteration 1: plan measurement rows used different sample sizes.
