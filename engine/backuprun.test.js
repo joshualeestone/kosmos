@@ -664,3 +664,18 @@ test('#12032: a count moved to another week drops this week\'s kept hash, with o
     assert.equal(w.manifestAsks, 1, 'the first run\'s count stands');
   }
 });
+
+test('kosmos#10544 slice c2b: statEntries and statEntriesDropped are not handed to the caller (a control field is)', async () => {
+  const P = { org: 'org-statstrip-10544', member: 'acct1' };
+  const entry = { path: 'a.txt', size: 1, mtimeNs: '1', ctimeNs: '1', ino: '1', scanKey: 'c'.repeat(64), skipped: true };
+  for (const answer of [
+    { ok: true, added: added(WEEK, 1, P), bucket: 'b1', statEntries: [entry], files: 7 },
+    { ok: true, added: added(WEEK, 1, P), bucket: 'b1', statEntriesDropped: true, files: 7 },
+  ]) {
+    const r = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 4)), takeSnapshot: taker(answer), pool: true }));
+    assert.equal(r.ok, true, r.because);
+    assert.equal('statEntries' in r, false);
+    assert.equal('statEntriesDropped' in r, false);
+    assert.equal(r.files, 7, 'CONTROL: a field beside them is still handed on');
+  }
+});
