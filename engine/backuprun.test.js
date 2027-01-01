@@ -679,3 +679,94 @@ test('kosmos#10544 slice c2b: statEntries and statEntriesDropped are not handed 
     assert.equal(r.files, 7, 'CONTROL: a field beside them is still handed on');
   }
 });
+
+test('kosmos#10544 c2c C24: backuprun never hands the snapshot a pool input, with the switch on or off', async () => {
+  for (const on of [false, true]) {
+    const P = { org: `org-c24-${on}`, member: 'acct1' };
+    const t = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1' });
+    const r = await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P, 3)), takeSnapshot: t, pool: on }));
+    assert.equal(r.ok, true, r.because);
+    assert.equal(t.calls.length, 1);
+    assert.equal('pool' in t.calls[0].input, false, `switch ${on}: no pool input`);
+    assert.equal('poolNamingKey' in t.calls[0].input, on, `premise: the switch is ${on}`);
+  }
+});
+
+/* kosmos#10544 c2c C33: the REAL takeSnapshot in pool mode behind backuprun. The wrapper adds what backuprun does not
+   give (the pool input, the hooks, the plan's expectNothing and a manifest bound); the pool's storeBatch and extend pass
+   are stand-ins, so nothing leaves the machine. */
+function poolTaker(tree, over) {
+  const pt = require('./backuppooltable');
+  const calls = [];
+  const fn = async (input, d) => {
+    calls.push({ input, deps: d });
+    const table = await pt.startTable(input.ctx.org, input.ctx.member, backupstate.forEpoch({}, String(input.ctx.epoch), { memberKeyId: 'ab'.repeat(16) }));
+    const wide = { go: true, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 10, bytes: 1000 } };
+    const inp = Object.assign({}, input, { roots: undefined, root: tree, pool: { table, bucket: null, deadlineMs: Date.now() + 10 * 60 * 1000 } });
+    const dd = Object.assign({}, d, { now: Date.now, statClock: () => Date.now() + 10_000, sleep: async () => {},
+      poolGate: () => Object.assign({ remaining: { objects: 100000, bytes: 2 ** 50 } }, wide), poolRegate: () => ({ ...wide }),
+      poolExtendPass: async (x, t, names) => ({ ok: true, asked: names.slice(), extended: names.slice(), demoted: [], bucketPrefix: null }),
+      poolStoreBatch: async (x, t, items) => ({ ok: true, proved: new Map(items.map((i) => [i.name, { key: `${input.ctx.org}/${input.ctx.member}/1/pool/${i.name}`, lockedUntilMs: Date.now() + 60 * 24 * 3600 * 1000 }])), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] }),
+      uploadChunks: async () => { throw new Error('a pool run called a weekly uploader'); }, uploadManifest: async () => { throw new Error('a pool run called a weekly uploader'); } }, over);
+    const r = await snap.takeSnapshot(inp, dd);
+    calls[calls.length - 1].answer = r;
+    return r;
+  };
+  fn.calls = calls;
+  return fn;
+}
+function poolTree(files) {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kbrun-c33-')));
+  const root = path.join(base, 'kosmos');
+  for (const [rel, b] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), b); }
+  return { root, done: () => fs.rmSync(base, { recursive: true, force: true }) };
+}
+const lines = (n, tag = '') => Buffer.from(Array.from({ length: n }, (_, i) => `line ${i}${tag} of a text file, ${i % 97} words\n`).join(''));
+
+test('kosmos#10544 c2c C33: a pool plan stop and a pool backstop keep no stop; a pool newPeriod makes one take call; a weekly stop is kept', async () => {
+  require('./secretmask').setKnownSecrets(['a-known-secret-for-backuprun-c33-Rk2']);
+  const member = require('./hpke').hpkeKeyPair();
+  const key = (P) => ({ ok: true, epoch: 1, publicKey: member.pk, ...P });
+  const w = poolTree({ 'a/one.txt': lines(20), 'a/two.txt': lines(30, 't') });
+  const NOT_TOP = ['measuredStop', 'newPeriod', 'grantedPeriod', 'tooLarge', 'personActs'];
+  const rd = (P) => backupstate.readState(P.org, P.member).state;
+  try {
+    // (1) the plan's between-files stop
+    const P1 = { org: 'org-c33-plan', member: 'acct1' };
+    const t1 = poolTaker(w.root, { planExpectNothing: true, maxManifestJson: 1400 });
+    await run.runBackup({ roots: [] }, deps({ now: Date.now, ensureMemberKey: ensurer(key(P1)), takeSnapshot: t1, pool: true, planGb: 1 }));
+    assert.equal(t1.calls.length, 1);
+    const a1 = t1.calls[0].answer;
+    assert.equal(a1.pool.end, 'tooManyPieces', a1.pool.because);
+    assert.equal(typeof a1.pool.measuredStop, 'object');
+    for (const f of NOT_TOP) assert.equal(Object.hasOwn(a1, f), false, `plan stop: no top-level ${f}`);
+    assert.equal('stop' in rd(P1), false, 'no stop kept');
+    // (2) the backstop: the last file a read-time skip whose entry pushes the estimate over
+    const grow = (f, b) => (f.endsWith('two.txt') ? { action: 'skip', verdict: 'x', why: 'x'.repeat(400) } : { action: 'store', data: b });
+    let est = null;
+    const P2 = { org: 'org-c33-back', member: 'acct1' };
+    const cal = poolTaker(w.root, { planExpectNothing: true, scanFile: grow, onEstimate: (e) => { est = e; } });
+    await run.runBackup({ roots: [] }, deps({ now: Date.now, ensureMemberKey: ensurer(key(P2)), takeSnapshot: cal, pool: true, planGb: 1 }));
+    assert.equal(typeof est, 'number', 'premise: the estimate was read');
+    const t2 = poolTaker(w.root, { planExpectNothing: true, scanFile: grow, maxManifestJson: est - 1 });
+    await run.runBackup({ roots: [] }, deps({ now: Date.now, ensureMemberKey: ensurer(key(P2)), takeSnapshot: t2, pool: true, planGb: 1 }));
+    const a2 = t2.calls[0].answer;
+    assert.equal(a2.pool.end, 'tooManyPieces', a2.pool.because);
+    assert.equal(typeof a2.pool.measuredStop, 'object');
+    for (const f of NOT_TOP) assert.equal(Object.hasOwn(a2, f), false, `backstop: no top-level ${f}`);
+    assert.equal('stop' in rd(P2), false, 'no stop kept');
+    // (3) a pool newPeriod with next week granted: one take call
+    const P3 = { org: 'org-c33-np', member: 'acct1' };
+    const nextWeek = snap.periodOf(Date.now() + 7 * 24 * 3600 * 1000);
+    const t3 = poolTaker(w.root, { poolStoreBatch: async () => ({ ok: false, end: 'newPeriod', because: 'the grant is for next week', grantedPeriod: nextWeek, proved: new Map(), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] }) });
+    await run.runBackup({ roots: [] }, deps({ now: Date.now, ensureMemberKey: ensurer(key(P3)), takeSnapshot: t3, pool: true }));
+    assert.equal(t3.calls[0].answer.pool.end, 'newPeriod', t3.calls[0].answer.pool.because);
+    assert.equal(t3.calls[0].answer.pool.grantedPeriod, nextWeek);
+    assert.equal(t3.calls.length, 1, 'one take call');
+    // CONTROL: a weekly answer with measuredStop is kept as today
+    const P4 = { org: 'org-c33-weekly', member: 'acct1' };
+    const stopShape = { files: 3, bytes: 900, budget: 5000, at: NOW, roots: 'ab'.repeat(8), period: WEEK };
+    await run.runBackup({ roots: [] }, deps({ ensureMemberKey: ensurer(okKey(P4)), takeSnapshot: taker({ ok: false, tooLarge: true, personActs: true, because: 'too many pieces', measuredStop: stopShape, added: new Map(), bucket: null }), planGb: 25 }));
+    assert.deepEqual(rd(P4).stop, stopShape, 'CONTROL: kept');
+  } finally { w.done(); }
+});

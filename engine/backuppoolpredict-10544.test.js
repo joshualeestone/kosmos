@@ -192,3 +192,15 @@ test('loading backuppoolpredict loads neither backuppooltable nor backupstate no
     console.log(JSON.stringify(['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))));`], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(out.trim()), []);
 });
+
+test('kosmos#10544 c2c C7 N2: a nowMs or floorMs that is not finite answers exactly { ok: false, why: input }', async () => {
+  const f = file('r/a.txt');
+  const t = fakeTable({ 'r/a.txt': entry(f, [nm(1)]) }, { [nm(1)]: proved(NOW) });
+  for (const [label, extra] of [['NaN nowMs', { nowMs: NaN }], ['NaN floorMs', { floorMs: NaN }], ['Infinity floorMs', { floorMs: Infinity }]]) {
+    assert.deepEqual(await pp.predictFiles([f], t, opts(extra)), { ok: false, why: 'input' }, label);
+  }
+  // CONTROL: finite values, and the lapsed lock reads not proved.
+  const c = await pp.predictFiles([f], t, opts());
+  assert.equal(c.ok, true);
+  assert.equal(c.files[0].allProved, false);
+});

@@ -815,6 +815,12 @@ function upperBound(f, maxFile) {
  *     `stoppedBefore` as well: a listing no smaller than priorStop, stopped before anything was spent (nothing stored).
  * Never throws. (If an injected uploader throws mid-batch, that batch's stored chunks cannot be known, so they are not in
  * `added`; the real uploaders never throw.)
+ * kosmos#10544 c2c, POOL MODE (plan poolmode-10544), when input.pool is given: { table, bucket: null | { prefix },
+ * deadlineMs }, with deps.poolGate(view) and deps.poolRegate(view). It stores the pool names of every file through
+ * storeBatch and writes no manifest (c3's): every answer is ok false with a `pool` field { end, because, fallThrough,
+ * reason, bucketPrefix, charge, demoted, ... }, and past the pool refusals `because` is POOL_FALL_BACK and every key
+ * but POOL_TOP_KEYS sits under pool. Nothing in production passes input.pool yet (slice d). Seams for tests:
+ * deps.poolExtendPass, deps.poolStoreBatch, deps.poolSeal, deps.poolHookMs and deps.onEstimate(estimate).
  */
 async function takeSnapshot(input, deps) {
   const added = new Map();
