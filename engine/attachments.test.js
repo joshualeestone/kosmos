@@ -43,7 +43,7 @@ test('a file name becomes one path segment: no separators, no leading dots, neve
   assert.equal(attachments.safeName('.upload.part'), 'upload.part', 'CONTROL: the plain dotted name was already safe');
   assert.equal(attachments.safeName('Preview.PNG'), 'file-Preview.PNG');
   assert.equal(attachments.safeName('a\u001bb\u0007.txt'), 'ab.txt', 'control characters reach the pane');
-  assert.equal(Array.from(attachments.safeName('😀'.repeat(200))).length, 160, 'a surrogate pair was halved');
+  assert.equal(Array.from(attachments.safeName('😀'.repeat(200), false)).length, 160, 'a surrogate pair was halved');   // Windows: kosmos#12111 arm below
   assert.equal(attachments.safeName('.hidden'), 'hidden');
   assert.equal(attachments.safeName(''), 'file');
   assert.equal(attachments.safeName('a/b\\c\0d.txt'), 'a_b_c_d.txt');
@@ -65,8 +65,16 @@ test('kosmos#12111: on Windows a name loses what Windows cannot hold in a file n
   assert.equal(w('...'), 'file');
   assert.equal(w('record.json.'), 'file-record.json', 'without its trailing dot it is still the metadata name');
   assert.equal(w('report (2).pdf'), 'report (2).pdf', 'CONTROL: an ordinary name is unchanged');
+  assert.equal(w('CON .txt'), 'file-CON .txt', 'spaces before the extension still open the device');
+  assert.equal(w('conout$.log'), 'file-conout$.log');
+  assert.equal(w('CONIN$'), 'file-CONIN$');
+  assert.equal(w('nul.' + 'x'.repeat(200)).length, 160, 'the device prefix counts inside the cut');
+  const emoji = w('\u{1f600}'.repeat(200));
+  assert.ok(emoji.length <= 240 && emoji.length % 2 === 0, 'Windows holds 255 UTF-16 units in a name, and a pair is never halved: ' + emoji.length);
+  assert.equal(Array.from(attachments.safeName('\u{1f600}'.repeat(200), false)).length, 160, 'CONTROL: elsewhere the cut stays 160 characters');
   // A stored name goes through safeName again on every read, so the Windows form must not change twice.
-  for (const n of ['x) -> y: z', 'CON', 'nul.txt', 'a.', 'what?.md', '...', 'record.json.']) assert.equal(w(w(n)), w(n), n);
+  for (const n of ['x) -> y: z', 'CON', 'nul.txt', 'a.', 'what?.md', '...', 'record.json.', 'nul.' + 'x'.repeat(200), 'CON .txt',
+    'a'.repeat(159) + ' .', '\u{1f600}'.repeat(200), 'x'.repeat(230) + '\u{1f600}'.repeat(20)]) assert.equal(w(w(n)), w(n), n.slice(0, 20));
   // Elsewhere nothing changes: a Mac or Linux board keeps the names it has stored.
   assert.equal(attachments.safeName('a:b?.txt', false), 'a:b?.txt');
   assert.equal(attachments.safeName('CON', false), 'CON');

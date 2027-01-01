@@ -706,8 +706,11 @@ test('#6734: a file an older build stored under its old clean name (".env" from 
 });
 
 test('#6734: a name Windows would read as record.json or preview.png ("record.json." or with spaces) is renamed', () => {
-  assert.equal(attachments.safeName('record.json.'), 'file-record.json.');
-  assert.equal(attachments.safeName('Preview.PNG . '), 'file-Preview.PNG .');
+  assert.equal(attachments.safeName('record.json.', false), 'file-record.json.');
+  assert.equal(attachments.safeName('Preview.PNG . ', false), 'file-Preview.PNG .');
+  // kosmos#12111: on Windows the trailing dots and spaces go first, and it is still the metadata name.
+  assert.equal(attachments.safeName('record.json.', true), 'file-record.json');
+  assert.equal(attachments.safeName('Preview.PNG . ', true), 'file-Preview.PNG');
   assert.equal(attachments.safeName('record.json.txt'), 'record.json.txt', 'CONTROL: a longer name is its own');
   // Review 15: a long s (U+017F) folds to s on a case-insensitive disk, so this is the record's own file there.
   const longS = 'record.j' + String.fromCharCode(0x17f) + 'on';
