@@ -26,7 +26,7 @@ The session was restarted between iterations 3 and 4; iterations 1 to 3 are take
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] engine/taskrepeat.js runPostFor — with no record-by time left, the "was that post the run?" line still offered to record the post, and that record answers the NEXT slot --> FIXED (af41691f43; reworked in iteration 3)
+- [WARNING] engine/taskrepeat.js runPostFor: with no record-by time left, the "was that post the run?" line still offered to record the post, and that record answers the NEXT slot --> FIXED (af41691f43; reworked in iteration 3)
 - [NIT] stored lastRunLate keeps an old "late" until the next run (self-clearing, left)
 - [NIT] every-N-minutes rules over 8 hours widen too (pinned by test)
 
@@ -41,15 +41,15 @@ The session was restarted between iterations 3 and 4; iterations 1 to 3 are take
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs
 **Self-generated:** 1 of the above (the runPostFor gate from iteration 1)
-- [WARNING] engine/taskrepeat.js runPostFor — iteration 1's gate dropped the post, bringing back the "missed" wording kosmos#10696 removed --> FIXED (0534a2f287): gate reverted; repeatdue, missedtell and agentnudge keep the post and offer no --note record
-- [WARNING] engine/taskguide.js — `kosmos task --how` said 15 minutes --> FIXED (0534a2f287): now 2 hours (or a quarter of the gap)
-- [WARNING] engine/repeatfix-10696.test.js — "110 minutes before tomorrow's slot" assertion could not fail while the gate existed --> FIXED (0534a2f287)
+- [WARNING] engine/taskrepeat.js runPostFor: iteration 1's gate dropped the post, bringing back the "missed" wording kosmos#10696 removed --> FIXED (0534a2f287): gate reverted; repeatdue, missedtell and agentnudge keep the post and offer no --note record
+- [WARNING] engine/taskguide.js: `kosmos task --how` said 15 minutes --> FIXED (0534a2f287): now 2 hours (or a quarter of the gap)
+- [WARNING] engine/repeatfix-10696.test.js: "110 minutes before tomorrow's slot" assertion could not fail while the gate existed --> FIXED (0534a2f287)
 
 #### Iteration 4
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above (the cited lines came from iteration 3's commit, but the finding was about a missing next step, fixed as ordinary code and text, not a deleted claim)
-- [WARNING] engine/repeatdue.js:121, engine/agentnudge.js:277 — past the record-by time the holder's line gave no next step while the no-post line did --> FIXED (95e8dccc4c): "a run recorded now counts for the next one. Run it now and record it with kosmos task ran <id> <n>." (no --note); test asserts it, control with the old code fails
+- [WARNING] engine/repeatdue.js:121, engine/agentnudge.js:277: past the record-by time the holder's line gave no next step while the no-post line did --> FIXED (95e8dccc4c): "a run recorded now counts for the next one. Run it now and record it with kosmos task ran <id> <n>." (no --note); test asserts it, control with the old code fails
 - [NIT] "counts for the next one" also printed when there is no next slot or for times a minute apart
 - [NIT] missedtell.js ternary tests byWords three times
 - [NIT] taskrepeat.test.js:230 #7413 label describes a point inside the window
@@ -59,7 +59,7 @@ The session was restarted between iterations 3 and 4; iterations 1 to 3 are take
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
-**Converged** — no new actionable findings.
+**Converged**: no new actionable findings.
 
 ### Final Ledger
 
