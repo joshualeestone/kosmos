@@ -34,6 +34,11 @@ engine keeps its backtrack stack on the heap, so its limit was not measured.
 
 ## Validation
 
-Before the Gradle run: the extracted rule run on JDK 21 against the cases in the new test and a 10,000-character
-unclosed line (3 ms); the old rule on main gives the marks-on-screen result for the first three
-(control). Then `:app:testDebugUnitTest --tests io.kosmos.app.ChatMarkdownTest` after the 0.8.85 lift.
+- The extracted rule run on JDK 21 against the new test's cases, long unclosed lines and 9,000 backticks
+  or 2,400 code spans after each mark; the old rule on main leaves the marks on screen for the three cases
+  from the second read (control).
+- `:app:testDebugUnitTest` (all Android unit tests), through the heavy queue after the 0.8.85 lift: 1,259
+  of 1,259 after review 4. Re-run after each later review round.
+- Review 5: the nested bold inside an italic now holds code too (`*a **b `c*d` e** f*`), the rule is
+  built from named parts, and `spans` falls back to the text as typed if the engine throws.
+- Not run: a device or emulator, so Android's ICU engine itself (see Weakest part).

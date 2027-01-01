@@ -1211,14 +1211,24 @@ object Chat {
     // reads \w as any Unicode letter, so "café_x_" would stay plain on the phone and be italic on the board and in tests.
     // A link's words are at most 2000 characters, so a long line of "[" with no "](" is scanned a bounded way from each
     // one, never to the end of the line (iteration 4 review: quadratic on a pathological agent message).
-    // Bold (`**`, `__`) and strike take a code span whole too (Sonya Blade's second read, #8046): "**Run `rm *.tmp`
-    // first**" is bold with the code inside, as on the board, not its marks left on screen. In all five emphasis arms a
-    // backtick that does not open a code span (no text and then a backtick after it, so an empty pair too) is plain
-    // text, as the board reads it: "*it`s*" is italic. Each arm's body is one possessive group whose parts never overlap
-    // (a character, a code span, a lone backtick, a nested bold), so the matcher never backtracks into it and Java's
-    // engine loops over it without a stack frame per part: thousands of backticks or code spans after an unclosed mark
-    // read as typed (review 3, ChatMarkdownTest.emphasisOverManyBackticksDoesNotOverflow).
-    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*((?:[^*\n`]|`[^`\n]+`|`(?![^`\n]+`))++)\*\*|`([^`\n]+)`|~~((?:[^~\n`]|`[^`\n]+`|`(?![^`\n]+`))++)~~|__((?:[^_\n`]|`[^`\n]+`|`(?![^`\n]+`))++)__|(?<![*A-Za-z0-9_])\*((?:[^\n*`]|\*\*[^\n*]+\*\*|`[^`\n]+`|`(?![^`\n]+`))++)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:[^\n_`]|__[^\n_]+__|`[^`\n]+`|`(?![^`\n]+`))++)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // The emphasis bodies are built from named parts so each arm reads a code span the same way. [tick] is a code span,
+    // or a backtick that opens none (no text and then a backtick after it, so an empty pair too), which is plain text
+    // as the board reads it. [emphasisBody] is one possessive group of parts that never overlap (a character other than
+    // the mark, a nested bold, a code span, a lone backtick), so the matcher never backtracks into it and Java's engine
+    // loops over it without a stack frame per part (ChatMarkdownTest.emphasisOverManyBackticksDoesNotOverflow).
+    private const val tick = """`[^`\n]+`|`(?![^`\n]+`)"""
+    private fun emphasisBody(mark: String, nested: String = "") = """(?:[^$mark\n`]|$nested$tick)++"""
+    private val boldBody = emphasisBody("*")
+    private val strikeBody = emphasisBody("~")
+    private val underBody = emphasisBody("_")
+    private val italicBody = emphasisBody("*", """\*\*${boldBody}\*\*|""")
+    private val underItalicBody = emphasisBody("_", """__${underBody}__|""")
+    private val inline = Regex(
+        """\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)""" +
+            """|\*\*(${boldBody})\*\*|`([^`\n]+)`|~~(${strikeBody})~~|__(${underBody})__""" +
+            """|(?<![*A-Za-z0-9_])\*(${italicBody})\*(?![*A-Za-z0-9_])""" +
+            """|(?<![A-Za-z0-9_])_(${underItalicBody})_(?![A-Za-z0-9_])""" +
+            """|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
@@ -1227,7 +1237,11 @@ object Chat {
     fun spans(text: String): List<Span> {
         val out = ArrayList<Span>()
         var i = 0
-        for (m in inline.findAll(text)) {
+        // Android's ICU engine keeps its backtrack stack on the heap, with a limit no device run has measured here: a
+        // message past it reads as typed rather than failing to draw its bubble.
+        val found = try { inline.findAll(text).toList() } catch (e: StackOverflowError) { null } catch (e: RuntimeException) { null }
+            ?: return listOf(Span.Text(text))
+        for (m in found) {
             if (m.range.first > i) out.add(Span.Text(text.substring(i, m.range.first)))
             val g = m.groups
             var end = m.range.last + 1

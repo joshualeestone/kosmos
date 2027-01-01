@@ -262,7 +262,9 @@ class ChatMarkdownTest {
         for (mark in listOf("**", "__", "~~", "*", "_")) {
             for (tail in listOf("`".repeat(9_000), "`a` ".repeat(2_400), "`a`".repeat(3_000))) {
                 val typed = mark + " " + tail
-                val read = Chat.spans(typed).map { it as Chat.Span.Text }
+                val all = Chat.spans(typed)
+                val read = all.filterIsInstance<Chat.Span.Text>()
+                assertEquals("only text runs", all.size, read.size)
                 // The mark stays as typed, and nothing is emphasised (the code spans are still code).
                 assertTrue(read.first().text.startsWith(mark + " "))
                 assertTrue(read.none { it.bold || it.italic || it.strike })
@@ -301,6 +303,14 @@ class ChatMarkdownTest {
         // The italics read a lone backtick as the board does, too: plain text inside the italic.
         assertEquals(listOf(Chat.Span.Text("it`s", italic = true)), Chat.spans("*it`s*"))
         assertEquals(listOf(Chat.Span.Text("it``s", italic = true)), Chat.spans("_it``s_"))
+        // A bold nested in an italic holds code that holds its mark, as the board draws it (code first, then bold, then
+        // italics), so no mark is left on screen.
+        assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b ", bold = true, italic = true),
+            Chat.Span.Text("c*d", code = true, bold = true, italic = true), Chat.Span.Text(" e", bold = true, italic = true),
+            Chat.Span.Text(" f", italic = true)), Chat.spans("*a **b `c*d` e** f*"))
+        assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b ", bold = true, italic = true),
+            Chat.Span.Text("x_y", code = true, bold = true, italic = true), Chat.Span.Text(" c", bold = true, italic = true),
+            Chat.Span.Text(" d", italic = true)), Chat.spans("_a __b `x_y` c__ d_"))
         // Control: plain bold and strike are unchanged.
         assertEquals(listOf(Chat.Span.Text("x", bold = true), Chat.Span.Text(" "), Chat.Span.Text("y", strike = true)), Chat.spans("**x** ~~y~~"))
         // A long line that opens ** and never closes it reads as typed.
