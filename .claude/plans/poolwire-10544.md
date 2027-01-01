@@ -57,7 +57,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      sealed manifest, skippedList and contentHash), so a weekly run without poolNamingKey is byte for byte as today.
    - every other skip, EVERY refusal from scanFile and the PDF and office scanners included, and grew, unreadable,
      replaced, over maxFile: no entry. Such a file stays unpredicted (its upper bound), never a wrong zero.
-   - no entry unless the known-secrets signature read before and after the file's scan is the same AND secretmask's
+   - the scan key is built from the tag read BEFORE the file's scan, never one read later (plan review 18 W1); no
+     entry unless the known-secrets signature read before the scan and again at push time (after the piece loop and
+     any mid-file flush, so a reload in the piece loop counts too) is the same AND secretmask's
      rebuild count (indexBuilds, read through a NEW production getter knownSetBuilds(); plan review 13 W1 reverses plan
      review 10 N2: fragmentIndexStats is a test-only seam in TRIAGED_5548 at engine.reachable.test.js:548, and the
      test at :807 goes red once production calls it) is
@@ -198,8 +200,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 
 ## Checks to write
 - Listing: mtimeNs and ctimeNs equal the lstat's, as decimal strings.
-- Scan key: changes with keepKeys (order included), lineBlocks, maxText, the known-secrets set and a scan source byte
-(a recorded hash stays put, below); the same for the same inputs. knownSecretsTag
+- Scan key: changes with keepKeys (order included), lineBlocks, maxText, the known-secrets set and rulesHash (set
+  through sourcehash._recorded; plan review 18 N2); the same for the same inputs. knownSecretsTag
   equals HMAC-SHA256(key, domain label + set signature), as D3 states, differs from the signature and between two keys, and is null with no set
   loaded (then no entry). The scan-rules list holds every direct require of the seven modules except
   the test's exempt list; and every exempt name is still a direct require of one of the seven and is not in
@@ -209,12 +211,15 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   sealedBytes equals the sum of real seal lengths, with pieces around the 4096 frame floor and across a Padme step; each
   listed deterministic skip writes SKIPPED; each other skip, scanFile's catch-all included, writes none; a set reloaded
   mid-file (a lineBlocks file over maxText, between blocks) writes none, through a NAMED seam: the walk's yielder is
-  injectable (deps.yielder, default backupsnapshot's yielder), and the test's yielder reloads the set on the pause just
+  injectable (deps.yielder replaces the FACTORY, default backupsnapshot's yielder, which returns the pause function;
+  plan review 18 N3), and the test's yielder reloads the set on the pause just
   before that file's SECOND block (the first pause after a block has been masked; the walk's first pause in a file,
   backupsnapshot.js:1037, comes before the read and the scan, so a reload there tests nothing; plan review 9 W2), and a
   second case (set A loaded BEFORE the run, so the first tag is not null) reloads B and then A across at least two
   pauses between blocks and must still write none (the rebuild count, plan review 9 W3); a CONTROL run of the
-  same file with set A loaded and no reload (same statClock) writes its entry (plan review 16 W1), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (deps.entryHook, a throw
+  same file with set A loaded and no reload (same statClock) writes its entry (plan review 16 W1); a reload of set B on
+  a pause INSIDE the piece loop (after the scan) writes no entry, against the same no-reload control (plan review 18
+  W1), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (deps.entryHook, a throw
   point the entry builder calls per file; plan review 15 W1) drops statEntries and a weekly backup still completes.
 - The exact set of expected paths has an entry (so a builder that drops every entry fails).
 - statEntries on the stored, unchanged, failed (a roots fail included, plan review 15 N2) and thrown answers; stripped from runBackup's result, and so is
@@ -259,7 +264,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts): produced by
   deps.scanFile returning `{ action: 'skip', why: 'compressed content (cannot be scanned)' }` with no verdict, since no
   real refusal shares that why (plan review 15 W1).
-- Racy stat: a fractional statClock (an old file) still writes its entry, so the floor cannot be dropped (plan review
+- Racy stat: readStartMs is read when the file's read begins: an ADVANCING statClock (at the file's stamp on its
+  first call, far ahead on every later call) writes no entry, so a builder that reads it at push time goes red (plan
+  review 18 W2). A fractional statClock (an old file) still writes its entry, so the floor cannot be dropped (plan review
   12 N2); a file rewritten within 2 seconds of its read writes no entry; a file whose stamp is in the future
   (statClock behind it) writes none (plan review 7 N1); a file whose MTIME is set far in the past with utimes (its
   ctime stays now) writes none with the real statClock, and the control with statClock far ahead writes one, so a
@@ -270,7 +277,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   that peek NO names (SKIPPED entries) take more turns than 1,000 such files, so the files trigger alone can go red
   (plan review 10 W1); and 1,000 files holding 8,000 names in all take more turns than
   1,000 files holding 1,000 names, so the names-peeked trigger can go red (plan review 8 W2), and peek and statOf throw while a table job is queued.
-- Source hashes: records are keyed by RESOLVED PATH (built, with a control: a foreign record of backupscan.js made
+- Source hashes: records are keyed by RESOLVED PATH (the code is built and was checked by hand; its control TEST is
+  still to be written, plan review 18 N1: a foreign record of backupscan.js made
   before the real load poisoned the old basename-keyed hash to null and leaves the new one a string; plan review 13
   N2); `_recorded` and `_pathOf` go in SEAMS_5548. A temporary module copy with an UNLISTED name, using the same
   recording helper, is loaded, then its file rewritten: its
@@ -371,3 +379,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Plan round 17 (opus, a43f85fc28): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT, all folded: the catch-all is forced by a
   Buffer whose subarray throws, past pathDecision (W1); NITs: backuppooltable required lazily, both sourcehash seams
   named, deps.scanFile covers only :1064, dev named as a residual.
+- Plan round 18 (sonnet, 881a849b6c): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 3 NIT, all folded: the scan key uses the
+  tag read before the scan and the compare runs again at push time, with a piece-loop reload case (W1); an advancing
+  statClock proves readStartMs is read at read start (W2); NITs: the sourcehash control test is still to be written,
+  rulesHash named as the scan key input, deps.yielder replaces the factory.
