@@ -126,4 +126,19 @@ test('the cap is on one view: a view of exactly 16 MiB plus one character throws
   assert.ok(Date.now() - t < 5000, 'thrown before masking');
 });
 
+test('every view is measured before any is masked: a joined view over the cap refuses at once, though the runs views are under it', () => {
+  sm.setKnownSecrets([HELD]);   // a held value makes masking slow enough to see (about a second a MiB)
+  // About 12 MiB of lines (the runs views: seconds to mask), then 7-letter words each after ONE control byte, which the
+  // runs views drop (under 8) and the joined views glue into one run, taking them well over 16 MiB.
+  const lines = 'the quick brown fox jumps over a lazy dog.\n'.repeat(Math.floor((12 * MiB) / 43));
+  const file = Buffer.concat([Buffer.from(`\0${lines}`, 'latin1'), Buffer.from('abcdefg\x01'.repeat((12 * MiB) / 8), 'latin1')]);
+  const t = Date.now();
+  assert.throws(() => bs.binaryClean(file), { code: 'TEXT_TOO_LONG' });
+  assert.ok(Date.now() - t < 3000, `thrown before masking (${Date.now() - t} ms)`);
+});
+
+test('maskBatches refuses a limit that is not more than twice the overlap (it could not move forward)', () => {
+  assert.throws(() => bs.maskBatches('x\n'.repeat(100), 20, 10), RangeError);
+});
+
 test.after(() => sm.setKnownSecrets([]));

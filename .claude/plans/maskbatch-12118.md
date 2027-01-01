@@ -25,6 +25,8 @@ since #12116's branch predates #12108. After #12116 merges, `git rebase origin/m
   search budget (split_search_limit), which each part now has on its own: a view that ran out of budget as one call
   can finish in parts. That is a wider check, not a narrower one.
 - KEY_OPEN (a bare private-key opening) is still tested on the whole view, as before.
+- Every view is measured before any is masked (review 1: a joined view can be longer than the runs views, and the
+  per-view check masked the earlier views first, seconds of work before the same refusal).
 - Cap: a view longer than MAX_VIEW = 2 x MASK_TEXT_MAX (16 MiB) throws TEXT_TOO_LONG before any masking, which every
   caller reports as not checked (scanFile's catch; pdfScan maps any throw to WHY.unchecked; officeScan to unchecked;
   the late-PDF second look refuses on any throw, kosmos#12108).
@@ -55,6 +57,9 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
 ## Given up, stated
 - A binary with more than 16 MiB of printable text in any view is still refused as not checked (as with #12112 alone
   over 8 MiB). PigeonPete's two 49 MB tars (47 MiB of runs) stay refused; they crashed the board on main.
+- A cut inside a line (a joined view with no line break for 8 MiB, or a carry starting inside a run over 128 KiB)
+  gives rules anchored on a word edge a false edge (xpassword=... read as password=...). That can only add a
+  refusal ("shaped like a credential"), never miss a secret; #12112 alone refused all such files as not checked.
 - The exact boundary (a view of exactly 16 MiB is checked) is not tested through binaryClean: it costs about 18 s.
   16 MiB + 1 throwing is tested.
 
@@ -71,6 +76,8 @@ part finds.
 - Through binaryClean: the same split at the real 8 MiB boundary of a 9 MiB binary is found; the halves apart are
   stored (control). Mutant BATCH_OVERLAP = 0 fails it.
 - 9 MiB binary stored; a key in its last part refused.
+- A binary whose runs views are 12 MiB and whose joined view is over 16 MiB throws in under 3 s (about 0.7 s; the
+  per-view mutant took 6.6 s and fails it). maskBatches refuses max <= 2 x overlap (it could not move forward).
 - 17 MiB binary throws TEXT_TOO_LONG, scanFile not checked; a view of 16 MiB + 1 throws before masking (under 5 s).
   Mutant MAX_VIEW = Infinity fails both.
 - engine/secretmask-bounded-12112.test.js: its "9 MiB left out" test now expects store (this card's point).
