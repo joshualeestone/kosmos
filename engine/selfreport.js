@@ -193,7 +193,7 @@ function isAutoProviderBlock(standing) {
     && standing.state === 'blocked'
     && standing.by === 'auto'
     /* Reviews 7 and 10: only the kinds a later successful turn really ends (a server error, an overload, a timeout, a
-       network failure). Everything else (a usage limit, or another runner's sign-in, held by #5805 and #5948; billing; a bad request)
+       network failure). Everything else (a usage limit standing on its own, or another runner's sign-in, held by #5805 and #5948; billing; a bad request)
        needs someone to act, and whether a turn ending on it fires Stop is not measured, so it keeps its block. A Claude
        agent's sign-in is measured: isClaudeSignInBlock. */
     && TRANSIENT_PROVIDER_BLOCK.test(String(standing.on || ''));
@@ -488,7 +488,7 @@ function record(sessionName, entry) {
       }
       /* kosmos#12121: under a Claude agent's sign-in block the walk also steps over its automatic usage-limit blocks
          (limitToo), so that pair alone no longer keeps it. Claude Code ends a refused turn in StopFailure, not Stop
-         (measured for the sign-in in kosmos#11433),, so this idle means the account answers. */
+         (measured for the sign-in in kosmos#11433), so this idle means the account answers. */
       if (hidesWait(under.wait)) {
         /* Review 7: re-showing the covered wait drew a defect every round (re-dating, project carry, a left project),
            so it was removed: the block stays, as before #6209, and the wait under it is the stated residual. */

@@ -20,6 +20,7 @@ process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const rem = require('./reminders');
+const fleet = require('../test-support/fleet');
 
 const T0 = Date.parse('2027-01-01T15:00:00Z');
 const MIN = 60e3;
@@ -85,4 +86,42 @@ test('heldFor gives the current reason at once, inside the log gap too, with the
   assert.equal(rem.heldFor('homer', 'r9').since, new Date(T0 + MIN).toISOString(), 'since stays when the reason stays');
   rem.heldLines([], undefined, T0 + 6 * MIN);
   assert.equal(rem.heldFor('homer', 'r9'), null, 'no longer due: gone from the book');
+});
+
+test('pass: nothing due empties the held book and never asks for the board', () => {
+  rem.heldLines([held('r8', 'x')], undefined, T0);
+  let asked = 0;
+  const p = rem.pass({ now: Date.parse('2000-01-01T00:00:00Z'), before: () => { asked += 1; return {}; } });
+  assert.deepEqual(p, { results: [], lines: [] });
+  assert.equal(asked, 0);
+  assert.equal(rem.heldFor('homer', 'r8'), null);
+});
+
+test('pass: a due reminder to a running agent that cannot take it is held, logged and listed with the card\'s state', () => {
+  const now = Date.now();
+  const card = fleet.install([fleet.agent('pass-12121', { state: 'working' })]).agents[0];
+  assert.equal(card.state, 'working', 'the fleet gave no working card');
+  const name = card.sessionName;
+  const r = rem.add(name, { when: { in: '1m' }, text: 'probe' }, now - 5 * MIN).reminder;
+  const p = rem.pass({ now, before: () => ({ allowed: true, roster: [card] }), DELIVERY: { PLACED: 'placed', UNCONFIRMED: 'unconfirmed' }, deliver: () => { throw new Error('must not type'); } });
+  const mine = p.results.find((x) => x.name === name);
+  assert.equal(mine.act, 'held');
+  assert.ok(p.lines.some((l) => l.startsWith('reminder: ' + r.id + ' to ' + name + ' held: the agent is not at its prompt, or cannot be typed into (its card reads working)')), p.lines.join(''));
+  assert.match(rem.heldFor(name, r.id).because, /\(its card reads working\)$/);
+  rem.cancel(name, r.id);
+  rem.heldLines([]);
+});
+
+test('untellableWhy names blocked and needs_you, and keeps the old words for any other state', () => {
+  assert.match(rem.untellableWhy({ state: 'needs_you' }), /^its card reads needs_you/);
+  assert.equal(rem.untellableWhy({ state: 'working' }), 'the agent is not at its prompt, or cannot be typed into (its card reads working)');
+  assert.equal(rem.untellableWhy(null), 'the agent is not at its prompt, or cannot be typed into');
+});
+
+test('an error that changes its words every pass is logged at most once per gap', () => {
+  const said = new Map();
+  const err = (n) => ({ name: 'homer', id: 'r5', act: 'error', because: 'write failed .tmp-' + n });
+  assert.equal(rem.heldLines([err(1)], said, T0).length, 1);
+  assert.equal(rem.heldLines([err(2)], said, T0 + MIN).length, 0);
+  assert.equal(rem.heldLines([err(3)], said, T0 + rem.HELD_LINE_GAP_MS).length, 1);
 });

@@ -38281,10 +38281,10 @@ function start(port = PORT) {
       const REMIND_FIRED = new Set();   // reminders typed whose fired state is not saved yet (engine/reminders.js sweep)
       const remindTick = setInterval(() => {
         try {
-          if (!reminders.due().length) { reminders.heldLines([]); return; }   // kosmos#12121: nothing due, nothing held
-          const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
-          const swept = reminders.sweep({
-            now: Date.now(), roster: allowed ? safeRoster() : null, allowed, idleSeen: REMIND_IDLE, fired: REMIND_FIRED, recentTyped: TELL_TYPED,
+          /* kosmos#12121: reminders.pass holds the pass (nothing due, the sweep, its held lines) and is tested there. */
+          const swept = reminders.pass({
+            now: Date.now(), idleSeen: REMIND_IDLE, fired: REMIND_FIRED, recentTyped: TELL_TYPED,
+            before: () => { const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env); return { allowed, roster: allowed ? safeRoster() : null }; },
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
             answered: askAnswered,   // kosmos#11899
@@ -38292,8 +38292,8 @@ function start(port = PORT) {
             DELIVERY: chat.DELIVERY,
             log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
           });
-          for (const line of askDropLines(swept && swept.results)) process.stdout.write(line);   // kosmos#11899
-          for (const line of reminders.heldLines(swept && swept.results)) process.stdout.write(line);   // kosmos#12121
+          for (const line of askDropLines(swept.results)) process.stdout.write(line);   // kosmos#11899
+          for (const line of swept.lines) process.stdout.write(line);   // kosmos#12121
         } catch { /* best-effort, like the missed-run tell */ }
       }, 60000);
       if (remindTick && typeof remindTick.unref === 'function') remindTick.unref();
