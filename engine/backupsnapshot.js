@@ -187,7 +187,8 @@ function pinOf(p) {
   try {   // Array.isArray throws on a revoked Proxy, so it is inside too
     if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
     const b = p.bucket;
-    const bucket = b && typeof b === 'object' && !Array.isArray(b) ? { prefix: b.prefix } : b;
+    // An object's prefix is read once, here; an array is no bucket holder, so it is given a prefix nothing accepts.
+    const bucket = b && typeof b === 'object' ? (Array.isArray(b) ? { prefix: null } : { prefix: b.prefix }) : b;
     return { table: p.table, bucket, deadlineMs: p.deadlineMs };
   } catch { return null; }
 }
@@ -200,7 +201,9 @@ function poolInputProblem(input, p, deps, ctx) {
   // The unchanged answer is c3's, and a hand-over is never pooled.
   if (typeof input.lastSealed === 'string' || input.handover !== undefined) return 'pool mode takes no last sealed hash and no hand-over';
   const t = p.table;
-  if (!t || typeof t !== 'object' || !(t.names instanceof Map) || !POOL_TABLE_METHODS.every((m) => typeof t[m] === 'function')) return 'the pool input holds no usable name table';
+  let tableOk = false;
+  try { tableOk = !!t && typeof t === 'object' && t.names instanceof Map && POOL_TABLE_METHODS.every((m) => typeof t[m] === 'function'); } catch { tableOk = false; }
+  if (!tableOk) return 'the pool input holds no usable name table';
   if (typeof deps.poolGate !== 'function' || typeof deps.poolRegate !== 'function') return 'pool mode needs its gate and re-gate';
   if (!Number.isFinite(p.deadlineMs)) return 'the pool input names no deadline';
   // The pre-walk reserve charges MAX_KEY_LEN per object, so a longer pool key could break the manifest bound (D6).
@@ -850,7 +853,8 @@ function upperBound(f, maxFile) {
  *     usable name table, poolGate or poolRegate not a function, no finite deadlineMs, a pool key longer than
  *     MAX_KEY_LEN, and the 15-minute refusal (a deadlineMs more than POOL_DEADLINE_AHEAD_MS past the first clock
  *     reading). A first clock reading that is not usable keeps its own sentence too, end failed. bucketPrefix is
- *     null on all of them. Past them, every answer's `because` is POOL_FALL_BACK (its own sentence in pool.because)
+ *     null on all of them. The run's bucket is the given one, else the first a pass or storeBatch answer names; an ok
+ *     storeBatch answer naming another ends moved (moved: bucket). Past them, every answer's `because` is POOL_FALL_BACK (its own sentence in pool.because)
  *     and every key but POOL_TOP_KEYS sits under pool, with one exception: a pre-check the weekly run would refuse the
  *     same way (the index, the listing, the size checks) keeps its own sentence and flags at the top, with end
  *     precheck, fallThrough false and reason null.
@@ -871,7 +875,7 @@ function upperBound(f, maxFile) {
  *     did not ask are given back after it.
  *   After a figure (a failing answer keeps its own end, whatever its figure): the pass's full remaining replaces the
  *     last one when it asked at least one name, at the charge after the pass; a storeBatch answer's replaces it only
- *     with the full chargeAtRemaining it was read at. A remaining that is non-null but cannot be used so (a count
+ *     with the full chargeAtRemaining it was read at, and not past the run's charge. A remaining that is non-null but cannot be used so (a count
  *     null, or a storeBatch figure with no full charge beside it) ends budget. Every walk batch after a full figure
  *     must pass roomLeft first (else end budget).
  *   noManifest (every batch stored) carries pool.stored, an object of name: { key, lockedUntilMs } for every pool
@@ -1376,7 +1380,9 @@ async function snapshotInner(input, deps, added, state, fail) {
       { owner: poolOwner, epoch: ctx.epoch, period: ctx.period, floorMs: ctxManifestLock, bucket: poolBucket(), demotedBefore }, run);
     queued.clear();
     // From every answer, before branching on ok (review 3 W2, review 5 W1).
-    if (sr && typeof sr.bucketPrefix === 'string' && sr.bucketPrefix) state.pool.bucketPrefix = sr.bucketPrefix;
+    // Adopted only when the run has none, as from the pass; a different one on an ok answer is a move (below).
+    const otherBucket = !!(sr && typeof sr.bucketPrefix === 'string' && sr.bucketPrefix && state.pool.bucketPrefix && sr.bucketPrefix !== state.pool.bucketPrefix);
+    if (sr && typeof sr.bucketPrefix === 'string' && sr.bucketPrefix && !state.pool.bucketPrefix) state.pool.bucketPrefix = sr.bucketPrefix;
     for (const n of sr && Array.isArray(sr.demoted) ? sr.demoted : []) state.pool.demotedNames.add(n);
     // Only a full figure replaces the last one, and it keeps the charge storeBatch read it at (review 9 W1, 16 W3).
     // A figure without the charge it was read at is not adopted: the run's later, larger charge would grant more room.
@@ -1387,6 +1393,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (!sr || sr.ok !== true) return poolEnd((sr && sr.end) || 'weekly', (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
     // A figure the run cannot use in full (a count null, or no charge beside it) would let it spend on an older one
     // (review round 4 W3, round 6 W1).
+    if (otherBucket) return poolEnd('moved', 'the pool walk answered under another bucket than this run\'s', { moved: 'bucket' });
     if (sr.remaining != null && !usableFigure) return poolEnd('budget', 'the pool walk answered a remaining figure it cannot use');
     for (const it of batch) {
       const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
