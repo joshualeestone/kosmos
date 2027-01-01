@@ -17,8 +17,9 @@ const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffe
 
 // binaryClean is called directly: scanFile turns an exception into a refusal, so only a direct call shows which.
 test('#12108 one 9 MiB run throws RUN_TOO_LONG (not a regex overflow), and scanFile reports it as not checked', () => {
-  assert.throws(() => bs.binaryClean(run(9 * MIB)), TOO_LONG);
-  assert.deepEqual(bs.scanFile('agents/a/min.bin', run(9 * MIB)), { action: 'skip', why: 'could not be checked' });
+  const file = run(9 * MIB);
+  assert.throws(() => bs.binaryClean(file), TOO_LONG);
+  assert.deepEqual(bs.scanFile('agents/a/min.bin', file), { action: 'skip', why: 'could not be checked' });
 });
 
 test('#12108 a clean run of exactly 4 MiB is checked and stored; one byte longer throws', () => {
