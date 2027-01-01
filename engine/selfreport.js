@@ -203,6 +203,7 @@ function isAutoProviderBlock(standing) {
    or signed out) ends in StopFailure and never in Stop, so a Stop's idle after it means the account answered again. Only
    when the caller names the runner 'claude': another runner's idle can follow a turn that was refused. */
 const SIGN_IN_BLOCK = /^provider api \(authentication_failed\)$/i;
+const RATE_LIMIT_BLOCK = /^provider api \(rate_limit\)$/i;   // kosmos#12121: the usage-limit kind, under a sign-in block
 function isClaudeSignInBlock(standing, runner) {
   return runner === 'claude' && !!standing && standing.found === true && standing.state === 'blocked' && standing.by === 'auto'
     && SIGN_IN_BLOCK.test(String(standing.on || ''));
@@ -482,7 +483,15 @@ function record(sessionName, entry) {
       if (under.unknown) {
         return { recorded: false, skipped: 'waiting', because: 'it is blocked on the provider and Kosmos could not tell what that block replaced, so an automatic idle did not overwrite it' };
       }
-      if (hidesWait(under.wait)) {
+      /* kosmos#12121: a Claude agent's own usage-limit block under its sign-in block does not keep it. Claude Code ends a
+         refused turn in StopFailure, not Stop (measured for the sign-in in kosmos#11433; a usage-limit refusal is how the
+         lower block was written), so this idle, from a turn that ended normally after both, means the account answers.
+         Measured on a Windows board: that pair kept a card blocked for three days after the sign-in came back, and every
+         reminder to the agent was held. A limit still on is read from its own evidence (status.js), not from this line.
+         Any other line under it (billing, a bad request, the agent's own question) still keeps the block, as before. */
+      const limitUnderSignIn = isClaudeSignInBlock(standing, entry.runner) && !!under.wait && under.wait.found === true
+        && under.wait.state === 'blocked' && under.wait.by === 'auto' && RATE_LIMIT_BLOCK.test(String(under.wait.on || ''));
+      if (!limitUnderSignIn && hidesWait(under.wait)) {
         /* Review 7: re-showing the covered wait drew a defect every round (re-dating, project carry, a left project),
            so it was removed: the block stays, as before #6209, and the wait under it is the stated residual. */
         return { recorded: false, skipped: 'waiting', because: 'it is blocked on the provider over another wait, so an automatic idle did not overwrite it' };
