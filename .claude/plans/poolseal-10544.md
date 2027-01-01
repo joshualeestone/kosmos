@@ -203,7 +203,13 @@ carried naming key and reads each chunk at its pool key.
   db.rs:18098-18099), but the second pool-lists check runs AFTER backup_grant_manifest committed the manifest count and
   bytes (backup.rs:2094-2108: "the manifest's own allowance stays spent, as for any refused upload"), so that 429
   charges both. The Mac charges every counted ask, so the per-ask charge over-states on the byte refusal and matches
-  exactly on the pool-lists 429: it never under-states either way.
+  exactly on the SECOND pool-lists check's 429. The FIRST pool-lists check (backup.rs:2049-2063) runs before
+  backup_grant_manifest, "before anything is spent", and answers the same message, so there the Mac over-states as
+  well: from the Mac the two 429s cannot be told apart, and either reading is charged (review round 8 N1). One case
+  does under-state: on `replayed`, askSigned sends a second request under the one onManifestAsk count
+  (backupupload.js:1053 and :1253), and the first delivery may already have been charged by the relay, so the Mac
+  may under-state by one ask's size. That is bounded (one retry per ask, :1040) and only the grant's bytes, and the
+  relay's own counter, not the Mac's, is what refuses the next request.
 - The seal happens before the charge check because the check needs the sealed size; the seal spends nothing. The
   check then comes before beforeManifest (section 1 step 8 before step 9), so a budget end writes no reservation.
 
@@ -220,7 +226,9 @@ carried naming key and reads each chunk at its pool key.
   known for the pool manifest' in `pool.because`. `weekly` is also the end of many in-walk failures (such as :1430), so
   every check whose premise is this ending asserts `pool.because === NO_BUCKET_WHY` as well as the end (review round 3
   W6, owner's call: no new end). Weakest premise: unreachable in practice, since a run whose every name was PROVED past
-  the floor had an earlier run that learned the bucket, and d passes the block's bucket. The bucket string has the
+  the floor had an earlier run that learned the bucket, and d passes the block's bucket. In the TESTS it is reachable,
+  and easily: a run over a primed table whose every name is PROVED past the floor sends no grant, extend or HEAD, so
+  nothing names a bucket, and the test must give one (Migration, "Runs that send no request"; review round 8 B1). The bucket string has the
   weekly `bucket`'s shape (both come from checkOne's prefix, backupupload.js:284, via parsePoolGrant :663 and
   parseGrant), which the bucket test at :1190 needs.
 - The manifest goes to the same bucket as the pool chunks: the relay presigns chunk, pool and manifest uploads through
@@ -367,7 +375,10 @@ carried naming key and reads each chunk at its pool key.
   - Its answer `xr` is then read in THIS order, the first that holds decides (review round 4 W1, owner's call; steps 1,
     2, 4 and 5 are the walk pass's own order at :1227-1231, step 3 is the stale rule's):
     1. a FAILING end (`!xr || xr.ok !== true`) keeps its own end, `calleeEnd(xr, POOL_PASS_ENDS)` (as :1227), so an
-       access fault there is still `access` and is never reported as a move. Neither name is exported today
+       access fault there is still `access` and is never reported as a move. The callee's fields are COPIED into
+       sendPoolList's answer: `end` (as calleeEnd read it), `moved` (when that end is `moved`, as poolStopFields
+       carries it), `code` and `because` (review round 8 N2), so the caller's read (below) finds `r.moved` and
+       `r.code` where C8b's moved arm needs `pool.moved === 'bucket'`; C6's arm (d'') tests the copy in c3a1. Neither name is exported today
        (backupsnapshot.js defines them at :156 and :158 and its module.exports, :1736-1740, names neither), and
        backuppoollist.js cannot require backupsnapshot (c3a2 makes backupsnapshot require backuppoollist, a cycle), so
        c3a1 MOVES both into backuppoolextend.js, which exports them; backupsnapshot.js (already requiring that module,
@@ -395,7 +406,11 @@ carried naming key and reads each chunk at its pool key.
     costs one run, never a backup, and it is the walk's behaviour today.
   - A SECOND stale on the same batch: ABANDON, end `abandon`, and every name of that batch is demoted
     (`table.demote`, journaled), so the next run HEADs them. A demote that fails is ignored (the name stays PROVED; the
-    next run's stale answer finds it again).
+    next run's stale answer finds it again). EVERY name of the batch goes into the answer's `demoted`, including a name
+    whose demote call failed (review round 8 W1, owner's call): the answer's `demoted` is what reaches `pool.demoted`
+    (the caller's join, below), and slice d must re-price the batch either way, since the relay called every one of
+    them stale twice; the table write is best-effort and is not what the answer reports. Without this the caller's
+    join finds only the forced pass's names and a second stale answers `pool.demoted` 0, so d keeps `sealed`.
 - The caller's read of sendPoolList's answer (c3a2; review round 7 W1, owner's call, the reviewer's fix). The walk
   reads every callee through `calleeEnd(x, <set>)` and `poolStopFields(x, e)` (backupsnapshot.js:1227, :1413,
   :219-225): an end outside the set reads `weekly`, and `moved` is carried only when the end read is `moved`.
@@ -412,7 +427,10 @@ carried naming key and reads each chunk at its pool key.
   3. otherwise the COMPLETE path (section 7).
   A set that omitted `moved` would read a list-time bucket move as `weekly` and d would never rotate on it; one that
   omitted `access` or `budget` would hide those ends the same way; a dropped join would lose the forced pass's
-  demotions from `pool.demoted`. C6b and C8b test each through takeSnapshot (Checks).
+  demotions from `pool.demoted`. C6b and C8b test each through takeSnapshot (Checks). Weakest premise (review round 8
+  C): that POOL_LIST_ENDS names every end sendPoolList can answer. A new end left out of it (by a later change to
+  listEnd or to the forced pass) reads `weekly`, and only an arm for that end would show it; C8b has one arm per end
+  listed here and none for an end not yet written.
 - Every ABANDON and every end after the pending record was saved clears it (`table.setPending(null)`), in a `finally`
   around the list, so a throw in the list clears it too. An ABANDON writes no stat entry and no manifest names
   (section 7). By P4 the period then goes weekly; that mark is d's.
@@ -626,7 +644,9 @@ carried naming key and reads each chunk at its pool key.
 - C17 of c2c (backupsnapshot-poolmode-10544.test.js:495) checks a fall-through answer's top-level keys against the
   nine of POOL_TOP_KEYS; with D5 there are ten, and C17's list gains `chargedPeriod`.
 - `pool.demoted` still counts extend demotions only (c2c D15), now including the stale rule's forced pass and the
-  second-stale demotions, so d's P4 "drop sealed when a name was demoted" sees them on a fall-through.
+  second-stale demotions, so d's P4 "drop sealed when a name was demoted" sees them on a fall-through. Both reach it
+  by one route: sendPoolList's answer's `demoted` (the forced pass's names, and on a second stale every name of the
+  batch, section 6), joined by the caller (section 6, "The caller's read", step 1; review round 8 W1).
 
 ## 10. Reachability, sourcehash, and production
 
@@ -709,7 +729,10 @@ poolfake's manifest routes.
 - C3 (c3a2, in backupsnapshot-poolmode2-10544.test.js: it needs the REAL uploadManifest, whose after-grant test
   `up.retainMs > floor`, backupupload.js:1275, is the floor; the unit file stands uploadManifest in whole; review
   round 5 W1) Floor: one stored name PROVED at a lock equal to ctxManifestLock (primedFrom's lockOf), the rest later:
-  uploadManifest is reached (a spy wrapping the real deps.uploadManifest: chunks are exactly Object.values(stored),
+  every name is PROVED at or past the floor, so the run sends no grant, extend or HEAD and learns no bucket; every run
+  of C3, its control and C13's C3 arm passes `pool.bucket: { prefix: `${new URL(b.base).host}/bucket/` }` (the shape
+  at poolmode2 :819; Migration, "Runs that send no request"; review round 8 B1), or it ends `weekly` at step 4 with
+  NO_BUCKET_WHY and uploadManifest is never reached. uploadManifest is reached (a spy wrapping the real deps.uploadManifest: chunks are exactly Object.values(stored),
   same objects). poolfake's `manifestLockMs` set to ONE SECOND past that lowest lock (grant locks are ISO whole
   seconds, poolfake's iso(), so one ms past cannot be written) ends `weekly` with `pool.because` matching
   /past the earliest chunk it names/ (the after-grant outlastsChunks sentence, backupupload.js:1275; this refusal
@@ -735,7 +758,9 @@ poolfake's manifest routes.
   /manifest-pool by the fake's rule below and hands /extend to poolfake's coordinator (section "PRs", c3a1). Arms: (a)
   one name answered `unknown` in the forced pass: end abandon, that name a CANDIDATE in the table, the answer's
   `demoted` that one name; (b) a second stale: end
-  abandon, all 900 names demoted (table.demote called for each); (c) worstCase.objects one short of charge plus 900:
+  abandon, all 900 names demoted (table.demote called for each), and the answer's `demoted` is exactly those 900
+  names (review round 8 W1; an arm whose table.demote throws for one name still answers all 900, mutant: `demoted`
+  filled only from demote calls that succeeded, red; mutant: the second stale adding nothing to `demoted`, red); (c) worstCase.objects one short of charge plus 900:
   end budget with ZERO /extend calls; (d) `deps.poolExtendPass` stubbed to answer `{ ok: true, asked: <batch 2>,
   demoted: [], remaining: <a full figure>, bucketPrefix: <another prefix> }`: end `moved`, moved: 'bucket', batch 2
   not sent again (through the fake relay this arm could not go red: the real askExtend already refuses another
@@ -755,13 +780,23 @@ poolfake's manifest routes.
   without its partial-figure test (step 4), red on (e), which completes on the older figure; M-f, the adopted figure
   not kept (`fig` left unchanged after a forced pass), red on (f), which completes on the ample figure; M-order, step
   2 before step 1, red on an extra arm (d') whose stub answers `ok: false` with
-  an access end AND another bucketPrefix, which must end `access`, not `moved` (review round 4 W1). The fake's rule, stated so the control can go red: it answers backup_pool_stale
+  an access end AND another bucketPrefix, which must end `access`, not `moved` (review round 4 W1). Arm (d'') (review
+  round 8 N2): `deps.poolExtendPass` stubbed to answer `{ ok: false, end: 'moved', moved: 'bucket', code: <a code>,
+  because: <a sentence>, asked: <batch 2>, extended: [], demoted: [] }`: sendPoolList answers `ok: false`, end
+  `moved`, `moved: 'bucket'`, and that code and because, copied from the callee (read order step 1). Mutant: step 1
+  copying the end but not `moved`, red (C8b's moved arm through takeSnapshot would then read `pool.moved` undefined).
+  The fake's rule, stated so the control can go red: it answers backup_pool_stale
   for batch 2 until it has seen /extend calls naming every name of batch 2, then records it. CONTROL: a mutant
   dropping `force` sends no /extend in the main arm, so the fake answers stale again and the list ends abandon, red.
 - C6b (c3a2, through takeSnapshot in backupsnapshot-poolmode2-10544.test.js, with poolfake's MANIFEST_POOL_ROUTE
   answering batch 2 backup_pool_stale once by C6's rule through its `staleOnce: 2` option (step 4; review round 7 W2);
   review round 5 N6) Stale, the run's view: a primed table
-  (every name PROVED past the floor), 1,800 names; the run ends `complete`, `pool.charge.objects` rose by exactly 900
+  (every name PROVED past the floor), 1,800 names; every run of C6b (the stale run, the no-stale run it is compared
+  with, and the abandon arm) passes `pool.bucket: { prefix: `${new URL(b.base).host}/bucket/` }` (the walk sends no
+  request, so no answer names the bucket and step 4 would end it `weekly`; the forced pass's /extend comes after step
+  4), and its coordinator is `relayK(b, r1, { staleOnce: 2, ... })`, so the relay holds the primed names' rows (a
+  coordinator without them answers every forced /extend `unknown` and the run ends `abandon`; review round 8 B1); the
+  run ends `complete`, `pool.charge.objects` rose by exactly 900
   over the same run with no stale answer, and the /extend calls carry batch 2's names. Arm: one name answered
   `unknown` in the forced pass ends `abandon` with `pool.demoted` 1 and no setStat (spied). CONTROL: a mutant
   sendPoolList that does not charge the forced pass leaves the charge equal to the no-stale run's, red on "rose by
@@ -794,7 +829,10 @@ poolfake's manifest routes.
   callee's sentence in pool.because, pending cleared, setStat and setManifestNames never called. CONTROL: the clean
   list completes and calls both. The forced pass's three ends, each through takeSnapshot with `staleOnce: 2` over a
   primed table whose every name is PROVED past the floor (so the walk sends no /extend and each option acts on the
-  forced pass alone; review round 7 W1): `moved` (poolfake's `extendBucket2`, :138, so askExtend refuses the
+  forced pass alone; review round 7 W1). Each of the three passes `pool.bucket: { prefix: `${new URL(b.base).host}/bucket/`
+  }`, since its walk sends nothing that names a bucket, and runs on `relayK(b, r1, { staleOnce: 2, <the arm's option>
+  })`, since a coordinator without the primed rows answers every forced /extend `unknown` and the arm would end
+  `abandon`, not the end it tests (review round 8 B1): `moved` (poolfake's `extendBucket2`, :138, so askExtend refuses the
   extension with otherBucket and extendPass ends moved bucket) ends `moved` with `pool.moved === 'bucket'`; `access`
   (`extendRefuseSeq` answering the first forced /extend a 403 with no code) ends `access`; `budget`
   (worstCase.objects one short of the charge plus batch 2's 900) ends `budget` with zero /extend calls. Mutant: a
@@ -841,7 +879,11 @@ poolfake's manifest routes.
   refusal through `fail` (as :1607 does on the weekly path) ends `failed` under poolAnswer's default (:229), red.
 - C12 (c3a2, in backupsnapshot-poolmode2-10544.test.js: the call order is recorded against poolfake's log) Table writes: after complete, setManifestNames got the exact list and setStat every statEntries entry in order,
   both after the last batch's answer (call order recorded against the fake's log); the test then compacts and
-  reloads the table (loadTable) and a second identical run's predictFiles predicts every file. Arms: statEntriesDropped
+  reloads the table (loadTable) and a second identical run's predictFiles predicts every file. That second run has
+  every name PROVED past the floor and sends no request, so it passes `pool.bucket: { prefix:
+  `${new URL(b.base).host}/bucket/` }` and its coordinator is `relayK(b, r1)`; without the bucket it ends `weekly` at
+  step 4, which the prediction assertion would not notice but any end assertion added later would (found by the
+  round 8 B1 search). Arms: statEntriesDropped
   writes names and no stats, ok; a throwing setStat answers ok with statsWritten false; a listed file with a changed
   stat and no new entry loses its old entry while an unchanged one keeps it. CONTROL: the abandon arm of C8b leaves the
   table's stats and manifest names byte for byte as loaded.
@@ -949,8 +991,29 @@ poolfake's manifest routes.
       unaffected. Route-sequence assertions (`routes(c)`) gain MANIFEST_ROUTE and MANIFEST_POOL_ROUTE on every run that
       reaches the phase: each is read, and where it states a whole sequence the two routes are appended at its end;
       where it counts one route (as :144's zero grants counts GRANT_ROUTE) it is unchanged. The file's `take`
-      drops `uploadManifest: noUpload` (the real uploadManifest runs); the bucket prefix is learned from the fake's
-      grant and extend URLs as today. `statsOf` (:94-99) stubs storeBatch with `bucketPrefix: null` and a throwing
+      drops `uploadManifest: noUpload` (the real uploadManifest runs). The bucket prefix is learned from the fake's
+      grant, extend and pool-head URLs as today ONLY on a run that sends one of them: `take` passes `pool: { table,
+      bucket: null, ... }` (poolmode2 :71) and backupsnapshot.js:1013 sets `state.pool.bucketPrefix` from `pin.bucket`
+      alone, and storeBatch settles a name PROVED past the floor with no request (backuppoolwalk.js:375, step 1, and `extend` returns at once on no short name, :176), so a run
+      whose every name is PROVED past the floor learns nothing and ends `weekly` at step 4 (review round 8 B1; this
+      line said "as today" for every run until round 8, which was false for those runs).
+      - Runs that send no request (review round 8 B1, owner's call): each passes `pool.bucket: { prefix:
+        `${new URL(b.base).host}/bucket/` }` (the shape poolmode2 already uses at :819, and the prefix the fake's
+        grant URLs name, so a later grant or extend under it is not otherBucket). Found by reading every primedFrom
+        call (:128, :153, :187, :277, :341, :371, :397, :603, :751, :764, :774, :860, :865) and every new check over a
+        primed table at 236b4ab93a: a table whose lockOf leaves a name short (below the floor) or a tree holding a new
+        name sends an /extend or a grant and learns the bucket, so it is unaffected. The list, whole:
+        - new checks: C3 (every run and its control), C13's C3 arm, C6b (the stale run, the no-stale run and the
+          abandon arm), C8b's three forced-pass arms (moved, access, budget), C12's second identical run;
+        - migrated runs moving to `complete`: C14 walk demotion's `r` (:352; its three names are all PROVED at their
+          real lock, and file 1's and file 2's re-gate demotions are of stat rows, not names), C14 (d)'s `run` closure
+          (:374, both calls: arm `a` at :381 sends nothing; arm `c`'s masked file is a new name and would learn it,
+          but the closure is one call site), and C31's `r0` (:764; it asserts only `demoted` 0, which a `weekly`
+          end would also give, so without the bucket it would pass while no longer reaching the phase).
+        Not affected, and why: primedFrom at :128, :153, :187, :277, :603, :751 (through `mk`), :860 and :865 leave
+        at least one name short, so an /extend is sent; :397's `mk` feeds a tree with the new `a/0.txt`, so a grant
+        is sent; :774 (`rii`) and C31's `ri` end before the phase on their stubbed callee. The forced-pass arms and
+        C6b also use `relayK(b, r1, ...)` (C6b, C8b), so the relay knows the primed rows. `statsOf` (:94-99) stubs storeBatch with `bucketPrefix: null` and a throwing
       macRequest: its premise becomes end `weekly` at the no-bucket check (it still sends nothing), not `noManifest`,
       and it asserts `pool.because === NO_BUCKET_WHY` too, so a walk broken partway (also `weekly`, such as :1430,
       with partial stat entries) cannot satisfy it (review round 3 W6).
@@ -1324,3 +1387,21 @@ Round 7 (opus): 0 B, 2 W, 1 C, 3 N
 - N5 fixed: C4 pre-checks (poolmode :184, the take at :207 inside the cases loop) joins the table-reuse list as kept,
   every case ending `precheck`.
 - N6 fixed (owner's call): `take` keeps a WeakMap from each answer to its spy record, and storedOf(r) reads through it.
+
+Round 8 (sonnet): 1 B, 1 W, 1 C, 2 N
+- B1 fixed (owner's call, the reviewer's fix): measured, poolmode2's `take` passes `bucket: null` (:71),
+  backupsnapshot.js:1013 sets bucketPrefix from `pin.bucket` alone, and storeBatch settles a name PROVED past the
+  floor with no request (backuppoolwalk.js:375, :176), so an all-PROVED run ended `weekly` at step 4. Every such run
+  passes `pool.bucket: { prefix: `${new URL(b.base).host}/bucket/` }` (the :819 shape): C3, its control, C13's C3 arm,
+  C6b's three runs, C8b's three forced-pass arms, and the migrated C14 walk demotion (:352), C14 (d)'s `run` (:374)
+  and C31's r0 (:764); the forced-pass arms and C6b run on `relayK(b, r1, ...)`. The search of every primedFrom call
+  also found C12's second identical run, which gets the same bucket. The Migration line "learned ... as today" now says when.
+- W1 fixed (owner's call): the second-stale bullet adds every name of the batch to the answer's `demoted`, including a
+  name whose demote call failed; section 9 names the one route; C6 (b) asserts `demoted` is exactly those 900, with a
+  failed-demote arm and two mutants.
+- C fixed: the caller's read gains its weakest premise (that POOL_LIST_ENDS names every end sendPoolList can answer).
+- N1 fixed: measured at ba024b3fe6 (backup.rs:2049-2063), the FIRST pool-lists check runs before anything is spent
+  with the same message, so the Mac over-states there too; and on `replayed` the Mac may under-state by one ask's
+  size (one onManifestAsk count, two deliveries). D3's premise says both.
+- N2 fixed: read order step 1 says the callee's end, moved, code and because are copied into sendPoolList's answer;
+  C6 gains arm (d'') with a stub answering `end: 'moved', moved: 'bucket'`, and a mutant not copying `moved`.
