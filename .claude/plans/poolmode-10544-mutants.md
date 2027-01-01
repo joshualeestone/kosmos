@@ -94,7 +94,7 @@ the runs `git diff --stat` showed only the intended files. "red seen" is whether
 | C34 | the names test limited to allProved rows | yes | rc 1, 1 of 1 failed |
 | C35 | (a) any iterable accepted as demotedBefore | yes | rc 1, 1 of 1 failed |
 | C35 | (b) the last figure taken as is (null) | yes | rc 1, 1 of 1 failed |
-| C35 | (c) the timer unclamped | yes | rc 1, 1 of 1 failed |
+| C35 | (c) the gate timer given the absolute deadlineMs (no `- now()` and no clamp), so setTimeout fires at once | yes | rc 1, 1 of 1 failed |
 | C35 | (c) no far-deadline refusal | yes | rc 1, 1 of 1 failed |
 | C35 | (d) an in-place freeze of the rows' names | yes | rc 1, 1 of 1 failed |
 | C35 | (d) the kept remaining passed to the hook | yes | rc 1, 1 of 1 failed |
@@ -164,3 +164,9 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C12 N5 | the re-gate answer validated on the original, then copied (two reads) | yes | rc 1, 1 of 1 failed |
 | C6 N5 | the gate remaining read again from the original | yes | rc 1, 1 of 1 failed |
 | C12 N9 | the re-gate counts not validated (poolPair dropped on worstCase) | yes | rc 1, 1 of 1 failed |
+
+## Review round 3 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C12 N5 r3 | the re-gate answer copied with its remaining (read) | yes | rc 1, 1 of 1 failed |

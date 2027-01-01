@@ -30,7 +30,8 @@
  *     - the pass also got a NoSuchKey: at the end of the answer, or before a transient ends it (review c1 r5, r6 N3);
  *     - the pass's ONLY request answered 403, at the pass end (the residual, review c1 r6, r7 W1).
  *     Otherwise a 403 is read as missing and demoted when the pass ends (S3 refuses a missing key with 403 when the key
- *     cannot list the bucket): a single 403 never ends the pass early. An ending before the pass is over demotes none.
+ *     cannot list the bucket): a single 403 never ends the pass early. An ending before the pass is over demotes none,
+ *     except the D16 budget stop, which first demotes the 403 names read as missing so far.
  * The run ends (`end`), with what was done so far kept:
  *   'weekly'  a transient (askSigned's retryLater, a coordinator 5xx, putRetention's retry or expired, a link in its
  *             last minute on this Mac's clock unless two or more requests so far are all 403), the extend allowance used up (429 backup_quota), a request that never
@@ -40,6 +41,8 @@
  *             a retention request refused, or a 403 by the rules above. The caller sets accessFaultSince.
  *   'moved'   the answer is under another key epoch (otherEpoch) or bucket (otherBucket): rotation is the caller's.
  *   'poolOff' the relay says the pool is not on here (backup_pool_off).
+ *   'budget'  kosmos#10544 c2c D16: between batches, the next batch would leave the relay too little for a weekly
+ *             backup (batchFits on the last remaining). Checked after the 403 rules, so it never hides an access fault.
  *   'member'  the member's or relay's state: own_lineage, org_consent_changed, backup_not_member, backup_off,
  *             backup_not_in_words, personal_backup_key_pending, org_unpaid; and backup_own_bucket_off, which /extend
  *             does not return today (kosmos-relay sends it only from the admin destination route), mapped defensively.

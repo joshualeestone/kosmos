@@ -400,11 +400,13 @@ test('C12 the re-gate answers: a throw, go false and a malformed answer end rega
     const r2 = await take(k, w, t, {}, { poolRegate: () => ({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK }, remaining: { objects: 0, bytes: 0 } }) });
     assert.equal(r2.pool.end, 'noManifest', 'a re-gate remaining is ignored');
     // Review round 2 N5: the answer is copied first and the copy validated, so each field is read once.
-    let reads = 0;
-    const shifty = { go: true, weeklyCost: { ...WK }, get worstCase() { reads += 1; return reads === 1 ? { ...WC } : { objects: -1, bytes: 1 }; } };
+    let reads = 0, remReads = 0;
+    const shifty = { go: true, weeklyCost: { ...WK }, get worstCase() { reads += 1; return reads === 1 ? { ...WC } : { objects: -1, bytes: 1 }; },
+      get remaining() { remReads += 1; return { ...REM }; } };
     const r3 = await take(k, w, t, {}, { poolRegate: () => shifty });
     assert.equal(r3.pool.end, 'noManifest', r3.pool.because);
     assert.equal(reads, 1, 'the re-gate answer is read once');
+    assert.equal(remReads, 0, 'a re-gate remaining is never read (review round 3 N5)');
   } finally { w.done(); }
 });
 

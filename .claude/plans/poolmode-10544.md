@@ -398,6 +398,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 - Items are batched until their copies reach batchBytes (BATCH_BYTES, 64 MiB, backupsnapshot.js:95; plan review 1
   N12 of c2b). Peak held: one batch of plaintext copies plus storeBatch's IN_WALK_PUT (16) sealed objects
   (backuppoolwalk.js:60), about 128 MiB at 4 MiB chunks, plus the file being read; recorded in M1.
+- A batch is also flushed at POOL_BATCH_ITEMS (10,000) items (review round 2 W4, a Build 01-01 deviation): an
+  all-free tree's items count toward batchBytes with their small copies only, and M1 saw one batch of 500,000.
 - PER-FILE DEMOTION in the walk (D4; the coordinator's call on review 8 W1): the names test runs on EVERY predicted
   row, not only allProved ones (review 10 N6: a predicted SKIPPED row has `names: []`, backuppoolpredict.js:42, so
   its file is demoted at its first piece). File i is demoted at its first piece k whose pool name is not
@@ -1760,3 +1762,40 @@ Calls made while building c2c against this plan. Each names what was done, why, 
     with 500,000 keys costs about what the Map did. The end figure stays under the 1 GiB stop line, now by about 42
     MiB (4 percent); everything owed before slice d in round 1's list still stands, the three-names-per-file figure
     first, since it is the one likely to cross.
+
+### Review round 3 (01-01)
+
+- W1, M1 completed (same scratch setup, one run each, trees deleted after):
+  - THREE NAMES PER FILE at 500,000 files (1,500,000 distinct names). Real three-chunk files need at least 512 KiB
+    each (CDC min 256 KiB), about 384 GB at this count against 110 GB free, so the measuring script replaced the
+    chunker, before backupsnapshot loaded, with one that cuts each file into three equal thirds; the files' thirds
+    each name the file, so every piece is distinct. Everything else is the real engine: heap at the gate 1085.2 MiB,
+    heap at the end 1601.8 MiB (heap + external 1604.2 MiB), peak RSS 4.1 GB, 150 batches of at most 10,000 items,
+    the all-free walk 118.0 s, shortNamesOf over 1,500,000 names 276 ms with a longest stretch of 25.8 ms.
+    THREE NAMES PER FILE CROSSES THE 1 GIB LINE: by about 578 MiB at the end, and already at the gate (by about 61
+    MiB). One name per file (round 2) is 982.0 MiB.
+  - The copy bytes one batch holds, on an all-free tree of 150 files of 1 MiB (about one name per file, so the
+    bytes limit is the one that flushes): 3 batches, the largest 74 items, under batchBytes plus one piece (64 + 4
+    MiB) by construction. Peak external plus array buffers at a storeBatch call: 135.1 MiB (the batch's copies, the
+    file being read and the run's other buffers). At 500,000 small files with three names: 130.1 MiB.
+  - The same walk with the copy removed by hand (`const copy = piece`, restored after, byte for byte, and `git diff`
+    clean of it): 49.4 s against 53.3 s with the copy (about 7 percent, one run each), and peak external 131.5 MiB
+    against 135.1: without the copy a batch holds views that keep the files' buffers alive, which costs about the
+    same. So the copy is not what dominates the walk; the section 7 fallback (a seal that re-reads the piece) is not
+    needed on this figure.
+  - The ruling, verbatim: "Baron 01-01: c2c ships behind input.pool, which no production caller passes until slice
+    d, so the plan's 1 GiB stop line is moved to slice d: d may not turn pool mode on until the three-names-per-file
+    heap at 500,000 files is under 1 GiB. If it is over today, d owns the fix (candidates: drop rows after the walk
+    reads them, stream the prediction)."
+  - It is over today (1601.8 MiB), so d owns the fix. Still owed, measured rather than scaled: the weekly run at
+    500,000 (about 4 minutes).
+- W2: the takeSnapshot comment now states the gate and re-gate contract: both view shapes, both answer shapes, the
+  gate's required remaining, the pre-charge of extendNames.length objects against worstCase (lapsed PROVED names
+  included, the unasked given back), worstCase and weeklyCost as run totals including what is already charged, and
+  that a re-gate's remaining is ignored. extendNames is named.
+- C1: backuppoolextend.js's header names the D16 budget stop as the one ending before the pass is over that demotes
+  (the 403 names read as missing so far), and lists 'budget' among the end values.
+- N4: the C35 (c) mutant row now says what was run: the gate timer given the absolute deadlineMs (no `- now()`, no
+  clamp), which fires at once.
+- N5: answerCopy reads remaining only for the gate; C12's getter arm asserts a re-gate's remaining is never read.
+- N6: section 7 names the 10,000-item flush.
