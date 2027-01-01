@@ -243,7 +243,8 @@ test('#9203 every mark the printers print, set in a title, is caught by usesList
   for (const m of ['[done]', '[not run]', '[replaced by 9]', '[on hold]', '[project paused]', '[built, waiting on the person, since ',
     '[added by mara]', 'subtasks done', '[repeats every Monday', '[woke: the branch moved]', '(under task 2)', '(nobody has taken it; ask mara',
     'nobody (mara holds #3)', 'outside text from webhook', 'still to finish', 'last activity', 'quiet ', 'left under closed task #5',
-    'seen by the person since built', 'marked built by the person', 'only the person can lift it']) {
+    'seen by the person since built', 'marked built by the person', 'only the person can lift it',
+    'checks reported met']) {   // kosmos#12070: the across built rows print it too
     assert.ok(seen.includes(m), 'no printer printed "' + m + '": a fixture stopped reaching its mark');
   }
   assert.ok(checked > 200, 'only ' + checked + ' groups checked');
