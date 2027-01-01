@@ -1232,14 +1232,14 @@ object Chat {
             """|(?<![A-Za-z0-9_])_(${underItalicBody})_(?![A-Za-z0-9_])""" +
             """|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
-    /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
-     *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
-     *  H: the board's pjInline rules, an asterisk or underscore not inside a word, so snake_case and 2*3*4 stay as typed;
-     *  the iPhone's system reader italicises the same), and plain web addresses linked. Line breaks are kept. */
     /** Every match of the inline rule in [text], with no fallback: [spans] catches what this throws, and the tests call
      *  it directly so an engine failure shows as a failure instead of as the text read plain. */
     internal fun inlineMatches(text: String): List<MatchResult> = inline.findAll(text).toList()
 
+    /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
+     *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
+     *  H: the board's pjInline rules, an asterisk or underscore not inside a word, so snake_case and 2*3*4 stay as typed;
+     *  the iPhone's system reader italicises the same), and plain web addresses linked. Line breaks are kept. */
     fun spans(text: String): List<Span> {
         val out = ArrayList<Span>()
         var i = 0

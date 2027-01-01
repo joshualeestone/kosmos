@@ -27,10 +27,12 @@ Task 61 of Kosmos Inside Out. From Sonya Blade's second read of #10580 on #8046 
 Rejected: removing code spans before the inline pass (the board's order). It would rewrite the whole
 spans pass for three arms.
 
-Weakest part: checked on the JVM regex engine only, with no device run (review 2 asked for one; every
-construct used, possessive groups, lookahead and lookbehind, already ships in the italic arms of Android
-0.2.1, and no `(?U)`-style flag is used). The stack-overflow fix is measured on the JVM; Android's ICU
-engine keeps its backtrack stack on the heap, so its limit was not measured.
+Weakest part: no device or emulator run. The rule was compiled and run on ICU's own C regex engine
+(macOS libicucore, ICU 78.1, through uregex_open), which is the engine Android's java.util.regex wraps:
+it compiles, reads the named cases as the JVM does, and runs 9,000 backticks or 2,400 to 3,000 code
+spans after each mark, open and closed, with no error. A phone's ICU is an older release with Android's
+own settings, so that exact build is still unchecked. If the pattern failed to compile there, `object
+Chat` would fail to load (the fallback in `spans` covers matching only), which is why the ICU run matters.
 
 ## Validation
 
@@ -41,4 +43,8 @@ engine keeps its backtrack stack on the heap, so its limit was not measured.
   of 1,259 after review 4. Re-run after each later review round.
 - Review 5: the nested bold inside an italic now holds code too (`*a **b `c*d` e** f*`), the rule is
   built from named parts, and `spans` falls back to the text as typed if the engine throws.
-- Not run: a device or emulator, so Android's ICU engine itself (see Weakest part).
+- The assembled rule compiled and run on ICU 78.1's C engine (uregex) on this Mac: the named cases and
+  every long-line case above, no error.
+- Reviews 6 to 8 and a fresh blind read: fuzzing against the board's own pjRichSpans found no input that
+  main drew like the board and this branch does not.
+- Not run: a device or emulator, so a phone's own ICU build (see Weakest part).
