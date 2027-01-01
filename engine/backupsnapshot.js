@@ -383,7 +383,6 @@ function keepKeysOf(v) {
   return Object.keys(out).length ? out : undefined;
 }
 
-/* kosmos#10517 slice 2: `buf` (a JSON object) with only `keys`, or null when it is not a JSON object. */
 /* { kept } | { kind: 'notObject' } (a SyntaxError or a parse that is not an object: decided by the bytes, so a stat entry
    may cache it as SKIPPED) | { kind: 'unread' } (any other throw, which can be transient: no entry). kosmos#10544 c2b D4.
    kind, not why: neither ever reaches a person (the skip record keeps its own why), so neither needs plain words. */
@@ -1044,22 +1043,35 @@ async function snapshotInner(input, deps, added, state, fail) {
   };
 
   /* kosmos#10544 c2b (plan poolwire-10544 section 3): each file's stat entry, built beside the walk. The tag, the set's
-     build count and readStartMs are read once when the file's read begins; the entry is pushed only when the tag and
-     the build count read the same at push time and the stat is not racy. Any throw drops every entry, never the
+     build count and readStartMs are read once when the file's read begins; the entry is pushed only when the build count
+     reads the same at push time and the stat is not racy. Any throw drops every entry, never the
      backup. statClock is the real wall clock (never deps.now, which tests fake). */
   const scan = typeof deps.scanFile === 'function' ? deps.scanFile : scanFile;
   const statClock = typeof deps.statClock === 'function' ? deps.statClock : Date.now;
   const rulesHash = state.statEntries ? scanRulesHash() : null;
   let eb = null;   // the entry being built for the current file, or null
   const dropEntries = () => { state.statEntriesDropped = true; eb = null; };
+  /* The tag and the scan keys, kept per build of the known-secrets set (code review c2b 1 W5): the tag changes only when
+     setKnownSecrets rebuilds, and every rebuild (one that throws included) raises knownSetBuilds, so one HMAC per build
+     and one key string per distinct (keepKeys, lineBlocks) serve every file, instead of two HMACs and a new 64-character
+     string per file (about 5 s and 57 MiB at 500,000 files). */
+  let keyCache = null;   // { builds, tag, keys: Map(tuple -> scan key) }
+  const scanKeyFor = (f, builds) => {
+    if (!keyCache || keyCache.builds !== builds) keyCache = { builds, tag: knownSecretsTag(poolNamingKey), keys: new Map() };
+    if (keyCache.tag === null) return null;
+    const tuple = JSON.stringify([Array.isArray(f.keepKeys) ? f.keepKeys : null, !!f.lineBlocks]);
+    let key = keyCache.keys.get(tuple);
+    if (key === undefined) { key = scanKeyOf(f, { tag: keyCache.tag, rulesHash, maxText }); keyCache.keys.set(tuple, key); }
+    return key;
+  };
   const startEntry = (f) => {
     eb = null;
     if (!state.statEntries || state.statEntriesDropped) return;
     try {
       if (typeof deps.entryHook === 'function') deps.entryHook(f);
-      const tag = knownSecretsTag(poolNamingKey);
-      const key = scanKeyOf(f, { tag, rulesHash, maxText });
-      if (key !== null) eb = { f, key, tag, builds: knownSetBuilds(), readStartMs: statClock(), names: [], sealedBytes: 0 };
+      const builds = knownSetBuilds();
+      const key = scanKeyFor(f, builds);
+      if (key !== null) eb = { f, key, builds, readStartMs: statClock(), names: [], sealedBytes: 0 };
     } catch { dropEntries(); }
   };
   const pushEntry = (skippedEntry) => {
@@ -1067,7 +1079,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     eb = null;
     if (!b || !state.statEntries || state.statEntriesDropped) return;
     try {
-      if (knownSecretsTag(poolNamingKey) !== b.tag || knownSetBuilds() !== b.builds) return;   // reloaded during the file
+      if (knownSetBuilds() !== b.builds) return;   // rebuilt during the file (A, B, A included): the tag alone cannot see that
       if (!Number.isFinite(b.readStartMs)) return;
       const before = BigInt(Math.floor(b.readStartMs) - RACY_MARGIN_MS) * 1000000n;
       if (!(BigInt(b.f.mtimeNs) < before && BigInt(b.f.ctimeNs) < before)) return;   // racy, or a stamp in the future
