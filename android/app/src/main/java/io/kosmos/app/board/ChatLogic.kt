@@ -1206,13 +1206,35 @@ object Chat {
     // An italic may hold a bold run (`*a **b** c*`, `***both***`), as on the board, which makes the bold first and the
     // italics around it; an italic star never closes against the start of a `**`. Its body takes a code span whole, so
     // a star or underscore inside code never closes it (the board takes code out first): "* run `rm *.tmp` now" keeps
-    // its code, and `*a `b` c*` is italic around the code. Its plain runs are taken whole (possessive, so never given
-    // back), so the matcher steps by run, not by character: a long unclosed line cannot overflow its stack or backtrack.
+    // its code, and `*a `b` c*` is italic around the code.
     // The italic rules' word characters are written out ASCII, as JavaScript's \w is (the board's pjInline): Android's ICU
     // reads \w as any Unicode letter, so "café_x_" would stay plain on the phone and be italic on the board and in tests.
     // A link's words are at most 2000 characters, so a long line of "[" with no "](" is scanned a bounded way from each
     // one, never to the end of the line (iteration 4 review: quadratic on a pathological agent message).
-    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // The emphasis bodies are built from named parts so each arm reads a code span the same way. [tick] is a code span,
+    // or a lone backtick (one with no closing backtick later on its line, or one right before another backtick, so an
+    // empty pair too), which is plain text as the board reads it. [emphasisBody] is one possessive group of parts that
+    // never overlap (a character other than the mark, a nested bold, a code span, a lone backtick), so the matcher never
+    // backtracks into it and Java's engine loops over it without a stack frame per part
+    // (ChatMarkdownTest.emphasisOverManyBackticksDoesNotOverflow). Android's ICU engine is unmeasured: see [spans].
+    private const val tick = """`[^`\n]+`|`(?![^`\n]+`)"""
+    private fun emphasisBody(mark: String, nested: String? = null) =
+        "(?:" + listOfNotNull("""[^$mark\n`]""", nested, tick).joinToString("|") + ")++"
+    private val boldBody = emphasisBody("*")
+    private val strikeBody = emphasisBody("~")
+    private val underBody = emphasisBody("_")
+    private val italicBody = emphasisBody("*", """\*\*${boldBody}\*\*""")
+    private val underItalicBody = emphasisBody("_", """__${underBody}__""")
+    private val inline = Regex(
+        """\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)""" +
+            """|\*\*(${boldBody})\*\*|`([^`\n]+)`|~~(${strikeBody})~~|__(${underBody})__""" +
+            """|(?<![*A-Za-z0-9_])\*(${italicBody})\*(?![*A-Za-z0-9_])""" +
+            """|(?<![A-Za-z0-9_])_(${underItalicBody})_(?![A-Za-z0-9_])""" +
+            """|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+
+    /** Every match of the inline rule in [text], with no fallback: [spans] catches what this throws, and the tests call
+     *  it directly so an engine failure shows as a failure instead of as the text read plain. */
+    internal fun inlineMatches(text: String): List<MatchResult> = inline.findAll(text).toList()
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
@@ -1221,7 +1243,11 @@ object Chat {
     fun spans(text: String): List<Span> {
         val out = ArrayList<Span>()
         var i = 0
-        for (m in inline.findAll(text)) {
+        // Android's ICU engine keeps its backtrack stack on the heap, with a limit no device run has measured here: a
+        // message past it reads as typed rather than failing to draw its bubble.
+        val found = try { inlineMatches(text) } catch (e: StackOverflowError) { null } catch (e: RuntimeException) { null }
+            ?: return listOf(Span.Text(text))
+        for (m in found) {
             if (m.range.first > i) out.add(Span.Text(text.substring(i, m.range.first)))
             val g = m.groups
             var end = m.range.last + 1

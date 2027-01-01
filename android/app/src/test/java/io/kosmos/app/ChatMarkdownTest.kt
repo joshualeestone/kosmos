@@ -287,6 +287,75 @@ class ChatMarkdownTest {
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }
 
+    /** Review 3: an unclosed mark followed by thousands of backticks or code spans (a message holds 10,000
+     *  characters) reads as typed instead of overflowing the matcher's stack, in every emphasis arm. */
+    @Test fun emphasisOverManyBackticksDoesNotOverflow() {
+        for (mark in listOf("**", "__", "~~", "*", "_")) {
+            for (tail in listOf("`".repeat(9_000), "`a` ".repeat(2_400), "`a`".repeat(3_000))) {
+                val typed = mark + " " + tail
+                // The rule itself, past the fallback in spans (which would read an overflow as plain text and pass).
+                Chat.inlineMatches(typed)
+                val all = Chat.spans(typed)
+                val read = all.filterIsInstance<Chat.Span.Text>()
+                assertEquals("only text runs", all.size, read.size)
+                // The mark stays as typed, and nothing is emphasised.
+                assertTrue(read.first().text.startsWith(mark + " "))
+                assertTrue(read.none { it.bold || it.italic || it.strike })
+                // The code spans are still code (the fallback would have none).
+                if (tail.contains("a")) assertTrue("$mark over code spans keeps the code", read.any { it.code })
+            }
+        }
+        // Closed, the same run is emphasis around all of it, in every arm.
+        for ((mark, emphasised) in listOf<Pair<String, (Chat.Span.Text) -> Boolean>>(
+            "**" to { it.bold }, "__" to { it.bold }, "~~" to { it.strike }, "*" to { it.italic }, "_" to { it.italic })) {
+            val typed = mark + "x " + "`a` ".repeat(2_400) + "x" + mark
+            Chat.inlineMatches(typed)
+            val closed = Chat.spans(typed)
+            assertTrue("$mark closed over 2,400 code spans", closed.all { emphasised(it as Chat.Span.Text) })
+        }
+    }
+
+    /** Sonya Blade's second read (#8046): bold, `__` and strike take a code span whole, as the italics do, so code that
+     *  holds the same mark keeps the emphasis around it instead of leaving the marks on screen. */
+    @Test fun boldAndStrikeHoldCodeThatHoldsTheirMark() {
+        assertEquals(listOf(Chat.Span.Text("Run ", bold = true), Chat.Span.Text("rm *.tmp", code = true, bold = true), Chat.Span.Text(" first", bold = true)),
+            Chat.spans("**Run `rm *.tmp` first**"))
+        assertEquals(listOf(Chat.Span.Text("use ", bold = true), Chat.Span.Text("my_var", code = true, bold = true), Chat.Span.Text(" now", bold = true)),
+            Chat.spans("__use `my_var` now__"))
+        assertEquals(listOf(Chat.Span.Text("old ", strike = true), Chat.Span.Text("a~b", code = true, strike = true)),
+            Chat.spans("~~old `a~b`~~"))
+        // Control: code with no mark inside was bold around it before this change too.
+        assertEquals(listOf(Chat.Span.Text("see ", bold = true), Chat.Span.Text("snake_case", code = true, bold = true)),
+            Chat.spans("**see `snake_case`**"))
+        // A backtick with no partner is plain, so the bold still closes around it.
+        assertEquals(listOf(Chat.Span.Text("it`s", bold = true)), Chat.spans("**it`s**"))
+        // Two backticks side by side open no code (the board's code needs text between), so the marks still close.
+        assertEquals(listOf(Chat.Span.Text("it``s", bold = true)), Chat.spans("**it``s**"))
+        assertEquals(listOf(Chat.Span.Text("a `` b", strike = true)), Chat.spans("~~a `` b~~"))
+        // The board's code rule then pairs the second and third backticks (a one-space code span), and so does this.
+        assertEquals(listOf(Chat.Span.Text("x `", bold = true), Chat.Span.Text(" ", code = true, bold = true), Chat.Span.Text("y` z", bold = true)),
+            Chat.spans("**x `` `y` z**"))
+        // A backtick with a partner opens code, and the bold does not close inside it: the code stays code.
+        assertEquals(listOf(Chat.Span.Text("**a "), Chat.Span.Text("b** c", code = true)), Chat.spans("**a `b** c`"))
+        // The italics read a lone backtick as the board does, too: plain text inside the italic.
+        assertEquals(listOf(Chat.Span.Text("it`s", italic = true)), Chat.spans("*it`s*"))
+        assertEquals(listOf(Chat.Span.Text("it``s", italic = true)), Chat.spans("_it``s_"))
+        // A bold nested in an italic holds code that holds its mark, as the board draws it (code first, then bold, then
+        // italics), so no mark is left on screen.
+        assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b ", bold = true, italic = true),
+            Chat.Span.Text("c*d", code = true, bold = true, italic = true), Chat.Span.Text(" e", bold = true, italic = true),
+            Chat.Span.Text(" f", italic = true)), Chat.spans("*a **b `c*d` e** f*"))
+        assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b ", bold = true, italic = true),
+            Chat.Span.Text("x_y", code = true, bold = true, italic = true), Chat.Span.Text(" c", bold = true, italic = true),
+            Chat.Span.Text(" d", italic = true)), Chat.spans("_a __b `x_y` c__ d_"))
+        // Control: plain bold and strike are unchanged.
+        assertEquals(listOf(Chat.Span.Text("x", bold = true), Chat.Span.Text(" "), Chat.Span.Text("y", strike = true)), Chat.spans("**x** ~~y~~"))
+        // A long line that opens ** and never closes it reads as typed.
+        val long = "x ".repeat(5_000)
+        assertEquals(listOf(Chat.Span.Text("** " + long)), Chat.spans("** " + long))
+        assertEquals(listOf(Chat.Span.Text("~~ " + long)), Chat.spans("~~ " + long))
+    }
+
     /** Round 9 review: kept readings can be let go, and are read again when next asked for. */
     @Test fun keptReadingsAreForgottenAndReadAgain() {
         val text = "| a | b |\n|---|---|\n| 1 | 2 |\nforget-test-" + System.nanoTime()
