@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,8 +31,11 @@ class ChatTallMessageFocusTest {
     private fun show(texts: List<String> = listOf((1..200).joinToString("\n") { "Line $it of the long answer." })) {
         val rows = Chat.parseRows(texts.mapIndexed { i, text -> mapOf("id" to "m$i", "from" to "dana", "text" to text,
             "at" to "2026-12-05T10:%02d:00Z".format(i)) })
+        show(ChatPoller.State(thread = Chat.Thread(rows, 0)))
+    }
+    private fun show(state: ChatPoller.State) {
         rule.setContent {
-            ChatScreen(name = "Dana", state = ChatPoller.State(thread = Chat.Thread(rows, 0)), draft = "", onDraft = {},
+            ChatScreen(name = "Dana", state = state, draft = "", onDraft = {},
                 onSend = { _, _ -> true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = {},
                 currentDraft = { "" }, now = now, clock = { now }, session = "dana")
         }
@@ -130,5 +134,26 @@ class ChatTallMessageFocusTest {
         val top = at()
         assertTrue(page(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
         assertTrue("moved down: $top to ${at()}", at() > top)
+    }
+
+    /** kosmos#12087: unsent messages shown before any conversation was read, in a box of their own, as it opens. */
+    @Test fun `showing an unsent message taller than its box is refused as the box opens, and the scroll made`() {
+        show(ChatPoller.State(pending = listOf(Chat.Pending("u1", (1..200).joinToString("\n") { "Line $it of the unsent message." },
+            now - 60_000, Chat.PendingState.Failed("Dana is busy")))))
+        val message = rule.onNode(hasText("Line 5 of the unsent message.", substring = true) and hasAnyAncestor(hasScrollAction()))
+            .fetchSemanticsNode()
+        val box = rule.onNode(hasScrollAction()).fetchSemanticsNode()
+        assertTrue("premise: its top is in view, below the box's", message.positionInRoot.y > box.positionInRoot.y)
+        assertTrue("premise: its foot is below the box",
+            message.positionInRoot.y + message.size.height > box.positionInRoot.y + box.size.height)
+        fun at() = rule.onNode(hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val before = at()
+        val said = rule.runOnIdle {
+            (message.root as ViewRootForTest).view.accessibilityNodeProvider
+                .performAction(message.id, AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id, null)
+        }
+        rule.waitForIdle()
+        assertFalse(said)
+        assertTrue("the scroll itself was made: $before to ${at()}", at() > before)
     }
 }

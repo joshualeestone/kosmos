@@ -93,7 +93,7 @@ class ChatFixtureActivity : ComponentActivity() {
         val perm = mapOf("kind" to kind, "target" to if (kind == "delete") "rm -rf build/old-drafts" else "newsletter-dec.docx",
             "says" to if (kind == "delete") "Bash command" else "Edit file", "allow" to 1, "deny" to 3, "request" to "0123456789abcdef".repeat(4),
             "reason" to "To apply your edits to the draft.",
-            "detail" to (1..20).joinToString("\n") { "@@ -$it,1 +$it,1 @@ line $it of the change" })
+            "detail" to (1..intent.getIntExtra("detaillines", 20)).joinToString("\n") { "@@ -$it,1 +$it,1 @@ line $it of the change" })
         val permRow = mapOf("at" to "2026-12-05T15:19:00Z", "text" to "Do you want to make this edit?", "kind" to "question", "permission" to perm)
         val permChoices = Chat.parseChoices(mapOf(
             "asking" to true, "asked" to "Do you want to make this edit?", "messages" to listOf(permRow),
@@ -167,6 +167,9 @@ class ChatFixtureActivity : ComponentActivity() {
                 "from" to "dana", "text" to "* " + "an unclosed star, ".repeat(550)) + bigTableRows), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
+            // kosmos#12087: one unsent message taller than its box, before any conversation was read.
+            "unsentlong" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering, pending = listOf(Chat.Pending("u1",
+                (1..60).joinToString("\n") { "Line $it of the unsent message." }, now - 60_000, Chat.PendingState.Failed("Dana is busy"))))
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
             // kosmos#8046 slice D: the newest message taller than the screen, ending in a line that names itself, for the
             // follow to the newest message over the working line's room.
