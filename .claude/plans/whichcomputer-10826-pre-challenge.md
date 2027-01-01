@@ -153,3 +153,13 @@ CI on ae2b3e4e77 failed the platform guard (tools.node-platform-10135.test.js, t
 NITs left as recorded. converged stays false (the 8-round cap above still applies to this run).
 
 Validation after the fix and rebase: validation helper (queued-heavy turn 09:15) VALIDATION rc=0, AUDIT rc=0, test:pre-pr 1065 tests 1064 pass 0 fail. Scoped pre-PR set, not the full suite; CI runs the rest. Hash baeae8cff449.
+
+### Rebase, 2027-01-01 (Angel, adopting from Kano)
+
+Rebased onto kosmos main 7b2502215f (clean, 15 commits). Focused tests 91/91. Blind review of the rebased diff (opus):
+0 BLOCKER, 0 WARNING, 0 CONVENTION, 3 NIT: the comments said any negation is refused while the anchor stops only a
+leading one (fixed: comments now say so, with the reason); the model rides change sends too (as the tick comment says;
+the coordinator accepts either); one long header comment line (left). The review loop rule now runs until a round has
+no BLOCKER, WARNING or CONVENTION (the 8-round cap is withdrawn): this round is that round. Validation on the fixed
+head through the queue: typescript stack, test:pre-pr 1082 tests, 1081 pass, 0 fail, 1 skipped, build, PASSED
+(hash 00bf7f4efbff). The diff_hash in the header predates the rebase.
