@@ -1,20 +1,25 @@
-# runsplit-12108: binaryClean's runs view must not overflow on one long line (kosmos#12108)
+# runsplit-12108: binaryClean's runs views must not overflow on one long run (kosmos#12108)
 
 ## Finished looks like
-A file holding a NUL and one printable line of 8 MiB or more is stored by the backup scan (main refuses it as
-unchecked), proven by a test that fails under the match form; and the #5535 split-key arm fails when the joined view
-is removed.
+A file holding a NUL and one printable line of 8 MiB or more is checked (binaryClean returns, does not throw) and
+stored, where main throws and refuses it as unchecked; proven by a test that fails under the {8,} form.
 
 ## Change
-- runsOf in binaryClean takes runs with split on non-printable bytes and a length filter, not match(/[...]{8,}/g),
-  which overflows the regex stack on one run from 8 MiB (measured 4 MiB fine, 8 MiB RangeError). Same approach as
-  #12107's joined view. The character class is unchanged (printable ASCII and tab; newline still ends a run).
-- #5535 test: add an arm splitting sk-ant-api03- from its body and the body again, with a precondition that no piece
-  fires alone, so it fails without the joined view (the old arm's 46-character remainder fires long_token alone).
+- runsOf, and the joined view's runs (from #12107, stacked), match runs as {8} then * instead of {8,}. V8 overflows
+  its regex stack on {8,} over one run of 8 MiB or more (measured: 4 MiB fine, 8 MiB RangeError; {8}* fine on a
+  64 MiB run). Same runs: a test compares both forms on mixed input, edges included.
+- Rejected: split on non-printables plus a length filter (the first version). It builds every short piece of a random
+  file: a 64 MiB random JPEG peaked at 1.6 GB and 1.5 s, against 0.57 GB and 0.2 s with match. {8}* measured
+  0.62 GB and 0.25 s. Long non-printable runs are fine with both (16 MiB of zeros after a WAV header, 16 MiB of 0x80,
+  64 MiB of zeros: all stored).
+
+## Dropped from the card
+Item 2 (the #5535 split-key test cannot fail) was wrong as a claim about the TEST: its sk-ant- arm passes without the
+joined view, but its password arm fails without it (measured), so the test guards the view. Nothing to change.
 
 ## Stacked on
 binjoin-12105 (PR #12107, same function). Rebase onto main once it merges.
 
 ## Weakest premise
-That split and filter return exactly the runs match returned. Both take maximal runs of the same class; a test
-compares them on mixed input.
+That V8 keeps handling {8}* without recursion at these sizes. Pinned by the 8 MiB test, which runs in CI on every
+change to this file.
