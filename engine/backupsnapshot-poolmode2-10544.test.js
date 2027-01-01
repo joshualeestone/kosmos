@@ -493,7 +493,7 @@ test('C15 memory: a 32 MiB file\'s items hold copies, not the file buffer; a sea
     const { hpkeKeyPair } = require(path.join(E, 'hpke')), sm = require(path.join(E, 'secretmask')), snap = require(path.join(E, 'backupsnapshot'));
     sm.setKnownSecrets(['a-known-secret-for-the-child-Jx']);
     (async () => {
-      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kbpool15-')), root = path.join(base, 'kosmos');
+      const base = fs.mkdtempSync(path.join(${JSON.stringify(SANDBOX)}, 'kbpool15-')), root = path.join(base, 'kosmos');   // the parent's test.after removes it
       fs.mkdirSync(path.join(root, 'a'), { recursive: true });
       const buf = crypto.randomBytes(32 * 1024 * 1024); for (const i of [10, 333, 4097]) buf[i] = 0;   // NULs in the first 8 KiB, not UTF-16: looksLikeText is false
       fs.writeFileSync(path.join(root, 'a', 'big.bin'), buf);

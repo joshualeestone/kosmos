@@ -1920,3 +1920,23 @@ Blind sonnet round: 0 B, 3 W, 0 C, 2 N. All folded; tests only, the engine is un
 
 Weakest premise: the W1 extend arm's moved answer rests on the fake relay's extendBucket2 URL being the pass's first
 answer; the arm asserts /extend came first, but not that no grant was made before it.
+
+### Review round 10 (01-01)
+
+Blind opus round: 0 B, 1 W, 0 C, 5 N. All folded.
+
+- W1: C37 has a bytes arm: chargeAtRemaining with the run's objects and one byte past its bytes ends budget after one
+  storeBatch call. Mutant (bytes half deleted) red.
+- N2: pinOf gives an array bucket a prefix nothing accepts (so it is refused) and reads an object's prefix once; an
+  array's prefix getter is never read (C1 arm asserts 0 reads). Mutant (array passed through) red.
+- N3: storeBatch's prefix is adopted only when the run has none, as the pass's is; an ok storeBatch answer naming
+  another prefix than the run's ends moved/bucket (C20 keys arm, same-bucket CONTROL). Mutant red. Call: only an ok
+  answer is turned into a move; a failing one keeps its own end, as the contract says of every failing answer.
+- N4: the doc comment says a storeBatch figure is adopted only "not past the run's charge", and states the bucket rule.
+- N5: C15's child makes its kbpool15-* folder under the parent's SANDBOX, which test.after removes whatever happens.
+  No check changed, so no mutant; no kbpool15-* folder is left in TMPDIR.
+- N6: poolInputProblem's table checks sit in a try, so a throwing names getter is the table refusal, end input (C1
+  arm). Mutant (no try) red.
+
+Weakest premise: N3 is checked through a stand-in storeBatch; the real one already ends moved/bucket on a grant under
+another bucket when it is given the run's, so this arm covers an answer the real callee should never give.

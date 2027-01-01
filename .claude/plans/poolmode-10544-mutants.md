@@ -237,3 +237,12 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C32 W3a r9 | no timer on the re-gate (awaited bare) | yes | rc 1, 1 of 1 failed |
 | C32 W3b r9 | the re-gate timer ignores deps.poolHookMs (POOL_HOOK_MS, 2 min) | yes | rc 1, 1 of 1 failed |
 | C36 N5 r9 | the gate view's skippedExtra is always 0 | yes | rc 1, 1 of 1 failed |
+
+## Review round 10 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C37 W1 r10 | the bytes half of the charge check deleted | yes | rc 1, 1 of 1 failed |
+| C1 N2 r10 | an array bucket passed through uncopied | yes | rc 1, 1 of 1 failed |
+| C20 N3 r10 | storeBatch naming another bucket is not a move | yes | rc 1, 1 of 1 failed |
+| C1 N6 r10 | the table checks outside a try | yes | rc 1, 1 of 1 failed |

@@ -291,6 +291,18 @@ test('C1 input.pool is read once: each of its fields and the bucket prefix, at e
     rev.revoke();
     const r4 = await take(k, w, t, { pool: rev.proxy });
     assert.equal(r4.pool.end, 'input', r4.pool.because);
+    // An array bucket (review round 10 N2) is refused, its prefix never read.
+    let arrayReads = 0;
+    const arr = Object.defineProperty([], 'prefix', { get() { arrayReads += 1; return 'bp/'; } });
+    const ra = await take(k, w, t, { pool: { table: t, bucket: arr, deadlineMs: Date.now() + 60000 } });
+    assert.equal(ra.pool.end, 'input', ra.pool.because);
+    assert.equal(ra.pool.because, 'the pool bucket is neither null nor { prefix }');
+    assert.equal(arrayReads, 0);
+    // A table whose names getter throws (review round 10 N6) is the table refusal, not a throw.
+    const tt = Object.create(t, { names: { get() { throw new Error('unreadable names'); } } });
+    const rt = await take(k, w, t, { pool: { table: tt, bucket: null, deadlineMs: Date.now() + 60000 } });
+    assert.equal(rt.pool.end, 'input', rt.pool.because);
+    assert.equal(rt.pool.because, 'the pool input holds no usable name table');
     // And bucketPrefix stays null on a refusal even with a bucket given (review round 6 N7).
     const rf = await take(k, w, t, { pool: { table: t, bucket: { prefix: 'bp/' }, deadlineMs: Date.now() + 16 * 60 * 1000 } });
     assert.equal(rf.pool.end, 'input');
@@ -949,6 +961,13 @@ test('C37 in c2c: a partial figure ends budget, from a storeBatch answer or the 
     const r4 = await take(k, w, t4, {}, { batchBytes: 1, poolStoreBatch: store4.fn });
     assert.equal(r4.pool.end, 'budget', r4.pool.because);
     assert.equal(store4.calls.length, 1);
+    // The bytes half (review round 10 W1): the objects match the run's, the bytes are one past.
+    const t5 = await newTable();
+    await prime(k, w, t5);
+    const store5 = fakeStore((i, items, run) => (i === 1 ? { remaining: { objects: 90000, bytes: 2 ** 49 }, chargeAtRemaining: { objects: run.charge.objects, bytes: run.charge.bytes + 1 } } : {}));
+    const r5 = await take(k, w, t5, {}, { batchBytes: 1, poolStoreBatch: store5.fn });
+    assert.equal(r5.pool.end, 'budget', r5.pool.because);
+    assert.equal(store5.calls.length, 1);
     // CONTROL: the same full figure WITH its charge is adopted and the run goes on.
     const t3 = await newTable();
     await prime(k, w, t3);
@@ -1008,5 +1027,14 @@ test('C20 keys: an ok storeBatch answer without a usable key for every item ends
     }
     const rc = await take(k, w, await newTable(), {}, { poolStoreBatch: fakeStore((i, items) => ({ proved: new Map(items.map((x) => [x.name, { key: ok(x), lockedUntilMs: Date.now() + 38 * DAY }])) })).fn });
     assert.equal(rc.pool.end, 'noManifest', `CONTROL: a lock inside the ceiling: ${rc.pool.because}`);
+    // storeBatch naming another bucket than the run's given one (review round 10 N3) ends moved/bucket.
+    const given = { pool: { table: await newTable(), bucket: { prefix: 'h/bucket/' }, deadlineMs: Date.now() + 60000 } };
+    const rm = await take(k, w, null, given, { poolStoreBatch: fakeStore(() => ({ bucketPrefix: 'h/bucket2/' })).fn });
+    assert.equal(rm.pool.end, 'moved', rm.pool.because);
+    assert.equal(rm.pool.moved, 'bucket');
+    assert.equal(rm.pool.bucketPrefix, 'h/bucket/');
+    const given2 = { pool: { table: await newTable(), bucket: { prefix: 'h/bucket/' }, deadlineMs: Date.now() + 60000 } };
+    const rmc = await take(k, w, null, given2, { poolStoreBatch: fakeStore(() => ({ bucketPrefix: 'h/bucket/' })).fn });
+    assert.equal(rmc.pool.end, 'noManifest', `CONTROL: the same bucket goes on: ${rmc.pool.because}`);
   } finally { w.done(); }
 });
