@@ -284,6 +284,12 @@ test('C6 the gate answers: malformed ones end gate, go false ends choice, each w
       assert.equal(r.because, FIXED, label);
       assert.equal(mac.n + pass.calls.length, 0, label);
     }
+    let reads = 0;
+    const shifty = Object.assign(GO(), {});
+    Object.defineProperty(shifty, 'remaining', { enumerable: true, get() { reads += 1; return reads === 1 ? { ...REM } : { objects: -1, bytes: 0 }; } });
+    const rs = await take(k, w, t, {}, { poolGate: () => shifty });
+    assert.equal(rs.pool.end, 'noManifest', rs.pool.because);
+    assert.equal(reads, 1, 'the gate answer is read once (review round 2 N5)');
     const pass = fakePass();
     const r = await take(k, w, t, {}, { poolGate: () => ({ go: false }), poolExtendPass: pass.fn });
     assert.equal(r.pool.end, 'choice');
@@ -380,7 +386,10 @@ test('C12 the re-gate answers: a throw, go false and a malformed answer end rega
   const w = tree({ 'a/one.txt': text(20) });
   const k = keys(), t = await newTable();
   try {
-    for (const [label, regate] of [['a throw', () => { throw new Error('x'); }], ['go false', () => ({ go: false })], ['malformed', () => ({ go: true, worstCase: { objects: 1 } })]]) {
+    const RG = (over) => Object.assign({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }, over);
+    for (const [label, regate] of [['a throw', () => { throw new Error('x'); }], ['go false', () => ({ go: false })], ['malformed', () => ({ go: true, worstCase: { objects: 1 } })],
+      ['a null count', () => RG({ worstCase: { objects: null, bytes: 1 } })], ['a negative', () => RG({ worstCase: { objects: -1, bytes: 1 } })],
+      ['NaN', () => RG({ weeklyCost: { objects: NaN, bytes: 1 } })]]) {
       const store = fakeStore();
       const r = await take(k, w, t, {}, { poolRegate: regate, poolStoreBatch: store.fn });
       assert.equal(r.pool.end, 'regate', label);
@@ -390,6 +399,12 @@ test('C12 the re-gate answers: a throw, go false and a malformed answer end rega
     assert.equal(r1.pool.end, 'noManifest', 'no remaining accepted');
     const r2 = await take(k, w, t, {}, { poolRegate: () => ({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK }, remaining: { objects: 0, bytes: 0 } }) });
     assert.equal(r2.pool.end, 'noManifest', 'a re-gate remaining is ignored');
+    // Review round 2 N5: the answer is copied first and the copy validated, so each field is read once.
+    let reads = 0;
+    const shifty = { go: true, weeklyCost: { ...WK }, get worstCase() { reads += 1; return reads === 1 ? { ...WC } : { objects: -1, bytes: 1 }; } };
+    const r3 = await take(k, w, t, {}, { poolRegate: () => shifty });
+    assert.equal(r3.pool.end, 'noManifest', r3.pool.because);
+    assert.equal(reads, 1, 'the re-gate answer is read once');
   } finally { w.done(); }
 });
 
@@ -637,7 +652,10 @@ test('C35 (c) the gate timer on a real epoch clock and the far-deadline refusal'
   const k = keys(), t = await newTable();
   try {
     const deadlineMs = Date.now() + 14 * 60 * 1000;
-    assert.ok(deadlineMs > 2 ** 31 - 1, 'premise: the deadline is past the timer ceiling');
+    // The gate's delay is deadlineMs - now(), 14 minutes here. The premise is about the ABSOLUTE deadline: a timer given
+    // deadlineMs itself would pass setTimeout's ceiling and fire at once. (The TIMER_MAX_MS clamp is a guard that the
+    // 15-minute refusal makes unreachable.)
+    assert.ok(deadlineMs > 2 ** 31 - 1, 'premise: the absolute deadline is past the timer ceiling, so a timer given it would fire at once');
     const pass = fakePass();
     const r = await take(k, w, t, { pool: { table: t, bucket: null, deadlineMs } }, { poolGate: () => new Promise((res) => setTimeout(() => res(GO()), 10)), poolExtendPass: pass.fn });
     assert.equal(r.pool.end, 'noManifest', r.pool.because);
@@ -814,5 +832,47 @@ test('C37 in c2c: a partial figure after a full one is not adopted', async () =>
     assert.equal(walk.length, 1, 'premise: one walk re-gate, after batches 1 and 2');
     assert.deepEqual(walk[0].remaining, R);
     assert.deepEqual(walk[0].chargeAtRemaining, { objects: 1, bytes: 0 });
+    // Review round 2 W1: a full remaining with no chargeAtRemaining is not adopted (the run's later, larger charge
+    // would grant more room than the relay did): the gate's figure and its charge stand.
+    const t2 = await newTable();
+    await prime(k, w, t2);
+    t2.setStat(Object.assign({}, t2.statOf('a/three.txt'), { names: [crypto.createHash('sha256').update('d').digest('hex')] }));
+    const seen2 = [];
+    const store2 = fakeStore((i) => (i === 1 ? { remaining: { objects: 5, bytes: 5 }, chargeAtRemaining: null } : {}));
+    const r2 = await take(k, w, t2, {}, { batchBytes: 1, poolStoreBatch: store2.fn, poolRegate: (v) => { seen2.push(v); return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
+    assert.equal(r2.pool.end, 'noManifest', r2.pool.because);
+    const walk2 = seen2.filter((v) => v.phase === 'walk');
+    assert.equal(walk2.length, 1, 'premise: one walk re-gate');
+    assert.deepEqual(walk2[0].remaining, REM, 'the older figure is kept');
+    assert.deepEqual(walk2[0].chargeAtRemaining, { objects: 0, bytes: 0 });
+  } finally { w.done(); }
+});
+
+test('C20 items: a pool batch is flushed at the item limit as well as at batchBytes (review round 2 W4)', async () => {
+  const w = tree({ 'a/1.txt': text(20, '1'), 'a/2.txt': text(20, '2'), 'a/3.txt': text(20, '3'), 'a/4.txt': text(20, '4'), 'a/5.txt': text(20, '5') });
+  const k = keys();
+  try {
+    assert.equal(snap.POOL_BATCH_ITEMS, 10000);
+    const all = fakeStore();
+    const r0 = await take(k, w, await newTable(), {}, { poolStoreBatch: all.fn });
+    assert.equal(r0.pool.end, 'noManifest', r0.pool.because);
+    assert.deepEqual(all.calls.map((c) => c.names.length), [5], 'CONTROL: under both limits, one batch');
+    const two = fakeStore();
+    const r = await take(k, w, await newTable(), {}, { poolStoreBatch: two.fn, poolBatchItems: 2 });
+    assert.equal(r.pool.end, 'noManifest', r.pool.because);
+    assert.deepEqual(two.calls.map((c) => c.names.length), [2, 2, 1]);
+  } finally { w.done(); }
+});
+
+test('C20 keys: an ok storeBatch answer without a usable key for every item ends weekly, and nothing is stored (review round 2 N8)', async () => {
+  const w = tree({ 'a/1.txt': text(20, '1') });
+  const k = keys();
+  try {
+    for (const [label, key] of [['an empty key', ''], ['a number', 5], ['no key', undefined]]) {
+      const store = fakeStore((i, items) => ({ proved: new Map(items.map((x) => [x.name, { key, lockedUntilMs: FLOOR() + DAY }])) }));
+      const r = await take(k, w, await newTable(), {}, { poolStoreBatch: store.fn });
+      assert.equal(r.pool.end, 'weekly', label);
+      assert.equal(r.pool.stored, undefined, label);
+    }
   } finally { w.done(); }
 });

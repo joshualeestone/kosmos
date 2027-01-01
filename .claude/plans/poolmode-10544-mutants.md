@@ -152,3 +152,15 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C31 | storeBatch returning no demoted (Set form) | yes | rc 1, 1 of 1 failed |
 | C31 | demotedBefore not subtracted (Set form) | yes | rc 1, 1 of 1 failed |
 | C32 | the re-gate awaited bare (hook now rejects after 3 s) | yes | rc 1, 1 of 1 failed |
+
+## Review round 2 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C37 W1 | a full remaining with a null chargeAtRemaining adopted at the run's charge | yes | rc 1, 1 of 1 failed |
+| C20 items | no item limit (bytes only) | yes | rc 1, 1 of 1 failed |
+| C20 items | POOL_BATCH_ITEMS 20000 | yes | rc 1, 1 of 1 failed |
+| C20 keys | a present entry with any key accepted | yes | rc 1, 1 of 1 failed |
+| C12 N5 | the re-gate answer validated on the original, then copied (two reads) | yes | rc 1, 1 of 1 failed |
+| C6 N5 | the gate remaining read again from the original | yes | rc 1, 1 of 1 failed |
+| C12 N9 | the re-gate counts not validated (poolPair dropped on worstCase) | yes | rc 1, 1 of 1 failed |
