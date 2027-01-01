@@ -181,3 +181,9 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C35 (c) N6 | past set before the usable-clock refusal | yes | rc 1, 1 of 1 failed |
 | C37 W3 | a partial pass figure not refused | yes | rc 1, 1 of 1 failed |
 | C37 W3 | a partial storeBatch figure not refused | yes | rc 1, 1 of 1 failed |
+
+## Review round 5 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C17 W1 | the tEnd period check moved above the nothing check | yes | rc 1, 1 of 2 failed |

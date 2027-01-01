@@ -517,9 +517,15 @@ test('C17 endings: each forced ending falls through with the fixed sentence and 
     assert.equal(ro.pool.newPeriod, true);
     // only empty files: nothing (before the period check, even with an advancing clock)
     const e = tree({ 'a/empty.txt': Buffer.alloc(0) });
-    let calls = 0;
-    const re = await take(k, e, t, {}, { now: () => { calls += 1; return calls > 6 ? Date.now() + 3 * WEEK : Date.now(); } });
+    // The clock jumps three weeks from the first reading after the after-gate deadline check, so any period check
+    // placed above the nothing check would read the new period (review round 5 W1).
+    let calls = 0, gated = false, afterGate = 0;
+    const re = await take(k, e, t, {}, {
+      poolGate: () => { gated = true; return GO(); },
+      now: () => { calls += 1; if (!gated) return Date.now(); afterGate += 1; return afterGate > 1 ? Date.now() + 3 * WEEK : Date.now(); } });
     common(re, 'nothing', 'only empty files');
+    assert.equal(calls, 5, 'premise: five clock readings (first, prediction, predictFiles, gate timer, after-gate check); a new one must be placed deliberately');
+    assert.equal(afterGate, 1, 'premise: only the after-gate check read the clock after the gate');
     e.done();
     // a throwing scan on the second file: threw
     let scans = 0;
