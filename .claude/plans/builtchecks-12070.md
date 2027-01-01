@@ -9,7 +9,8 @@ only a project's own long list printed the done-when count.
   counted the same way (a report made by the accept, or before a delivered file was replaced, counted apart; nothing
   when no check was reported). Appended to built rows in acrossLines. Kept between whoLeftWords and whenWords so the
   #9203 printers-source guard reads it.
-- One project's own compact --built list is unchanged (the long list already prints it).
+- One project's own compact --built list is unchanged (the long list already prints it). One project's --mine --built
+  rows print through acrossLines, so they carry the count too (tested).
 
 ## Tests
 - engine/tasklist.builtchecks-12070.test.js: row words, no-report cases, counted-apart cases, --every-project/--mine,
