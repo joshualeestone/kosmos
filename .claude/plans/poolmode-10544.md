@@ -1961,3 +1961,26 @@ Blind sonnet round: 0 B, 1 W, 0 C, 5 N. All folded.
 
 Weakest premise: the W1 arm moves the clock only inside storeBatch, so it shows the ceiling is read after the
 answer, not that no earlier reading (the gate's) is used; the t mutant is the one it was built to catch.
+
+### Review round 12 (01-01)
+
+Blind opus round: 0 B, 1 W, 0 C, 6 N. All folded.
+
+- W1: the gate reads the clock once before the race; a reading below the run's first (t) ends deadline with its own
+  sentence, and the race is capped at deadlineMs - t as well as deadlineMs - tGate. C35 (c) arm: the clock steps back
+  an hour after t, the gate never answers, deadline 300 ms ahead; end deadline with the clock sentence. Mutants: no
+  refusal red; no cap EQUIVALENT while the refusal holds (a reading at or past t cannot leave more than deadlineMs - t);
+  both removed red by timeout. Kept the cap anyway, as the second of two guards.
+- N2: an ok pass answer naming another bucket than the run's set one ends moved/bucket, as storeBatch's does (C29 arm,
+  same-bucket CONTROL). Mutant red.
+- N3: POOL_PASS_ENDS and POOL_WALK_ENDS hold each callee's end list (the pass: weekly, access, moved, poolOff, budget,
+  member; the walk adds breaker, rotate, newPeriod); any other end reads as weekly. C29 arms for each callee with a
+  listed-end CONTROL. Both mutants red.
+- N4: pool mode no longer writes objects: the walk skips a name already in stored, and the nothing check counts stored.
+  The weekly path is unchanged. Mutants (nothing check on objects; no skip of a stored name) red.
+- N5: each proved entry is read once into { key, lockedUntilMs } (in a try: a throwing answer is no entry, weekly), and
+  that copy is checked and kept. C20 keys arm with counting getters. Mutant (the answer kept as given) red.
+- N6: keys() builds ctx.period from the clock at each call in P1 and P2.
+- N7: statentries2's execFileSync has timeout 60000.
+
+Weakest premise: the W1 arm cannot show the cap alone; only the refusal-off mutant with the cap off turns it red.

@@ -45,7 +45,7 @@ const DENIED = [403, {}, '<Error><Code>AccessDenied</Code></Error>'];
 function keys(ctxOver) {
   const member = hpkeKeyPair(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
   return { member, nk, nkId: require('./backupkeys').namingKeyId(nk), dev, poolKey: crypto.randomBytes(32),
-    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: PERIOD, snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
+    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: snap.periodOf(Date.now()), snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
 }
 function tree(files) {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kbpool2-')));

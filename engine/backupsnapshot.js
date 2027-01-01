@@ -152,6 +152,10 @@ const POOL_FALL_BACK = 'the backup could not use the shared store this time, so 
 const POOL_TOP_KEYS = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool']);
 // setTimeout turns a longer delay into 1 ms. A guard only: the far-deadline refusal keeps the gate's delay under 15 minutes.
 const TIMER_MAX_MS = 2147483647;
+// The ends each pool callee may answer (plan poolmode-10544 section 2); any other reads as weekly.
+const POOL_PASS_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member']);
+const POOL_WALK_ENDS = new Set(['weekly', 'access', 'breaker', 'rotate', 'budget', 'newPeriod', 'moved', 'poolOff', 'member']);
+const calleeEnd = (x, ends) => (x && typeof x.end === 'string' && ends.has(x.end) ? x.end : 'weekly');
 // A pool batch is flushed at POOL_BATCH_ITEMS items as well as at batchBytes: an all-free tree holds no sealed bytes.
 const POOL_BATCH_ITEMS = 10000;
 const poolCount = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -860,7 +864,8 @@ function upperBound(f, maxFile) {
  *     precheck, fallThrough false and reason null.
  *   The deadline: the prediction ends predict past it, the gate is raced against what is left of it (end deadline),
  *     and the gate's answer is refused if the clock is past it when it arrives (end deadline).
- *   The gate, once, after the prediction and before anything is sent, raced against the time left to deadlineMs:
+ *   The gate, once, after the prediction and before anything is sent, raced against the time left to deadlineMs
+ *     (never more than deadlineMs less the first reading; a reading below the first ends deadline):
  *     view { files: [{ path, size, dev, ino, mtimeNs, ctimeNs }], predictions (one frozen row per listed file, in
  *     order, from predictFiles), skipped, skippedExtra, maxFile, keyLen (the real pool key length), extendNames (the
  *     names the extend pass will send, lapsed PROVED names included) }, all frozen copies.
@@ -881,6 +886,7 @@ function upperBound(f, maxFile) {
  *   Every ok storeBatch answer proves each item's own pool key at a safe-integer lock from the manifest's floor up
  *     to a clock reading taken then plus LOCK_MAX_MS and an hour (uploadManifest's bound), else end weekly; an
  *     unusable reading there ends failed.
+ *   A callee's failing end outside its list (POOL_PASS_ENDS, POOL_WALK_ENDS) reads as weekly.
  *   noManifest (every batch stored) carries pool.stored, an object of name: { key, lockedUntilMs } for every pool
  *     name this run stored, and pool.pendingDemoted, the demotions no later batch carried; c3 reads both.
  *   The re-gate, once after a pass that succeeds (its demoted may be empty) and before each walk batch while
@@ -1186,8 +1192,12 @@ async function snapshotInner(input, deps, added, state, fail) {
     const short = await shortNamesOf(table, pr.names, ctxManifestLock, pause);
     const viewFiles = Object.freeze(listed.files.map((f) => Object.freeze({ path: f.path, size: f.size, dev: f.dev, ino: f.ino, mtimeNs: f.mtimeNs, ctimeNs: f.ctimeNs })));
     const viewSkipped = Object.freeze(listed.skipped.map((x) => Object.freeze(Object.assign({}, x))));
+    // A clock that stepped back past the run's first reading would give the gate more time than the deadline allows:
+    // such a reading is unusable here, and the race is capped at the deadline's distance from that first reading.
+    const tGate = now();
+    if (!(tGate >= t)) return poolEnd('deadline', 'this computer\'s clock went back before the pool gate');
     const g = await raceHook(() => deps.poolGate(Object.freeze({ files: viewFiles, predictions: vrows, skipped: viewSkipped, skippedExtra: listed.skippedExtra, maxFile, keyLen, extendNames: Object.freeze(short.slice()) })),
-      Math.min(Math.max(pin.deadlineMs - now(), 0), TIMER_MAX_MS));
+      Math.min(Math.max(pin.deadlineMs - tGate, 0), Math.max(pin.deadlineMs - t, 0), TIMER_MAX_MS));
     if (g.timedOut) return poolEnd('deadline', 'the pool gate did not answer before the deadline');
     const ga = g.threw ? null : answerCopy(g.value, true);
     if (ga && ga.go === false) return poolEnd('choice', 'the pool gate chose the weekly backup');
@@ -1205,10 +1215,12 @@ async function snapshotInner(input, deps, added, state, fail) {
     const asked = xr && Array.isArray(xr.asked) ? Math.min(xr.asked.length, short.length) : short.length;
     run.charge.objects -= short.length - asked;
     // From every answer, ok or not (review 3 W2, review 5 W1).
+    const passOtherBucket = !!(xr && typeof xr.bucketPrefix === 'string' && xr.bucketPrefix && state.pool.bucketPrefix && xr.bucketPrefix !== state.pool.bucketPrefix);
     if (xr && typeof xr.bucketPrefix === 'string' && xr.bucketPrefix && !state.pool.bucketPrefix) state.pool.bucketPrefix = xr.bucketPrefix;
     const passDemoted = xr && Array.isArray(xr.demoted) ? xr.demoted : [];
     for (const n of passDemoted) state.pool.demotedNames.add(n);
-    if (!xr || xr.ok !== true) return poolEnd((xr && xr.end) || 'weekly', (xr && xr.because) || 'the extend pass gave no answer', poolStopFields(xr));
+    if (!xr || xr.ok !== true) return poolEnd(calleeEnd(xr, POOL_PASS_ENDS), (xr && xr.because) || 'the extend pass gave no answer', poolStopFields(xr));
+    if (passOtherBucket) return poolEnd('moved', 'the extend pass answered under another bucket than this run\'s', { moved: 'bucket' });
     // A partial figure (a count null) would fail toward more room: the run stops instead (review round 4 W3).
     if (xr.remaining != null && !fullFigure(xr.remaining)) return poolEnd('budget', 'the extend pass answered a partial remaining figure');
     if (asked > 0 && fullFigure(xr.remaining)) { lastRem = pairCopy(xr.remaining); lastAt = pairCopy(run.charge); }
@@ -1393,7 +1405,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const usableFigure = sr && fullFigure(sr.remaining) && fullFigure(sr.chargeAtRemaining)
       && sr.chargeAtRemaining.objects <= run.charge.objects && sr.chargeAtRemaining.bytes <= run.charge.bytes;
     if (usableFigure) { lastRem = pairCopy(sr.remaining); lastAt = pairCopy(sr.chargeAtRemaining); roomDue = true; }
-    if (!sr || sr.ok !== true) return poolEnd((sr && sr.end) || 'weekly', (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
+    if (!sr || sr.ok !== true) return poolEnd(calleeEnd(sr, POOL_WALK_ENDS), (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
     // A figure the run cannot use in full (a count null, or no charge beside it) would let it spend on an older one
     // (review round 4 W3, round 6 W1).
     if (otherBucket) return poolEnd('moved', 'the pool walk answered under another bucket than this run\'s', { moved: 'bucket' });
@@ -1404,14 +1416,15 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (!usable(tLock)) return fail('this computer\'s clock gave no usable time');   // fails closed, as at the start
     const lockMax = tLock + LOCK_MAX_MS + 3600 * 1000;
     for (const it of batch) {
-      const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
+      // Read once: the copy is what is checked and what is kept.
+      let got = null;
+      try { const g0 = sr.proved instanceof Map ? sr.proved.get(it.name) : null; got = g0 && typeof g0 === 'object' ? { key: g0.key, lockedUntilMs: g0.lockedUntilMs } : null; } catch { got = null; }
       // Its own pool key, locked at least to the manifest's floor: what c3's manifest will name (review round 6 N2).
       if (!got || got.key !== poolKeyOf(ctx, it.name) || !Number.isSafeInteger(got.lockedUntilMs) || got.lockedUntilMs < ctxManifestLock
         || !(got.lockedUntilMs <= lockMax)) {   // the bound uploadManifest puts on a lock end (LOCK_MAX_MS)
         return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
       }
-      stored[it.name] = { key: got.key, lockedUntilMs: got.lockedUntilMs };
-      objects[it.name] = got.key;
+      stored[it.name] = got;
     }
     return null;
   };
@@ -1486,7 +1499,7 @@ async function snapshotInner(input, deps, added, state, fail) {
           }
         }
         pieceAt++;
-        if (objects[name] || queued.has(name)) continue;
+        if (name in stored || queued.has(name)) continue;
         estimate += CHUNK_NAME_LEN + 6 + keyLen;   // the real pool key length, known before any grant
         const copy = Buffer.from(piece);
         queued.add(name);
@@ -1540,7 +1553,7 @@ async function snapshotInner(input, deps, added, state, fail) {
       chunks.push({ key: e.key, lockedUntilMs: e.lockedUntilMs });
     }
   }
-  if (poolMode ? !Object.keys(objects).length : !chunks.length) return fail('there is nothing to back up: no file with content (empty files alone make no snapshot, since a manifest must name at least one chunk)', endedAs('nothing'));
+  if (poolMode ? !Object.keys(stored).length : !chunks.length) return fail('there is nothing to back up: no file with content (empty files alone make no snapshot, since a manifest must name at least one chunk)', endedAs('nothing'));
   // A period boundary passed during the run: NO manifest grant is asked for. The manifest is sealed with
   // ctx.period, but the coordinator would file it under the period of the moment it is granted (its key and record), so a
   // restore looking it up by that period could not open it; and its lock would be the new period's, which earlier

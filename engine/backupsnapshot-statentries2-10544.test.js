@@ -260,7 +260,7 @@ test('loading backupsnapshot, backuppoolpredict, backuppoolwalk and backuppoolex
     require(${JSON.stringify(path.join(__dirname, 'backuppoolwalk.js'))});
     require(${JSON.stringify(path.join(__dirname, 'backuppoolextend.js'))});
     const loaded = Object.keys(require.cache).map((p) => require('path').basename(p));
-    console.log(JSON.stringify([['backupsnapshot.js', 'backuppoolwalk.js', 'backuppoolextend.js'].every((n) => loaded.includes(n)), ['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))]));`], { encoding: 'utf8' });
+    console.log(JSON.stringify([['backupsnapshot.js', 'backuppoolwalk.js', 'backuppoolextend.js'].every((n) => loaded.includes(n)), ['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))]));`], { encoding: 'utf8', timeout: 60000 });
   assert.deepEqual(JSON.parse(out.trim()), [true, []]);
 });
 
