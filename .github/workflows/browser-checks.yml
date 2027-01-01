@@ -269,10 +269,11 @@ jobs:
           # server's boot (#11590). They are here on that measured record. If one goes red with no fault in the page, take it off and say
           # so on #11576, which also lists the checks left out and why.
           # kosmos#12074: render-reactpin-11480 (the newest row and its reaction stay in view, in Chromium AND WebKit) joins
-          # because a page-wide CSS rule can move that layout without touching its selectors: #12050 passed its PR, where
-          # the check was not selected, and broke the WebKit arm on main (reverted, 56ce3fcc21). Its record before joining:
-          # 13 of 13 nightly browser-checks-full runs passed with 0 retries (12-19 to 12-31, 5 to 9 s, median 7, both arms).
-          # It asserts layout, not only DOM state, so it is here on that record, like the #11576 nine.
+          # because a web/index.html change its diff selector does not link to it can move that layout: #12050 (a drawn X,
+          # an inline svg and a changed .sbadge-x rule) passed its PR without it (reverted, 56ce3fcc21). Its Linux record
+          # before joining: run alone through this script on 10 hosted ubuntu runs, so each was its job's first WebKit
+          # launch, 10 passed with 0 retries, 7 to 13 s (bcmeasure-12074 run 53061272787). Each of its waits ends on two
+          # animation frames: before that, a job's first WebKit launch failed it 10 of 10 (see #12074).
           KOSMOS_BC_CI_ALLOWLIST: >-
             click-first-run
             render-gated-next
