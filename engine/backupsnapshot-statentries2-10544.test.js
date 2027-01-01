@@ -187,7 +187,8 @@ test('A, B, A reloads ending in a deterministic skip (over twice its size, a lin
   const roots = [{ name: 'log', path: path.join(w.root, 'log'), lineBlocks: ['m.jsonl'] }, { name: 'b', path: path.join(w.root, 'b') }];
   const twice = (p, buf) => (p === 'b/t.txt' ? { action: 'store', data: Buffer.alloc(buf.length * 2 + 2, 0x61) } : bs.scanFile(p, buf));
   // Files walk in path order (b/ before log/), so the reloads are keyed to the log's own pauses: entryHook names the
-  // file whose read begins, and the first two pauses after the log's begin are between its blocks.
+  // file whose read begins; the first pause after it comes before block 1 and the second before block 2 (scanLineBlocks
+  // pauses before each block), so block 1 is masked under B and the rest under A.
   let cur = null, sinceLog = 0;
   const onEntry = (f) => { cur = f.path; sinceLog = 0; };
   const aba = () => counting(() => { if (cur !== 'log/m.jsonl') return; sinceLog += 1; if (sinceLog === 1) sm.setKnownSecrets(SET_B); if (sinceLog === 2) sm.setKnownSecrets(SET_A); });
