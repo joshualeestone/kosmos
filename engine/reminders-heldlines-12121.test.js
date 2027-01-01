@@ -75,3 +75,14 @@ test('end to end: a reminder the sweep holds (Kosmos may not type now) comes out
   assert.equal(lines.length, 1, JSON.stringify(swept.results));
   assert.match(lines[0], /^reminder: r\d+ to homer held: Kosmos does not type into agents now\n$/);
 });
+
+test('heldFor gives the current reason at once, inside the log gap too, with the time that reason began', () => {
+  rem.heldLines([held('r9', 'the agent is not running')], undefined, T0);
+  assert.equal(rem.heldFor('homer', 'r9').because, 'the agent is not running');
+  assert.deepEqual(rem.heldLines([held('r9', 'the agent has only just gone idle')], undefined, T0 + MIN), [], 'the log waits for the gap');
+  assert.deepEqual(rem.heldFor('homer', 'r9'), { because: 'the agent has only just gone idle', since: new Date(T0 + MIN).toISOString() });
+  assert.deepEqual(rem.heldLines([held('r9', 'the agent has only just gone idle')], undefined, T0 + 5 * MIN), [], 'same reason, no line');
+  assert.equal(rem.heldFor('homer', 'r9').since, new Date(T0 + MIN).toISOString(), 'since stays when the reason stays');
+  rem.heldLines([], undefined, T0 + 6 * MIN);
+  assert.equal(rem.heldFor('homer', 'r9'), null, 'no longer due: gone from the book');
+});

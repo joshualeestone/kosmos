@@ -424,13 +424,12 @@ function sweep(o = {}) {
 }
 
 /* kosmos#12121: the board's log line for a due reminder the sweep did not type, and why. Before this, only a typed line
-   was logged, so a reminder held every minute for a day (the Windows reminders of #12121, tries 0) left nothing that said
-   which gate held it. `said` (a Map kept by the caller across passes, "name#id" -> { because, at }) lets each reminder
-   log once per reason, and again only when the reason changes, at most once per HELD_LINE_GAP_MS, so an agent that flips
-   between two reasons every minute cannot fill the log. A missed or errored reminder is logged once, when it happens.
-   Keys for reminders no longer in this pass's results are dropped, so the map stays as small as the due list.
-   With no `said`, the module's own book is used, which heldFor reads: on Windows the board has no log file, so the
-   reason reaches the agent through kosmos remind list (GET /api/remind) instead. */
+   was logged. `said` (a Map kept by the caller across passes, "name#id" -> { because, since, logged, loggedAt }) holds
+   each held reminder's current reason and when it began, updated every pass, and, apart from it, the reason last logged:
+   a line is logged once per reason, and on a change only once HELD_LINE_GAP_MS has passed since the last line, so an
+   agent that flips between two reasons every minute cannot fill the log. A missed or errored reminder is logged at once.
+   Keys for reminders no longer in this pass's results are dropped. With no `said`, the module's own book is used, which
+   heldFor reads for kosmos remind list (GET /api/remind). */
 const HELD_LINE_GAP_MS = 10 * 60 * 1000;
 const HELD_BOOK = new Map();
 function heldLines(results, said, now = Date.now()) {
@@ -444,21 +443,24 @@ function heldLines(results, said, now = Date.now()) {
     if (x.act !== 'held' && x.act !== 'missed' && x.act !== 'error') { book.delete(key); continue; }
     const because = String(x.because || 'no reason given');
     const last = book.get(key);
-    if (last && last.because === because) continue;
-    if (last && x.act === 'held' && now - last.at < HELD_LINE_GAP_MS) continue;
-    book.set(key, { because, at: now });
+    const e = last && last.because === because ? last : { because, since: now, logged: last ? last.logged : null, loggedAt: last ? last.loggedAt : null };
+    book.set(key, e);
+    if (e.logged === because) continue;
+    if (e.logged !== null && x.act === 'held' && now - e.loggedAt < HELD_LINE_GAP_MS) continue;
+    e.logged = because;
+    e.loggedAt = now;
     out.push('reminder: ' + x.id + ' to ' + x.name + ' ' + x.act + ': ' + because + (x.delivery ? ' delivery=' + x.delivery : '') + '\n');
   }
   for (const key of [...book.keys()]) if (!seen.has(key)) book.delete(key);
   return out;
 }
 
-/* kosmos#12121: the last reason the board's sweep logged for holding one due reminder, { because, since } (since: ISO,
-   when that reason was first logged), or null when the sweep has not held it (not due yet, typed, or the board was
-   restarted since, which empties the book until the next pass). Read by GET /api/remind for kosmos remind list. */
+/* kosmos#12121: the sweep's current reason for holding one due reminder, { because, since } (since: ISO, when that reason
+   began), or null when the sweep has not held it (not due yet, typed, or the board was restarted since, which empties the
+   book until the next pass). Read by GET /api/remind for kosmos remind list. */
 function heldFor(name, id) {
   const e = HELD_BOOK.get(String(name) + '#' + String(id));
-  return e ? { because: e.because, since: new Date(e.at).toISOString() } : null;
+  return e ? { because: e.because, since: new Date(e.since).toISOString() } : null;
 }
 
 module.exports = { heldLines, heldFor, HELD_LINE_GAP_MS, addAsk, dropAnswered, askOf, MAX_ASKS, MAX_ASKS_FROM, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };

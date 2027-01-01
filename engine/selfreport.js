@@ -243,7 +243,7 @@ function hidesWait(w) {
    just before the run (reviews 1 and 5: one window and one set of rules, so project carry, the cut-tail rule, until
    and askedAt agree): { wait } (read()'s reading, found or not), or { unknown: true } when the record cannot be read
    or the run reaches the front of a cut tail. */
-function lineUnderProviderBlock(sessionName, goneRuns, runner) {
+function lineUnderProviderBlock(sessionName, goneRuns, runner, limitToo = false) {
   const tail = readTail(sessionName);
   if (!tail.rows) return { unknown: true };
   const rows = tail.rows;
@@ -256,7 +256,10 @@ function lineUnderProviderBlock(sessionName, goneRuns, runner) {
     if (!asked.has(inst)) asked.set(inst, sendertoken.instanceState(sessionName, inst) === 'gone');
     return asked.get(inst);
   };
-  const transient = (r) => isAutoProviderBlock({ found: true, ...r }) || isClaudeSignInBlock({ found: true, ...r }, runner);
+  /* kosmos#12121: limitToo (the block being cleared is a Claude agent's sign-in block) also steps over automatic usage-limit
+     rows, so what lies under them is judged as any covered line is. */
+  const limitRow = (r) => limitToo && !!r && r.state === 'blocked' && r.by === 'auto' && RATE_LIMIT_BLOCK.test(String(r.on || ''));
+  const transient = (r) => isAutoProviderBlock({ found: true, ...r }) || isClaudeSignInBlock({ found: true, ...r }, runner) || limitRow(r);
   const inRun = goneRuns ? (r) => transient(r) || (isAnyAutoProviderBlockRow(r) && gone(r.instance)) : transient;
   let i = rows.length - 1;
   while (i >= 0 && inRun(rows[i])) i -= 1;
@@ -479,19 +482,14 @@ function record(sessionName, entry) {
          by a front that has just started (a new conversation, after "Start a new conversation") or after a turn that
          completed, and a block kept over an earlier wait left the card blocked, and the button up, over a conversation
          that works. The wait it covered is not put back (the #6209 review 7 residual, unchanged). */
-      const under = isMuseFrontBlock(standing) ? { unknown: false, wait: null } : lineUnderProviderBlock(sessionName, fromGoneRun, entry.runner);
+      const under = isMuseFrontBlock(standing) ? { unknown: false, wait: null } : lineUnderProviderBlock(sessionName, fromGoneRun, entry.runner, isClaudeSignInBlock(standing, entry.runner));
       if (under.unknown) {
         return { recorded: false, skipped: 'waiting', because: 'it is blocked on the provider and Kosmos could not tell what that block replaced, so an automatic idle did not overwrite it' };
       }
-      /* kosmos#12121: a Claude agent's own usage-limit block under its sign-in block does not keep it. Claude Code ends a
-         refused turn in StopFailure, not Stop (measured for the sign-in in kosmos#11433; a usage-limit refusal is how the
-         lower block was written), so this idle, from a turn that ended normally after both, means the account answers.
-         Measured on a Windows board: that pair kept a card blocked for three days after the sign-in came back, and every
-         reminder to the agent was held. A limit still on is read from its own evidence (status.js), not from this line.
-         Any other line under it (billing, a bad request, the agent's own question) still keeps the block, as before. */
-      const limitUnderSignIn = isClaudeSignInBlock(standing, entry.runner) && !!under.wait && under.wait.found === true
-        && under.wait.state === 'blocked' && under.wait.by === 'auto' && RATE_LIMIT_BLOCK.test(String(under.wait.on || ''));
-      if (!limitUnderSignIn && hidesWait(under.wait)) {
+      /* kosmos#12121: under a Claude agent's sign-in block the walk also steps over its automatic usage-limit blocks
+         (limitToo), so that pair alone no longer keeps it. Claude Code ends a refused turn in StopFailure, not Stop
+         (measured for the sign-in in kosmos#11433),, so this idle means the account answers. */
+      if (hidesWait(under.wait)) {
         /* Review 7: re-showing the covered wait drew a defect every round (re-dating, project carry, a left project),
            so it was removed: the block stays, as before #6209, and the wait under it is the stated residual. */
         return { recorded: false, skipped: 'waiting', because: 'it is blocked on the provider over another wait, so an automatic idle did not overwrite it' };
