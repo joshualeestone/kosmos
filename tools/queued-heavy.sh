@@ -591,13 +591,19 @@ _qh_lib_check() {
       # #10865: the marker of a waiter whose pid is gone (ESRCH, not a refused probe) holds no lib. While joins drain
       # (below) no lib is loaded, so nothing else would remove it and the drain could never end. Only a name that is
       # exactly suitewait.<digits>: a half-written marker (.tmp.) still blocks.
+      # A half-written one (suitewait.<pid>.tmp.<pid>, the writer's pid twice) is skipped only when that writer is gone
+      # too: a waiter KILLed between its write and its mv leaves one that nothing else removes.
       wp="${m##*/}"; wp="${wp#suitewait.}"
+      case "$wp" in [0-9]*.tmp.[0-9]*) case "${wp%%.tmp.*}" in *[!0-9]*) ;; *) wp="${wp%%.tmp.*}" ;; esac ;; esac
       case "$wp" in ''|*[!0-9]*) ;; *) ke="$(LC_ALL=C kill -0 "$wp" 2>&1)" || case "$ke" in *"No such process"*) continue ;; esac ;; esac
       # A claim the lib reads as none: too few fields (machine-claim needs 5), a pid or expiry that is not a number, an
       # expiry passed, or a holder gone (ESRCH). The lib removes such a file on its next read; a drain loads no lib.
       case "${m##*/}" in machine-claim|light-side-claim)
-        local cl cf cp ce ca; cl="$(head -1 "$m" 2>/dev/null)"; read -r -a ca <<< "$cl"   # its fields, never globbed
-        cf=${#ca[@]}; cp="${ca[1]:-}"; ce="${ca[2]:-}"
+        # Its fields by awk (never globbed); an answer that did not come (a pipe or awk that failed) blocks, as before.
+        local cl cf cp ce ca; cl="$(head -1 "$m" 2>/dev/null)"
+        ca="$(printf '%s\n' "$cl" | awk 'NR == 1 { print "n" NF, "p" $2, "e" $3 }')"
+        case "$ca" in n[0-9]*) ;; *) busy="a queue marker is present (${m##*/})"; break ;; esac
+        cf="${ca%% *}"; cf="${cf#n}"; ca="${ca#* }"; cp="${ca%% *}"; cp="${cp#p}"; ce="${ca#* }"; ce="${ce#e}"
         [ "${m##*/}" = machine-claim ] && [ "$cf" -lt 5 ] && continue
         [ "$cf" -lt 3 ] && continue
         case "$cp$ce" in ''|*[!0-9]*) continue ;; esac
@@ -756,11 +762,13 @@ _qh_lib_check() {
 # QUEUED_HEAVY_LIB_DRAIN_POLL_S (default 15 s): the runs already queued finish on the lib they loaded, later joins
 # drain too, and the first poll that finds the queue empty moves the lib; every drain waiter then joins on the new lib.
 # A drain that lasts QUEUED_HEAVY_LIB_DRAIN_MAX_S (default 5400 s: a stuck holder, a claim that never ends) gives up:
-# that waiter restarts the drift clock at now and joins on the old lib, and the others follow at their next poll (their
-# drift is then under the bound). A join refused for a lasting other reason as well restarts the clock (no drain could
+# that waiter marks this lib state given up (qh-libdrift's third field) and joins on the old lib, the others follow at
+# their next poll, and no join drains for this lib state again (it moves at a quiet moment, as before this change). A join refused for a lasting other reason as well restarts the clock (no drain could
 # end in a move). Light runs drain too: a stream of side turns would otherwise keep the queue busy for good. Sets QH_DRAIN (wait and poll again) and QH_DRIFT_NOTE (the not-moved line's).
-# NOT covered, so a drain can still run to its cap: suites started by run-tests.sh (they use their own checkout's lib),
-# runs with QUEUED_HEAVY_LIB set and copies older than this one keep joining the queue. And a run waiting outside it has
+# NOT covered, so a drain can still run to its cap: joins that never drain keep the queue busy. Those are suites started
+# by run-tests.sh (their own checkout's lib), kosmos-relay's pre-push queue waiter (the same lib, no wrapper), runs with
+# QUEUED_HEAVY_LIB set, copies older than this one, and every run exempt below (nested, announced, no-wait, a caller that
+# bounds its wait or is watched: kosmos-relay's CI steps). A marker whose pid was REUSED (not gone) blocks too. And a run waiting outside it has
 # no label yet, so --where and --withdraw do not see it (stop it by its pid), nor is its caller watched until it joins
 # (the #10196 watch is defined after the lib loads). Each poll takes the lib lock for the full check.
 QH_DRAIN=""; QH_DRAIN_T0=""; QH_DRAIN_SAID=""; QH_DRIFT_NOTE=""; QH_DRAIN_SLEEP=""
@@ -775,10 +783,15 @@ _qh_drift() {
     [ -e "$df" ] && printf '%s %s\n' "$k" "$now" > "$df" 2>/dev/null
     return 0
   fi
-  read -r fk ft _ 2>/dev/null < "$df" || true   # stderr first: a missing file is the first sighting, said nowhere
+  local fg=""
+  read -r fk ft fg _ 2>/dev/null < "$df" || true   # stderr first: a missing file is the first sighting, said nowhere
   case "$ft" in ''|*[!0-9]*) fk="" ;; esac
-  if [ "$fk" != "$k" ] || [ "$ft" -gt "$now" ]; then ft="$now"; printf '%s %s\n' "$k" "$ft" > "$df" 2>/dev/null; fi   # a stamp from the future restarts too
+  if [ "$fk" != "$k" ] || [ "$ft" -gt "$now" ]; then ft="$now"; fg=""; printf '%s %s\n' "$k" "$ft" > "$df" 2>/dev/null; fi   # a stamp from the future restarts too
   age=$((now - ft))
+  # A drain that reached its cap for this lib state is not tried again for it (a third field, "gaveup"): whatever kept
+  # the queue busy for 90 min (a stream of runs that never drain, a marker of a reused pid) would bring it back every
+  # 30 min for good. The join goes on as before this change, until the lib moves or its state changes.
+  if [ "$fg" = gaveup ]; then QH_DRIFT_NOTE="; it has differed for $((age / 60)) min, and a wait outside the queue for it already reached its cap, so joins no longer wait for it (#10865)"; return 0; fi
   QH_DRIFT_NOTE="; it has differed for $((age / 60)) min, and past $((bound / 60)) min joins wait outside the queue until it can move (#10865)"
   [ "$age" -ge "$bound" ] || return 0
   # A light run (one browser check, one test) is short and may take a side turn beside a long holder: it joins as
@@ -810,8 +823,8 @@ _qh_drift() {
   fi
   if [ -n "$nw" ]; then QH_DRIFT_NOTE="; it has differed for $((age / 60)) min; this run does not wait for the lib to move ($nw) (#10865)"; return 0; fi
   if [ -n "$QH_DRAIN_T0" ] && [ $((now - QH_DRAIN_T0)) -ge "$cap" ]; then
-    printf '%s %s\n' "$k" "$now" > "$df" 2>/dev/null
-    QH_DRIFT_NOTE="; this run waited $(( (now - QH_DRAIN_T0) / 60 )) min outside the queue for it to empty and it never did, so the drift clock starts again and the waiting runs join (#10865)"
+    printf '%s %s gaveup\n' "$k" "$ft" > "$df" 2>/dev/null
+    QH_DRIFT_NOTE="; this run waited $(( (now - QH_DRAIN_T0) / 60 )) min outside the queue for it to empty and it never did, so no join waits for this lib state again and the waiting runs join (#10865)"
     return 0
   fi
   if [ -z "$QH_DRAIN_T0" ]; then
