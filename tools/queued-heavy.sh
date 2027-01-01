@@ -564,7 +564,7 @@ _qh_lib_check() {
   local rh; rh="$(eval "printf '%s' ~$(id -un)" 2>/dev/null)"   # the account's home, by name (not $HOME)
   rh="$(CDPATH= cd -- "$rh" 2>/dev/null && pwd -P)"   # both resolved, so a trailing slash or a symlinked spelling still matches
   if [ -z "$rh" ] || [ "$(CDPATH= cd -- "${HOME:-/}" 2>/dev/null && pwd -P)" = "$rh" ]; then   # the real home (or unknown): no test seams
-    local QH_TEST_PS="" QH_TEST_CWD="" QH_TEST_PS_NAME="" QH_TEST_MOVE_FAIL="" QH_TEST_RESTORE_FAIL="" QH_TEST_FETCH_SECS=""
+    local QH_TEST_PS="" QH_TEST_CWD="" QH_TEST_PS_NAME="" QH_TEST_MOVE_FAIL="" QH_TEST_RESTORE_FAIL="" QH_TEST_FETCH_SECS="" QH_TEST_NO_ANCESTOR=""
   fi
   [ -e "$LIB_CHECKOUT/.git" ] || return 0   # not a git checkout (a test fixture): nothing to say, and nothing above it is read
   head="$($g rev-parse --verify -q HEAD 2>/dev/null)" || {
@@ -601,8 +601,8 @@ _qh_lib_check() {
         [ "${m##*/}" = machine-claim ] && [ "$cf" -lt 5 ] && continue
         [ "$cf" -lt 3 ] && continue
         case "$cp$ce" in ''|*[!0-9]*) continue ;; esac
-        [ "$ce" -le "$(date +%s)" ] && continue
-        ke="$(LC_ALL=C kill -0 "$cp" 2>&1)" || case "$ke" in *"No such process"*) continue ;; esac ;;
+        [ "$ce" -le "$(date +%s)" ] 2>/dev/null && continue
+        kill -0 "$cp" 2>/dev/null || continue ;;   # as the lib reads a holder: any failed probe is a holder gone
       esac
       busy="a queue marker is present (${m##*/})"; break
     done
@@ -619,7 +619,8 @@ _qh_lib_check() {
           [ -e "$df" ] || continue
           dp="${df##*/qh-drain.}"; case "$dp" in ''|*[!0-9]*) continue ;; esac
           ds="$(sed -n 1p "$df" 2>/dev/null)"
-          [ -n "$ds" ] && [ "$ds" = "$(_qh_pid_start "$dp")" ] && ex="$ex$dp "
+          if [ -n "$ds" ] && [ "$ds" = "$(_qh_pid_start "$dp")" ]; then ex="$ex$dp "
+          else ke="$(LC_ALL=C kill -0 "$dp" 2>&1)" || case "$ke" in *"No such process"*) rm -f "$df" ;; esac; fi   # a KILLed waiter's
         done
         p="$(printf '%s\n' "$out" | awk -v me="$$" -v ex="$ex" -v nm="${QH_TEST_PS_NAME:-queued-heavy.sh}" '
           function isq(w) { return w == nm || (length(w) > length(nm) && substr(w, length(w) - length(nm)) == "/" nm) }
@@ -786,13 +787,15 @@ _qh_drift() {
   if [ -n "${QH_INHERITED_MAIN:-}${QH_INHERITED_SIDE:-}" ]; then nw="it runs inside a turn"
   elif [ -n "${KOSMOS_ANNOUNCED_RUN:-}" ]; then nw="it is the announced run"
   elif [ -n "${KOSMOS_NO_WAIT:-}${KOSMOS_IGNORE_MACHINE_CLAIM:-}" ]; then nw="it was asked not to wait"
-  else
+  elif [ -z "${QH_TEST_NO_ANCESTOR:-}" ]; then   # test seam (reset under the real home, with the others in _qh_lib_check)
     while [ "$i" -lt 40 ] && [ -n "$pp" ] && [ "$pp" -gt 1 ] 2>/dev/null; do
       # The program itself, or a shell's first word (as the scan in _qh_lib_check reads it): a caller's `zsh -c "...
       # queued-heavy.sh ..."` or a grep naming it is not one.
-      pc="$(ps -ww -o command= -p "$pp" 2>/dev/null | awk -v nm=queued-heavy.sh '
+      # The last test: a path with a space, which splits into words; every wrapper re-execs itself with its internal
+      # arguments flag (spelled in two parts here, so the #5467 control's copy, which drops that re-exec, stays free of it).
+      pc="$(ps -ww -o command= -p "$pp" 2>/dev/null | awk -v nm=queued-heavy.sh -v qa="queued-heavy.sh --queued""-args " '
         function isq(w) { return w == nm || (length(w) > length(nm) && substr(w, length(w) - length(nm)) == "/" nm) }
-        isq($1) || ($1 ~ /(^|\/)(ba|z|da|k)?sh$/ && isq($2)) { print "y" }')"
+        isq($1) || ($1 ~ /(^|\/)(ba|z|da|k)?sh$/ && isq($2)) || index($0, qa) == 1 || index($0, "/" qa) > 0 { print "y" }')"
       [ -n "$pc" ] && { nw="a queued-heavy.sh runs above it (pid $pp)"; break; }
       pp="$(ps -o ppid= -p "$pp" 2>/dev/null | tr -d ' ')"; i=$((i + 1))
     done
@@ -813,7 +816,9 @@ _qh_drift() {
       rm -f "$rf"; QH_DRIFT_NOTE="$QH_DRIFT_NOTE; this run could not register to wait outside the queue, so it joins"; return 0
     fi
     QH_DRAIN_T0="$now"
-    trap '_qh_drain_end; exit 130' INT; trap '_qh_drain_end; exit 143' TERM; trap '_qh_drain_end; exit 129' HUP
+    # A signal can come mid-poll, the lib lock held: it goes too (only while still this run's). Not in _qh_drain_end,
+    # which also runs on the way to the lib load, under the lock.
+    trap '_qh_drain_end; _qh_lib_unlock; exit 130' INT; trap '_qh_drain_end; _qh_lib_unlock; exit 143' TERM; trap '_qh_drain_end; _qh_lib_unlock; exit 129' HUP
   fi
   QH_DRAIN=1
   if [ -z "$QH_DRAIN_SAID" ] || [ $((now - QH_DRAIN_SAID)) -ge 600 ]; then

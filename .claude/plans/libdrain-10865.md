@@ -85,3 +85,19 @@ live queued-heavy.sh processes and are waited for like any queued run.
   cap bounds what a side turn beside a long holder waits.
 - Residual, not fixed: while draining the caller-gone watch (#10196) is not asked (its functions are defined after the
   lib loads), and each poll takes the lib lock for the full check.
+
+## Review round 3 (2026-12-31)
+
+No BLOCKER; the claim-staleness rules were checked against the lib's and only skip what the lib reads as no claim.
+- The drain tests read the real parent chain, so they failed when the suite itself ran inside a queued-heavy.sh turn:
+  QH_TEST_NO_ANCESTOR (reset under the real home with the other seams) in every arm, and the two parent arms start
+  double-forked (launchd as grandparent), so they hold whatever runs the file.
+- A claim holder is read as the lib reads it (any failed kill -0 is gone); an expiry too large for an integer no longer
+  prints a test error.
+- A KILLed waiter's qh-drain file is removed when its pid is gone; a signal mid-poll releases the lib lock (in the traps
+  only: on the way to the load the lock must stay held).
+- The parent check also matches `queued-heavy.sh --queued-args ` anywhere, for a path with a space.
+- Arms for a four-field, an expired and a non-numeric machine claim.
+- Left as residual: a suitewait marker whose pid was REUSED (not gone) still blocks until the cap (the lib's fuller
+  check reads its command and start time); a release cut holding the queue by its cut.<pid> marker with no claim is not
+  read by the lib check (as before this change); every drain poll runs the full check under the lib lock.

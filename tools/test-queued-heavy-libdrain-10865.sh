@@ -16,6 +16,9 @@ trap 'exit 124' TERM
 # The file's own bound: it stops itself at QH_FILE_DEADLINE (default 600 s) rather than hang a suite.
 me=$$; ( trap - EXIT TERM; sleep "${QH_FILE_DEADLINE:-600}" </dev/null >/dev/null 2>&1
   case "$(ps -o command= -p "$me" 2>/dev/null)" in *test-queued-heavy-libdrain-10865*) echo "FAIL  tools/test-queued-heavy-libdrain-10865.sh: still running after ${QH_FILE_DEADLINE:-600}s, stopped"; kill -TERM "$me" 2>/dev/null ;; esac ) & WD=$!
+# Every run below passes QH_TEST_NO_ANCESTOR=1 (this file may itself run inside a queued-heavy.sh turn, which a join
+# would find above it and so never drain), except the two parent arms, which start detached (double fork, so their
+# parent chain ends at launchd whatever runs this file).
 # The queue's own settings from the shell that runs this must not change the outcome (as test-queued-heavy-4977.sh).
 KOSMOS_WAIT_CONTROL_VARS="$(bash -c '. "$1" && printf %s "${KOSMOS_WAIT_CONTROL_VARS:-}"' _ "$HERE/lib/cut-guard.sh")"
 unset $KOSMOS_WAIT_CONTROL_VARS KOSMOS_SIDE_LANE KOSMOS_SIDE_MAX_LOAD KOSMOS_SIDE_MIN_HOLD_S KOSMOS_LIGHT_SIDE_COOKIE \
@@ -36,7 +39,7 @@ qh_lib5923() {   # qh_lib5923 <home>: the fixture checkout under <home>/work/kos
 }
 run5923() {   # run5923 <name> [env assignments...]: the real wrapper with QUEUED_HEAVY_LIB unset and HOME=$S/l5923-<name>
   local n="$1"; shift; mkdir -p $S/ml5923-$n
-  o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-$n KOSMOS_RUN_MARKER_DIR=$S/ml5923-$n QH_TEST_PS="cat $S/ps5923-$n" QH_TEST_CWD="cat $S/cwd5923" "$@" perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" "lib-$n" touch $S/l5923-$n-ran 2>&1); rc=$?
+  o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-$n KOSMOS_RUN_MARKER_DIR=$S/ml5923-$n QH_TEST_PS="cat $S/ps5923-$n" QH_TEST_CWD="cat $S/cwd5923" QH_TEST_NO_ANCESTOR=1 "$@" perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" "lib-$n" touch $S/l5923-$n-ran 2>&1); rc=$?
 }
 lh5923() { $GE git -C $S/l5923-$1/work/kosmos-bc-main-4610 rev-parse HEAD; }
 lm5923() { $GE git -C $S/l5923-$1/work/kosmos-bc-main-4610 rev-parse origin/main; }
@@ -113,7 +116,7 @@ run5923 qtr QH_TEST_CWD=false
 ok "#10865: busy plus a failed working-directory probe: does not drain, runs, the drift clock keeps its first sighting" '[ "$rc" = 0 ] && [ -e $S/l5923-qtr-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"not moved (could not list working directories)"* ]] && [ "$(awk "{print \$2}" $S/ml5923-qtr/qh-libdrift)" = "$QTR_T" ]'
 # A light run past the bound drains like any other (a stream of side turns would keep the queue busy for good).
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-light; mkdir -p $S/ml5923-light
-o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-light KOSMOS_RUN_MARKER_DIR=$S/ml5923-light QH_TEST_PS="cat $S/ps5923-light" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" --light "lib-light" touch $S/l5923-light-ran 2>&1); rc=$?
+o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-light KOSMOS_RUN_MARKER_DIR=$S/ml5923-light QH_TEST_PS="cat $S/ps5923-light" QH_TEST_CWD="cat $S/cwd5923" QH_TEST_NO_ANCESTOR=1 QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" --light "lib-light" touch $S/l5923-light-ran 2>&1); rc=$?
 ok "#10865: a light run past the bound waits outside the queue too (here to its 2 s cap), then runs" '[ "$rc" = 0 ] && [ -e $S/l5923-light-ran ] && [[ "$o" == *"waits OUTSIDE"* ]] && [[ "$o" == *"never did"* ]]'
 # Runs that cannot wait for the queue to empty never drain: one asked not to wait, and one with a queued-heavy.sh above
 # it (it would wait on its own parent's turn, as tools/pre-pr.sh runs it). Control: a caller's sh -c naming the script.
@@ -121,11 +124,22 @@ printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args
 run5923 nowait QUEUED_HEAVY_LIB_DRAIN_S=0 KOSMOS_NO_WAIT=1
 ok "#10865: KOSMOS_NO_WAIT past the bound does not drain, and says why" '[[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"this run does not wait for the lib to move (it was asked not to wait)"* ]]'
 mkdir -p $S/anc10865 $S/ml5923-anc $S/ml5923-ancsh; printf '#!/bin/bash\n"$@"\n' > $S/anc10865/queued-heavy.sh
-o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-anc KOSMOS_RUN_MARKER_DIR=$S/ml5923-anc QH_TEST_PS="cat $S/ps5923-anc" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash $S/anc10865/queued-heavy.sh /bin/bash "$REAL_QH" "lib-anc" touch $S/l5923-anc-ran 2>&1); rc=$?
+detached10865() {   # detached10865 <name> <command...>: runs it with launchd as its grandparent; output in $o, rc in $rc
+  local n="$1"; shift; rm -f $S/det-$n.out $S/det-$n.rc
+  ( ( "$@" > $S/det-$n.out 2>&1; echo $? > $S/det-$n.rc ) & )
+  until_true "$QH_DEADLINE" '[ -s $S/det-'"$n"'.rc ]'; o="$(cat $S/det-$n.out 2>/dev/null)"; rc="$(cat $S/det-$n.rc 2>/dev/null)"
+}
+detached10865 anc env -u QUEUED_HEAVY_LIB HOME=$S/l5923-anc KOSMOS_RUN_MARKER_DIR=$S/ml5923-anc QH_TEST_PS="cat $S/ps5923-anc" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash $S/anc10865/queued-heavy.sh /bin/bash "$REAL_QH" "lib-anc" touch $S/l5923-anc-ran
 ok "#10865: a run with a queued-heavy.sh above it does not drain, runs, and names that parent" '[ "$rc" = 0 ] && [ -e $S/l5923-anc-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"a queued-heavy.sh runs above it (pid "* ]]'
-o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-ancsh KOSMOS_RUN_MARKER_DIR=$S/ml5923-ancsh QH_TEST_PS="cat $S/ps5923-ancsh" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/sh -c "/bin/bash $REAL_QH lib-ancsh touch $S/l5923-ancsh-ran; true" 2>&1); rc=$?
+detached10865 ancsh env -u QUEUED_HEAVY_LIB HOME=$S/l5923-ancsh KOSMOS_RUN_MARKER_DIR=$S/ml5923-ancsh QH_TEST_PS="cat $S/ps5923-ancsh" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/sh -c "/bin/bash $REAL_QH lib-ancsh touch $S/l5923-ancsh-ran; true"
 ok "#10865 CONTROL: a caller's sh -c naming queued-heavy.sh is not a parent run: that join drains" '[ "$rc" = 0 ] && [ -e $S/l5923-ancsh-ran ] && [[ "$o" == *"waits OUTSIDE"* ]] && [[ "$o" != *"runs above it"* ]]'
-# A claim the lib reads as none does not block the move: a holder gone, an expiry passed, a short line. A live one does.
+# A parent whose path holds a space splits into words; it is still found by its re-exec's internal flag.
+qh_lib5923 $S/l5923-ancsp; cp $S/ps5923-anc $S/ps5923-ancsp; mkdir -p "$S/sp ace" $S/ml5923-ancsp
+printf '#!/bin/bash\nshift 2\n"$@"\n' > "$S/sp ace/queued-heavy.sh"
+detached10865 ancsp env -u QUEUED_HEAVY_LIB HOME=$S/l5923-ancsp KOSMOS_RUN_MARKER_DIR=$S/ml5923-ancsp QH_TEST_PS="cat $S/ps5923-ancsp" QH_TEST_CWD="cat $S/cwd5923" QUEUED_HEAVY_LIB_DRAIN_S=0 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$S/sp ace/queued-heavy.sh" "--queued""-args" /x/args /bin/bash "$REAL_QH" "lib-ancsp" touch $S/l5923-ancsp-ran
+ok "#10865: a queued-heavy.sh parent whose path holds a space is found too: no drain" '[ "$rc" = 0 ] && [ -e $S/l5923-ancsp-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"a queued-heavy.sh runs above it (pid "* ]]'
+# A claim the lib reads as none does not block the move: a holder gone, an expiry passed, too few fields, a
+# non-numeric expiry. A live one does.
 mkdir -p $S/ml5923-stale; sh -c 'exit 0' & DEADC10865=$!; wait $DEADC10865
 echo "c $DEADC10865 $(( $(date +%s) + 3600 )) host gone holder" > $S/ml5923-stale/machine-claim
 echo "c $$ $(( $(date +%s) + 3600 ))" > $S/ml5923-stale/light-side-claim
@@ -134,13 +148,19 @@ ok "#10865 CONTROL: a live light-side claim blocks the move (the dead machine cl
 echo "c $$ $(( $(date +%s) - 10 ))" > $S/ml5923-stale/light-side-claim; echo "c $DEADC10865 $(( $(date +%s) + 3600 )) host gone holder" > $S/ml5923-stale/machine-claim
 run5923 stale KOSMOS_IGNORE_MACHINE_CLAIM=1
 ok "#10865: a machine claim whose holder is gone and a light-side claim whose expiry passed do not block: moved" '[ "$(lh5923 stale)" = "$(lm5923 stale)" ] && [[ "$o" == *moved* ]]'
+for v in short expired nonnum; do qh_lib5923 $S/l5923-st$v; printf '1 0 /sbin/launchd\n' > $S/ps5923-st$v; mkdir -p $S/ml5923-st$v; done
+echo "c $$ $(( $(date +%s) + 3600 )) host" > $S/ml5923-stshort/machine-claim   # four fields: the lib reads no claim
+echo "c $$ $(( $(date +%s) - 10 )) host old claim" > $S/ml5923-stexpired/machine-claim
+echo "c $$ soon host odd claim" > $S/ml5923-stnonnum/machine-claim
+st_moved=""; for v in short expired nonnum; do run5923 st$v KOSMOS_IGNORE_MACHINE_CLAIM=1; [ "$(lh5923 st$v)" = "$(lm5923 st$v)" ] && st_moved="$st_moved $v"; done
+ok "#10865: a machine claim of four fields, one expired and one with a non-numeric expiry (all live holders) do not block: each moved (moved:$st_moved)" '[ "$st_moved" = " short expired nonnum" ]'
 # The cap: a queue that never empties. The drain gives up at QUEUED_HEAVY_LIB_DRAIN_MAX_S, restarts the drift clock, and
 # the run joins on the old lib.
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-cap
 mkdir -p $S/ml5923-cap; echo "$(key10865 cap) $(( $(date +%s) - 3600 ))" > $S/ml5923-cap/qh-libdrift   # the right key, an hour old: only the cap path can bring it to now
 run5923 cap QUEUED_HEAVY_LIB_DRAIN_S=60 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1
 ok "#10865: a drain that never empties gives up at its cap, says so, restarts the clock and runs on the old lib" '[ "$rc" = 0 ] && [ -e $S/l5923-cap-ran ] && [ "$(lh5923 cap)" != "$(lm5923 cap)" ] && [[ "$o" == *"waits OUTSIDE the queue"* ]] && [[ "$o" == *"never did, so the drift clock starts again"* ]] && ! ls $S/ml5923-cap/qh-drain.* >/dev/null 2>&1 && [ "$(awk "{print \$2}" $S/ml5923-cap/qh-libdrift)" -ge "$(( $(date +%s) - 60 ))" ]'
-EXPECTED=21
+EXPECTED=23
 echo "queued-heavy-libdrain-10865: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-libdrain-10865.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-libdrain-10865.sh"
