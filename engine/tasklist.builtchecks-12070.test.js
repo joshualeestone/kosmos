@@ -4,7 +4,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * kosmos#12070 (feedback: the every-project built list showed no check counts, so a built task with a check reported
  * not met looked exactly like one with every check met): a built row of `kosmos task list --all --built` (and
  * --every-project, --mine) carries the done-when count a project's own list prints after the task's checks, in the
- * same words. A task with no checks, or with no check reported yet, prints as it did. One project's lists are unchanged.
+ * same words. A task with no checks, or with no check reported yet, prints as it did. Only one project's compact --built list
+ * is unchanged: one project's --mine --built rows print through the across printer, so they carry it too.
  *
  *   node --test engine/tasklist.builtchecks-12070.test.js
  */
@@ -112,6 +113,9 @@ test('--every-project and --mine rows carry it too; open and held rows never do'
   const x = { doneWhen: CHECKS, doneWhenResults: [unmet()] };
   assert.ok(row(x, { every: true }, { every: true }).endsWith('  [0 of 3 checks reported met, 1 reported not met]'));
   assert.ok(row(x, { mine: true }, { mine: true }).endsWith('  [0 of 3 checks reported met, 1 reported not met]'));
+  // One project's --mine --built (`kosmos task list web --mine --built`) prints through this printer too.
+  const one = tasklist.acrossLines({ project: 'web', mine: true, listState: 'built', tasks: [task(x)] }, 'built', { now: NOW, project: 'web', mine: true }).lines[0];
+  assert.ok(one.endsWith('  [0 of 3 checks reported met, 1 reported not met]'), one);
   const every = tasklist.acrossLines({ all: true, listState: 'every', tasks: [task({ ...x, group: 'built' }), task({ ...x, number: 5, group: 'open', builtAt: undefined }), task({ ...x, number: 6, group: 'held' })] }, 'every', { now: NOW }).lines;
   assert.ok(/#4 .*\[0 of 3 checks reported met, 1 reported not met\]/.test(every[0]), every[0]);
   assert.ok(!/checks reported/.test(every[1]) && !/checks reported/.test(every[2]), every.slice(1, 3).join('\n'));
