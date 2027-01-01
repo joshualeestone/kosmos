@@ -176,7 +176,18 @@ CAP_T=$(awk '{print $2}' $S/ml5923-cap/qh-libdrift 2>/dev/null)
 ok "#10865: a drain that never empties gives up at its cap, says so, marks this lib state given up and runs on the old lib" '[ "$rc" = 0 ] && [ -e $S/l5923-cap-ran ] && [ "$(lh5923 cap)" != "$(lm5923 cap)" ] && [[ "$o" == *"waits OUTSIDE the queue"* ]] && [[ "$o" == *"no join waits for this lib state again"* ]] && ! ls $S/ml5923-cap/qh-drain.* >/dev/null 2>&1 && [ "$(awk "{print \$3}" $S/ml5923-cap/qh-libdrift)" = gaveup ]'
 run5923 cap QUEUED_HEAVY_LIB_DRAIN_S=60 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1
 ok "#10865: after a give-up the next busy join (drift past the bound) does not drain again for the same lib state, and says so" '[ "$rc" = 0 ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"already reached its cap, so joins no longer wait for it"* ]] && [ "$(awk "{print \$2}" $S/ml5923-cap/qh-libdrift)" = "$CAP_T" ]'
-EXPECTED=27
+# A new queue merge (origin/main's queue files change) clears the give-up: that lib state gets its own drain clock.
+dcap10865=$S/l5923-cap/work/kosmos-bc-main-4610
+# a real change to a queue file on the newer main: a tree with cut-guard.sh edited, built without touching the checkout
+cgb10865=$(printf '# a newer main\n' | cat "$dcap10865/tools/lib/cut-guard.sh" - | $GE git -C $dcap10865 hash-object -w --stdin)
+$GE git -C $dcap10865 read-tree --index-output=$S/cap.idx refs/remotes/origin/main 2>/dev/null
+GIT_INDEX_FILE=$S/cap.idx git -C $dcap10865 update-index --cacheinfo 100644,$cgb10865,tools/lib/cut-guard.sh
+ntree10865=$(GIT_INDEX_FILE=$S/cap.idx git -C $dcap10865 write-tree)
+ncommit10865=$($GE git -C $dcap10865 -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit-tree -p refs/remotes/origin/main -m newer $ntree10865)
+$GE git -C $dcap10865 update-ref refs/remotes/origin/main $ncommit10865
+run5923 cap QUEUED_HEAVY_LIB_DRAIN_S=60 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1
+ok "#10865: a new origin/main (a later queue merge) clears the give-up: the clock starts again for it" '[ -n "$ncommit10865" ] && [ "$rc" = 0 ] && [[ "$o" == *"it has differed for 0 min"* ]] && [ -z "$(awk "{print \$3}" $S/ml5923-cap/qh-libdrift)" ]'
+EXPECTED=28
 echo "queued-heavy-libdrain-10865: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-libdrain-10865.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-libdrain-10865.sh"

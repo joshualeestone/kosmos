@@ -123,3 +123,13 @@ No BLOCKER; the claim-staleness rules were checked against the lib's and only sk
 - Callers with their own clock were swept here and in kosmos-relay: all are exempt (CI steps set QUEUED_HEAVY_CAP_S and
   run under GitHub Actions; the backup setup sets QUEUED_HEAVY_NEEDS_CALLER=1; promote gates are announced; pre-pr runs
   inside a turn).
+
+## Review round 6 (2026-12-31)
+
+No BLOCKER or MAJOR.
+- Correction to round 5: the give-up key is the stuck lib's HEAD, which a new merge does not change. The give-up now also
+  records origin/main's blobs of the queue files and is cleared when they change, so a later queue merge gets its own
+  drain. Arm added.
+- A claim file that could not be read (head failed) blocks, as the comment said.
+- Residual, in the code: the 90 min cap is each waiter's own, so waiters that keep being stopped before it never write
+  the give-up (each drain is still bounded by its own waiter's cap).
