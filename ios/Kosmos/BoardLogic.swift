@@ -2293,11 +2293,11 @@ enum Board {
     // one action per link; and the heading of the sheet it opens. The Android chat's words (kosmos#8046, tablelinks-8046).
     static let linksActionName = "Links in this message"
     static let linksTitle = "Links"
-    static func linkChoices(_ urls: [URL]) -> [LinkChoice] { linkChoices(urls.map { ($0, nil) }) }
+    static func linkChoices(_ urls: [URL]) -> [LinkChoice] { linkChoices(items: urls.map { ($0, nil) }) }
     // kosmos#12082: with each link's own words after its number when it has them ("Open link 2, release notes, to
     // github.com"), so links to one site do not sound alike. The Android sheet's ChatMarkdown.linkLabels; the cases both
     // read are test-support/linkwords-12082-cases.json.
-    static func linkChoices(_ links: [(url: URL, words: String?)]) -> [LinkChoice] {
+    static func linkChoices(items links: [(url: URL, words: String?)]) -> [LinkChoice] {
         links.enumerated().map { i, l in
             LinkChoice(name: "Open link" + (links.count > 1 ? " \(i + 1)" : "") + (l.words.map { ", \($0)," } ?? "") + " to " + linkHost(l.url),
                        url: l.url)
@@ -2309,7 +2309,7 @@ enum Board {
         // Named from the address it opens, never from the page's own site name, which a page can make up; for the same
         // reason the card's address is read with no words (its title is the page's).
         let card = preview.flatMap { p in links.contains { hostKey($0.url) == hostKey(p.url) } ? nil : p.url }
-        return linkChoices(links + (card.map { [($0, nil)] } ?? []))
+        return linkChoices(items: links + (card.map { [($0, nil)] } ?? []))
     }
     // kosmos#12082: a text's links in order, as links(in:) finds them, each with its own words as drawn (linkWords).
     static func linkItems(in text: AttributedString) -> [(url: URL, words: String?)] {
@@ -2330,7 +2330,7 @@ enum Board {
     // ellipsis. Nil when there are none, or when they are only the address (the url, or it without its scheme, a leading
     // www. or a trailing slash, or the host), so a bare address reads as before. Android's ChatMarkdown.linkWords.
     static func linkWords(_ shown: String, url: URL) -> String? {
-        let w = shown.replacingOccurrences(of: "[ \\t\\n\\u{0B}\\f\\r\\u{85}\\u{A0}\\u{1680}\\u{2000}-\\u{200A}\\u{2028}\\u{2029}\\u{202F}\\u{205F}\\u{3000}]+",
+        let w = shown.replacingOccurrences(of: "[ \\t\\n\\u000B\\f\\r\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+",
                                            with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !w.isEmpty else { return nil }
         let bare = { (s: String) -> String in

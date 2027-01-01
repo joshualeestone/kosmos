@@ -3581,7 +3581,7 @@ struct MessageTableView: View {
         // own, so the cells' links are offered here, as one action that opens the room's Links sheet (kosmos#10605: an
         // action per link put sixty ahead of everything else on a sixty-link table). A chat bubble ignores its children,
         // so there this is dropped and its own action (from the whole message) is the one heard.
-        .accessibilityActions { if !ownedAbove { MessageLinksSheet.action(Board.linkChoices(links), open: openLinks, each: { openURL($0) }) } }
+        .accessibilityActions { if !ownedAbove { MessageLinksSheet.action(Board.linkChoices(items: links), open: openLinks, each: { openURL($0) }) } }
     }
 
     // kosmos#9696: each column's floor (Board.tableColumnFloors), its words measured in the fonts SwiftUI draws them in:
