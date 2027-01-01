@@ -38278,6 +38278,7 @@ function start(port = PORT) {
          agents. The roster is read only when a reminder is due, so a quiet board costs one small file read a minute. */
       const REMIND_IDLE = new Map();
       const REMIND_FIRED = new Set();   // reminders typed whose fired state is not saved yet (engine/reminders.js sweep)
+      const REMIND_HELD_SAID = new Map();   // kosmos#12121: the last reason logged for each held reminder (reminders.heldLines)
       const remindTick = setInterval(() => {
         try {
           if (!reminders.due().length) return;
@@ -38292,6 +38293,7 @@ function start(port = PORT) {
             log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
           });
           for (const line of askDropLines(swept && swept.results)) process.stdout.write(line);   // kosmos#11899
+          for (const line of reminders.heldLines(swept && swept.results, REMIND_HELD_SAID)) process.stdout.write(line);   // kosmos#12121
         } catch { /* best-effort, like the missed-run tell */ }
       }, 60000);
       if (remindTick && typeof remindTick.unref === 'function') remindTick.unref();
