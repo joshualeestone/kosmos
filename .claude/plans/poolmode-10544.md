@@ -78,7 +78,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   refusals ("The backup could not use the shared store this time, so it runs the usual way."), with the callee's
   technical sentence, which can name a hex pool name (for example backuppoolwalk.js:213), kept only in `pool.because`
   for logs and d (review 10 N13). HOW, so no path escapes it (review 11 W1): once the pool refusals pass, c2c sets
-  `state.pool.past = true`; takeSnapshot's wrapper, after snapshotInner returns or its catch (:769-772) answers,
+  `state.pool.past = true` (after the clock refusal `usable(t)` at backupsnapshot.js:829 too, so that refusal keeps
+  its own sentence, review 19 N2); takeSnapshot's wrapper, after snapshotInner returns or its catch (:769-772) answers,
   moves the answer's `because` into `pool.because` and sets the fixed sentence on EVERY answer with
   `state.pool.past` except `precheck`, and in the same place applies an ALLOWLIST (the coordinator's call on review 14
   W1): every top-level key outside `{ ok, because, added, bucket, manifestAsks, askedAt, statEntries,
@@ -321,10 +322,11 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   `remaining` was read (for the pass: right after the pass's refund, since nothing is charged after its last answer) (review 8 N4: remaining is the relay's figure at that moment, and d judges a raise against
   remaining minus what was charged since, charge minus chargeAtRemaining); when the pass carried no figure, both are
   the run's last remaining and its charge, the gate's seed `{ 0, 0 }` at first (section 4, review 15 W1):
-  - `demoted`: `{ path, row, why: 'pass' }` for every row with `predicted && allProved` holding a name in `r.demoted`
+  - `demoted`: `{ path, row, kind: 'pass' }` (the field is `kind`, not `why`: review 19 W1, see the rule after this
+    list) for every row with `predicted && allProved` holding a name in `r.demoted`
     (only those rows were costed below their upper bound, parent 2e); one pass over the rows with a Set of r.demoted,
-    yielding through the walk's pause. Each path so reported goes in a run-local `reported` Set keyed by why: a row
-    is reported at most once PER WHY per run (review 2 N14, narrowed by the coordinator's call on review 8 W1), so
+    yielding through the walk's pause. Each path so reported goes in a run-local `reported` Set keyed by kind: a row
+    is reported at most once PER KIND per run (review 2 N14, narrowed by the coordinator's call on review 8 W1), so
     the walk's names test still reports a path the pass already reported;
   - `asked`: `r.asked.length` (review 1 N17: `remaining: null` alone is ambiguous, since extendPass also writes null
     when the relay's answer carried none, backuppoolextend.js:144);
@@ -335,6 +337,15 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     figure with chargeAtRemaining `{ 0, 0 }`. This DEPARTS from the c2b carried item "regate given null remaining
     when the pass sent nothing" (poolwire-10544.md:171; D18): a null left the room test with no figure (review 15 W1);
   - `charge`: a copy of run.charge.
+  NO NEW `why:` OR `refused:` STRING LITERAL GOES INTO backupsnapshot.js, COMMENTS INCLUDED (review 19 W1):
+  web.personalbackup-job-7404.test.js:105 reads every match of `/(?:why|refused): *((?:[^,\n]*?\? *)?)(['`])(...)\2/`
+  in that file (and backupscan, backupsessions, backupagy, :94) as a person-facing skip reason that must map to plain
+  words or sit in MAY_FALL_BACK (:118-121), so `why: 'pass'` would red it. Hence `kind` for the demotion entries
+  (the coordinator reports c2a met the same test and made the same rename), `pool.why` on a predict ending is assigned from the
+  callee's variable (`why: r.why`, with no `?` and quote after it on the line, since the pattern also reads a
+  ternary of literals), never a quoted literal, and nothing is added to MAY_FALL_BACK. Grep of this plan for every
+  `why:` it adds to backupsnapshot.js: the two demotion entries (now `kind:`) and pool.why (a variable); the
+  `why: 'input'` of section 3 is backuppoolpredict.js's, which the test does not read.
   EVERY re-gate view, pass and walk (review 18 W2): `remaining` and `chargeAtRemaining` are frozen copies made for
   that call (c2c's kept pair is read by roomLeft right after, so a hook must not be able to change it), `charge` is
   a frozen copy, and each `demoted[].row` is the SAME frozen row copy the gate got (section 4), never the walk's
@@ -388,9 +399,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 - PER-FILE DEMOTION in the walk (D4; the coordinator's call on review 8 W1): the names test runs on EVERY predicted
   row, not only allProved ones (review 10 N6: a predicted SKIPPED row has `names: []`, backuppoolpredict.js:42, so
   its file is demoted at its first piece). File i is demoted at its first piece k whose pool name is not
-  `row.names[k]` (or k past the row's length), before that piece is queued, and
-  reported as `{ path, row, why: 'names', allProved: row.allProved }`, added to the pending demotion list unless
-  `reported` already holds that path FOR why 'names', even when it holds it for why 'pass'. Reason: parent 2e prices
+  `row.names[k]` (or k past the row's length), before that piece is queued (a file that walks FEWER pieces than
+  its row, every walked one matching, is never demoted: intended, since its cost only goes down, review 19 N3), and
+  reported as `{ path, row, kind: 'names', allProved: row.allProved }`, added to the pending demotion list unless
+  `reported` already holds that path FOR kind 'names', even when it holds it for kind 'pass'. Reason: parent 2e prices
   the weekly fallback at the KNOWN cost of every predicted row, so a reload or a kept-stat edit that changes a
   not-all-proved row's names raises the weekly cost just as much, and d must re-price it; allProved tells d whether
   the pool cost rose too. This RESTORES the c2b carried item (poolwire-10544.md:168-169, "a file whose walk-time tag
@@ -738,7 +750,7 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | the extend pass's names (lapsed included) in the gate view, pre-charge rule (review 2 W2) | 4 | C8, C9 |
 | the walk re-gate keeps the last non-null remaining (review 2 W4) | 7 | C14 |
 | pool endings skip the chunks loop; nothing judged on objects (review 2 W7) | 8 | C17, C20 |
-| a row is reported demoted at most once per why (review 2 N14, as narrowed in review 8 W1; review 11 N4) | 6, 7 | C11 |
+| a row is reported demoted at most once per kind (review 2 N14, as narrowed in review 8 W1; review 11 N4) | 6, 7 | C11 |
 | grantedPeriod on a storeBatch newPeriod ending (review 2 N11) | 2, 9 | C17 |
 | the pass's remaining below weeklyCost ends budget (review 3 W1) | 6 | C29 |
 | bucketPrefix copied from every answer, ok or not (review 3 W2) | 5, 7 | C30 |
@@ -763,7 +775,7 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | a malformed pool bucket refused (review 6 W2) | 1 | C1 |
 | no hook awaited without a limit (review 6 W4) | 4, 6 | C32 |
 | lowLeft in backuppoolextend, no require cycle (review 6 W1) | 5, 6 | C29 |
-| names test on every predicted row, reported once per why (review 8 W1) | 6, 7 | C11, C34 |
+| names test on every predicted row, reported once per kind (review 8 W1) | 6, 7 | C11, C34 |
 | chargeAtRemaining in both re-gate views (review 8 N4, review 9 W1) | 6, 7, 9 | C11, C14 (j) |
 | c2c passes the pass's demotions to every storeBatch (review 9 W2) | 7 | C20 |
 | walk re-gate answers read in full (review 9 W3) | 7 | C14 (g)-(i) |
@@ -778,6 +790,7 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | the gate's go carries remaining; it seeds the last remaining with chargeAtRemaining 0 (review 15 W1) | 4, 6, 7 | C6, C14 (l), C29 |
 | the gate's go held to roomLeft with zero charge, parent 2e (review 16 W1) | 4 | C29 |
 | the stripped file copies in the gate view (review 17 N4) | 4 | C36 (c) |
+| no new why: or refused: literal in backupsnapshot.js; demotions carry kind (review 19 W1) | 6, 7 | web.personalbackup-job-7404.test.js (existing), C11 |
 | re-gate views get frozen copies of remaining, chargeAtRemaining and the gate's rows (review 18 W2) | 6, 7 | C35 (d) |
 | roomLeft after every storeBatch answer with a full figure (review 18 N8) | 7 | C29 |
 | a D16 stop runs the end-of-pass 403 test first (review 18 N7) | 5 | C29 |
@@ -888,15 +901,15 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   switches on `o.grants > 1`, backuppoolwalk-10544.test.js:85; review 10 N4). Mutant: storeBatch's bucket read once before the walk
   (batch 2 given null, accepting /bucket2/): red.
 - C11 The regate after the pass: the pass demotes N (unknown), which allProved file A and not-allProved file B both
-  hold: the regate's demoted is exactly [A] with why 'pass', asked is the pass's count, remaining is the pass's figure.
+  hold: the regate's demoted is exactly [A] with kind 'pass', asked is the pass's count, remaining is the pass's figure.
   A pass with no short names: the regate is called once with `asked === 0`, `remaining` deep-equal to the gate's
-  figure and `chargeAtRemaining` `{ objects: 0, bytes: 0 }` (review 16 W2, D18). Per-why dedup
+  figure and `chargeAtRemaining` `{ objects: 0, bytes: 0 }` (review 16 W2, D18). Per-kind dedup
   (review 2 N14, review 8 W1): when A's walk also differs from its row's names, the walk's re-gate names A once with
-  why 'names' (A appears exactly twice over the run's regate calls, once per why), and a file whose names differ in
+  kind 'names' (A appears exactly twice over the run's regate calls, once per kind), and a file whose names differ in
   two places is reported once. `chargeAtRemaining` equals the charge when the pass's remaining was read (review 8
   N4). Mutants: B included: red; in the first arm, remaining passed as undefined or as the gate's figure: red; in
   the no-short arm, null passed (the c2b item): red; no `reported` Set (A
-  reported twice with why 'names'): red; `reported` keyed by path only (A never reported with why 'names'): red.
+  reported twice with kind 'names'): red; `reported` keyed by path only (A never reported with kind 'names'): red.
 - C12 The regate's answers: a throw, go false and a malformed answer each end `regate` with zero grants and PUTs.
   A go with NO remaining (review 16 N5) is accepted and reaches noManifest; a go carrying a remaining far below the
   relay's is ignored (the run's last figure is kept, the run reaches noManifest). Mutants: remaining required: red;
@@ -906,7 +919,7 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   `pool.end === 'budget'`, zero PUTs. CONTROL: the regate echoing the gate's worst case reaches noManifest. Mutant: the
   walk charging against the gate's worst case: red.
 - C14 Walk demotion: (a) a predicted allProved file whose stat entry (set by hand to match its real stat and scan key)
-  names other names is demoted, and the regate receiving it (phase 'walk', why 'names') is logged BEFORE the
+  names other names is demoted, and the regate receiving it (phase 'walk', kind 'names') is logged BEFORE the
   storeBatch call whose items hold its first differing name, with the last storeBatch `remaining` as its remaining;
   (b) a predicted SKIPPED row whose file is now stored is demoted; (c) CONTROL: a file walked to exactly its predicted
   names is not demoted; (d) a known-secrets reload between prediction and walk (through deps.yielder, as c2b's tests
@@ -1184,7 +1197,7 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   the top: red (both arms); newPeriod and grantedPeriod top-level on that pool newPeriod (backuprun runs a second
   iteration, two take calls): red.
 - C34 Names test on every predicted row (review 8 W1): a predicted NOT-all-proved row whose file's names now differ
-  (a kept-stat edit: the stat entry set by hand to the new stat) is reported `{ why: 'names', allProved: false }`
+  (a kept-stat edit: the stat entry set by hand to the new stat) is reported `{ kind: 'names', allProved: false }`
   before the storeBatch call holding its first differing name; an allProved row the same way carries `allProved:
   true`; CONTROL: an unpredicted row is never tested. Mutant: the names test limited to allProved rows: red.
 - C35 Owed arms (review 8 N7): (a) storeBatch with `ctx.demotedBefore` a string ends `weekly` with zero requests,
@@ -1583,3 +1596,12 @@ open now.
     confirmed); a C29 arm. N8: the coordinator's call, roomLeft after every storeBatch answer with a full figure,
     named in D13; a C29 arm with its trace. N9: C17 cites :1108, :1121 and the skipSure sites :1117, :1124 (:1104 is
     the over-maxFile walk-time skip, confirmed). N10: D3's premise names index.size.
+- Plan round 19 (sonnet, blind, at 8408b05ffc): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 2 NIT, every claim checked
+  against the code first; all true (the regex at web.personalbackup-job-7404.test.js:105 reads backupsnapshot.js,
+  :94, confirmed; the c2a "Build 12-31" note was not found in origin/main's poolwalk-10544.md, the hazard stands on
+  the regex alone). All folded:
+  - W1: the demotion field renamed `kind` in sections 6 and 7 and every check (C11, C13, C34 and the rows); the rule
+    that no new why: or refused: literal goes into backupsnapshot.js, comments included; pool.why from a variable;
+    nothing added to MAY_FALL_BACK. Earlier log entries keep the word why as written then.
+  - N2: state.pool.past set after the :829 clock refusal too. N3: fewer pieces than the row is never a demotion, by
+    intent.
