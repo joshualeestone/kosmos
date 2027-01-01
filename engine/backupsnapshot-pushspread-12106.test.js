@@ -1,12 +1,9 @@
 'use strict';
-require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273)
 // kosmos#12106: one root of 500,000 files made listRoots throw RangeError (out.files.push(...mine) passed every file as
 // an argument), so the whole snapshot failed and that person got no backup. The walk runs on a fake fs here (one flat
 // folder of small files), so the test costs seconds, not 500,000 real files.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const snap = require('./backupsnapshot');
 
@@ -41,20 +38,3 @@ test('kosmos#12106: one root of MAX_FILES files lists in full instead of throwin
   assert.equal(listed.files[N - 1].path, `big/f${String(N - 1).padStart(7, '0')}.txt`);
 });
 
-test('kosmos#12106: a restore with no list of rooms still brings back every direct message (the list is refilled in place)', () => {
-  // restoreworld.finishBoard keeps only the direct-message files of such a backup; this pins that each one survives the
-  // in-place refill that replaced a spread into splice(). A small case: the size limit itself is proven above.
-  const restoreworld = require('./restoreworld');
-  const world = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-pushspread-12106-'));
-  const restoreDir = path.join(world, 'restored'), dataDir = path.join(world, 'Kosmos');
-  fs.mkdirSync(dataDir, { recursive: true });
-  const put = (rel, text) => { const p = path.join(restoreDir, 'board', ...rel.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
-  const direct = ['chats/direct..ann.json', 'chats/direct..bo.json', 'chats/direct..cy.json'];
-  for (const rel of direct) put(rel, '{}');
-  put('messages.jsonl', '{}\n');   // a room's posts: kept in the restore folder, since no room list came back
-  const got = restoreworld.finishBoard(restoreDir, dataDir, null);
-  assert.equal(got.restored, direct.length, JSON.stringify(got));
-  for (const rel of direct) assert.ok(fs.existsSync(path.join(dataDir, ...rel.split('/'))), `${rel} was not restored`);
-  assert.equal(fs.existsSync(path.join(dataDir, 'messages.jsonl')), false);
-  assert.match(got.because, /no list of rooms/);
-});

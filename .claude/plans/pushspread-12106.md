@@ -7,6 +7,7 @@ every element as an argument; on Node 26.8.1 (measured) 120,000 works and 150,00
 
 ## Change
 - Append one element per call (`for (const f of mine) out.files.push(f);`). Same order, same objects.
+- The same one-element-per-push form in restoreworld.js and handoversend.js (see below).
 - New test engine/backupsnapshot-pushspread-12106.test.js: a fake fs (one flat folder of MAX_FILES small files; paths compared after path.resolve so it also holds on Windows) through
   the real walker and listRoots, asserting all MAX_FILES arrive in order with over=false; plus a control that the
   spread form throws on an array that size. Runs in about 4 s.
@@ -17,7 +18,8 @@ every element as an argument; on Node 26.8.1 (measured) 120,000 works and 150,00
   15, all pass.
 
 ## Other spreads in engine/ (the card asked for a grep)
-100 lines holding `push(...x)` outside tests (108 occurrences): `grep -rn 'push(\.\.\.' engine --include='*.js' | grep -vc '\.test\.js'`
+On origin/main (e9073749b1) 101 lines hold `push(...x)` outside tests (109 occurrences); on this branch 99 and 107, since it
+removes two: `grep -rn 'push(\.\.\.' engine --include='*.js' | grep -vc '\.test\.js'`
 and `grep -rho 'push(\.\.\.' engine --include='*.js' --exclude='*.test.js' | wc -l`. That grep cannot see splice, unshift
 or concat spreads, so `grep -rnE '(splice|unshift|concat)\(.*\.\.\.' engine` was read too.
 
@@ -26,8 +28,9 @@ Also changed, same one-element-per-push form, in the backup, restore and hand-ov
   splice(). A snapshot can hold 500,000 files.
 - handoversend.js (about line 398): `take` spread every file of one session unit into push().
 Neither has a large-input test: building either needs a real data folder or hand-over of over 120,000 files. What
-guards them: the new test file's third case restores a backup with no projects.json and checks every direct message
-comes back (red when the refill drops one, measured); handoversend-8710.test.js went 3 red when `take` dropped one.
+guards them (measured by dropping one element in each new loop): backupboard-10517.test.js went 3 red for the restore
+refill (among them "a backup with no list of rooms brings back only the direct messages"), and handoversend-8710.test.js
+went 3 red for `take`.
 
 Not changed, and why (read, not tested):
 - kosmosrefused.js:381, receipt.js:218 and agentevents.js:1214 spread one agent's transcript folder listing.
