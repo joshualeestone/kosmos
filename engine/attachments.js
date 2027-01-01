@@ -99,7 +99,9 @@ function safeName(name, windows = windowsNames()) {
   // Windows holds at most 255 UTF-16 units in a name; 160 emoji are 320. Cut whole characters to 240 there.
   if (windows) { let u = 0, k = 0; for (; k < cps.length && u + cps[k].length <= 240; k++) u += cps[k].length; cps = cps.slice(0, k); }
   n = cps.join('');
-  if (windows) n = n.replace(/[\s.]+$/, '');
+  // The cut and the strip can uncover a device name the first check never saw ("CON" and 157 spaces and "x"; "nul" and a
+  // non-ASCII space): checked again, and what matches here is short, so the result is stable (review 2).
+  if (windows) { n = n.replace(/[\s.]+$/, ''); if (WINDOWS_DEVICE.test(n)) n = 'file-' + n; }
   if (!n) n = 'file';
   // Review 13: Windows reads "record.json." (and with trailing spaces) as "record.json", so the reserved check ignores them.
   if (RESERVED.has(foldName(n))) n = 'file-' + n;

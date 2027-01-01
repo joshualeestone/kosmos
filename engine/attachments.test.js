@@ -74,7 +74,21 @@ test('kosmos#12111: on Windows a name loses what Windows cannot hold in a file n
   assert.equal(Array.from(attachments.safeName('\u{1f600}'.repeat(200), false)).length, 160, 'CONTROL: elsewhere the cut stays 160 characters');
   // A stored name goes through safeName again on every read, so the Windows form must not change twice.
   for (const n of ['x) -> y: z', 'CON', 'nul.txt', 'a.', 'what?.md', '...', 'record.json.', 'nul.' + 'x'.repeat(200), 'CON .txt',
-    'a'.repeat(159) + ' .', '\u{1f600}'.repeat(200), 'x'.repeat(230) + '\u{1f600}'.repeat(20)]) assert.equal(w(w(n)), w(n), n.slice(0, 20));
+    'a'.repeat(159) + ' .', '\u{1f600}'.repeat(200), 'x'.repeat(230) + '\u{1f600}'.repeat(20),
+    'CON' + ' '.repeat(157) + 'x', 'nul\u3000.', 'nul\u00a0.', 'COM1.txt' + ' '.repeat(160) + 'y']) assert.equal(w(w(n)), w(n), n.slice(0, 20));
+  assert.equal(w('CON' + ' '.repeat(157) + 'x'), 'file-CON', 'a device name the cut uncovers is still prefixed');
+  assert.equal(w('nul\u3000.'), 'file-nul', 'and one a non-ASCII space hid');
+  // Seeded fuzz of names built from the parts that interact (device and reserved names, spaces of both kinds, dots, the
+  // seven characters, long runs, pairs): the Windows form never changes on a second pass.
+  let seed = 12111;
+  const rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k; };
+  const parts = ['CON', 'nul', 'Com1', 'lpt\u00b9', 'conout$', 'record.json', 'preview.png', ' ', '\u3000', '\u00a0', '.', ':', '?', 'x', '\u{1f600}', 'a'.repeat(60), ' '.repeat(80), '.upload.part'];
+  let changed = 0;
+  for (let i = 0; i < 20000; i++) {
+    let n = ''; for (let j = 1 + rnd(6); j > 0; j--) n += parts[rnd(parts.length)];
+    if (w(w(n)) !== w(n)) changed++;
+  }
+  assert.equal(changed, 0, 'names whose Windows form changes on a second pass');
   // Elsewhere nothing changes: a Mac or Linux board keeps the names it has stored.
   assert.equal(attachments.safeName('a:b?.txt', false), 'a:b?.txt');
   assert.equal(attachments.safeName('CON', false), 'CON');

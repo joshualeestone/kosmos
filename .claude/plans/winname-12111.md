@@ -25,9 +25,9 @@ Rejected:
 - Keeping the original name in the record and only the disk name cleaned: larger change to every lookup, for a name
   Windows users could not type anyway.
 
-Weakest premise: no Windows board already holds a file whose name the new rule changes. True for `< > : " | ? *` and
-device names (Windows could never create them). Not verified from a Mac: whether an older Windows board holds a name
-ending in a dot or space literally (Node can pass the long path form, which keeps them). If it does, every read still
+Weakest premise: no Windows board already holds a file whose name the new rule changes. True for `< > : " | ? *` (no
+Windows path form can hold them). Not true for every device name or trailing dot or space: Node's long path form can
+create `CON.txt` or `notes.` literally, so an older board may hold one. If it does, every read still
 finds it through the `storedAsIs` fallback, and the one path builder without that fallback (`ownFile` in server.js, the
 task activity's attached-file path) now goes through `storedIn` too.
 
@@ -50,3 +50,13 @@ task activity's attached-file path) now goes through `storedIn` too.
 - Device forms with spaces before the extension (`CON .txt`) and `CONIN$` / `CONOUT$` are prefixed too.
 - `ownFile` (server.js) reads through `storedIn`, so it finds what every other read finds.
 - On Windows a name is also capped at 240 UTF-16 units (255 is the disk's limit; 160 emoji were 320).
+
+## Review round 2 (opus)
+
+- MAJOR: the cut or the trailing strip could uncover a bare device name (`CON` and 157 spaces and `x`; `nul` and a
+  non-ASCII space), which changed on a second pass. The device check now runs again after the strip. Inputs added, plus
+  a seeded 20,000-name fuzz arm that asserts no Windows form changes on a second pass (it failed before the fix).
+- The plan's "could never create" sentence was wrong for device names; corrected above.
+- Not from this branch: outside Windows, `safeName` already changes on a second pass for a name cut to end in a space
+  (`"a".repeat(159) + " b"`). The `storedAsIs` fallback finds those files; left as it is, to keep Mac and Linux names
+  unchanged.
