@@ -45,6 +45,17 @@ test('maskBatches: every part is within the limit, together they hold every char
   assert.ok(parts.some((p) => p.endsWith(s.slice(-OVER))));
 });
 
+test('maskBatches: on text that is nearly all blanks the carry stops at half a part, so parts stay within the limit and move forward', () => {
+  // Spaces are printable, so a binary padded with them has long runs of them; the carry would reach back through all
+  // of them for its non-whitespace characters without the half-part limit.
+  const MAX = 1000, OVER = 150;
+  const s = `${' '.repeat(5000)}abc${' '.repeat(5000)}def\n${' '.repeat(3000)}`;
+  const parts = bs.maskBatches(s, MAX, OVER);
+  for (const p of parts) assert.ok(p.length <= MAX, `part of ${p.length}`);
+  assert.ok(parts.length <= Math.ceil((2 * s.length) / MAX) + 1, `${parts.length} parts`);
+  assert.ok(parts[parts.length - 1].endsWith(s.slice(-50)));
+});
+
 test('maskBatches: a part ends after a line break where one is in reach, so runs stay whole', () => {
   const s = Array.from({ length: 50 }, (_, i) => `run${String(i).padStart(2, '0')}xxxxxxxx`).join('\n');
   const parts = bs.maskBatches(s, 100, 20);

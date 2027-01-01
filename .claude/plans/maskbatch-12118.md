@@ -54,13 +54,16 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
   scan for 56 s. 16 MiB measured about 18 s on ordinary text (denser text or more held values take longer), about twice today's 8 s for a 7 MiB binary, and is likely to cover
   the one file PigeonPete found in the band (11.2 MiB of runs; its largest view, joined views included, was not measured,
   and it is refused if that is over 16 MiB). The time is per view of one binaryClean call: a call masks several views,
-  and a PDF or office file can call it many times.
+  and a PDF or office file can call it many times. On a view that is mostly blanks each carry reaches half a part, up to
+  doubling the text masked (review 5).
 - Rejected: batching with no overlap (a split value at a boundary is missed: reproduced in the test, fails at overlap 0).
 - Rejected: cutting the overlap forward to the next line break (the first version): it made the overlap shorter than
   64 KiB and a window across the boundary could be missed (the window test failed).
 - Rejected: an overlap counted in raw characters (round 1 to 2): a split around a blank stretch went unseen.
 - Rejected: collapsing long blank runs before batching (review 2's other option): it changes what every rule sees
   on every part, where counting the carry changes only how far back the carry reaches.
+- Parts of a split view are masked with maskUncached (review 5): they are not masked again, and caching them evicted
+  the board's stored rows (kosmos#11911). A view in one part keeps mask()'s cache as before.
 - Rejected: returning false on the cap (the PDF and office readers would report "looks like a password").
 
 ## Given up, stated
@@ -72,6 +75,8 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
   its match starts, so a part starting inside a run over 128 KiB can chunk it differently; contrived); #12112 alone refused all such files as not checked.
 - A value split around more than half a part (4 MiB) of whitespace alone, or spread in pieces over more than 64 KiB
   of non-whitespace, is not found across a part boundary. Both need contrived padding.
+- A carry stops at its 64 KiB-th non-whitespace character, so a find that needs the blanks before it can lose them
+  in the carried copy. Contrived.
 - The exact boundary (a view of exactly 16 MiB is checked) is not tested through binaryClean: it costs about 18 s.
   16 MiB + 1 throwing is tested.
 
@@ -83,6 +88,8 @@ characters were the wrong measure). A new fixed-reach rule longer than 64 KiB wo
 would change my mind: a realistic file where the whole view finds a value that no part finds.
 
 ## Tests (engine/backupscan-maskbatch-12118.test.js)
+- maskBatches on text that is nearly all blanks: parts within the limit, a bounded count, the end reached. The
+  mutant floor = 0 (no half-part limit) never finishes (an endless loop; killed after two minutes).
 - maskBatches: one part within the limit; parts within the limit, every 150-character window (each position) whole in some part with
   parts of 1,000, a run longer than a part; parts end at line breaks.
 - A held value split across two runs at a part boundary: found with the overlap, missed with none (control), found as

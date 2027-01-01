@@ -38,7 +38,7 @@
 require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 const path = require('path');
 const zlib = require('zlib');
-const { mask, WITHHELD, UNCHECKED, MASK_TEXT_MAX } = require('./secretmask');
+const { mask, maskUncached, WITHHELD, UNCHECKED, MASK_TEXT_MAX } = require('./secretmask');
 /* kosmos#10787: the backup leaves a whole file out on a false alarm, so it reads plain URL paths, slugs and commit ids as
    text, not keys (secretmask plainShape); every named key rule still applies. */
 const PLAIN = { plain: true };
@@ -491,7 +491,8 @@ const BATCH_OVERLAP = 64 * 1024;
    snapshot scans a file in one synchronous call on the board's thread, and masking costs about a second a MiB with a
    value held: on ordinary text, 7 MiB of runs took 8 s before this change, 16 MiB about 18 s, 47 MiB 56 s (measured
    in the plan; denser text or more held values take longer). That is per view of one call: a call masks several
-   views, and a PDF or office file can call binaryClean many times. */
+   views, a PDF or office file can call binaryClean many times, and on a view that is mostly blanks each carry
+   reaches half a part, up to doubling the text masked (review 5). */
 const MAX_VIEW = 2 * MASK_TEXT_MAX;
 function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
   if (s.length <= max) return [s];
@@ -507,8 +508,9 @@ function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
     }
     parts.push(carry + s.slice(start, end));
     // Back until `overlap` characters that are not whitespace (as JS \s counts it on latin1; the PNG text view can hold
-    // wider characters, and its sibling view with them deleted covers it) are carried, never more than half a part;
-    // then back to the line break before them when that is within `overlap`, so a run is carried whole.
+    // characters secretmask strips or does not count, a soft hyphen or wider ones, and its sibling view with every
+    // non-printable deleted covers it) are carried, never more than half a part; then back to the line break before
+    // them when that is within `overlap`, so a run is carried whole.
     // Only ever further back, never fewer, which would let a find across the boundary go unseen.
     const floor = Math.max(0, end - (max >> 1));
     let from = end;
@@ -577,8 +579,11 @@ function binaryClean(bytes, kind) {
     throw Object.assign(new Error('a binary with too much text to check'), { code: 'TEXT_TOO_LONG' });
   }
   for (const [i, s] of views.entries()) {
-    for (const part of maskBatches(s)) {
-      const m = mask(part, PLAIN);
+    const parts = maskBatches(s);
+    for (const part of parts) {
+      // A part of a split view goes uncached: it will not be masked again, and caching it would evict the board's
+      // stored rows (kosmos#11911). A view in one part keeps mask()'s cache, as before (review 5).
+      const m = (parts.length > 1 ? maskUncached : mask)(part, PLAIN);
       const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
       // withheld: defence in depth (a withheld search also fires split_search_limit, which is counted)
       if (counted.length || withheld(m.text)) return false;
