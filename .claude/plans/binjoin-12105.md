@@ -31,13 +31,19 @@ Review round 1 changed the first version (join on the raw bytes only, whole stri
   high bytes. This also removed the one
   chance assigned_secret refusal the first version had at 8 MiB.
 
+Review round 2:
+- a key split by one invisible UTF-8 character (2 or 3 bytes: zero-width space, zero-width joiners, word joiner, BOM,
+  soft hyphen, the set secretmask strips from text, plus the no-break space) was caught before and missed by the
+  lone-byte rule; those byte sequences now join like a lone byte. Random files still store 20 of 20 at 2 and 8 MiB.
+- the NUL-removed joined view is skipped when the file holds no NUL (it would repeat the first).
+
 ## Weakest premise
 Seeded sha256 output stands in for real encrypted/compressed files. Real blobs with more printable structure (database
 pages, caches) may still trip the other views; this change only removes the joined view's contribution.
 
 ## Residuals (stated, not fixed)
-- A key split by two or more adjacent control bytes is caught only by its other views (known form, 8+ run), as before
-  the joined view existed.
+- A key split by two or more adjacent control bytes, or by an invisible character in UTF-16 text, is caught only by
+  its other views (known form, 8+ run). Before this change the delete-everything view caught both.
 
 ## Tests
 engine/backupscan-randombin-12105.test.js: precondition (token is long_token-only, halves do not fire), six seeds at
@@ -46,3 +52,7 @@ refused. Mutants: full delete restored fails the stored test; joined view remove
 Plus every backup*, secretmask*, handoffscan*, dataexport*, sourcehash*, repohistory* suite.
 Round 1 added a fourth test: the split token flush against random bytes, split twice (\x01 and \x02), and as UTF-16
 split by U+0001. Mutant: dropping the NUL-removed joined view fails only that test (the UTF-16 arm).
+Round 2: the sk-ant- arm is now split after its prefix and again in its body with a precondition that no piece fires
+alone (the round-1 arm's 46-character remainder fired long_token on the plain runs, so it could not fail); a fifth test
+splits the token by each invisible character. Mutants: without the invisible-character sequences only that test fails;
+without the joined views three tests fail.
