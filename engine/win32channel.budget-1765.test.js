@@ -45,6 +45,11 @@ function ask(name, pipe, opts) {
   });
 }
 const mine = (ms) => () => new Promise((res) => setTimeout(() => res({ owner: ME, me: ME }), ms));
+/* kosmos#5727: how early a Node timer may fire when measured with Date.now. The conversation's bound is a socket timer
+   (libuv), which counts from the loop's cached time, so it can end a millisecond or so before Date.now says the bound
+   is up: main's run on 01-01 read 249 on the 250 ms bound. A lower bound on a measured time allows this much, and no
+   more: a conversation cut short by a real fault is far shorter than this. */
+const TIMER_EARLY_MS = 5;
 
 test('a check that uses the whole budget ends in a definite no, and nothing is written', async () => {
   const h = await silent();
@@ -70,7 +75,7 @@ test('control: a fast check leaves the conversation its whole bound', async () =
   const h = await silent();
   const r = await ask('budget-c', h.addr, { timeoutMs: 1000, checkBudgetMs: 1000, checkServer: mine(10) });
   assert.equal(r.v.unsure, true);
-  assert.ok(r.ms >= 1000, 'the conversation waited its full 1000 ms, took ' + r.ms + ' ms');
+  assert.ok(r.ms >= 1000 - TIMER_EARLY_MS, 'the conversation waited its full 1000 ms, took ' + r.ms + ' ms');
 });
 
 test('the budget is read from the clock seam, not the wall: a check that took "forever" by the seam is a definite no', async () => {
@@ -98,5 +103,5 @@ test('control: with no owner check (off Windows by default) the conversation kee
   const h = await silent();
   const r = await ask('budget-e', h.addr, { timeoutMs: 250, checkServer: null });
   assert.equal(r.v.unsure, true);
-  assert.ok(r.ms >= 250 && r.ms < 250 + 400, 'took ' + r.ms + ' ms');
+  assert.ok(r.ms >= 250 - TIMER_EARLY_MS && r.ms < 250 + 400, 'took ' + r.ms + ' ms');
 });
