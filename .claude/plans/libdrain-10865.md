@@ -22,7 +22,7 @@ waits on the same move.
    drain waiter then joins on the new lib.
 4. A suitewait.<pid> marker whose pid is gone (ESRCH) no longer blocks the move: a dead waiter holds no lib, and
    no lib loads while everyone drains, so nothing else would ever remove it.
-5. A drain is capped at QUEUED_HEAVY_LIB_DRAIN_MAX_S (default 10800 s, 3 h; a stuck holder or a claim that never
+5. A drain is capped at QUEUED_HEAVY_LIB_DRAIN_MAX_S (default 5400 s, 90 min; a stuck holder or a claim that never
    ends): the drain waiter that reaches it restarts the drift clock at now and joins on the old lib, and so does
    every other drain waiter at its next poll (their age is then under the bound). Said loudly.
 6. Lines: the drain start line (age, why, `queued-heavy.sh --status`), a line every 10 min while draining, and the
@@ -37,7 +37,7 @@ waits on the same move.
 ## Weakest premise
 
 The drain holds back runs that could have gone beside a long holder (a side-lane run beside a cut), for up to the
-cap. That is why it starts only after 30 min of drift and gives up at 3 h. Drain waiters also lose their FIFO order
+cap. That is why it starts only after 30 min of drift and gives up at 90 min. Drain waiters also lose their FIFO order
 among themselves once released (they rejoin in the order they next poll).
 
 ## Rollout
@@ -58,3 +58,16 @@ live queued-heavy.sh processes and are waited for like any queued run.
 - the cap: a drain that never empties gives up, restarts the drift clock, and runs on the old lib.
 - `--status` counts a drain waiter and exits 1.
 - moved lib / matching files remove the drift file.
+
+## Review round 1 (2026-12-31)
+
+- A join refused for a reason other than a busy queue (a process inside the checkout, origin/main lacking a function,
+  a failed checkout) no longer drains, and it restarts the drift clock: otherwise a drain would end in a refused move
+  and the next busy join would drain again, for as long as that other reason lasted. The busy checks are now decided
+  last, after every other check.
+- Joins that do not drain (run-tests.sh suites, QUEUED_HEAVY_LIB runs, older copies) can keep the queue busy, so the
+  cap is 90 min, not 3 h, and light runs never drain.
+- A drain registration is verified after writing (an empty one would block every other drain waiter).
+- The poll interval is at least 1 s.
+- Residual, said in the code: a drain waiter has no label yet (--where / --withdraw do not see it) and its caller is not
+  watched until it joins.
