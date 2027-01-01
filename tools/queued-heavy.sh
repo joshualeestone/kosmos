@@ -739,7 +739,10 @@ _qh_lib_check() {
   # local changes, origin/main lacking a function, a failed checkout) also restarts the drift clock, since no drain
   # could end in a move; a probe that failed once, or this run's own working directory, does not.
   if [ -n "$onlybusy" ]; then _qh_drift "$head" "$why"
-  elif [ -z "$transient" ]; then _qh_drift "$head" "$why" restart; fi
+  elif [ -z "$transient" ]; then _qh_drift "$head" "$why" restart
+  elif [ -n "$QH_DRAIN_T0" ] && [ $(( $(date +%s) - QH_DRAIN_T0 )) -lt "$(_qh_drain_num "${QUEUED_HEAVY_LIB_DRAIN_MAX_S:-}" 5400)" ]; then
+    QH_DRAIN=1; return 0   # already draining: one failed probe polls again, it does not make this run join
+  fi
   [ -n "$QH_DRAIN" ] && return 0   # draining: _qh_drift said it, and the caller polls again
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9} DIFFERS from origin/main ${main:0:9} (${diff}); not moved ($why)${QH_DRIFT_NOTE}, so this run joins on the lib as it is (#5923)"
 }
@@ -787,6 +790,11 @@ _qh_drift() {
   if [ -n "${QH_INHERITED_MAIN:-}${QH_INHERITED_SIDE:-}" ]; then nw="it runs inside a turn"
   elif [ -n "${KOSMOS_ANNOUNCED_RUN:-}" ]; then nw="it is the announced run"
   elif [ -n "${KOSMOS_NO_WAIT:-}${KOSMOS_IGNORE_MACHINE_CLAIM:-}" ]; then nw="it was asked not to wait"
+  # A caller that bounds its own wait (QUEUED_HEAVY_CAP_S, as kosmos-relay's CI step sets; KOSMOS_WAIT_MAX_S) or whose
+  # caller is watched (#10196: on under GitHub Actions, or QUEUED_HEAVY_NEEDS_CALLER=1) has a clock the drain would
+  # run ahead of, before any of it is read: a CI job would reach its own limit waiting outside the queue.
+  elif [ -n "${QUEUED_HEAVY_CAP_S:-}${KOSMOS_WAIT_MAX_S:-}" ]; then nw="its caller bounds its wait"
+  elif [ "${QUEUED_HEAVY_NEEDS_CALLER:-}" = 1 ] || { [ "${GITHUB_ACTIONS:-}" = true ] && [ "${QUEUED_HEAVY_NEEDS_CALLER:-}" != 0 ]; }; then nw="its caller is watched"
   elif [ -z "${QH_TEST_NO_ANCESTOR:-}" ]; then   # test seam (reset under the real home, with the others in _qh_lib_check)
     while [ "$i" -lt 40 ] && [ -n "$pp" ] && [ "$pp" -gt 1 ] 2>/dev/null; do
       # The program itself, or a shell's first word (as the scan in _qh_lib_check reads it): a caller's `zsh -c "...
@@ -998,7 +1006,7 @@ if [ -n "$QH_INHERITED_MAIN" ]; then
   if command -v kosmos_holds_machine_claim >/dev/null && kosmos_holds_machine_claim; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') $WHAT runs now, inside the turn that already holds the box (it claims and releases nothing)"
     # Review 13: the same clean command environment an ordinary turn gives (no queue controls, no side labels).
-    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND KOSMOS_WAIT_SLEEP 2>/dev/null
+    unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND QH_TEST_NO_ANCESTOR KOSMOS_WAIT_SLEEP 2>/dev/null
     exec "$@"
   fi
   unset KOSMOS_MACHINE_CLAIM_COOKIE   # a cookie whose claim is gone names nothing; this run takes its own
@@ -1812,7 +1820,7 @@ fi
 unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} 2>/dev/null
 # kosmos#10906 review 1: the two caller seams, kept (unexported) for the run's watcher before the line below unsets them.
 QH_RUN_CALLER_BLIND="${QH_TEST_CALLER_BLIND:-}"; QH_RUN_GONE_BLIND="${QH_TEST_GONE_BLIND:-}"
-unset KOSMOS_WAIT_KEEP_MARK KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND KOSMOS_WAIT_SLEEP   # review 5: a command that queues on its own must not claim to be one of these
+unset KOSMOS_WAIT_KEEP_MARK KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND QH_TEST_NO_ANCESTOR KOSMOS_WAIT_SLEEP   # review 5: a command that queues on its own must not claim to be one of these
 if [ "$LANE" = side ]; then
   # Round 20 (Opus): the stop file and the descendants list exist BEFORE the command starts, so a full disk refuses the
   # turn before anything ran, and a stop is recorded by WRITING to a file that exists (an empty file: not stopped).
