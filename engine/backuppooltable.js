@@ -260,6 +260,8 @@ function statEntryOf(x) {
 class Table {
   constructor(org, member, header) {
     this.org = org; this.member = member; this.header = header;
+    // kosmos#10544 c2c (c2b N6): the path once, not a sha256 per call (peek and statOf read it on every name and file).
+    this.file = fileFor(org, member);
     this.names = new Map();        // name -> { seals: [seal], proved: proof | null, aside: [seal] }
     this.stats = new Map();        // path -> stat entry
     this.manifestNames = new Set();
@@ -369,13 +371,13 @@ class Table {
   /* Every change and every compaction is one job in this queue, so none lands in the middle of another (review a2 round
      1: a compaction that yields would otherwise snapshot around a change and rename it away). */
   serial(job) {
-    return onPath(fileFor(this.org, this.member), () => {
+    return onPath(this.file, () => {
       if (this.broken) throw coded('deadline', 'an earlier write to the name table passed its deadline; it is not written again in this run');
       // Every job, not only the writes: a stale table's memory is not the file's, so it answers nothing ('known'
       // included) that a caller would act on (review a2 round 14).
       // An abandoned write on the path is reported first, as at load and start: that is why the table is behind.
-      refuseUnsettled(fileFor(this.org, this.member));
-      refuseStale(this, fileFor(this.org, this.member));
+      refuseUnsettled(this.file);
+      refuseStale(this, this.file);
       return job();
     });
   }
@@ -387,7 +389,7 @@ class Table {
      not settled the path is marked unsettled, so no load or start in this process can open a table there (a write
      already issued cannot be cancelled, and could otherwise land on the next table's records). */
   async appendLine(record, flush) {
-    const f = fileFor(this.org, this.member);
+    const f = this.file;
     // Another table on this path may have a write still in flight, which lstat cannot see yet: refused before anything
     // is touched, as a load or start is (review a2 round 7).
     refuseUnsettled(f);
@@ -532,7 +534,7 @@ class Table {
      compaction queued during the prediction's yields is never read past. One that starts and ends within a single
      yield is not seen; safe while nothing writes the table concurrently with a prediction. */
   refuseSync() {
-    const f = fileFor(this.org, this.member);
+    const f = this.file;
     if (pendingOf(f) > 0) throw coded('busy', 'the name table has a job in flight');
     if (this.broken) throw coded('deadline', 'an earlier write to the name table passed its deadline; it is not written again in this run');
     refuseUnsettled(f);
@@ -578,8 +580,8 @@ class Table {
      step over the whole body. */
   compact(opts = {}) { return this.serial(() => this.compactNow(opts)); }
   async compactNow(opts) {
-    refuseUnsettled(fileFor(this.org, this.member));   // as in appendLine (review a2 round 7)
-    refuseStale(this, fileFor(this.org, this.member));
+    refuseUnsettled(this.file);   // as in appendLine (review a2 round 7)
+    refuseStale(this, this.file);
     const clock = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     const keep = opts.keepPaths instanceof Set ? opts.keepPaths : null;
@@ -657,7 +659,7 @@ class Table {
     // The same guards as an append, read synchronously right before the synchronous write (nothing can run between): a
     // compaction never renames over a file another writer replaced or grew, nor over a path with a write in flight
     // (review a2 round 8).
-    const f = fileFor(this.org, this.member);
+    const f = this.file;
     refuseUnsettled(f);
     refuseStale(this, f);
     let st;

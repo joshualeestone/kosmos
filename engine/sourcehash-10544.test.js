@@ -25,25 +25,35 @@ const EXEMPT = {
   backuprestore: 'pathProblem and the collision checks decide only WHETHER a path is listed, and an unlisted path has no entry',
   backupkeys: 'namingKeyId names the key; it never touches a file\'s bytes, names or sealed size',
   backuppooltable: 'required lazily for statEntryOf, which only accepts or drops an entry',
+  backuppoolwalk: 'it stores sealed bytes that the walk already named and sized; it never decides a file\'s bytes, names or sealed size',
+  backuppoolextend: 'it extends the locks of names already decided; it reads no file bytes',
 };
 
-/* Every local require in a file's SOURCE TEXT, quoted any of three ways, ./ or ../engine/, lazy ones included. */
-function directRequires(file) {
-  const src = fs.readFileSync(file, 'utf8');
+/* Every local require in a SOURCE TEXT read as if at the path asIf, quoted any of three ways, ./ or ../engine/, lazy
+   ones included. (kosmos#10544 c2c N4: the text is given, so the control below writes no file.) */
+function directRequiresOf(src, asIf) {
   const re = /require\(\s*(['"`])((?:\.\.?\/)[^'"`]+)\1\s*\)/g;
   const out = new Set();
   let m;
   while ((m = re.exec(src))) {
-    const abs = path.resolve(path.dirname(file), m[2]);
+    const abs = path.resolve(path.dirname(asIf), m[2]);
     if (path.dirname(abs) === __dirname) out.add(path.basename(abs).replace(/\.js$/, ''));
   }
   return out;
 }
+const directRequires = (file) => directRequiresOf(fs.readFileSync(file, 'utf8'), file);
 
-test('the reader finds double-quoted, template-literal and ../engine/ requires (its own control)', () => {
-  const tmp = path.join(__dirname, `.sourcehash-probe-${process.pid}.js`);
-  fs.writeFileSync(tmp, 'require("./a1"); const x = () => require(`./a2`); require(\'../engine/a3\'); require(\'fs\');\n');
-  try { assert.deepEqual([...directRequires(tmp)].sort(), ['a1', 'a2', 'a3']); } finally { fs.rmSync(tmp, { force: true }); }
+test('the reader finds double-quoted, template-literal and ../engine/ requires, and writes no file (its own control)', async () => {
+  // Every write is counted while the control runs (c2c C22): the old control wrote a probe into engine/.
+  let writes = 0;
+  const realSync = fs.writeFileSync, realAsync = fs.promises.writeFile;
+  fs.writeFileSync = function counted(...a) { writes += 1; return realSync.apply(this, a); };
+  fs.promises.writeFile = function counted(...a) { writes += 1; return realAsync.apply(this, a); };
+  try {
+    const probe = 'require("./a1"); const x = () => require(`./a2`); require(\'../engine/a3\'); require(\'fs\');\n';
+    assert.deepEqual([...directRequiresOf(probe, path.join(__dirname, 'probe.js'))].sort(), ['a1', 'a2', 'a3']);
+  } finally { fs.writeFileSync = realSync; fs.promises.writeFile = realAsync; }
+  assert.equal(writes, 0, 'the control wrote a file');
 });
 
 test('SCAN_RULES_MODULES holds every direct require of the seven, apart from the exempt list; no exemption is stale', () => {

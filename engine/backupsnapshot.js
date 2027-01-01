@@ -55,7 +55,10 @@ const { scanFile, pathDecision, insideWorkKosmos } = require('./backupscan');
 const { uploadChunks, uploadManifest, MAX_MANIFEST, isKeyEpoch } = require('./backupupload');
 const { pathProblem, collisionKey, collidingPaths } = require('./backuprestore');
 const { mask, knownSecretsTag, knownSetBuilds } = require('./secretmask');
-const { scanKeyOf } = require('./backuppoolpredict');   // kosmos#10544 c2b: the one scan key, shared with the prediction
+const { scanKeyOf, predictFiles } = require('./backuppoolpredict');   // kosmos#10544 c2b: the one scan key, shared with the prediction
+// kosmos#10544 c2c (plan poolmode-10544 section 11): pool mode's walk and extend pass. Neither loads the name table module.
+const { storeBatch } = require('./backuppoolwalk');
+const { extendPass, shortNamesOf, roomLeft } = require('./backuppoolextend');
 const { scanRulesHash } = require('./sourcehash');
 /* kosmos#10544 c2b: git's racy-clean margin. A stat entry is written only when the file's mtime and ctime are both at
    least this long before its read began, so a file written within a 2 s mtime granularity of the read is never cached
@@ -138,6 +141,72 @@ const CHECKPOINT_BATCHES = 256;
 // The bounds backupupload.uploadManifest puts on a chunk's lock end (its LOCK_MAX_MS, plus an hour), checked here up front.
 const LOCK_FLOOR_MS = Date.UTC(2020, 0, 1), LOCK_MAX_MS = 39 * 86400 * 1000;
 const ownerOf = (key) => key.split('/').slice(0, 2).join('/');
+/* kosmos#10544 c2c (plan poolmode-10544): pool mode. A re-gate is local arithmetic over the answer it is given, so it is
+   given POOL_HOOK_MS; the gate is given what is left before input.pool.deadlineMs, which may be at most
+   POOL_DEADLINE_AHEAD_MS past the run's first clock reading. Past the refusals every pool answer's sentence is
+   POOL_FALL_BACK (the callee's own, which can name a pool name, is kept in pool.because), and only POOL_TOP_KEYS stay at
+   the top of the answer: every other key moves under pool, so no pool ending drives a weekly behaviour. */
+const POOL_HOOK_MS = 2 * 60 * 1000;
+const POOL_DEADLINE_AHEAD_MS = 15 * 60 * 1000;
+const POOL_FALL_BACK = 'the backup could not use the shared store this time, so it runs the usual way';
+const POOL_TOP_KEYS = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool']);
+const TIMER_MAX_MS = 2147483647;   // setTimeout turns a longer delay into 1 ms
+const poolCount = (v) => Number.isSafeInteger(v) && v >= 0;
+const poolPair = (x) => !!x && typeof x === 'object' && poolCount(x.objects) && poolCount(x.bytes);
+const fullFigure = (x) => !!x && typeof x === 'object' && Number.isSafeInteger(x.objects) && Number.isSafeInteger(x.bytes);
+const pairCopy = (x) => ({ objects: x.objects, bytes: x.bytes });
+/* A hook raced against a real timer: { value }, { threw: true } or { timedOut: true }. A hook that settles after its race
+   was lost is ignored. */
+async function raceHook(call, ms) {
+  let timer = null;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), ms); });
+  let answer;
+  try { answer = Promise.resolve(call()).then((value) => ({ value }), () => ({ threw: true })); } catch { answer = Promise.resolve({ threw: true }); }
+  try { return await Promise.race([answer, late]); } finally { clearTimeout(timer); }
+}
+/* A pool chunk's key, as the relay builds it (kosmos-relay backuppool.rs pool_key): restore reads org and member from it. */
+const poolKeyOf = (ctx, name) => `${ctx.org}/${ctx.member}/${ctx.epoch}/pool/${name}`;
+const POOL_TABLE_METHODS = ['peek', 'statOf', 'entry', 'prove', 'demote', 'drop', 'addSeal', 'setAside'];
+/* Why pool mode refuses this input (plan poolmode-10544 section 1), or null. Read before anything is read or sent. */
+function poolInputProblem(input, deps, ctx) {
+  const p = input.pool;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'the pool input is not an object';
+  const b = p.bucket;
+  if (b !== null && !(b && typeof b === 'object' && !Array.isArray(b) && typeof b.prefix === 'string' && b.prefix)) return 'the pool bucket is neither null nor { prefix }';
+  if (input.poolNamingKey === undefined) return 'pool mode needs the pool naming key';
+  // The unchanged answer is c3's, and a hand-over is never pooled.
+  if (typeof input.lastSealed === 'string' || input.handover !== undefined) return 'pool mode takes no last sealed hash and no hand-over';
+  const t = p.table;
+  if (!t || typeof t !== 'object' || !(t.names instanceof Map) || !POOL_TABLE_METHODS.every((m) => typeof t[m] === 'function')) return 'the pool input holds no usable name table';
+  if (typeof deps.poolGate !== 'function' || typeof deps.poolRegate !== 'function') return 'pool mode needs its gate and re-gate';
+  if (!Number.isFinite(p.deadlineMs)) return 'the pool input names no deadline';
+  // The pre-walk reserve charges MAX_KEY_LEN per object, so a longer pool key could break the manifest bound (D6).
+  if (Buffer.byteLength(poolKeyOf(ctx, '0'.repeat(CHUNK_NAME_LEN))) > MAX_KEY_LEN) return `a pool key would be longer than ${MAX_KEY_LEN} characters`;
+  return null;
+}
+/* What a callee's stop hands on to the pool field: its code, which move, and a new period's grant. */
+function poolStopFields(x) {
+  const o = {};
+  if (x && x.code) o.code = x.code;
+  if (x && (x.moved === 'epoch' || x.moved === 'bucket')) o.moved = x.moved;
+  if (x && x.end === 'newPeriod') { o.newPeriod = true; if (typeof x.grantedPeriod === 'string') o.grantedPeriod = x.grantedPeriod; }
+  return o;
+}
+/* The pool answer (plan poolmode-10544 section 2): the pool field merged over the run's pool state, the fixed sentence
+   and the allowlist past the refusals (precheck exempt), and the internal fields never handed out. */
+function poolAnswer(r, sp, threw) {
+  const given = r.pool && typeof r.pool === 'object' ? r.pool : { end: threw ? 'threw' : 'failed', fallThrough: true, reason: 'failure' };
+  const pool = Object.assign({}, given, { because: given.because !== undefined ? given.because : r.because });
+  const out = {};
+  const moveAll = sp.past && pool.end !== 'precheck';
+  for (const [k, v] of Object.entries(r)) {
+    if (k === 'pool') continue;
+    if (moveAll && !POOL_TOP_KEYS.has(k)) pool[k] = v; else out[k] = v;
+  }
+  if (moveAll) out.because = POOL_FALL_BACK;
+  out.pool = Object.assign(pool, { bucketPrefix: sp.bucketPrefix, charge: pairCopy(sp.charge), demoted: sp.demotedNames.size });
+  return out;
+}
 /* The lock a manifest granted at time t gets: its period's end + 30 days + 15 minutes (backup.rs manifest_retain_until,
    RETAIN_AFTER_PERIOD_SECS and GRANT_SECS). An index chunk must outlast it (checked here, not after uploads). */
 const manifestLockAt = (t) => MONDAY_EPOCH + (Math.floor((t - MONDAY_EPOCH) / WEEK_MS) + 1) * WEEK_MS + 30 * DAY_MS + 15 * 60 * 1000;
@@ -765,15 +834,19 @@ async function takeSnapshot(input, deps) {
   // kosmos#10544 c2b: with a valid pool naming key, every answer carries statEntries (or statEntriesDropped), the fails
   // before the walk included (they carry []). Set before rootsOf, and tested here, so a null input still answers a fail.
   if (isKey32((input || {}).poolNamingKey)) state.statEntries = [];
-  let r;
+  // kosmos#10544 c2c: pool mode when the input carries `pool` (read before rootsOf, so a null input still answers).
+  if ((input || {}).pool !== undefined) state.pool = { bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demotedNames: new Set(), past: false };
+  let r, threw = false;
   try {
     r = await snapshotInner(input || {}, d, added, state, fail);
   } catch (err) {
     // A fixed sentence and the error's code, never its message: an fs error carries absolute paths.
+    threw = true;
     r = fail(`the snapshot failed unexpectedly${err && err.code ? ` (${err.code})` : ''}`);
   }
   const stats = !state.statEntries ? {} : state.statEntriesDropped ? { statEntriesDropped: true } : { statEntries: state.statEntries };
-  return Object.assign(r, { manifestAsks: asks.n }, asks.n && asks.at !== null ? { askedAt: asks.at } : {}, stats);
+  r = Object.assign(r, { manifestAsks: asks.n }, asks.n && asks.at !== null ? { askedAt: asks.at } : {}, stats);
+  return state.pool ? poolAnswer(r, state.pool, threw) : r;
 }
 
 /* kosmos#12032: what a manifest says, as one hash, so a run whose tree is unchanged since the last COMPLETED manifest of
@@ -790,6 +863,13 @@ async function snapshotInner(input, deps, added, state, fail) {
   // weekly name and returned as poolNames. Nothing else reads it yet: the manifest and the grant are unchanged.
   const poolNamingKey = input.poolNamingKey;
   const poolNames = poolNamingKey ? new Set() : null;
+  // kosmos#10544 c2c (plan poolmode-10544): pool mode, its endings and the pre-check field (fallThrough false: the weekly
+  // run would refuse the same way, D2).
+  const poolMode = !!state.pool;
+  const pin = poolMode ? input.pool : null;
+  const poolEnd = (end, because, extra) => fail(because, { pool: Object.assign({ end, fallThrough: true, reason: end === 'choice' ? 'choice' : 'failure' }, extra || {}) });
+  const pre = (extra) => (poolMode ? Object.assign({}, extra || {}, { pool: { end: 'precheck', fallThrough: false, reason: null } }) : extra);
+  const endedAs = (end) => (poolMode ? { pool: { end, fallThrough: true, reason: 'failure' } } : {});
   const now = deps.now || Date.now;
   const fs = deps.fs || nodeFs;
   const putChunks = deps.uploadChunks || uploadChunks;
@@ -806,7 +886,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   // seen next hour. kosmos#7746 item 3: the stop names the listing it was measured on (measuredOn), so the caller can keep
   // it, and in a later week a listing no smaller stops before anything is spent (priorStop, below).
   let measuredOn = null;
-  const tooManyPieces = () => fail('your files are split into more pieces than one backup can list, so this backup did not finish. Move some small files out of your agents\' folders and projects', Object.assign({ tooLarge: true, personActs: true }, measuredOn ? { measuredStop: measuredOn } : {}));
+  const tooManyPieces = () => fail('your files are split into more pieces than one backup can list, so this backup did not finish. Move some small files out of your agents\' folders and projects', Object.assign({ tooLarge: true, personActs: true }, measuredOn ? { measuredStop: measuredOn } : {}, endedAs('tooManyPieces')));
   const roots = rootsOf(input);
   if (typeof roots === 'string') return fail(roots);
   if (!isKey32(memberPk) || !isKey32(namingKey)) return fail('the member key and the naming key must be 32-byte Buffers');
@@ -824,11 +904,20 @@ async function snapshotInner(input, deps, added, state, fail) {
   if (typeof ho === 'string') return fail(ho);
   // #5744: ctx.epoch is passed to the uploader, which refuses an epoch it cannot check grants against.
   if (!ho && !isKeyEpoch(ctx.epoch)) return fail(`the context's key epoch (${JSON.stringify(ctx.epoch)}) is not one a grant can name (1, 2, ...)`);
+  // kosmos#10544 c2c section 1: pool mode's refusals, before anything is read or sent and before the clock is read.
+  if (poolMode) {
+    const problem = poolInputProblem(input, deps, ctx);
+    if (problem) return poolEnd('input', problem);
+    state.pool.bucketPrefix = pin.bucket ? pin.bucket.prefix : null;
+  }
   const t = now();
+  // The bound every pool hook rests on: a deadline far past the first clock reading is refused (review 14).
+  if (poolMode && pin.deadlineMs > t + POOL_DEADLINE_AHEAD_MS) return poolEnd('input', 'the pool deadline is more than 15 minutes ahead');
   // A Date can hold only about 275,000 years either side of 1970: past that, periodOf reads "NaN-WNaN".
   // And within years -9999 to 9999, outside which the coordinator labels periods differently ("p<start>").
   const usable = (x) => Number.isFinite(x) && Number.isFinite(new Date(x).getTime()) && Math.abs(new Date(x).getUTCFullYear()) <= 9998;   // 9998: an ISO week year can run one past the calendar's
   if (!usable(t)) return fail('this computer\'s clock gave no usable time');
+  if (poolMode) state.pool.past = true;   // every later answer carries the fixed sentence (section 2)
   const period = periodOf(t);
   // newPeriod, not retryLater: the same input fails again; the caller needs this period's context and naming key.
   // The context's period must be this clock's, or a neighbouring one within the tolerated skew (the coordinator's clock
@@ -849,7 +938,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   const index = input.index instanceof Map ? input.index : new Map();
   const mkid = memberKeyIdOf(memberPk);
   if (index.size) {
-    if (typeof input.bucket !== 'string' || !input.bucket) return fail('an index of earlier chunks needs the bucket they are stored under', { staleIndex: true });
+    if (typeof input.bucket !== 'string' || !input.bucket) return fail('an index of earlier chunks needs the bucket they are stored under', pre({ staleIndex: true }));
     let checked = 0;
     for (const [name, e] of index) {
       // kosmos#7746: a turn for the event loop every 50,000 entries (the top plan's index is 600,000).
@@ -858,7 +947,7 @@ async function snapshotInner(input, deps, added, state, fail) {
         : keyOf(e.key) || (Buffer.byteLength(e.key) > MAX_KEY_LEN ? `a key longer than ${MAX_KEY_LEN} characters` : null)
           || (e.memberKeyId !== mkid ? 'sealed to another member key' : null)
           || (ho ? (e.lockedUntilMs !== null ? 'locked, which no hand-over chunk is' : null) : backupEntryProblem(e));
-      if (why) return fail(`the index holds an entry this snapshot cannot name (${why})`, { staleIndex: true });
+      if (why) return fail(`the index holds an entry this snapshot cannot name (${why})`, pre({ staleIndex: true }));
     }
     state.bucket = input.bucket;
   }
@@ -881,11 +970,11 @@ async function snapshotInner(input, deps, added, state, fail) {
   // Every key this snapshot names, so none is ever named for two chunks (a repeat across batches, or of an
   // index key, would point two names at one object; on a versioned bucket restore could only open one of them).
   const usedKeys = new Set([...index.values()].map((e) => e.key));
-  if (usedKeys.size !== index.size) return fail('the index names one key for two chunks', { staleIndex: true });
+  if (usedKeys.size !== index.size) return fail('the index names one key for two chunks', pre({ staleIndex: true }));
   // One <org>/<account> for every chunk the manifest names, as uploadManifest requires: the index's, or the
   // first grant's.
   const owners = new Set([...usedKeys].map(ownerOf));
-  if (owners.size > 1) return fail('the index names chunks under more than one account', { staleIndex: true });
+  if (owners.size > 1) return fail('the index names chunks under more than one account', pre({ staleIndex: true }));
   let owner = owners.size ? [...owners][0] : null;
 
   // What a set of listed files and skips costs against this snapshot's three limits (the week's chunk and byte allowance,
@@ -900,10 +989,10 @@ async function snapshotInner(input, deps, added, state, fail) {
   // A plan keeps every limit out of here: an optional folder dropped to fit would read as a good backup with it missing.
   const fits = (t) => !!planGb || (index.size + t.chunks <= CHUNK_ALLOWANCE && t.bytes + sealedMax(budget) <= BYTE_ALLOWANCE && 1024 + t.manifest <= budget);
   const listed = await listRoots(roots, fs, { cost, fits, keepOptional: !!planGb });
-  if (typeof listed === 'string') return fail(listed);
+  if (typeof listed === 'string') return fail(listed, pre());
   const pause = (typeof deps.yielder === 'function' ? deps.yielder : yielder)();   // a seam for tests (kosmos#10544 c2b)
-  if (listed.over && planGb) return fail(`you have more than ${MAX_FILES} files in your agents' folders and projects, so nothing was backed up. Move some out`, { tooLarge: true, personActs: true });
-  if (listed.over) return fail(`the work Kosmos holds more than ${MAX_FILES} files, more than one snapshot can list`, { tooLarge: true });
+  if (listed.over && planGb) return fail(`you have more than ${MAX_FILES} files in your agents' folders and projects, so nothing was backed up. Move some out`, pre({ tooLarge: true, personActs: true }));
+  if (listed.over) return fail(`the work Kosmos holds more than ${MAX_FILES} files, more than one snapshot can list`, pre({ tooLarge: true }));
   // The manifest budget, kept so that NOTHING is uploaded unless the finished manifest is sure to fit (for a company; a
   // plan's run has no reserve: it expects once before the walk, then stops on the measured size, with keys at keyCharge):
   //   estimate  the exact JSON so far (entries, objects, skips), with keys not yet granted charged at MAX_KEY_LEN
@@ -944,7 +1033,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const why = listedBytes > planBytes ? `your files are about ${gb(listedBytes)} GB and your plan covers ${planGb} GB, so nothing was backed up. Move some out of your agents' folders and projects, or choose a larger plan`
       : expectedChunks > chunkCap ? 'you have more small files than your plan covers, so nothing was backed up. Move some out of your agents\' folders and projects, or choose a larger plan'
         : 'your files are split into more pieces than one backup can list, so nothing was backed up. Move some small files out of your agents\' folders and projects';
-    return fail(why, { tooLarge: true, overPlan: true, personActs: true });
+    return fail(why, pre({ tooLarge: true, overPlan: true, personActs: true }));
   }
   // kosmos#7746 item 3, after the plan's own checks (whose sentence is the more useful one) and before anything is spent:
   // in a LATER week than the stop's, a listing at least as large as the one a run already stopped on (files and bytes),
@@ -957,15 +1046,102 @@ async function snapshotInner(input, deps, added, state, fail) {
   // an earlier granted week, is not a later week).
   if (measuredOn && prior && typeof prior.period === 'string' && ctx.period > prior.period && prior.budget === measuredOn.budget && prior.roots === measuredOn.roots && Number.isSafeInteger(prior.files)
     && Number.isSafeInteger(prior.bytes) && measuredOn.files >= prior.files && measuredOn.bytes >= prior.bytes) {
-    return fail('your files are still split into more pieces than one backup can list, so this backup did not try again. Move some small files out of your agents\' folders and projects, and it tries at the next backup; otherwise it tries again within four weeks', { tooLarge: true, personActs: true, stoppedBefore: true });
+    return fail('your files are still split into more pieces than one backup can list, so this backup did not try again. Move some small files out of your agents\' folders and projects, and it tries at the next backup; otherwise it tries again within four weeks', pre({ tooLarge: true, personActs: true, stoppedBefore: true }));
   }
   // The manifest counts too: the 64 GiB is chunks and manifests together.
   const byteBound = listed.files.reduce((n, f) => n + (f.size > maxFile ? 0 : sealedMax(2 * f.size) + chunksMax(f, maxFile) * 4148), 0) + sealedMax(budget);
   if (!planGb && (chunkBound > CHUNK_ALLOWANCE || byteBound > BYTE_ALLOWANCE)) {
-    return fail(`the work Kosmos is too large to back up in one week: ${listed.files.length} files, ${Math.round(listedBytes / 2 ** 20)} MB, could pass the weekly allowance (${CHUNK_ALLOWANCE} chunks, 64 GB; the allowance limit: about 25 GB of files fit, under a cautious estimate)`, { tooLarge: true, overAllowance: true });
+    return fail(`the work Kosmos is too large to back up in one week: ${listed.files.length} files, ${Math.round(listedBytes / 2 ** 20)} MB, could pass the weekly allowance (${CHUNK_ALLOWANCE} chunks, 64 GB; the allowance limit: about 25 GB of files fit, under a cautious estimate)`, pre({ tooLarge: true, overAllowance: true }));
   }
   const tooLargeWhy = () => `the work Kosmos is too large for one snapshot: ${listed.files.length} files, ${Math.round(listedBytes / 2 ** 20)} MB, could make a manifest past its size limit (the manifest limit: about 20 GB of files, a cautious estimate)`;
-  if (over()) return fail(tooLargeWhy(), { tooLarge: true });
+  if (over()) return fail(tooLargeWhy(), pre({ tooLarge: true }));
+
+  /* kosmos#10544 c2c (plan poolmode-10544 section 3): the scan rules hash, once per run, in both modes (a weekly run with
+     a pool naming key writes stat entries too), and the scan-key cache (below), declared here so pool mode can seed it
+     with the tag the prediction used: one HMAC then serves both while the known-secrets set is not rebuilt. */
+  const rulesHash = state.statEntries ? scanRulesHash() : null;
+  let keyCache = null;   // { builds, tag, keys: Map(tuple -> scan key) }
+  /* Pool mode (sections 3 to 6): predict, gate, extend pass, re-gate; the walk (section 7) stores through storeBatch. */
+  const poolOwner = ctx ? `${ctx.org}/${ctx.member}` : null;   // D5: restore reads org and member from a pool key
+  const keyLen = poolMode ? Buffer.byteLength(poolKeyOf(ctx, '0'.repeat(CHUNK_NAME_LEN))) : 0;
+  const poolBucket = () => (state.pool && state.pool.bucketPrefix ? { prefix: state.pool.bucketPrefix } : null);
+  const reported = new Set();   // `${kind}\0${path}`: a row is reported demoted at most once per kind
+  let prows = null, vrows = null, run = null, lastRem = null, lastAt = null, demotedBefore = null;
+  /* A re-gate: frozen copies of the figures it judges, raced against POOL_HOOK_MS; a go replaces the run's limits with
+     fresh copies and must then pass roomLeft (section 6). */
+  const poolRegate = async (phase, demoted, askedN) => {
+    const view = { phase, demoted: Object.freeze(demoted.slice()), asked: askedN, remaining: Object.freeze(pairCopy(lastRem)),
+      chargeAtRemaining: Object.freeze(pairCopy(lastAt)), charge: Object.freeze(pairCopy(run.charge)) };
+    const g = await raceHook(() => deps.poolRegate(view), pos(deps.poolHookMs, POOL_HOOK_MS));
+    const a = g.value;
+    if (g.timedOut || g.threw || !a || a.go !== true || !poolPair(a.worstCase) || !poolPair(a.weeklyCost)) return poolEnd('regate', 'the pool re-gate did not say go');
+    run.worstCase = pairCopy(a.worstCase); run.weeklyCost = pairCopy(a.weeklyCost);
+    if (!roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
+    return null;
+  };
+  if (poolMode) {
+    const table = pin.table;
+    const builds0 = knownSetBuilds(), tag0 = knownSecretsTag(poolNamingKey);
+    keyCache = { builds: builds0, tag: tag0, keys: new Map() };
+    const nowMs = now();
+    const pr = await predictFiles(listed.files, table, { tag: tag0, rulesHash, maxText, floorMs: ctxManifestLock, nowMs, deadlineMs: pin.deadlineMs, now });
+    if (!pr || pr.ok !== true) {
+      const predictWhy = pr ? pr.why : null;
+      return poolEnd('predict', `the pool prediction could not be made (${predictWhy})`, {
+        why: predictWhy });
+    }
+    // One row per listed file, in order: the walk reads row i for file i.
+    if (!Array.isArray(pr.files) || pr.files.length !== listed.files.length || pr.files.some((row, i) => !row || row.path !== listed.files[i].path)) {
+      return poolEnd('predict', 'the pool prediction did not answer one row per listed file');
+    }
+    prows = pr.files;
+    // The hooks get frozen copies, so none can reorder, shorten or rewrite what the walk reads.
+    const frozenList = (x) => (Array.isArray(x) ? Object.freeze(x.slice()) : x);
+    vrows = Object.freeze(prows.map((row) => Object.freeze(Object.assign({}, row, { names: frozenList(row.names), shortNames: frozenList(row.shortNames) }))));
+    // Taken before the gate: the rows' shortNames leave out a lapsed PROVED name, which the pass still sends (review 2 W2).
+    const short = await shortNamesOf(table, pr.names, ctxManifestLock, pause);
+    const viewFiles = Object.freeze(listed.files.map((f) => Object.freeze({ path: f.path, size: f.size, dev: f.dev, ino: f.ino, mtimeNs: f.mtimeNs, ctimeNs: f.ctimeNs })));
+    const viewSkipped = Object.freeze(listed.skipped.map((x) => Object.freeze(Object.assign({}, x))));
+    const g = await raceHook(() => deps.poolGate({ files: viewFiles, predictions: vrows, skipped: viewSkipped, skippedExtra: listed.skippedExtra, maxFile, keyLen, extendNames: Object.freeze(short.slice()) }),
+      Math.min(Math.max(pin.deadlineMs - now(), 0), TIMER_MAX_MS));
+    if (g.timedOut) return poolEnd('deadline', 'the pool gate did not answer before the deadline');
+    const ga = g.value;
+    if (!g.threw && ga && ga.go === false) return poolEnd('choice', 'the pool gate chose the weekly backup');
+    if (g.threw || !ga || ga.go !== true || !poolPair(ga.worstCase) || !poolPair(ga.weeklyCost) || !poolPair(ga.remaining)) return poolEnd('gate', 'the pool gate gave no usable answer');
+    if (now() > pin.deadlineMs) return poolEnd('deadline', 'the pool deadline passed while the gate answered');
+    run = { charge: state.pool.charge, worstCase: pairCopy(ga.worstCase), weeklyCost: pairCopy(ga.weeklyCost) };
+    lastRem = pairCopy(ga.remaining); lastAt = { objects: 0, bytes: 0 };
+    // Parent 2e's pool-mode condition, held here: the worst case and the full weekly cost both fit the relay's figure.
+    if (!roomLeft(lastRem, lastAt, { objects: 0, bytes: 0 }, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for this run and a weekly backup');
+    // The pass is charged what it may send before anything is sent; the names it did not ask are given back.
+    if (run.charge.objects + short.length > run.worstCase.objects) return poolEnd('budget', 'the extend pass would pass the running charge');
+    run.charge.objects += short.length;
+    const xr = await (typeof deps.poolExtendPass === 'function' ? deps.poolExtendPass : extendPass)({ macRequest: deps.macRequest, fetch: deps.fetch, now }, table, short,
+      { owner: poolOwner, bucket: poolBucket(), epoch: ctx.epoch, floorMs: ctxManifestLock, weeklyCost: run.weeklyCost });
+    const asked = xr && Array.isArray(xr.asked) ? Math.min(xr.asked.length, short.length) : short.length;
+    run.charge.objects -= short.length - asked;
+    // From every answer, ok or not (review 3 W2, review 5 W1).
+    if (xr && typeof xr.bucketPrefix === 'string' && xr.bucketPrefix && !state.pool.bucketPrefix) state.pool.bucketPrefix = xr.bucketPrefix;
+    const passDemoted = xr && Array.isArray(xr.demoted) ? xr.demoted : [];
+    for (const n of passDemoted) state.pool.demotedNames.add(n);
+    if (!xr || xr.ok !== true) return poolEnd((xr && xr.end) || 'weekly', (xr && xr.because) || 'the extend pass gave no answer', poolStopFields(xr));
+    if (asked > 0 && fullFigure(xr.remaining)) { lastRem = pairCopy(xr.remaining); lastAt = pairCopy(run.charge); }
+    demotedBefore = new Set(passDemoted);
+    // The rows the pass costed below their upper bound (allProved) that hold a name it demoted.
+    const passRows = [];
+    if (demotedBefore.size) {
+      for (let i = 0; i < prows.length; i++) {
+        await pause();
+        const row = prows[i];
+        if (!row.predicted || !row.allProved || !Array.isArray(row.names) || !row.names.some((n) => demotedBefore.has(n))) continue;
+        if (reported.has(`pass\0${row.path}`)) continue;
+        reported.add(`pass\0${row.path}`);
+        passRows.push(Object.freeze({ path: row.path, row: vrows[i], kind: 'pass' }));
+      }
+    }
+    const rs = await poolRegate('pass', passRows, asked);
+    if (rs) return rs;
+  }
   const files = [], redacted = [];
   const objects = {};        // every referenced chunk: name -> key (filled as chunks are stored or reused)
   const pending = new Map(); // sealed this run, not yet uploaded: name -> object
@@ -1054,14 +1230,12 @@ async function snapshotInner(input, deps, added, state, fail) {
      backup. statClock is the real wall clock (never deps.now, which tests fake). */
   const scan = typeof deps.scanFile === 'function' ? deps.scanFile : scanFile;
   const statClock = typeof deps.statClock === 'function' ? deps.statClock : Date.now;
-  const rulesHash = state.statEntries ? scanRulesHash() : null;
   let eb = null;   // the entry being built for the current file, or null
   const dropEntries = () => { state.statEntriesDropped = true; eb = null; };
   /* The tag and the scan keys, kept per build of the known-secrets set (code review c2b 1 W5): the tag changes only when
      setKnownSecrets rebuilds, and every rebuild (one that throws included) raises knownSetBuilds, so one HMAC per build
      and one key string per distinct (keepKeys, lineBlocks) serve every file, instead of two HMACs and a new 64-character
      string per file (about 5 s and 57 MiB at 500,000 files). */
-  let keyCache = null;   // { builds, tag, keys: Map(tuple -> scan key) }
   const scanKeyFor = (f, builds) => {
     if (!keyCache || keyCache.builds !== builds) keyCache = { builds, tag: knownSecretsTag(poolNamingKey), keys: new Map() };
     if (keyCache.tag === null) return null;
@@ -1100,7 +1274,46 @@ async function snapshotInner(input, deps, added, state, fail) {
   };
   const skipSure = (x) => { skip(x); pushEntry(true); };   // a skip decided by the content's size or shape alone
 
+  /* kosmos#10544 c2c section 7: pool mode's batches. Each item holds a COPY of its piece (chunkBuffer's pieces are views of
+     the whole file's buffer), and is sealed by storeBatch only if it is PUT. Before every storeBatch call: roomLeft on the
+     newest full figure, then a re-gate with every demotion still pending. No empty call is ever sent. */
+  const sealPool = typeof deps.poolSeal === 'function' ? deps.poolSeal : sealNamedChunk;
+  const putPoolBatch = typeof deps.poolStoreBatch === 'function' ? deps.poolStoreBatch : storeBatch;
+  let items = [], itemBytes = 0, pendingDem = [], roomDue = false;
+  const queued = new Set();
+  const stored = new Map();   // pool name -> { key, lockedUntilMs }, for c3's manifest
+  const poolFlush = async () => {
+    if (!items.length) return null;
+    if (roomDue && !roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
+    roomDue = false;
+    if (pendingDem.length) {
+      const rs = await poolRegate('walk', pendingDem, 0);
+      pendingDem = [];
+      if (rs) return rs;
+    }
+    const batch = items;
+    items = []; itemBytes = 0;
+    const sr = await putPoolBatch({ macRequest: deps.macRequest, fetch: deps.fetch, now, sleep: deps.sleep }, pin.table, batch,
+      { owner: poolOwner, epoch: ctx.epoch, period: ctx.period, floorMs: ctxManifestLock, bucket: poolBucket(), demotedBefore }, run);
+    queued.clear();
+    // From every answer, before branching on ok (review 3 W2, review 5 W1).
+    if (sr && typeof sr.bucketPrefix === 'string' && sr.bucketPrefix) state.pool.bucketPrefix = sr.bucketPrefix;
+    for (const n of sr && Array.isArray(sr.demoted) ? sr.demoted : []) state.pool.demotedNames.add(n);
+    // Only a full figure replaces the last one, and it keeps the charge storeBatch read it at (review 9 W1, 16 W3).
+    if (sr && fullFigure(sr.remaining)) { lastRem = pairCopy(sr.remaining); lastAt = fullFigure(sr.chargeAtRemaining) ? pairCopy(sr.chargeAtRemaining) : pairCopy(run.charge); roomDue = true; }
+    if (!sr || sr.ok !== true) return poolEnd((sr && sr.end) || 'weekly', (sr && sr.because) || 'the pool walk gave no answer', poolStopFields(sr));
+    for (const it of batch) {
+      const got = sr.proved instanceof Map ? sr.proved.get(it.name) : undefined;
+      if (!got) return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
+      stored.set(it.name, { key: got.key, lockedUntilMs: got.lockedUntilMs });
+      objects[it.name] = got.key;
+    }
+    return null;
+  };
+
+  let fileIndex = -1;
   for (const f of listed.files) {
+    fileIndex++;
     // Over the cap at walk time: its reserve is a skip entry only, so it is never read (one that shrank before
     // the read was stored past its reserve).
     if (f.size > maxFile) { skip({ path: f.path, why: `larger than ${Math.round(maxFile / 1024 / 1024)} MB, too large to scan` }); continue; }
@@ -1140,13 +1353,14 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (data.length > 2 * f.size + 1) { skipSure({ path: f.path, why: 'its redacted copy is over twice its size' }); continue; }
     if (d.redacted && d.redacted.length) { redacted.push({ path: f.path, kinds: d.redacted }); estimate += entryBytes(redacted[redacted.length - 1]); }
     const names = [];
+    let pieceAt = 0, demotedHere = false;
     for (const piece of chunkBuffer(data)) {
       // Named first, sealed only if it will be uploaded (sealing every chunk re-encrypted the whole work
       // Kosmos on every run, to upload only what changed).
       await pause();
-      const name = chunkName(namingKey, piece);
-      names.push(name);
       const poolName = poolNames ? chunkName(poolNamingKey, piece) : null;   // one HMAC feeds poolNames and the entry
+      const name = poolMode ? poolName : chunkName(namingKey, piece);   // c2c: pool mode names no weekly chunk (P1)
+      names.push(name);
       if (poolNames) poolNames.add(poolName);
       if (eb) {
         try {
@@ -1154,6 +1368,31 @@ async function snapshotInner(input, deps, added, state, fail) {
           eb.names.push(poolName);
           eb.sealedBytes += sealedSizeOf(piece.length);
         } catch { dropEntries(); }
+      }
+      if (poolMode) {
+        // The names test (D4), on every predicted row: the file is demoted at its first piece whose pool name is not
+        // its row's, before that piece is queued, and reported once per kind.
+        const row = prows[fileIndex];
+        if (row.predicted && !demotedHere && (!Array.isArray(row.names) || pieceAt >= row.names.length || row.names[pieceAt] !== name)) {
+          demotedHere = true;
+          if (!reported.has(`names\0${row.path}`)) {
+            reported.add(`names\0${row.path}`);
+            pendingDem.push(Object.freeze({ path: row.path, row: vrows[fileIndex], kind: 'names', allProved: row.allProved }));
+          }
+        }
+        pieceAt++;
+        if (objects[name] || queued.has(name)) continue;
+        estimate += CHUNK_NAME_LEN + 6 + keyLen;   // the real pool key length, known before any grant
+        const copy = Buffer.from(piece);
+        queued.add(name);
+        items.push({ name, seal: () => {
+          const sealedPool = sealPool(memberPk, poolNamingKey, copy);
+          if (!sealedPool || sealedPool.name !== name) throw new Error('a pool chunk was sealed under another name than it was given');
+          return sealedPool.object;
+        } });
+        itemBytes += copy.length;
+        if (itemBytes >= batchBytes) { const stop = await poolFlush(); if (stop) return stop; }
+        continue;
       }
       if (objects[name] || pending.has(name)) continue;
       const known = index.get(name);
@@ -1176,19 +1415,27 @@ async function snapshotInner(input, deps, added, state, fail) {
     files.push(entry);
     pushEntry(false);
   }
+  if (poolMode) {
+    const stopP = await poolFlush();
+    if (stopP) return stopP;
+    if (typeof deps.onEstimate === 'function') deps.onEstimate(estimate);   // tests only (C16)
+  }
   const stop = await flush();
   if (stop) return stop;
   // A backstop for a company: by construction (the check before the walk) it cannot fire. A plan's skips land here.
-  if (estimate > budget) return planGb ? tooManyPieces() : fail(tooLargeWhy(), { tooLarge: true });
+  if (estimate > budget) return planGb ? tooManyPieces() : fail(tooLargeWhy(), Object.assign({ tooLarge: true }, endedAs('tooLarge')));
 
-  // Every chunk a file names, with its key and lock end, for the manifest uploader's checks.
+  // Every chunk a file names, with its key and lock end, for the manifest uploader's checks. Not in pool mode: every pool
+  // name misses both maps; the pool manifest's chunks are c3's.
   const chunks = [];
-  for (const name of Object.keys(objects)) {
-    const e = added.get(name) || index.get(name);
-    if (!e) return fail('a chunk the manifest names has no stored key');
-    chunks.push({ key: e.key, lockedUntilMs: e.lockedUntilMs });
+  if (!poolMode) {
+    for (const name of Object.keys(objects)) {
+      const e = added.get(name) || index.get(name);
+      if (!e) return fail('a chunk the manifest names has no stored key');
+      chunks.push({ key: e.key, lockedUntilMs: e.lockedUntilMs });
+    }
   }
-  if (!chunks.length) return fail('there is nothing to back up: no file with content (empty files alone make no snapshot, since a manifest must name at least one chunk)');
+  if (poolMode ? !Object.keys(objects).length : !chunks.length) return fail('there is nothing to back up: no file with content (empty files alone make no snapshot, since a manifest must name at least one chunk)', endedAs('nothing'));
   const manifest = {
     // namingKey (#5535): the period's naming key itself, so a restore has it from the sealed, device-signed manifest
     // rather than from a stored wrap, which is unauthenticated (engine/backupkeys.js) and kept nowhere. The manifest is
@@ -1210,7 +1457,14 @@ async function snapshotInner(input, deps, added, state, fail) {
   // whatever the skew tolerance would allow (review 37). A context accepted as a neighbour at the start is judged by
   // the tolerance; the manifest key is checked after the grant either way.
   const crossed = periodOf(t) === ctx.period && periodOf(tEnd) !== ctx.period;
-  if (!ho && (crossed || !periodsNear(tEnd).has(ctx.period))) return fail(`a period boundary passed during the snapshot (now ${periodOf(tEnd)}): start again in the new period`, { newPeriod: true });
+  if (!ho && (crossed || !periodsNear(tEnd).has(ctx.period))) return fail(`a period boundary passed during the snapshot (now ${periodOf(tEnd)}): start again in the new period`, Object.assign({ newPeriod: true }, endedAs('newPeriod')));
+  // kosmos#10544 c2c section 8: every batch stored, and no manifest: c3 adds it. The stored names and any demotion no
+  // later batch carried go to c3 and d.
+  if (poolMode) {
+    const storedOut = {};
+    for (const [n, v] of stored) storedOut[n] = v;
+    return poolEnd('noManifest', 'every pool batch was stored; the pool manifest is not written in this slice', { stored: storedOut, pendingDemoted: Object.freeze(pendingDem.slice()) });
+  }
   // kosmos#12032: unchanged since the period's last completed manifest (input.lastSealed, kept by backuprun only after a
   // manifest was stored): no seal and no grant. A hand-over always sends its manifest.
   const sealedHash = contentHash(ctx, memberPk, namingKeyId, manifest);

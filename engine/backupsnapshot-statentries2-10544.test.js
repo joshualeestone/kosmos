@@ -252,12 +252,15 @@ test('keepKeys changed through a NAMED root unpredicts the file; the same keepKe
   } finally { w.done(); }
 });
 
-test('loading backupsnapshot and backuppoolpredict loads neither backuppooltable nor backupstate nor store', () => {
+test('loading backupsnapshot, backuppoolpredict, backuppoolwalk and backuppoolextend loads neither backuppooltable nor backupstate nor store', () => {
+  // kosmos#10544 c2c (plan poolmode-10544 section 11): backupsnapshot now requires the walk and the extend pass at its top.
   const out = execFileSync(process.execPath, ['-e', `
     require(${JSON.stringify(path.join(__dirname, 'backupsnapshot.js'))});
     require(${JSON.stringify(path.join(__dirname, 'backuppoolpredict.js'))});
+    require(${JSON.stringify(path.join(__dirname, 'backuppoolwalk.js'))});
+    require(${JSON.stringify(path.join(__dirname, 'backuppoolextend.js'))});
     const loaded = Object.keys(require.cache).map((p) => require('path').basename(p));
-    console.log(JSON.stringify([loaded.includes('backupsnapshot.js'), ['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))]));`], { encoding: 'utf8' });
+    console.log(JSON.stringify([['backupsnapshot.js', 'backuppoolwalk.js', 'backuppoolextend.js'].every((n) => loaded.includes(n)), ['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))]));`], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(out.trim()), [true, []]);
 });
 

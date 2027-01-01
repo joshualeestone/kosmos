@@ -2,13 +2,16 @@
 /**
  * kosmos#10544 poolup slice c2b (plan poolwire-10544 sections 2 and 4): the scan key a stat entry carries, and the
  * prediction that reads the name table to say what an unchanged file will cost. It spends nothing and sends nothing;
- * nothing calls predictFiles from a run until c2c.
+ * backupsnapshot's pool mode (slice c2c, plan poolmode-10544) calls predictFiles.
  *
  * scanKeyOf(f, { tag, rulesHash, maxText })   the file's scan key (64 hex), or null when the tag or the rules hash is
  *                                             null (then no entry is written and nothing is predicted). Read from the
  *                                             LISTED file (f.keepKeys, f.lineBlocks), never from a root config.
- * predictFiles(listed, table, opts)           { ok: true, files, names } | { ok: false, why: 'table' | 'deadline' }.
- *                                             Never throws.
+ * predictFiles(listed, table, opts)           { ok: true, files, names } | { ok: false, why: 'table' | 'deadline' |
+ *                                             'input' }. 'input': opts.nowMs or opts.floorMs is not finite, checked before
+ *                                             any statOf (a NaN nowMs would read every lock as live). Never throws.
+ *                                             A row and its arrays are READ-ONLY to the caller: a row's names is the array
+ *                                             statOf returned, not a copy (c2c).
  *
  * It requires neither backuppooltable nor backupstate (plan review c2b 19 W1): the table comes in as an argument, so
  * loading backupsnapshot loads neither.
@@ -49,12 +52,13 @@ function rowOf(f, e, table, nowMs, floorMs, counter) {
     if (typeof lock !== 'number' || lock <= nowMs) { allProved = false; continue; }   // no entry, a candidate, or lapsed
     if (lock < floorMs) short.add(name);
   }
-  return { path: f.path, predicted: true, skipped: false, chunks: e.chunks, sealedBytes: e.sealedBytes, names: e.names.slice(), allProved, shortNames: [...short] };
+  return { path: f.path, predicted: true, skipped: false, chunks: e.chunks, sealedBytes: e.sealedBytes, names: e.names, allProved, shortNames: [...short] };
 }
 
 async function predictFiles(listed, table, opts = {}) {
   try {
     const { tag, rulesHash, maxText, floorMs, nowMs } = opts;
+    if (!Number.isFinite(nowMs) || !Number.isFinite(floorMs)) return { ok: false, why: 'input' };
     const now = typeof opts.now === 'function' ? opts.now : Date.now;
     const deadlineMs = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
     if (now() > deadlineMs) return { ok: false, why: 'deadline' };
