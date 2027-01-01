@@ -1,7 +1,7 @@
 'use strict';
 require('../test-support/tmpscope');
-/* kosmos#11583: a PDF whose header starts more than 1,024 bytes in gets a second look from the PDF reader, for keys only.
-   A key the reader finds refuses the file; any other answer leaves the file to the plain-bytes scan, as before.
+/* kosmos#11583: a PDF whose header starts more than 1,024 bytes in gets a second look from the PDF reader. A key the
+   reader finds refuses the file; since kosmos#12113 so does any answer but not a PDF (see that card's test file).
    Made-up values only. */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -83,24 +83,23 @@ test('#11583: a key behind a header mention past the window is still found at th
   refused(scan(Buffer.concat([note, onePage('Access: ' + GH)])), bp.WHY.secret, 'mention, then a PDF');
 });
 
-test('#11583: two PDFs past the window, the first clean: the key in the second is found', () => {
+test('#12113 (was #11583): two PDFs past the window: the first, with bytes after it, refuses the file as damaged', () => {
   const clean = onePage('Quarterly figures for the spring catalogue');
   const two = Buffer.concat([junk(1500), clean, junk(300), onePage('Access: ' + GH)]);
   const second = 1500 + clean.length + 300;
   assert.deepEqual(bp.laterHeaders(two), [1500, second]);
   assert.notEqual(bp.pdfScan(two, () => true, () => false, 1500).why, bp.WHY.secret, 'CONTROL: the first walk alone does not find it');
-  refused(scan(two), bp.WHY.secret, 'two PDFs');
+  // kosmos#12113: the first PDF has bytes after it, so it answers damaged and that refuses the file before the second is read.
+  refused(scan(two), bp.WHY.lateDamaged, 'two PDFs');
 });
 
-test('#11583: past the window the reader decides nothing but keys: a damaged PDF there goes on as other bytes', () => {
-  // A late PDF followed by bytes that are not PDF syntax: the reader calls it damaged. Inside the window that refuses;
-  // past it the file is scanned as before and, with nothing found, taken.
+test('#12113 (was #11583): past the window a damaged PDF is refused too: bytes after a real PDF would otherwise hide its streams', () => {
+  // A late PDF followed by bytes that are not PDF syntax: the reader calls it damaged. #11583 let this go on as other
+  // bytes; kosmos#12113 refuses it, because the same tail after a PDF with a key in a compressed stream hid the key.
   const tail = Buffer.concat([Buffer.alloc(31), Buffer.from('rsrc fork bytes', 'latin1'), Buffer.alloc(60, 7)]);
   const late = Buffer.concat([junk(2000), onePage('Quarterly figures'), tail]);
   assert.equal(bp.pdfScan(late, () => true, () => false, 2000).why, bp.WHY.damaged, 'CONTROL: the reader calls it damaged');
-  const r = scan(late);
-  assert.equal(r.action, 'store', JSON.stringify(r));
-  // CONTROL: the same damage inside the window is refused, as #10795 made it
+  refused(scan(late), bp.WHY.lateDamaged, 'past the window');
   refused(scan(Buffer.concat([junk(100), onePage('Quarterly figures'), tail])), bp.WHY.damaged, 'inside the window');
 });
 
@@ -128,13 +127,15 @@ test('#11583 review 1: a header mention inside the window does not turn the seco
   taken(scan(ok), ok, 'clean twin');
 });
 
-test('#11583 review 1: earlier headers (mentions, clean PDFs) do not use up the tries before the one with a key', () => {
+test('#11583 review 1: earlier mentions do not use up the tries before the one with a key (clean PDFs before it refuse as damaged since #12113)', () => {
   const mention = Buffer.from('a note on %PDF-1.4 in words\nmore words\n', 'latin1');
   const clean = onePage('Quarterly figures');
-  for (const [label, before] of [['four mentions', [mention, mention, mention, mention]], ['four clean PDFs', [clean, clean, clean, clean]]]) {
+  for (const [label, before, why] of [['four mentions', [mention, mention, mention, mention], bp.WHY.secret], ['four clean PDFs', [clean, clean, clean, clean], bp.WHY.lateDamaged]]) {
     const buf = Buffer.concat([junk(1100), ...before.flatMap((b) => [b, junk(50)]), onePage('Access: ' + GH)]);
     assert.equal(bp.laterHeaders(buf).length, 5, label);
-    refused(scan(buf), bp.WHY.secret, label);
+    // kosmos#12113: the reader calls a clean PDF with bytes after it damaged, which refuses (said as lateDamaged); mentions
+    // still go on to the key.
+    refused(scan(buf), why, label);
   }
 });
 

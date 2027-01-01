@@ -571,19 +571,24 @@ function scanFile(rel, buf) {
       if (!(pdfAt > 0 && r.action === 'skip' && r.why === pdf.WHY.notPdf)) return r;
     }
     /* kosmos#11583: no PDF in the window (or only text that mentions a header there), so every versioned header after
-       it gets a second look, for keys only. The reader is given the bytes from that header on: the bytes before it are
-       scanned below as other bytes, as before. A refusal for a password or key refuses the file; any other answer (not
-       a PDF, damaged, clean) leaves it to go on as other bytes. */
+       it gets a second look. The reader is given the bytes from one byte before that header on, so it knows the header
+       is not at byte 0 and answers not a PDF when something that is not PDF syntax comes before any object (text that
+       only mentions a header); an object that does not parse, or anything after a whole object, is damaged. The bytes
+       before it are scanned below as other bytes, as before. Not a PDF goes on as other bytes; any other refusal (a key,
+       damaged, or a real PDF the reader could not check all of) refuses the file, since the plain-bytes scan below
+       cannot read inside the PDF's compressed streams (kosmos#12113). Damaged is said as lateDamaged here, since the file
+       is not itself a PDF (a note that quotes a PDF object, a tar holding one). */
     for (const at of pdf.laterHeaders(buf, pdfAt + 1)) {
       // A part binaryClean could not check (RUN_TOO_LONG, or any other throw) stops the reader before any later stream,
       // so it refuses the file too: the plain-bytes scan below cannot see inside the PDF's compressed streams (kosmos#12108).
+      // It is read first so its answer holds even when the reader still said not a PDF.
       let stopped = false;
       const checked = (b, k) => {
         try { return binaryClean(b, k); } catch (e) { stopped = true; throw e; }
       };
-      const r = pdf.pdfScan(buf.subarray(at), checked, compressed, 0);
-      if (r.action === 'skip' && r.why === pdf.WHY.secret) return r;
+      const r = pdf.pdfScan(buf.subarray(at - 1), checked, compressed, 1);
       if (stopped) return { action: 'skip', why: 'could not be checked' };
+      if (r.action === 'skip' && r.why !== pdf.WHY.notPdf) return r.why === pdf.WHY.damaged ? { ...r, why: pdf.WHY.lateDamaged } : r;
     }
     // verdict marks a skip decided by the content's own shape, the same on every run for the same bytes (kosmos#10544
     // c2b: only a verdict-marked skip may be cached as SKIPPED; a transient refusal never carries one).
