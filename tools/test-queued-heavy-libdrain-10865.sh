@@ -23,7 +23,7 @@ me=$$; ( trap - EXIT TERM; sleep "${QH_FILE_DEADLINE:-600}" </dev/null >/dev/nul
 KOSMOS_WAIT_CONTROL_VARS="$(bash -c '. "$1" && printf %s "${KOSMOS_WAIT_CONTROL_VARS:-}"' _ "$HERE/lib/cut-guard.sh")"
 unset $KOSMOS_WAIT_CONTROL_VARS KOSMOS_SIDE_LANE KOSMOS_SIDE_MAX_LOAD KOSMOS_SIDE_MIN_HOLD_S KOSMOS_LIGHT_SIDE_COOKIE \
   KOSMOS_MACHINE_CLAIM_COOKIE KOSMOS_QUEUE_CLASS KOSMOS_QUEUE_STARVE_S KOSMOS_NO_WAIT KOSMOS_WAIT_MAX_S KOSMOS_SIDE_AWARE \
-  KOSMOS_ANNOUNCED_RUN KOSMOS_IGNORE_MACHINE_CLAIM QUEUED_HEAVY_LIB_DRAIN_S QUEUED_HEAVY_LIB_DRAIN_MAX_S QUEUED_HEAVY_LIB_DRAIN_POLL_S 2>/dev/null
+  KOSMOS_ANNOUNCED_RUN KOSMOS_IGNORE_MACHINE_CLAIM GITHUB_ACTIONS QUEUED_HEAVY_NEEDS_CALLER QUEUED_HEAVY_CAP_S QUEUED_HEAVY_LIB_DRAIN_S QUEUED_HEAVY_LIB_DRAIN_MAX_S QUEUED_HEAVY_LIB_DRAIN_POLL_S 2>/dev/null
 export QUEUED_HEAVY_ANNOUNCE=0
 QH_DEADLINE="${QH_DEADLINE:-120}"
 oks=0; bads=0
@@ -44,7 +44,7 @@ run5923() {   # run5923 <name> [env assignments...]: the real wrapper with QUEUE
 lh5923() { $GE git -C $S/l5923-$1/work/kosmos-bc-main-4610 rev-parse HEAD; }
 lm5923() { $GE git -C $S/l5923-$1/work/kosmos-bc-main-4610 rev-parse origin/main; }
 printf 'p1\nn/\n' > $S/cwd5923
-for n in mkdead dy dr peer peerno peerbad cap term qref qtr light nowait anc ancsh stale; do qh_lib5923 $S/l5923-$n; printf '1 0 /sbin/launchd\n' > $S/ps5923-$n; done
+for n in capset gha tflip mkdead dy dr peer peerno peerbad cap term qref qtr light nowait anc ancsh stale; do qh_lib5923 $S/l5923-$n; printf '1 0 /sbin/launchd\n' > $S/ps5923-$n; done
 sh -c 'exit 0' & DEADW10865=$!; wait $DEADW10865
 mkdir -p $S/ml5923-mkdead && : > $S/ml5923-mkdead/suitewait.$DEADW10865 && : > $S/ml5923-mkdead/suitewait.$$.tmp.1
 run5923 mkdead
@@ -123,6 +123,13 @@ ok "#10865: a light run past the bound waits outside the queue too (here to its 
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' | tee $S/ps5923-nowait $S/ps5923-anc > $S/ps5923-ancsh
 run5923 nowait QUEUED_HEAVY_LIB_DRAIN_S=0 KOSMOS_NO_WAIT=1
 ok "#10865: KOSMOS_NO_WAIT past the bound does not drain, and says why" '[[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"this run does not wait for the lib to move (it was asked not to wait)"* ]]'
+# A caller that bounds its own wait (kosmos-relay's CI step sets QUEUED_HEAVY_CAP_S=900) or is watched (GitHub Actions)
+# never drains: the drain would run ahead of that clock, and a CI job would reach its own limit outside the queue.
+printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' | tee $S/ps5923-capset > $S/ps5923-gha
+run5923 capset QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_CAP_S=900 KOSMOS_IGNORE_MACHINE_CLAIM=
+ok "#10865: QUEUED_HEAVY_CAP_S past the bound does not drain, runs, and says why" '[ "$rc" = 0 ] && [ -e $S/l5923-capset-ran ] && [[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"(its caller bounds its wait)"* ]]'
+run5923 gha QUEUED_HEAVY_LIB_DRAIN_S=0 GITHUB_ACTIONS=true
+ok "#10865: under GitHub Actions (caller watched) past the bound: no drain, says why" '[[ "$o" != *"waits OUTSIDE"* ]] && [[ "$o" == *"(its caller is watched)"* ]]'
 mkdir -p $S/anc10865 $S/ml5923-anc $S/ml5923-ancsh; printf '#!/bin/bash\n"$@"\n' > $S/anc10865/queued-heavy.sh
 detached10865() {   # detached10865 <name> <command...>: runs it with launchd as its grandparent; output in $o, rc in $rc
   local n="$1"; shift; rm -f $S/det-$n.out $S/det-$n.rc
@@ -154,13 +161,19 @@ echo "c $$ $(( $(date +%s) - 10 )) host old claim" > $S/ml5923-stexpired/machine
 echo "c $$ soon host odd claim" > $S/ml5923-stnonnum/machine-claim
 st_moved=""; for v in short expired nonnum; do run5923 st$v KOSMOS_IGNORE_MACHINE_CLAIM=1; [ "$(lh5923 st$v)" = "$(lm5923 st$v)" ] && st_moved="$st_moved $v"; done
 ok "#10865: a machine claim of four fields, one expired and one with a non-numeric expiry (all live holders) do not block: each moved (moved:$st_moved)" '[ "$st_moved" = " short expired nonnum" ]'
+# Already draining, one poll's working-directory probe fails: the run keeps draining (it does not join on the old lib),
+# and once the old run is gone it moves the lib. The probe stand-in answers on calls 1 and 3+, fails on call 2.
+printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-tflip
+printf '#!/bin/sh\nn=$(cat %s/tflip.n 2>/dev/null || echo 0); n=$((n + 1)); echo $n > %s/tflip.n\n[ "$n" = 2 ] && exit 1\nprintf "p1\\nn/\\n"\n[ "$n" -ge 3 ] && printf "1 0 /sbin/launchd\\n" > %s/ps5923-tflip\nexit 0\n' "$S" "$S" "$S" > $S/tflip.sh; chmod +x $S/tflip.sh
+run5923 tflip QUEUED_HEAVY_LIB_DRAIN_S=0 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1 QH_TEST_CWD="$S/tflip.sh"
+ok "#10865: a failed probe while draining polls again (no join on the old lib), then the lib moves and the run runs" '[ "$rc" = 0 ] && [ -e $S/l5923-tflip-ran ] && [ "$(cat $S/tflip.n)" -ge 3 ] && [[ "$o" == *"waits OUTSIDE"* ]] && [[ "$o" != *"could not list working directories), so this run joins"* ]] && [ "$(lh5923 tflip)" = "$(lm5923 tflip)" ]'
 # The cap: a queue that never empties. The drain gives up at QUEUED_HEAVY_LIB_DRAIN_MAX_S, restarts the drift clock, and
 # the run joins on the old lib.
 printf '4242 1 /bin/bash /x/queued-heavy.sh --queued-args /tmp/queued-heavy-args.x\n' > $S/ps5923-cap
 mkdir -p $S/ml5923-cap; echo "$(key10865 cap) $(( $(date +%s) - 3600 ))" > $S/ml5923-cap/qh-libdrift   # the right key, an hour old: only the cap path can bring it to now
 run5923 cap QUEUED_HEAVY_LIB_DRAIN_S=60 QUEUED_HEAVY_LIB_DRAIN_MAX_S=2 QUEUED_HEAVY_LIB_DRAIN_POLL_S=1
 ok "#10865: a drain that never empties gives up at its cap, says so, restarts the clock and runs on the old lib" '[ "$rc" = 0 ] && [ -e $S/l5923-cap-ran ] && [ "$(lh5923 cap)" != "$(lm5923 cap)" ] && [[ "$o" == *"waits OUTSIDE the queue"* ]] && [[ "$o" == *"never did, so the drift clock starts again"* ]] && ! ls $S/ml5923-cap/qh-drain.* >/dev/null 2>&1 && [ "$(awk "{print \$2}" $S/ml5923-cap/qh-libdrift)" -ge "$(( $(date +%s) - 60 ))" ]'
-EXPECTED=23
+EXPECTED=26
 echo "queued-heavy-libdrain-10865: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-libdrain-10865.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-libdrain-10865.sh"

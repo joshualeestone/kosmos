@@ -101,3 +101,12 @@ No BLOCKER; the claim-staleness rules were checked against the lib's and only sk
 - Left as residual: a suitewait marker whose pid was REUSED (not gone) still blocks until the cap (the lib's fuller
   check reads its command and start time); a release cut holding the queue by its cut.<pid> marker with no claim is not
   read by the lib check (as before this change); every drain poll runs the full check under the lib lock.
+
+## Review round 4 (2026-12-31)
+
+- BLOCKER fixed: a caller that bounds its own wait never drains: QUEUED_HEAVY_CAP_S (kosmos-relay's CI step sets 900
+  under a 60 min job limit), KOSMOS_WAIT_MAX_S, and a watched caller (GitHub Actions, or QUEUED_HEAVY_NEEDS_CALLER=1).
+  The drain runs before any of those clocks is read, so a CI job would have timed out waiting outside the queue, and
+  the installed copy updates itself, so it would have gone live without anyone installing it.
+- A failed probe while already draining polls again instead of making that run join on the old lib.
+- QH_TEST_NO_ANCESTOR is in the two lists of test seams a run's command never inherits.
