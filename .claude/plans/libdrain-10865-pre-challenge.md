@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: libdrain-10865
-diff_hash: 796a78756575ab959573ba1e2ee97cde19358edd636fb8452f90470bce6ea5ae
+diff_hash: 76589826b581cc49ed01d8c0b981b170937abb06516f077eb932540f1a8b966c
 validation: passed
 subdir_audit: passed
-timestamp: 2027-01-01T02:36:40Z
+timestamp: 2027-01-01T03:29:06Z
 iterations: 7
 converged: true
 ---
@@ -24,6 +24,10 @@ queue's own test files, not the whole suite) on every round's head:
 - tools/test-relhold-10628.sh, tools/test-qh-cut-lapse-12042.sh, tools/test-queued-heavy-diskmin-10262.sh: 0 BAD
 - tools.every-test-runs, tools.shell-shard-4317, install.local-board, install.reachable-1662 (node): 79 pass, 0 fail
 - test-mktemp-template-4298, test-zsh-tied-names, test-gnu-only-forms-6808, test-precommit-pipe-lint-4911, test-sleep-control-guard-6710: rc 0
+
+After the PR opened, CI's suite (shell 1/2) showed 3 BAD in the new file: the three double-forked parent arms left the
+suite's process tree, so the wrapper's suite check waited on CI's own run-tests.sh. Test-only fix (a quiet suite probe for
+those arms); reproduced and verified by running the file as a child of a run-tests.sh: 28 OK, 0 BAD. No product line changed.
 
 ### Per-Iteration Breakdown
 
