@@ -43,7 +43,7 @@ test('a new reason is logged, but at most once per HELD_LINE_GAP_MS, so a flippi
   assert.deepEqual(later, ['reminder: r1 to homer held: one line to an agent per minute\n']);
 });
 
-test('missed and error are logged at once, even inside the gap; a typed reminder clears its mark', () => {
+test('missed is logged at once, even inside the gap; a typed reminder clears its mark', () => {
   const said = new Map();
   rem.heldLines([held('r2', 'the agent is not running')], said, T0);
   const missed = rem.heldLines([{ name: 'homer', id: 'r2', act: 'missed', because: 'not delivered within a day of its time' }], said, T0 + MIN);

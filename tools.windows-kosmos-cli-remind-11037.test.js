@@ -82,7 +82,7 @@ test('kosmos#12121 Windows: a due reminder the board is holding says why, and on
     : ok(c));
   const r = await run(['remind', 'list'], held);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /^r47  due \w{3} 12-1\d \d\d:\d\d  \(not typed yet: the agent is not running\)  r46 test$/m);
+  assert.match(r.out, /^r47  due \w{3} 12-1\d \d\d:\d\d  \(held: the agent is not running\)  r46 test$/m);
   assert.match(r.out, /^r3  due \w{3} 12-1\d \d\d:\d\d  check PR 41$/m);
 });
 

@@ -121,6 +121,20 @@ test('kosmos#12121: a usage limit left by an earlier run under the sign-in block
   assert.equal(selfreport.read(who).state, 'idle');
 });
 
+test('kosmos#12121: a passing error over the sign-in block over a usage limit no longer keeps it', () => {
+  const who = 'limit-signin-passing-12121';
+  for (const e of [idle, block('rate_limit'), block('authentication_failed'), block('server_error')]) assert.equal(put(who, e), true);
+  assert.equal(put(who, idle), true);
+  assert.equal(selfreport.read(who).state, 'idle');
+});
+
+test('kosmos#12121: a usage limit under a passing error with no sign-in block still keeps it', () => {
+  const who = 'limit-passing-only-12121';
+  for (const e of [idle, block('rate_limit'), block('server_error')]) assert.equal(put(who, e), true);
+  assert.equal(put(who, idle), false);
+  assert.equal(selfreport.read(who).state, 'blocked');
+});
+
 test('kosmos#12121: a usage limit under the sign-in block of a runner other than Claude still keeps it', () => {
   const who = 'limit-under-grok-12121';
   for (const e of [idle, block('rate_limit'), block('authentication_failed')]) assert.equal(put(who, e), true);
