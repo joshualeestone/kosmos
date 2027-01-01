@@ -152,7 +152,10 @@ test('#10696 review 1: a post inside the NEXT slot\'s early window answers that 
   const later = at(2026, 11, 17, 10, 0);
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 17, 7, 40))], later), null, '110 minutes before tomorrow\'s slot is tomorrow\'s run (#12130: a 2-hour window)');
   const ok = post(id, REX, at(2026, 11, 17, 7, 20));
-  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], later).id, ok.id, 'control: 130 minutes before it is still today\'s');
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], at(2026, 11, 17, 7, 29)).id, ok.id, 'control: 130 minutes before it is still today\'s, asked before the 7:30am record-by time');
+  // kosmos#12130 review 1: once that time has passed, a record would answer tomorrow's slot, so the post is not offered.
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], at(2026, 11, 17, 7, 30)), null, 'at the record-by time the post is no longer offered');
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], later), null, 'nor after tomorrow\'s slot');
 });
 
 test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted records it, another asks with the full command', () => {
