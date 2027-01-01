@@ -113,6 +113,14 @@ test('kosmos#12121: the agent\'s own question under the usage limit and the sign
   assert.equal(selfreport.read(who).state, 'blocked');
 });
 
+test('kosmos#12121: a usage limit left by an earlier run under the sign-in block no longer keeps it either', () => {
+  const who = 'limit-older-run-12121';
+  const older = { ...block('rate_limit'), instance: 'a0a0a0a0a0a1' };
+  for (const e of [idle, older, block('authentication_failed')]) assert.equal(put(who, e), true);
+  assert.equal(put(who, idle), true);
+  assert.equal(selfreport.read(who).state, 'idle');
+});
+
 test('kosmos#12121: a usage limit under the sign-in block of a runner other than Claude still keeps it', () => {
   const who = 'limit-under-grok-12121';
   for (const e of [idle, block('rate_limit'), block('authentication_failed')]) assert.equal(put(who, e), true);

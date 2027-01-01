@@ -11,10 +11,14 @@ wait, so both were kept for three days. While the card read blocked, the reminde
 nothing when it holds one, so nothing said why. Clearing the block by hand made the overdue reminder fire within a minute.
 
 ## Change
-1. `engine/selfreport.js`: a Claude agent's automatic usage-limit block directly under its automatic sign-in block no
-   longer keeps it. Any other line under it still does.
-2. `engine/reminders.js` `heldLines` + `heldFor`, wired in `server.js`: a due reminder the sweep holds is logged with its
-   reason, once per reason, and again only on a change, at most once per 10 minutes. The last reason is kept in memory.
+1. `engine/selfreport.js`: when the block being cleared is a Claude agent's automatic sign-in block, the walk under it also
+   steps over automatic usage-limit rows (any run), so that pair alone no longer keeps it. What lies under them (the
+   agent's own question, billing, a bad request) is judged as before and still keeps it.
+2. `engine/reminders.js`: `reminders.pass` is the whole minute pass, which `server.js` now calls, so it is tested without a
+   board. A due reminder the sweep holds is logged with its reason (`heldLines`): once per reason, and on a change only
+   after 10 minutes since the last line. The current reason and when it began are kept in memory (`heldFor`).
+   `untellableWhy` names the card's state beside "not at its prompt", and for blocked or needs_you points at
+   `kosmos report show`, without calling the state the cause (a card at its prompt takes a reminder in either state).
 3. `server.js` GET /api/remind adds `held: { because, since }` to a due, pending reminder the sweep is holding, and both
    CLIs (`install/kosmos`, `tools/windows/kosmos-cli.js`) print it as `(not typed yet: <reason>)`. A Windows board keeps
    its log where an agent does not look, so the log line alone would not reach the agent.

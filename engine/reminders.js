@@ -317,11 +317,11 @@ function tellableCard(c) {
 }
 
 /* kosmos#12121: why a running agent's card cannot take a reminder now, in the words the board log and kosmos remind list
-   show. A blocked or needs_you card names its state, so a standing report (kosmos report show) is the first place looked. */
+   show: the card's state is named beside the reason, and for blocked or needs_you where to read what it waits on. */
 function untellableWhy(card) {
   const st = card && typeof card.state === 'string' ? card.state : '';
-  if (st === 'blocked' || st === 'needs_you') return 'its card reads ' + st + ' (kosmos report show says why), so Kosmos does not type into it';
-  return 'the agent is not at its prompt, or cannot be typed into' + (st ? ' (its card reads ' + st + ')' : '');
+  const report = st === 'blocked' || st === 'needs_you' ? ', kosmos report show says on what' : '';
+  return 'the agent is not at its prompt, or cannot be typed into' + (st ? ' (its card reads ' + st + report + ')' : '');
 }
 
 /* The line typed into the agent. It starts with "Kosmos:", so a reminder's text can never be read as a slash command. */
@@ -449,7 +449,7 @@ function heldLines(results, said, now = Date.now()) {
     const key = x.name + '#' + x.id;
     seen.add(key);
     if (x.act !== 'held' && x.act !== 'missed' && x.act !== 'error') { book.delete(key); continue; }
-    const because = String(x.because || 'no reason given');
+    const because = String(x.because || 'no reason given').replace(/\s+/g, ' ').trim().slice(0, 300);   // one line, as the CLIs print it
     const last = book.get(key);
     const e = last && last.because === because ? last : { because, since: now, logged: last ? last.logged : null, loggedAt: last ? last.loggedAt : null };
     book.set(key, e);

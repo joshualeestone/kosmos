@@ -112,8 +112,9 @@ test('pass: a due reminder to a running agent that cannot take it is held, logge
   rem.heldLines([]);
 });
 
-test('untellableWhy names blocked and needs_you, and keeps the old words for any other state', () => {
-  assert.match(rem.untellableWhy({ state: 'needs_you' }), /^its card reads needs_you/);
+test('untellableWhy never blames the state itself: it names it beside the prompt reason, and for blocked or needs_you where to look', () => {
+  assert.equal(rem.untellableWhy({ state: 'needs_you' }), 'the agent is not at its prompt, or cannot be typed into (its card reads needs_you, kosmos report show says on what)');
+  assert.equal(rem.untellableWhy({ state: 'blocked' }), 'the agent is not at its prompt, or cannot be typed into (its card reads blocked, kosmos report show says on what)');
   assert.equal(rem.untellableWhy({ state: 'working' }), 'the agent is not at its prompt, or cannot be typed into (its card reads working)');
   assert.equal(rem.untellableWhy(null), 'the agent is not at its prompt, or cannot be typed into');
 });
@@ -124,4 +125,10 @@ test('an error that changes its words every pass is logged at most once per gap'
   assert.equal(rem.heldLines([err(1)], said, T0).length, 1);
   assert.equal(rem.heldLines([err(2)], said, T0 + MIN).length, 0);
   assert.equal(rem.heldLines([err(3)], said, T0 + rem.HELD_LINE_GAP_MS).length, 1);
+});
+
+test('a reason with a newline in it is kept to one line', () => {
+  const said = new Map();
+  const lines = rem.heldLines([{ name: 'homer', id: 'r6', act: 'error', because: 'could not save\n  /tmp/x.tmp' }], said, T0);
+  assert.deepEqual(lines, ['reminder: r6 to homer error: could not save /tmp/x.tmp\n']);
 });
