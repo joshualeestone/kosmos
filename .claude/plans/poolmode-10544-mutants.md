@@ -1,0 +1,139 @@
+# poolmode-10544 c2c: mutants run by hand (Build 01-01)
+
+Each mutant was applied to the engine, the named test run alone (`node --test --test-name-pattern`), the result read
+from its exit code and fail count, and the file restored byte for byte (the runner asserts it) before the next. After
+the runs `git diff --stat` showed only the intended files. "red seen" is whether the check failed with the mutant in.
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C1 | lastSealed refusal dropped | yes | rc 1, 1 of 1 failed |
+| C1 | pool.bucket read before the object check | yes | rc 1, 1 of 1 failed |
+| C1 | a clock read before the refusals | yes | rc 1, 1 of 1 failed |
+| C3 | owner from org and ctx.snapshot | yes | rc 1, 1 of 1 failed |
+| C4 | table read before the pre-checks (statOf called) | yes | rc 1, 1 of 1 failed |
+| C4 | precheck with fallThrough true | yes | rc 1, 1 of 1 failed |
+| C4 | index checks skipped in pool mode | yes | rc 1, 1 of 1 failed |
+| C4 | allowance reads 0 for the index in pool mode | yes | rc 1, 1 of 1 failed |
+| C5 | an /extend sent before the gate | yes | rc 1, 1 of 1 failed |
+| C6 | a null worstCase count accepted | yes | rc 1, 1 of 1 failed |
+| C6 | a go with no remaining accepted | yes | rc 1, 1 of 1 failed |
+| C7 | predictFiles input check dropped | yes | rc 1, 1 of 1 failed |
+| C7 | keyCache seed without keys | yes | rc 1, 1 of 1 failed |
+| C8 | charge after sending | NO on the first run; yes after the threw arm was added (see Build 01-01) | rerun: rc 1, 1 of 1 failed |
+| C8 | no refund | yes | rc 1, 1 of 1 failed |
+| C8 | pre-charge from the rows' shortNames | yes | rc 1, 1 of 1 failed |
+| C9 | <= in place of < | yes | rc 1, 1 of 1 failed |
+| C9 | a lapsed lock left out | yes | rc 1, 1 of 1 failed |
+| C9 | no dedup | yes | rc 1, 1 of 1 failed |
+| C10 | storeBatch not given the pass's bucket | yes | rc 1, 1 of 1 failed |
+| C10 | storeBatch's bucket read once before the walk | yes | rc 1, 1 of 1 failed |
+| C11 | not-allProved row B included | yes | rc 1, 1 of 1 failed |
+| C11 | the pass figure not taken (gate figure kept) | yes | rc 1, 1 of 1 failed |
+| C11 | null remaining in the no-short arm | yes | rc 1, 1 of 1 failed |
+| C11 | no reported Set for names | NO: equivalent (demotedHere reports a file once); both guards removed: yes | see the rows below |
+| C11 | reported keyed by path only | yes | rc 1, 1 of 1 failed |
+| C12 | remaining required in a re-gate | yes | rc 1, 1 of 1 failed |
+| C12 | a re-gate's remaining adopted | yes | rc 1, 1 of 1 failed |
+| C12 | a throwing re-gate not caught | yes | rc 1, 1 of 1 failed |
+| C13 | the walk charging against the gate's worst case | yes | rc 1, 1 of 1 failed |
+| C14 | the re-gate after the storeBatch call | yes | rc 1, 1 of 1 failed |
+| C14 | a tag-based demotion in place of the names test | yes | rc 1, 1 of 1 failed |
+| C14 | the last answer's remaining taken as is | yes | rc 1, 1 of 1 failed |
+| C14 | no roomLeft after a re-gate | yes | rc 1, 1 of 1 failed |
+| C14 | lowLeft alone after a re-gate (round-3 form) | NO on the first run; yes after arm (f2) was added | rerun: rc 1, 1 of 1 failed |
+| C14 | a re-gate may only lower worstCase (min) | yes | rc 1, 1 of 1 failed |
+| C14 | chargeAtRemaining copied after storeBatch returns | yes | rc 1, 1 of 1 failed |
+| C14 | the seed left null, roomLeft skipped on null | yes | rc 1, 1 of 1 failed |
+| C15 | the item holds the subarray | yes | rc 1, 1 of 1 failed |
+| C16 | keyCharge in pool mode | yes | rc 1, 1 of 1 failed |
+| C17 | the catch not adding the pool default (threw) | yes | rc 1, 1 of 1 failed |
+| C17 | endOf without moved | NO on the P1 endings test (stand-ins); yes on C10 and C32 (the real pass) | see the rows below |
+| C17 | the chunks loop left in pool mode | yes | rc 1, 1 of 1 failed |
+| C17 | nothing judged on chunks.length | yes | rc 1, 1 of 1 failed |
+| C17 | the fixed sentence only on c2c's own endings | yes | rc 1, 1 of 1 failed |
+| C17 | the wrapper moving only because | yes | rc 1, 1 of 1 failed |
+| C17 | a four-key list in place of the allowlist | yes | rc 1, 1 of 1 failed |
+| C17 | the default merged over state.pool unstripped | yes | rc 1, 1 of 1 failed |
+| C18 | state.bucket set from the pool answer | yes | rc 1, 1 of 1 failed |
+| C18 | run.charge a separate object | yes | rc 1, 1 of 1 failed |
+| C18 | the default replacing state.pool | yes | rc 1, 1 of 1 failed |
+| C19 | demotedOnce not seeded | yes | rc 1, 1 of 1 failed |
+| C20 | demotedBefore not passed (a fresh empty Set) | yes | rc 1, 1 of 1 failed |
+| C20 | the lock from the wrong field | yes | rc 1, 1 of 1 failed |
+| C20 | the weekly seal left in pool mode | yes | rc 1, 1 of 1 failed |
+| C20 | extendPass given floor - 2 | yes | rc 1, 1 of 1 failed |
+| C20 | storeBatch given floor - 2 | yes | rc 1, 1 of 1 failed |
+| C21 | fileFor per call | yes | rc 1, 1 of 1 failed |
+| C22 | the probe file write restored | yes | rc 1, 1 of 1 failed |
+| C22 | the reader without the template-literal form | yes | rc 1, 1 of 1 failed |
+| C23 | a top-level require of backuppooltable from backuppoolwalk | yes | rc 1, 1 of 1 failed |
+| C24 | snapshotStep passing a pool | yes | rc 1, 1 of 1 failed |
+| C25 | pool mode skipping pushEntry | yes | rc 1, 1 of 1 failed |
+| C26 | fits() reading 0 for the index in pool mode | yes | rc 1, 1 of 1 failed |
+| C27 | no refund on the regrant's unreached refusal | yes | rc 1, 1 of 1 failed |
+| C27 | late never true | yes | rc 1, 1 of 1 failed |
+| C28 | the weekly index reuse left in pool mode | yes | rc 1, 1 of 1 failed |
+| C29 | no check after the gate | yes | rc 1, 1 of 1 failed |
+| C29 | the null skipped (no roomLeft when the pass had no figure) | yes | rc 1, 1 of 1 failed |
+| C29 | no check after the re-gate | yes | rc 1, 1 of 1 failed |
+| C29 | the check against the gate's weeklyCost | yes | rc 1, 1 of 1 failed |
+| C29 | extendPass without the between-batch check | yes | rc 1, 1 of 1 failed |
+| C29 | the round-5 lowLeft form | yes | rc 1, 1 of 1 failed |
+| C29 | the batch subtracted from bytes too | yes | rc 1, 1 of 1 failed |
+| C29 | the D16 stop before the 403 test | yes | rc 1, 1 of 1 failed |
+| C29 | storeBatch not passing weeklyCost to its extendPass | yes | rc 1, 1 of 1 failed |
+| C29 | no roomLeft between storeBatch calls | yes | rc 1, 1 of 1 failed |
+| C30 | bucketPrefix copied only from ok answers | yes | rc 1, 1 of 1 failed |
+| C31 | storeBatch returning no demoted | yes | rc 1, 1 of 1 failed |
+| C31 | demotions taken only from ok answers | yes | rc 1, 1 of 1 failed |
+| C31 | demotedBefore not subtracted | yes | rc 1, 1 of 1 failed |
+| C32 | the in-walk extend forwarding without moved | yes | rc 1, 1 of 1 failed |
+| C32 | refused without moved | yes | rc 1, 1 of 1 failed |
+| C32 | the re-gate awaited bare | yes, red by timeout (the run never answered; killed by hand after 7 min, and again with --test-timeout=60000 after 6 min, since the fake bucket keeps the process open) | no pass line |
+| C32 | no deadline check after the gate | yes | rc 1, 1 of 1 failed |
+| C34 | the names test limited to allProved rows | yes | rc 1, 1 of 1 failed |
+| C35 | (a) any iterable accepted as demotedBefore | yes | rc 1, 1 of 1 failed |
+| C35 | (b) the last figure taken as is (null) | yes | rc 1, 1 of 1 failed |
+| C35 | (c) the timer unclamped | yes | rc 1, 1 of 1 failed |
+| C35 | (c) no far-deadline refusal | yes | rc 1, 1 of 1 failed |
+| C35 | (d) an in-place freeze of the rows' names | yes | rc 1, 1 of 1 failed |
+| C35 | (d) the kept remaining passed to the hook | yes | rc 1, 1 of 1 failed |
+| C35 | (d) demoted row is the walk's row | NO on C35 (d); yes after C11 asserted the walk kind's row | see the rows below |
+| C35 | (d) rowOf with slice() kept | yes | rc 1, 1 of 1 failed |
+| C35 | (e) grantedPeriod only on the first grant's stop | yes | rc 1, 1 of 1 failed |
+| C35 | (f) no name check in the item's seal | yes | rc 1, 1 of 1 failed |
+| C36 | (a) pendingDemoted omitted | yes | rc 1, 1 of 1 failed |
+| C36 | (a) an empty final storeBatch sent | yes | rc 1, 1 of 1 failed |
+| C36 | (b) a missing proved entry stored as undefined | yes | rc 1, 1 of 1 failed |
+| C36 | (c) skippedExtra omitted | yes | rc 1, 1 of 1 failed |
+| C36 | (c) keyLen from the wrong source | yes | rc 1, 1 of 1 failed |
+| C36 | (c) maxFile from the wrong source | yes | rc 1, 1 of 1 failed |
+| C36 | (c) the listing's file object passed | yes | rc 1, 1 of 1 failed |
+| C36 | (c) a file copy keeping rootReal | yes | rc 1, 1 of 1 failed |
+| C36 | (c) listed.skipped passed as is | yes | rc 1, 1 of 1 failed |
+| C36 | (c) the rules hash in pool mode only | yes | rc 1, 1 of 1 failed |
+| C37 | roomLeft: the spent-since term dropped | yes | rc 1, 1 of 1 failed |
+| C37 | roomLeft: A ignored | yes | rc 1, 1 of 1 failed |
+| C37 | roomLeft: > for >= | yes | rc 1, 1 of 1 failed |
+| C37 | roomLeft: the max floor dropped | yes | rc 1, 1 of 1 failed |
+| C37 | roomLeft: the worst-case term dropped | yes | rc 1, 1 of 1 failed |
+| C37 | roomLeft: null read as no limit | yes | rc 1, 1 of 1 failed |
+| C37 | batchFits: n not subtracted | yes | rc 1, 1 of 1 failed |
+| C37 | batchFits: n subtracted from bytes | yes | rc 1, 1 of 1 failed |
+| C37 | batchFits: null read as no limit | yes | rc 1, 1 of 1 failed |
+| C37 | c2c: a partial figure adopted | yes | rc 1, 1 of 1 failed |
+| C33 | the pool answer carrying measuredStop at the top | yes | rc 1, 1 of 1 failed |
+| C33 | newPeriod and grantedPeriod top-level on a pool newPeriod | yes | rc 1, 1 of 1 failed |
+
+## Reruns and added mutants
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C14 | lowLeft alone after a re-gate (round-3 form) | yes | rc 1, 1 of 1 failed |
+| C17 | endOf without moved (run on C10, the real pass) | yes | rc 1, 1 of 1 failed |
+| C17 | endOf without moved (run on C32, the in-walk extend) | yes | rc 1, 1 of 1 failed |
+| C11 | no reported Set AND no demotedHere (the two guards together) | yes | rc 1, 1 of 1 failed |
+| C11 | no demotedHere alone (reported still guards) | NO | rc 0, 0 of 1 failed |
+| C35 | (d) demoted row is the walk's row (run on C11, the names kind) | yes | rc 1, 1 of 1 failed |
+| C35 | (d) the pass kind's row is the walk's row | yes | rc 1, 1 of 1 failed |
+| C8 | charge after sending (after the threw arm) | yes | rc 1, 1 of 1 failed |

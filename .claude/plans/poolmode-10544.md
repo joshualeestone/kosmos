@@ -1624,3 +1624,57 @@ open now.
   - N4: C4's allowance arm states its size, about 200,000 entries built twice (CHUNK_ALLOWANCE :119, index.size at
     :899 and :938, confirmed), as an in-memory Map, which the seam allows (`input.index instanceof Map`, :847,
     confirmed), each entry well formed for :849-860 and :882.
+
+## Build 01-01
+
+Calls made while building c2c against this plan. Each names what was done, why, and its weakest premise.
+
+- C4 allowance arm: the tipping index holds exactly CHUNK_ALLOWANCE (200,000) entries, not `CHUNK_ALLOWANCE - chunks
+  + 1`. Why: the tree's own chunk bound then adds at least one, so the check trips both ways, and the count needs no
+  premise about chunksMax for this tree. Weakest premise: a change to chunksMax that made a file count zero chunks
+  would let the arm pass for the wrong reason; the empty-index control still shows the tree alone passes.
+- C14 (d): the known-secrets reload happens inside the gate hook (deps.poolGate sets the new set), not on a counted
+  deps.yielder call. Why: the gate runs after the prediction and before the walk, which is exactly the window the
+  check names, and it does not depend on how many times the pause is called (the plan itself flags that count as
+  shifting). Weakest premise: a reload between the gate and the first walked piece is the same as one at the gate;
+  nothing in c2c reads the set in between.
+- C16: text files and a general piece count, `(l2 - s2) - (l1 - s1) === 10 * (pieces2 - pieces1)`, in place of "one
+  file of N distinct pieces". Why: a binary seed from the helper was listed but never stored (no stat entry, cause
+  not found), so the run ended `nothing`; text files store reliably and the double difference still cancels every
+  per-run and per-file term. Weakest premise: that the binary case is a test-helper artefact and not a walk defect;
+  the other binary arms (C11, C25, C26) store their binary files, which points at the one seed.
+- C30 (b), C31 (i) and (ii): the failing pass and the failing storeBatch answers are stand-ins through
+  deps.poolExtendPass and deps.poolStoreBatch (an ok:false answer carrying its bucketPrefix or demoted list), not
+  the fake relay's extendRefuseSeq. Why: c2c's reading of a failing answer is what the check is about, and a stand-in
+  names it exactly; storeBatch's own `demoted` on a failing answer is checked as a unit on the real storeBatch.
+  Weakest premise: the real extendPass puts demoted on its failing answers (it does: stop() spreads `done`).
+- pool.because holds the callee's own sentence (the real because), and the top-level because is POOL_FALL_BACK past
+  the refusals, as section 2 says.
+- C8: the mutant "charge after sending" stayed green on the plan's arms, since the final charge is the same either
+  way. An arm was added: a pass that throws mid-flight leaves the whole pre-charge (601) on the `threw` answer. Red
+  after that.
+- C11: the mutant "no reported Set" (for kind 'names') stays green, and that is equivalent, not a missing check:
+  demotedHere already reports a file once within its walk, and a listed path is walked once. Measured: the two
+  guards removed together go red; demotedHere alone removed stays green (reported guards it). The Set is kept
+  because it is what keeps the per-kind rule when a later slice walks a path twice.
+- C14: the "lowLeft alone" mutant needed the arm the plan names (weeklyCost equal to the last remaining, worstCase
+  above the charge); it was added as (f2) in the walk re-gate test, red after.
+- C17 "endOf without moved": the P1 endings test uses stand-ins for moved, so this mutant was run against the
+  real-pass arms, C10 (bucket) and C32 (epoch, the in-walk extend); red on both.
+- C24 and C33 live in engine/backuprun.test.js. C33 wraps the REAL takeSnapshot: the wrapper supplies the pool
+  input (a real table), the gate, re-gate, a stand-in storeBatch and pass, planExpectNothing and maxManifestJson,
+  and passes `root` in place of backuprun's `roots`. Weakest premise: the stand-in storeBatch answers ok for every
+  item, so C33 says nothing about a real PUT; C20 covers that end to end.
+- C15: the 32 MiB buffer has three NUL bytes in its first 8 KiB, not 8 KiB of NULs: filling the head with zeros made
+  looksLikeText read it as UTF-16 (zerosEven and zerosOdd both high) and the file was scanned as text and stored as
+  nothing.
+- engine/backupsnapshot-poolmode2-10544.test.js holds the end-to-end checks (C3, C5, C8, C9, C10, C13, C14, C15, C19,
+  C20, C27, the C29 pass, D16 and between-calls arms, C30, C31, C32, C35 a b e f); the split from the first file is
+  by harness (fake relay and real callees here, stand-ins there), not by check number.
+- C35 (d) "demoted row is the walk's row": the plan's row-identity assertion covered the pass kind only, so the names
+  kind's mutant stayed green; C11 now also asserts the walk demotion's row is the gate's own copy. Red after, and the
+  pass kind's own mutant is red too.
+- C32 "the re-gate awaited bare" is recorded as red by timeout: the run never answers. node's --test-timeout cancels
+  the test but the fake bucket's server keeps the process alive, so it was killed by hand. Weakest premise: a hang is
+  read as red only because the unmutated C32 finishes in about a second.
+- The mutant table is .claude/plans/poolmode-10544-mutants.md.

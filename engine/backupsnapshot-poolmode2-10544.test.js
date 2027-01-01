@@ -1,0 +1,849 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10544 poolup slice c2c: pool mode end to end (plan .claude/plans/poolmode-10544.md "Checks to write"): the
+ * real extend pass and storeBatch against the shared fake relay and S3 bucket (test-support/poolfake-10544.js), a real
+ * name table in a sandbox, and the real clock (the fake's periods and locks follow Date.now). Nothing leaves the machine.
+ * Also storeBatch's and extendPass's c2c fields as units. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-poolmode2-10544-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+const bs = require('./backupstate');
+const pt = require('./backuppooltable');
+const bf = require('./backupformat');
+const { hpkeKeyPair } = require('./hpke');
+const sm = require('./secretmask');
+const snap = require('./backupsnapshot');
+const up = require('./backupupload');
+const pw = require('./backuppoolwalk');
+const px = require('./backuppoolextend');
+const fake = require('../test-support/poolfake-10544');
+up.allowHttpForTests(true);
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+const SECRETS = ['a-known-secret-for-poolmode2-10544-Hk3'];
+sm.setKnownSecrets(SECRETS);
+
+const DAY = 86400 * 1000, WEEK = 7 * DAY, MONDAY = Date.UTC(1970, 0, 5);
+const AHEAD = () => Date.now() + 10_000;
+const PERIOD = snap.periodOf(Date.now()), OLD_WEEK = snap.periodOf(Date.now() - 70 * DAY);
+const lockAt = (t) => MONDAY + (Math.floor((t - MONDAY) / WEEK) + 1) * WEEK + 30 * DAY + 15 * 60 * 1000;
+const FLOOR = () => lockAt(Date.now());
+const SHORT_LOCK = () => Math.floor((Date.now() + 29.5 * DAY) / 1000) * 1000;   // at least LOCK_MIN_MS after a grant, below FLOOR
+const WC = { objects: 100, bytes: 2 ** 30 }, WK = { objects: 10, bytes: 1000 }, REM = { objects: 100000, bytes: 2 ** 50 };
+const GO = (over) => Object.assign({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK }, remaining: { ...REM } }, over);
+const ECHO = () => ({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK } });
+const OWNER = 'o1/m1';
+const keyOf = (n) => `${OWNER}/1/pool/${n}`;
+const EXPIRED = [403, {}, '<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>'];
+const DENIED = [403, {}, '<Error><Code>AccessDenied</Code></Error>'];
+
+function keys(ctxOver) {
+  const member = hpkeKeyPair(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
+  return { member, nk, nkId: require('./backupkeys').namingKeyId(nk), dev, poolKey: crypto.randomBytes(32),
+    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: PERIOD, snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
+}
+function tree(files) {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kbpool2-')));
+  const root = path.join(base, 'kosmos');
+  fs.mkdirSync(root, { recursive: true });
+  for (const [rel, b] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), b); }
+  return { base, root, done: () => fs.rmSync(base, { recursive: true, force: true }) };
+}
+const text = (n, tag = '') => Buffer.from(Array.from({ length: n }, (_, i) => `line ${i}${tag} of a text file, ${i % 97} words\n`).join(''));
+let tn = 0;
+const newTable = async () => { tn += 1; return pt.startTable(`qo${tn}`, `qm${tn}`, bs.forEpoch({}, '1', { memberKeyId: 'ab'.repeat(16) })); };
+const namesOf = (k, data) => [...bf.chunkBuffer(data)].map((p) => bf.chunkName(k.poolKey, p));
+const nameOfFile = (k, w, rel) => namesOf(k, fs.readFileSync(path.join(w.root, rel)))[0];
+const at = async (fn) => { const b = await fake.bucket(); try { return await fn(b); } finally { await b.close(); } };
+const relay = (b, opts) => fake.coordinator(b, Object.assign({ owner: OWNER, epoch: 1 }, opts));
+const spy = (real, log) => async (...a) => { log.push(a); return real(...a); };
+const noUpload = async () => { throw new Error('a pool run called a weekly uploader'); };
+
+function take(k, w, table, c, input, deps) {
+  const inp = Object.assign({ memberPk: k.member.pk, namingKey: k.nk, namingKeyId: k.nkId, deviceKey: k.dev.privateKey, ctx: k.ctx, poolNamingKey: k.poolKey, root: w.root,
+    pool: { table, bucket: null, deadlineMs: Date.now() + 10 * 60 * 1000 } }, input);
+  return snap.takeSnapshot(inp, Object.assign({ now: Date.now, statClock: AHEAD, poolGate: () => GO(), poolRegate: ECHO, macRequest: c.macRequest, sleep: async () => {},
+    uploadChunks: noUpload, uploadManifest: noUpload }, deps));
+}
+/* A table primed from a first run's answer and table: every file predicted, each name PROVED with its real seal at
+   lockOf(name) (the real lock when lockOf answers null). */
+async function primedFrom(r1, t1, lockOf) {
+  const t = await newTable();
+  for (const e of r1.statEntries) t.setStat(e);
+  for (const name of Object.keys(r1.pool.stored)) {
+    const p = (await t1.entry(name)).proved;
+    await t.addSeal(name, { md5: p.md5, size: p.size, period: p.period });
+    const lock = lockOf ? lockOf(name) : null;
+    assert.equal(await t.prove(name, { md5: p.md5, size: p.size, lock: lock === null || lock === undefined ? p.lock : lock }), true, 'premise: proved');
+  }
+  return t;
+}
+const routes = (c) => c.routes();
+/* The bucket as it stands now, to put back after an arm that stores new names (a second PUT of one would 412 and ROTATE). */
+const keepOf = (b) => { const keep = new Set(b.stored.keys()); return () => { for (const key of [...b.stored.keys()]) if (!keep.has(key)) b.stored.delete(key); }; };
+/* A relay that knows every name an earlier run stored (the fake keeps rows per coordinator). */
+const relayK = (b, r1, opts) => relay(b, Object.assign({}, opts, { rows: Object.keys(r1.pool.stored).concat((opts && opts.rows) || []) }));
+/* This tree's stat entries, from a pool run whose storeBatch is stood in for (nothing sent). */
+async function statsOf(k, w) {
+  const r = await take(k, w, await newTable(), { macRequest: async () => { throw new Error('no relay here'); } }, {}, {
+    poolStoreBatch: async (d, t, items) => ({ ok: true, proved: new Map(items.map((x) => [x.name, { key: keyOf(x.name), lockedUntilMs: FLOOR() + DAY }])), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] }) });
+  assert.equal(r.pool.end, 'noManifest', `premise: ${r.pool.because}`);
+  return r.statEntries;
+}
+const puts = (b) => b.seen.filter(([kind]) => kind === 'PUT');
+
+test('C20 end to end: run 1 stores every name once and writes no manifest; run 2 extends the short half in the pass only', () => at(async (b) => {
+  const files = { 'a/1.txt': text(30, '1'), 'a/2.txt': text(30, '2'), 'a/3.txt': text(30, '3'), 'a/4.txt': text(30, '4'), 'a/dup.txt': text(30, '1') };
+  const w = tree(files);
+  const k = keys();
+  try {
+    const t1 = await newTable(), c1 = relay(b);
+    const r1 = await take(k, w, t1, c1);
+    assert.equal(r1.ok, false);
+    assert.equal(r1.added.size, 0);
+    assert.equal(r1.pool.end, 'noManifest', r1.pool.because);
+    assert.equal(r1.pool.fallThrough, true);
+    assert.equal(r1.statEntries.length, 5);
+    const distinct = [...new Set(Object.keys(files).map((p) => nameOfFile(k, w, p)))];
+    assert.equal(distinct.length, 4);
+    assert.deepEqual(puts(b).map(([, key]) => key).sort(), distinct.map(keyOf).sort(), 'each distinct pool name PUT once');
+    const floor = FLOOR();
+    assert.deepEqual(Object.keys(r1.pool.stored).sort(), distinct.slice().sort());
+    for (const n of distinct) {
+      assert.equal(r1.pool.stored[n].key, keyOf(n));
+      assert.equal(r1.pool.stored[n].lockedUntilMs, Date.parse(b.locks.get(keyOf(n))), 'the lock the bucket recorded');
+      assert.ok(r1.pool.stored[n].lockedUntilMs >= floor);
+    }
+    // Run 2: half the names PROVED at floor - 1, the rest at their real lock; u.txt is unpredicted and short.
+    const u = 'a/u.txt';
+    fs.writeFileSync(path.join(w.root, u), text(30, 'u'));
+    const short = new Set(distinct.slice(0, 2));
+    const t2 = await primedFrom(r1, t1, (n) => (short.has(n) ? floor - 1 : null));
+    const pass = [], store = [];
+    // store u's object first (outside the runs), then prove it short with no stat entry
+    const nu = nameOfFile(k, w, u);
+    const rU = await take(k, tree({ 'a/u.txt': text(30, 'u') }), await newTable(), relay(b));
+    assert.equal(rU.pool.end, 'noManifest');
+    const p = (await rU.pool.stored[nu]) && rU.pool.stored[nu];
+    assert.ok(p, 'premise: u stored');
+    const sealU = bf.sealNamedChunk(k.member.pk, k.poolKey, [...bf.chunkBuffer(text(30, 'u'))][0]).object;
+    void sealU;
+    const stored = b.stored.get(keyOf(nu));
+    await t2.addSeal(nu, { md5: crypto.createHash('md5').update(stored).digest('hex'), size: stored.length, period: PERIOD });
+    await t2.prove(nu, { md5: crypto.createHash('md5').update(stored).digest('hex'), size: stored.length, lock: floor - 1 });
+    const before = puts(b).length;
+    const c2 = relayK(b, r1, { rows: [nu] });
+    const r2 = await take(k, w, t2, c2, {}, { poolExtendPass: spy(px.extendPass, pass), poolStoreBatch: spy(pw.storeBatch, store),
+      poolGate: (v) => GO({ worstCase: { objects: v.extendNames.length + 1, bytes: 2 ** 30 } }) });
+    assert.equal(r2.pool.end, 'noManifest', r2.pool.because);
+    assert.equal(puts(b).length, before, 'zero PUTs');
+    assert.equal(routes(c2).filter((r) => r === up.GRANT_ROUTE).length, 0, 'zero grants');
+    const extended = c2.calls.filter(([r]) => r === up.EXTEND_ROUTE).map(([, body]) => body.names);
+    assert.deepEqual(extended[0].slice().sort(), [...short].sort(), 'the pass extends each short name exactly once');
+    assert.deepEqual(extended.slice(1), [[nu]], 'the unpredicted short name: one in-walk extend');
+    assert.equal(pass[0][3].floorMs, floor, 'extendPass floor');
+    for (const s of store) assert.equal(s[3].floorMs, floor, 'storeBatch floor');
+    fs.rmSync(path.join(w.root, u));
+    // Run 3: N PROVED at floor - 1 and unknown to /extend, so the pass demotes it and its file is stored again.
+    const N = distinct[0];
+    const t3 = await primedFrom(r1, t1, (n) => (n === N ? floor - 1 : null));
+    assert.ok((await t3.entry(N)).proved.lock < floor, 'premise: N is short before run 3');
+    const store3 = [];
+    const c3 = relayK(b, r1, { extendForget: [N] });
+    const r3 = await take(k, w, t3, c3, {}, { batchBytes: 1, poolStoreBatch: spy(pw.storeBatch, store3), poolRegate: () => ({ go: true, worstCase: { objects: 100, bytes: 2 ** 30 }, weeklyCost: { ...WK } }) });
+    assert.equal(r3.pool.end, 'noManifest', r3.pool.because);
+    assert.ok(store3.length >= 2, 'premise: two storeBatch calls or more');
+    for (const s of store3) assert.deepEqual(s[3].demotedBefore, new Set([N]));
+    assert.equal(r3.pool.demoted, 1);
+  } finally { w.done(); }
+}));
+
+test('C3 the owner: keys under o1/m1 reach noManifest; a relay answering under o1/other ends before any PUT', () => at(async (b) => {
+  const w = tree({ 'a/1.txt': text(20, 'o') });
+  const k = keys();
+  try {
+    const r = await take(k, w, await newTable(), relay(b));
+    assert.equal(r.pool.end, 'noManifest', r.pool.because);
+    const b2 = await fake.bucket();
+    try {
+      const r2 = await take(k, w, await newTable(), fake.coordinator(b2, { owner: 'o1/other', epoch: 1 }));
+      assert.notEqual(r2.pool.end, 'noManifest');
+      assert.equal(puts(b2).length, 0);
+    } finally { await b2.close(); }
+  } finally { w.done(); }
+}));
+
+test('C5 the order: statOf and the gate, then the pass, then the re-gate, then pool-head and grant', () => at(async (b) => {
+  const w = tree({ 'a/s.txt': text(20, 's'), 'a/c.txt': text(20, 'c'), 'a/n.txt': text(20, 'n') });
+  const k = keys();
+  try {
+    const t1 = await newTable();
+    const r1 = await take(k, tree({ 'a/s.txt': text(20, 's') }), t1, relay(b));
+    const ns = Object.keys(r1.pool.stored)[0];
+    const t = await primedFrom(r1, t1, () => FLOOR() - 1);
+    for (const e of await statsOf(k, w)) t.setStat(e);
+    const nc = nameOfFile(k, w, 'a/c.txt');
+    await t.addSeal(nc, { md5: 'c'.repeat(32), size: 5000, period: PERIOD });   // a CANDIDATE: asks the pool-head route
+    const log = [];
+    const realStat = t.statOf;
+    t.statOf = (p) => { log.push('statOf'); return realStat.call(t, p); };
+    const c = relayK(b, r1, { after: (route) => log.push(route) });
+    const r = await take(k, w, t, c, {}, { poolGate: () => { log.push('gate'); return GO(); }, poolRegate: () => { log.push('regate'); return ECHO(); } });
+    assert.equal(r.pool.end, 'noManifest', r.pool.because);
+    const i = (x) => log.indexOf(x), last = (x) => log.lastIndexOf(x);
+    assert.ok(i('statOf') >= 0 && i('statOf') < i('gate'));
+    assert.ok(i('gate') < i(up.EXTEND_ROUTE), 'the gate before the first /extend');
+    const firstWalk = Math.min(...[i(up.POOL_HEAD_ROUTE), i(up.GRANT_ROUTE)].filter((x) => x >= 0));
+    const lastPassExtend = log.slice(0, firstWalk).lastIndexOf(up.EXTEND_ROUTE);
+    assert.ok(lastPassExtend < i('regate') && i('regate') < firstWalk, 'the re-gate after the pass and before the walk');
+    void last; void ns;
+  } finally { w.done(); }
+}));
+
+test('C8 the pass is charged before it is sent: one below the short count ends budget; a 503 keeps 500 of 600', () => at(async (b) => {
+  const files = {};
+  for (let i = 0; i < 600; i++) files[`s/${i}.txt`] = Buffer.from(`short file ${i} ${'x'.repeat(40)}\n`);
+  files['s/lapsed.txt'] = Buffer.from('a lapsed one\n');
+  const w = tree(files);
+  const k = keys();
+  try {
+    const st = await statsOf(k, w);
+    const t = await newTable();
+    for (const e of st) t.setStat(e);
+    const names = [...new Set(st.map((e) => e.names[0]))];
+    const lapsed = st.find((e) => e.path === 's/lapsed.txt').names[0];
+    for (const n of names) {
+      await t.addSeal(n, { md5: 'd'.repeat(32), size: 5000, period: PERIOD });
+      await t.prove(n, { md5: 'd'.repeat(32), size: 5000, lock: n === lapsed ? Date.now() - DAY : Date.now() + 2 * DAY });
+    }
+    // worstCase one below the short count: budget, zero /extend requests.
+    const c1 = relay(b);
+    const r1 = await take(k, w, t, c1, {}, { poolGate: (v) => GO({ worstCase: { objects: v.extendNames.length - 1, bytes: 2 ** 30 } }) });
+    assert.equal(r1.pool.end, 'budget');
+    assert.equal(routes(c1).filter((r) => r === up.EXTEND_ROUTE).length, 0);
+    // At exactly the count, and a 503 on the first /extend: 500 charged, 100 refunded.
+    let view = null;
+    const c2 = relay(b, { extendRefuseSeq: [{ ok: false, status: 503, because: 'busy' }] });
+    const r2 = await take(k, w, t, c2, {}, { poolGate: (v) => { view = v; return GO({ worstCase: { objects: v.extendNames.length, bytes: 2 ** 30 }, remaining: { objects: 100000, bytes: 2 ** 50 } }); } });
+    assert.equal(view.extendNames.length, 601, 'premise: 601 short names (600 and the lapsed one)');
+    assert.equal(r2.pool.end, 'weekly', r2.pool.because);
+    assert.equal(r2.pool.charge.objects, 500);
+    const sent = c2.calls.filter(([r]) => r === up.EXTEND_ROUTE).map(([, body]) => body.names).flat();
+    assert.deepEqual(sent, view.extendNames.slice(0, 500), 'the view\'s extendNames are what the pass sends, in order');
+    assert.ok(view.extendNames.includes(lapsed), 'the lapsed PROVED name is sent');
+    assert.ok(!view.predictions.some((row) => row.shortNames.includes(lapsed)), 'and no row\'s shortNames holds it');
+    // Charged BEFORE it is sent: a pass that throws mid-flight leaves the whole pre-charge on the answer.
+    const r3 = await take(k, w, t, relay(b), {}, { poolGate: (v) => GO({ worstCase: { objects: v.extendNames.length, bytes: 2 ** 30 } }), poolExtendPass: async () => { throw new Error('lost mid-pass'); } });
+    assert.equal(r3.pool.end, 'threw');
+    assert.equal(r3.pool.charge.objects, 601, 'the pre-charge stands when the pass never answered');
+  } finally { w.done(); }
+}));
+
+test('C9 shortNamesOf against a literal list, and the real pass sends exactly that', () => at(async (b) => {
+  const t = await newTable();
+  const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const [A, B, C, D, E] = ['A', 'B', 'C', 'D', 'E'].map(h);
+  const floor = FLOOR();
+  for (const [n, lock] of [[A, floor - 1], [B, floor], [C, Date.now() - DAY]]) {
+    await t.addSeal(n, { md5: 'e'.repeat(32), size: 5000, period: PERIOD });
+    await t.prove(n, { md5: 'e'.repeat(32), size: 5000, lock });
+  }
+  await t.addSeal(D, { md5: 'e'.repeat(32), size: 5000, period: PERIOD });
+  assert.deepEqual(await px.shortNamesOf(t, [A, B, C, D, E, A], floor), [A, C]);
+  const c = relay(b, { rows: [A, C] });
+  await px.extendPass({ macRequest: c.macRequest, now: Date.now }, t, [A, B, C, D, E, A], { owner: OWNER, epoch: '1', floorMs: floor, bucket: null });
+  assert.deepEqual(c.calls.filter(([r]) => r === up.EXTEND_ROUTE).map(([, body]) => body.names), [[A, C]]);
+}));
+
+test('C10 the bucket: the pass fixes X and a grant under Y is moved; a second grant under another bucket too', () => at(async (b) => {
+  const w = tree({ 'a/s.txt': text(20, 's'), 'a/n.txt': text(20, 'n') });
+  const k = keys();
+  try {
+    const t1 = await newTable();
+    const r1 = await take(k, tree({ 'a/s.txt': text(20, 's') }), t1, relay(b));
+    const stW = await statsOf(k, w);
+    const mk = async () => { const t = await primedFrom(r1, t1, () => FLOOR() - 1); for (const e of stW) if (e.path === 'a/s.txt') t.setStat(e); return t; };
+    const cX = relayK(b, r1, { extendBucket2: true });
+    const r = await take(k, w, await mk(), cX);
+    assert.equal(routes(cX)[0], up.EXTEND_ROUTE, 'premise: the pass\'s /extend names X first');
+    assert.equal(r.pool.end, 'moved', r.pool.because);
+    assert.equal(r.pool.moved, 'bucket');
+    const rc = await take(k, w, await mk(), relayK(b, r1, { extendBucket2: true, grantBucket: 'bucket2' }));
+    assert.equal(rc.pool.end, 'noManifest', `CONTROL: ${rc.pool.because}`);
+    // Two batches, no pool bucket and nothing to extend: batch 2's grant under /bucket2/ is moved.
+    const v = tree({ 'a/x.txt': text(20, 'x'), 'a/y.txt': text(20, 'y') });
+    const c2 = relay(b, { altBucket: true });
+    const calls = [];
+    const r2 = await take(k, v, await newTable(), c2, {}, { batchBytes: 1, poolStoreBatch: async (...a) => { calls.push(routes(c2).length); return pw.storeBatch(...a); } });
+    v.done();
+    assert.equal(routes(c2).filter((x) => x === up.GRANT_ROUTE).length, 2);
+    assert.equal(calls[1], 1, 'premise: batch 1 made exactly one grant');
+    assert.equal(r2.pool.end, 'moved', r2.pool.because);
+    assert.equal(r2.pool.moved, 'bucket');
+  } finally { w.done(); }
+}));
+
+test('C13 a re-gate worst case below the charge plus the first group ends budget with no PUT; an echo goes on', () => at(async (b) => {
+  const w = tree({ 'a/n.txt': text(20, 'n') });
+  const k = keys();
+  try {
+    const before = puts(b).length;
+    const r = await take(k, w, await newTable(), relay(b), {}, { poolRegate: () => ({ go: true, worstCase: { objects: 0, bytes: 0 }, weeklyCost: { ...WK } }) });
+    assert.equal(r.pool.end, 'budget', r.pool.because);
+    assert.equal(puts(b).length, before);
+    const rc = await take(k, w, await newTable(), relay(b));
+    assert.equal(rc.pool.end, 'noManifest', 'CONTROL');
+  } finally { w.done(); }
+}));
+
+test('C14 walk demotion: a kept-stat edit and a skipped row are demoted before their batch; an exact walk is not', () => at(async (b) => {
+  const w = tree({ 'a/1.txt': text(20, '1'), 'a/2.txt': text(20, '2'), 'a/3.txt': text(20, '3') });
+  const k = keys();
+  try {
+    const t1 = await newTable();
+    const r1 = await take(k, w, t1, relay(b));
+    const t = await primedFrom(r1, t1);
+    const e1 = t.statOf('a/1.txt');
+    const cK = relayK(b, r1);
+    t.setStat(Object.assign({}, e1, { names: [crypto.createHash('sha256').update('o').digest('hex')] }));   // (a) other names
+    const e2 = t.statOf('a/2.txt');
+    t.setStat({ path: e2.path, size: e2.size, mtimeNs: e2.mtimeNs, ctimeNs: e2.ctimeNs, ino: e2.ino, scanKey: e2.scanKey, skipped: true });   // (b)
+    const log = [];
+    const store = [];
+    const r = await take(k, w, t, cK, {}, { batchBytes: 1,
+      poolStoreBatch: async (...a) => { log.push(['store', a[2].map((x) => x.name), a[4] && a[4].charge]); store.push(a); return pw.storeBatch(...a); },
+      poolRegate: (v) => { log.push(['regate', v.phase, v.demoted.map((d) => [d.path, d.kind]), v.remaining]); return ECHO(); } });
+    assert.equal(r.pool.end, 'noManifest', r.pool.because);
+    const n1 = nameOfFile(k, w, 'a/1.txt'), n2 = nameOfFile(k, w, 'a/2.txt');
+    const iR1 = log.findIndex((x) => x[0] === 'regate' && x[2].some((d) => d[0] === 'a/1.txt'));
+    const iS1 = log.findIndex((x) => x[0] === 'store' && x[1].includes(n1));
+    assert.ok(iR1 >= 0 && iR1 < iS1, '(a) the re-gate before the batch holding the differing name');
+    assert.equal(log[iR1][1], 'walk');
+    const iR2 = log.findIndex((x) => x[0] === 'regate' && x[2].some((d) => d[0] === 'a/2.txt'));
+    assert.ok(iR2 >= 0 && iR2 < log.findIndex((x) => x[0] === 'store' && x[1].includes(n2)), '(b) a skipped row now stored is demoted');
+    assert.ok(!log.some((x) => x[0] === 'regate' && x[2].some((d) => d[0] === 'a/3.txt')), '(c) CONTROL: an exact walk is not demoted');
+  } finally { w.done(); }
+}));
+
+test('C14 (d) a known-secrets reload between prediction and walk: no masked change demotes nothing, a masked string demotes', () => at(async (b) => {
+  const secret = 'masked-later-Qz81-secret-value';
+  const w = tree({ 'a/plain.txt': text(20, 'p'), 'a/holds.txt': Buffer.from(`a line that holds ${secret} inside it\n`) });
+  const k = keys();
+  try {
+    const t1 = await newTable();
+    const r1 = await take(k, w, t1, relay(b));
+    const t = await primedFrom(r1, t1);
+    const run = async (newSet) => {
+      const seen = [];
+      const r = await take(k, w, t, relayK(b, r1), {}, {
+        poolGate: () => { sm.setKnownSecrets(newSet); return GO(); },
+        poolRegate: (v) => { seen.push(...v.demoted.filter((d) => d.kind === 'names').map((d) => d.path)); return ECHO(); } });
+      sm.setKnownSecrets(SECRETS);
+      return { r, seen };
+    };
+    const a = await run(SECRETS.concat(['an-unrelated-secret-Pw9-not-in-any-file']));
+    assert.equal(a.r.pool.end, 'noManifest', a.r.pool.because);
+    assert.deepEqual(a.seen, [], 'no masked byte changed: nothing demoted');
+    const c = await run(SECRETS.concat([secret]));
+    assert.deepEqual(c.seen, ['a/holds.txt'], 'the file now masked is demoted');
+  } finally { sm.setKnownSecrets(SECRETS); w.done(); }
+}));
+
+test('C14 (e) (f) (g) (h) (i) (k) the walk re-gate: the last full figure, a raised weekly cost, its answers, a raise', () => at(async (b) => {
+  const w = tree({ 'a/1.txt': text(20, '1'), 'a/2.txt': text(20, '2'), 'a/3.txt': text(20, '3') });
+  const k = keys();
+  try {
+    const t1 = await newTable();
+    const r1 = await take(k, tree({ 'a/1.txt': text(20, '1'), 'a/2.txt': text(20, '2') }), t1, relay(b));
+    // (e) batch 1 (new file 3? no: 1) answers R; batch 2 holds only names PROVED past the floor (answers null); then a demotion.
+    const mk = async () => {
+      const t = await primedFrom(r1, t1);
+      t.setStat(Object.assign({}, st3.find((e) => e.path === 'a/3.txt'), { names: [crypto.createHash('sha256').update('z').digest('hex')] }));
+      for (const e of st3) if (e.path === 'a/0.txt') t.setStat(e);
+      return t;
+    };
+    const R = { objects: 900, bytes: 2 ** 40 };
+    const w2 = tree({ 'a/0.txt': text(20, '0'), 'a/1.txt': text(20, '1'), 'a/3.txt': text(20, '3') });
+    const st3 = await statsOf(k, w2);
+    // Order of the walk: 1 (proved, free), 2 (proved, free), 3 (new, demoted). So file 3's batch is the only granted one.
+    // Use a tree where a new file comes first: n first, then free 1, then demoted 3.
+    const reset = keepOf(b);
+    const t2 = await mk();
+    const seen = [];
+    const rE = await take(k, w2, t2, relayK(b, r1, { remainingSeq: [R] }), {}, { batchBytes: 1, poolRegate: (v) => { seen.push(v); return ECHO(); } });
+    assert.equal(rE.pool.end, 'noManifest', rE.pool.because);
+    const walk = seen.filter((v) => v.phase === 'walk');
+    assert.equal(walk.length, 1);
+    assert.deepEqual(walk[0].remaining, R, '(e) the last full figure, not the free batch\'s null');
+    reset();
+    // (f) a walk re-gate raising weeklyCost above the last remaining ends budget with no grant for that batch.
+    const c3 = relayK(b, r1, { remainingSeq: [R] });
+    const rF = await take(k, w2, await mk(), c3, {}, { batchBytes: 1, poolRegate: (v) => (v.phase === 'walk' ? { go: true, worstCase: { ...WC }, weeklyCost: { objects: R.objects + 1, bytes: 1000 } } : ECHO()) });
+    assert.equal(rF.pool.end, 'budget');
+    assert.equal(routes(c3).filter((r) => r === up.GRANT_ROUTE).length, 1, '(f) only batch 1\'s grant');
+    reset();
+    // (f2) weeklyCost equal to the last remaining and worstCase above the charge: budget, though lowLeft alone passes it.
+    const c3b = relayK(b, r1, { remainingSeq: [R] });
+    const rF2 = await take(k, w2, await mk(), c3b, {}, { batchBytes: 1, poolRegate: (v) => (v.phase === 'walk' ? { go: true, worstCase: { ...WC }, weeklyCost: { objects: R.objects, bytes: 1000 } } : ECHO()) });
+    assert.equal(rF2.pool.end, 'budget', rF2.pool.because);
+    assert.equal(routes(c3b).filter((r) => r === up.GRANT_ROUTE).length, 1, '(f2) only batch 1\'s grant');
+    reset();
+    // (g) go false, (h) a throw: regate; (i) a worst case below the charge plus the next group: budget. No grant for that batch.
+    for (const [label, ans, end] of [['g', { go: false }, 'regate'], ['h', null, 'regate'], ['i', { go: true, worstCase: { objects: 1, bytes: 2 ** 30 }, weeklyCost: { ...WK } }, 'budget']]) {
+      const c = relayK(b, r1, { remainingSeq: [R] });
+      const r = await take(k, w2, await mk(), c, {}, { batchBytes: 1, poolRegate: (v) => { if (v.phase !== 'walk') return ECHO(); if (!ans) throw new Error('x'); return ans; } });
+      assert.equal(r.pool.end, end, label);
+      assert.equal(routes(c).filter((x) => x === up.GRANT_ROUTE).length, 1, `${label}: no grant for the demoted file's batch`);
+      reset();
+    }
+    // (k) a raise: the gate's worstCase covers only batch 1; the walk re-gate raises it to cover file 3: noManifest.
+    const small = { objects: 1, bytes: 2 ** 30 };
+    const rK = await take(k, w2, await mk(), relayK(b, r1, { remainingSeq: [R] }), {}, { batchBytes: 1, poolGate: () => GO({ worstCase: { ...small } }),
+      poolRegate: (v) => ({ go: true, worstCase: v.phase === 'walk' ? { objects: 2, bytes: 2 ** 30 } : { ...small }, weeklyCost: { ...WK } }) });
+    assert.equal(rK.pool.end, 'noManifest', `(k) ${rK.pool.because}`);
+    reset();
+    const rK2 = await take(k, w2, await mk(), relayK(b, r1, { remainingSeq: [R] }), {}, { batchBytes: 1, poolGate: () => GO({ worstCase: { ...small } }),
+      poolRegate: () => ({ go: true, worstCase: { ...small }, weeklyCost: { ...WK } }) });
+    assert.equal(rK2.pool.end, 'budget', '(k) CONTROL: the old worst case');
+    w2.done();
+  } finally { w.done(); }
+}));
+
+test('C14 (j) the charge a figure was read at is storeBatch\'s; (l) the gate figure alone judges a raise before any grant', () => at(async (b) => {
+  const k = keys();
+  const reset0 = keepOf(b);
+  // (j): batch 1 is a new name PUT short (grantLockMs), so its trailing extend follows its grant and answers no remaining.
+  const w = tree({ 'a/0.txt': text(20, '0'), 'a/3.txt': text(20, '3') });
+  try {
+    const n0 = nameOfFile(k, w, 'a/0.txt');
+    const st = await statsOf(k, w);
+    const mk = async () => { const t = await newTable(); t.setStat(Object.assign({}, st.find((e) => e.path === 'a/3.txt'), { names: [crypto.createHash('sha256').update('j').digest('hex')] })); return t; };
+    const R = { objects: 900, bytes: 2 ** 40 };
+    const c = relay(b, { remainingSeq: [R], extendRemaining: 'none', grantLockMs: (n) => (n === n0 ? SHORT_LOCK() : null) });
+    const seen = [];
+    const store = [];
+    const r = await take(k, w, await mk(), c, {}, { batchBytes: 1, poolStoreBatch: async (...a) => { const x = await pw.storeBatch(...a); store.push({ ...a[4].charge }); return x; },
+      poolRegate: (v) => { seen.push(v); return ECHO(); } });
+    assert.equal(r.pool.end, 'noManifest', r.pool.because);
+    const rs = routes(c);
+    assert.ok(rs.indexOf(up.EXTEND_ROUTE) > rs.indexOf(up.GRANT_ROUTE), 'premise: the extend follows the grant');
+    const walk = seen.find((v) => v.phase === 'walk');
+    assert.deepEqual(walk.remaining, R);
+    assert.notDeepEqual(walk.chargeAtRemaining, store[0], 'premise: the extend charged after the grant');
+    assert.equal(walk.chargeAtRemaining.objects, store[0].objects - 1, 'the charge right after the grant, not after the extend');
+  } finally { w.done(); }
+  reset0();
+  // (l): every name new, no pass figure: the gate's G alone judges a walk re-gate's raise before batch 1.
+  const v = tree({ 'a/3.txt': text(20, '3'), 'a/4.txt': text(20, '4') });
+  try {
+    const st = await statsOf(k, v);
+    const mk = async () => { const t = await newTable(); t.setStat(Object.assign({}, st.find((e) => e.path === 'a/3.txt'), { names: [crypto.createHash('sha256').update('l').digest('hex')] })); return t; };
+    const G = { objects: 200, bytes: 2 ** 40 };
+    const reset = keepOf(b);
+    const c = relay(b);
+    const r = await take(k, v, await mk(), c, {}, { batchBytes: 1, poolGate: () => GO({ remaining: { ...G } }), poolRegate: (x) => (x.phase === 'walk' ? { go: true, worstCase: { objects: 200, bytes: 2 ** 30 }, weeklyCost: { ...WK } } : ECHO()) });
+    assert.equal(r.pool.end, 'budget');
+    assert.equal(routes(c).filter((x) => x === up.GRANT_ROUTE).length, 0);
+    reset();
+    const c2 = relay(b);
+    const r2 = await take(k, v, await mk(), c2, {}, { batchBytes: 1, poolGate: () => GO({ remaining: { ...G } }), poolRegate: (x) => (x.phase === 'walk' ? { go: true, worstCase: { objects: 150, bytes: 2 ** 30 }, weeklyCost: { ...WK } } : ECHO()) });
+    assert.equal(r2.pool.end, 'noManifest', `CONTROL: ${r2.pool.because}`);
+  } finally { v.done(); }
+}));
+
+test('C15 memory: a 32 MiB file\'s items hold copies, not the file buffer; a seal opens to its piece, twice', () => {
+  const child = `
+    process.env.AGENT_WORKFORCE_DATA = ${JSON.stringify(SANDBOX)};
+    const crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path');
+    const E = ${JSON.stringify(__dirname)};
+    const bs = require(path.join(E, 'backupstate')), pt = require(path.join(E, 'backuppooltable')), bf = require(path.join(E, 'backupformat'));
+    const { hpkeKeyPair } = require(path.join(E, 'hpke')), sm = require(path.join(E, 'secretmask')), snap = require(path.join(E, 'backupsnapshot'));
+    sm.setKnownSecrets(['a-known-secret-for-the-child-Jx']);
+    (async () => {
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kbpool15-')), root = path.join(base, 'kosmos');
+      fs.mkdirSync(path.join(root, 'a'), { recursive: true });
+      const buf = crypto.randomBytes(32 * 1024 * 1024); for (const i of [10, 333, 4097]) buf[i] = 0;   // NULs in the first 8 KiB, not UTF-16: looksLikeText is false
+      fs.writeFileSync(path.join(root, 'a', 'big.bin'), buf);
+      const member = hpkeKeyPair(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519'), poolKey = crypto.randomBytes(32);
+      const ctx = { org: 'o1', member: 'm1', epoch: '1', period: snap.periodOf(Date.now()), snapshot: 's1' };
+      const table = await pt.startTable('c15', 'c15', bs.forEpoch({}, '1', { memberKeyId: 'ab'.repeat(16) }));
+      let kept = null, items = 0, opened = 0;
+      global.gc(); const base0 = process.memoryUsage().arrayBuffers;
+      const r = await snap.takeSnapshot({ memberPk: member.pk, namingKey: nk, namingKeyId: require(path.join(E, 'backupkeys')).namingKeyId(nk), deviceKey: dev.privateKey, ctx, poolNamingKey: poolKey, root,
+        pool: { table, bucket: null, deadlineMs: Date.now() + 600000 } }, { macRequest: async () => ({ ok: false, status: 503 }), now: Date.now, statClock: () => Date.now() + 10000, batchBytes: 1024 * 1024, maxFile: 64 * 1024 * 1024,
+        scanFile: (p, b) => ({ action: 'store', data: b }),
+        poolGate: () => ({ go: true, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 1, bytes: 1 }, remaining: { objects: 100000, bytes: 2 ** 50 } }),
+        poolRegate: () => ({ go: true, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 1, bytes: 1 } }),
+        poolStoreBatch: async (d, t, list) => {
+          items += list.length;
+          if (!kept) {
+            kept = list;
+            for (let i = 0; i < 2; i++) { const o = list[0].seal(); const got = bf.openVerifiedChunk(member.sk, poolKey, list[0].name, o); if (got) opened += 1; }
+          }
+          return { ok: true, proved: new Map(list.map((x) => [x.name, { key: 'o1/m1/1/pool/' + x.name, lockedUntilMs: Date.now() + 40 * 86400000 }])), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [] };
+        } });
+      global.gc(); await new Promise((res) => setTimeout(res, 50)); global.gc();
+      const extra = process.memoryUsage().arrayBuffers - base0;
+      console.log(JSON.stringify({ end: r.pool.end, because: r.pool.because, entries: (r.statEntries || []).length, items, kept: kept ? kept.length : 0, opened, extraMiB: extra / 1048576 }));
+      fs.rmSync(base, { recursive: true, force: true });
+    })();`;
+  const out = JSON.parse(execFileSync(process.execPath, ['--expose-gc', '-e', child], { encoding: 'utf8' }).trim().split('\n').pop());
+  assert.equal(out.end, 'noManifest', out.because);
+  assert.equal(out.entries, 1, 'premise: the file\'s stat entry is written');
+  assert.ok(out.items >= 8, `premise: at least eight items (${out.items})`);
+  assert.equal(out.opened, 2, 'a seal opens under its pool name, twice');
+  assert.ok(out.extraMiB < 8, `the kept batch holds copies only (${out.extraMiB.toFixed(1)} MiB)`);
+});
+
+test('C19 demotedBefore seeds demotedOnce: one /extend with it, two without; a repeated piece is one item', () => at(async (b) => {
+  const obj = crypto.randomBytes(up.MIN_OBJECT + 7);
+  const N = crypto.createHash('sha256').update('N19').digest('hex');
+  const md5 = crypto.createHash('md5').update(obj).digest('hex');
+  const ctx = { owner: OWNER, epoch: '1', period: PERIOD, floorMs: FLOOR() };
+  const runOf = () => ({ charge: { objects: 0, bytes: 0 }, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 10, bytes: 0 } });
+  const go = async (demotedBefore) => {
+    const t = await newTable();
+    b.stored.set(keyOf(N), obj);
+    await t.addSeal(N, { md5, size: obj.length, period: OLD_WEEK });
+    const c = relay(b, { rows: [N], extendForget: [N] });
+    const r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, t, [{ name: N, seal: () => obj }], Object.assign({}, ctx, demotedBefore ? { demotedBefore } : {}), runOf());
+    const heads = c.calls.filter(([x]) => x === up.POOL_HEAD_ROUTE);
+    return { r, extends: c.calls.filter(([x]) => x === up.EXTEND_ROUTE).length, heads: heads.length };
+  };
+  const a = await go(new Set([N]));
+  assert.ok(a.heads >= 1, 'premise: the pool-head answer proves N');
+  assert.equal(a.r.end, 'access', a.r.because);
+  assert.equal(a.extends, 1);
+  const bb = await go(null);
+  assert.equal(bb.r.end, 'access');
+  assert.equal(bb.extends, 2);
+  // a repeated piece across two files is one item in one batch (D10)
+  const w = tree({ 'a/1.txt': text(20, 'r'), 'a/2.txt': text(20, 'r') });
+  try {
+    const calls = [];
+    const r = await take(keys(), w, await newTable(), relay(b), {}, { poolStoreBatch: spy(pw.storeBatch, calls) });
+    assert.equal(r.pool.end, 'noManifest');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][2].length, 1);
+  } finally { w.done(); }
+}));
+
+test('C27 storeBatch\'s c2a round 9 arms: a refused regrant gives its charge back; a retry past the deadline regrants without a sleep', () => at(async (b) => {
+  const obj = crypto.randomBytes(up.MIN_OBJECT + 11);
+  const N = crypto.createHash('sha256').update('N27').digest('hex');
+  const ctx = { owner: OWNER, epoch: '1', period: PERIOD, floorMs: FLOOR() };
+  const runOf = () => ({ charge: { objects: 0, bytes: 0 }, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 10, bytes: 0 } });
+  // (i) the first PUT expired, the regrant refused before it was sent: the charge is as before the regrant.
+  let t = await newTable();
+  const c = relay(b);
+  let grants = 0;
+  const mac = async (m, route, body) => { if (route === up.GRANT_ROUTE && ++grants === 2) return { ok: false, notSent: true, because: 'not connected' }; return c.macRequest(m, route, body); };
+  b.script.set(`PUT ${keyOf(N)}`, [EXPIRED]);
+  let run = runOf();
+  let r = await pw.storeBatch({ macRequest: mac, sleep: async () => {} }, t, [{ name: N, seal: () => obj }], ctx, run);
+  assert.equal(r.ok, false);
+  assert.deepEqual(run.charge, { objects: 1, bytes: obj.length }, 'the regrant\'s charge given back');
+  // (ii) the PUT sent before its deadline, the clock moved past it in flight, the answer a retry: a regrant, no sleep.
+  t = await newTable();
+  const N2 = crypto.createHash('sha256').update('N27b').digest('hex');
+  const c2 = relay(b);
+  let shift = 0, sleeps = 0, putsBefore = null;
+  b.script.set(`PUT ${keyOf(N2)}`, [[503, {}, '<Error><Code>SlowDown</Code></Error>']]);
+  const fetchFn = async (url, init) => { if (init && init.method === 'PUT' && String(url).includes(N2)) shift = 20 * 60 * 1000; return fetch(url, init); };
+  const mac2 = async (m, route, body) => { if (route === up.GRANT_ROUTE && putsBefore === null && c2.calls.length) putsBefore = puts(b).filter(([, k]) => k === keyOf(N2)).length; return c2.macRequest(m, route, body); };
+  run = runOf();
+  r = await pw.storeBatch({ macRequest: mac2, fetch: fetchFn, now: () => Date.now() + shift, sleep: async () => { sleeps += 1; } }, t, [{ name: N2, seal: () => obj }], ctx, run);
+  assert.equal(putsBefore, 1, 'one PUT before the regrant');
+  assert.ok(routes(c2).filter((x) => x === up.GRANT_ROUTE).length >= 2, 'a regrant asked');
+  assert.equal(sleeps, 0);
+}));
+
+test('C29 the pass figure: one below weeklyCost ends budget; an all-free tree at equality reaches noManifest', () => at(async (b) => {
+  const w = tree({ 'a/s.txt': text(20, 's'), 'a/f.txt': text(20, 'f') });
+  const k = keys();
+  try {
+    const t1 = await newTable();
+    const r1 = await take(k, w, t1, relay(b));
+    const ns = nameOfFile(k, w, 'a/s.txt');
+    const mk = () => primedFrom(r1, t1, (n) => (n === ns ? Date.now() + 2 * DAY : null));
+    for (const field of ['objects', 'bytes']) {
+      const rem = { objects: 1000, bytes: 2 ** 40 };
+      rem[field] = WK[field] - 1;
+      const c = relayK(b, r1, { extendRemaining: rem });
+      const r = await take(k, w, await mk(), c);
+      assert.equal(r.pool.end, 'budget', field);
+      assert.equal(routes(c).filter((x) => x === up.GRANT_ROUTE).length, 0);
+    }
+    const c = relayK(b, r1, { extendRemaining: { ...WK } });
+    const r = await take(k, w, await mk(), c, {}, { poolGate: () => GO({ worstCase: { objects: 1, bytes: 0 } }), poolRegate: () => ({ go: true, worstCase: { objects: 1, bytes: 0 }, weeklyCost: { ...WK } }) });
+    assert.equal(r.pool.end, 'noManifest', `CONTROL: ${r.pool.because}`);
+    // The null arm (the trace in the plan): the pass carries no figure; the gate's G and a zero charge judge the re-gate.
+    const S = 1, W = { ...WK }, G = { objects: W.objects + S, bytes: W.bytes };
+    for (const [label, over] of [['worst objects', { worstCase: { objects: S + 1, bytes: 0 } }], ['weekly objects', { weeklyCost: { objects: W.objects + 1, bytes: W.bytes } }],
+      ['worst bytes', { worstCase: { objects: S, bytes: 1 } }], ['weekly bytes', { weeklyCost: { objects: W.objects, bytes: W.bytes + 1 } }], ['CONTROL', {}]]) {
+      const cn = relayK(b, r1, { extendRemaining: 'none' });
+      const store = [];
+      const rn = await take(k, w, await mk(), cn, {}, { poolGate: () => GO({ worstCase: { objects: S, bytes: 0 }, weeklyCost: { ...W }, remaining: { ...G } }),
+        poolRegate: () => Object.assign({ go: true, worstCase: { objects: S, bytes: 0 }, weeklyCost: { ...W } }, over), poolStoreBatch: spy(pw.storeBatch, store) });
+      assert.equal(routes(cn).filter((x) => x === up.EXTEND_ROUTE).length, 1, `${label}: premise, one /extend`);
+      if (label === 'CONTROL') { assert.equal(rn.pool.end, 'noManifest', rn.pool.because); assert.ok(store.length >= 1); } else { assert.equal(rn.pool.end, 'budget', label); assert.equal(store.length, 0, label); }
+    }
+  } finally { w.done(); }
+}));
+
+test('C29 D16: the pass stops between batches when the next would leave too little; the 403 rule comes first', () => at(async (b) => {
+  const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  // A table in memory, as the c1 extend tests use (engine/backuppoolextend-10544.test.js): every name PROVED short.
+  const mkTable = (n) => {
+    const names = [], map = new Map();
+    for (let i = 0; i < n; i++) { const x = h(`d16 ${n} ${i}`); names.push(x); map.set(x, { proved: { md5: 'f'.repeat(32), size: 5000, lock: Date.now() + 2 * DAY }, seals: [] }); }
+    const t = { names: map, demote: async (x) => { const e = map.get(x); if (!e || !e.proved) return false; e.proved = null; return true; }, prove: async (x, p) => { map.get(x).proved = p; return true; } };
+    return { t, names };
+  };
+  const wk = { objects: 10, bytes: 1000 };
+  let t, names;
+  const pass = async (rem, over) => {
+    ({ t, names } = mkTable(600));
+    const c = relay(b, Object.assign({ extendRemaining: rem }, over));
+    const r = await px.extendPass({ macRequest: c.macRequest, now: Date.now }, t, names, { owner: OWNER, epoch: '1', floorMs: FLOOR(), bucket: null, weeklyCost: wk });
+    return { r, n: routes(c).filter((x) => x === up.EXTEND_ROUTE).length };
+  };
+  let x = await pass({ objects: wk.objects + 99, bytes: 2 ** 40 });
+  assert.equal(x.r.end, 'budget');
+  assert.equal(x.n, 1);
+  assert.equal(x.r.asked.length, 500);
+  x = await pass({ objects: wk.objects + 100, bytes: 2 ** 40 });
+  assert.equal(x.n, 2, 'CONTROL: + 100 sends the second batch');
+  x = await pass({ objects: 10 ** 6, bytes: wk.bytes - 1 });
+  assert.equal(x.n, 1, 'bytes one below');
+  x = await pass({ objects: 10 ** 6, bytes: wk.bytes });
+  assert.equal(x.n, 2, 'CONTROL: bytes equal');
+  x = await pass('none');
+  assert.equal(x.n, 1, 'a null remaining stops (fail closed)');
+  // 501 short names; the first batch: 499 unknown and one extension answering 403; a remaining below the next batch.
+  const m = mkTable(501);
+  const one = m.names[0];
+  b.stored.set(keyOf(one), Buffer.alloc(10));
+  b.script.set(`RETENTION ${keyOf(one)}`, [DENIED]);
+  const c = relay(b, { rows: [one], extendRemaining: { objects: wk.objects, bytes: 2 ** 40 } });
+  const r = await px.extendPass({ macRequest: c.macRequest, now: Date.now }, m.t, m.names, { owner: OWNER, epoch: '1', floorMs: FLOOR(), bucket: null, weeklyCost: wk });
+  assert.equal(r.end, 'access', r.because);
+}));
+
+test('C29 D16 in the walk: storeBatch\'s in-walk extend stops between batches', () => at(async (b) => {
+  const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const t = await newTable();
+  const wk = { objects: 10, bytes: 0 };
+  const go = async (extra) => {
+    const items = [];
+    for (let i = 0; i < 600; i++) { const n = h(`iw ${extra} ${i}`); const o = Buffer.concat([crypto.randomBytes(up.MIN_OBJECT), Buffer.from(String(i))]); items.push({ name: n, seal: () => o }); }
+    const c = relay(b, { grantLockMs: () => SHORT_LOCK(), extendRemaining: { objects: wk.objects + extra, bytes: 2 ** 40 }, remaining: { objects: 100000, bytes: 2 ** 45 } });
+    const r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, await newTable(), items, { owner: OWNER, epoch: '1', period: PERIOD, floorMs: FLOOR() },
+      { charge: { objects: 0, bytes: 0 }, worstCase: { objects: 5000, bytes: 2 ** 40 }, weeklyCost: wk });
+    return { r, n: routes(c).filter((x) => x === up.EXTEND_ROUTE).length };
+  };
+  void t;
+  const a = await go(99);
+  assert.equal(a.r.end, 'budget', a.r.because);
+  assert.equal(a.n, 1);
+  const c = await go(100);
+  assert.equal(c.n, 2, 'CONTROL: + 100 sends two');
+}));
+
+test('C29 between storeBatch calls: a figure one object short after batch 1 stops batch 2', () => at(async (b) => {
+  const w = tree({ 'a/1.txt': text(20, 'b1'), 'a/2.txt': text(20, 'b2') });
+  const k = keys();
+  try {
+    const reset = keepOf(b);
+    for (const [R, want] of [[10, 1], [11, 2]]) {
+      reset();
+      const store = [];
+      const r = await take(k, w, await newTable(), relay(b, { remaining: { objects: R, bytes: 2 ** 40 } }), {}, { batchBytes: 1,
+        poolGate: () => GO({ worstCase: { objects: 2, bytes: 2 ** 30 } }), poolRegate: () => ({ go: true, worstCase: { objects: 2, bytes: 2 ** 30 }, weeklyCost: { ...WK } }),
+        poolStoreBatch: spy(pw.storeBatch, store) });
+      assert.equal(store.length, want, `R ${R}: ${r.pool.because}`);
+      assert.equal(r.pool.end, want === 1 ? 'budget' : 'noManifest');
+    }
+  } finally { w.done(); }
+}));
+
+test('C30 bucketPrefix from failing answers: a failing first batch, and a failing pass', () => at(async (b) => {
+  const w = tree({ 'a/1.txt': text(20, 'c30') });
+  const k = keys();
+  try {
+    const n = nameOfFile(k, w, 'a/1.txt');
+    b.script.set(`PUT ${keyOf(n)}`, [[503, {}, ''], [503, {}, ''], [503, {}, ''], [503, {}, '']]);
+    const r = await take(k, w, await newTable(), relay(b));
+    assert.equal(r.pool.end, 'weekly', r.pool.because);
+    assert.equal(r.pool.bucketPrefix, `${new URL(b.base).host}/bucket/`);
+    b.script.delete(`PUT ${keyOf(n)}`);
+    const r2 = await take(k, w, await newTable(), relay(b), {}, { poolExtendPass: async () => ({ ok: false, end: 'weekly', because: 'x', asked: [], extended: [], demoted: [], bucketPrefix: 'host/X/' }) });
+    assert.equal(r2.pool.end, 'weekly');
+    assert.equal(r2.pool.bucketPrefix, 'host/X/');
+  } finally { w.done(); }
+}));
+
+test('C31 demoted: the pass\'s and the walk\'s demotions are counted once each, ok or not', () => at(async (b) => {
+  const w = tree({ 'a/1.txt': text(20, 'd1'), 'a/2.txt': text(20, 'd2') });
+  const k = keys();
+  try {
+    const t1 = await newTable();
+    const r1 = await take(k, tree({ 'a/1.txt': text(20, 'd1') }), t1, relay(b));
+    const N1 = nameOfFile(k, w, 'a/1.txt'), N2 = nameOfFile(k, w, 'a/2.txt');
+    const stW = await statsOf(k, w);
+    const mk = async () => {
+      const t = await primedFrom(r1, t1, () => FLOOR() - 1);
+      for (const e of stW) if (e.path === 'a/1.txt') t.setStat(e);   // file 1 predicted here, so the PASS extends N1
+      assert.equal((await t.entry(N1)).proved.period, PERIOD, 'premise: N1\'s seal is this period\'s');
+      return t;
+    };
+    const reset = keepOf(b);
+    const lock = SHORT_LOCK();
+    assert.ok(lock - Date.now() >= 29 * DAY - 60000 && lock < FLOOR(), 'premise: the short lock is at least LOCK_MIN_MS and below the floor');
+    const c = relayK(b, r1, { extendForget: [N1, N2], grantLockMs: (n) => (n === N2 ? lock : null) });
+    const r = await take(k, w, await mk(), c);
+    assert.equal(r.pool.end, 'noManifest', r.pool.because);
+    assert.equal(r.pool.demoted, 2);
+    reset();
+    const r0 = await take(k, w, await primedFrom(r1, t1), relayK(b, r1));
+    assert.equal(r0.pool.demoted, 0);
+    reset();
+    let scans = 0;
+    const rt = await take(k, w, await mk(), relayK(b, r1, { extendForget: [N1] }), {}, { scanFile: (p, data) => { scans += 1; if (scans === 2) throw new Error('scan'); return { action: 'store', data }; } });
+    assert.equal(rt.pool.end, 'threw', rt.pool.because);
+    assert.equal(rt.pool.demoted, 1, JSON.stringify(rt.pool));
+    // (i) and (ii): a failing pass and a failing storeBatch still count what they demoted.
+    const ri = await take(k, w, await mk(), relayK(b, r1), {}, { poolExtendPass: async (d, t, names) => ({ ok: false, end: 'weekly', because: 'x', asked: names, extended: [], demoted: [N1], bucketPrefix: null }) });
+    assert.equal(ri.pool.demoted, 1);
+    const rii = await take(k, w, await primedFrom(r1, t1), relayK(b, r1), {}, { poolStoreBatch: async () => ({ ok: false, end: 'weekly', because: 'x', proved: new Map(), bucketPrefix: null, remaining: null, chargeAtRemaining: null, demoted: [N2] }) });
+    assert.equal(rii.pool.demoted, 1);
+  } finally { w.done(); }
+  // Unit on storeBatch: demoted lists exactly the in-walk extend's, less demotedBefore, on a failing answer too.
+  const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const t = await newTable();
+  const [A, B2, C2] = ['u1', 'u2', 'u3'].map(h);
+  for (const n of [A, B2, C2]) { await t.addSeal(n, { md5: 'a'.repeat(32), size: 5000, period: PERIOD }); await t.prove(n, { md5: 'a'.repeat(32), size: 5000, lock: Date.now() + 2 * DAY }); }
+  for (const n of [B2, C2]) { b.stored.set(keyOf(n), Buffer.alloc(5000)); b.script.set(`RETENTION ${keyOf(n)}`, [DENIED]); }
+  const c = relay(b, { rows: [B2, C2] });
+  const item = (n) => ({ name: n, seal: () => Buffer.alloc(up.MIN_OBJECT) });
+  const run = { charge: { objects: 0, bytes: 0 }, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 1, bytes: 0 } };
+  const r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, t, [item(A), item(B2), item(C2)], { owner: OWNER, epoch: '1', period: PERIOD, floorMs: FLOOR(), demotedBefore: new Set([h('other')]) }, run);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.demoted, [A], 'the unknown name, on a failing answer');
+  // demotedBefore's name demoted again (HEAD-proved from an old seal, then unknown): access, and not listed.
+  const obj = crypto.randomBytes(up.MIN_OBJECT + 3);
+  const D = h('u4');
+  const t2 = await newTable();
+  b.stored.set(keyOf(D), obj);
+  await t2.addSeal(D, { md5: crypto.createHash('md5').update(obj).digest('hex'), size: obj.length, period: OLD_WEEK });
+  const c2 = relay(b, { rows: [D], extendForget: [D] });
+  const r2 = await pw.storeBatch({ macRequest: c2.macRequest, sleep: async () => {} }, t2, [{ name: D, seal: () => obj }], { owner: OWNER, epoch: '1', period: PERIOD, floorMs: FLOOR(), demotedBefore: new Set([D]) }, { ...run, charge: { objects: 0, bytes: 0 } });
+  assert.equal(r2.end, 'access');
+  assert.deepEqual(r2.demoted, []);
+}));
+
+test('C32 moved at every site, and the hooks that never answer', () => at(async (b) => {
+  const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const ctx = { owner: OWNER, epoch: '1', period: PERIOD, floorMs: FLOOR() };
+  const run = () => ({ charge: { objects: 0, bytes: 0 }, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 1, bytes: 0 } });
+  // the in-walk extend answering another epoch
+  let t = await newTable();
+  const P = h('m1');
+  await t.addSeal(P, { md5: 'a'.repeat(32), size: 5000, period: PERIOD });
+  await t.prove(P, { md5: 'a'.repeat(32), size: 5000, lock: Date.now() + 2 * DAY });
+  let c = fake.coordinator(b, { owner: OWNER, epoch: 2, rows: [P] });
+  let r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, t, [{ name: P, seal: () => Buffer.alloc(up.MIN_OBJECT) }], ctx, run());
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.moved, 'epoch');
+  // the pool-head answer under another bucket
+  t = await newTable();
+  const Q = h('m2');
+  await t.addSeal(Q, { md5: 'a'.repeat(32), size: 5000, period: PERIOD });
+  c = relay(b, { rows: [Q], headBucket2: true });
+  r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, t, [{ name: Q, seal: () => Buffer.alloc(up.MIN_OBJECT) }], Object.assign({}, ctx, { bucket: { prefix: `${new URL(b.base).host}/bucket/` } }), run());
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.moved, 'bucket');
+  // the grant answering another epoch
+  c = fake.coordinator(b, { owner: OWNER, epoch: 2 });
+  r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, await newTable(), [{ name: h('m3'), seal: () => Buffer.alloc(up.MIN_OBJECT) }], ctx, run());
+  assert.equal(r.end, 'moved', r.because);
+  assert.equal(r.moved, 'epoch');
+  // hooks that never answer
+  const w = tree({ 'a/1.txt': text(20, 'h') });
+  const k = keys();
+  try {
+    let late = false;
+    const cg = relay(b);
+    const rg = await take(k, w, await newTable(), cg, { pool: { table: await newTable(), bucket: null, deadlineMs: Date.now() + 150 } }, { poolGate: () => new Promise((res) => setTimeout(() => { late = true; res(GO()); }, 400)) });
+    assert.equal(rg.pool.end, 'deadline');
+    await new Promise((res) => setTimeout(res, 500));
+    assert.equal(late, true, 'the late answer came, and was ignored');
+    assert.equal(routes(cg).length, 0);
+    const cr = relay(b);
+    const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise(() => {}) });
+    assert.equal(rr.pool.end, 'regate');
+    assert.equal(routes(cr).filter((x) => x === up.GRANT_ROUTE).length, 0);
+    // a gate that moves the clock past the deadline before answering go
+    const t1 = await newTable();
+    const r1 = await take(k, w, t1, relay(b));
+    const ns = nameOfFile(k, w, 'a/1.txt');
+    let shift = 0;
+    const ca = relayK(b, r1);
+    const dl = Date.now() + 60000;
+    const tA = await primedFrom(r1, t1, (n) => (n === ns ? FLOOR() - 1 : null));
+    const rA = await take(k, w, tA, ca, { pool: { table: tA, bucket: null, deadlineMs: dl } }, { now: () => Date.now() + shift, poolGate: () => { shift = 120000; return GO(); } });
+    assert.equal(rA.pool.end, 'deadline');
+    assert.equal(routes(ca).filter((x) => x === up.EXTEND_ROUTE).length, 0);
+    const cb = relayK(b, r1);
+    const tB = await primedFrom(r1, t1, (n) => (n === ns ? FLOOR() - 1 : null));
+    await take(k, w, tB, cb, { pool: { table: tB, bucket: null, deadlineMs: dl } });
+    assert.equal(routes(cb).filter((x) => x === up.EXTEND_ROUTE).length, 1, 'CONTROL: the pass is sent');
+  } finally { w.done(); }
+}));
+
+test('C35 (a) (b) (e) (f) storeBatch\'s demotedBefore shape, its last figure, a regrant\'s period, a seal under another name', () => at(async (b) => {
+  const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const ctx = { owner: OWNER, epoch: '1', period: PERIOD, floorMs: FLOOR() };
+  const run = () => ({ charge: { objects: 0, bytes: 0 }, worstCase: { objects: 1000, bytes: 2 ** 40 }, weeklyCost: { objects: 1, bytes: 0 } });
+  const it = (n) => ({ name: n, seal: () => Buffer.concat([Buffer.alloc(up.MIN_OBJECT), Buffer.from(n)]) });
+  // (a)
+  let c = relay(b);
+  let r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, await newTable(), [it(h('a1'))], Object.assign({}, ctx, { demotedBefore: 'abc' }), run());
+  assert.equal(r.end, 'weekly');
+  assert.equal(c.calls.length, 0);
+  for (const db of [new Set(), []]) {
+    c = relay(b);
+    r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, await newTable(), [it(h(`a2 ${Array.isArray(db)}`))], Object.assign({}, ctx, { demotedBefore: db }), run());
+    assert.equal(r.ok, true, r.because);
+  }
+  // (b) a grant answering R, then an in-walk extend answering none: the answer carries R.
+  const R = { objects: 700, bytes: 2 ** 41 };
+  const nb = h('b1');
+  c = relay(b, { remaining: R, extendRemaining: 'none', grantLockMs: () => SHORT_LOCK() });
+  r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, await newTable(), [it(nb)], ctx, run());
+  assert.equal(r.ok, true, r.because);
+  assert.ok(routes(c).indexOf(up.EXTEND_ROUTE) > routes(c).indexOf(up.GRANT_ROUTE), 'premise: the extend after the grant');
+  assert.deepEqual(r.remaining, R);
+  // (e) a regrant in another period ends newPeriod carrying it.
+  const ne = h('e1');
+  const next = snap.periodOf(Date.now() + 7 * DAY);
+  c = relay(b, { grantPeriodSeq: [PERIOD, next] });
+  b.script.set(`PUT ${keyOf(ne)}`, [EXPIRED]);
+  r = await pw.storeBatch({ macRequest: c.macRequest, sleep: async () => {} }, await newTable(), [it(ne)], ctx, run());
+  assert.equal(r.end, 'newPeriod');
+  assert.equal(r.grantedPeriod, next);
+  // (f) a poolSeal answering another name: weekly, and no PUT of that name.
+  const w = tree({ 'a/1.txt': text(20, 'f') });
+  const k = keys();
+  try {
+    const n = nameOfFile(k, w, 'a/1.txt');
+    const rf = await take(k, w, await newTable(), relay(b), {}, { poolSeal: (pk, key, piece) => ({ name: 'f'.repeat(64), object: bf.sealNamedChunk(pk, key, piece).object }) });
+    assert.equal(rf.pool.end, 'weekly', rf.pool.because);
+    assert.equal(puts(b).filter(([, key]) => key === keyOf(n)).length, 0);
+  } finally { w.done(); }
+}));

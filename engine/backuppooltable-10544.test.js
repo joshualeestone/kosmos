@@ -867,3 +867,23 @@ test('round 14: after a torn tail, each append starts where the last ended; a co
     await assert.rejects(a.addSeal(name(8), seal(8)), (e) => e.cause && e.cause.code === 'ESTALE', 'not known: the file no longer has it');
   }
 });
+
+test('kosmos#10544 c2c C21: peeks and statOfs after a load never recompute the table\'s path, and entry still answers', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t0 = await pt.startTable(org, member, b);
+  await t0.addSeal(name(1), seal(1));
+  const t = await pt.loadTable(org, member, b);
+  t.setStat(stat('a/x.txt'));
+  const real = bs.tableFileFor;
+  let calls = 0;
+  bs.tableFileFor = (...a) => { calls += 1; return real(...a); };
+  try {
+    for (let i = 0; i < 1000; i++) { t.peek(name(1)); t.statOf('a/x.txt'); }
+    assert.equal(calls, 0, '1,000 peeks and 1,000 statOfs');
+    assert.ok(t.peek(name(1)), 'premise: peek answers');
+    assert.ok(t.statOf('a/x.txt'), 'premise: statOf answers');
+    const e = await t.entry(name(1));
+    assert.deepEqual(e.seals.map((s) => s.md5), [md5(1)], 'entry answers on the same path');
+  } finally { bs.tableFileFor = real; }
+});
