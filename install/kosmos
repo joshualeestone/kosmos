@@ -5003,7 +5003,8 @@ cmd_remind() {
           if (!j.reminders.length) { console.log("You have no reminders."); return; }
           for (const r of j.reminders) {
             const when = r.state === "fired" ? "fired " + at(r.doneAt) : r.state === "missed" ? "MISSED (due " + at(r.at) + ", never reached you)" : "due " + at(r.at);
-            console.log(r.id + "  " + when + "  " + r.text);
+            const held = r.state === "pending" && r.held && typeof r.held.because === "string" ? "  (not typed yet: " + r.held.because.slice(0, 200).replace(/[.\s]+$/, "") + ")" : "";   // kosmos#12121
+            console.log(r.id + "  " + when + held + "  " + r.text);
           }
         });' 2>/dev/null || { token_refused_hint "$_tok" "$ans"; exit 1; }
       exit 0 ;;

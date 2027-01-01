@@ -428,11 +428,14 @@ function sweep(o = {}) {
    which gate held it. `said` (a Map kept by the caller across passes, "name#id" -> { because, at }) lets each reminder
    log once per reason, and again only when the reason changes, at most once per HELD_LINE_GAP_MS, so an agent that flips
    between two reasons every minute cannot fill the log. A missed or errored reminder is logged once, when it happens.
-   Keys for reminders no longer in this pass's results are dropped, so the map stays as small as the due list. */
+   Keys for reminders no longer in this pass's results are dropped, so the map stays as small as the due list.
+   With no `said`, the module's own book is used, which heldFor reads: on Windows the board has no log file, so the
+   reason reaches the agent through kosmos remind list (GET /api/remind) instead. */
 const HELD_LINE_GAP_MS = 10 * 60 * 1000;
+const HELD_BOOK = new Map();
 function heldLines(results, said, now = Date.now()) {
   const out = [];
-  const book = said instanceof Map ? said : new Map();
+  const book = said instanceof Map ? said : HELD_BOOK;
   const seen = new Set();
   for (const x of Array.isArray(results) ? results : []) {
     if (!x || typeof x.name !== 'string' || typeof x.id !== 'string') continue;
@@ -450,4 +453,12 @@ function heldLines(results, said, now = Date.now()) {
   return out;
 }
 
-module.exports = { heldLines, HELD_LINE_GAP_MS, addAsk, dropAnswered, askOf, MAX_ASKS, MAX_ASKS_FROM, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
+/* kosmos#12121: the last reason the board's sweep logged for holding one due reminder, { because, since } (since: ISO,
+   when that reason was first logged), or null when the sweep has not held it (not due yet, typed, or the board was
+   restarted since, which empties the book until the next pass). Read by GET /api/remind for kosmos remind list. */
+function heldFor(name, id) {
+  const e = HELD_BOOK.get(String(name) + '#' + String(id));
+  return e ? { because: e.because, since: new Date(e.at).toISOString() } : null;
+}
+
+module.exports = { heldLines, heldFor, HELD_LINE_GAP_MS, addAsk, dropAnswered, askOf, MAX_ASKS, MAX_ASKS_FROM, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };

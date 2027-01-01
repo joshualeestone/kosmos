@@ -171,3 +171,22 @@ test('#11037: deleting a leftover for good clears its reminders and no one else\
     fs.rmSync(store.profilePath(name), { force: true });
   }
 });
+
+test('kosmos#12121: GET /api/remind gives a due reminder the sweep is holding its reason, and nothing else gets one', async () => {
+  const { ada, adaTok, boTok } = twoAgents();
+  const now = Date.now();
+  const due = reminders.add(ada, { when: { in: '1m' }, text: 'held one' }, now - 5 * 60e3).reminder;
+  const later = reminders.add(ada, { when: { in: '2h' }, text: 'not due' }, now).reminder;
+  const before = await (await call('GET', '/api/remind', null, adaTok)).json();
+  assert.equal(before.reminders.find((x) => x.id === due.id).held, undefined, 'control: nothing held yet, so no reason');
+  // The sweep held both (as if), once each: only the due one may carry it.
+  reminders.heldLines([{ name: ada, id: due.id, act: 'held', because: 'the agent is not running' }, { name: ada, id: later.id, act: 'held', because: 'x' }]);
+  const mine = await (await call('GET', '/api/remind', null, adaTok)).json();
+  const d = mine.reminders.find((x) => x.id === due.id);
+  assert.equal(d.held.because, 'the agent is not running');
+  assert.ok(Number.isFinite(Date.parse(d.held.since)));
+  assert.equal(mine.reminders.find((x) => x.id === later.id).held, undefined, 'a reminder not due yet says no reason');
+  const his = await (await call('GET', '/api/remind', null, boTok)).json();
+  assert.ok(his.reminders.every((x) => x.held === undefined), 'another agent never sees a reason');
+  reminders.heldLines([]);   // leaves the module's book empty for the other tests
+});
