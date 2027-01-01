@@ -33,6 +33,14 @@ Review round 1 (Sonnet):
   "late" on its last-run line until its next run. It is one line per task and clears itself.
 - NIT, done: "every N minutes" rules longer than 8 hours also widen (every 6 hours: 90 minutes; every 12: 2 hours). Pinned.
 
+Review round 2 (Opus):
+- WARNING, fixed by a test and accepted: a recovery run for an overdue daily job, made inside the 2 hours before the next
+  slot, answers the NEXT slot; the one it recovers is recorded missed (skippedBefore) and the next slot is not nudged.
+  That run did happen before the next deadline, so counting it there is the rule working, not a gap. Pinned both sides
+  (07:30 answers 12-06, 06:59 answers 12-05 late) in the "#12130 review 2" test.
+- NIT, left: for two times a minute apart, recordBy is always null, so runPostFor now never offers a post for those.
+  Safer than offering one whose record answers the next slot.
+
 ## Tests
 - New: taskrepeat.test.js "#12130: a daily 06:45 run recorded at 06:14 ...", on 2027-01-01 and 2026-12-15: answeredSlot,
   runIsLate, missedRuns and occurrences. Control: with the cap back at 30 minutes it fails (the 06:14 run answers the
