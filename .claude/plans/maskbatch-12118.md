@@ -1,11 +1,12 @@
 # kosmos#12118: mask binaryClean's views in parts under secretmask's cap
 
 ## Finished looks like
-A binary with a view of more than 8 MiB (secretmask's MASK_TEXT_MAX since kosmos#12112) and every view at most 16 MiB
-is checked, and stored when it holds nothing. A value secretmask finds on the whole view is still found when its find
-spans at most 64 KiB of non-whitespace and at most half a part (4 MiB) in length, wherever the part boundaries fall,
-except as listed under Given up; beyond that is a stated trade-off. A binary with any view over 16 MiB is refused as not checked, before
-any masking. (A view can be longer than the runs: the joined views also glue short pieces.)
+A binary with a view of more than 8 MiB (secretmask's MASK_TEXT_MAX since kosmos#12112), with every view at most
+16 MiB and no printable run over 4 MiB (#12108's MAX_RUN), is checked, and stored when it holds nothing. A value
+secretmask finds on the whole view is still found when its find spans at most 64 KiB of non-whitespace and at most
+half a part (4 MiB) in length, wherever the part boundaries fall, except as listed under Given up; beyond that is a
+stated trade-off. A binary with any view over 16 MiB is refused as not checked, before any masking. (A view can be
+longer than the runs: the joined views also glue short pieces.)
 
 ## Stack
 Built on main, which has #12108 (MAX_RUN) and #12112 (PR #12116, PigeonPete, merged 2027-01-01 as d1847d226a). This
