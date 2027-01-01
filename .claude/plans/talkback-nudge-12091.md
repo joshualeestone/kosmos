@@ -37,4 +37,15 @@ says nothing either way.
 **After that fix** the first swipe was measured again on the final build: 3 of 3 in the chat, 3 of 3 in a room. The file card and
 short message rows above were measured on the build before it, which differs only in how a page scroll is told apart.
 
-**Left out.** The permission details and unsent-messages boxes: they have no list to ask, and keep #12087's rule.
+**The two small boxes** (asked for on #12092; TalkBack 15, a 60-line text, 3 tries each way, tries where one swipe from the stop
+beside it lands). #12087's rule alone fixed both boxes with neither end of the text showing (0 of 12 on main, 12 of 12 with it),
+and the permission details as they open. It left one miss: the unsent message as its box opens, swiping right, 0 of 3. That is
+this card's nudge, in a scrolling column with no list to ask.
+
+**Change.** The unsent messages are a `LazyColumn` with `noEmptyScrolls(list)`, as the conversation is. Measured after it, one swipe
+lands: as it opens 3 of 3 right and 3 of 3 left, both ends out 3 of 3 and 3 of 3, its end showing 3 of 3 right. Left from the
+message box with its end showing goes through the "busy" and "Not sent" lines under it first, then the message, 3 of 3.
+
+**Rejected.** Teaching the rule to read a scrolling column's range: a second way to work out the same thing, for one caller.
+
+**Left out.** The permission details box keeps #12087's rule: it holds one text and its first swipe lands both ways.
