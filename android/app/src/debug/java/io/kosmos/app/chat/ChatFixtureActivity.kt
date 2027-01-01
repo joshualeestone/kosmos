@@ -165,6 +165,14 @@ class ChatFixtureActivity : ComponentActivity() {
             // message" opens it), for its shot and its layout dump.
             "linkssheet", "bigtable" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + mapOf("at" to "2026-12-05T10:39:00Z",
                 "from" to "dana", "text" to "* " + "an unclosed star, ".repeat(550)) + bigTableRows), 0))
+            // kosmos#12088: one table of --ei rows rows (default 83), each row's last cell --ei words words long, with a
+            // link in each row unless --ez links false, after a short plain message, to find the size at which touch
+            // stops giving a table TalkBack's focus.
+            "sizedtable" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + sizedTableRow(
+                intent.getIntExtra("rows", 83), intent.getIntExtra("words", 8), intent.getBooleanExtra("links", true))), 0))
+            // kosmos#12088: a plain message of --ei lines lines, to tell a table's height from its being a table.
+            "tallplain" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + mapOf("at" to "2026-12-05T10:40:00Z",
+                "from" to "dana", "text" to (1..intent.getIntExtra("lines", 60)).joinToString("\n") { "Line $it of the long answer." })), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -287,6 +295,16 @@ class ChatFixtureActivity : ComponentActivity() {
             "| Intro | Cut to two lines, keeping the welcome and the date | Dana | Monday | drafted |\n" +
             "| Events | Moved to the top, with the venue for each one spelled out | Sam | Tuesday | waiting |"),
     )
+
+    // kosmos#12088: see "sizedtable".
+    private fun sizedTableRow(n: Int, words: Int, links: Boolean): Map<String, Any> {
+        val sb = StringBuilder("| Item | Notes |\n|---|---|\n")
+        for (i in 0 until n) {
+            val note = (0 until words).joinToString(" ") { "word" }
+            sb.append("| Item $i | $note" + (if (links) " [a link](https://x.example/$i)" else " a link") + " |\n")
+        }
+        return mapOf("at" to "2026-12-05T10:40:00Z", "from" to "dana", "text" to sb.toString().trimEnd('\n'))
+    }
 
     private val bigTableRows = (0 until 6).map { n ->
         val head = "| Item | Owner | Due | State | Notes |\n|---|---|---|---|---|\n"
