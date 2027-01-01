@@ -1,0 +1,25 @@
+# kosmos#12087: a TalkBack swipe reaches a message that fills the whole screen (Android)
+
+**Problem.** With both ends of a message off the screen, a TalkBack swipe onto it (right from Search, left from the message
+box) leaves the focus where it was. Found on 303483ec47 during the #8046 TalkBack check.
+
+**What happens.** Before focusing an item at a list's edge, TalkBack asks for it to be shown in full (ACTION_SHOW_ON_SCREEN).
+Compose 1.7.3 works out the smallest scroll that shows it, which is 0 when both ends are off the screen, and calls the list's
+ScrollBy action with it. That action always answers true. With that answer TalkBack does not move its focus.
+
+**Change.** `Modifier.noEmptyScrolls()` on the chat's list and the project room's list: ScrollBy answers false for y = 0 and
+passes every other request to the list's own action. Both lists are vertical, so x is never used by them.
+
+**Rejected.**
+- Calling `animateScrollBy` ourselves: it skips the list's nested scrolling, which pull to refresh hangs on.
+- Splitting a long message into several stops: changes what every TalkBack user hears, to work round an answer we can correct.
+- Raising the Compose version: wider than this card, and not checked to fix it.
+
+**Left out.** The Agents list: its rows are short. #12088 (a maximum-size table does not take focus by touch) is a separate
+fault with its own card.
+
+**Weakest part.** TalkBack's published source has a fallback that reads as if it should focus the message after the unanswered
+scroll. On the device it did not. So why TalkBack stops there is not known; that answering false cures it is measured.
+
+**Done when.** One swipe each way lands on a screen-filling message in both lists with TalkBack on; a test for each list fails
+without the change; short messages keep their stops and order; the card says what is known about the iPhone.
