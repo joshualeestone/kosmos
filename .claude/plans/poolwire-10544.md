@@ -69,7 +69,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      (backupsnapshot.js:1078): one HMAC and one string per piece feed both (plan review 11 N3). That chunkName call stays OUTSIDE the new
      try, where it is today, so a throw there still fails the run and poolNames is never partial; only the entry's own
      work (its names array and sealed sizes) is inside the try (plan review 12 N3).
-   - the per-piece work (the pool name and the sealed size of each piece, inside the piece loop, backupsnapshot.js:1072-1091 at 9fe6d7d59a)
+   - the entry's own per-piece work (its names array and the sealed size of each piece; plan review 14 N1), inside the piece loop, backupsnapshot.js:1072-1091 at 9fe6d7d59a)
      runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
      catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES (500,000); one scan key
      string per distinct input tuple (most files under a root share one) and the listing's own mtimeNs and ctimeNs
@@ -169,9 +169,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   refused" file writes SKIPPED), on the safe side: a refusal can come from a transient failure inside a scanner's own
   catch (plan review 3 B3), and an unpredicted file costs its upper bound, never a wrong zero. A THIRD departure from
   the same parent sentence: its "keepKeys file that could not be read" (SKIPPED) is narrowed (enforced: keptKeys, backupsnapshot.js:381-387, returns the same null for every parse throw and a
-  non-object, so a new `keptKeysVerdict(buf, keys)` beside it answers { kept } | { why: 'notObject' } (a SyntaxError or
-  a non-object) | { why: 'unread' } (any other throw), keptKeys becomes a wrapper with its contract unchanged, the
-  backup's own skip is unchanged, and only 'notObject' writes SKIPPED; plan review 11 W1) to a parse that fails
+  non-object, so a new `keptKeysVerdict(buf, keys)` REPLACES it (its only caller is the
+  walk, backupsnapshot.js:1054, and it is not exported; plan review 14 N2) and answers { kept } | { why: 'notObject' } (a
+  SyntaxError or a non-object) | { why: 'unread' } (any other throw); the backup's own skip is unchanged for both whys,
+  and only 'notObject' writes SKIPPED; plan review 11 W1) to a parse that fails
   with a SyntaxError or gives a non-object; any other throw writes no entry, for the same reason (plan review 7 N4). (Moved here from the Review log, plan review 10 N5.)
 - D6: two more cases write NO entry where the parent (section 1) writes every listed file's entry: a racy stat and a
   known-secrets rebuild during the file's scan. A DEPARTURE on the safe side (an unpredicted file costs its upper
@@ -259,7 +260,11 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   size, mtimeNs, ctimeNs, ino, scanKey different, and a file with no entry, gives exactly the unpredicted row above
   (allProved false, cost fields null; plan review 10 W2); SKIPPED predicts at no cost; allProved and shortNames
   against PROVED, short-PROVED and CANDIDATE names; the deadline ends it, with fewer files than one yield step and now already past deadlineMs (so a check only at
-  yields goes red; plan review 11 N1); a null tag gives every row unpredicted and no statOf call.
+  yields goes red; plan review 11 N1); a null tag gives every row unpredicted and no statOf call; a deadline that passes AFTER entry (more than 2,000 files,
+  now() before deadlineMs at entry and past it at the first yield) answers exactly { ok: false, why: 'deadline' } (plan
+  review 14 W2).
+- predictFiles' own catch: a broken table, and a table job queued from a setImmediate during a yield, each answer
+  exactly { ok: false, why: 'table' } and never throw (plan review 14 W1).
 - keepKeys: a seam makes the parse throw a RangeError: the file writes NO entry; the control, malformed JSON, writes
   SKIPPED (plan review 11 W1).
 - Without poolNamingKey nothing changes (the existing suites, and no statEntries on the answer).
@@ -325,3 +330,6 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   knownSetBuilds(), since fragmentIndexStats is a triaged test seam (W1); the yield is a setImmediate turn and the test
   counts macrotask turns (W2); NITs: D6 names the racy and rebuild departures, sourcehash keyed by resolved path
   (built, with a control), a deps.statEntryOf seam, why a pre-walk [] is harmless.
+- Plan round 14 (sonnet, a156711ec5): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 2 NIT, all folded: predictFiles' own catch
+  tested with a broken table and a job queued mid-yield (W1); a deadline passing after entry (W2); NITs: the try's
+  wording matches the chunkName rule, keptKeysVerdict replaces keptKeys.
