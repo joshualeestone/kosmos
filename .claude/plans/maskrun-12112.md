@@ -27,7 +27,8 @@ hers on runsplit-12108. Renet's #12113 also touches only backupscan.js.
   is fail closed and costs nothing to run.
 - **8 MiB, one value, whether or not a value is held.** The snapshot already refuses any text-looking file over
   MAX_TEXT (4 MiB) before scanning, so no text file the backup stores today reaches the cap. What reaches it is a file
-  that does not look like text (a NUL, control bytes), scanned as whole views: exactly the card's crash.
+  that does not look like text (a NUL, control bytes), scanned as whole views. That includes the card's crash, and
+  also a binary whose printable runs add up to more than 8 MiB, which main stored (review round 1, below).
 - **The existing kind, not a new one.** handoffscan counts split_search_limit; backupscan refuses on UNCHECKED. A new
   kind would need each caller taught it.
 - **Both halves.** Measured on main just under the cap with a value held: the long key-character run and the consonant
@@ -43,13 +44,25 @@ has less room. What would change my mind: a worker run out of memory on a file u
 
 **Cost:** secretmask.js is in the scan rules hash (kosmos#10544), so every board re-scans every file once after this.
 
+**Cost, accepted (review round 1):** binaryClean masks each view of a binary in one call, so a binary of 8 to 64 MB
+whose printable runs add up to more than 8 MiB is now left out as "could not be checked". Main stored one of 9 MiB of
+runs (measured: 2.0 s with none held, 12.2 s at 868 MB with a value held). Main ran out of memory from about 16 MiB of
+runs with a value held, and a board always holds at least its own token, so the band actually lost is roughly 8 to 16
+MiB of runs. Counted on this Mac: of 556 binaries of 8 to 64 MB in the Kosmos folders and workers' folders, 3 had more
+than 8 MiB of runs: two uncompressed tars with 47 MiB (main ran out of memory on those) and one library with 11.2 MiB
+(the band). Rejected here: masking binaryClean's views in batches of whole runs. It is backupscan.js, which is Angel's
+file, and it is its own change with its own question (a held value split across two batches). Told Angel, for a
+follow-up. Pinned by a test, so a change to either side shows.
+
 ## Proof
-- New engine/secretmask-bounded-12112.test.js, 14 tests: the cap refuses one unit over with and without a value held
-  (mask and maskUncached), a control at exactly the cap is searched and still masks a held value; each regex matches a
+- New engine/secretmask-bounded-12112.test.js, 16 tests: the cap refuses one unit over with and without a value held
+  (mask and maskUncached), a control at exactly the cap is searched and still masks a held value; a binary with 9 MiB
+  of printable runs is left out as not checked, and a control with 7 MiB is stored; each regex matches a
   32 MiB run whole; a control shows each old form throws on that same run; each new form finds what the old one found
   on short texts.
-- Mutants, each applied and checked before its run: no cap reddens the two refusal tests; each regex put back to
-  `{N,}` reddens exactly its own 32 MiB test.
+- Mutants, each applied and checked before its run: no cap reddens the two refusal tests; a cap of 64 MiB reddens
+  those two and the 9 MiB binary test; each regex put back to `{N,}` reddens exactly its own 32 MiB test.
+- engine.reachable.test.js: `_testRegexes` is excused by file as a test seam, as computerprint's `_test*` are.
 - The 20 test files of secretmask, backupscan, backupsnapshot, backupoffice, backuppdf, handoffscan, diagredact,
   sourcehash and knownsecrets: 557 tests; the one red was the fixture above, which passes after the change.
 - mask() under a 1 GB old-space cap (four shapes, with and without a value held): at 7.99 MiB every case finishes (worst

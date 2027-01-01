@@ -29,20 +29,43 @@ for (const held of [false, true]) {
 
   test(`control: a text exactly at the cap is searched, not refused (${held ? 'a value held' : 'none held'})`, () => {
     sm.setKnownSecrets(held ? [HELD] : []);
-    const at = ' '.repeat(MASK_TEXT_MAX - 1) + 'x';
-    const r = sm.maskUncached(at, { plain: true });
-    assert.strictEqual(r.text, at);
-    assert.deepStrictEqual(r.fired, []);
-    // and a held value inside a text at the cap is still masked, so the searches ran
-    if (held) {
-      const withKey = ' '.repeat(MASK_TEXT_MAX - HELD.length) + HELD;
-      const m = sm.maskUncached(withKey, { plain: true });
-      assert.notStrictEqual(m.text, UNCHECKED);
-      assert.ok(!m.text.includes(HELD));
-      assert.ok(m.fired.length > 0);   // split_secret here: the split-key copies find it before the known-value pass
+    if (!held) {
+      const at = ' '.repeat(MASK_TEXT_MAX - 1) + 'x';
+      const r = sm.maskUncached(at, { plain: true });
+      assert.strictEqual(r.text, at);
+      assert.deepStrictEqual(r.fired, []);
+      return;
     }
+    // one search with a value held: the value is masked, so the searches ran (one call: each search at the cap is heavy)
+    const withKey = ' '.repeat(MASK_TEXT_MAX - HELD.length) + HELD;
+    const m = sm.maskUncached(withKey, { plain: true });
+    assert.notStrictEqual(m.text, UNCHECKED);
+    assert.ok(!m.text.includes(HELD));
+    assert.ok(m.fired.length > 0);   // split_secret here: the split-key copies find it before the known-value pass
   });
 }
+
+/* What the cap costs a backup: binaryClean masks each view of a binary in one call, so a binary whose printable runs
+   add up to more than the cap is left out as not checked (main stored one of 9 MiB of runs; 1 of 556 binaries of 8 to
+   64 MB in this Mac's Kosmos folders was over, in .claude/plans/maskrun-12112.md). */
+const MiB = 1024 * 1024;
+const binaryOf = (n) => {
+  const line = Buffer.from('the quick brown fox jumps over a lazy dog.\n'.repeat(Math.ceil(MiB / 43)).slice(0, MiB), 'latin1');
+  const parts = [];
+  for (let i = 0; i < n; i++) parts.push(Buffer.from([0]), line);
+  return Buffer.concat(parts);
+};
+test('a binary with more than the cap of printable runs is left out as not checked, not stored', () => {
+  sm.setKnownSecrets([]);
+  const r = require('./backupscan').scanFile('notes/data.bin', binaryOf(9));
+  assert.strictEqual(r.action, 'skip');
+  assert.match(r.why, /could not be checked/);
+});
+test('control: the same binary with 7 MiB of runs is stored, so the refusal above is the size', () => {
+  sm.setKnownSecrets([]);
+  const r = require('./backupscan').scanFile('notes/data.bin', binaryOf(7));
+  assert.strictEqual(r.action, 'store');
+});
 
 /* The regexes, on one run four times the cap: the old {N,} forms threw there (measured at 8 MiB for the first two and
    16 MiB for the spaced one, at the top of the stack; deeper on the board's thread, sooner). */

@@ -478,6 +478,9 @@ const SEAMS_5548 = {
   _testRunner: 'engine/computerprint.js',
   _testClock: 'engine/computerprint.js',
   _testFingerprint: 'engine/computerprint.js',
+  // kosmos#12112: the three regexes mask() runs on one long run, so engine/secretmask-bounded-12112.test.js can match each
+  // against a run of 32 MiB and against its old {N,} form. Production reaches them only through mask().
+  _testRegexes: 'engine/secretmask.js',
   allowSandboxInstallForTests: 'engine/agystatus.js',
   // #5535 E0.6: lets engine/backupupload.test.js use its local http bucket; off by default, and only under node --test.
   allowHttpForTests: 'engine/backupupload.js',
