@@ -183,9 +183,12 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   (:961-964) and the manifest over (:966). They run undiscounted: a DEPARTURE from parent 2e in this slice (D2).
 - The prediction is placed after the manifest-over check (:966) and before `files` is declared (:967).
 - scanRulesHash() moves from :1055 to just before the prediction (still once per run; c2b plan section 2, review 19
-  N4), and its one value feeds both predictFiles and the entry builder. The tag is read ONCE here, with the build
+  N4), and its one value feeds both predictFiles and the entry builder. It stays computed in BOTH modes, under the
+  same condition as today (`state.statEntries ? scanRulesHash() : null`, :1055): a weekly run with a poolNamingKey
+  still writes statEntries and needs the hash (review 15 N6); only the keyCache SEED below is pool-mode only. The tag is read ONCE here, with the build
   count: `builds0 = knownSetBuilds(); tag0 = knownSecretsTag(poolNamingKey)`. The walk's keyCache declaration (:1062)
-  moves above the prediction and is seeded `{ builds: builds0, tag: tag0, keys: new Map() }` (review 1 W4: without
+  moves above the prediction and, in pool mode only (a weekly run keeps today's declaration and its lazy fill), is
+  seeded `{ builds: builds0, tag: tag0, keys: new Map() }` (review 1 W4: without
   `keys`, scanKeyFor's `keyCache.keys.get` at :1067 throws, and startEntry's catch turns that into dropEntries), so
   one HMAC serves both while the set is not rebuilt.
 - `nowMs = now()` read once, then `predictFiles(listed.files, table, { tag: tag0, rulesHash, maxText, floorMs:
@@ -213,17 +216,25 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   W2): the rows' `shortNames` leave out a PROVED name whose lock has lapsed (backuppoolpredict.js:49, `lock <= nowMs`
   is not short), while extendPass sends every PROVED name with a lock below floorMs, lapsed ones included
   (backuppoolextend.js:127). So the rows alone under-count what the pass will send.
-- `await deps.poolGate({ files: <the frozen file copies>, predictions: <the frozen rows>, skipped: listed.skipped, skippedExtra:
-  listed.skippedExtra, maxFile, keyLen, extendNames: short })` after the prediction and before the extend pass. keyLen
+- `await deps.poolGate({ files: <the frozen file copies>, predictions: <the frozen rows>, skipped: <frozen copies of listed.skipped>, skippedExtra:
+  listed.skippedExtra, maxFile, keyLen, extendNames: short })` after the prediction and before the extend pass. The
+  skipped copies (review 15 N5): the walk pushes the SAME objects of listed.skipped into its own skipped list
+  (backupsnapshot.js:929-930, confirmed), so the view gets a frozen array of frozen shallow copies
+  (`Object.freeze(listed.skipped.map((x) => Object.freeze({ ...x })))`) and the walk keeps the originals. keyLen
   is the pool key's byte length (section 1), which the manifest bound in slice d needs; skippedExtra (the skips past
   maxSkipped, backupsnapshot.js:274) and maxFile (:796, what chunksMax reads at :938) are what the weekly bound
   reads, so d's arithmetic can match it (review 4 N12). THE PRE-CHARGE RULE, stated in the view's contract: the pass is charged `short.length`
   objects and 0 bytes against the answer's worstCase before anything is sent (section 5), so a worstCase under
   `short.length` objects ends `budget` with nothing sent; d's worst case must count every name in `extendNames` once,
   lapsed ones included. The arithmetic is slice d's; c2c fixes only the call and the answer's shape.
-- Answer: `{ go: true, worstCase: { objects, bytes }, weeklyCost: { objects, bytes } }` with every count a safe
-  non-negative integer (no null: storeBatch reads a null count as no limit, backuppoolwalk.js:101, :134-135, which no
-  gate may ask for; D11), or `{ go: false }` (ends `choice`, reason choice). A throw or any other answer ends `gate`.
+- Answer: `{ go: true, worstCase: { objects, bytes }, weeklyCost: { objects, bytes }, remaining: { objects, bytes } }`
+  with every count a safe non-negative integer (no null: storeBatch reads a null count as no limit, backuppoolwalk.js:101, :134-135, which no
+  gate may ask for; D11), or `{ go: false }` (ends `choice`, reason choice). A throw or any other answer ends `gate`. `remaining` (the
+  coordinator's call on review 15 W1) is the relay's figure the probe's slice d holds when it answers; a go without a
+  valid remaining is a malformed gate answer and ends `gate`. c2c seeds the run's last remaining from it, with
+  `chargeAtRemaining` `{ objects: 0, bytes: 0 }` (nothing is charged before the gate answers), so every roomLeft test
+  (sections 6 and 7) has a figure: before round 15 a pass that sent nothing left the last remaining null and the
+  roomLeft test was skipped, so a walk re-gate could raise worstCase past the fallback's room unchecked.
   Nothing is sent before the gate answers go. `worstCase` (the gate's and every regate's) is a RUN TOTAL, including
   what is already charged: run.charge is cumulative and storeBatch's charge compares `c.objects + objects` with
   `w.objects` (backuppoolwalk.js:134-135), so a regate answering only the cost still to come would end `budget` at
@@ -264,7 +275,13 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   W1).
 - `ctx.weeklyCost` (D16, the coordinator's call on review 5 W2): extendPass takes an optional `ctx.weeklyCost` and,
   after each passing batch of EXTEND_BATCH (500) names but the last (backuppoolextend.js:129-132), stops before the
-  next batch when `lowLeft(remaining, weeklyCost)` is true (the pure lowLeft DEFINED AND EXPORTED IN
+  next batch unless `batchFits(remaining, next.length, weeklyCost)` (the coordinator's call on review 15 W2):
+  `remaining.objects - next.length >= weeklyCost.objects` and `remaining.bytes >= weeklyCost.bytes`, with `next` the
+  batch about to be sent and `remaining` the last answer's figure; a null figure (the relay always sends one,
+  backup.rs:1712-1716 on origin/main, so only a fake omits it) fails closed. Bytes are not reduced by the batch
+  because the relay charges an extend one object per known name and 0 bytes (`take_quota(..., known.len() as i64,
+  0, ...)`, backup.rs:1791-1799 on origin/main, confirmed). The round-5 form, `lowLeft(remaining, weeklyCost)`, let
+  the next batch itself spend the fallback's room. batchFits is pure, beside lowLeft (both DEFINED AND EXPORTED IN
   backuppoolextend.js, review 6 W1: backuppoolwalk.js already requires backuppoolextend at the top, :58, so a
   back-require would hand one side an empty exports object; backuppoolwalk imports lowLeft from it, section 6), with a new end `budget` and its because, carrying `done` as every stop does (asked, demoted, remaining,
   bucketPrefix). The check sits at the END of the loop body, after the per-batch access checks
@@ -280,7 +297,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 - Always called once after a passing extend pass: `await deps.poolRegate({ phase: 'pass', demoted, asked,
   remaining, chargeAtRemaining, charge })`, where `chargeAtRemaining` is a copy of run.charge taken when that
   `remaining` was read (for the pass: right after the pass's refund, since nothing is charged after its last answer) (review 8 N4: remaining is the relay's figure at that moment, and d judges a raise against
-  remaining minus what was charged since, charge minus chargeAtRemaining); null when remaining is null:
+  remaining minus what was charged since, charge minus chargeAtRemaining); when the pass carried no figure, both are
+  the run's last remaining and its charge, the gate's seed `{ 0, 0 }` at first (section 4, review 15 W1):
   - `demoted`: `{ path, row, why: 'pass' }` for every row with `predicted && allProved` holding a name in `r.demoted`
     (only those rows were costed below their upper bound, parent 2e); one pass over the rows with a Set of r.demoted,
     yielding through the walk's pause. Each path so reported goes in a run-local `reported` Set keyed by why: a row
@@ -288,15 +306,17 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     the walk's names test still reports a path the pass already reported;
   - `asked`: `r.asked.length` (review 1 N17: `remaining: null` alone is ambiguous, since extendPass also writes null
     when the relay's answer carried none, backuppoolextend.js:144);
-  - `remaining`: the pass's last passing answer's figure when the pass asked anything, and exactly `null` when it sent
-    nothing (extendPass then carries no `remaining` key at all);
+  - `remaining`: the pass's last passing answer's figure when the pass asked anything and it is not null, otherwise
+    the run's last remaining (the gate's, section 4; review 15 W1); never null now. When the pass sent nothing
+    extendPass carries no `remaining` key at all, and `asked` (0) is what says so;
   - `charge`: a copy of run.charge.
 - The answer has the gate's shape. `go: true` replaces run.worstCase and run.weeklyCost; anything else (go false, a
   throw, a malformed answer) ends `regate` before any upload.
 - Then the pass's own remaining is held to the parent's rule (review 3 W1; parent section 3, a remaining below the
   full weekly cost ends the run), in its full form (the coordinator's call on review 14 W2): with R the last non-null
-  remaining, A its chargeAtRemaining, and charge, worstCase and weeklyCost the run's after the re-gate, the run ends
-  `budget` with nothing granted unless, for each of objects and bytes where R's figure is not null,
+  remaining (seeded from the gate, section 4, so it always exists: review 15 W1), A its chargeAtRemaining, and
+  charge, worstCase and weeklyCost the run's after the re-gate, the run ends `budget` with nothing granted unless,
+  for each of objects and bytes,
   `R.x - (charge.x - A.x) >= weeklyCost.x + max(0, worstCase.x - charge.x)`: what the relay still has, less what
   this run charged since it said so, must cover the weekly fallback ON TOP of all this run may still spend. With
   worstCase equal to charge it is lowLeft (remaining below weeklyCost) adjusted for spend since. The plain lowLeft
@@ -351,8 +371,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   figure arrives INSIDE storeBatch, at backuppoolwalk.js:179, :287 or :322, storeBatch returns it with
   `chargeAtRemaining`, section 9, and c2c keeps the pair together; copying run.charge after storeBatch returns would
   include later charges and err toward more room, review 9 W1), and cleared, where `remaining` is
-  the last NON-NULL figure seen in the run (the pass's, then each storeBatch answer's that is not null), or null when
-  none was ever seen (review 1 N17, open question 2 adopted; review 2 W4: a batch whose names are all PROVED past the
+  the last NON-NULL figure seen in the run (the pass's, then each storeBatch answer's that is not null), or the
+  gate's seeded figure when none was seen since (review 15 W1; review 1 N17, open question 2 adopted; review 2 W4: a batch whose names are all PROVED past the
   floor asks nothing, backuppoolwalk.js:354-360, and answers null, which must not replace a known figure). Its answer
   is read as in section 6, and, as after the pass (section 6), a go is followed by the same full test,
   `roomLeft(lastRemaining, its chargeAtRemaining, run.charge, run.worstCase, run.weeklyCost)`: short of room ends
@@ -562,7 +582,8 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   charged one object per short name, so without a raise every edited-in-place file whose stat was kept (parent
   section 3's residual) and every name-changing reload ends the run as budget, which is the parent's outcome but costs
   the period its pool run for one file. Weakest premise: the `remaining` the raise is judged against is the last
-  non-null figure seen (section 7), at least one batch old, so spend inside the current batch is unseen by it. The
+  non-null figure seen (section 7): the gate's seeded figure when no later answer carried one (review 15 N8, W1),
+  otherwise at least one answer old, so spend inside the current batch is unseen by it. The
   guard under it is storeBatch's lowLeft (backuppoolwalk.js:140) on every grant's and extend's own `remaining`, and
   its real residual (review 2 N16): lowLeft on a grant does not refuse that grant, it ends the batch only after the
   grant's links, already counted, are used (`let low = lowLeft(g.remaining)` at :287, acted on at :335). So a run can
@@ -570,7 +591,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   their bytes) before it stops. That overshoot is c2a's and exists without D13; D13 adds only that the raised
   worstCase lets more groups start. Since round 14 every re-gate go, pass and walk alike, must also pass roomLeft
   (section 6: the relay's last remaining, less spend since, covers the weekly cost plus all the run may still
-  spend), so a raise can never take the fallback's room, only use room the relay says is there. If review prefers the parent, the one-line change is: a walk re-gate may only
+  spend). That does not make it impossible for a raise to take the fallback's room (review 15 W1: the round-14 line
+  said it could never, which was false while the null-figure case skipped the test; the gate's seeded remaining now
+  closes that case): what stays is spend the relay's last answer could not see, other devices' spend since it and the
+  one-grant overshoot above, so a raise can use only room the relay last said was there. If review prefers the parent, the one-line change is: a walk re-gate may only
   lower worstCase or stop, never raise it.
 - D14 (the coordinator's call on review 2 B1; a DEPARTURE from the c2b plan's carried item "input.index, lastSealed
   and handover refused in pool mode", poolwire-10544.md:171, review 3 N11: the index half is reversed, lastSealed and
@@ -599,13 +623,15 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   the run ends up relying on was demoted uncounted. The alternative, counting those two sites too, is one line
   each; it is not taken because it would count a demotion that is re-proved in the same call and drop `sealed` for
   nothing.
-- D16 (the coordinator's call on review 5 W2): extendPass stops between its batches of 500 when the last remaining
-  is below weeklyCost (section 5). Reason: the parent's rule is that a remaining below the full weekly cost ends the
+- D16 (the coordinator's call on review 5 W2, tightened on review 15 W2): extendPass stops between its batches of
+  500 unless the last remaining, less the next batch's names, still covers weeklyCost (batchFits, section 5). Reason: the parent's rule is that a remaining below the full weekly cost ends the
   run, and another device spending while a long pass runs is exactly what it guards; without this, a 600-name pass
   sends its second batch after the relay already said too little is left. Rejected: naming it a residual. Weakest
   premise: that `remaining` after one batch reflects other devices' spend at all (the relay answers its own count at
-  that moment; spend landing after the answer is seen only by the next one), so the check bounds the overrun to one
-  batch of extends, not to zero.
+  that moment; spend landing after the answer is seen only by the next one). This run's own next batch is counted
+  before it is sent (review 15 W2: the round-5 form judged remaining alone, so the next batch could spend up to 500
+  objects of the fallback's room), so what is left unguarded is only other devices' spend between the answer and the
+  next batch, not a batch of this run's.
 - D17 (the coordinator's call on review 12 W3): past `past`, every pool ending except `precheck` carries
   newPeriod, grantedPeriod, tooLarge and personActs under `pool.*` only, as measuredStop (section 2). Reason: each
   top-level flag drives a weekly-run behaviour (backuprun.js:313-316's one granted-week retry; backuptick.js:220-227's
@@ -698,6 +724,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | every re-gate go passes roomLeft, pass and walk (review 14 W2) | 6, 7 | C14 (f), C29 |
 | the wrapper's allowlist of top-level keys (review 14 W1) | 2 | C17, C33 |
 | a deadlineMs over 15 minutes ahead refused (review 14 extra call) | 1 | C35 (c) |
+| the gate's go carries remaining; it seeds the last remaining with chargeAtRemaining 0 (review 15 W1) | 4, 6, 7 | C6, C14 (k), C29 |
+| the next extend batch must fit: remaining less the batch covers weeklyCost (review 15 W2) | 5 | C29, C37 |
+| roomLeft and batchFits literal unit tests (review 15 W3, W4) | 5, 6 | C37 |
+| frozen copies of skipped in the gate view; the rules hash in both modes (review 15 N5, N6) | 3, 4 | C36 (c) |
 | a top-level newPeriod from :835 moved into pool.* by the wrapper (review 13 W1) | 2 | C17 |
 | the excuses and EXEMPT lines, the load test (section 11) | 11 | C23 |
 | one fixed person-facing because past the refusals (review 10 N13, review 11 W1) | 2 | C17 |
@@ -762,9 +792,10 @@ Each check names a mutant that must go red; the mutants are run by hand before e
 - C5 Order: one call log across statOf, the gate, /extend, the regate, pool-head and pool grant: the gate precedes
   the first /extend, the regate follows the pass's last /extend and precedes the first pool-head or grant. Mutant:
   the gate after the pass: red.
-- C6 The gate's answers: a throw, a go of 'yes', a null count, a negative, NaN, a missing weeklyCost each end `gate`
+- C6 The gate's answers: a throw, a go of 'yes', a null count, a negative, NaN, a missing weeklyCost, a missing
+  remaining, and a remaining with a null or fractional count (review 15 W1) each end `gate`
   (reason failure); `{ go: false }` ends `choice` (reason choice); each with zero relay requests. Mutant: accept a
-  null worstCase count: red.
+  null worstCase count: red; accept a go with no remaining: red.
 - C7 Prediction: a table whose statOf throws ends `predict`; a deadlineMs already past ends `predict`. N2, unit on
   predictFiles: nowMs NaN, floorMs NaN and floorMs Infinity each answer exactly `{ ok: false, why: 'input' }`, and the
   CONTROL with finite values answers ok with allProved false for a lapsed lock. Mutant: drop the check (NaN nowMs
@@ -813,7 +844,9 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   (e) review 2 W4: batch 1 answers remaining R, batch 2 holds only names PROVED past the floor (asks nothing, answers
   remaining null), then a demotion before batch 3: that re-gate gets R, not null; (f) review 4 W1: a walk re-gate
   answering go with a weeklyCost raised above the last non-null remaining ends `budget` with zero grants for that
-  batch (CONTROL, review 14 W2: weeklyCost equal to the remaining with worstCase equal to the charge proceeds); and
+  batch (CONTROL, review 14 W2: weeklyCost equal to the remaining with worstCase equal to the charge proceeds, shown
+  by asserting the storeBatch spy WAS called for that batch and its grant asked, review 15 W3, not only by the run's
+  ending, which an unrelated later stop could match); and
   an arm with weeklyCost equal to the remaining and worstCase ABOVE the charge ends `budget` with zero grants
   (mutant: lowLeft alone after a re-gate, the round-3 form: red). Mutants: the regate after the
   storeBatch call: red; a tag-based demotion in place of the names test (d's first half): red; the last answer's
@@ -831,7 +864,15 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   classify BEFORE any grant (backuppoolwalk.js:350-359), so the extend that must follow the grant is round's trailing
   extend of a NEW name PUT with a short `grantLockMs`; the arm's premise line asserts, from the fake's call log, that
   the one /extend of the batch comes after its one grant. Mutant: chargeAtRemaining copied after storeBatch
-  returns: red.
+  returns: red. The same arm with outcomes (review 15 W3): the grant's R, the extend's charge and the re-gate's
+  weeklyCost set so that `R - (charge - A)` is one object short of weeklyCost plus the remaining worst case only
+  because of the extend's charge (with A taken after the extend it would pass): the run ends `budget` with zero
+  grants for batch 2; CONTROL: the extend charging one object fewer (its batch one name smaller) proceeds, the
+  storeBatch spy called. Mutant: A copied after storeBatch returns: red (batch 2 granted). (k) review 15 W1: every
+  name of the tree is new (no short names, so the pass sends nothing and no answer carries a remaining); the gate
+  answers remaining G; a walk re-gate (after a demotion) raises worstCase so that G - charge is below weeklyCost plus
+  the raise's extra: the run ends `budget` with zero grants. CONTROL: a raise that fits G proceeds, the storeBatch
+  spy called. Mutant: the seed left null and the roomLeft test skipped on null (the round-14 form): red.
 - C15 W5, in a child process with --expose-gc: a 32 MiB file of seeded BINARY bytes with NULs in its first 8 KiB (so
   looksLikeText is false, backupsnapshot.js:84-92, and maxText never applies) and `deps.scanFile` (the seam at :1053)
   stubbed to `{ action: 'store', data: buf }` (review 4 W2: the real scan of 32 MiB of text through secretmask is the
@@ -965,16 +1006,24 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   count is the assertion), and the weekly key appears in no answer field. Its premise line asserts the run passed the index checks (no staleIndex). Mutant: the weekly index reuse
   (:1157, :1162) left in pool mode, by either name: red (the name is skipped, no PUT).
 - C29 The pass's remaining (review 3 W1): the fake relay's /extend answer carries a remaining one object below
-  weeklyCost.objects; the regate answers go: the run ends `budget` with zero grants and PUTs. Same for bytes. CONTROL: a
-  remaining equal to weeklyCost reaches noManifest, and a pass answering no remaining (null) is not held to it.
+  weeklyCost.objects; the regate answers go: the run ends `budget` with zero grants and PUTs. Same for bytes. CONTROL
+  (review 15 W3): an ALL-FREE tree (every name but the short ones PROVED past the floor, so the walk asks nothing) with
+  worstCase equal to the short count (so the charge equals it and the worst case adds nothing) and a remaining equal
+  to weeklyCost reaches noManifest. Null arm (review 15 W1): a pass whose answer carries no remaining is held to the
+  gate's seeded figure: gate remaining `weeklyCost + short - 1` ends `budget`, `weeklyCost + short` proceeds
+  (mutant: the null skipped: red).
   Mutants: no check after the regate (a grant is asked): red; the check against the gate's weeklyCost instead of the
-  regate's (a regate raising weeklyCost above the remaining): red. D16 arm (review 5 W2): 600 short names, the first
-  /extend batch (500) answering a remaining one object below weeklyCost: the pass ends `budget` after exactly ONE
-  /extend request, its answer carrying the 500 asked and the batch's demotions; CONTROL: a remaining equal to
-  weeklyCost sends the second batch (two requests). Mutant: extendPass without the between-batch check: red (two
-  requests). In-walk arm (review 7 W2), unit on storeBatch: a batch of 600 names PUT short (grantLockMs), the first
-  in-walk /extend batch answering a remaining one object below run.weeklyCost: storeBatch ends `budget` after ONE
-  in-walk /extend request. Mutant: storeBatch not passing weeklyCost to its extendPass: red (two requests).
+  regate's (a regate raising weeklyCost above the remaining): red. D16 arm (review 5 W2, review 15 W2): 600 short
+  names, the first /extend batch (500) answering a remaining of `weeklyCost.objects + 99` (the next batch is 100): the
+  pass ends `budget` after exactly ONE /extend request, its answer carrying the 500 asked and the batch's demotions;
+  CONTROL: `weeklyCost.objects + 100` sends the second batch (two requests). Bytes: objects ample and remaining.bytes
+  one below weeklyCost.bytes stops after one request; CONTROL: bytes equal sends two. A null remaining on the first
+  answer stops after one request (fail closed). Mutants: extendPass without the between-batch check: red (two
+  requests); the round-5 lowLeft form (remaining alone against weeklyCost): red (`+ 99` sends the second batch); the
+  batch subtracted from bytes too: red (the bytes CONTROL stops). In-walk arm (review 7 W2, review 15 W2), unit on
+  storeBatch: a batch of 600 names PUT short (grantLockMs), the first in-walk /extend batch answering a remaining of
+  `run.weeklyCost.objects + 99`: storeBatch ends `budget` after ONE in-walk /extend request; CONTROL: `+ 100` sends
+  two. Mutant: storeBatch not passing weeklyCost to its extendPass: red (two requests).
 - C30 bucketPrefix from failing answers (review 3 W2): (a) the FIRST storeBatch answer itself fails (`weekly`, a 503)
   after the grant named bucket Y: the answer carries `pool.bucketPrefix === Y`; (b) the pass fixes X and then ends
   `weekly`: the answer carries X. Mutant: copying only from ok answers: red on both.
@@ -1029,7 +1078,10 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   with a Set and with an Array it runs (mutant: any iterable accepted: red); (b) within ONE storeBatch call, a grant
   answering remaining R then an in-walk extend answering none (`extendRemaining: 'none'`): storeBatch's answer carries R, with the same
   premise as C14 (j) (a new name PUT with a short grantLockMs, the /extend after the grant in the call log; review 11
-  W2) (mutant: last figure taken as is, null: red); (c) a gate with deadlineMs 14 minutes ahead (inside the 15-minute window, section 1) answering
+  W2) (mutant: last figure taken as is, null: red); (c) premise (review 15 N7): deps.now returns a REAL epoch time
+  (Date.now() at the test's start plus the fake clock's offset), since the timer mutant below reds only when
+  deadlineMs itself is past 2^31 - 1, which a small fake epoch is not; a premise line asserts deadlineMs > 2^31 - 1.
+  Then a gate with deadlineMs 14 minutes ahead (inside the 15-minute window, section 1) answering
   go after 10 ms reaches the pass (mutant: the timer set from deadlineMs itself, an absolute time past 2^31 - 1,
   unclamped, so setTimeout fires at 1 ms and ends `deadline`: red); and a deadlineMs 16 minutes ahead ends `input`
   after one deps.now call and before any statOf (mutant: no far-deadline refusal: red); (d) rowOf without slice(): a
@@ -1050,7 +1102,19 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   Buffer.byteLength of a real pool key, `maxFile` equals deps.maxFile, and `skippedExtra` is present and equals the
   listing's (0 here: MAX_SKIPPED is a constant of 100,000 with no seam, backupsnapshot.js:104, :597, so a tree over it
   is not built; review 13 N4): mutants, each field omitted (skippedExtra then undefined, not 0) or keyLen and maxFile
-  from the wrong source: red.
+  from the wrong source: red. Review 15 N5, N6: the view's `skipped` is frozen and its entries are not the walk's
+  objects (`!==` each; mutant: listed.skipped passed as is: red); and a WEEKLY run with a poolNamingKey writes
+  statEntries carrying the rules hash (mutant: the hash computed in pool mode only: red).
+- C37 (review 15 W3, W4), literal unit tests of the two pure helpers in backuppoolextend.js, each field tested alone
+  (the other ample). roomLeft(R, A, charge, worstCase, weeklyCost) on objects: R=100, A=10, charge=30, worst=30,
+  weekly=90 refuses (100 - 20 = 80 < 90); weekly=80 passes (equality); worst=35, weekly=75 passes (80 = 75 + 5) and
+  worst=36 refuses; worst=20 (below charge), weekly=85 refuses (the max(0, ...) floor). The same five on bytes.
+  Mutants, each red on a named case: the spent-since term dropped (R alone, the first case passes); A ignored
+  (charge in place of charge - A, the equality case refuses); `>` for `>=` (the equality case refuses); the max floor
+  dropped (the worst=20 case passes); the worst-case term dropped (worst=36 passes). batchFits(remaining, n,
+  weeklyCost): remaining {590, B}, n=100, weekly {490, B} passes; 589 refuses; bytes B - 1 refuses; a null remaining,
+  or either field null, refuses. Mutants: n not subtracted (589 passes): red; n subtracted from bytes (the pass case
+  refuses): red; null read as no limit: red.
 - M1 (a measurement, recorded here, not a test; open question 3 adopted): at MAX_FILES (500,000) with --expose-gc,
   heap after gc AND heap plus external (process.memoryUsage heapUsed, and heapUsed + external + arrayBuffers), the
   listing with its stamp strings (N3, about 57 MiB at c2b's estimate), a loaded table of 500,000 stat entries, the
@@ -1334,3 +1398,23 @@ open now.
     rootReal named; dev and ino BigInts. N6: the pass's re-gate gets allProved rows only, the walk's names test every
     predicted row. Also noted: the walk's pause is called by shortNamesOf and the pass-row scan, which shifts C14
     (d)'s yielder count.
+- Plan round 15 (sonnet, blind, at f2af671ac8): 0 BLOCKER, 4 WARNING, 0 CONVENTION, 4 NIT, every claim checked
+  against the code first; all true. All folded:
+  - W1 (a pass that sends nothing leaves the last remaining null, so roomLeft was skipped and a walk re-gate could
+    raise past the fallback's room; D13's "never" was false): the coordinator's call, the gate's go carries
+    `remaining`, a go without a valid one ends `gate`, and c2c seeds the last remaining from it with chargeAtRemaining
+    `{ 0, 0 }` (section 4); sections 6 and 7 and D13 rewritten; C6 arms, C14 (k), C29's null arm.
+  - W2 (D16 judged remaining alone, so the next batch could spend the fallback's room): the coordinator's call,
+    batchFits: remaining.objects less the next batch's names, and remaining.bytes unreduced, must cover weeklyCost
+    before every next batch, pass and in-walk; the relay charges an extend one object per known name and 0 bytes
+    (backup.rs:1791-1799 on origin/main, confirmed); D16's premise rewritten; C29's D16 and in-walk arms at `+ 99`
+    and `+ 100`.
+  - W3, W4 (no literal test of roomLeft's boundary or its spent-since term; C14 (f)'s control could not show
+    proceeding; C29's control could not reach noManifest with a worst case above the charge; nothing made the
+    charge - A term decide): C37 unit tests of roomLeft and batchFits with a mutant per term; C14 (f)'s control
+    asserts the storeBatch spy; C29's control on an all-free tree with worstCase equal to the short count; C14 (j)
+    gains an outcome arm where only the extend's charge decides.
+  - N5 (the walk pushes the same listed.skipped objects, backupsnapshot.js:929-930, confirmed): the gate view gets
+    frozen copies. N6 (a weekly run with a poolNamingKey needs the hash, :1055, confirmed): the hash stays computed in
+    both modes, the keyCache seed is pool-mode only. N7: C35 (c) states its real-epoch deps.now premise. N8: D13's
+    weakest premise names the gate-seeded case.
