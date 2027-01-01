@@ -201,3 +201,14 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C1 N5 r6 | the re-gate function not checked (no gate, no pass, no batch) | yes | rc 1, 1 of 1 failed |
 | C3 N5 r6 | a failing storeBatch answer's own end dropped (always weekly) | yes | rc 1, 1 of 1 failed |
 | C35 N4 r6 | the re-gate view's remaining not frozen (the write returns a valid go) | yes | rc 1, 1 of 1 failed |
+
+## Review round 7 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C32 W1 r7 | the gate awaited bare (no race); the gate rejects 3 s after the call | yes | rc 1, 1 of 1 failed |
+| C29 W2 r7 | weeklyCost not given to the pass (P1 stand-in ctx) | yes | rc 1, 1 of 1 failed |
+| C8 W2 r7 | weeklyCost not given to the pass (D16 through takeSnapshot) | yes | rc 1, 1 of 1 failed |
+| C5 N3 r7 | the pass sends nothing (the order check was vacuous without its premises) | yes | rc 1, 1 of 1 failed |
+| C17 N4 r7 | only the named flags move under pool (on the endings alone) | NO | rc 0, 0 of 1 failed |
+| C17 N4 r7 | only the named flags move under pool (after the poolAnswer arm) | yes | rc 1, 1 of 1 failed |

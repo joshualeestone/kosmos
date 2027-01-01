@@ -486,9 +486,21 @@ test('C17 endings: each forced ending falls through with the fixed sentence and 
     assert.equal(r.added.size, 0, label);
     assert.equal(r.pool.fallThrough, true, label);
     for (const f of ['overAllowance', 'otherEpoch', 'newPeriod', 'grantedPeriod', 'tooLarge', 'personActs', 'measuredStop', 'code', 'moved']) assert.equal(Object.hasOwn(r, f), false, `${label}: no top-level ${f}`);
+    // Every top-level key is one of the nine allowed (review round 7 N4), not only the named flags above.
+    const TOP = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool']);
+    for (const f of Object.keys(r)) assert.ok(TOP.has(f), `${label}: top-level ${f} is not an allowed key`);
     assert.equal(Object.hasOwn(r.pool, 'past'), false, label);
     assert.equal(Object.hasOwn(r.pool, 'demotedNames'), false, label);
   };
+  // The allowlist itself, on poolAnswer: a key outside the named flags (none reaches it from a c2c ending today) moves
+  // under pool too; a pre-check keeps it at the top.
+  const sp = () => ({ bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demotedNames: new Set(), past: true });
+  const pa = snap.poolAnswer({ ok: false, because: 'x', added: new Map(), bucket: null, retryLater: true, staleIndex: true, pool: { end: 'weekly', fallThrough: true, reason: 'failure' } }, sp(), false);
+  assert.equal(pa.pool.retryLater, true);
+  assert.equal(pa.pool.staleIndex, true);
+  common(pa, 'weekly', 'poolAnswer with unnamed keys');
+  const pc = snap.poolAnswer({ ok: false, because: 'x', added: new Map(), bucket: null, staleIndex: true, pool: { end: 'precheck', fallThrough: false, reason: null } }, sp(), false);
+  assert.equal(pc.staleIndex, true, 'a pre-check keeps its flags at the top');
   try {
     for (const end of ['weekly', 'access', 'breaker', 'rotate', 'budget', 'poolOff', 'member']) {
       const r = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => ({ ok: false, end, because: `the pool walk: ${end}`, code: 'c1' })).fn });
@@ -906,6 +918,22 @@ test('C37 in c2c: a partial figure ends budget, from a storeBatch answer or the 
     const r3 = await take(k, w, t3, {}, { batchBytes: 1, poolStoreBatch: store3.fn });
     assert.equal(r3.pool.end, 'noManifest', r3.pool.because);
     assert.ok(store3.calls.length > 1);
+  } finally { w.done(); }
+});
+
+test('C29 the pass is given the gate\'s weeklyCost (review round 7 W2)', async () => {
+  const w = tree({ 'a/s.txt': text(25, 's') });
+  const k = keys(), t = await newTable();
+  try {
+    await prime(k, w, t);
+    const [sn] = poolNamesOf(k, fs.readFileSync(path.join(w.root, 'a/s.txt')));
+    await proveName(t, sn, Date.now() + 2 * DAY);
+    const pass = fakePass();
+    const wk = { objects: 17, bytes: 4321 };
+    const r = await take(k, w, t, {}, { poolExtendPass: pass.fn, poolGate: () => GO({ weeklyCost: { ...wk } }) });
+    assert.equal(r.pool.end, 'noManifest', r.pool.because);
+    assert.equal(pass.calls.length, 1, 'premise: the pass ran');
+    assert.deepEqual(pass.calls[0].ctx.weeklyCost, wk);
   } finally { w.done(); }
 });
 

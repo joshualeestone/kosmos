@@ -1862,3 +1862,18 @@ Calls made while building c2c against this plan. Each names what was done, why, 
 - A correction to my own reports: in rounds 1 to 5 the test loops printed `rc=$?` after a `$(basename ...)` in the same
   echo, so the rc shown was basename's, not node's. The tallies on the same lines (fail 0 every time) were the
   node runs' own, so no failure was hidden; from this round the exit code is captured on the line after node.
+
+### Review round 7 (01-01)
+
+- W1: C32's gate-race arm now gives a deadline 1.5 s ahead and a gate that rejects 3 s after the call; it asserts end
+  deadline and the gate-timeout sentence. The "gate awaited bare" mutant now fails cleanly (the late reject ends the
+  run threw), not by timeout.
+- W2: "C29 the pass is given the gate's weeklyCost" asserts the stand-in pass's ctx.weeklyCost equals the gate's; and
+  C8 gained a run through takeSnapshot with 601 short names and the relay's figure one short of the next 101 plus
+  the weekly cost: one /extend, end budget. Mutant (weeklyCost dropped at the pass call) red on both.
+- N3: C5's order check asserts its premises: the walk sent a pool-head or a grant, and the pass sent an /extend
+  before it. Mutant (a pass that sends nothing) red; before, it would have passed vacuously.
+- N4: C17 asserts every top-level key is one of the nine allowed. No c2c ending reaches poolAnswer with a key outside
+  the named flags today, so the "move only the named flags" mutant stayed green on the endings alone; poolAnswer is
+  now exported for a unit arm (retryLater and staleIndex move under pool past the refusals; a pre-check keeps
+  staleIndex at the top), and the mutant is red.
