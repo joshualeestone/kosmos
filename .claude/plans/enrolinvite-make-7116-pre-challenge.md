@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: enrolinvite-make-7116
-diff_hash: 1cd94a08790844d4b63ed6e7500d2531320fe86214fbfd7e2fc35d27488e4646
+diff_hash: 465bad228fb7c86b57bf5998d66fb5bcffdd51a7cb319620c8704058d009ac10
 validation: pre-pr full run on 0e998ec60c PASSED (615 test files and the gates, validation_log hash 1cd94a087908); render-fields, render-plus-blue-1615 and render-devkey-invite-7116 PASS through tools/browser-checks.sh on 0e998ec60c (earlier: page sweep 6406 tests, 0 fail, and surface gate rc=0 on 85f94b1a3d)
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-30T04:20:35Z
