@@ -306,7 +306,8 @@ const NAMES_PROJECT_USAGE = /\beach project's finished tasks\b/i;
    macmodel.js: the model identifier only, never a name the person chose). The coordinator's consent_names_model
    (kosmos-relay coordinator/src/org.rs) reads the same phrase. Only a line that STARTS with the phrase counts, so a line
    that mentions it in passing ("never the model of this computer", "the AI model of this computer's agents") does not
-   consent to it. The coordinator's test the_model_is_accepted_exactly_when_the_consent_words_name_it pins the line it
+   consent to it. A negation AFTER the phrase ("the model of this computer is never sent") would still match: as with the
+   usage words above, report lines describe what IS sent, and the coordinator serves the words. The coordinator's test the_model_is_accepted_exactly_when_the_consent_words_name_it pins the line it
    serves. */
 // Not followed by a letter, digit or apostrophe: "the model of this computer's agents" is about something else.
 const NAMES_MODEL = /^\s*the model of this computer(?![\w'\u2019])/i;

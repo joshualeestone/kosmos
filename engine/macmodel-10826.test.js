@@ -55,7 +55,7 @@ test('#10826 the consent phrase: the proposed company line names the model; the 
   assert.equal(oe.NAMES_MODEL.test('the names of the agents on this computer exactly as they were typed, the AI provider and model each uses'), false);
   // "the" is part of the phrase: a line about an AI model of this computer's agents is not it.
   assert.equal(oe.NAMES_MODEL.test('the AI model of this computer\'s agents'), false);
-  // Only a line that starts with the phrase: a mention in passing, or a negation, is not consent.
+  // Only a line that starts with the phrase: a mention in passing, or a leading negation, is not consent.
   assert.equal(oe.NAMES_MODEL.test('agent names, but never the model of this computer'), false);
   assert.equal(oe.NAMES_MODEL.test('not the model of this computer'), false);
   // A possessive is about something of the computer's, not its model.
@@ -121,7 +121,7 @@ test('#10826 rollup: the model goes only under words that name it', async (t) =>
   assert.equal(named.res.sent, true, JSON.stringify(named.res));
   assert.equal(named.rollups.length, 1);
   assert.equal(named.rollups[0].body.computerModel, 'Mac16,11', 'the daily rollup did not carry the model under words naming it');
-  // A line mentioning the phrase in passing, or negating it, does not turn it on through acceptedConsent either.
+  // A line mentioning the phrase in passing, or negating it before it, does not turn it on through acceptedConsent either.
   const passing = await sendOnce(t, [AGENTS_LINE, 'agent names, but never the model of this computer'], 'Mac16,11');
   assert.equal(passing.reads, 0, 'a negated mention read the model');
   assert.equal('computerModel' in passing.rollups[0].body, false);
