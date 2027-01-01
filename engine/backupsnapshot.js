@@ -159,12 +159,13 @@ const poolPair = (x) => !!x && typeof x === 'object' && poolCount(x.objects) && 
 const fullFigure = (x) => !!x && typeof x === 'object' && Number.isSafeInteger(x.objects) && Number.isSafeInteger(x.bytes);
 const pairCopy = (x) => ({ objects: x.objects, bytes: x.bytes });
 /* A hook's answer copied first, each field read once, so what is validated is what is used (a getter cannot answer one
-   value to the check and another to the run). Null for a non-object or a copy that throws. */
-function answerCopy(v) {
+   value to the check and another to the run). Null for a non-object or a copy that throws. Only the gate's remaining
+   is read: a re-gate's is ignored (section 6). */
+function answerCopy(v, isGate) {
   if (!v || typeof v !== 'object') return null;
   try {
     const c = { go: v.go };
-    for (const f of ['worstCase', 'weeklyCost', 'remaining']) { const x = v[f]; c[f] = x && typeof x === 'object' ? pairCopy(x) : x; }
+    for (const f of isGate ? ['worstCase', 'weeklyCost', 'remaining'] : ['worstCase', 'weeklyCost']) { const x = v[f]; c[f] = x && typeof x === 'object' ? pairCopy(x) : x; }
     return c;
   } catch { return null; }
 }
@@ -832,7 +833,24 @@ function upperBound(f, maxFile) {
  * deadlineMs }, with deps.poolGate(view) and deps.poolRegate(view). It stores the pool names of every file through
  * storeBatch and writes no manifest (c3's): every answer is ok false with a `pool` field { end, because, fallThrough,
  * reason, bucketPrefix, charge, demoted, ... }, and past the pool refusals `because` is POOL_FALL_BACK and every key
- * but POOL_TOP_KEYS sits under pool. Nothing in production passes input.pool yet (slice d). Seams for tests:
+ * but POOL_TOP_KEYS sits under pool. Nothing in production passes input.pool yet (slice d).
+ *   The gate, once, after the prediction and before anything is sent, raced against the time left to deadlineMs:
+ *     view { files: [{ path, size, dev, ino, mtimeNs, ctimeNs }], predictions (one frozen row per listed file, in
+ *     order, from predictFiles), skipped, skippedExtra, maxFile, keyLen (the real pool key length), extendNames (the
+ *     names the extend pass will send, lapsed PROVED names included) }, all frozen copies.
+ *     answer { go: true, worstCase, weeklyCost, remaining }, each { objects, bytes } of non-negative safe integers and
+ *     all three REQUIRED (remaining is the relay's figure the run starts from); { go: false } is the person's choice
+ *     (end choice); anything else ends gate.
+ *   worstCase and weeklyCost are RUN TOTALS: worstCase bounds everything this run may charge, what it has already
+ *     charged included, and weeklyCost is what a weekly backup needs left after it. Before the pass the run is
+ *     charged extendNames.length objects against worstCase (end budget if that passes it), and the names the pass
+ *     did not ask are given back after it.
+ *   The re-gate, always once after the pass (demoted may be empty) and before each walk batch while demotions are pending, raced
+ *     against deps.poolHookMs (POOL_HOOK_MS): view { phase: 'pass' | 'walk', demoted: [{ path, row, kind: 'pass' |
+ *     'names', allProved? }], asked, remaining, chargeAtRemaining, charge }, frozen copies.
+ *     answer { go: true, worstCase, weeklyCost } (the same run totals, replacing the gate's); a remaining in it is
+ *     ignored; anything else ends regate, and the new limits must still pass roomLeft (else end budget).
+ * Seams for tests:
  * deps.poolExtendPass, deps.poolStoreBatch, deps.poolSeal, deps.poolHookMs, deps.poolBatchItems (the item limit,
  * POOL_BATCH_ITEMS) and deps.onEstimate(estimate).
  */
@@ -1093,7 +1111,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const view = { phase, demoted: Object.freeze(demoted.slice()), asked: askedN, remaining: Object.freeze(pairCopy(lastRem)),
       chargeAtRemaining: Object.freeze(pairCopy(lastAt)), charge: Object.freeze(pairCopy(run.charge)) };
     const g = await raceHook(() => deps.poolRegate(view), pos(deps.poolHookMs, POOL_HOOK_MS));
-    const a = g.timedOut || g.threw ? null : answerCopy(g.value);
+    const a = g.timedOut || g.threw ? null : answerCopy(g.value, false);
     if (!a || a.go !== true || !poolPair(a.worstCase) || !poolPair(a.weeklyCost)) return poolEnd('regate', 'the pool re-gate did not say go');
     run.worstCase = a.worstCase; run.weeklyCost = a.weeklyCost;
     if (!roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
@@ -1125,7 +1143,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const g = await raceHook(() => deps.poolGate({ files: viewFiles, predictions: vrows, skipped: viewSkipped, skippedExtra: listed.skippedExtra, maxFile, keyLen, extendNames: Object.freeze(short.slice()) }),
       Math.min(Math.max(pin.deadlineMs - now(), 0), TIMER_MAX_MS));
     if (g.timedOut) return poolEnd('deadline', 'the pool gate did not answer before the deadline');
-    const ga = g.threw ? null : answerCopy(g.value);
+    const ga = g.threw ? null : answerCopy(g.value, true);
     if (ga && ga.go === false) return poolEnd('choice', 'the pool gate chose the weekly backup');
     if (!ga || ga.go !== true || !poolPair(ga.worstCase) || !poolPair(ga.weeklyCost) || !poolPair(ga.remaining)) return poolEnd('gate', 'the pool gate gave no usable answer');
     if (now() > pin.deadlineMs) return poolEnd('deadline', 'the pool deadline passed while the gate answered');
