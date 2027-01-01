@@ -84,17 +84,22 @@ const RESERVED = new Set(['record.json', 'preview.png']);
    with such a name, so nothing stored before needs finding under the old name. Every step is idempotent, because a
    stored name goes through safeName again on each read. KOSMOS_TEST_WINDOWS_NAMES=1 turns the rules on elsewhere,
    for tests only. */
-const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(\.|$)/i;
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]) *(\.|$)/i;   // "CON .txt" too
 function windowsNames() { return process.platform === 'win32' || process.env.KOSMOS_TEST_WINDOWS_NAMES === '1'; }
 function safeName(name, windows = windowsNames()) {
   // #6734 review 11: leading spaces and dots are stripped together, so " .upload.part" cannot keep its dot and be
   // stored under the part file's own name (the dots used to go before the trim).
   let n = String(name || '').replace(/[/\\\0]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').replace(/^[\s.]+/, '').trim();
-  n = Array.from(n).slice(0, 160).join('');
+  // On Windows the device prefix comes before the cut, and the trailing strip after it, so a second pass changes nothing.
   if (windows) {
-    n = n.replace(/[<>:"|?*]/g, '_').replace(/[\s.]+$/, '');
+    n = n.replace(/[<>:"|?*]/g, '_');
     if (WINDOWS_DEVICE.test(n)) n = 'file-' + n;
   }
+  let cps = Array.from(n).slice(0, 160);
+  // Windows holds at most 255 UTF-16 units in a name; 160 emoji are 320. Cut whole characters to 240 there.
+  if (windows) { let u = 0, k = 0; for (; k < cps.length && u + cps[k].length <= 240; k++) u += cps[k].length; cps = cps.slice(0, k); }
+  n = cps.join('');
+  if (windows) n = n.replace(/[\s.]+$/, '');
   if (!n) n = 'file';
   // Review 13: Windows reads "record.json." (and with trailing spaces) as "record.json", so the reserved check ignores them.
   if (RESERVED.has(foldName(n))) n = 'file-' + n;

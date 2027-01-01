@@ -32972,16 +32972,13 @@ const server = http.createServer(async (req, res) => {
          no image facts: those read each image, and this answers the whole history on every read. Each is looked up in
          THIS project's own store only (its id is 24 hex, checked by taskchat), never the store-wide walk attachments.read does. */
       const attachmentsMod = require('./engine/attachments');
-      const projectStore = path.join(attachmentsMod.ROOT, 'project', require('./engine/store').safeKey(id));
       const localReader = !isRemoteRequest(req);
       const ownFile = (a) => {
         if (!a || a.gone || !/^[0-9a-f]{24}$/.test(String(a.id || ''))) return null;
-        const dir = path.join(projectStore, a.id);
-        try {
-          const rec = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8'));
-          const file = path.join(dir, attachmentsMod.safeName(rec.name));
-          return fs.existsSync(file) && !/[\r\n\u0000-\u001f\u007f]/.test(file) ? file : null;
-        } catch { return null; }
+        // kosmos#12111: storedIn, so a name an older build stored differently is found as every other read finds it.
+        const got = attachmentsMod.storedIn('project', id, a.id);
+        const file = got && got.file;
+        return file && !/[\r\n\u0000-\u001f\u007f]/.test(file) ? file : null;
       };
       const filesNote = (ev) => {
         if (!localReader || !ev || ev.kind !== 'said' || !Array.isArray(ev.attachments)) return '';

@@ -26,9 +26,10 @@ Rejected:
   Windows users could not type anyway.
 
 Weakest premise: no Windows board already holds a file whose name the new rule changes. True for `< > : " | ? *` and
-device names (Windows could never create them). A stored name ending in a dot or space was already stored without it by
-the disk, and `safeName` now also drops it, so the lookup name matches the disk name where before it relied on Windows
-folding the two.
+device names (Windows could never create them). Not verified from a Mac: whether an older Windows board holds a name
+ending in a dot or space literally (Node can pass the long path form, which keeps them). If it does, every read still
+finds it through the `storedAsIs` fallback, and the one path builder without that fallback (`ownFile` in server.js, the
+task activity's attached-file path) now goes through `storedIn` too.
 
 ## Tests
 
@@ -39,3 +40,13 @@ folding the two.
   runs them on a Mac. The file now mentions win32, so tools/windows-tests.js selects it for the PR-level Windows job.
 - Mutant: removing the character rule turns 2 unit arms and 1 room arm red.
 - Focused: the attachment tests (191 pass) and the meta sweep (335 files, 8640 tests, 0 fail).
+
+## Review round 1 (sonnet)
+
+- BLOCKER: `server.attachment-stream-6734.test.js` expected the old Windows form (`file-record.json.`); it now names both
+  forms. The same check found an older emoji-length arm in `engine/attachments.test.js` that would go red on Windows.
+  Every test file that loads attachments (34 files, 977 tests) now passes with the Windows rules on and off.
+- A long device name changed on a second pass: the device prefix now comes before the 160 cut, the trailing strip after.
+- Device forms with spaces before the extension (`CON .txt`) and `CONIN$` / `CONOUT$` are prefixed too.
+- `ownFile` (server.js) reads through `storedIn`, so it finds what every other read finds.
+- On Windows a name is also capped at 240 UTF-16 units (255 is the disk's limit; 160 emoji were 320).
