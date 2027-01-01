@@ -57,7 +57,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      sealed manifest, skippedList and contentHash), so a weekly run without poolNamingKey is byte for byte as today.
    - every other skip, EVERY refusal from scanFile and the PDF and office scanners included, and grew, unreadable,
      replaced, over maxFile: no entry. Such a file stays unpredicted (its upper bound), never a wrong zero.
-   - the scan key is built from the tag read BEFORE the file's scan, never one read later (plan review 18 W1); no
+   - the tag, the build count and readStartMs are all read ONCE, when the file's read begins (so the SKIPPED
+     verdicts decided before any scan, at backupsnapshot.js:1046, :1054-1055 and :1062, take the same values; plan
+     review 19 N3), and scanRulesHash() is called once per run before the walk, the null rule unchanged (plan review 19
+     N4). The scan key is built from that tag, never one read later (plan review 18 W1); no
      entry unless the known-secrets signature read before the scan and again at push time (after the piece loop and
      any mid-file flush, so a reload in the piece loop counts too) is the same AND secretmask's
      rebuild count (indexBuilds, read through a NEW production getter knownSetBuilds(); plan review 13 W1 reverses plan
@@ -89,7 +92,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    carries no statEntries: there is no key to name with; plan review 11 N4): the stored-manifest answer, the unchanged answer, every fail, and a thrown run (poolNames
    today rides only the stored answer, backupsnapshot.js:1189 at 9fe6d7d59a). ANY throw while building entries drops them all and
    never the backup (a catch around each file's entry building; the answer then OMITS statEntries and carries
-   `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`). takeSnapshot sets state.statEntries = [] BEFORE rootsOf, testing isKey32(input.poolNamingKey) itself (the roots
+   `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`). takeSnapshot sets state.statEntries = [] BEFORE rootsOf, testing isKey32((input || {}).poolNamingKey) itself (a null input must still answer a fail; plan review 19 N1) (the roots
    fail at backupsnapshot.js:793 returns before the key check at :795; plan review 15 N2), so a fail before the walk
    (roots, overPlan, priorStop) also carries [], so c3 cannot
    tell "never walked" from "walked nothing"; that is harmless because c3 writes stat entries only after a completed
@@ -98,7 +101,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    (backuprun.js:175-180), with a test: production already passes poolNamingKey when the switch is on (:270).
 4. PREDICTION, `predictFiles(listedFiles, table, { tag, rulesHash, maxText, floorMs, nowMs, deadlineMs, now })`
    exported from a new module engine/backuppoolpredict.js, which also holds and exports scanKeyOf (plan review 7 W3);
-   backupsnapshot requires it for the entry builder. It builds each file's scan key ITSELF with the same exported
+   backupsnapshot requires it for the entry builder. backuppoolpredict requires neither backuppooltable nor
+   backupstate at top level (plan review 19 W1). It builds each file's scan key ITSELF with the same exported
    `scanKeyOf(f, { tag, rulesHash, maxText })` the entry builder uses, reading keepKeys and lineBlocks from the LISTED
    FILE (f.keepKeys, f.lineBlocks, which listRoots already sets), never from a root config, whose keepKeys are keyed by
    the path within the root while f.path carries the root name (plan review 6 W3), so prediction and entries cannot
@@ -192,7 +196,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - D6: two more cases write NO entry where the parent (section 1) writes every listed file's entry: a racy stat and a
   known-secrets rebuild during the file's scan. A DEPARTURE on the safe side (an unpredicted file costs its upper
   bound). Weakest premise: the 2 s racy margin assumes the filesystem's mtime granularity is 2 s or finer (plan
-  review 13 N1).
+  review 13 N1), and that statClock (Date.now) and the file stamps share one clock: a network volume whose server clock
+  runs BEHIND makes a fresh stamp look old (a residual; a server clock ahead only refuses more, as a future stamp;
+  plan review 19 N5).
 - D5: the require test covers the DIRECT requires of the listed modules, not every file they reach as the parent
   (section 1) says: a DEPARTURE, because the closure of every local require reached 290 files (plan review 3 B2), so a
   hash over it would unpredict every entry at nearly every build. Weakest premise: a module two requires away that
@@ -222,7 +228,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   W1), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (deps.entryHook, a throw
   point the entry builder calls per file; plan review 15 W1) drops statEntries and a weekly backup still completes.
 - The exact set of expected paths has an entry (so a builder that drops every entry fails).
-- statEntries on the stored, unchanged, failed (a roots fail included, plan review 15 N2) and thrown answers; stripped from runBackup's result, and so is
+- statEntries on the stored, unchanged, failed (a roots fail included, plan review 15 N2) and thrown answers (the throw forced by deps.uploadChunks throwing, not returning, from flush, since entryHook and
+  pieceHook are caught by the entry try; plan review 19 N2); stripped from runBackup's result, and so is
   statEntriesDropped; the drop tests assert `statEntriesDropped === true` on the snapshot answer and its absence from
   runBackup's result (plan review 12 N1).
 - Deterministic skips: each catch path in the scanners forced in a test writes no entry, each by a NAMED means (plan
@@ -248,7 +255,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   backuppooltable.js, which backupsnapshot requires LAZILY inside the entry builder for statEntryOf (a top-level
   require would load backupstate and store into dataexport, handoversend, handoverrecv, backupagy and backupsessions,
   which do not load them today; plan review 17 N1) (it only accepts or drops an entry, never changes
-  stored bytes, names or sealed sizes; plan review 12 W1).
+  stored bytes, names or sealed sizes; plan review 12 W1). A test requires backupsnapshot and backuppoolpredict in a
+  FRESH process and asserts backuppooltable.js, backupstate.js and store.js are not in require.cache, so a later
+  top-level require anywhere in that chain goes red (plan review 19 W1).
 - knownSecretsTag is null after a build that threw, as before any set; the throw comes from patching knownsecrets'
   exported assignedValue, which setKnownSecrets reads at call time (secretmask.js:93 at 823437ca7d), to throw (plan review 9 N4).
 - Scan key: the same set under two pool keys gives two scan keys (plan review 9 N6).
@@ -383,3 +392,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   tag read before the scan and the compare runs again at push time, with a piece-loop reload case (W1); an advancing
   statClock proves readStartMs is read at read start (W2); NITs: the sourcehash control test is still to be written,
   rulesHash named as the scan key input, deps.yielder replaces the factory.
+- Plan round 19 (opus, b3c90aa2e1): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 5 NIT, all folded: a fresh-process load test
+  keeps backuppooltable, backupstate and store out of backupsnapshot's load (W1); NITs: (input || {}), the thrown
+  answer forced by deps.uploadChunks, the tag, build count and readStartMs read once at read start, scanRulesHash once
+  per run, the clock-skew residual in D6.
