@@ -4,9 +4,11 @@
 // folder of small files), so the test costs seconds, not 500,000 real files.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('path');
 const snap = require('./backupsnapshot');
 
-const ROOT = '/fake/root-12106';
+const ROOT = path.resolve('/fake/root-12106');
+const isRoot = (p) => path.resolve(p) === ROOT;   // the walker joins paths, which gives backslashes on Windows
 const N = snap.MAX_FILES;   // the most one snapshot lists: the case a person can actually reach
 
 function flatFolder(n) {
@@ -14,10 +16,10 @@ function flatFolder(n) {
   const st = (dir) => ({ dev: 1n, ino: dir ? 1n : 2n, size: 10n, nlink: 1n, mtimeNs: 1n, ctimeNs: 1n,
     isDirectory: () => dir, isFile: () => !dir, isSymbolicLink: () => false });
   return {
-    realpathSync: (p) => p,
-    statSync: (p) => st(p === ROOT),
-    lstatSync: (p) => st(p === ROOT),
-    readdirSync: (p) => { if (p !== ROOT) throw new Error('not a folder in this fake'); return names.slice(); },
+    realpathSync: (p) => path.resolve(p),
+    statSync: (p) => st(isRoot(p)),
+    lstatSync: (p) => st(isRoot(p)),
+    readdirSync: (p) => { if (!isRoot(p)) throw new Error('not a folder in this fake'); return names.slice(); },
   };
 }
 

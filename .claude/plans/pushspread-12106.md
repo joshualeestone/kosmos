@@ -7,7 +7,7 @@ every element as an argument; on Node 26.8.1 (measured) 120,000 works and 150,00
 
 ## Change
 - Append one element per call (`for (const f of mine) out.files.push(f);`). Same order, same objects.
-- New test engine/backupsnapshot-pushspread-12106.test.js: a fake fs (one flat folder of MAX_FILES small files) through
+- New test engine/backupsnapshot-pushspread-12106.test.js: a fake fs (one flat folder of MAX_FILES small files; paths compared after path.resolve so it also holds on Windows) through
   the real walker and listRoots, asserting all MAX_FILES arrive in order with over=false; plus a control that the
   spread form throws on an array that size. Runs in about 4 s.
 
@@ -17,10 +17,12 @@ every element as an argument; on Node 26.8.1 (measured) 120,000 works and 150,00
   15, all pass.
 
 ## Other spreads in engine/ (the card asked for a grep), not changed
-101 `push(...x)` outside tests. Read the ones whose size a person could control:
+100 lines holding `push(...x)` outside tests (108 occurrences): `grep -rn 'push(\.\.\.' engine --include='*.js' | grep -vc '\.test\.js'`
+and `grep -rho 'push(\.\.\.' engine --include='*.js' --exclude='*.test.js' | wc -l`. Read the ones whose size a person could control:
 - kosmosrefused.js:381 and receipt.js:218 spread one transcript folder's file list (an agent's sessions folder). Would
   need over 120,000 transcripts in one folder; not changed here, noted on the card.
 - restorereview.js:76-82 spreads a per-character map of one line, cut to MAX_TEST_CHARS (4 KB) first: bounded.
+- backuppoolextend.js:137/141 is capped by EXTEND_BATCH.
 - The rest spread short fixed lists (roles, reasons, rows on one page).
 
 ## Weakest premise
