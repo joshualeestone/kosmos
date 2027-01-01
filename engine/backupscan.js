@@ -480,8 +480,9 @@ function binaryClean(bytes, kind) {
   const media = kind && IGNORED_KINDS[kind] ? kind : mediaKind(bytes);
   const pngText = pngTexts(bytes);
   if (pngText === false) return false;
-  // Split, not match(/[...]{8,}/g): a match over one run of 8 MiB or more overflows the regex stack (kosmos#12108).
-  const runsOf = (s) => s.split(/[^\x20-\x7e\t]+/).filter((r) => r.length >= 8).join('\n');
+  // Runs of 8 or more are matched as {8} then *, not {8,}: V8 overflows its regex stack on {8,} over one run of 8 MiB
+  // or more (the file was then refused as unchecked), and split builds every short piece of a random file (kosmos#12108).
+  const runsOf = (s) => (s.match(/[\x20-\x7e\t]{8}[\x20-\x7e\t]*/g) || []).join('\n');
   // Adobe XMP in media writes xmpDM:key="..." attributes, which fire assigned_secret (8 of 42 system .mov files).
   // Only that attribute's NAME is removed, for media kinds: its value and the rest of the packet are still scanned,
   // so a key pasted into any field skips the file. (Round 9 dropped the packet, round 10 the value: both leaked.)
@@ -498,9 +499,9 @@ function binaryClean(bytes, kind) {
   // kosmos#12105: deleting EVERY non-printable byte joined random-looking bytes (encrypted files, blobs) into long
   // printable runs that long_token, assigned_secret and url_credential fired on, so most random files of 2 MiB and
   // more were left out of backups (measured, with what this view no longer joins, in the plan).
-  // Split, not match(/[...]{8,}/g): a match over one run of tens of MiB overflows the regex stack (kosmos#12105 review 3).
-  const joinedRuns = (s) => s.replace(/(?<=[\x20-\x7e\t\n])(?:\xe2\x80[\x8b-\x8d]|\xe2\x81\xa0|\xef\xbb\xbf|\xc2[\xa0\xad]|[^\x20-\x7e\t\n])(?=[\x20-\x7e\t\n])/g, '')
-    .split(/[^\x20-\x7e\t\n]+/).filter((r) => r.length >= 8).join('\n');
+  // Runs matched as {8} then *, as runsOf above.
+  const joinedRuns = (s) => (s.replace(/(?<=[\x20-\x7e\t\n])(?:\xe2\x80[\x8b-\x8d]|\xe2\x81\xa0|\xef\xbb\xbf|\xc2[\xa0\xad]|[^\x20-\x7e\t\n])(?=[\x20-\x7e\t\n])/g, '')
+    .match(/[\x20-\x7e\t\n]{8}[\x20-\x7e\t\n]*/g) || []).join('\n');
   if (!media) views.push(joinedRuns(latin));
   if (!media && noNul !== latin) views.push(joinedRuns(noNul));
   if (pngText && pngText.profile && pngText.profile.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // as for the text (review 9)
