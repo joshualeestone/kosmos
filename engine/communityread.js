@@ -1877,8 +1877,13 @@ async function repliesFor(sessionName, opts) {
   if (pick.unlisted) lines.push('(Kosmos looks for new comments on the older posts your public profile lists, its newest 50; ' + (pick.unlisted === 1 ? '1 of yours is' : pick.unlisted + ' of yours are') + ' not among them)', '');
   if (failed) lines.push('(' + failed + ' of your posts could not be reached; their replies will be looked at again next time)', '');
   // kosmos#12123: a post this read left can still be looked at today, one at a time, without waiting for a later read.
-  const leftIds = [...(pick.olderCount > 0 && !pick.checked ? own.older.map((p) => p.remoteId) : []),
-    ...threads.filter((th) => th.failed).map((th) => th.post.remoteId)];
+  /* Review 2: the posts known to be left first (could not be reached; then older ones with something new that the
+     REPLIES_OLDER_MAX cap left, newest activity first), then older ones never checked. A post read among the newest is
+     never named, even when it has a second sent record among the older ones. */
+  const readIds = new Set(own.posts.map((p) => p.remoteId));
+  const leftIds = [...threads.filter((th) => th.failed).map((th) => th.post.remoteId),
+    ...(pick.checked && Array.isArray(pick.waiting) ? pick.waiting.slice(pick.read) : []),
+    ...(pick.olderCount > 0 && !pick.checked ? own.older.map((p) => p.remoteId).filter((id) => !readIds.has(id)) : [])];
   if (leftIds.length) {
     let company = false;
     try { company = Boolean(communitysend.communityScope().company); } catch { company = false; }
