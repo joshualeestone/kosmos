@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const sh = require('./sourcehash');
@@ -137,4 +138,20 @@ test('knownSetBuilds counts each rebuild of the index, and an unchanged set does
   assert.equal(sm.knownSetBuilds(), n + 1);
   sm.setKnownSecrets(['builds-test-value-B-Tx9e']);
   assert.equal(sm.knownSetBuilds(), n + 2);
+});
+
+test('a module with an unlisted name records its hash once: rewritten later, it still reads the hash it loaded with (code review c2b 1 W4)', () => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ksrc-')));   // require resolves the tmp symlink
+  const file = path.join(dir, 'unlisted-copy-10544.js');
+  const first = `require(${JSON.stringify(path.join(__dirname, 'sourcehash.js'))}).record(__filename);\nmodule.exports = 1;\n`;
+  try {
+    fs.writeFileSync(file, first);
+    require(file);
+    const want = crypto.createHash('sha256').update(first).digest('hex');
+    assert.equal(sh._recorded.get(file), want, 'CONTROL: recorded from the bytes it loaded');
+    fs.writeFileSync(file, first + '// rewritten after load\n');
+    sh.record(file);
+    assert.equal(sh._recorded.get(file), want, 'the rewrite does not change what was recorded');
+    assert.equal(sh.SCAN_RULES_MODULES.includes('unlisted-copy-10544'), false);
+  } finally { sh._recorded.delete(file); delete require.cache[file]; fs.rmSync(dir, { recursive: true, force: true }); }
 });
