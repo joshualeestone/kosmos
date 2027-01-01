@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: enrolinvite-paste-7116
-diff_hash: c16169da96a9d308cd6b46afa124bdd2fe0bc3b2d35cd5eeacb22e0a2a4461c3
+diff_hash: d15da4d19e628f11d3939bc2ad6083e40f18f4237866ee3af8c2d8b26a996ca9
 validation: pre-pr full run on f4e371a09d PASSED (615 test files and the gates, validation_log hash c16169da96a9); render-fields, render-plus-blue-1615 and render-devkey-invite-7116 PASS through tools/browser-checks.sh on f4e371a09d
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-30T04:44:05Z
