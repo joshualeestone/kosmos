@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#10544 poolup slice c2b: the scan rules hash (engine/sourcehash.js), the require list it rests on, and the
 // known-secrets tag (plan poolwire-10544 section 2, D3, D5, and its "Checks to write").
 const test = require('node:test');

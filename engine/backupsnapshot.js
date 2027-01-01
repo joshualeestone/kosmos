@@ -384,12 +384,13 @@ function keepKeysOf(v) {
 }
 
 /* kosmos#10517 slice 2: `buf` (a JSON object) with only `keys`, or null when it is not a JSON object. */
-/* { kept } | { why: 'notObject' } (a SyntaxError or a parse that is not an object: decided by the bytes, so a stat entry
-   may cache it as SKIPPED) | { why: 'unread' } (any other throw, which can be transient: no entry). kosmos#10544 c2b D4. */
+/* { kept } | { kind: 'notObject' } (a SyntaxError or a parse that is not an object: decided by the bytes, so a stat entry
+   may cache it as SKIPPED) | { kind: 'unread' } (any other throw, which can be transient: no entry). kosmos#10544 c2b D4.
+   kind, not why: neither ever reaches a person (the skip record keeps its own why), so neither needs plain words. */
 function keptKeysVerdict(buf, keys) {
   let o;
-  try { o = JSON.parse(buf.toString('utf8')); } catch (err) { return { why: err instanceof SyntaxError ? 'notObject' : 'unread' }; }
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return { why: 'notObject' };
+  try { o = JSON.parse(buf.toString('utf8')); } catch (err) { return { kind: err instanceof SyntaxError ? 'notObject' : 'unread' }; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { kind: 'notObject' };
   const kept = {};
   for (const k of keys) if (Object.prototype.hasOwnProperty.call(o, k)) kept[k] = o[k];
   return { kept: Buffer.from(JSON.stringify(kept, null, 2)) };
@@ -1104,7 +1105,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
     if (f.keepKeys) {
       const kept = keptKeysVerdict(got.buf, f.keepKeys);
-      if (!kept.kept) { (kept.why === 'notObject' ? skipSure : skip)({ path: f.path, why: 'could not be read' }); continue; }   // never stored whole
+      if (!kept.kept) { (kept.kind === 'notObject' ? skipSure : skip)({ path: f.path, why: 'could not be read' }); continue; }   // never stored whole
       got.buf = kept.kept;
     }
     let d;
