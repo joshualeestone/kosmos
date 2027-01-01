@@ -20,8 +20,18 @@ the relay:
   pool run its UNCHANGED answer, with the stat cache alone written. Small, no relay request, and it can only be
   tested for real once c3a makes pool manifests (and so pool sealed hashes) exist.
 
-Reason for this order: c3b's check compares against a pool hash only c3a can produce, and c3a keeps c2c's D7 premise
-true by construction (no pool run passes a lastSealed, so the order question c2c raised never arises in c3a).
+Reason for this order: c3b's check compares against a pool hash only c3a can produce, and c3a keeps c2c's order
+premise (poolmode-10544.md section 1, the review 8 C3 note: no pool run reaches the unchanged check before c3) true by
+construction: no pool run passes a lastSealed, so the order question c2c raised never arises in c3a.
+
+**d after c3b.** Until c3b merges, a second pool run in a period that already completed one is refused at input
+(`lastSealed` is a string, backupsnapshot.js:206) and falls through, sealing one extra weekly manifest a period. So
+slice d's switch-on waits for c3b, and the parent's order of work says so (poolup-10544.md, Order of work d).
+
+Weakest premise of the split (D10): that c3b needs nothing from c3a beyond the hash and the manifest build, so c3a's
+review does not have to see c3b's shape to judge it. If c3b's unchanged check needed a field c3a's answer does not
+carry (the sketch below needs only the pool hash, section 2, and `state.pool.demotedNames`, c2c's), c3a would be
+reopened for it.
 
 ## What finished looks like (c3a)
 
@@ -41,17 +51,24 @@ carried naming key and reads each chunk at its pool key.
   judged on `stored`) and the period check (:1566-1572). c3a replaces ONLY that ending. Everything before it keeps its
   order and its ends. `noManifest` is removed from the end list (c2c section 2) and from takeSnapshot's doc comment
   (:893-894).
-- The pool manifest phase runs in this order (each step names its section below):
-  1. release what the phase no longer needs (section 8: `prows`, `vrows`, `items`, `queued`);
+- The pool manifest phase runs in this order (each step names its section below; this list is the order, and the
+  sections only explain each step):
+  1. release what the phase no longer needs (section 8: `prows` and `vrows`; `items` and `queued` are already empty
+     after the walk's last poolFlush, :1398, :1401, so dropping them frees nothing);
   2. every chunk a file names is in `stored` (section 2);
   3. the distinct pool names fit MAX_POOL_PER_MANIFEST (section 2);
-  4. the pending demotions re-gated (section 3);
-  5. build the manifest and its pool hash (section 2);
-  6. the manifest's bytes charged against the run (section 3);
-  7. seal (sealOffThread, :1600-1602, unchanged), `deps.beforeManifest` (:1606-1608, unchanged);
-  8. putManifest with the pool options (section 4), its outcomes (section 4), the key check (section 4);
-  9. the pending manifest saved (section 5), the list sent (section 5), its outcomes (section 6);
-  10. on COMPLETE, the table writes (section 7) and the ok answer (section 9).
+  4. a bucket prefix is known (section 4, the no-bucket check);
+  5. the pending demotions re-gated (section 3), then `pendingDem` released;
+  6. build the manifest and its pool hash (section 2);
+  7. seal (sealOffThread, :1600-1602, unchanged), then `manifest` and `objects` released (section 8);
+  8. the manifest's bytes checked against the run (D3, section 3), with the sealed size;
+  9. `deps.beforeManifest` (:1606-1608, unchanged);
+  10. putManifest with the pool options (section 4), its outcomes (section 4), the key check (section 4);
+  11. the pending manifest saved (section 5), the list sent (section 5), its outcomes (section 6);
+  12. on COMPLETE, the table writes (section 7) and the ok answer (section 9).
+  D3's check comes BEFORE beforeManifest on purpose: beforeManifest writes the run's manifest request reservation to
+  disk (backuprun.js:250-257), so a `budget` end at step 8 leaves no reservation written and asks nothing. Steps 2 to 5
+  end before the seal, so none of them spends a seal's seconds.
 - The weekly path from :1578 on is untouched. The two paths share sealOffThread, beforeManifest, putManifest and the
   key check by calling the same code, not by merging branches: the pool phase is a separate block ending in its own
   returns, so a weekly answer cannot pick up a pool field.
@@ -63,7 +80,8 @@ carried naming key and reads each chunk at its pool key.
   today (every queued item is stored or the run already ended, :1423-1433), so this is a guard, as the weekly loop is.
 - The list: `poolList = Object.keys(stored)` (distinct by construction: `stored` is keyed by name, :1387). More than
   MAX_POOL_PER_MANIFEST (1,000,000, backupupload.js:961) ends `weekly` before anything is sealed (uploadManifest would
-  refuse it at :1244 only after the seal's seconds). Weakest premise: slice d's gate refuses such a tree before the
+  refuse it at :1244 only after the seal's seconds). The cap is read through a tests-only seam,
+  `deps.maxPoolPerManifest` (C16), default MAX_POOL_PER_MANIFEST. Weakest premise: slice d's gate refuses such a tree before the
   walk; here it is only a guard against spending a seal.
 - The manifest, the weekly one's shape (:1579-1589) with the pool's key and names:
   `{ format, takenAt, namingKeyId: namingKeyIdOf(poolNamingKey), namingKey: poolNamingKey.toString('base64'), files,
@@ -79,8 +97,10 @@ carried naming key and reads each chunk at its pool key.
   even if a caller ever passed the same key as both naming keys (the weekly array starts with the epoch, a digit
   string). Rejected: changing contentHash to take a kind, which would change every stored weekly hash once and make
   each Mac seal one extra weekly manifest after the upgrade for no gain. Weakest premise: that `objects` and the keys
-  need no coverage: a pool key is a function of ctx (org, member, epoch, all in the hash or in ctx.epoch) and the name
-  (poolKeyOf, :186), so equal names give equal keys; a different bucket is a rotation, which changes the key id.
+  need no coverage. A pool key is a function of ctx (org, member, epoch) and the name (poolKeyOf, :186); of those, the
+  hash covers only `String(ctx.epoch)` and `pk` (the member key), not org or member by id: the same coverage as the
+  weekly contentHash (:942-945), which has never needed them, with the member key standing for the member. A different
+  bucket is a rotation, which changes the key id.
 - The ok answer carries `sealedHash: poolContentHash(...)`, so withRun (backupstate.js:570) keeps it as the period's
   `sealed`. In c3a nothing compares against it yet (lastSealed refused); c3b does.
 
@@ -103,7 +123,8 @@ carried naming key and reads each chunk at its pool key.
   would over-report the charge on the answer; charging per ask matches what the relay may have taken (it charges the
   size on each granted request, relay backup.rs:2066-2081, backup_grant_manifest). Weakest premise: the relay charges no OBJECT for a
   manifest (it has its own manifest allowance, MEMBER_MANIFESTS_PER_PERIOD), so only bytes are charged here.
-- The seal happens before the charge check because the check needs the sealed size; the seal spends nothing.
+- The seal happens before the charge check because the check needs the sealed size; the seal spends nothing. The
+  check then comes before beforeManifest (section 1 step 8 before step 9), so a budget end writes no reservation.
 
 ## 4. The manifest grant and PUT, and their outcomes
 
@@ -113,10 +134,10 @@ carried naming key and reads each chunk at its pool key.
   (backupupload.js:1198-1220) and refuses a grant whose lock passes it (:1234, :1275): that is the parent's "lowest lock
   of its PROVED names as its floor" (section 3), with no new code. Every lock in `stored` is at least ctxManifestLock
   and at most the clock plus LOCK_MAX_MS and an hour (c2c, :1428-1429), the same bounds uploadManifest checks (:1216-1217).
-- No bucket: `state.pool.bucketPrefix` null at this point (no pass, grant or HEAD answer named one and none was given)
-  ends `weekly` before the seal. Weakest premise: unreachable in practice, since a run whose every name was PROVED past
+- No bucket (section 1 step 4): `state.pool.bucketPrefix` null at this point (no pass, grant or HEAD answer named one
+  and none was given) ends `weekly` before the seal. Weakest premise: unreachable in practice, since a run whose every name was PROVED past
   the floor had an earlier run that learned the bucket, and d passes the block's bucket. The bucket string has the
-  weekly `bucket`'s shape (both come from checkOne's prefix, backupupload.js:284, via parsePoolGrant :660-662 and
+  weekly `bucket`'s shape (both come from checkOne's prefix, backupupload.js:284, via parsePoolGrant :663 and
   parseGrant), which the bucket test at :1190 needs.
 - The manifest goes to the same bucket as the pool chunks: the relay presigns chunk, pool and manifest uploads through
   one `store` (relay backup.rs:1572-1593 and :2120-2127), so parseManifestGrant's otherBucket (:1083) fires only on a
@@ -129,12 +150,14 @@ carried naming key and reads each chunk at its pool key.
   | code `backup_pool_off` (relay :2040-2045) | `poolOff` | code |
   | `otherBucket` | `moved`, moved: 'bucket' | |
   | `otherEpoch` | `moved`, moved: 'epoch' | |
-  | a member code (own_lineage, org_consent_changed, backup_not_member, and the rest of STATE_CODES, backuppoolextend.js:77-78) | `member` | code |
+  | a member code (own_lineage, org_consent_changed, backup_not_member, and the rest of STATE_CODES, backuppoolextend.js:77-78; STATE_CODES is not exported today, :265, so c3a adds it to that module's exports and both classifiers read the one set) | `member` | code |
   | `outlastsChunks` with a period boundary passed since `t` (the weekly test, :1616) | `newPeriod`, pool.newPeriod | |
   | anything else: backup_quota (manifests or bytes), retryLater, unsure, outlastsChunks otherwise, a refused PUT | `weekly` | code, unsure |
   The endOf classifier is NOT reused for the grant: it reads every other 4xx as an access fault (backuppoolextend.js
   :144-147), and a manifest grant refusal says nothing about bucket access.
-- The key check (:1636-1642) with `poolOwner` for `owner` (the pool path never sets `owner`, :1071). A key in another
+- The key check (:1636-1642) with `poolOwner` for `owner`. (`owner` is taken from the index's keys at :1071 when an
+  index is passed, which pool mode accepts, c2c D14; it is then the same member as `poolOwner`, so the choice is
+  harmless, but the pool check names `poolOwner` so it never depends on the index.) A key in another
   period ends `newPeriod` with `pool.newPeriod`, `pool.grantSpent` and a TOP-LEVEL `chargedPeriod` (D5); any other bad
   key ends `weekly`. Nothing is listed for such a manifest: it stays in the bucket with a declared count and no list.
 
@@ -175,10 +198,23 @@ carried naming key and reads each chunk at its pool key.
   |---|---|
   | `backup_pool_stale` (:2268-2279) | the stale rule below |
   | `backup_pool_budget` (:2240-2248), `backup_bad_size` (:2218-2222, :2262-2265, :2289-2292), `backup_bad_hash` (:2200-2209, :2228-2236) | ABANDON, end `abandon` (new end) |
-  | `backup_pool_off` (:2192-2196), or a because with `does not sign POST "/v1/org/backup/manifest-pool"` (relay crates/tunnel/src/coordinator.rs:886) | ABANDON, end `poolOff` |
+  | `backup_pool_off` (:2192-2196), or NO status with a because containing `does not sign POST "/v1/org/backup/manifest-pool"` (relay crates/tunnel/src/coordinator.rs:886) | ABANDON, end `poolOff` |
   | a member code (STATE_CODES) | ABANDON, end `member`, code |
-  | retryLater, no status, a 5xx or 408, `replayed` after the re-sign | ABANDON, end `weekly` (transient) |
-  | anything else (another 4xx, a 3xx, an answer parseManifestPool refused) | ABANDON, end `abandon` |
+  | `badAnswer: true` (an answer parseManifestPool refused, below) | ABANDON, end `abandon` |
+  | retryLater, a 5xx or 408, a 401 with no code, `replayed` after the re-sign, or no status without `badAnswer` (a network loss; the board refusing before sending, notSent; askManifestPool's own input refusals, :1014-1020) | ABANDON, end `weekly` (transient, or nothing reached the relay) |
+  | anything else (another 4xx, a 3xx) | ABANDON, end `abandon` |
+  - The `badAnswer` marker (an engine change in c3a, backupupload.js askManifestPool :1024): today a refused parse and a
+    request that never left the Mac reach the caller in the same shape. askSigned turns a refused parse into
+    `{ because, grantSpent: true }` (:1048-1049) and askManifestPool then deletes `grantSpent` (:1024), leaving
+    `{ because }`, which is also what a notSent refusal (askSigned drops notSent, :1056) and askManifestPool's input
+    refusals give. c3a keeps the fact: where askManifestPool deletes `grantSpent`, it sets `out.badAnswer = true` if
+    `grantSpent` was there (the relay answered and the answer was refused). Nothing else reads askManifestPool's out
+    (its one caller is c3a's), so no other path changes. The name is the one the pool-head route already uses for the same fact (askPoolHead, :904-907, read by backuppoolwalk.js:143). Rejected: keying on `because` text, which a relay message can
+    imitate.
+  - The tunnel text arm requires NO status as well, so a relay answer whose message happens to carry that text (it
+    has a status) cannot turn the pool off; the connector's own refusal never has one.
+  - A 401 with no code reads `weekly`, as the extend's classifier does (backuppoolextend.js:141-143): the relay refused
+    this Mac's signature or identity, which a later run may not meet, and which says nothing about this list.
   Not an access fault, unlike the extend's other 4xx: parent section 5 names none for the list, and the list route
   touches no bucket. Weakest premise: the tunnel text. Extend and manifest-pool were added to the connector's signed
   list together (coordinator.rs:802-803), and slice d's probe already treats a connector that does not sign /extend as
@@ -187,7 +223,7 @@ carried naming key and reads each chunk at its pool key.
   whatever their lock (two /extend calls for 900 names, EXTEND_BATCH 500), every retention request sent, then the SAME
   batch is sent again with the same `recordedBefore` (once). It goes through extendPass with a new option:
   - D7, `ctx.force === true` makes extendPass send every PROVED name of `predicted` whatever its lock: its one filter
-    call (backuppoolextend.js:178, `shortNamesOf(table, predicted, ctx.floorMs)`) passes `Infinity` as the filter floor
+    call (backuppoolextend.js:177, `shortNamesOf(table, predicted, ctx.floorMs)`) passes `Infinity` as the filter floor
     when forced. Answers are still checked against `ctx.floorMs` (askExtend, parseExtend :760), so a forced extension
     must still reach the manifest lock. Reason: a stale name is by definition one the Mac holds PROVED past the floor
     (or it would have been extended in the walk), so the unforced filter would send nothing and the retry would be
@@ -227,46 +263,86 @@ carried naming key and reads each chunk at its pool key.
   table does not protect from eviction for one run, which costs at most re-proving those names by HEAD, never a backup.
 - Any throw in steps 2 to 4 is caught: the answer stays `ok: true`, with `pool.statsWritten: false`. The manifest and
   its list are complete on the relay; failing the run there would make its weekly fallback store a second, redundant
-  backup. On success `pool.statsWritten: true`.
+  backup. On success `pool.statsWritten: true`. Weakest premise: that a half-written table is harmless (the manifest
+  names set and the stats partial, or the names set and a drop not made). A missing stat entry costs the next run a
+  read and a HEAD, never a wrong backup. A stale entry that step 4 failed to drop cannot hit either: predictFiles
+  takes an entry only when size, mtimeNs, ctimeNs, ino and the scan key all equal the listing (backuppoolpredict.js:40),
+  and a changed file's listing differs in at least one. If a later change let an entry hit on less than all five, a
+  half-written table would become a wrong-backup risk and this call would have to become an end `weekly`.
 
 ## 8. Memory (the slice d gate)
 
-- The gate (parent "Order of work" d, Baron 01-01): d may not turn pool mode on until the three-names-per-file heap at
-  500,000 files is under 1 GiB; c2c measured 1601.8 MiB there (1085.2 at the gate), and 967.8 MiB at ONE name per file
-  at its noManifest end (poolmode-10544.md, review round W2 M1).
+- The gate (parent "Order of work" d, Baron 01-01, restated in the parent by this slice): d may not turn pool mode on
+  until the heap is under 1 GiB at BOTH (i) the walk's end on 500,000 files x 3 names (c2c measured 1601.8 MiB there,
+  1085.2 at the gate) and (ii) the manifest phase peak of the largest tree that reaches a complete list under the real
+  plan JSON budget. (i) alone cannot be the gate any more: 500,000 x 3 is 1,500,000 names, past MAX_POOL_PER_MANIFEST,
+  so that tree never reaches a manifest and its peak is the walk's. The one-name baseline is c2c's figure AFTER its
+  round 2: 982.0 MiB (984.4 with external) at 500,000 files (poolmode-10544.md, review round 2 table), so the margin
+  under 1 GiB is about 42 MiB, not the 56 MiB the earlier 967.8 figure gave.
 - c3a ADDS a new peak after the walk, the same one the weekly run already pays at its manifest, while the pool run
-  still holds its table and stat entries: the manifest JSON string (up to the JSON budget, 153.6 MiB for a plan,
-  backupsnapshot.js:106), the seal and uploadManifest's copy of it (external memory, :1178), uploadManifest's key sets
-  (`avoid`, `chunkKeys` and the `owners` array of one owner string per chunk, backupupload.js:1197-1229: all linear in
-  names), the `objects` map, `poolList`, `poolBatchesOf`'s distinct-check Set, setManifestNames' Set, and the pending
+  still holds its table and stat entries: the manifest JSON string (held on the main thread while the worker seals,
+  sealOffThread :1698; up to the JSON budget, PLAN_MANIFEST_JSON_BUDGET 153.6 MiB, backupsnapshot.js:106), the sealed
+  bytes and uploadManifest's copy of them (external memory, backupupload.js:1178), uploadManifest's key sets (`avoid`,
+  `chunkKeys` and the `owners` array of one owner string per chunk, backupupload.js:1197-1229: all linear in names),
+  the `objects` map, `poolList`, poolBatchesOf's batches and distinct-check Set, setManifestNames' Set, and the pending
   record (after D4's slice change, an array of shared strings).
-- What c3a does about it: before step 2 of section 1 it drops its references to the prediction rows and their frozen
-  views (`prows = vrows = null`), the batch queue and the queued Set: c2c counted rows and views inside the pool's 320 MiB
-  extra at 500,000 files, and nothing after the walk reads them (the names test and the re-gates are done). It changes
-  nothing in uploadManifest (that is the weekly path too).
+- The cut c3a makes (planned now, not conditional on M2): it releases everything the rest of the phase does not read,
+  at the first step where nothing reads it:
+  - step 1, before the names test: `prows = vrows = null` (the prediction rows and their frozen views; c2c counted them
+    inside the pool's 320 MiB extra at 500,000 files). `items` and `queued` are already empty after the last poolFlush
+    (:1398, :1401), so they are not a cut;
+  - step 5, after the re-gate: `pendingDem = null`;
+  - step 7, after the seal: `manifest = objects = null` (the hash is taken before the seal; putManifest takes
+    `Object.values(stored)`, not `objects`; the answer needs only `files.length`, so `files` stays).
+  It changes nothing in uploadManifest (that is the weekly path too) and does not stream anything.
+- The honest figure: at 500,000 files x 1 name the manifest JSON alone is about 136 MiB or more (286 bytes a chunk
+  measured for weekly keys, :103-104; pool keys are not shorter), over three times the 42 MiB margin, and the seal and
+  uploadManifest's copy add their own. What step 1 frees is bounded by c2c's rows and views, a part of 320 MiB, and
+  not all of that is held at the seal. So c3a does NOT expect the manifest phase peak to come under 1 GiB at 500,000
+  files, and does not try to. Slice d's switch-on therefore needs the manifest build streamed (the JSON written and
+  sealed in pieces, so the whole string and its copies are never held at once), or a cut of the same size, as a named
+  prerequisite ("Not in this slice"). c3a does not design it.
 - M2, how c3a measures it (a measurement recorded in the PR and in this plan's review log, not a test): c2c's M1
-  harness (node --expose-gc, process.memoryUsage after two gc calls, trees in the session scratch folder, deleted
-  after), extended past noManifest with an in-memory relay answering the manifest grant, the PUT and the list. Heap and
-  heap plus external at four points: the walk's end (c2c's noManifest point), after the seal, after putManifest, after
-  the list completes. Trees: (a) 500,000 files x 1 name (c2c's row, so the delta is read against 967.8 MiB); (b)
-  333,334 files x 3 names (about 1,000,000 names, the largest list a manifest may declare); (c) 500,000 files x 3
-  names, recording WHERE it ends (it passes MAX_POOL_PER_MANIFEST, and likely the JSON budget before that, so section
-  2's guard or today's tooManyPieces should end it before any seal). The PR states each peak and its delta over the
-  walk's end, in MiB.
+  harness (trees in the session scratch folder, deleted after), extended past noManifest with an in-memory relay
+  answering the manifest grant, the PUT and the list, and changed to catch a TRANSIENT peak:
+  - readings after two gc calls (c2c's method) see only what is retained, at five points: the walk's end, after the
+    seal, after putManifest, after the list completes, after the table writes;
+  - the phase's peak is sampled WITHOUT gc: `process.memoryUsage()` (heap used, and heap plus external) every 10 ms
+    from a timer started at the walk's end and stopped after the table writes. The JSON string is held across the
+    seal's worker wait and the sealed bytes across putManifest's requests, both awaits, so the timer runs while they
+    are held. A worker's own heap is not in the main process's heap figures, so peak RSS (`process.resourceUsage()
+    .maxRSS`) is read too, once before the phase and once after;
+  - CONTROL arm: the same run with a deliberate 100 MiB allocation (a Buffer and a 100 MiB string) made just before
+    the seal and released after it. M2 is valid only if the control's sampled peak is at least 100 MiB above the plain
+    run's; if not, the sampler misses transients and M2 reports that instead of a figure.
+  - the budget and the ids: M2 uses the real PLAN_MANIFEST_JSON_BUDGET and states the ctx id lengths it used (org,
+    member, epoch, snapshot) and the pool key length `keyLen` they give, as c2c's M1 set maxManifestJson
+    (poolmode-10544.md, C16's (b) and the M1 notes). Each pool name is charged `CHUNK_NAME_LEN + 6 + keyLen` in the walk
+    (:1508, about 150 to 215 bytes) plus its file's entryBytes, and the walk ends `tooManyPieces` between files once the
+    estimate passes the budget (:1538). For each tree M2 first records whether it reaches the seal under the real
+    budget; a tree that does not is run a second time with maxManifestJson raised, and that figure is labelled as past
+    the real budget.
+  - Trees: (a) 500,000 files x 1 name (the delta read against 982.0 MiB; close to the budget at 286 bytes a chunk, so
+    its fit is recorded, not assumed); (b) 333,333 files x 3 names (999,999 names, the largest whole-file tree under
+    MAX_POOL_PER_MANIFEST; 1,000,000 names would pass the real budget by itself, so (b) is expected to end
+    `tooManyPieces` under it and to be measured past it); (c) 500,000 files x 3 names, recording WHERE it ends (the
+    budget in the walk, before section 2's guard). The largest tree that reaches a complete list under the real
+    budget is named, and its manifest phase peak is the figure for the gate's part (ii). The PR states each peak and
+    its delta over the walk's end, in MiB.
 - STOP-FOR-REVIEW: c3a does not turn anything on, so a figure over 1 GiB does not block c3a's merge; it is stated, and
-  the gate line in the parent's "Order of work" d is rewritten in the same PR to say the gate is judged at the
-  MANIFEST PHASE PEAK (the new highest point), not at the walk's end. If (a)'s peak exceeds c2c's figure by more than
-  128 MiB, the PR also carries the one change measured to cut it most (candidates: uploadManifest computing owners in
-  its first loop instead of `[...avoid].map(ownerOf)`; passing the pool list to poolBatchesOf without its Set), each
-  with a check that the weekly path's answers are unchanged.
+  the parent's gate line is rewritten in this slice (done in this plan's commit) to judge both points. Weakest
+  premise: that landing c3a with a known over-gate peak costs nothing, because pool mode stays reachable only through
+  `input.pool` (tests) until d. If d were split so that a part of it turned pool mode on before the streaming work, the
+  over-gate peak would reach a person's Mac; the parent's gate line is what stops that, so it must not be weakened
+  without a new M2.
 
 ## 9. The answers, and the allowlist c2c asked c3 to revisit
 
 - D9, an ok pool answer is a stored snapshot: `{ ok: true, manifestKey, sealedHash, files, skipped, skippedList,
   uploaded, reused, added (empty), bucket (state.bucket, the index's), sealedInProcess?, manifestAsks, askedAt?,
   statEntries | statEntriesDropped, pool: { end: 'complete', fallThrough: false, reason: null, poolCount,
-  statsWritten, bucketPrefix, charge, demoted, because: undefined } }`, the weekly ok answer's keys (:1645) minus
-  poolNames. poolAnswer (:228-241) does NOT apply the allowlist or the fixed sentence to it: `moveAll` (:232) becomes
+  statsWritten, bucketPrefix, charge, demoted, because: undefined } }`: the weekly ok answer's keys (:1645) minus
+  poolNames, plus `pool`. poolAnswer (:228-241) does NOT apply the allowlist or the fixed sentence to it: `moveAll` (:232) becomes
   `sp.past && pool.end !== 'precheck' && pool.end !== 'complete'`. Reason: backuprun reads `ok === true` as a stored
   snapshot (backuprun.js:290), withRun keeps `sealedHash` only from `ok && !unchanged` (backupstate.js:570), and
   personalbackup reads skipped and skippedList on an ok run (personalbackup.js:629); under `pool.*` none of them would
@@ -282,6 +358,8 @@ carried naming key and reads each chunk at its pool key.
 - The new ends: `poolLists`, `abandon`, `complete`; every fall-through end keeps c2c's shape (`fallThrough: true`,
   reason failure, the fixed sentence, the callee's sentence in `pool.because`). `pool.stored` and
   `pool.pendingDemoted` are no longer answered (D2; `stored` is consumed by the manifest).
+- C17 of c2c (backupsnapshot-poolmode-10544.test.js:495) checks a fall-through answer's top-level keys against the
+  nine of POOL_TOP_KEYS; with D5 there are ten, and C17's list gains `chargedPeriod`.
 - `pool.demoted` still counts extend demotions only (c2c D15), now including the stale rule's forced pass and the
   second-stale demotions, so d's P4 "drop sealed when a name was demoted" sees them on a fall-through.
 
@@ -303,9 +381,10 @@ carried naming key and reads each chunk at its pool key.
 D1 the pool hash, tagged, contentHash untouched (section 2). D2 pending demotions re-gated before the manifest grant
 (section 3). D3 manifest bytes charged per ask, four reserved before the first (section 3). D4 the pending record
 without stat entries or a persisted batch counter; setPending copies by slice (section 5). D5 chargedPeriod top-level
-(section 9). D6 one list classifier, no access faults (section 6). D7 extendPass `force` for the stale rule (section 6).
+(section 9). D6 one list classifier, no access faults, with a `badAnswer` marker from askManifestPool so a refused answer is told
+from one that never left the Mac (section 6). D7 extendPass `force` for the stale rule (section 6).
 D8 table writes in memory, compaction and state in d (section 7). D9 the ok pool answer shaped as a weekly stored one,
-outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed refused.
+outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed refused; d after c3b.
 
 ## Where the parent and the code disagree, and the call
 - Parent section 5's pending record holds "the run's stat entries" and "lastRecordedBatch": D4 keeps neither in the
@@ -314,12 +393,28 @@ outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed ref
 - Parent section 1 has every stat step of a pool run in the pool run; the table FILE steps are d's (D8).
 
 ## Not in this slice
-- c3b: lastSealed accepted in pool mode; the pool UNCHANGED answer; the stat cache alone written on it.
+- c3b: lastSealed accepted in pool mode; the pool UNCHANGED answer; the stat cache alone written on it. d comes
+  after c3b (top, "d after c3b").
 - d: compaction of the table (every 5 minutes and at the end) and its order before the state write; the state write
   itself; the period marks for `poolLists`, `abandon`, `poolOff` (a day) and P4's weekly mode; accessFaultSince from an
   `access` end; rotation on `moved: 'bucket'`; dropping `sealed` on a fall-through with demotions; the gate and re-gate
   arithmetic (including the stale reserve and four manifest grants' bytes); the fall-through run; the probe; the fill;
-  the table load; any production caller. And the memory gate itself (section 8), now judged at the manifest peak.
+  the table load; any production caller. And the memory gate itself (section 8), judged at the walk's end on
+  500,000 x 3 and at the manifest phase peak of the largest tree that completes.
+- d: the stat cache writes of WEEKLY runs with the switch on. The parent (section 1, STAT CACHE, poolup-10544.md:152-153)
+  has every completed run with the switch on, weekly runs included, write each listed file's entry whole, or the fill
+  never starts; c2b handed those writes to c3 (poolwire-10544.md:173), but c3a writes only on a complete pool list and
+  c3b only on a pool unchanged, and stripState drops statEntries from every answer (backuprun.js:178). d loads the
+  table, so d writes them (parent "Order of work" d says so).
+- d's switch-on PREREQUISITE, memory: the manifest build streamed (or a cut of the same size), since c3a's section 8
+  expects the manifest phase peak over 1 GiB even at 500,000 x 1. Not designed here.
+- d's switch-on PREREQUISITE, restore: restore must never pick an incomplete pool manifest. The relay's manifest list
+  (content.rs `listed`, :1027-1046) carries key, period, sha256, size, granted_at, snapshot and readable, and nothing
+  about the pool list's completeness; reads of pool keys no recorded list names are refused (content.rs:1137). So an
+  abandoned pool manifest, or one sealed under the next period's key with no list (section 4), becomes the newest a
+  restore sees when the weekly fallback also fails, and that restore fails. c3a cannot fix it (it is the relay's listing
+  and restore's choice). Card to file: "restore: never pick a pool manifest whose list is incomplete (relay listing
+  exposes completeness, or restore falls back to an older manifest)", blocking d's switch-on.
 - The drill (parent e).
 
 ## Checks to write (c3a)
@@ -332,17 +427,21 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   the sealed manifest (opened in the test with backupformat.js openSealedBody, :306) has `namingKeyId` the pool key's id,
   `namingKey` the pool key, `objects` naming exactly the three pool keys (`/pool/[0-9a-f]{64}$`), no weekly key, files'
   chunks the pool names; the list arrives as one batch of 3; the answer is ok, end complete, fallThrough false,
-  `sealedHash` the pool hash, top-level keys equal to a weekly ok answer's minus poolNames; restore's
-  manifestNamingKey on the opened manifest returns the pool key. CONTROLS: an input.index holding a weekly entry for the
-  repeated piece leaves objects unchanged (mutant: fill objects from index.get, red); a mutant writing the weekly
-  namingKeyId makes manifestNamingKey answer null, red.
+  `sealedHash` the pool hash, top-level keys equal to a weekly ok answer's minus poolNames plus `pool`; restore's
+  manifestNamingKey on the opened manifest returns the pool key. CONTROLS: an input.index holding an entry for the
+  repeated piece KEYED BY ITS POOL NAME (chunkName(poolNamingKey, piece), :1484; an entry under the weekly name could
+  never be looked up by a pool walk, so that control could not go red) with a weekly-shaped key leaves objects
+  unchanged (mutant: fill objects from index.get, red); a mutant writing the weekly namingKeyId makes
+  manifestNamingKey answer null, red.
 - C3 Floor: one stored name PROVED at a lock equal to ctxManifestLock, the rest later: uploadManifest is reached (spy
   on deps.uploadManifest: chunks are exactly Object.values(stored), same objects). A fake manifest grant locking one
   ms past that lowest lock ends `weekly` with outlastsChunks under pool, manifestAsks 1. CONTROL: the same grant at the
   lowest lock completes.
 - C4 Batches: 1,801 names give three batches (900, 900, 1) with recordedBefore 0, 900, 1800; a `replayed` on batch 2 is
-  re-signed (a new nonce) and batch 3 still starts at 1800. CONTROL: a fake answering recorded 1800 after batch 1 ends
-  `abandon` (parseManifestPool refuses it); a mutant restarting the list at batch 0 after the replay is red.
+  re-signed (a new nonce, inside askSigned, :1053) and batch 3 still starts at 1800. CONTROL: a fake answering
+  recorded 1800 after batch 1 ends `abandon` (parseManifestPool refuses it, `badAnswer` set). No restart mutant: the
+  replay is re-signed inside askSigned and sendPoolList never sees it, so there is no restart path to mutate; the
+  exact-count rule above is what keeps a list from restarting, and the recorded-1800 control tests it.
 - C5 Pending: setPending (spied) gets a record exactly once, after the fake PUT answered 200 and before the first
   batch, with names equal to the list and no stat entries, then null on complete, on abandon, on a transient and when
   sendPoolList throws (seam). CONTROL: a run whose manifest PUT is refused never calls setPending with a record;
@@ -352,15 +451,20 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   with recordedBefore 900, the run completes, `pool.charge.objects` rose by 900. Arms: (a) one name answered `unknown`
   in the forced pass: end abandon, that name a CANDIDATE, `pool.demoted` 1, no setStat; (b) a second stale: end
   abandon, all 900 names demoted (table.demote called for each); (c) worstCase.objects one short of charge plus 900:
-  end budget with ZERO /extend calls. CONTROL: a mutant dropping `force` sends no /extend in the main arm and the retry
-  is stale again, red.
+  end budget with ZERO /extend calls. The fake's rule, stated so the control can go red: it answers backup_pool_stale
+  for batch 2 until it has seen /extend calls naming every name of batch 2, then records it. CONTROL: a mutant
+  dropping `force` sends no /extend in the main arm, so the fake answers stale again and the run ends abandon, red.
 - C7 extendPass force (engine/backuppoolextend tests): with force, PROVED names locked past floorMs are sent;
   CANDIDATE and unknown names never are; an answer locking before floorMs is still refused. CONTROL: the same call
   without force sends nothing.
-- C8 List outcomes: each row of D6's table, one arm each (budget, bad_size, bad_hash, pool_off, the tunnel text, three
-  member codes, no status, 503, 429, an unparseable answer): the stated end, fallThrough true, reason failure, the
-  fixed sentence at the top, pending cleared, setStat and setManifestNames never called. CONTROL: the clean relay
-  completes and calls both.
+- C8 List outcomes: each row of D6's table, one arm each (budget, bad_size, bad_hash, pool_off, the tunnel text with
+  no status, three member codes, no status (a thrown macRequest), notSent (the board refusing before sending), 503,
+  429, a 401 with no code, an unparseable answer): the stated end, fallThrough true, reason failure, the fixed sentence
+  at the top, pending cleared, setStat and setManifestNames never called. Marker arms (backupupload tests):
+  askManifestPool over an answer parseManifestPool refuses sets `badAnswer: true` and no `grantSpent`; over notSent, a
+  thrown request and its own input refusals it sets neither. CONTROLS: the clean relay completes and calls both; a
+  mutant askManifestPool that drops `badAnswer` makes the unparseable arm end `weekly`, red; a 400 whose because
+  carries the tunnel text ends `abandon`, not `poolOff` (mutant matching the text without the status test, red).
 - C9 Grant and PUT outcomes: each row of section 4's table (pool lists 429 with the relay's wording, a manifests 429,
   backup_pool_off, otherBucket, otherEpoch, outlastsChunks after a boundary, a refused PUT, a key under the next
   period, a key under another member): the stated end; overAllowance never top-level; the next-period key carries
@@ -370,8 +474,10 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   re-gate is called once with that row before any manifest request; a re-gate answering no ends `regate` with
   manifestAsks 0. CONTROL: re-gate go completes; mutant skipping the re-gate, red.
 - C11 Manifest bytes: worstCase.bytes exactly charge + 4 x sealed size asks the grant; one byte less ends budget with
-  manifestAsks 0; after a complete run with one grant, `pool.charge.bytes` rose by exactly one sealed size. CONTROL:
-  mutant charging nothing, red on the one-byte-less arm.
+  manifestAsks 0 and beforeManifest never called (no reservation written); after a complete run with one grant,
+  `pool.charge.bytes` rose by exactly one sealed size. CONTROLS: a mutant with no up-front check is red on the
+  one-byte-less arm; a mutant that keeps the check but charges nothing per ask is red only on the "rose by exactly one
+  sealed size" arm, which is the arm that catches it; a mutant checking after beforeManifest is red on "never called".
 - C12 Table writes: after complete, setManifestNames got the exact list and setStat every statEntries entry in order,
   both after the last batch's answer (call order recorded against the fake's log); the test then compacts and
   reloads the table (loadTable) and a second identical run's predictFiles predicts every file. Arms: statEntriesDropped
@@ -385,20 +491,29 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
 - C15 setPending (backuppooltable tests): the stored record's names are a copy (a push to the caller's array after
   the call does not reach the table), and a compaction's `q` line equals the old JSON-copy form's for the same record.
   CONTROL: mutant keeping the caller's array, red.
-- C16 Guards: more than MAX_POOL_PER_MANIFEST distinct names (seam: a stubbed storeBatch proving 1,000,001 names)
-  ends `weekly` with no seal (sealWorkerFile spy never called); a null bucketPrefix ends `weekly` before the seal.
-  CONTROL: 1,000,000 names reaches the seal.
-- Migration: the 61 `noManifest` assertions in backupsnapshot-poolmode-10544.test.js and -poolmode2-10544.test.js
-  move to `complete` through their shared helpers, which gain the three fake routes; C20's `pool.stored` arm asserts
-  the chunks the uploadManifest spy received instead, and C36's pendingDemoted arm becomes C10.
+- C16 Guards: the MAX guard reads its cap from a deps seam, `deps.maxPoolPerManifest` (tests only; default
+  MAX_POOL_PER_MANIFEST), because a real 1,000,001-name tree cannot be built: MAX_FILES is 500,000 (:100,
+  :1087-1088) and the JSON budget ends such a walk first. With the seam at 2 and three distinct names the run ends
+  `weekly` with no seal (sealWorkerFile spy never called); a null bucketPrefix ends `weekly` before the seal.
+  CONTROL: the seam at 3 reaches the seal. Stated in the code comment: behind today's JSON budget the guard is
+  unreachable in production, and it stays as a guard against spending a seal if the budget ever grows.
+- Migration: 61 lines naming `noManifest` (35 in backupsnapshot-poolmode-10544.test.js, 26 in
+  -poolmode2-10544.test.js; about 56 assertions). Their shared helpers gain the three fake routes. Each is read, not
+  swapped: an assertion whose SUBJECT is the walk's success (ok false, fallThrough true, the fixed sentence, because
+  only the walk ended) would flip under `complete`, so it is retargeted to a fall-through end that still comes after
+  the walk (the fake's /manifest-pool answering backup_pool_budget, end `abandon`), keeping its subject; the rest move
+  to `complete`. C17's allowed top-level keys become ten with D5. C20's `pool.stored` arm asserts the chunks the
+  uploadManifest spy received instead, and C36's pendingDemoted arm becomes C10.
 - M2 (section 8), recorded, not a test.
 
 ## Order of work (c3a)
-1. backuppooltable setPending by slice (C15); backuppoolextend `force` (C7).
+1. backuppooltable setPending by slice (C15); backuppoolextend `force` (C7) and STATE_CODES exported; backupupload
+   askManifestPool's `badAnswer` marker (C8's marker arms).
 2. backuppoollist.js: sendPoolList, listEnd, the stale rule (unit tests of C4, C6, C8 against a fake macRequest).
 3. backupsnapshot: poolContentHash (C1), the phase of section 1 in its order, the outcomes (C2, C3, C5, C9, C10, C11,
    C16), the table writes (C12), poolAnswer and POOL_TOP_KEYS (C9, C13), the doc comment; migrate the c2c tests.
-4. Reachability and sourcehash (section 10); M2 (section 8) and the parent's gate line; yarn test:pre-pr; review loop.
+4. Reachability and sourcehash (section 10); M2 (section 8), its figures into this plan's review log (the parent's
+   gate line is already rewritten in this plan's commit); yarn test:pre-pr; review loop.
 
 ## c3b, sketched (planned in full after c3a merges)
 - poolInputProblem stops refusing a string `lastSealed` (the hand-over refusal stays, :205-206).
@@ -410,17 +525,65 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
 - On it, section 7's steps 3 and 4 only (the stat cache alone; the last completed manifest's names stay the earlier
   one's), with statsWritten.
 - Checks: two pool runs over one tree, the second unchanged, nothing asked, stats written; a pool run after a weekly
-  manifest (weekly hash as lastSealed) seals, and a weekly run given a pool hash seals (c2c's D7 premise discharged);
+  manifest (weekly hash as lastSealed) seals, and a weekly run given a pool hash seals (c2c's order premise,
+  poolmode-10544.md section 1 review 8 C3, discharged);
   a demoted name seals; withRun over unchanged keeps `sealed`. CONTROL: mutant comparing against contentHash, red.
 
 ## Weakest premises (the three I am least sure of)
 1. D3: that a pool manifest grant is charged bytes and no object against the period allowance d's worst case is in,
    and that charging four sizes up front is what the parent's 2e reserved. If the relay charges the manifest grant to
    the chunk allowance in objects too, the charge under-counts by up to four objects.
-2. That an abandoned pool manifest (stored, list incomplete) is never chosen over the fallback's by a reader: the relay
-   reads only recorded names (content.rs:1137) and the purge counts only complete lists (backuppurge.rs:255), but
-   restore's choice of "the period's manifest" when the fallback ALSO fails is #12031's and relay#1174's, not checked
-   here.
-3. Section 8: that releasing the rows and views offsets enough of the manifest peak for d's gate to stay reachable at
-   all; at 500,000 files the manifest JSON alone is of the order of c2c's 56 MiB margin, so the gate may need d's
-   streaming work before any pool run completes in production.
+2. Restore and an incomplete pool manifest. Measured in review round 1: restore CAN pick one. The relay's manifest
+   list (content.rs `listed`, :1027-1046) says nothing about a pool list's completeness, so an abandoned pool manifest
+   (stored, list incomplete), or one sealed under the NEXT period's key with no list at all (section 4's key check),
+   becomes the newest a restore sees when the weekly fallback also fails; its pool reads are then refused
+   (content.rs:1137). The purge counts only complete lists (backuppurge.rs:255), so nothing is lost, but the restore
+   fails. c3a cannot fix it; d's switch-on depends on the card named in "Not in this slice".
+3. Section 8: that landing c3a with its manifest phase peak over the gate is safe because nothing turns pool mode on
+   before d, and that d's streaming prerequisite is enough. At 500,000 files x 1 the manifest JSON alone is about
+   136 MiB or more against a margin of about 42 MiB, so c3a's releases are not expected to close it; if streaming the
+   build is not enough either, d's gate cannot be met at 500,000 files and the parent would have to lower the file
+   count pool mode accepts.
+
+## Review log
+
+Round 1 (opus): 0 B, 10 W, 4 C, 10 N
+- W1 fixed: section 1's step list is now the one order (release, names in stored, MAX guard, no-bucket, re-gate, build
+  and hash, seal, D3 check, beforeManifest, putManifest, list, writes); D3 is before beforeManifest, so a budget end
+  writes no reservation (sections 1 and 3; C11 gains the "beforeManifest never called" arm).
+- W2 fixed (card owner's call, the marker): askManifestPool sets `badAnswer: true` where it deletes `grantSpent`, and
+  listEnd reads it as abandon, everything without it and with no status as weekly; notSent is its own C8 arm (section 6,
+  C8). Name only: the owner's brief said `answered: true`; the plan uses `badAnswer`, the name askPoolHead already
+  gives the same fact (backupupload.js:904-907, read by backuppoolwalk.js:143), so one fact has one name.
+- W3 fixed: M2 rewritten (section 8): tree (b) is 333,333 x 3; the real plan budget and the ctx id lengths are named
+  and each tree's fit is recorded, not assumed; in-phase sampling without gc plus maxRSS, with a 100 MiB transient
+  control that must show or M2 reports no figure; baseline 982.0 MiB, margin about 42 MiB; the gate is defined at the
+  walk's end on 500,000 x 3 and at the manifest phase peak of the largest tree that completes (here and in the parent).
+- W4 fixed (card owner's call): the cut is planned, not conditional: prows and vrows at step 1, pendingDem at step 5,
+  manifest and objects after the seal; the plan says plainly the peak will still be over the gate and names streaming
+  the manifest build as a prerequisite of d's switch-on (section 8, "Not in this slice", parent order of work d).
+- W5 fixed: C2's index control plants the entry under the POOL name, so the index.get mutant can go red.
+- W6 fixed: C16 uses a `deps.maxPoolPerManifest` seam at small N; the guard is stated unreachable behind today's budget.
+- W7 fixed (card owner's call): weekly runs' stat cache writes are d's ("Not in this slice"; parent order of work d).
+- W8 fixed (card owner's call): premise 2 rewritten with the measured listing and the wrong-period case; d's switch-on
+  depends on it; "card to file" line in "Not in this slice" (not filed here).
+- W9 fixed: "d after c3b" in the split section, the decided index, "Not in this slice" and the parent's order of work.
+- W10 answered: the reviewer's own note says it is a placeholder folded into W3; nothing separate to apply.
+- C1 fixed: weakest premises added for D10 (the split), the statsWritten false call (section 7, measured against
+  predictFiles' five-field match, backuppoolpredict.js:40) and STOP-FOR-REVIEW (section 8).
+- C2 fixed: the order premise is cited as poolmode-10544.md section 1's review 8 C3 note, in the split section and in
+  the c3b sketch.
+- C3 fixed: STATE_CODES is exported by c3a (section 4 table, order of work step 1).
+- C4 fixed: D1's premise now says the hash covers String(ctx.epoch) and pk only, the same coverage as contentHash.
+- N1 fixed: shortNamesOf at :177; parsePoolGrant's prefix at :663; STATE_CODES export (C3).
+- N2 fixed: items and queued are already empty after the last poolFlush (:1398, :1401); only prows and vrows are a cut.
+- N3 fixed: the owner sentence in section 4 says :1071 takes owner from the index, same member, and why poolOwner.
+- N4 fixed with C4.
+- N5 fixed: the migration counts 61 lines (35 + 26, about 56 assertions), retargets walk-success subjects to a
+  fall-through end after the walk, and C17's allowed keys become ten.
+- N6 fixed: C4's restart mutant removed with the reason (the re-sign is inside askSigned); the recorded-1800 control
+  stays.
+- N7 fixed: C11 names which arm each mutant reddens.
+- N8 fixed: D9 and C2 say "minus poolNames, plus pool".
+- N9 fixed: the tunnel text arm requires no status; a 401 with no code reads weekly as endOf does, with the reason.
+- N10 fixed: C6 states the fake's rule (stale until it has seen /extend for every name of the batch).
