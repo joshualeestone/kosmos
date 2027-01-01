@@ -47,8 +47,9 @@ for (const held of [false, true]) {
 
 /* What the cap would cost a backup: binaryClean masked each view of a binary in one call, so a binary whose printable
    runs added up to more than the cap was left out as not checked (1 of 556 binaries of 8 to 64 MB in this Mac's Kosmos
-   folders, in .claude/plans/maskrun-12112.md). kosmos#12118 masks each view in parts under the cap, so it is stored
-   (backupscan-maskbatch-12118.test.js has the parts' own tests). */
+   folders, in .claude/plans/maskrun-12112.md). kosmos#12118 masks each view in parts under the cap, so one whose every
+   view is at most 16 MiB is checked, and stored when clean; a view over 16 MiB is still not checked
+   (backupscan-maskbatch-12118.test.js). */
 const MiB = 1024 * 1024;
 const binaryOf = (n) => {
   const line = Buffer.from('the quick brown fox jumps over a lazy dog.\n'.repeat(Math.ceil(MiB / 43)).slice(0, MiB), 'latin1');

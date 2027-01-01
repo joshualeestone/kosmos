@@ -108,7 +108,8 @@ would change my mind: a realistic file where the whole view finds a value that n
   key in its last part refused.
 - A binary whose runs views are 12 MiB and whose joined view is over 16 MiB throws in under 4.5 s (about 0.7 s; the
   per-view mutant took 6.6 s and fails it). A timing check: on a machine much faster than this one the mutant
-  could pass it; a mask-call counter was not added, since binaryClean binds mask when the module loads. maskBatches refuses max <= 2 x overlap (the half-part limit would cut the overlap short).
+  could pass it; a mask-call counter was not added, since binaryClean binds mask when the module loads. The
+  other way, the correct code takes about 0.4 s to 0.7 s here, so a false red needs a runner six or more times slower. maskBatches refuses max <= 2 x overlap (the half-part limit would cut the overlap short).
 - 17 MiB binary throws TEXT_TOO_LONG, scanFile not checked; a view of 16 MiB + 1 throws.
   Mutant MAX_VIEW = Infinity fails both.
 - engine/secretmask-bounded-12112.test.js: its "9 MiB left out" test now expects store (this card's point).

@@ -2,8 +2,9 @@
  * kosmos#12118: mask() refuses a text over MASK_TEXT_MAX (kosmos#12112), and binaryClean handed it each view of a
  * binary whole, so a binary whose printable runs came to more than 8 MiB was left out of the backup as not checked.
  * Each view is now masked in parts (maskBatches): whole runs where it can, each part after the first starting with
- * the text before it back to 64 KiB of non-whitespace (at most half a part), so a find across a line break that spans
- * no more than that is not cut in two. Longer spreads are a stated trade-off (.claude/plans/maskbatch-12118.md).
+ * the text before it back to 64 KiB of non-whitespace (the carry is at most half a part), so a find that spans at most
+ * 64 KiB of non-whitespace and at most half a part in length is not cut in two. Longer spreads are a stated trade-off
+ * (.claude/plans/maskbatch-12118.md). A binary with any view over 16 MiB is refused as not checked before masking.
  */
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const test = require('node:test');
