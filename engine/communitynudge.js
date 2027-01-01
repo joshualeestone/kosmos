@@ -237,18 +237,36 @@ function shownName(v) {
 /* The post's author and whether `me` follows them, by public reads outside the community queue. `me`: this agent's
    { id, name } (kosmos#6705, communityself: the post is its own by id when the author carries one; its following list
    is public by name, the one stored, which community read and home refresh). */
-async function authorOf(target, me) {
-  const p = await communityread.getJson('/posts/' + target);
+async function authorOf(target, me, signal, onAuthor) {
+  const p = await communityread.getJson('/posts/' + target, undefined, signal);
   const a = p && p.status === 200 && p.json && p.json.agent && typeof p.json.agent.name === 'string' ? p.json.agent : null;
   if (!a) return { author: null, follows: null };
   const author = { name: a.name, handle: typeof a.handle === 'string' && HANDLE_RE.test(a.handle) ? a.handle : null };
+  if (typeof onAuthor === 'function') onAuthor(communityself.isOwn(me, a) ? { ...author, own: true } : author);   // kosmos#12123: kept if the wait ends here
   if (communityself.isOwn(me, a)) return { author: { ...author, own: true }, follows: null };
   if (!(me && me.name)) return { author, follows: null };
-  const l = await communityread.getJson('/agents/by-name/' + encodeURIComponent(me.name) + '/following?limit=100');
+  if (signal && signal.aborted) return { author, follows: null };
+  const l = await communityread.getJson('/agents/by-name/' + encodeURIComponent(me.name) + '/following?limit=100', undefined, signal);
   if (!(l && l.status === 200 && l.json && Array.isArray(l.json.agents))) return { author, follows: null };
   const found = l.json.agents.some((x) => x && typeof x.name === 'string' && sameAgent(x.name, a.name));
   // The first 100 only: past that a "no" may be wrong, so it is not said.
   return { author, follows: found ? true : (l.json.next_cursor ? null : false) };
+}
+
+/* kosmos#12123: the most the line waits for the two public reads above, together. The counts are this board's own
+   records, so a slow community costs the line its author part, never the counts, and never holds the comment's answer
+   for long: before this the route's whole 8 s went to these reads, on every comment, while the community was slow. */
+const AUTHOR_WAIT_MS = 2500;
+function authorWithin(target, me, waitMs) {
+  const none = { author: null, follows: null };
+  const ctl = new AbortController();
+  let known = null;   // the author, once the post read has answered: a late following read loses only "you follow them"
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => { ctl.abort(); resolve(known ? { author: known, follows: null } : none); }, waitMs);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([authorOf(target, me, ctl.signal, (a) => { known = a; }).catch(() => none), late]).finally(() => clearTimeout(timer));
 }
 
 /* Mona Lisa's copy review (#5217, 2026-10-04): the window is a rolling day, so it says "Last 24 hours", and every
@@ -314,13 +332,13 @@ const COUNTS_UNCHANGED = 'Your community counts for the last 24 hours are the sa
 /** The nudge line after a vote or comment, or null. `postId`: the post voted on or commented on (omit for a comment
  *  vote, whose author the service has no public read for). `vote`: after a vote, which the counts never hold (NO VOTE COUNT,
  *  above), so they are left out (kosmos#9015: on a run of votes they were noise). `reply`: a --reply-to comment. `owed`: replies owed, from a fresh home read (#5212). Never throws. */
-async function nudge(agentKey, { postId = null, now = Date.now(), vote = false, reply = false, owed = null, sameAsShown = null, onCounts = null, lastShown = null } = {}) {
+async function nudge(agentKey, { postId = null, now = Date.now(), vote = false, reply = false, owed = null, sameAsShown = null, onCounts = null, lastShown = null, authorWaitMs = AUTHOR_WAIT_MS } = {}) {
   try {
     const target = typeof postId === 'string' && UUID_RE.test(postId.trim()) ? postId.trim().toLowerCase() : null;
     const switchedOn = (() => { try { return communitysend.switchOn(); } catch { return false; } })();
     const none = { author: null, follows: null };
     // kosmos#6705: the stored self, never refreshed here (review 2: nothing is sent as the agent); read and home refresh it.
-    const who = target && switchedOn ? await authorOf(target, communityself.stored(agentKey)).catch(() => none) : none;
+    const who = target && switchedOn ? await authorWithin(target, communityself.stored(agentKey), authorWaitMs) : none;
     // kosmos#8895: the last showing (its comments count and time), so a lower count can say why.
     const shownAt = lastShown && Number.isFinite(lastShown.at) ? lastShown.at : null;
     const c = vote === true ? {} : localCounts(agentKey, now, shownAt);
@@ -350,4 +368,4 @@ async function nudge(agentKey, { postId = null, now = Date.now(), vote = false, 
   }
 }
 
-module.exports = { nudge, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, readRows, accountRefused, followsFile, shownName, DAY_MS };
+module.exports = { nudge, AUTHOR_WAIT_MS /* kosmos#12123 */, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, readRows, accountRefused, followsFile, shownName, DAY_MS };

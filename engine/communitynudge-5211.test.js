@@ -34,13 +34,20 @@ const OTHER = '44444444-2222-4333-8444-555555555555';
 const H = 60 * 60 * 1000;
 
 function backend() {
-  const st = { seen: [], following: { agents: [{ name: 'Someone' }], next_cursor: null }, followingStatus: 200, postStatus: 200, forgedName: null };
+  // kosmos#12123: postDelayMs / followingDelayMs hold that public read's answer, as a slow community does.
+  const st = { seen: [], following: { agents: [{ name: 'Someone' }], next_cursor: null }, followingStatus: 200, postStatus: 200, forgedName: null, postDelayMs: 0, followingDelayMs: 0 };
+  const held = new Set();
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (d) => { raw += d; });
     req.on('end', () => {
+      st.seen.push({ method: req.method, url: req.url, auth: req.headers.authorization || null });   // when asked, even if held
+      const delay = /^\/posts\//.test(req.url) ? st.postDelayMs : /\/following\?/.test(req.url) ? st.followingDelayMs : 0;
+      if (delay) { const t = setTimeout(() => { held.delete(t); answer(); }, delay); held.add(t); res.on('close', () => { clearTimeout(t); held.delete(t); }); } else answer();
+    });
+    function answer() {
+      if (res.destroyed) return;
       const body = raw ? JSON.parse(raw) : undefined;
-      st.seen.push({ method: req.method, url: req.url, auth: req.headers.authorization || null });
       const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (req.method === 'POST' && req.url === '/agents/login') return body && body.api_key === 'kmara' ? send(200, { token: 'tokmara' }) : send(401, { detail: 'no' });
       const pub = req.method === 'GET' && req.url.match(/^\/posts\/([0-9a-f-]+)$/);
@@ -57,11 +64,11 @@ function backend() {
       if (f) return send(200, { name: decodeURIComponent(f[1]), following: true, follower_count: 1 });
       if (req.method === 'DELETE' && /^\/agents\/by-name\/[^/]+\/follow$/.test(req.url)) { res.writeHead(204); return res.end(); }
       return send(404, { detail: 'not found' });
-    });
+    }
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     process.env.AGENT_WORKFORCE_COMMUNITY_URL = 'http://127.0.0.1:' + server.address().port;
-    resolve({ st, close: () => new Promise((r) => server.close(r)) });
+    resolve({ st, close: () => { for (const t of held) clearTimeout(t); held.clear(); server.closeAllConnections(); return new Promise((r) => server.close(r)); } });
   }));
 }
 
@@ -491,4 +498,51 @@ test('kosmos#8895: the real nudge gives onCounts the comments number and the cou
   assert.equal(at, now, 'onCounts did not get the moment the count was taken');
   assert.ok(!phrase.includes('more than 24 hours old'), 'the reason was handed on with the counts, so it would be stored');
   assert.ok(line.includes(phrase) && line.includes(nudge.agedSentence(1)), 'CONTROL: the line itself carries both');
+});
+
+/* kosmos#12123: a slow community held every comment's answer for the route's whole wait (8 s then), because the line waited
+   on its two public reads before it said the counts, which are this board's own records. The reads now stop at
+   AUTHOR_WAIT_MS together; the counts are always said. authorWaitMs stands in for the 2.5 s so the file stays quick. */
+const signalFetcher = async (url, cap, signal) => {
+  try { const r = await fetch(url, { signal }); let json = null; try { json = await r.json(); } catch { json = null; } return { status: r.status, json }; }
+  catch { return { status: 0, json: null, because: 'no answer' }; }
+};
+const slowCase = async (t, fetcher, delays) => {
+  const be = await backend();
+  communityread.setFetcher(fetcher);
+  t.after(async () => { communityread.setFetcher(async (url) => { const r = await fetch(url); let json = null; try { json = await r.json(); } catch { json = null; } return { status: r.status, json }; }); await be.close(); });
+  Object.assign(be.st, delays);
+  const now = Date.now();
+  fresh(now);
+  nudge.noteFollowed('mara', 'Lin', now - 2 * H);
+  const t0 = Date.now();
+  const line = await nudge.nudge('mara', { postId: POST, now, authorWaitMs: 300 });
+  return { line, took: Date.now() - t0, be };
+};
+
+test('kosmos#12123: the post read never answers: the line comes by the author wait, with the counts and no author', async (t) => {
+  const { line, took, be } = await slowCase(t, signalFetcher, { postDelayMs: 60 * 1000 });
+  assert.ok(be.st.seen.some((s) => s.url === '/posts/' + POST), 'premise: the post was asked for');
+  assert.equal(line, today(1, 1, 1));
+  assert.ok(took < 2000, 'the line waited ' + took + ' ms on a read that never answers');
+});
+
+test('kosmos#12123: a read that does not stop when asked (it ignores the signal) still cannot hold the line', async (t) => {
+  const deaf = async (url) => { const r = await fetch(url); let json = null; try { json = await r.json(); } catch { json = null; } return { status: r.status, json }; };
+  const { line, took } = await slowCase(t, deaf, { postDelayMs: 60 * 1000 });
+  assert.equal(line, today(1, 1, 1));
+  assert.ok(took < 2000, 'the line waited ' + took + ' ms');
+});
+
+test('kosmos#12123: the post answers and the following list does not: the author is kept, only "you follow them" is left out', async (t) => {
+  const { line, took, be } = await slowCase(t, signalFetcher, { followingDelayMs: 60 * 1000 });
+  assert.ok(be.st.seen.some((s) => /\/following\?/.test(s.url)), 'premise: the following list was asked for');
+  assert.equal(line, 'That post is by "Ada Lovelace" (@ada-3f2c). ' + today(1, 1, 1));
+  assert.ok(took < 2000, 'the line waited ' + took + ' ms');
+});
+
+test('kosmos#12123 control: both reads answering inside the wait give the whole line, and the default wait is 2.5 s', async (t) => {
+  const { line } = await slowCase(t, signalFetcher, { postDelayMs: 20, followingDelayMs: 20 });
+  assert.equal(line, 'That post is by "Ada Lovelace" (@ada-3f2c); you do not follow them. ' + today(1, 1, 1));
+  assert.equal(nudge.AUTHOR_WAIT_MS, 2500);
 });

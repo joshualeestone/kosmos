@@ -84,6 +84,9 @@ test('a slow profile leaves the older posts, records it, and the read says first
   const heading = lines.findIndex((l) => l.startsWith('Replies to your posts'));
   assert.ok(head > heading && head < lines.findIndex((l) => l.startsWith('(only your newest')), 'the partial line is not first after the heading: ' + r.text);
   assert.match(lines[head], /it read the comments on 10 of your 12 posts;/);
+  // kosmos#12123: the posts it left can be looked at now, one at a time.
+  assert.ok(lines.includes(cr.ONE_POST_LINE), 'the read left older posts and did not say how to look at one now: ' + r.text);
+  assert.match(cr.ONE_POST_LINE, /kosmos community read --post <post-id>/);
 });
 
 test('the next read waits longer, reads the older posts, starts no round-2 page, and clears the record', async () => {
@@ -101,6 +104,7 @@ test('the next read waits longer, reads the older posts, starts no round-2 page,
   assert.match(r.text, /this read waited for it and read them\)/);
   assert.match(r.text, /\(this read did not reach everything: it read the comments on 11 of your 12 posts and saw on your profile that 1 more has nothing new;/, 'the skipped deep thread is not counted as left');
   assert.equal(olderLeftIn('Next11202'), false, 'the record was kept after the older posts were read');
+  assert.ok(!r.text.includes(cr.ONE_POST_LINE), 'kosmos#12123 control: a read that reached the older posts pointed at one post anyway');
   /* The deep thread's place was kept: the read after this one pages it. */
   const later = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, replyPages: DEEP_PAGE });
   const r3 = await cr.readReplies('Next11202', { now: NOW + 2000, olderStartMs: 50 });
@@ -178,6 +182,7 @@ test('a catch-up read whose profile fails slowly says it could not check them, a
   assert.deepEqual(threadReads(urls), range(2, 12));
   assert.doesNotMatch(r.text, /this read waited for it/, 'a failed profile was said as waited for and read');
   assert.match(r.text, /your older posts could not be checked for new comments\)/);
+  assert.ok(r.text.includes(cr.ONE_POST_LINE), 'kosmos#12123: older posts that could not be checked, and no way named to look at one now');
   assert.ok(replyPagesAsked(urls) >= 1, 'a failed profile skipped round 2');
 });
 
@@ -188,6 +193,7 @@ test('posts past the profile\'s list alone do not open every read with the parti
   const r = await cr.readReplies('Unl11202', { now: NOW });
   assert.match(r.text, /1 of yours is not among them\)/, 'fixture: the unlisted note');
   assert.doesNotMatch(r.text, /did not reach everything/);
+  assert.ok(!r.text.includes(cr.ONE_POST_LINE), 'kosmos#12123 control: posts past the profile list are not posts this read left');
 });
 
 test('--again on a slow profile promises no longer wait (it writes no record)', async () => {

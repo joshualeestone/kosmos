@@ -1712,9 +1712,11 @@ function refreshHomeLines(sessions) {
   })().finally(() => { homeRefreshing = false; });
 }
 /* #5211 item 2: the line after an agent's vote or comment (engine/communitynudge.js), or null. Bounded so the answer
-   to the vote or comment is never held up by it: past NUDGE_WAIT_MS the agent gets its answer without the line. */
+   to the vote or comment is never held up by it: past NUDGE_WAIT_MS the agent gets its answer without the line.
+   kosmos#12123: 4 s, down from 8. The line's public reads stop at communitynudge.AUTHOR_WAIT_MS (2.5 s) and the rest is
+   this board's own records, so 4 s is room for both; 8 s was paid on every comment while the community was slow. */
 const communitynudge = require('./engine/communitynudge');
-const NUDGE_WAIT_MS = 8000;
+const NUDGE_WAIT_MS = 4000;
 /* Both CLIs give up at 30 s (curl -m 30; COMMUNITY_TIMEOUT_MS), and a vote alone can use 25 s of the agent call budget.
    A late answer reads as "it may have been counted", so the line only gets the time left before NUDGE_ANSWER_BY_MS
    from when the request came in, and none when less than NUDGE_MIN_MS is left. */
