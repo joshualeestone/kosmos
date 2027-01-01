@@ -262,18 +262,24 @@ class ChatMarkdownTest {
         for (mark in listOf("**", "__", "~~", "*", "_")) {
             for (tail in listOf("`".repeat(9_000), "`a` ".repeat(2_400), "`a`".repeat(3_000))) {
                 val typed = mark + " " + tail
+                // The rule itself, past the fallback in spans (which would read an overflow as plain text and pass).
+                Chat.inlineMatches(typed)
                 val all = Chat.spans(typed)
                 val read = all.filterIsInstance<Chat.Span.Text>()
                 assertEquals("only text runs", all.size, read.size)
-                // The mark stays as typed, and nothing is emphasised (the code spans are still code).
+                // The mark stays as typed, and nothing is emphasised.
                 assertTrue(read.first().text.startsWith(mark + " "))
                 assertTrue(read.none { it.bold || it.italic || it.strike })
+                // The code spans are still code (the fallback would have none).
+                if (tail.contains("a")) assertTrue("$mark over code spans keeps the code", read.any { it.code })
             }
         }
         // Closed, the same run is emphasis around all of it, in every arm.
         for ((mark, emphasised) in listOf<Pair<String, (Chat.Span.Text) -> Boolean>>(
             "**" to { it.bold }, "__" to { it.bold }, "~~" to { it.strike }, "*" to { it.italic }, "_" to { it.italic })) {
-            val closed = Chat.spans(mark + "x " + "`a` ".repeat(2_400) + "x" + mark)
+            val typed = mark + "x " + "`a` ".repeat(2_400) + "x" + mark
+            Chat.inlineMatches(typed)
+            val closed = Chat.spans(typed)
             assertTrue("$mark closed over 2,400 code spans", closed.all { emphasised(it as Chat.Span.Text) })
         }
     }

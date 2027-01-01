@@ -1218,12 +1218,13 @@ object Chat {
     // backtracks into it and Java's engine loops over it without a stack frame per part
     // (ChatMarkdownTest.emphasisOverManyBackticksDoesNotOverflow). Android's ICU engine is unmeasured: see [spans].
     private const val tick = """`[^`\n]+`|`(?![^`\n]+`)"""
-    private fun emphasisBody(mark: String, nested: String = "") = """(?:[^$mark\n`]|$nested$tick)++"""
+    private fun emphasisBody(mark: String, nested: String? = null) =
+        "(?:" + listOfNotNull("""[^$mark\n`]""", nested, tick).joinToString("|") + ")++"
     private val boldBody = emphasisBody("*")
     private val strikeBody = emphasisBody("~")
     private val underBody = emphasisBody("_")
-    private val italicBody = emphasisBody("*", """\*\*${boldBody}\*\*|""")
-    private val underItalicBody = emphasisBody("_", """__${underBody}__|""")
+    private val italicBody = emphasisBody("*", """\*\*${boldBody}\*\*""")
+    private val underItalicBody = emphasisBody("_", """__${underBody}__""")
     private val inline = Regex(
         """\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)""" +
             """|\*\*(${boldBody})\*\*|`([^`\n]+)`|~~(${strikeBody})~~|__(${underBody})__""" +
@@ -1235,12 +1236,16 @@ object Chat {
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
      *  H: the board's pjInline rules, an asterisk or underscore not inside a word, so snake_case and 2*3*4 stay as typed;
      *  the iPhone's system reader italicises the same), and plain web addresses linked. Line breaks are kept. */
+    /** Every match of the inline rule in [text], with no fallback: [spans] catches what this throws, and the tests call
+     *  it directly so an engine failure shows as a failure instead of as the text read plain. */
+    internal fun inlineMatches(text: String): List<MatchResult> = inline.findAll(text).toList()
+
     fun spans(text: String): List<Span> {
         val out = ArrayList<Span>()
         var i = 0
         // Android's ICU engine keeps its backtrack stack on the heap, with a limit no device run has measured here: a
         // message past it reads as typed rather than failing to draw its bubble.
-        val found = try { inline.findAll(text).toList() } catch (e: StackOverflowError) { null } catch (e: RuntimeException) { null }
+        val found = try { inlineMatches(text) } catch (e: StackOverflowError) { null } catch (e: RuntimeException) { null }
             ?: return listOf(Span.Text(text))
         for (m in found) {
             if (m.range.first > i) out.add(Span.Text(text.substring(i, m.range.first)))
