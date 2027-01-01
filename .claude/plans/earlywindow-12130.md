@@ -1,0 +1,34 @@
+# earlywindow-12130: widen a repeating task's early window to 2 hours
+
+Card: kosmos#12130 (feedback 01-01, Kosmos 0.8.87, Mac).
+
+## Problem
+A daily 06:45 task run at 06:14 counted for the day before's slot: it was marked late for that slot, today's slot read
+missed, and the reviewer got a missed-run alert at 07:00. `earlyWindowFor` capped how early a run may answer the NEXT
+slot at 30 minutes (kosmos#7413). Reproduced mid-month as well, so the cause is not the year end.
+
+## Call
+`EARLY_ANSWER_MS` goes from 30 minutes to 2 hours. The window is still `min(cap, gap / 4)`, so an hourly job keeps 15
+minutes and two daily times 3 hours apart get 45 minutes. One constant, so `answeredSlot`, `firstUnanswered`,
+`recordBy`, the nudge grace (`graceFor`) and the occurrences list move together and still agree.
+
+Rejected:
+- `gap / 4` with no cap (6 hours for a daily job, about 42 for weekly): a late run for yesterday recorded in the small
+  hours would count for today instead, and a weekly job's run two days early would count as on time.
+- Suppressing only the missed alert: the task detail would still say late and missed, so the two views disagree.
+- 1 hour: the reported job runs 30 to 31 minutes early, so an hour leaves a thin margin for the next report.
+
+Weakest premise: that 2 hours covers real early schedules. A job timed more than 2 hours before its deadline still reads
+late for the day before.
+
+Consequence, accepted: the record-by deadline for a late run is now the next slot less 2 hours (a daily 09:30 job:
+record before 07:30am tomorrow, not 9am), because a record inside the window answers the next slot.
+
+## Tests
+- New: taskrepeat.test.js "#12130: a daily 06:45 run recorded at 06:14 ...", on 2027-01-01 and 2026-12-15: answeredSlot,
+  runIsLate, missedRuns and occurrences. Control: with the cap back at 30 minutes it fails (the 06:14 run answers the
+  day before's slot); with 2 hours it passes.
+- Updated to the 2-hour window: taskrepeat.test.js (#4787 slice 2 reviews 1 and 2, #7413), agentnudge.test.js (the
+  record-by deadline), assignerslot-10944.test.js (the control run), repeatfix-10696.test.js (post windows, record-by
+  times). Each boundary is pinned on both sides: 2 hours early answers today, 2 hours and a minute answers yesterday.
+- The 37 test files naming taskrepeat or a repeat rule: 653 of 653 pass.

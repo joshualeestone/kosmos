@@ -67,7 +67,7 @@ test('#10696 part 1: a holder\'s post in the window is found; controls: before t
   const early = post(id, REX, at(2026, 11, 16, 9, 5));
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [early], NOW).id, early.id, 'a post inside the early window (25 minutes before) is found');
   // Controls, each beside a found one so the reason it is not found is the window, the agent or the room.
-  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 16, 8, 0))], NOW), null, 'a post before the early window is not the run');
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 16, 7, 0))], NOW), null, 'a post before the early window (2 hours, #12130) is not the run');
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, ADA, at(2026, 11, 16, 9, 40))], NOW), null, 'a post by an agent who does not hold the task');
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post('elsewhere', REX, at(2026, 11, 16, 9, 40))], NOW), null, 'a post in another room');
   assert.equal(taskrepeat.runPostFor(t, id, SLOT, [{ ...inside, kind: 'message' }], NOW), null, 'a direct message is not a room post');
@@ -150,9 +150,9 @@ test('#10696 review 1: a post inside the NEXT slot\'s early window answers that 
   const { id, n } = fixture();
   const t = taskOf(id, n);
   const later = at(2026, 11, 17, 10, 0);
-  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 17, 9, 10))], later), null, '20 minutes before tomorrow\'s slot is tomorrow\'s run');
-  const ok = post(id, REX, at(2026, 11, 17, 8, 50));
-  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], later).id, ok.id, 'control: 40 minutes before it is still today\'s');
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 17, 7, 40))], later), null, '110 minutes before tomorrow\'s slot is tomorrow\'s run (#12130: a 2-hour window)');
+  const ok = post(id, REX, at(2026, 11, 17, 7, 20));
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], later).id, ok.id, 'control: 130 minutes before it is still today\'s');
 });
 
 test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted records it, another asks with the full command', () => {
@@ -163,10 +163,10 @@ test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted 
   assert.match(rd.tellText(item, NOW, ADA), new RegExp(', but ' + REX + ' posted '), 'control: another holder is told the name');
   const self = fixture({ repeatReviewer: REX });
   const [mine] = mt.owed(only(self.id), NOW, [post(self.id, REX, at(2026, 11, 16, 9, 40))]);
-  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + self.id + ' ' + self.n + ' --note "the run was m\\d+"\\.'));
+  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 7:30am with kosmos task ran ' + self.id + ' ' + self.n + ' --note "the run was m\\d+"\\.'));
   const other = fixture();
   const [theirs] = mt.owed(only(other.id), NOW, [post(other.id, REX, at(2026, 11, 16, 9, 40))]);
-  assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it before tomorrow at 9am with kosmos task ran ' + other.id + ' ' + other.n + '\\.'));
+  assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it before tomorrow at 7:30am with kosmos task ran ' + other.id + ' ' + other.n + '\\.'));
 });
 
 test('#10696 review 1: kosmos task show says both lines; control: without the fields it says neither', () => {
@@ -217,7 +217,7 @@ test('#10696 review 2: the holder\'s question keeps the earlier runs and the rec
   const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
   assert.equal(item.earlier, true, 'three runs are owed');
   const text = rd.tellText(item, NOW, REX);
-  assert.match(text, /record it before tomorrow at 9am with kosmos task ran \S+ \d+ --note "the run was m\d+"\. If not, run it now and record it with kosmos task ran \S+ \d+, also before then \(ahead of the next one\)\. Earlier runs have not been reported either\./);
+  assert.match(text, /record it before tomorrow at 7:30am with kosmos task ran \S+ \d+ --note "the run was m\d+"\. If not, run it now and record it with kosmos task ran \S+ \d+, also before then \(ahead of the next one\)\. Earlier runs have not been reported either\./);
   const one = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
   const [single] = rd.owed(only(one.id), NOW, [post(one.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.doesNotMatch(rd.tellText(single, NOW, REX), /earlier runs/, 'control');
@@ -264,7 +264,7 @@ test('#10696 review 3: the reviewer\'s line says "has no run recorded" and gives
   const text = mt.tellText(item, (s) => s, NOW);
   assert.match(text, /", has no run recorded for the one due today at 9:30am\. /);
   assert.doesNotMatch(text, /missed/);
-  assert.match(text, new RegExp('before tomorrow at 9am with kosmos task ran ' + id + ' ' + n + '\\. If not, '));
+  assert.match(text, new RegExp('before tomorrow at 7:30am with kosmos task ran ' + id + ' ' + n + '\\. If not, '));
   const [none] = mt.owed(only(id), NOW, []);
   assert.match(mt.tellText(none, (s) => s, NOW), /", missed its run due today at 9:30am\. /, 'control');
 });
@@ -293,12 +293,12 @@ test('#10696 review 4: each line ends the command\'s sentence, puts earlier runs
   const { id, n } = fixture({ repeatReviewer: null, repeatReviewerSetAt: null, lastRunAt: iso(at(2026, 11, 13, 9, 31)) });
   const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
   const text = rd.tellText(item, NOW, ADA, (s) => (s === REX ? 'Rex' : s));
-  assert.match(text, new RegExp(', but Rex posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + id + ' ' + n + ' --note "the run was m\\d+"\\. If not, run it now and record it with kosmos task ran ' + id + ' ' + n + ', also before then \\(ahead of the next one\\)\\. Earlier runs have not been reported either\\.$'));
+  assert.match(text, new RegExp(', but Rex posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 7:30am with kosmos task ran ' + id + ' ' + n + ' --note "the run was m\\d+"\\. If not, run it now and record it with kosmos task ran ' + id + ' ' + n + ', also before then \\(ahead of the next one\\)\\. Earlier runs have not been reported either\\.$'));
   const rv = fixture();
   const [one] = mt.owed(only(rv.id), NOW, [post(rv.id, REX, at(2026, 11, 16, 9, 40))]);
   const said = mt.tellText(one, (s) => s, NOW);
   assert.match(said, /", has no run recorded for the one due today at 9:30am\. /, 'one run: "the one due"');
-  assert.match(said, new RegExp('ask them to record it before tomorrow at 9am with kosmos task ran ' + rv.id + ' ' + rv.n + '\\. If not, check whether it ran'));
+  assert.match(said, new RegExp('ask them to record it before tomorrow at 7:30am with kosmos task ran ' + rv.id + ' ' + rv.n + '\\. If not, check whether it ran'));
   const many = fixture({ lastRunAt: iso(at(2026, 11, 13, 9, 31)) });
   const [three] = mt.owed(only(many.id), NOW, [post(many.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.match(mt.tellText(three, (s) => s, NOW), /", has no run recorded for 3 runs, the latest due today at 9:30am\. /, 'control: several runs are counted');

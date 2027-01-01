@@ -234,8 +234,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
    with no run yet, after it was made) has passed. A task that does not repeat is never waiting. */
 const RUN_GRACE_MS = 10 * 60 * 1000;
 /* kosmos#7413 (an outside user's report: a run at 06:15 for a 06:45 slot was taken as not done, and the agent nagged):
-   for slots at least two hours apart the nudge uses the same early window as the missed line (earlyWindowFor: up to 30
-   minutes), so the two never disagree about whether a run answered its slot (review 1: with two daily times the nudge's
+   for slots at least two hours apart the nudge uses the same early window as the missed line (earlyWindowFor: up to 2
+   hours since kosmos#12130), so the two never disagree about whether a run answered its slot (review 1: with two daily times the nudge's
    gap/30 was 24 minutes and still nagged). Closer slots keep the small share of the gap, so an hourly job keeps its 2
    minutes and a late 09:55 run still leaves 10:00 due (review 3 of #4787). */
 const EARLY_NUDGE_FROM_GAP_MS = 2 * 60 * 60 * 1000;
@@ -267,7 +267,7 @@ function dueSlotByRun(t, now) {
   /* review 3: the grace is for a RUN reported early, never for the moment the task was made (a task made at 08:55 for
      09:00 must be due at 09:00), and it is a small share of the period: at most 10 minutes, 2 for an hourly job, so a
      late run at 09:55 for the 09:00 slot still leaves 10:00 due; kosmos#7413: for slots two hours apart or more, the
-     early window, up to 30 minutes. */
+     early window, up to 2 hours (kosmos#12130). */
   /* review 5: never before the rule itself: a slot that passed before the rule was set or changed is not missed. */
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   /* slice 2 review 2: a run made before the rule was set or changed answers nothing under it (its early grace would
@@ -323,12 +323,12 @@ function latestAtOrBefore(rule, from, ms) {
 /* slice 2: the ONE rule for which slot a run answers, shared by missedRuns and runIsLate so a row never says two
    contradictory things (review 4): the next slot when the run is at most the early window before it (a job that started
    at 08:50 for 09:00), otherwise the latest slot at or before the run. `firstSlot` is the rule's first slot. */
-/* kosmos#7413: how far BEFORE a slot a run still answers it: the smaller of 30 minutes and a quarter of the period, the
-   miss grace's share with a 30-minute cap. An hourly job keeps 15 minutes, as before; a daily or weekly job's run up to
-   30 minutes early answers that slot, so it is neither late for the one before nor followed by a missed run. The late
-   mark after a slot keeps the miss grace (15 minutes). One window for answeredSlot and firstUnanswered, so the late
-   mark and the missed line still agree. */
-const EARLY_ANSWER_MS = 30 * 60 * 1000;
+/* kosmos#7413: how far BEFORE a slot a run still answers it: the smaller of 2 hours and a quarter of the period. An hourly
+   job keeps 15 minutes, as before; a daily or weekly job's run up to 2 hours early answers that slot, so it is neither
+   late for the one before nor followed by a missed run. kosmos#12130: the cap was 30 minutes, and a daily 06:45 job run
+   at 06:14 was marked late for the day before and then alerted missed. The late mark after a slot keeps the miss grace
+   (15 minutes). One window for answeredSlot and firstUnanswered, so the late mark and the missed line still agree. */
+const EARLY_ANSWER_MS = 2 * 60 * 60 * 1000;
 function earlyWindowFor(rule) {
   return Math.min(EARLY_ANSWER_MS, Math.floor(gapOf(rule) / 4));
 }
@@ -358,7 +358,7 @@ function runIsLate(t, at) {
 function firstUnanswered(t, now) {
   let slot = dueSlot(t, now);
   /* review 1: a run reported up to the early window BEFORE its slot answers that slot (a job that started at 08:50 for
-     09:00 ran; kosmos#7413: up to 30 minutes for a daily job), so it is never called missed. */
+     09:00 ran; kosmos#7413 and #12130: up to 2 hours for a daily job), so it is never called missed. */
   /* review 2: only a run made under THIS rule (at or after it was set) answers its first slot early. */
   const lastRun = Date.parse(t.lastRunAt || '');
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
