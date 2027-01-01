@@ -105,6 +105,14 @@ test('kosmos#12121: any other automatic block under the sign-in block still keep
   }
 });
 
+test('kosmos#12121: the agent\'s own question under the usage limit and the sign-in block still keeps it', () => {
+  const who = 'asked-under-limit-12121';
+  const asked = { state: 'needs_you', because: 'which branch?', instance: RUN };
+  for (const e of [idle, asked, block('rate_limit'), block('authentication_failed')]) assert.equal(put(who, e), true);
+  assert.equal(put(who, idle), false, 'the question under both blocks was dropped');
+  assert.equal(selfreport.read(who).state, 'blocked');
+});
+
 test('kosmos#12121: a usage limit under the sign-in block of a runner other than Claude still keeps it', () => {
   const who = 'limit-under-grok-12121';
   for (const e of [idle, block('rate_limit'), block('authentication_failed')]) assert.equal(put(who, e), true);

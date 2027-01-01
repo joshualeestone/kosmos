@@ -172,7 +172,8 @@ test('#11037: deleting a leftover for good clears its reminders and no one else\
   }
 });
 
-test('kosmos#12121: GET /api/remind gives a due reminder the sweep is holding its reason, and nothing else gets one', async () => {
+test('kosmos#12121: GET /api/remind gives a due reminder the sweep is holding its reason, and nothing else gets one', async (t) => {
+  t.after(() => reminders.heldLines([]));   // leaves the module's book empty for the other tests, pass or fail
   const { ada, adaTok, boTok } = twoAgents();
   const now = Date.now();
   const due = reminders.add(ada, { when: { in: '1m' }, text: 'held one' }, now - 5 * 60e3).reminder;
@@ -188,5 +189,4 @@ test('kosmos#12121: GET /api/remind gives a due reminder the sweep is holding it
   assert.equal(mine.reminders.find((x) => x.id === later.id).held, undefined, 'a reminder not due yet says no reason');
   const his = await (await call('GET', '/api/remind', null, boTok)).json();
   assert.ok(his.reminders.every((x) => x.held === undefined), 'another agent never sees a reason');
-  reminders.heldLines([]);   // leaves the module's book empty for the other tests
 });

@@ -38281,7 +38281,7 @@ function start(port = PORT) {
       const REMIND_FIRED = new Set();   // reminders typed whose fired state is not saved yet (engine/reminders.js sweep)
       const remindTick = setInterval(() => {
         try {
-          if (!reminders.due().length) return;
+          if (!reminders.due().length) { reminders.heldLines([]); return; }   // kosmos#12121: nothing due, nothing held
           const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
           const swept = reminders.sweep({
             now: Date.now(), roster: allowed ? safeRoster() : null, allowed, idleSeen: REMIND_IDLE, fired: REMIND_FIRED, recentTyped: TELL_TYPED,
