@@ -34,7 +34,11 @@ under the {8,} form, with the cap removed, off by one, or returning false instea
 - The kosmos#11583 second look (a PDF more than 1,024 bytes in) refused only on a found key, so a RUN_TOO_LONG in an
   early image stopped the read and the file went on to the plain-bytes scan, which cannot see a key in a later
   compressed image (review round 8; reproduced: stored without the fix). It now refuses the file as not checked when
-  the read threw RUN_TOO_LONG. Main has the same hole at its overflow length; this closes both.
+  binaryClean threw during the read, for any reason (round 9: mask() itself can throw on a long joined line). Other
+  reader answers that stop short (unreadable text, too big) are kosmos#12113, Renet Tilley's.
+
+- A buffer holding both a too-long raw run and a key throws (not checked) rather than returning false (a key): both
+  refuse; only the reason differs.
 
 ## Measured at the cap (4 MiB, NUL first, a secret held, 1 GB old-space cap)
 | shape | result |
