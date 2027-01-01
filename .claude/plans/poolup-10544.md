@@ -439,6 +439,9 @@ c. backupsnapshot: prediction, extend pass, walk (section 3), manifest (section 
    answer in `pool_uploads`, and a same-name regrant on expiry returns the same pool key, so both need explicit
    handling.
 d. backuprun and backuptick: the switch, section 2.
+   Memory gate (Baron 01-01, from c2c M1): d may not turn pool mode on until the three-names-per-file heap at 500,000
+   files is under 1 GiB; c2c measured 1601.8 MiB (1085.2 at the gate). Candidates: drop rows after the walk reads them,
+   stream the prediction.
 e. Drill on a staging relay with the pool on (needs-event): ETag equals content-md5 under SSE-S3; retention to the same
    date under COMPLIANCE; what retention and HEAD answer for a missing key.
 
