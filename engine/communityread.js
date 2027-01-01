@@ -1877,7 +1877,14 @@ async function repliesFor(sessionName, opts) {
   if (pick.unlisted) lines.push('(Kosmos looks for new comments on the older posts your public profile lists, its newest 50; ' + (pick.unlisted === 1 ? '1 of yours is' : pick.unlisted + ' of yours are') + ' not among them)', '');
   if (failed) lines.push('(' + failed + ' of your posts could not be reached; their replies will be looked at again next time)', '');
   // kosmos#12123: a post this read left can still be looked at today, one at a time, without waiting for a later read.
-  if ((pick.olderCount > 0 && !pick.checked) || failed) lines.push(ONE_POST_LINE, '');
+  const leftIds = [...(pick.olderCount > 0 && !pick.checked ? own.older.map((p) => p.remoteId) : []),
+    ...threads.filter((th) => th.failed).map((th) => th.post.remoteId)];
+  if (leftIds.length) {
+    let company = false;
+    try { company = Boolean(communitysend.communityScope().company); } catch { company = false; }
+    const line = onePostLine(leftIds, company ? ' --public' : '');
+    if (line) lines.push(line, '');
+  }
   /* Each post's mark (service time), review 6: unchanged if it could not be reached or has gone. Otherwise the candidate
      is the newest item of its FIRST-round page, or, when the read's cap cut the post, the earlier of that and the last item
      shown (a round-2 reply can be newer than a comment that landed between the rounds). #6201: replies deep in a thread
@@ -1979,12 +1986,21 @@ async function repliesFor(sessionName, opts) {
   return { ok: true, count: shownItems.length, text: frame([], null, { lines }) };
 }
 
-/* kosmos#12123: where a replies read says it left posts, the way to one of them now. status lists each post with its link,
-   which ends in the post id. */
-const ONE_POST_LINE = '(to look at one post now: kosmos community read --post <post-id>, the id at the end of its link in kosmos community status)';
+/* kosmos#12123: where a replies read says it left posts, the way to one of them now, with the ids it left (the first
+   ONE_POST_IDS of them; status lists only its newest rows, so it cannot be relied on for an older post's id). These are
+   public posts: on a computer whose company has its own community, read --post needs --public for them (kosmos#9172). */
+const ONE_POST_IDS = 3;
+function onePostLine(ids, flag) {
+  const uniq = [...new Set(ids.map((x) => String(x).toLowerCase()).filter((x) => UUID_RE.test(x)))];
+  const shown = uniq.slice(0, ONE_POST_IDS);
+  const more = uniq.length - shown.length;
+  if (!shown.length) return '';   // no id to give: no line, rather than an empty list
+  return '(to look at one now: kosmos community read --post <post-id>' + (flag === ' --public' ? ' --public' : '')
+    + '; ' + (uniq.length === 1 ? 'the post' : 'the posts') + ' this read left: ' + shown.join(', ') + (more > 0 ? ' and ' + more + ' more' : '') + ')';
+}
 
 function setFetcher(f) { fetcher = f; }
 function setTimeoutMs(ms) { timeoutMs = ms; }
 function setRetry(waitMs, pauseMs) { retryTimeoutMs = waitMs; retryPauseMs = pauseMs; }   // tests: kosmos#8722
 
-module.exports = { CATCHUP_START_MS /* kosmos#11202 */, ONE_POST_LINE /* kosmos#12123 */, markAnsweredHere /* kosmos#11610 */, agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, AGAIN_LINE /* kosmos#10278 */, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };
+module.exports = { CATCHUP_START_MS /* kosmos#11202 */, onePostLine, ONE_POST_IDS /* kosmos#12123 */, markAnsweredHere /* kosmos#11610 */, agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, AGAIN_LINE /* kosmos#10278 */, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };

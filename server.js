@@ -1749,7 +1749,10 @@ function communityNudge(agentKey, postId, startedAt = Date.now(), reply = false,
     const e = COUNTS_SHOWN.get(shownKey);
     return Boolean(e) && e.counts === counts && Date.now() - e.at >= 0 && Date.now() - e.at < COUNTS_SHOWN_FOR_MS;
   };
-  return Promise.race([communitynudge.nudge(agentKey, { postId: postId || null, vote: vote === true, reply: reply === true, owed: home ? home.owed : null,
+  /* kosmos#12123 review 1: the public reads stop 0.5 s before this wait ends, so a short wait near the deadline still gets
+     the board's own counts and replies owed instead of no line at all. */
+  const authorWaitMs = Math.max(0, Math.min(communitynudge.AUTHOR_WAIT_MS, wait - 500));
+  return Promise.race([communitynudge.nudge(agentKey, { postId: postId || null, vote: vote === true, reply: reply === true, owed: home ? home.owed : null, authorWaitMs,
     sameAsShown, lastShown, onCounts: (counts, comments, countedAt) => { carried = counts; carriedComments = Number.isFinite(comments) ? comments : null; carriedAt = Number.isFinite(countedAt) ? countedAt : null; } }).catch(() => null), late])
     .then((v) => {
       clearTimeout(timer);

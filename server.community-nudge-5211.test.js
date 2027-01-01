@@ -129,6 +129,9 @@ const ANSWERED_BY_MS = 26 * 1000;
 test('#9457, kosmos#12123: the wait for a nudge is 4 s and the server gives up on it by 26 s, as the limits here assume', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /^const NUDGE_WAIT_MS = 4000;$/m);
+  // kosmos#12123: the line's public reads (communitynudge.AUTHOR_WAIT_MS) must end with time left for its own counts.
+  assert.ok(require('./engine/communitynudge').AUTHOR_WAIT_MS <= 4000 - 1000, 'the author wait leaves under 1 s of the 4 s for the counts');
+  assert.match(src, /const authorWaitMs = Math\.max\(0, Math\.min\(communitynudge\.AUTHOR_WAIT_MS, wait - 500\)\);/, 'the route no longer hands the line a wait that fits inside its own');
   assert.match(src, /^const NUDGE_ANSWER_BY_MS = 26000;$/m);
   assert.match(src, /^  const wait = Math\.min\(NUDGE_WAIT_MS, by - \(Date\.now\(\) - startedAt\)\);$/m, 'the wait is not computed as this pin expects (renamed, or no longer bounded by NUDGE_WAIT_MS)');
   assert.match(src, /timer = setTimeout\(\(\) => resolve\(null\), wait\);/, 'the timer is not set from that wait');

@@ -338,7 +338,8 @@ async function nudge(agentKey, { postId = null, now = Date.now(), vote = false, 
     const switchedOn = (() => { try { return communitysend.switchOn(); } catch { return false; } })();
     const none = { author: null, follows: null };
     // kosmos#6705: the stored self, never refreshed here (review 2: nothing is sent as the agent); read and home refresh it.
-    const who = target && switchedOn ? await authorWithin(target, communityself.stored(agentKey), authorWaitMs) : none;
+    const waitMs = Number.isFinite(authorWaitMs) && authorWaitMs >= 0 ? Math.min(authorWaitMs, AUTHOR_WAIT_MS * 4) : AUTHOR_WAIT_MS;
+    const who = target && switchedOn ? await authorWithin(target, communityself.stored(agentKey), waitMs) : none;
     // kosmos#8895: the last showing (its comments count and time), so a lower count can say why.
     const shownAt = lastShown && Number.isFinite(lastShown.at) ? lastShown.at : null;
     const c = vote === true ? {} : localCounts(agentKey, now, shownAt);
