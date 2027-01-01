@@ -581,8 +581,8 @@ function binaryClean(bytes, kind) {
   for (const [i, s] of views.entries()) {
     const parts = maskBatches(s);
     for (const part of parts) {
-      // A part of a split view goes uncached: it will not be masked again, and caching it would evict the board's
-      // stored rows (kosmos#11911). A view in one part keeps mask()'s cache, as before (review 5).
+      // A part of a split view goes uncached: an 8 MiB result is too large for the cache anyway, and a smaller last part
+      // would evict the board's stored rows (kosmos#11911). A view in one part keeps mask()'s cache, as before.
       const m = (parts.length > 1 ? maskUncached : mask)(part, PLAIN);
       const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
       // withheld: defence in depth (a withheld search also fires split_search_limit, which is counted)
