@@ -256,6 +256,23 @@ class ChatMarkdownTest {
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }
 
+    /** Review 3: an unclosed mark followed by thousands of backticks or code spans (a message holds 10,000
+     *  characters) reads as typed instead of overflowing the matcher's stack, in every emphasis arm. */
+    @Test fun emphasisOverManyBackticksDoesNotOverflow() {
+        for (mark in listOf("**", "__", "~~", "*", "_")) {
+            for (tail in listOf("`".repeat(9_000), "`a` ".repeat(2_400), "`a`".repeat(3_000))) {
+                val typed = mark + " " + tail
+                val read = Chat.spans(typed).map { it as Chat.Span.Text }
+                // The mark stays as typed, and nothing is emphasised (the code spans are still code).
+                assertTrue(read.first().text.startsWith(mark + " "))
+                assertTrue(read.none { it.bold || it.italic || it.strike })
+            }
+        }
+        // Closed, the same run is emphasis around all of it.
+        val closed = Chat.spans("** " + "`a` ".repeat(2_400) + "**")
+        assertTrue(closed.all { (it as Chat.Span.Text).bold })
+    }
+
     /** Sonya Blade's second read (#8046): bold, `__` and strike take a code span whole, as the italics do, so code that
      *  holds the same mark keeps the emphasis around it instead of leaving the marks on screen. */
     @Test fun boldAndStrikeHoldCodeThatHoldsTheirMark() {
@@ -283,7 +300,7 @@ class ChatMarkdownTest {
         assertEquals(listOf(Chat.Span.Text("it``s", italic = true)), Chat.spans("_it``s_"))
         // Control: plain bold and strike are unchanged.
         assertEquals(listOf(Chat.Span.Text("x", bold = true), Chat.Span.Text(" "), Chat.Span.Text("y", strike = true)), Chat.spans("**x** ~~y~~"))
-        // A long line that opens ** and never closes it reads as typed, in linear time.
+        // A long line that opens ** and never closes it reads as typed.
         val long = "x ".repeat(5_000)
         assertEquals(listOf(Chat.Span.Text("** " + long)), Chat.spans("** " + long))
         assertEquals(listOf(Chat.Span.Text("~~ " + long)), Chat.spans("~~ " + long))

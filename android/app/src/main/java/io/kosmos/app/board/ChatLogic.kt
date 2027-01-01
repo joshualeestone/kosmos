@@ -1206,8 +1206,7 @@ object Chat {
     // An italic may hold a bold run (`*a **b** c*`, `***both***`), as on the board, which makes the bold first and the
     // italics around it; an italic star never closes against the start of a `**`. Its body takes a code span whole, so
     // a star or underscore inside code never closes it (the board takes code out first): "* run `rm *.tmp` now" keeps
-    // its code, and `*a `b` c*` is italic around the code. Its plain runs are taken whole (possessive, so never given
-    // back), so the matcher steps by run, not by character: a long unclosed line cannot overflow its stack or backtrack.
+    // its code, and `*a `b` c*` is italic around the code.
     // The italic rules' word characters are written out ASCII, as JavaScript's \w is (the board's pjInline): Android's ICU
     // reads \w as any Unicode letter, so "café_x_" would stay plain on the phone and be italic on the board and in tests.
     // A link's words are at most 2000 characters, so a long line of "[" with no "](" is scanned a bounded way from each
@@ -1215,9 +1214,11 @@ object Chat {
     // Bold (`**`, `__`) and strike take a code span whole too (Sonya Blade's second read, #8046): "**Run `rm *.tmp`
     // first**" is bold with the code inside, as on the board, not its marks left on screen. In all five emphasis arms a
     // backtick that does not open a code span (no text and then a backtick after it, so an empty pair too) is plain
-    // text, as the board reads it: "*it`s*" is italic. Their plain runs are possessive, so a long unclosed line stays
-    // linear.
-    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*((?:`[^`\n]+`|`(?![^`\n]+`)|[^*\n`]++)+?)\*\*|`([^`\n]+)`|~~((?:`[^`\n]+`|`(?![^`\n]+`)|[^~\n`]++)+?)~~|__((?:`[^`\n]+`|`(?![^`\n]+`)|[^_\n`]++)+?)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|`(?![^`\n]+`)|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|`(?![^`\n]+`)|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // text, as the board reads it: "*it`s*" is italic. Each arm's body is one possessive group whose parts never overlap
+    // (a character, a code span, a lone backtick, a nested bold), so the matcher never backtracks into it and Java's
+    // engine loops over it without a stack frame per part: thousands of backticks or code spans after an unclosed mark
+    // read as typed (review 3, ChatMarkdownTest.emphasisOverManyBackticksDoesNotOverflow).
+    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*((?:[^*\n`]|`[^`\n]+`|`(?![^`\n]+`))++)\*\*|`([^`\n]+)`|~~((?:[^~\n`]|`[^`\n]+`|`(?![^`\n]+`))++)~~|__((?:[^_\n`]|`[^`\n]+`|`(?![^`\n]+`))++)__|(?<![*A-Za-z0-9_])\*((?:[^\n*`]|\*\*[^\n*]+\*\*|`[^`\n]+`|`(?![^`\n]+`))++)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:[^\n_`]|__[^\n_]+__|`[^`\n]+`|`(?![^`\n]+`))++)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice

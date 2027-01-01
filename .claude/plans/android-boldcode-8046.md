@@ -17,17 +17,20 @@ Task 61 of Kosmos Inside Out. From Sonya Blade's second read of #10580 on #8046 
   italic arms get the same plain-backtick alternative (review 2): the board draws `*it`s*` italic, and on
   main Android showed its marks. A backtick with a partner opens
   code, so `**a `b** c`` keeps its code and no bold, as the board takes code out first.
-- Plain runs are possessive in all three (Sonya's note), so a long unclosed `**` line stays linear.
+- Each emphasis arm's body is one possessive group whose parts never overlap (review 3): the lazy
+  repetition first used took a Java stack frame per part, so `** ` and 3,000 backticks, or 1,500 code
+  spans, overflowed the stack where main's bold did not. The italic arms overflowed on main the same way
+  (2,500 code spans), so they get the same shape. Measured on JDK 21: no overflow at 9,000 backticks or
+  2,400 code spans, and the closed case still matches.
 - `android.yml` gains the file in both `push` and `pull_request` paths.
 
 Rejected: removing code spans before the inline pass (the board's order). It would rewrite the whole
 spans pass for three arms.
 
-Weakest part: checked on the JVM regex engine only (no device run; review 2 asked for one and it is
-deferred, because every construct used, possessive runs, lookahead and lookbehind, already ships in the
-italic arms of Android 0.2.1) (a Java run of the extracted rule, then the JVM unit
-tests); Android's ICU engine is not run until the app is. Possessive quantifiers and lookahead are
-both ICU features, and no `(?U)`-style flag is used.
+Weakest part: checked on the JVM regex engine only, with no device run (review 2 asked for one; every
+construct used, possessive groups, lookahead and lookbehind, already ships in the italic arms of Android
+0.2.1, and no `(?U)`-style flag is used). The stack-overflow fix is measured on the JVM; Android's ICU
+engine keeps its backtrack stack on the heap, so its limit was not measured.
 
 ## Validation
 
