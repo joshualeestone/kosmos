@@ -1,13 +1,13 @@
 # runsplit-12108: binaryClean's runs views must not overflow on one long run (kosmos#12108)
 
 ## Finished looks like
-A file holding a NUL and one ordinary printable line of 8 MiB or more is checked (binaryClean returns, does not throw) and
+A file holding a NUL and one ordinary printable line of 8 MiB or more (measured up to 64 MiB, see Memory) is checked (binaryClean returns, does not throw) and
 stored, where main throws and refuses it as unchecked; proven by a test that fails under the {8,} form.
 
 ## Change
 - runsOf, and the joined view's runs (from #12107, stacked), match runs as {8} then * instead of {8,}. V8 overflows
   its regex stack on {8,} over one run of 8 MiB or more (measured: 4 MiB fine, 8 MiB RangeError; {8}* fine on a
-  64 MiB run). Same runs: a test compares both forms on mixed input, edges included.
+  64 MiB run). Same runs: the minimum length is pinned by the boundary tests below.
 - Rejected: split on non-printables plus a length filter (the first version). It builds every short piece of a random
   file: a 64 MiB random JPEG peaked at 1.6 GB and 1.5 s, against 0.57 GB and 0.2 s with match. {8}* measured
   0.62 GB and 0.25 s. Long non-printable runs are fine with both (16 MiB of zeros after a WAV header, 16 MiB of 0x80,
@@ -35,12 +35,22 @@ a key at its end is found (binaryClean returns false, not a throw); the same lin
 and 4 + lone byte + 4 pieces (joined view only). 9 MiB clears the 8 MiB limit. Mutants, each measured: runsOf back to
 {8,} fails the three line tests; runsOf at {9} fails only the WAV case; the joined view at {9} fails only the 4+4 case.
 
-## Memory (review round 4), measured under a 1 GB old-space cap, the data-export worker's
-- one line of "word " with a NUL: 32 MiB checked in 8.1 s, 1.25 GB peak; 64 MiB, or 32 MiB with a secret held, runs
-  out of memory. Main refuses those (the throw).
-- but main also runs out of memory at 64 MiB on ordinary text with a NUL, held or not: many short lines, and the
-  text-heavy store, both measured. So mask() on 64 MiB of text under 1 GB is an existing limit; this change adds the
-  one-long-line shape to it, and in exchange backs up single-line files of 8 to 32 MiB. Recorded on kosmos#12112.
+## Memory (review rounds 4 and 5)
+The backup snapshot scans on the board's own thread (default heap 4 GB here); the data-export scan runs in a worker
+capped at 1 GB. Measured, one line of "word " with a NUL on this branch, against main on the same 64 MiB of text in
+81-byte lines with a NUL (which main already scans in full):
+
+| case | main, many lines | this branch, one line |
+|---|---|---|
+| 64 MiB, board heap, no secret held | checked, 17 s, 3.7 GB | checked, 22 s, 3.7 GB |
+| 64 MiB, board heap, a secret held | out of memory | out of memory |
+| 32 MiB, 1 GB worker cap, no secret held | | checked, 8 s, 1.25 GB |
+| 64 MiB, 1 GB worker cap | out of memory | out of memory |
+
+So one long line now costs what the same bytes in many lines already cost on main, including running the board out
+of memory at 64 MiB with a secret held. That limit predates this change and applies to ordinary multi-line files;
+bounding it belongs to mask(), not to this view, and is recorded on kosmos#12112. This change adds the single-line
+shape to it and in exchange backs up single-line files of 8 MiB and up that main refused.
 
 ## Weakest premise
 That V8 keeps handling {8} followed by * without recursion at these sizes. Pinned by the 9 MiB tests, which runs in CI on every
