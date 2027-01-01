@@ -38,7 +38,7 @@
 require('./sourcehash').record(__filename);   // kosmos#10544 c2b: this file decides stored bytes (scan rules hash)
 const path = require('path');
 const zlib = require('zlib');
-const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
+const { mask, WITHHELD, UNCHECKED, MASK_TEXT_MAX } = require('./secretmask');
 /* kosmos#10787: the backup leaves a whole file out on a false alarm, so it reads plain URL paths, slugs and commit ids as
    text, not keys (secretmask plainShape); every named key rule still applies. */
 const PLAIN = { plain: true };
@@ -477,6 +477,39 @@ function pngTexts(bytes) {
 // (kosmos#12108; measured in .claude/plans/runsplit-12108.md).
 const MAX_RUN = 4 * 1024 * 1024;
 
+/* kosmos#12118: mask() refuses a text longer than MASK_TEXT_MAX (kosmos#12112), so a view longer than that is masked
+   in parts of at most MASK_TEXT_MAX. A part ends after a line break where one is in reach, so runs stay whole. Each
+   part after the first starts with at least the last BATCH_OVERLAP characters of the one before, so anything
+   secretmask finds across a line break is whole in some part: its longest reach is the private_key rule's, about
+   12,100 characters, and the split-key walk's is SPLIT_REACH (4) times a key's length.
+   Measured in .claude/plans/maskbatch-12118.md. */
+const BATCH_OVERLAP = 64 * 1024;
+/* A view longer than this throws TEXT_TOO_LONG, which every caller reports as not checked (as RUN_TOO_LONG). The backup
+   snapshot scans a file in one synchronous call on the board's thread, and masking costs about a second a MiB with a
+   value held: 7 MiB of runs took 8 s before this change, 16 MiB takes about 18 s, 47 MiB 56 s (measured in the plan). */
+const MAX_VIEW = 2 * MASK_TEXT_MAX;
+function maskBatches(s, max = MASK_TEXT_MAX, overlap = BATCH_OVERLAP) {
+  if (s.length <= max) return [s];
+  const parts = [];
+  let carry = '';
+  for (let start = 0; start < s.length;) {
+    let end = Math.min(s.length, start + max - carry.length);
+    if (end < s.length) {
+      const nl = s.lastIndexOf('\n', end - 1);
+      if (nl >= start) end = nl + 1;
+    }
+    parts.push(carry + s.slice(start, end));
+    // At least the last `overlap` characters; back to the line break before them when that is within twice it,
+    // so a run is carried whole (never fewer, which would let a find across the boundary go unseen).
+    let from = Math.max(0, end - overlap);
+    const back = s.lastIndexOf('\n', from - 1);
+    if (back >= 0 && end - back - 1 <= 2 * overlap) from = back + 1;
+    carry = s.slice(from, end);
+    start = end;
+  }
+  return parts;
+}
+
 /* kind: a caller that knows the bytes are media samples with no magic of their own (a PDF's decoded image pixels or
    colour profile, kosmos#10780) names the kind, and they are read as that media is. */
 function binaryClean(bytes, kind) {
@@ -525,10 +558,14 @@ function binaryClean(bytes, kind) {
     textViews.add(views.push(t.replace(/[^\x20-\x7e\t\n]/g, '')) - 1);
   }
   for (const [i, s] of views.entries()) {
-    const m = mask(s, PLAIN);
-    const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
-    // withheld: defence in depth (a withheld search also fires split_search_limit, which is counted)
-    if (counted.length || withheld(m.text) || KEY_OPEN.test(s)) return false;
+    if (s.length > MAX_VIEW) throw Object.assign(new Error('a binary with too much text to check'), { code: 'TEXT_TOO_LONG' });
+    for (const part of maskBatches(s)) {
+      const m = mask(part, PLAIN);
+      const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
+      // withheld: defence in depth (a withheld search also fires split_search_limit, which is counted)
+      if (counted.length || withheld(m.text)) return false;
+    }
+    if (KEY_OPEN.test(s)) return false;
   }
   return !KEY_OPEN.test(latin) && !KEY_OPEN.test(noNul);  // defence in depth: secretmask's private_key also fires on a bare opening
 }
@@ -637,4 +674,5 @@ module.exports = {
   scanFile,
   binaryClean,  // kosmos#10780: the office tests check parts with the real one
   compressed,   // kosmos#10157: the export keeps compressed BYTES from Files and project folders, never a compressed name
+  maskBatches,  // kosmos#12118: its own tests
 };
