@@ -57,6 +57,8 @@ const WHY = {
   fontText: 'its text is drawn in a way Kosmos cannot read back, so it cannot be checked for passwords and keys',
   secret: 'something inside it looks like a password or key',
   unchecked: 'part of it could not be fully checked for passwords and keys',
+  // kosmos#12113: backupscan's answer for a damaged PDF found past the first 1,024 bytes of another file (a note, a tar).
+  lateDamaged: 'it holds a PDF that is damaged or has more data after it, so it cannot be checked for passwords and keys',
 };
 class Refuse extends Error { constructor(why) { super(why); this.why = why; } }
 const no = (why) => { throw new Refuse(why); };
@@ -420,8 +422,9 @@ function pdfHeaderAt(buf) {
 
 /* kosmos#11583: versioned headers from byte `from` on (by default the end of the window), the first LATE_TRIES of them.
    Readers other than Acrobat and Poppler (macOS opens these) still show such a file, so backupscan gives each a second
-   look for keys only: the window above stays the test of what IS a PDF, and this list never makes a file one. Past
-   LATE_TRIES headers in one file the rest are not read (an archive of many PDFs, say). */
+   look (for keys, and whether it could check all of it: kosmos#12113): the window above stays the test of what IS a
+   PDF, and this list never makes a file one. Past LATE_TRIES headers in one file the rest are not read (an archive of
+   many PDFs, say). */
 const LATE_TRIES = 16;
 function laterHeaders(buf, from = HEADER_WITHIN) {
   const out = [];
@@ -535,6 +538,14 @@ function scan(buf, binaryClean, isCompressed, at) {
     }
     return no(WHY.damaged);
   };
+  /* kosmos#10795 review 1: a header further in with no object before the first thing that is not PDF syntax is text
+     that mentions a header, not a PDF (the scanner reads it as other bytes); once an object was read, it is a damaged
+     PDF and refused, whatever follows it (a MacBinary resource fork). On the second look at a later header (`at`
+     given), an xref or trailer line that does not parse is not PDF syntax either, so prose such as "trailer is the last
+     part" there is a mention too (kosmos#12113 review 2). Inside the window such a line stays damaged, as before
+     (review 4: loosening it there let a key in a stream after it through). */
+  const notPdfSyntax = () => (headerAt > 0 && !objects.size ? WHY.notPdf : WHY.damaged);
+  const badTable = () => (at === undefined ? WHY.damaged : notPdfSyntax());
   let count = 0;
   while (i < s.length) {
     const at = skipWs(s, i);
@@ -578,14 +589,17 @@ function scan(buf, binaryClean, isCompressed, at) {
     if (s.startsWith('xref', i)) {
       const t = s.indexOf('trailer', i);
       const x = s.slice(i, t < 0 ? s.length : t);
-      if (!/^xref[\0\t\n\f\r ]+(\d+[ \t]+\d+[\0\t\n\f\r ]+(\d{10}[ \t]\d{5}[ \t][nf][\0\t\n\f\r ]*)*)*$/.test(x)) no(WHY.damaged);
+      if (!/^xref[\0\t\n\f\r ]+(\d+[ \t]+\d+[\0\t\n\f\r ]+(\d{10}[ \t]\d{5}[ \t][nf][\0\t\n\f\r ]*)*)*$/.test(x)) no(badTable());
       skeleton.push(x);
       i += x.length;
       continue;
     }
     if (s.startsWith('trailer', i)) {
-      const tr = parseValue(s, i + 7, ctx, 0);
-      if (!tr.v || !tr.v.dict) no(WHY.damaged);
+      let tr;
+      // Before any object this can only answer notPdf for the trailer itself: a trailer holds no stream, and the plain
+      // bytes scan still reads its words.
+      try { tr = parseValue(s, i + 7, ctx, 0); } catch (e) { if (e instanceof Refuse && e.why === WHY.damaged) no(badTable()); throw e; }
+      if (!tr.v || !tr.v.dict) no(badTable());
       trailers.push({ dict: tr.v.dict, at: i });
       skeleton.push(s.slice(i, tr.i));
       i = tr.i;
@@ -593,10 +607,7 @@ function scan(buf, binaryClean, isCompressed, at) {
     }
     const sx = /^startxref[\0\t\n\f\r ]+\d+/.exec(s.slice(i, i + 40));
     if (sx) { skeleton.push(sx[0]); i += sx[0].length; continue; }
-    /* kosmos#10795 review 1: a header further in with no object before the first thing that is not PDF syntax is text
-       that mentions a header, not a PDF (the scanner reads it as other bytes); once an object was read, it is a damaged
-       PDF and refused, whatever follows it (a MacBinary resource fork). */
-    return no(headerAt > 0 && !objects.size ? WHY.notPdf : WHY.damaged);
+    return no(notPdfSyntax());
   }
   if (!objects.size) no(WHY.notPdf);
   /* kosmos#10795: bytes before a header further in are read as any other bytes are, under every rule; after the walk,

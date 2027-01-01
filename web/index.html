@@ -66740,6 +66740,7 @@ const PB_WHY_PLAIN = [
   'it is larger than Kosmos checks inside (100 MB, or content that unpacks to more than Kosmos reads)',
   'it holds another file inside it, which Kosmos does not open',
   'its text is drawn in a way Kosmos cannot read back, so it cannot be checked for passwords and keys',
+  'it holds a PDF that is damaged or has more data after it, so it cannot be checked for passwords and keys',
 ];
 function pbWhyWords(why) {
   const s = typeof why === 'string' ? why : '';
